@@ -480,7 +480,7 @@ class ChatsControllerOptimisticArchiveTest {
     private fun testAppState(): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = ApplicationProvider.getApplicationContext<Context>(),
-            draftStore = DraftStore(InMemoryDraftPersistence()),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { null },
             accounts = listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = "a".repeat(64))),
             activeAccountRef = ACCOUNT_REF,
@@ -533,17 +533,6 @@ class ChatsControllerOptimisticArchiveTest {
         ) {
             tasks.trySend(block)
         }
-    }
-
-    private class InMemoryDraftPersistence : DraftPersistence {
-        /** Keeps archive scenarios independent of stored composer drafts. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Discards writes because no archive scenario changes a composer draft. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 
     private companion object {

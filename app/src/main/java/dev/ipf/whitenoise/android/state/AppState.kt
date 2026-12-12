@@ -368,7 +368,8 @@ class WhiteNoiseAppState private constructor(
     internal val conversationDictationPreferences = ConversationDictationPreferences(appContext)
     internal val receivedVoiceTranscripts = ReceivedVoiceTranscripts()
     internal val microphoneCaptureCoordinator = MicrophoneCaptureCoordinator()
-    internal val voiceNotes by lazy { createVoiceNoteSessionOwner() }
+    internal val voiceNotesLazy = lazy { createVoiceNoteSessionOwner() }
+    internal val voiceNotes get() = voiceNotesLazy.value
     internal val voiceDraftEvictions by lazy { createVoiceDraftEvictionCleanup() }
 
     /** Conversation dictation, read live from the draft, controller and app-lock state. */
@@ -1344,6 +1345,7 @@ class WhiteNoiseAppState private constructor(
             appInForeground = { appInForeground },
             stopSpeaking = ::stopSpeaking,
             stopVoicePlayback = ::stopPrivateVoicePlayback,
+            stopVoiceRecording = ::interruptPrivateVoiceCapture,
             onScreenShown = receivedVoiceTranscripts::clear,
             presentNotice = { present(it) },
             resumeForegroundWork = { if (appInForeground) initializedConversationDictation()?.onAppForegrounded() },
@@ -4291,19 +4293,12 @@ class WhiteNoiseAppState private constructor(
         dismissVisibleConversationNotifications()
     }
 
-    /**
-     * Reset the in-memory foreground/visible-conversation suppression state when
-     * the app's task is swiped away from recents. A running foreground service
-     * keeps the process (and this state) alive across task removal, and
-     * Activity `onStop` is not guaranteed on that path, so without this an
-     * open chat's suppression could persist after the UI is gone (issue #821).
-     */
+    /** Resets foreground suppression, closes active audio capture/playback, and flushes drafts on swipe-away (#821). */
     fun onTaskRemoved() {
         updateNotificationSuppression(suppression.onTaskRemoved())
         conversationDictation.onTaskRemoved()
-        voiceNotes.onAppBackgrounded()
+        if (voiceNotesLazy.isInitialized()) voiceNotes.onTaskRemoved()
         receivedVoiceTranscripts.clear()
-        // The app-state lifecycle also owns speech and voice playback before task teardown completes.
         stopSpeaking()
         VoicePlaybackController.stop()
         VoicePlaybackController.clearDurationCache()

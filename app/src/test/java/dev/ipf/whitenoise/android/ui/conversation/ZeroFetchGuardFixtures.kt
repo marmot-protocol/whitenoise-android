@@ -107,6 +107,7 @@ internal object ZeroFetchGuardFixtures {
     ) {
         state.runtimeMirrors.blocks.install(
             BlockListSnapshotFfi(revision, listOf(BlockedUserFfi(pubkey, isPrivate = false, createdAtMs = 1L))),
+            accountRef = state.activeAccountRef ?: ACCOUNT,
         )
     }
 

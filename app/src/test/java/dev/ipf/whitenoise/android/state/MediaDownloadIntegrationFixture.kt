@@ -19,6 +19,7 @@ import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.AttachmentTransferStatusFfi
 import dev.ipf.marmotkit.AttachmentTransferSubscription
 import dev.ipf.marmotkit.AutomaticAttachmentRequestFfi
+import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
@@ -60,6 +61,7 @@ internal class MediaDownloadIntegrationFixture(
     profileReader: suspend (String) -> dev.ipf.marmotkit.UserProfileMetadataFfi? = { null },
     profileDisplayNameReader: suspend (String) -> String? = { null },
     profileRefreshRequest: suspend (String) -> Unit = {},
+    seedEmptyBlockList: Boolean = true,
 ) : AutoCloseable {
     private val root = Files.createTempDirectory("media-host-regression").toFile()
     private val keyProvider = DiskByteCacheKeyProvider { SecretKeySpec(ByteArray(32) { 7 }, "AES") }
@@ -189,6 +191,9 @@ internal class MediaDownloadIntegrationFixture(
             field("marmotRuntime").set(it, AppMarmotRuntime("test", nativeBoundary()))
             field("diskMediaCache").set(it, disk)
             field("displayThumbnails").set(it, thumbnails)
+            if (seedEmptyBlockList) {
+                it.runtimeMirrors.blocks.install(BlockListSnapshotFfi(0uL, emptyList()), accountRef = ACCOUNT)
+            }
         }
 
     /** Models account activation without native sign-in, retaining every test cache and conversation owner. */

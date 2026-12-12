@@ -150,7 +150,7 @@ private val GROUP_ID = "b2".repeat(32)
 private fun testAppState(): WhiteNoiseAppState =
     WhiteNoiseAppState(
         context = ApplicationProvider.getApplicationContext<Context>(),
-        draftStore = DraftStore(queueTestDraftPersistence()),
+        draftStore = DraftStore(NoOpDraftPersistence),
         accountIdHexResolver = { ACCOUNT_ID },
         accounts =
             listOf(stateBAccount(ACCOUNT_REF, ACCOUNT_ID)),
@@ -174,18 +174,6 @@ private fun group(selfMembership: SelfMembershipFfi = SelfMembershipFfi.MEMBER) 
         disappearingMessageSecs = 60uL,
         selfMembership = selfMembership,
     )
-
-/** Keeps send-test drafts process-local while honoring the production persistence boundary. */
-private fun queueTestDraftPersistence(): DraftPersistence =
-    object : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Accepts fixture writes without touching disk. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
 /** Provides an authoritative roster through the native refresh path; cached seeds never grant send admission. */
 private fun authoritativeRoster() =

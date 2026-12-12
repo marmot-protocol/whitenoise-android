@@ -10,15 +10,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RecipientSearch
-import dev.ipf.whitenoise.android.state.ConversationTimelineTestDraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.chats.newchat.SELECTED_MEMBERS_CONFIRM_TAG
 import dev.ipf.whitenoise.android.ui.chats.newchat.SelectedMembersReviewScreen
 import dev.ipf.whitenoise.android.ui.icons.Icons
@@ -64,17 +59,9 @@ class SelectedMemberAdminScreenshotTest : ShotsComposeV2Test() {
                 ),
             )
         val roles = mutableStateListOf(people.first().accountIdHex)
-        val state =
-            WhiteNoiseAppState(
-                context = ApplicationProvider.getApplicationContext<android.content.Context>(),
-                draftStore = DraftStore(ConversationTimelineTestDraftPersistence()),
-                accountIdHexResolver = { null },
-                accounts = listOf(AccountSummaryFfi("alice", "ee".repeat(32), true, false, false, true, false)),
-                activeAccountRef = "alice",
-            )
+        val state = ShotsFixtures.appState(listOf(ShotsFixtures.account("alice", "ee".repeat(32))), "alice")
         composeRule.setContent {
-            val layout = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-            ShotsTheme(darkTheme = false, fontScale = if (rtl) 2f else 1f, rtl = layout == LayoutDirection.Rtl) {
+            ShotsTheme(darkTheme = false, fontScale = if (rtl) 2f else 1f, rtl = rtl) {
                 SelectedMembersReviewScreen(
                     members = people,
                     appState = state,

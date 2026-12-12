@@ -143,19 +143,4 @@ class InboundShareAccountOwnershipTest {
         accountIdHex: String,
         signedOut: Boolean = false,
     ) = stateBAccount(label, accountIdHex).copy(signedOut = signedOut, running = !signedOut)
-
-    private class InMemoryDraftPersistence : DraftPersistence {
-        private val values = mutableMapOf<String, String>()
-
-        override fun read(): Map<String, String> = values.toMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) {
-            if (value == null) values.remove(key) else values[key] = value
-        }
-
-        fun isEmpty(): Boolean = values.isEmpty()
-    }
 }

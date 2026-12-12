@@ -342,7 +342,7 @@ class ConversationArchiveOptimisticAcceptanceTest {
     private fun testAppState(): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = ApplicationProvider.getApplicationContext<Context>(),
-            draftStore = DraftStore(archiveTestDraftPersistence()),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { ACCOUNT_ID },
             accounts = listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ACCOUNT_ID)),
             activeAccountRef = ACCOUNT_REF,
@@ -386,13 +386,3 @@ class ConversationArchiveOptimisticAcceptanceTest {
         val GROUP_ID = "b2".repeat(32)
     }
 }
-
-private fun archiveTestDraftPersistence(): DraftPersistence =
-    object : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }

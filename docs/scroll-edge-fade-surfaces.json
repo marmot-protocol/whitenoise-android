@@ -33,7 +33,8 @@
     "conversation/ConversationTopBar.kt": "Timer explanation popup, compact windows and large text overflow.",
     "navigation": "Persistent shell chrome: dictation capsule and registered fixed action footers, including wrapped actions, constrained height and real IME insets.",
     "conversation/AttachmentCollectionProgress.kt": "Collection send progress: the expanded per-item state list under the composer accessory.",
-    "conversation/stickers": "Sticker sheet installed-pack grid with loading, failed and empty tiles; pack browser with loading, none, no-match, unreachable, search and link lookup states."
+    "conversation/stickers": "Sticker sheet installed-pack grid with loading, failed and empty tiles; pack browser with loading, none, no-match, unreachable, search and link lookup states.",
+    "conversation/InviteContextCard.kt": "Welcome request context card above the pending invite consent bar: inviter header, trust-signal rows, privacy disclosure, and large-font or compact-height overflow."
   },
   "exclusions": [
     {
@@ -2603,6 +2604,20 @@
         "SettingsList": 2
       },
       "family": "profile",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InviteContextCard.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "conversation/InviteContextCard.kt",
       "policy": "ordinary",
       "test_ids": [
         "SCR-001",

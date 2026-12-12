@@ -29,9 +29,6 @@
     <string name="dictation_recovery_open">Abrir app</string>
     <string name="dictation_recovery_expired_title">Dictado recuperable en la app</string>
     <string name="dictation_recovery_expired_text">La protección en segundo plano terminó. Abre White Noise para recuperar el dictado conservado.</string>
-    <string name="dictation_incomplete_title">Dictado incompleto</string>
-    <string name="dictation_incomplete_text">La transcripción se detuvo antes de terminar. Revisa el texto reconocido en el borrador antes de enviarlo.</string>
-    <string name="dictation_send_recognized_text">Enviar texto reconocido</string>
     <string name="dictation_stopped_remaining">La grabación se detuvo. Parte del audio no está transcrito.</string>
     <string name="dictation_finishing_microphone">Cerrando el micrófono…</string>
     <string name="dictation_audio_state_unavailable">No se pudo comprobar el audio conservado. Consérvalo e inténtalo de nuevo.</string>

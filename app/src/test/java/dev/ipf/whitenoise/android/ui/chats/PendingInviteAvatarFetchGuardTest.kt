@@ -539,11 +539,51 @@ class PendingInviteAvatarFetchGuardTest {
             true
         } == true
 
+    /** An accepted DM whose block list has not bound yet fails closed on remote avatar fetches until loaded. */
+    @Test
+    fun unboundBlockListMirrorSuppressesRemoteAvatarFetchUntilSnapshotLoads() {
+        val state =
+            runBlocking {
+                val created = appStateWithUnwarmedInviterProfile(seedEmptyBlockList = false)
+                created.warmProfilePresentationsBlocking(listOf(INVITER_HEX))
+                AvatarImageLoader.clear()
+                fetchedUrls.clear()
+                created
+            }
+        val acceptedDm =
+            chatItem(
+                pendingConfirmation = false,
+                groupName = "",
+                groupAvatarUrl = null,
+                otherMemberAccount = INVITER_HEX,
+                memberCount = 2,
+            )
+        composeRule.setContent {
+            ChatListItemAvatar(
+                item = acceptedDm,
+                appState = state,
+                accountRef = ACCOUNT_REF,
+                title = "Alice",
+                size = 48.dp,
+            )
+        }
+        settleComposeEffects()
+        assertEquals(emptyList<String>(), fetchedUrls.toList())
+
+        composeRule.runOnIdle {
+            state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(1uL, emptyList()), accountRef = ACCOUNT_REF)
+        }
+        awaitComposeUrl(INVITER_PICTURE_URL)
+    }
+
     /**
      * Populates the inviter's profile presentation in [WhiteNoiseAppState] so `appState.avatarUrl(INVITER_HEX)`
      * resolves synchronously, then clears any pre-warm traffic caused by seeding.
      */
-    private fun appStateWithUnwarmedInviterProfile(gate: CompletableDeferred<Unit>? = null): WhiteNoiseAppState =
+    private fun appStateWithUnwarmedInviterProfile(
+        gate: CompletableDeferred<Unit>? = null,
+        seedEmptyBlockList: Boolean = true,
+    ): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = ApplicationProvider.getApplicationContext<Context>(),
             draftStore = DraftStore(ShotsFixtures.NoDrafts),
@@ -567,7 +607,11 @@ class PendingInviteAvatarFetchGuardTest {
             },
             profileDisplayNameReader = { "Alice" },
             profileRefreshRequest = {},
-        )
+        ).also { state ->
+            if (seedEmptyBlockList) {
+                state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(0uL, emptyList()), accountRef = ACCOUNT_REF)
+            }
+        }
 
     private suspend fun warmedAppStateWithInviterProfile(): WhiteNoiseAppState {
         val state = appStateWithUnwarmedInviterProfile()

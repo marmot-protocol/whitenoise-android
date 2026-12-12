@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.onboarding.setup
 
 import dev.ipf.marmotkit.OnboardingActionFfi
-import dev.ipf.marmotkit.OnboardingFindingFfi
 import dev.ipf.marmotkit.OnboardingIssueFfi
 import dev.ipf.marmotkit.OnboardingStatusFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
@@ -47,12 +46,3 @@ internal val AccountSetupState.routineDeviceNotice: Boolean
 
 private val routineDeviceFindings =
     setOf(OnboardingIssueFfi.MULTI_DEVICE_UNSUPPORTED, OnboardingIssueFfi.OTHER_INSTALLATION_POSSIBLE)
-
-/** Device warnings already have dedicated copy; genuine failed checks still explain their recovery action. */
-internal val AccountSetupState.decisionFinding: OnboardingFindingFfi?
-    get() {
-        val step = currentStep ?: return null
-        return step.findings.firstOrNull {
-            step.step != OnboardingStepFfi.SINGLE_DEVICE || it.issue !in routineDeviceFindings
-        }
-    }

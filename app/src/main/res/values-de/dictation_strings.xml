@@ -7,9 +7,6 @@
     <string name="dictation_recovery_open">App öffnen</string>
     <string name="dictation_recovery_expired_title">Diktat in der App wiederherstellbar</string>
     <string name="dictation_recovery_expired_text">Der Hintergrundschutz ist beendet. Öffne White Noise, um das gespeicherte Diktat wiederherzustellen.</string>
-    <string name="dictation_incomplete_title">Unvollständiges Diktat</string>
-    <string name="dictation_incomplete_text">Die Transkription wurde vorzeitig beendet. Prüfe den erkannten Text im Entwurf, bevor du ihn sendest.</string>
-    <string name="dictation_send_recognized_text">Erkannten Text senden</string>
     <string name="dictation_stopped_remaining">Aufnahme beendet. Einige Audiodaten sind noch nicht transkribiert.</string>
     <string name="dictation_finishing_microphone">Mikrofon wird geschlossen…</string>
     <string name="dictation_audio_state_unavailable">Das gespeicherte Audio konnte nicht geprüft werden. Behalte es und versuche es erneut.</string>

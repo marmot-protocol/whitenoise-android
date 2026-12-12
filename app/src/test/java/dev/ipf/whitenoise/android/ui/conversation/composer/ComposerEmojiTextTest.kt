@@ -5,6 +5,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.core.MentionComposer
+import dev.ipf.whitenoise.android.ui.identityEmojiInlineId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -168,6 +169,38 @@ class ComposerEmojiTextTest {
         assertEquals("@Alice hi", first.text.text)
         assertSame(first, second)
         assertEquals("@Alice hello", updated.text.text)
+    }
+
+    @Test
+    fun mentionLabelsProjectIdentityEmojiSlotsInsideOneAtomicChipRange() {
+        val npub = "npub1" + "q".repeat(58)
+        val candidates =
+            MentionComposer.candidatesByNpub(
+                listOf(MentionComposer.Candidate("aa".repeat(32), npub, ":marmot:")),
+            )
+        val draft = "@$npub "
+        val mentions = MentionComposer.editingVisualText(draft, candidates)
+        val visual = composerVisualText(draft, mentions, emptyList(), setOf(":marmot:"))
+
+        assertEquals("@$COMPOSER_EMOJI_SLOT ", visual.mapping.text)
+        assertEquals(listOf(0..2), visual.mentionRanges)
+        assertEquals(listOf(identityEmojiInlineId(":marmot:")), visual.emoji.map { it.item })
+        assertEquals(1 to 2, visual.emoji.single().let { it.start to it.end })
+        assertEquals(0, visual.mapping.originalToTransformed(0))
+        assertEquals(3, visual.mapping.originalToTransformed(draft.length - 1))
+        assertEquals(draft.length - 1, visual.mapping.transformedToOriginal(3))
+
+        val mixedCandidates =
+            MentionComposer.candidatesByNpub(
+                listOf(MentionComposer.Candidate("aa".repeat(32), npub, "Ada :marmot: :chat_only: `:marmot:`")),
+            )
+        val mixedDraft = "@$npub :chat_only:"
+        val mixedMentions = MentionComposer.editingVisualText(mixedDraft, mixedCandidates)
+        val bodySlots = composerEmojiRanges(mixedDraft, setOf(":chat_only:"))
+        val mixed = composerVisualText(mixedDraft, mixedMentions, bodySlots, setOf(":marmot:"))
+
+        assertEquals("@Ada $COMPOSER_EMOJI_SLOT :chat_only: `:marmot:` $COMPOSER_EMOJI_SLOT", mixed.mapping.text)
+        assertEquals(listOf(identityEmojiInlineId(":marmot:"), ":chat_only:"), mixed.emoji.map { it.item })
     }
 
     private fun visual(text: String): ComposerVisualText =

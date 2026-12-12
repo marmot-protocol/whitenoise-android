@@ -16,7 +16,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentRunningBar.kt",
         "anchor": "fun AgentRunningBar(",
         "test_ids": [
-          "CON-081"
+          "CON-081",
+          "SEC-014"
         ]
       },
       {

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="invite_context_no_verified_identifier">Doğrulanmış tanımlayıcı yok</string>
+    <string name="invite_context_view_profile">Davet edenin profilini görüntüle</string>
+    <string name="invite_context_following_inviter">%1$s kişisini takip ediyorsunuz</string>
+    <string name="invite_context_following_person">Bu kişiyi takip ediyorsunuz</string>
+    <string name="invite_context_not_in_follows">Takip ettikleriniz arasında değil</string>
+    <plurals name="invite_context_shared_groups">
+        <item quantity="one">%1$d ortak grup</item>
+        <item quantity="other">%1$d ortak grup</item>
+    </plurals>
+    <string name="invite_context_no_shared_groups">Ortak grup yok</string>
+    <plurals name="invite_context_known_members">
+        <item quantity="one">Diğer %2$d üyeden %1$d kişi ağınızda</item>
+        <item quantity="other">Diğer %2$d üyeden %1$d kişi ağınızda</item>
+    </plurals>
+    <string name="invite_context_no_known_members">Diğer üyelerden hiçbiri ağınızda değil</string>
+    <string name="invite_context_privacy_disclosure">Siz kabul edene kadar medya ve bağlantı önizlemeleri kapalı kalır.</string>
+</resources>

@@ -103,10 +103,14 @@ internal suspend fun WhiteNoiseAppState.rememberAgentSender(update: Notification
             !update.isFromSelf &&
             !LocalNotificationFormatter.isReaction(update)
     if (!plainMessage || sender.isEmpty()) return update
-    agentSenders.isAgent(update.accountRef, update.groupIdHex, sender) {
-        runCatchingCancellable {
-            marmotIo { hasAgentItems(update.groupIdHex, sender) { timelineMessages(update.accountRef, it) } }
-        }.getOrNull()
+    val isAgent =
+        agentSenders.isAgent(update.accountRef, update.groupIdHex, sender) {
+            runCatchingCancellable {
+                marmotIo { hasAgentItems(update.groupIdHex, sender) { timelineMessages(update.accountRef, it) } }
+            }.getOrNull()
+        }
+    if (isAgent) {
+        rememberKnownAgent(update.accountRef, sender)
     }
     return update
 }

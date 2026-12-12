@@ -7,11 +7,8 @@ import dev.ipf.whitenoise.android.state.refreshManagementState
 
 /** The group change the details screen is running, which names the row that shows progress. */
 internal enum class GroupMutationAction {
-    SaveProfile,
     InviteMember,
     RemoveMember,
-    PromoteAdmin,
-    DemoteAdmin,
     SelfDemoteAdmin,
     TransferAdmin,
     DisappearingMessages,

@@ -3,19 +3,11 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import android.util.Log
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,9 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.EraseAllOutcome
@@ -37,11 +27,8 @@ import dev.ipf.whitenoise.android.state.finishErasingDevice
 import dev.ipf.whitenoise.android.state.forgetEraseAllFinishing
 import dev.ipf.whitenoise.android.state.markEraseAllFinishing
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 internal const val ERASE_ALL_APP_DATA_TAG = "settings.erase_all_app_data"
 internal const val ERASE_ALL_APP_DATA_CONTINUE_TAG = "settings.erase_all_app_data.continue"
@@ -274,41 +261,25 @@ internal fun EraseAllAppDataSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val terminal = rememberSheetTerminalMotion(sheetState, sheetState)
-    WhiteNoiseModalBottomSheet(
-        onDismissRequest = { terminal.close(onDismiss) },
-        sheetState = sheetState,
-    ) {
+    WhiteNoiseModalBottomSheet(onDismissRequest = { terminal.close(onDismiss) }, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().fadingVerticalScroll(rememberScrollState())) {
-            WhiteNoiseSheetHeader(stringResource(R.string.erase_all_app_data))
-            Column(
-                Modifier.padding(horizontal = WhiteNoiseSheetInset).padding(bottom = WhiteNoiseSheetInset),
-                verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField),
-            ) {
-                Text(stringResource(R.string.erase_all_app_data_sheet_intro))
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        stringResource(R.string.sign_out_and_wipe_sheet_destroyed_heading),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    WipeBullet(stringResource(R.string.erase_all_app_data_sheet_destroyed_accounts))
-                    WipeBullet(stringResource(R.string.erase_all_app_data_sheet_destroyed_keys))
-                    WipeBullet(stringResource(R.string.erase_all_app_data_sheet_destroyed_relays))
-                    WipeBullet(stringResource(R.string.erase_all_app_data_sheet_destroyed_device))
-                }
-                Text(
-                    stringResource(R.string.erase_all_app_data_sheet_kept),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedButton(
-                    onClick = { terminal.close(onConfirm) },
-                    modifier = Modifier.fillMaxWidth().testTag(ERASE_ALL_APP_DATA_CONTINUE_TAG),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) {
-                    Icon(painterResource(R.drawable.ic_delete), contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.erase_all_app_data))
-                }
-            }
+            DestructiveWipeBody(
+                copy =
+                    DestructiveWipeCopy(
+                        titleRes = R.string.erase_all_app_data,
+                        introRes = R.string.erase_all_app_data_sheet_intro,
+                        destroyedBullets =
+                            listOf(
+                                R.string.erase_all_app_data_sheet_destroyed_accounts,
+                                R.string.erase_all_app_data_sheet_destroyed_keys,
+                                R.string.erase_all_app_data_sheet_destroyed_relays,
+                                R.string.erase_all_app_data_sheet_destroyed_device,
+                            ),
+                        footerRes = R.string.erase_all_app_data_sheet_kept,
+                    ),
+                onConfirm = { terminal.close(onConfirm) },
+                confirmModifier = Modifier.testTag(ERASE_ALL_APP_DATA_CONTINUE_TAG),
+            )
         }
     }
 }

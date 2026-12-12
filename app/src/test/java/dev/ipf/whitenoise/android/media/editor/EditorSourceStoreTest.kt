@@ -22,8 +22,8 @@ import java.io.IOException
 class EditorSourceStoreTest {
     @Test
     fun stagePersistsAndReturnsSource() {
-        val payloads = InMemoryPayloads()
-        val records = InMemoryStrings()
+        val payloads = InMemoryEditorPayloads()
+        val records = InMemoryEditorStrings()
         val store = store(payloads, records)
         val bytes = "private photo".encodeToByteArray()
 
@@ -49,8 +49,8 @@ class EditorSourceStoreTest {
 
     @Test
     fun finalReleaseDeletesPayloadAndRecord() {
-        val payloads = InMemoryPayloads()
-        val records = InMemoryStrings()
+        val payloads = InMemoryEditorPayloads()
+        val records = InMemoryEditorStrings()
         val store = store(payloads, records)
         val lease = (store.stageBytes(byteArrayOf(9)) as EditorSourceStageResult.Success).lease
 
@@ -66,8 +66,8 @@ class EditorSourceStoreTest {
         val ids = sequenceOf("one", "two").iterator()
         val store =
             EditorSourceStore(
-                payloads = InMemoryPayloads(),
-                records = InMemoryStrings(),
+                payloads = InMemoryEditorPayloads(),
+                records = InMemoryEditorStrings(),
                 newId = ids::next,
                 maxSourceBytes = 3,
                 maxTotalBytes = 4,
@@ -80,8 +80,8 @@ class EditorSourceStoreTest {
 
     @Test
     fun failedMetadataCommitDoesNotPublishPayload() {
-        val payloads = InMemoryPayloads()
-        val records = InMemoryStrings().apply { failWrites = true }
+        val payloads = InMemoryEditorPayloads()
+        val records = InMemoryEditorStrings().apply { failWrites = true }
         val store = store(payloads, records)
 
         assertEquals(EditorSourceStageResult.Unavailable, store.stageBytes(byteArrayOf(1)))
@@ -90,8 +90,8 @@ class EditorSourceStoreTest {
 
     @Test
     fun encryptedRecordReadFailureNeverReleasesPayloadsAndCanRetry() {
-        val payloads = InMemoryPayloads()
-        val records = InMemoryStrings()
+        val payloads = InMemoryEditorPayloads()
+        val records = InMemoryEditorStrings()
         val lease = (store(payloads, records).stageBytes(byteArrayOf(1)) as EditorSourceStageResult.Success).lease
         records.failReads = true
         val reloaded = store(payloads, records)
@@ -129,8 +129,8 @@ class EditorSourceStoreTest {
 
     @Test
     fun reconciliationMetadataWriteFailureReturnsUnavailableWithoutDeletingPayloads() {
-        val payloads = InMemoryPayloads()
-        val records = InMemoryStrings()
+        val payloads = InMemoryEditorPayloads()
+        val records = InMemoryEditorStrings()
         val store = store(payloads, records)
         val lease = (store.stageBytes(byteArrayOf(1)) as EditorSourceStageResult.Success).lease
         records.failWrites = true
@@ -142,7 +142,7 @@ class EditorSourceStoreTest {
 
     @Test
     fun stageUriMapsMissingStreamToUnavailableWithoutPublishing() {
-        val payloads = InMemoryPayloads()
+        val payloads = InMemoryEditorPayloads()
         val store = store(payloads = payloads)
         val resolver = ApplicationProvider.getApplicationContext<Application>().contentResolver
         val uri = Uri.fromFile(File("/definitely-missing/editor-source/photo"))
@@ -154,7 +154,7 @@ class EditorSourceStoreTest {
 
     @Test
     fun stageUriMapsBoundedReadOverflowToTooLargeWithoutPublishing() {
-        val payloads = InMemoryPayloads()
+        val payloads = InMemoryEditorPayloads()
         val store = store(payloads = payloads, maxSourceBytes = 3)
         val resolver = ApplicationProvider.getApplicationContext<Application>().contentResolver
         val uri = Uri.parse("content://editor-source/large")
@@ -167,7 +167,7 @@ class EditorSourceStoreTest {
 
     @Test
     fun stageUriMapsIoAndSecurityFailuresToUnavailableWithoutPublishing() {
-        val payloads = InMemoryPayloads()
+        val payloads = InMemoryEditorPayloads()
         val store = store(payloads = payloads)
         val resolver = ApplicationProvider.getApplicationContext<Application>().contentResolver
         val ioUri = Uri.parse("content://editor-source/io")
@@ -193,8 +193,8 @@ class EditorSourceStoreTest {
     }
 
     private fun store(
-        payloads: InMemoryPayloads = InMemoryPayloads(),
-        records: InMemoryStrings = InMemoryStrings(),
+        payloads: InMemoryEditorPayloads = InMemoryEditorPayloads(),
+        records: InMemoryEditorStrings = InMemoryEditorStrings(),
         maxSourceBytes: Int = 64 * 1024 * 1024,
     ): EditorSourceStore {
         var nextId = 0
@@ -206,44 +206,4 @@ class EditorSourceStoreTest {
             maxSourceBytes = maxSourceBytes,
         )
     }
-}
-
-private class InMemoryPayloads : EditorEncryptedPayloadStore {
-    val values = linkedMapOf<String, ByteArray>()
-
-    override fun prepare() = Unit
-
-    override fun contains(key: String): Boolean = key in values
-
-    override fun get(key: String): ByteArray? = values[key]?.copyOf()
-
-    override fun put(
-        key: String,
-        bytes: ByteArray,
-    ): Boolean {
-        values[key] = bytes.copyOf()
-        return true
-    }
-
-    override fun remove(key: String) {
-        values.remove(key)
-    }
-
-    override fun clear() = values.clear()
-}
-
-private class InMemoryStrings : EditorStringStore {
-    var values = linkedMapOf<String, String>()
-    var failReads = false
-    var failWrites = false
-
-    override fun readAll(): Map<String, String>? = if (failReads) null else values.toMap()
-
-    override fun replaceAll(values: Map<String, String>): Boolean {
-        if (failWrites) return false
-        this.values = LinkedHashMap(values)
-        return true
-    }
-
-    override fun clear() = values.clear()
 }

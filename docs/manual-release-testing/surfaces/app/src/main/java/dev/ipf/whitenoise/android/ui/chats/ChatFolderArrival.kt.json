@@ -6,15 +6,15 @@
       {
         "surface": "Local continuity and ownership: ChatFolderArrival",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatFolderArrival.kt",
-        "anchor": "package dev.ipf.whitenoise.android",
+        "anchor": "package dev.ipf.whitenoise.android.ui.chats",
         "test_ids": [
           "CHL-002"
         ]
       },
       {
-        "surface": "Folder arrival first frame: chatFolderArrivalTranslation",
+        "surface": "Directional horizontal folder switch offsets: chatFolderSlideOffsets",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatFolderArrival.kt",
-        "anchor": "internal fun chatFolderArrivalTranslation(",
+        "anchor": "internal fun chatFolderSlideOffsets(",
         "test_ids": [
           "CHL-002"
         ]

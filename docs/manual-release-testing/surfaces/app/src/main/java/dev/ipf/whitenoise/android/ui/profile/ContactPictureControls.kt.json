@@ -66,14 +66,6 @@
         "test_ids": [
           "PRO-008"
         ]
-      },
-      {
-        "surface": "ContactPictureEditorPreview",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ContactPictureControls.kt",
-        "anchor": "fun ContactPictureEditorPreview(",
-        "test_ids": [
-          "PRO-008"
-        ]
       }
     ]
   },

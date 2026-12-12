@@ -16,10 +16,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.MarkdownBlockFfi
-import dev.ipf.marmotkit.MarkdownCodeBlockKindFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.whitenoise.android.core.SnippetHighlight
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.MarkdownMessageBody
@@ -30,6 +26,13 @@ import dev.ipf.whitenoise.android.ui.chats.GlobalSearchResultPresentation
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchResultRow
 import dev.ipf.whitenoise.android.ui.conversation.messages.LocalReaderPreparationDispatcher
 import dev.ipf.whitenoise.android.ui.conversation.messages.ReaderSelectablePlainText
+import dev.ipf.whitenoise.android.ui.mdCode
+import dev.ipf.whitenoise.android.ui.mdCodeBlock
+import dev.ipf.whitenoise.android.ui.mdDoc
+import dev.ipf.whitenoise.android.ui.mdEmph
+import dev.ipf.whitenoise.android.ui.mdParagraph
+import dev.ipf.whitenoise.android.ui.mdStrong
+import dev.ipf.whitenoise.android.ui.mdText
 import dev.ipf.whitenoise.android.ui.rememberMarkdownPreviewText
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.Dispatchers
@@ -76,32 +79,15 @@ class BuiltinEmojiScreenshotTest : ShotsComposeV2Test() {
 
     private fun capture(mode: Variant) {
         val rtl = mode == Variant.LargeRtl
-        val repeatedEmoji = MarkdownInlineFfi.Text("🦫 :marmot: 😀 :wn: :marmot::marmot: :wn::wn:")
         val malformedFence = "```\n``` trailing text\n:marmot: :wn:\n```\n:wn:"
         val document =
-            MarkdownDocumentFfi(
-                blocks =
-                    listOf(
-                        MarkdownBlockFfi.Paragraph(listOf(repeatedEmoji)),
-                        MarkdownBlockFfi.Paragraph(
-                            listOf(
-                                MarkdownInlineFfi.Strong(listOf(MarkdownInlineFfi.Text("Bold :marmot:"))),
-                                MarkdownInlineFfi.Text(" "),
-                                MarkdownInlineFfi.Emph(listOf(MarkdownInlineFfi.Text("Italic :wn:"))),
-                            ),
-                        ),
-                        MarkdownBlockFfi.Paragraph(
-                            listOf(
-                                MarkdownInlineFfi.Text("Code: "),
-                                MarkdownInlineFfi.Code(":marmot: :wn:"),
-                            ),
-                        ),
-                        MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text(":unknown: :WN: مرحبا :wn: نهاية"))),
-                        MarkdownBlockFfi.CodeBlock(MarkdownCodeBlockKindFfi.FENCED, "", ":marmot: :wn:"),
-                    ),
-                truncated = false,
-                blankLinesBefore = byteArrayOf(0, 0, 0, 0, 0),
-            )
+            mdDoc(
+                mdParagraph("🦫 :marmot: 😀 :wn: :marmot::marmot: :wn::wn:"),
+                mdParagraph(mdStrong("Bold :marmot:"), mdText(" "), mdEmph("Italic :wn:")),
+                mdParagraph(mdText("Code: "), mdCode(":marmot: :wn:")),
+                mdParagraph(":unknown: :WN: مرحبا :wn: نهاية"),
+                mdCodeBlock(":marmot: :wn:"),
+            ).copy(blankLinesBefore = byteArrayOf(0, 0, 0, 0, 0))
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalDensity provides Density(1f, if (rtl) 1.6f else 1f),

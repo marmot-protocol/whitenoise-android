@@ -15,8 +15,8 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppThemeMode
 import dev.ipf.whitenoise.android.state.BubbleSide
 import dev.ipf.whitenoise.android.state.BubbleTheme
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.updateGlobalBubbleColor
 import dev.ipf.whitenoise.android.ui.settings.ChatBubbleColorsScreen
@@ -89,7 +89,7 @@ class ChatBubbleColorsPreviewScreenshotTest : ShotsComposeTest() {
     private fun testAppState(mode: AppThemeMode): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(InMemoryDraftPersistence()),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { null },
             accounts = listOf(activeAccount()),
             activeAccountRef = ACCOUNT_REF,
@@ -111,14 +111,4 @@ class ChatBubbleColorsPreviewScreenshotTest : ShotsComposeTest() {
         const val ACCOUNT_HEX = "alice"
         const val SAVED_MINE = 0xFFB91C1CL
     }
-}
-
-/** Draft storage that never persists, so the screenshot fixture starts clean. */
-private class InMemoryDraftPersistence : DraftPersistence {
-    override fun read(): Map<String, String> = emptyMap()
-
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
 }

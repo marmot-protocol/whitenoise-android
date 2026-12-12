@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AvatarAcquisitionStateFfi
 import dev.ipf.marmotkit.AvatarAssetFfi
 import dev.ipf.marmotkit.AvatarAvailabilityFfi
+import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ConversationPresentationFfi
 import dev.ipf.marmotkit.PresentationResolutionFfi
@@ -178,6 +179,7 @@ class PrivateContactAvatarSurfaceTest {
                 accounts = listOf(UiOtherFixtures.account(OWNER, SELF)),
                 accountIdHexResolver = { SELF },
             )
+        state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(0uL, emptyList()), accountRef = OWNER)
         val store = state.contactPictureStore
         store.save(OWNER, PEER, "", "", ContactPictureChange.Replace(contactPicturePng(Color.RED))) { true }
         val reference = checkNotNull(store.reference(OWNER, PEER))

@@ -104,5 +104,5 @@ internal object ContactNicknamePreferences {
     // update.accountRef, and sign-out/wipe cleanup receives the same ref.
 
     /** Length-prefixes the account label so prefix-based cleanup cannot match another account. */
-    private fun accountKeyPrefix(accountRef: String): String = "$KeyPrefix${accountRef.length}:$accountRef:"
+    internal fun accountKeyPrefix(accountRef: String): String = "$KeyPrefix${accountRef.length}:$accountRef:"
 }

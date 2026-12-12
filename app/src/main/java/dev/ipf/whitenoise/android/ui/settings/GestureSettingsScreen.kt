@@ -14,7 +14,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.LayoutDirection
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.SwipeAction
@@ -25,7 +24,6 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.ChoiceDialog
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.qr.hasFlipToShowQrSensor
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 
 /** The swipe-action choice dialog, which Maestro and Compose tests find without depending on its row content. */
 internal const val GESTURE_PICKER_TAG = "gestures.picker"
@@ -250,22 +248,3 @@ private fun bindingTitle(binding: SwipeBinding): String =
             SwipeBinding.MessageRight, SwipeBinding.ChatRight -> R.string.gestures_right
         },
     )
-
-/** Shows the requested left-reply/right-forward setup alongside opt-in chat actions. */
-@Preview
-@Composable
-private fun GestureSettingsPreview() {
-    WhiteNoiseTheme {
-        GestureSettingsContent(
-            SwipePreferenceState(
-                SwipeAction.Reply,
-                SwipeAction.Forward,
-                SwipeAction.ReadUnread,
-                SwipeAction.MuteUnmute,
-            ),
-            { _, _ -> },
-            {},
-            {},
-        )
-    }
-}

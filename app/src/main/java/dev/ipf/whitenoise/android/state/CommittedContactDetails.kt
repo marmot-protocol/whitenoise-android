@@ -25,6 +25,23 @@ internal class CommittedContactDetails(
         return key?.let(::get)?.let(ProfileSanitizer::displayName)
     }
 
+    /** All committed private nicknames [account] has saved, keyed by lowercase contact hex. */
+    fun allNicknames(account: String?): Map<String, String> {
+        val normalizedAccount = account?.trim()?.takeIf(String::isNotEmpty) ?: return emptyMap()
+        val prefix = ContactNicknamePreferences.accountKeyPrefix(normalizedAccount)
+        val result = LinkedHashMap<String, String>()
+        readSnapshot().forEach { (key, value) ->
+            if (key.startsWith(prefix)) {
+                val contactHex = key.substring(prefix.length)
+                val sanitized = ProfileSanitizer.displayName(value)
+                if (contactHex.isNotEmpty() && sanitized != null) {
+                    result[contactHex] = sanitized
+                }
+            }
+        }
+        return result
+    }
+
     /** The committed private notes [account] keeps for [contact]. */
     fun notes(
         account: String?,

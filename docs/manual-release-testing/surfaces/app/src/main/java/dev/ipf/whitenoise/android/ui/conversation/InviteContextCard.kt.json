@@ -1,0 +1,156 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InviteContextCard.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "Custom emoji authored labels: InviteContextCard",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InviteContextCard.kt",
+        "anchor": "EmojiLabel(",
+        "test_ids": [
+          "MSG-037",
+          "CON-103"
+        ]
+      },
+      {
+        "surface": "ConversationInvitePreview",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InviteContextCard.kt",
+        "anchor": "fun ConversationInvitePreview(",
+        "test_ids": [
+          "CON-103"
+        ]
+      },
+      {
+        "surface": "InviteContextCard",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InviteContextCard.kt",
+        "anchor": "fun InviteContextCard(",
+        "test_ids": [
+          "CON-103"
+        ]
+      },
+      {
+        "surface": "InviteContextInviterHeader",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InviteContextCard.kt",
+        "anchor": "fun InviteContextInviterHeader(",
+        "test_ids": [
+          "CON-103"
+        ]
+      },
+      {
+        "surface": "InviteContextIdentifierLine",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InviteContextCard.kt",
+        "anchor": "fun InviteContextIdentifierLine(",
+        "test_ids": [
+          "CON-103"
+        ]
+      },
+      {
+        "surface": "InviteContextTrustSignals",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InviteContextCard.kt",
+        "anchor": "fun InviteContextTrustSignals(",
+        "test_ids": [
+          "CON-103"
+        ]
+      },
+      {
+        "surface": "InviteContextTrustSignalRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InviteContextCard.kt",
+        "anchor": "fun InviteContextTrustSignalRow(",
+        "test_ids": [
+          "CON-103"
+        ]
+      },
+      {
+        "surface": "InviteContextPrivacyDisclosure",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InviteContextCard.kt",
+        "anchor": "fun InviteContextPrivacyDisclosure(",
+        "test_ids": [
+          "CON-103"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:invite_context_no_verified_identifier",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InviteContextCard.kt",
+        "anchor": "R.string.invite_context_no_verified_identifier",
+        "test_ids": [
+          "CON-103"
+        ]
+      },
+      {
+        "surface": "string:invite_context_view_profile",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InviteContextCard.kt",
+        "anchor": "R.string.invite_context_view_profile",
+        "test_ids": [
+          "CON-103"
+        ]
+      },
+      {
+        "surface": "string:invite_context_following_inviter",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InviteContextCard.kt",
+        "anchor": "R.string.invite_context_following_inviter",
+        "test_ids": [
+          "CON-103"
+        ]
+      },
+      {
+        "surface": "string:invite_context_following_person",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InviteContextCard.kt",
+        "anchor": "R.string.invite_context_following_person",
+        "test_ids": [
+          "CON-103"
+        ]
+      },
+      {
+        "surface": "string:invite_context_not_in_follows",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InviteContextCard.kt",
+        "anchor": "R.string.invite_context_not_in_follows",
+        "test_ids": [
+          "CON-103"
+        ]
+      },
+      {
+        "surface": "string:invite_context_no_shared_groups",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InviteContextCard.kt",
+        "anchor": "R.string.invite_context_no_shared_groups",
+        "test_ids": [
+          "CON-103"
+        ]
+      },
+      {
+        "surface": "string:invite_context_no_known_members",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InviteContextCard.kt",
+        "anchor": "R.string.invite_context_no_known_members",
+        "test_ids": [
+          "CON-103"
+        ]
+      },
+      {
+        "surface": "string:invite_context_privacy_disclosure",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InviteContextCard.kt",
+        "anchor": "R.string.invite_context_privacy_disclosure",
+        "test_ids": [
+          "CON-103"
+        ]
+      },
+      {
+        "surface": "string:profile_nip05_verified",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InviteContextCard.kt",
+        "anchor": "R.string.profile_nip05_verified",
+        "test_ids": [
+          "CON-103"
+        ]
+      },
+      {
+        "surface": "string:someone",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InviteContextCard.kt",
+        "anchor": "R.string.someone",
+        "test_ids": [
+          "CON-103"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -11,25 +11,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.MarkdownInlineFfi
-import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
-import dev.ipf.marmotkit.MarkdownNostrEntityFfi
-import dev.ipf.marmotkit.MarkdownNostrHrpFfi
 import dev.ipf.whitenoise.android.ui.conversation.messages.colorFromArgb
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubblePresentation
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCard
@@ -38,6 +29,14 @@ import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardModel
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardState
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventReaderScreen
 import dev.ipf.whitenoise.android.ui.conversation.nostr.rememberNostrEventPreviewState
+import dev.ipf.whitenoise.android.ui.mdDoc
+import dev.ipf.whitenoise.android.ui.mdImage
+import dev.ipf.whitenoise.android.ui.mdLink
+import dev.ipf.whitenoise.android.ui.mdNostrUri
+import dev.ipf.whitenoise.android.ui.mdParagraph
+import dev.ipf.whitenoise.android.ui.mdParagraphDoc
+import dev.ipf.whitenoise.android.ui.mdStrong
+import dev.ipf.whitenoise.android.ui.mdText
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -249,96 +248,68 @@ class NostrEventCardScreenshotTest : ShotsComposeTest() {
         title: String,
         body: String,
         imageUrls: List<String> = emptyList(),
-    ) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface(Modifier.width(360.dp).height(900.dp).testTag(TAG)) {
-                    NostrEventReaderScreen(
-                        card = card(kind, eventKind, title, body, readerBody = body).copy(imageUrls = imageUrls),
-                        document = null,
-                        parsing = false,
-                        authorDisplayName = { "Alex Morgan" },
-                        mentionDisplayName = { null },
-                        onNostrProfileTap = {},
-                        onCopyReference = {},
-                        onOpenExternal = {},
-                        onDismiss = {},
-                    )
-                }
-            }
-        }
-    }
+    ) = renderReader(
+        card = card(kind, eventKind, title, body, readerBody = body).copy(imageUrls = imageUrls),
+        document = null,
+    )
 
     /** Renders a deterministic note-reader fixture under one requested visual configuration. */
     private fun renderNoteReader(
         width: Dp = 360.dp,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+    ) = renderReader(
+        card =
+            card(
+                kind = NostrEventCardKind.Note,
+                eventKind = 1,
+                title = null,
+                summary = "A compact note preview.",
+                readerBody = NOTE_READER_BODY,
+            ),
+        document = noteReaderDocument(),
+        width = width,
+        layoutDirection = layoutDirection,
+    )
+
+    private fun renderReader(
+        card: NostrEventCardModel,
+        document: MarkdownDocumentFfi?,
+        width: Dp = 360.dp,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                val density = LocalDensity.current
-                CompositionLocalProvider(
-                    LocalDensity provides Density(density.density, 1f),
-                    LocalLayoutDirection provides layoutDirection,
-                ) {
-                    Surface(
-                        modifier = Modifier.width(width).height(900.dp).testTag(TAG),
-                    ) {
-                        NostrEventReaderScreen(
-                            card =
-                                card(
-                                    kind = NostrEventCardKind.Note,
-                                    eventKind = 1,
-                                    title = null,
-                                    summary = "A compact note preview.",
-                                    readerBody = NOTE_READER_BODY,
-                                ),
-                            document = noteReaderDocument(),
-                            parsing = false,
-                            authorDisplayName = { "Alex Morgan" },
-                            mentionDisplayName = { null },
-                            onNostrProfileTap = {},
-                            onCopyReference = {},
-                            onOpenExternal = {},
-                            onDismiss = {},
-                        )
-                    }
-                }
-            }
+        composeRule.setScaledSurface(
+            look = ShotsLook(rtl = layoutDirection == LayoutDirection.Rtl),
+            modifier = Modifier.width(width).height(900.dp).testTag(TAG),
+        ) {
+            NostrEventReaderScreen(
+                card = card,
+                document = document,
+                parsing = false,
+                authorDisplayName = { "Alex Morgan" },
+                mentionDisplayName = { null },
+                onNostrProfileTap = {},
+                onCopyReference = {},
+                onOpenExternal = {},
+                onDismiss = {},
+            )
         }
     }
 
     /** Builds the parsed Markdown shown in every note-reader baseline. */
     private fun noteReaderDocument() =
-        MarkdownDocumentFfi(
-            blocks =
-                listOf(
-                    MarkdownBlockFfi.Paragraph(
-                        listOf(
-                            MarkdownInlineFfi.Text("This is the complete referenced note, including "),
-                            MarkdownInlineFfi.Strong(listOf(MarkdownInlineFfi.Text("important context"))),
-                            MarkdownInlineFfi.Text(" that the timeline preview could not show."),
-                        ),
-                    ),
-                    MarkdownBlockFfi.Paragraph(
-                        listOf(
-                            MarkdownInlineFfi.Text("Read the "),
-                            MarkdownInlineFfi.Link(
-                                dest = "https://example.com/project",
-                                title = null,
-                                children = listOf(MarkdownInlineFfi.Text("project page")),
-                                classification = MarkdownLinkDestinationKindFfi.WEB,
-                            ),
-                            MarkdownInlineFfi.Text(" or inspect "),
-                            MarkdownInlineFfi.NostrUri(
-                                MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NOTE, NESTED_NOTE),
-                            ),
-                            MarkdownInlineFfi.Text(" without recursively expanding it."),
-                        ),
-                    ),
-                ),
-            truncated = false,
-            blankLinesBefore = byteArrayOf(),
+        mdDoc(
+            mdParagraph(
+                mdText("This is the complete referenced note, including "),
+                mdStrong("important context"),
+                mdText(" that the timeline preview could not show."),
+            ),
+            mdParagraph(
+                mdText("Read the "),
+                mdLink("https://example.com/project", "project page"),
+                mdText(" or inspect "),
+                mdNostrUri(NESTED_NOTE),
+                mdText(" without recursively expanding it."),
+            ),
         )
 
     @Test fun bodyImageCardUsesNativeDocumentAndManualAction() {
@@ -381,33 +352,14 @@ class NostrEventCardScreenshotTest : ShotsComposeTest() {
         capture("nostr_event_manual_image_cards_light")
     }
 
-    private fun bodyImageSnapshotDocument(text: String): dev.ipf.marmotkit.MarkdownDocumentFfi {
-        val inline =
+    private fun bodyImageSnapshotDocument(text: String): MarkdownDocumentFfi =
+        mdParagraphDoc(
             if (text == "Photo in the full body") {
-                dev.ipf.marmotkit.MarkdownInlineFfi.Image(
-                    dest = "https://images.example/body-snapshot",
-                    title = null,
-                    alt =
-                        listOf(
-                            dev.ipf.marmotkit.MarkdownInlineFfi
-                                .Text("A photograph"),
-                        ),
-                    classification = dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi.WEB,
-                )
+                mdImage("https://images.example/body-snapshot", alt = "A photograph")
             } else {
-                dev.ipf.marmotkit.MarkdownInlineFfi
-                    .Text(text)
-            }
-        return dev.ipf.marmotkit.MarkdownDocumentFfi(
-            blocks =
-                listOf(
-                    dev.ipf.marmotkit.MarkdownBlockFfi
-                        .Paragraph(listOf(inline)),
-                ),
-            truncated = false,
-            blankLinesBefore = byteArrayOf(),
+                mdText(text)
+            },
         )
-    }
 
     @Test fun kindOneNoteShowsExplicitImageAndVideoActions() {
         render(darkTheme = false) {
@@ -433,27 +385,19 @@ class NostrEventCardScreenshotTest : ShotsComposeTest() {
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
         content: @Composable () -> Unit,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
-                val density = LocalDensity.current
-                CompositionLocalProvider(
-                    LocalDensity provides Density(density.density, fontScale),
-                    LocalLayoutDirection provides layoutDirection,
-                ) {
-                    Surface {
-                        Column(
-                            modifier =
-                                Modifier
-                                    .width(360.dp)
-                                    .background(MaterialTheme.colorScheme.surface)
-                                    .padding(16.dp)
-                                    .testTag(TAG),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            content()
-                        }
-                    }
-                }
+        composeRule.setScaledSurface(
+            look = ShotsLook(darkTheme, amoled, fontScale, rtl = layoutDirection == LayoutDirection.Rtl),
+        ) {
+            Column(
+                modifier =
+                    Modifier
+                        .width(360.dp)
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(16.dp)
+                        .testTag(TAG),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                content()
             }
         }
     }
