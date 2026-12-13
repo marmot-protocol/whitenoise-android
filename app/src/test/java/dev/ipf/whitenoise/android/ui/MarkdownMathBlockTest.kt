@@ -100,6 +100,7 @@ class MarkdownMathBlockTest {
         assertNotNull(parseDisplayMath("\\sqrt ".repeat(8) + "x"))
         assertNull(parseDisplayMath("x^2 % explanation"))
         assertNull(parseDisplayMath("""\text{50% off} + x^2"""))
+        assertNull(parseDisplayMath("a " + "& ".repeat(80) + "b"))
         assertNull(parseDisplayMath((1..20).joinToString(" \\\\ ") { "x_$it = $it" }))
 
         val plainAscii = requireNotNull(parseDisplayMath("a + b"))
@@ -136,6 +137,31 @@ class MarkdownMathBlockTest {
             equalsNodes[1].boundsInRoot.left,
             0.5f,
         )
+    }
+
+    @Test
+    fun sparseAlignedEquationComposesOnlyParsedCellsNotDenseEmptyPadding() {
+        val wideRow = (1..10).joinToString(" & ") { "c_$it" }
+        val shortRows = (1..10).joinToString(" \\\\ ") { "r_$it" }
+        val sparseTex = "$wideRow \\\\ $shortRows"
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                Surface {
+                    MarkdownMessageBody(
+                        document =
+                            MarkdownDocumentFfi(
+                                blocks = listOf(MarkdownBlockFfi.MathBlock(sparseTex)),
+                                truncated = false,
+                                blankLinesBefore = byteArrayOf(0),
+                            ),
+                    )
+                }
+            }
+        }
+        // 10 cells in the wide row + 1 cell in each of 10 short rows = 20 cells (not 11 * 10 = 110).
+        val renderedCells =
+            composeRule.onAllNodesWithTag(MARKDOWN_MATH_CELL_TAG, useUnmergedTree = true).fetchSemanticsNodes()
+        assertEquals(20, renderedCells.size)
     }
 
     @Test

@@ -54,6 +54,7 @@ import dev.ipf.whitenoise.android.ui.theme.Radii
 
 internal const val MARKDOWN_MATH_TYPESET_TAG = "markdown-math-typeset"
 internal const val MARKDOWN_MATH_COPY_TAG = "markdown-math-copy"
+internal const val MARKDOWN_MATH_CELL_TAG = "markdown-math-cell"
 
 /** Lets chunked reader surfaces force raw source fallback when the original unsplit math block was ineligible. */
 internal val LocalAllowDisplayMathTypesetting = staticCompositionLocalOf { true }
@@ -183,6 +184,12 @@ private fun MathDocumentLayout(
     }
 }
 
+private data class IndexedMathCell(
+    val row: Int,
+    val col: Int,
+    val nodes: List<MathNode>,
+)
+
 @Composable
 private fun MathAlignedGrid(
     document: DisplayMathDocument,
@@ -190,45 +197,68 @@ private fun MathAlignedGrid(
 ) {
     val rowCount = document.lines.size
     val columnCount = document.lines.maxOf { it.cells.size }
+    val cells =
+        remember(document) {
+            document.lines.flatMapIndexed { row, line ->
+                line.cells.mapIndexedNotNull { col, cell ->
+                    if (cell.isNotEmpty()) IndexedMathCell(row, col, cell) else null
+                }
+            }
+        }
     val columnGapPx = with(LocalDensity.current) { Dimens.spaceSm.roundToPx() }
     val rowGapPx = with(LocalDensity.current) { Dimens.spaceSm.roundToPx() }
     Layout(
         content = {
-            document.lines.forEach { line ->
-                repeat(columnCount) { col ->
-                    MathNodeSequence(
-                        nodes = line.cells.getOrNull(col).orEmpty(),
-                        tier = MathTextTier.Normal,
-                        color = contentColor,
-                    )
-                }
+            cells.forEach { cell ->
+                MathNodeSequence(
+                    nodes = cell.nodes,
+                    tier = MathTextTier.Normal,
+                    color = contentColor,
+                    modifier = Modifier.testTag(MARKDOWN_MATH_CELL_TAG),
+                )
             }
         },
     ) { measurables, constraints ->
         val cellConstraints = Constraints(0, Constraints.Infinity, 0, Constraints.Infinity)
-        val grid = measurables.map { it.measure(cellConstraints) }.chunked(columnCount)
-        val colWidths = IntArray(columnCount) { col -> grid.maxOf { row -> row[col].width } }
-        val rowHeights = IntArray(rowCount) { row -> grid[row].maxOf { it.height } }
-        val totalWidth = colWidths.sum() + columnGapPx * (columnCount - 1).coerceAtLeast(0)
-        val totalHeight = rowHeights.sum() + rowGapPx * (rowCount - 1).coerceAtLeast(0)
+        val placeables = measurables.map { it.measure(cellConstraints) }
+        val colWidths = IntArray(columnCount)
+        val rowHeights = IntArray(rowCount)
+        cells.forEachIndexed { index, cell ->
+            colWidths[cell.col] = maxOf(colWidths[cell.col], placeables[index].width)
+            rowHeights[cell.row] = maxOf(rowHeights[cell.row], placeables[index].height)
+        }
+        val (colStarts, totalWidth) = mathGridOffsets(colWidths, columnGapPx)
+        val (rowStarts, totalHeight) = mathGridOffsets(rowHeights, rowGapPx)
         layout(
             width = totalWidth.coerceIn(constraints.minWidth, constraints.maxWidth),
             height = totalHeight.coerceIn(constraints.minHeight, constraints.maxHeight),
         ) {
-            var y = 0
-            grid.forEachIndexed { rowIndex, row ->
-                var x = 0
-                val rowHeight = rowHeights[rowIndex]
-                row.forEachIndexed { colIndex, placeable ->
-                    val alignRight = !document.casesBrace && colIndex % 2 == 0
-                    val cellX = if (alignRight) x + (colWidths[colIndex] - placeable.width) else x
-                    placeable.placeRelative(cellX, y + (rowHeight - placeable.height) / 2)
-                    x += colWidths[colIndex] + columnGapPx
-                }
-                y += rowHeight + rowGapPx
+            cells.forEachIndexed { index, cell ->
+                val p = placeables[index]
+                val alignRight = !document.casesBrace && cell.col % 2 == 0
+                val cellX =
+                    if (alignRight) {
+                        colStarts[cell.col] + (colWidths[cell.col] - p.width)
+                    } else {
+                        colStarts[cell.col]
+                    }
+                p.placeRelative(cellX, rowStarts[cell.row] + (rowHeights[cell.row] - p.height) / 2)
             }
         }
     }
+}
+
+private fun mathGridOffsets(
+    sizes: IntArray,
+    gapPx: Int,
+): Pair<IntArray, Int> {
+    val starts = IntArray(sizes.size)
+    var offset = 0
+    for (index in sizes.indices) {
+        starts[index] = offset
+        offset += sizes[index] + gapPx
+    }
+    return starts to (offset - gapPx).coerceAtLeast(0)
 }
 
 @Composable
@@ -236,8 +266,10 @@ private fun MathNodeSequence(
     nodes: List<MathNode>,
     tier: MathTextTier,
     color: Color,
+    modifier: Modifier = Modifier,
 ) {
     Row(
+        modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(1.dp),
     ) {

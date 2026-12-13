@@ -4,6 +4,7 @@ private const val MAX_MATH_SOURCE_CHARS = 2_048
 private const val MAX_MATH_DEPTH = 8
 private const val MAX_MATH_NODES = 256
 private const val MAX_MATH_LINES = 16
+private const val MAX_MATH_CELLS = 64
 private const val BEGIN_PREFIX = "\\begin{"
 private const val END_PREFIX = "\\end{"
 
@@ -123,10 +124,11 @@ private class MathParserState(
     fun parseLines(): List<DisplayMathLine>? {
         val result = mutableListOf<DisplayMathLine>()
         var currentCells = mutableListOf<List<MathNode>>()
+        var totalCells = 0
         var failed = false
         while (!failed && cursor.pos <= cursor.input.length) {
             val segment = parseSequence(depth = 0, stopAtCellOrLine = true)
-            if (segment == null) {
+            if (segment == null || ++totalCells > MAX_MATH_CELLS) {
                 failed = true
             } else {
                 currentCells.add(segment)
