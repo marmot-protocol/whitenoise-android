@@ -188,15 +188,15 @@ internal suspend fun runUnifiedEditFlight(
     val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
     val scaledBaseMillis = COMPOSER_EDIT_MOTION_MILLIS.toDouble() * scale
     if (!scale.isFinite() || scale <= 0f || scaledBaseMillis > EDIT_MAX_SCALED_FLIGHT_MILLIS) return
-    // Let frame 0 (handoff overlay + prefilled composer) commit before starting the motion clocks.
-    withFrameNanos {}
+    // Start both clocks during the composition that mounts the overlay. Each Animatable takes its start
+    // time from the next frame; the decelerating chrome curve makes the lead-in visible on the frame after.
     coroutineScope {
         val chromeDeadline =
             scaledMillis(EDIT_CHROME_DISMISS_MILLIS.toLong() + EDIT_MOTION_DEADLINE_BUFFER_MILLIS, scale)
         val chromeJob =
             launch {
                 withTimeoutOrNull(chromeDeadline) {
-                    chromeProgress.animateTo(1f, tween(EDIT_CHROME_DISMISS_MILLIS, easing = FastOutSlowInEasing))
+                    chromeProgress.animateTo(1f, tween(EDIT_CHROME_DISMISS_MILLIS, easing = LinearOutSlowInEasing))
                 }
             }
         try {
