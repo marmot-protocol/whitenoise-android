@@ -163,7 +163,8 @@ private fun rememberAgentSelectorEntries(
                             previous = seen?.lab,
                             hadPrevious = seen != null && seen.session == session,
                         )
-                    SideEffect { seenMarks[hex] = SeenAgentMark(session, lab) }
+                    // An item that names no session cannot replace the mark a named session will come back to.
+                    if (session != null) SideEffect { seenMarks[hex] = SeenAgentMark(session, lab) }
                     AgentSelectorEntry(
                         pubkeyHex = hex,
                         name = name,
@@ -408,7 +409,7 @@ private val AgentStatus?.selectorDescription: Int
 
 /** The mark an agent's button last showed and the session it showed it for. */
 private data class SeenAgentMark(
-    val session: String?,
+    val session: String,
     val lab: AgentLab?,
 )
 
