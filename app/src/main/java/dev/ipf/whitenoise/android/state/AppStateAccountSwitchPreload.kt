@@ -148,8 +148,10 @@ private suspend fun WhiteNoiseAppState.prewarmSwitchAvatars(
 private fun WhiteNoiseAppState.switchTopBarIds(
     accountRef: String,
     plan: AccountSwitchPreloadPlan,
-): List<String> =
-    if (plan.includeTopBarProfileSeeds) accountSwitchProfileSeedIds(emptyList(), accounts, accountRef) else emptyList()
+): List<String> {
+    if (!plan.includeTopBarProfileSeeds) return emptyList()
+    return accountSwitchProfileSeedIds(emptyList(), accounts, accountRef)
+}
 
 /**
  * Loads the member and top-bar identity seeds for [rows]. A [prefetchedProfiles] read is reused

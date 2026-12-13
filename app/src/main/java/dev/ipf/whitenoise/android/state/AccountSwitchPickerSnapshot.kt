@@ -3,8 +3,12 @@ package dev.ipf.whitenoise.android.state
 import java.util.Locale
 
 /** The prepared snapshot, with picker profiles refreshed for edits that landed during activation. */
-internal fun WhiteNoiseAppState.latestPickerSnapshot(prepared: PreparedAccountSessionActivation) =
-    prepared.snapshot?.let(::latestPickerProfiles)
+internal fun WhiteNoiseAppState.latestPickerSnapshot(
+    prepared: PreparedAccountSessionActivation,
+): AccountSwitchLocalSnapshot? {
+    val snapshot = prepared.snapshot ?: return null
+    return latestPickerProfiles(snapshot)
+}
 
 /** An authoritative profile edit can land while rows, avatars or shortcut removal are pending. */
 internal fun WhiteNoiseAppState.latestPickerProfiles(snapshot: AccountSwitchLocalSnapshot): AccountSwitchLocalSnapshot {
