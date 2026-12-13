@@ -8,12 +8,14 @@ import android.os.Build
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -38,12 +40,14 @@ import dev.ipf.whitenoise.android.media.pdf.PdfMetadataResult
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataScrubber
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
+import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.CollectionChunkState
 import dev.ipf.whitenoise.android.state.CollectionItem
 import dev.ipf.whitenoise.android.state.CollectionItemKind
 import dev.ipf.whitenoise.android.state.CollectionItemState
 import dev.ipf.whitenoise.android.state.CollectionOperationPhase
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.PlannedCollectionItem
 import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.page
@@ -52,7 +56,9 @@ import dev.ipf.whitenoise.android.state.withChunkState
 import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_BOTTOM_BAR_TAG
 import dev.ipf.whitenoise.android.ui.conversation.ConversationMediaSender
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScreen
+import dev.ipf.whitenoise.android.ui.conversation.liveCollectionTimeline
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
+import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -80,7 +86,7 @@ internal class PhotoCollectionRecoveryFixture(
     /** Opens the real consent dialog after Resume closes the inline Details card. */
     fun verifyPausedPdfConsent() =
         withRecoveryRun { run ->
-            mountConversation(run, mutableStateOf(true))
+            mountConversation(run)
             val registry = run.harness.state.attachmentCollections
             val operation = pausedPdfOperation(run)
             assertTrue(withContext(Dispatchers.IO) { registry.start(operation) })
@@ -148,8 +154,7 @@ internal class PhotoCollectionRecoveryFixture(
         removeSource: Boolean,
     ) {
         val (state, controller) = run.harness.let { it.state to it.controller }
-        val mounted = mutableStateOf(true)
-        mountConversation(run, mounted)
+        val mounted = mountConversation(run)
         val photos =
             listOf(photo(run.session.root, "red.jpg", Color.RED), photo(run.session.root, "blue.jpg", Color.BLUE))
         val composer = rule.onNodeWithTag(CONVERSATION_BOTTOM_BAR_TAG)
@@ -184,21 +189,21 @@ internal class PhotoCollectionRecoveryFixture(
         rule.onNodeWithTag("conversation.attachment.collection.progress").assertDoesNotExist()
         rule.onNode(hasSetTextAction()).performTextInput("reply still editable")
         rule.onNodeWithText("reply still editable").assertIsDisplayed()
-        rule.runOnIdle { mounted.value = false }
+        rule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
+        rule.waitUntil(30_000) { mounted.value == null }
         details.assertDoesNotExist()
         if (acceptedBeforeFailure == 0) {
             rule.runOnIdle { dropRetainedUpload(controller, token) }
         }
         if (removeSource) assertTrue(photos.first().delete())
         HeldAttachmentCancellationProbe.control(run.session.blobPort, "/__allow-uploads")
-        rule.runOnIdle { mounted.value = true }
-        // A newly mounted transcript withholds semantics until its first viewport is anchored.
-        rule.waitUntil(30_000) { details.isDisplayed() }
+        reopenFromChatList(run, mounted)
+        awaitRecoveryDetails(controller, blocked.id, token)
         val restored = requireNotNull(operation())
-        assertEquals(blocked.id, restored.id)
+        assertTrue("the same collection remains blocked", blocked.id == restored.id)
         assertEquals(CollectionOperationPhase.BLOCKED, restored.phase)
         assertEquals(acceptedBeforeFailure, restored.published)
-        assertEquals(token, restored.nextChunk?.clientToken)
+        assertTrue("the same chunk waits for retry", token == restored.nextChunk?.clientToken)
         retryFailedRow(token)
         if (removeSource) {
             rule.waitUntil(45_000) { state.toast?.detail == AppText.Resource(R.string.attachment_collection_reselect) }
@@ -208,25 +213,63 @@ internal class PhotoCollectionRecoveryFixture(
         assertReceived(run, photos.size - if (removeSource) 1 else 0)
     }
 
-    /** Mounts the conversation and waits for it to be ready to send. */
-    private suspend fun mountConversation(
+    /** Re-enters with the native chat-list row and its unread boundary. */
+    private suspend fun reopenFromChatList(
         run: RecoveryRun,
-        mounted: MutableState<Boolean>,
+        mounted: MutableState<ChatListItem?>,
     ) {
+        val chat = run.harness.state.loadNotificationChatListItem(run.peers.sender.label, run.peers.group)
+        checkNotNull(chat.projection) { "chat-list re-entry requires an authoritative row" }
+        rule.runOnIdle { mounted.value = chat }
+    }
+
+    /** Reports only local state and visibility flags if the remounted Details control fails to appear. */
+    private fun awaitRecoveryDetails(
+        controller: ConversationController,
+        operationId: String,
+        token: String,
+    ) {
+        val details = rule.onNodeWithTag("conversation.attachment.collection.details")
+        try {
+            rule.waitUntil(30_000) { details.isDisplayed() }
+        } catch (timeout: ComposeTimeoutException) {
+            val state =
+                rule.runOnIdle {
+                    val blocked = controller.appState.attachmentCollections.operations.value[operationId]
+                    val timeline = controller.liveCollectionTimeline()
+                    val failed =
+                        controller.timeline.any {
+                            it.record.messageIdHex == token && it.status == MessageStatus.Failed
+                        }
+                    "phase=${blocked?.phase} sameToken=${blocked?.nextChunk?.clientToken == token} failedRow=$failed " +
+                        "controls=${timeline.controlsByRow.size} pendingRows=${timeline.pendingRows.size}"
+                }
+            val revealed = rule.onNodeWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE).isDisplayed()
+            val failedRowVisible = rule.onNodeWithTag(messageBubbleRowTestTag(token)).isDisplayed()
+            throw AssertionError(
+                "Recovery Details did not appear: $state revealed=$revealed rowVisible=$failedRowVisible",
+                timeout,
+            )
+        }
+    }
+
+    /** Mounts the conversation and waits for it to be ready to send. */
+    private suspend fun mountConversation(run: RecoveryRun): MutableState<ChatListItem?> {
         val (state, controller) = run.harness.let { it.state to it.controller }
-        val chat = state.loadCreatedChatListItem(run.peers.group)
+        val mounted = mutableStateOf<ChatListItem?>(state.loadCreatedChatListItem(run.peers.group))
         withContext(Dispatchers.Main.immediate) {
             controller.retryMembers()
             controller.start()
         }
         rule.setContent {
-            if (mounted.value) {
+            mounted.value?.let { chat ->
                 WhiteNoiseTheme {
-                    ConversationScreen(state, chat, controller, onBack = { mounted.value = false })
+                    ConversationScreen(state, chat, controller, onBack = { mounted.value = null })
                 }
             }
         }
         rule.waitUntil(30_000) { controller.hasPublishedAuthoritativeTimeline && controller.canSendMessages }
+        return mounted
     }
 
     /** Creates the journal state after one item was accepted and a PDF with an encryption marker remains paused. */
@@ -234,7 +277,10 @@ internal class PhotoCollectionRecoveryFixture(
         val id = "paused-pdf-consent"
         val pdf =
             File(run.session.root, "metadata-consent.pdf").apply {
-                writeText("%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R /Encrypt 9 0 R >>\n%%EOF\n")
+                writeText(
+                    "%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n" +
+                        "trailer << /Root 1 0 R /Encrypt 9 0 R >>\n%%EOF\n",
+                )
             }
         assertEquals(PdfMetadataResult.Refused(PdfMetadataRefusal.Encrypted), PdfMetadataScrubber.inspect(pdf))
         val items =
