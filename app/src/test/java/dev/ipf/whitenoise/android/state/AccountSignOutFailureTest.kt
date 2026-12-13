@@ -12,6 +12,7 @@ import dev.ipf.marmotkit.RelayFailureFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.VoiceDraftStore
 import dev.ipf.whitenoise.android.audio.VoiceNoteKey
+import dev.ipf.whitenoise.android.audio.minimalCleanM4aBytes
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.notifications.CONVERSATION_CHANNEL_OWNERS_PREFS
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
@@ -367,7 +368,8 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
         groupHex: String,
     ): File {
         val key = VoiceNoteKey(account, groupHex)
-        val capture = store.recordingDirectory(key).resolve("voice-fixture.m4a").apply { writeText("audio") }
+        val capture =
+            store.recordingDirectory(key).resolve("voice-fixture.m4a").apply { writeBytes(minimalCleanM4aBytes()) }
         return checkNotNull(store.commit(key, capture, 2_000L, stopReason = null)).file
     }
 

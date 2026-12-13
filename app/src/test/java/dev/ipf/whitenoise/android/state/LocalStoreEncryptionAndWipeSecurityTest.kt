@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.audio.VoiceDraftCipher
 import dev.ipf.whitenoise.android.audio.VoiceDraftRecovery
 import dev.ipf.whitenoise.android.audio.VoiceDraftStore
 import dev.ipf.whitenoise.android.audio.VoiceNoteKey
+import dev.ipf.whitenoise.android.audio.minimalCleanM4aBytes
 import dev.ipf.whitenoise.android.core.agent.AgentQuestionAnswer
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.notifications.NotificationProfile
@@ -249,7 +250,7 @@ class LocalStoreEncryptionAndWipeSecurityTest {
     fun voiceDraftsEncryptAtRestMigrateLegacyM4aAndCleanEphemeralPlaybackCopy() {
         val store = VoiceDraftStore(tempFolder.root)
         val key = VoiceNoteKey(ACCOUNT_A, GROUP_A)
-        val fakeM4a = byteArrayOf(0x00, 0x00, 0x00, 0x18) + "ftypM4A secret-voice-payload".toByteArray(Charsets.UTF_8)
+        val fakeM4a = minimalCleanM4aBytes("secret-voice-payload".toByteArray(Charsets.UTF_8))
         val recording = File(store.recordingDirectory(key), "voice-1.m4a").apply { writeBytes(fakeM4a) }
 
         val draft = checkNotNull(store.commit(key, recording, 4_200L, null))

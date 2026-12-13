@@ -63,6 +63,14 @@
         "test_ids": [
           "MED-043"
         ]
+      },
+      {
+        "surface": "Voice note ISO BMFF metadata scrubbing before queuing",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaSender.kt",
+        "anchor": "VideoMetadataScrubber::scrubbedOrNull",
+        "test_ids": [
+          "MED-008"
+        ]
       }
     ]
   },

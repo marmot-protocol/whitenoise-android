@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.audio.taggedVoiceM4aBytes
 import dev.ipf.whitenoise.android.core.twoFrameGif
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataRefusal
@@ -369,6 +370,84 @@ class DocumentUploadPrivacyCoverageTest {
                 files.leases.releaseRequest(request.requestId)
             }
         }
+
+    /** Unscrubbed voice notes are scrubbed before reaching MDK, and malformed voice files fail closed (#5133). */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun outgoingVoiceNotesAreScrubbedBeforeMdkUploadAndMalformedVoiceFailsClosed() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            val state = mediaSendReconciliationAppState()
+            val uploads = ConcurrentHashMap<String, ByteArray>()
+            val uploaded = CompletableDeferred<Unit>()
+            val controller =
+                uploadCapturingController(
+                    state,
+                    inMemory = { req ->
+                        req.attachments.forEach { uploads[it.fileName] = it.plaintext }
+                        uploaded.complete(Unit)
+                        acceptedUploadResult(req.attachments.size)
+                    },
+                    fromFiles = { req ->
+                        req.attachments.forEach { uploads[it.fileName] = File(it.sourcePath).readBytes() }
+                        uploaded.complete(Unit)
+                        acceptedUploadResult(req.attachments.size)
+                    },
+                )
+            try {
+                controller.retryMembers()
+                val sender =
+                    ConversationMediaSender(state, controller, state.appContext, fileBackedLimits = { LIMITS }) {}
+                val badFile = File(context.cacheDir, "bad-voice.m4a").apply { writeText("not-m4a") }
+                val badOutcome = CompletableDeferred<Boolean>()
+                sender.sendVoiceAttachment(badFile, 1_000L, { true }) { badOutcome.complete(it) }
+                testScheduler.advanceUntilIdle()
+                assertFalse("malformed voice note must fail closed", badOutcome.await())
+                assertTrue("malformed voice note must never reach MDK", uploads.isEmpty())
+
+                val tagged = taggedVoiceM4aBytes("voice-payload".toByteArray(), "com.android.version\u0000Android 15")
+                val taggedFile = File(context.cacheDir, "tagged-voice.m4a").apply { writeBytes(tagged) }
+                val goodOutcome = CompletableDeferred<Boolean>()
+                sender.sendVoiceAttachment(taggedFile, 1_500L, { true }) { goodOutcome.complete(it) }
+                testScheduler.advanceUntilIdle()
+                assertTrue(goodOutcome.await())
+                uploaded.await()
+                val sent = uploads.values.single()
+                val ascii = String(sent, Charsets.ISO_8859_1)
+                assertFalse("com.android.version" in ascii)
+                assertTrue("voice-payload" in ascii)
+                assertM4aTimestampsZeroed(sent)
+            } finally {
+                finishMediaFixture(controller, state)
+                Dispatchers.resetMain()
+            }
+        }
+
+    /** Verifies every `mvhd`, `tkhd`, and `mdhd` timestamp box in uploaded M4A bytes has zeroed timestamps. */
+    private fun assertM4aTimestampsZeroed(m4a: ByteArray) {
+        val timestampBoxes = listOf("mvhd", "tkhd", "mdhd")
+        val ascii = String(m4a, Charsets.ISO_8859_1)
+        for (box in timestampBoxes) {
+            val typeIndex = ascii.indexOf(box)
+            assertTrue("expected $box box in uploaded voice M4A", typeIndex >= 4)
+            // FullBox layout: [size:4][type:4][version:1][flags:3][creation_time:4][modification_time:4]
+            val creationOffset = typeIndex + 8
+            val modificationOffset = typeIndex + 12
+            val creation = readU32Be(m4a, creationOffset)
+            val modification = readU32Be(m4a, modificationOffset)
+            assertEquals("$box creation_time must be zeroed before upload", 0L, creation)
+            assertEquals("$box modification_time must be zeroed before upload", 0L, modification)
+        }
+    }
+
+    private fun readU32Be(
+        bytes: ByteArray,
+        offset: Int,
+    ): Long =
+        ((bytes[offset].toLong() and 0xffL) shl 24) or
+            ((bytes[offset + 1].toLong() and 0xffL) shl 16) or
+            ((bytes[offset + 2].toLong() and 0xffL) shl 8) or
+            (bytes[offset + 3].toLong() and 0xffL)
 
     /** What MDK received from one send, by file name, and how the send ended. */
     private class SentDocuments(
