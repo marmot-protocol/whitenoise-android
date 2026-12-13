@@ -89,10 +89,11 @@ internal fun MediaFileBubbleContent(
             AttachmentCancellationState.Pending -> stringResource(R.string.media_cancelling_download)
             AttachmentCancellationState.Unconfirmed -> stringResource(R.string.media_cancel_unconfirmed)
             AttachmentCancellationState.None ->
-                if (openPending && transferState == AttachmentTransferState.Available) {
-                    stringResource(R.string.media_preparing_attachment)
-                } else {
-                    nativeProgressDescription(nativeProgress, transferState)
+                when {
+                    openPending && transferState == AttachmentTransferState.Available ->
+                        stringResource(R.string.media_preparing_attachment)
+                    transferState == AttachmentTransferState.StorageBlocked -> null
+                    else -> nativeProgressDescription(nativeProgress, transferState)
                 }
         }
     val metadataText =

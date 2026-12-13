@@ -234,28 +234,53 @@ internal fun MediaVideoBubble(
                     },
                     modifier = Modifier.testTag(videoAttachmentOpenTestTag(messageIdHex, attachmentIndex)),
                 ) {
-                    when {
-                        retry != null -> VideoRetryGlyph(uploadFailed)
-                        uploading -> VideoUploadIndicator(uploadProgress)
-                        !load.cacheProbeReady -> VideoDiscProgressRing(openingLabel)
-                        !load.startDownload && localFile == null ->
-                            Icon(
-                                Icons.Default.ArrowDownward,
-                                contentDescription = stringResource(R.string.media_tap_to_download),
-                                modifier = Modifier.size(24.dp),
-                            )
-                        state.loading || (localFile == null && !load.sendingFromStagedFile) -> VideoDownloadingRing()
-                        else ->
-                            Icon(
-                                painter = painterResource(R.drawable.ic_play_arrow),
-                                contentDescription = stringResource(R.string.reply_media_video),
-                                modifier = Modifier.size(24.dp),
-                            )
-                    }
+                    VideoPlayDiscContent(
+                        hasRetry = retry != null,
+                        uploadFailed = uploadFailed,
+                        uploading = uploading,
+                        uploadProgress = uploadProgress,
+                        cacheProbeReady = load.cacheProbeReady,
+                        openingLabel = openingLabel,
+                        needsExplicitDownload = !load.startDownload && localFile == null,
+                        downloading = state.loading || (localFile == null && !load.sendingFromStagedFile),
+                    )
                 }
             }
             VideoDurationChip(durationMs = state.durationMs, modifier = Modifier.align(Alignment.BottomEnd))
         }
+    }
+}
+
+/** Center glyph for [VideoPlayDisc], keeping retry, upload, download, and play states distinct. */
+@Composable
+@Suppress("FunctionNaming", "LongParameterList")
+private fun VideoPlayDiscContent(
+    hasRetry: Boolean,
+    uploadFailed: Boolean,
+    uploading: Boolean,
+    uploadProgress: () -> FileUploadProgress?,
+    cacheProbeReady: Boolean,
+    openingLabel: String,
+    needsExplicitDownload: Boolean,
+    downloading: Boolean,
+) {
+    when {
+        hasRetry -> VideoRetryGlyph(uploadFailed)
+        uploading -> VideoUploadIndicator(uploadProgress)
+        !cacheProbeReady -> VideoDiscProgressRing(openingLabel)
+        needsExplicitDownload ->
+            Icon(
+                Icons.Default.ArrowDownward,
+                contentDescription = stringResource(R.string.media_tap_to_download),
+                modifier = Modifier.size(24.dp),
+            )
+        downloading -> VideoDownloadingRing()
+        else ->
+            Icon(
+                painter = painterResource(R.drawable.ic_play_arrow),
+                contentDescription = stringResource(R.string.reply_media_video),
+                modifier = Modifier.size(24.dp),
+            )
     }
 }
 

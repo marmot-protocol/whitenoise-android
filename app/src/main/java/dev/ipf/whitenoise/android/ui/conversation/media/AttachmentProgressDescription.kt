@@ -89,9 +89,9 @@ private fun compactHostFileMetadata(
         AttachmentTransferState.Cancelled -> fallbackTypeLabel
         AttachmentTransferState.NotRetained -> compactRetainedFileMetadata(progress) ?: fallbackTypeLabel
         AttachmentTransferState.Remote -> compactRetainedFileMetadata(progress) ?: fallbackTypeLabel
-        AttachmentTransferState.Resolving,
-        AttachmentTransferState.Downloading,
-        -> progress?.let { compactActiveProgressLabel(it) } ?: stringResource(R.string.media_downloading)
+        AttachmentTransferState.Resolving -> stringResource(R.string.media_preparing_attachment)
+        AttachmentTransferState.Downloading ->
+            progress?.let { compactActiveProgressLabel(it) } ?: stringResource(R.string.media_downloading)
     }
 
 @Composable
