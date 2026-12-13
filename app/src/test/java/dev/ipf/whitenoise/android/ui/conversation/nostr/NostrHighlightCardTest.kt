@@ -82,8 +82,8 @@ class NostrHighlightCardTest {
                 tags =
                     listOf(
                         listOf("p", mentionPk, "", "mention"),
-                        listOf("p", unmarkedPk),
                         listOf("r", "https://mentioned.example/unrelated", "mention"),
+                        listOf("r", "Mentioned citation", "mention"),
                         listOf("e", mentionEventId, "", "mention"),
                         listOf("a", "30023:$mentionPk:mentioned-post", "", "mention"),
                     ),
@@ -92,6 +92,20 @@ class NostrHighlightCardTest {
         assertTrue(mentionOnly.attributedPubkeys.isEmpty())
         assertNull(mentionOnly.sourceUrl)
         assertNull(mentionOnly.sourceEventRef)
+        assertNull(mentionOnly.sourceCitation)
+
+        val roleOmitted =
+            highlightEvent(
+                content = "Quoted line",
+                tags =
+                    listOf(
+                        listOf("p", mentionPk, "wss://relay.example", "mention"),
+                        listOf("p", unmarkedPk, "wss://relay.example"),
+                        listOf("p", authorPk),
+                    ),
+            ).toCardModel().highlight!!
+
+        assertEquals(listOf(unmarkedPk, authorPk), roleOmitted.attributedPubkeys)
 
         val conflicting =
             highlightEvent(
@@ -135,6 +149,7 @@ class NostrHighlightCardTest {
         val highlight = requireNotNull(card.highlight)
         assertNull(highlight.sourceUrl)
         assertNull(highlight.sourceEventRef)
+        assertNull(highlight.sourceCitation)
         assertTrue(highlight.attributedPubkeys.isEmpty())
         assertTrue(card.imageUrls.isEmpty())
         assertNull(card.mediaUrl)
@@ -288,6 +303,95 @@ class NostrHighlightCardTest {
             )
         assertEquals(validAddress, addressableEvent.highlightContent().sourceEventRef)
         assertEquals("essay-slug", addressableEvent.highlightContent().sourceEventLabel)
+    }
+
+    @Test
+    fun nonLinkIsbnAndPlainTextCitationSourcesRenderOnCardAndReaderWithoutOpenAction() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val authorPk = "a".repeat(64)
+        val isbnHighlight =
+            highlightEvent(
+                content = "Book passage from a printed volume.",
+                tags =
+                    listOf(
+                        listOf("p", authorPk, "wss://relay.example"),
+                        listOf("i", "isbn:9780765326355"),
+                    ),
+            ).toCardModel()
+        assertEquals("isbn:9780765326355", isbnHighlight.highlight?.sourceCitation)
+        assertNull(isbnHighlight.highlight?.sourceUrl)
+        assertEquals(
+            "Ada Lovelace · isbn:9780765326355",
+            isbnHighlight.highlight?.cardSourceLine { "Ada Lovelace" },
+        )
+
+        val citationHighlight =
+            highlightEvent(
+                content = "Plain-text reference quote.",
+                tags =
+                    listOf(
+                        listOf("r", "Ignored mention citation", "mention"),
+                        listOf("r", "Meditations, Book IV, Section 3", "source"),
+                    ),
+            ).toCardModel()
+        assertEquals("Meditations, Book IV, Section 3", citationHighlight.highlight?.sourceCitation)
+        assertNull(citationHighlight.highlight?.sourceUrl)
+        assertEquals(
+            "Meditations, Book IV, Section 3",
+            citationHighlight.highlight?.cardSourceLine { "" },
+        )
+
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                NostrEventReaderScreen(
+                    card = isbnHighlight,
+                    document = null,
+                    parsing = false,
+                    authorDisplayName = { pk -> if (pk == authorPk) "Ada Lovelace" else "Highlighter" },
+                    mentionDisplayName = { null },
+                    onNostrProfileTap = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule
+            .onNodeWithTag(NOSTR_EVENT_READER_BODY_TAG)
+            .performScrollToNode(hasTestTag(NOSTR_HIGHLIGHT_READER_SOURCE_TAG))
+        composeRule.onNodeWithText("isbn:9780765326355").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.nostr_highlight_copy_source)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.nostr_highlight_open_source)).assertDoesNotExist()
+    }
+
+    @Test
+    fun longSourceUrlShowsCompleteDestinationBeforeOpening() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val tailMarker = "verify-complete-url-tail=9802"
+        val longUrl = "https://docs.example.org/" + "deep-path-segment/".repeat(25) + "?$tailMarker"
+        val card =
+            highlightEvent(
+                content = "Quoted text with a long source destination.",
+                tags = listOf(listOf("r", longUrl, "source")),
+            ).toCardModel()
+
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                NostrEventReaderScreen(
+                    card = card,
+                    document = null,
+                    parsing = false,
+                    authorDisplayName = { "Highlighter" },
+                    mentionDisplayName = { null },
+                    onNostrProfileTap = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule
+            .onNodeWithTag(NOSTR_EVENT_READER_BODY_TAG)
+            .performScrollToNode(hasTestTag(NOSTR_HIGHLIGHT_READER_SOURCE_TAG))
+        composeRule.onNodeWithText(context.getString(R.string.nostr_highlight_open_source)).performClick()
+        composeRule.onNodeWithText(tailMarker, substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.cancel)).assertIsDisplayed()
     }
 
     private fun highlightEvent(

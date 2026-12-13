@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.ui.EmojiLabel
-import dev.ipf.whitenoise.android.ui.WebLinkConfirmation
+import dev.ipf.whitenoise.android.ui.MarkdownPendingLinkConfirmation
 import dev.ipf.whitenoise.android.ui.common.boundedIntrinsicHeight
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
@@ -71,7 +71,7 @@ internal fun LoadedHighlightCardBody(
     onReadHighlight: () -> Unit,
     onLaunchOrigin: (Rect?) -> Unit,
 ) {
-    val preview = highlight.cardPreviewQuote()
+    val preview = highlight.cardPreviewQuote
     val sourceLine = highlight.cardSourceLine(authorDisplayName)
     if (preview != null) {
         Spacer(Modifier.height(Dimens.spaceXs))
@@ -172,7 +172,7 @@ internal fun LazyListScope.nostrHighlightReaderItems(
             HighlightAttributionSection(highlight.attributedPubkeys, authorDisplayName, mentionDisplayName)
         }
     }
-    if (highlight.sourceUrl != null || highlight.sourceEventRef != null) {
+    if (highlight.sourceUrl != null || highlight.sourceEventRef != null || highlight.sourceCitation != null) {
         item("highlight-source") {
             HighlightSourceSection(highlight)
         }
@@ -241,16 +241,11 @@ private fun HighlightSourceSection(highlight: NostrHighlightContent) {
     val context = LocalContext.current
     val clipboard = rememberClipboardCopier()
     var pendingOpenUrl by remember(highlight.sourceUrl) { mutableStateOf<String?>(null) }
-    pendingOpenUrl?.let { url ->
-        WebLinkConfirmation(
-            url = url,
-            onDismiss = { pendingOpenUrl = null },
-            onConfirm = {
-                pendingOpenUrl = null
-                openMarkdownLink(context, url)
-            },
-        )
-    }
+    MarkdownPendingLinkConfirmation(
+        url = pendingOpenUrl,
+        onDismiss = { pendingOpenUrl = null },
+        onOpen = { url -> openMarkdownLink(context, url) },
+    )
     Column(
         modifier = Modifier.testTag(NOSTR_HIGHLIGHT_READER_SOURCE_TAG),
         verticalArrangement = Arrangement.spacedBy(Dimens.spaceXs),
@@ -278,6 +273,16 @@ private fun HighlightSourceSection(highlight: NostrHighlightContent) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             TextButton(onClick = { clipboard.copy(ref, ref) }) {
+                Text(stringResource(R.string.nostr_highlight_copy_source))
+            }
+        }
+        highlight.sourceCitation?.let { citation ->
+            EmojiLabel(
+                text = citation,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(onClick = { clipboard.copy(citation, citation) }) {
                 Text(stringResource(R.string.nostr_highlight_copy_source))
             }
         }

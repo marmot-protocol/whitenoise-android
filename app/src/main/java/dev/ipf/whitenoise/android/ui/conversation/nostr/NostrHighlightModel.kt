@@ -20,6 +20,22 @@ private const val ADDRESSABLE_KIND_MIN = 30_000
 private const val ADDRESSABLE_KIND_MAX = 39_999
 private val HEX_64_REGEX = Regex("[0-9a-f]{$HEX_PUBKEY_OR_EVENT_LENGTH}")
 private val ADDRESS_TAG_REGEX = Regex("^(\\d+):([0-9a-fA-F]{$HEX_PUBKEY_OR_EVENT_LENGTH}):(.*)$")
+private val AUTHOR_ROLES = setOf("", "author", "editor")
+private val DISALLOWED_CITATION_SCHEMES =
+    setOf(
+        "javascript:",
+        "vbscript:",
+        "data:",
+        "blob:",
+        "file:",
+        "content:",
+        "intent:",
+        "about:",
+        "tel:",
+        "mailto:",
+        "http:",
+        "https:",
+    )
 
 /** Structured, plain-text NIP-84 highlight payload extracted from a verified kind 9802 event (#5168). */
 internal data class NostrHighlightContent(
@@ -32,6 +48,7 @@ internal data class NostrHighlightContent(
     val sourceUrlLabel: String?,
     val sourceEventRef: String?,
     val sourceEventLabel: String?,
+    val sourceCitation: String? = null,
 ) {
     val hasReaderContent: Boolean
         get() =
@@ -40,7 +57,14 @@ internal data class NostrHighlightContent(
                 !comment.isNullOrBlank() ||
                 sourceUrl != null ||
                 sourceEventRef != null ||
+                sourceCitation != null ||
                 attributedPubkeys.isNotEmpty()
+
+    val cardPreviewQuote: String?
+        get() =
+            quotePreview
+                ?: context?.safeExcerpt()?.takeIf(String::isNotBlank)
+                ?: comment?.safeExcerpt()?.takeIf(String::isNotBlank)
 }
 
 /** Maps a verified kind 9802 event directly to its bounded, media-free card model. */
@@ -53,7 +77,7 @@ internal fun NostrEvent.toHighlightCardModel(rawJson: String? = null): NostrEven
         createdAt = createdAt,
         eventKind = kind,
         title = null,
-        summary = highlight.cardPreviewQuote().orEmpty(),
+        summary = highlight.cardPreviewQuote.orEmpty(),
         metadata = emptyList(),
         readerBody = highlight.quote ?: highlight.context ?: highlight.comment,
         imageUrls = emptyList(),
@@ -68,7 +92,7 @@ internal fun NostrEvent.highlightContent(): NostrHighlightContent {
     val quotePreview = content.safeExcerpt().takeIf(String::isNotBlank)
     val context = firstTagValue("context")?.safeReaderBody()?.takeIf(String::isNotBlank)
     val comment = firstTagValue("comment")?.safeReaderBody()?.takeIf(String::isNotBlank)
-    val sourceUrl = extractHighlightSourceUrl(tags)
+    val (sourceUrl, sourceCitation) = extractHighlightUrlAndCitation(tags)
     val sourceEvent = extractHighlightSourceEvent(tags)
     return NostrHighlightContent(
         quote = quote,
@@ -80,13 +104,9 @@ internal fun NostrEvent.highlightContent(): NostrHighlightContent {
         sourceUrlLabel = sourceUrl?.let(::formatSourceUrlLabel),
         sourceEventRef = sourceEvent?.first,
         sourceEventLabel = sourceEvent?.second,
+        sourceCitation = sourceCitation,
     )
 }
-
-internal fun NostrHighlightContent.cardPreviewQuote(): String? =
-    quotePreview
-        ?: context?.safeExcerpt()?.takeIf(String::isNotBlank)
-        ?: comment?.safeExcerpt()?.takeIf(String::isNotBlank)
 
 internal fun NostrHighlightContent.cardSourceLine(resolveAuthor: (String) -> String): String? {
     val authors =
@@ -95,7 +115,7 @@ internal fun NostrHighlightContent.cardSourceLine(resolveAuthor: (String) -> Str
             .distinct()
             .joinToString(", ")
             .takeIf(String::isNotBlank)
-    val source = sourceUrlLabel ?: sourceEventLabel
+    val source = sourceUrlLabel ?: sourceEventLabel ?: sourceCitation
     return listOfNotNull(authors, source).joinToString(" · ").takeIf(String::isNotBlank)
 }
 
@@ -104,10 +124,13 @@ private fun extractHighlightAttributedPubkeys(tags: List<List<String>>): List<St
         .asSequence()
         .filter { it.firstOrNull() == "p" }
         .filter { tag ->
-            tag
-                .getOrNull(TAG_ROLE_INDEX)
-                ?.trim()
-                ?.lowercase(Locale.ROOT) in setOf("author", "editor")
+            val role =
+                tag
+                    .getOrNull(TAG_ROLE_INDEX)
+                    ?.trim()
+                    ?.lowercase(Locale.ROOT)
+                    .orEmpty()
+            role in AUTHOR_ROLES
         }.mapNotNull { tag ->
             tag
                 .getOrNull(1)
@@ -118,23 +141,50 @@ private fun extractHighlightAttributedPubkeys(tags: List<List<String>>): List<St
         .take(MAX_ATTRIBUTED_AUTHORS)
         .toList()
 
-private fun extractHighlightSourceUrl(tags: List<List<String>>): String? {
-    val candidates =
+private fun extractHighlightUrlAndCitation(tags: List<List<String>>): Pair<String?, String?> {
+    val rEntries =
         tags
-            .asSequence()
             .filter { it.firstOrNull() == "r" }
-            .mapNotNull { tag ->
+            .map { tag ->
                 val marker =
                     tag
                         .getOrNull(2)
                         ?.trim()
                         ?.lowercase(Locale.ROOT)
                         .orEmpty()
-                val url = if (marker != "mention") sanitizeHighlightSourceUrl(tag.getOrNull(1)) else null
-                url?.let { marker to it }
-            }.toList()
-    return candidates.firstOrNull { it.first == "source" }?.second
-        ?: candidates.firstOrNull { it.first.isEmpty() }?.second
+                marker to tag.getOrNull(1)
+            }.filter { it.first != "mention" }
+    val urls = rEntries.mapNotNull { (marker, raw) -> sanitizeHighlightSourceUrl(raw)?.let { marker to it } }
+    val rCitations =
+        rEntries.mapNotNull { (marker, raw) ->
+            if (sanitizeHighlightSourceUrl(raw) == null) {
+                sanitizeHighlightSourceCitation(raw)?.let { marker to it }
+            } else {
+                null
+            }
+        }
+    val iCitation =
+        tags
+            .asSequence()
+            .filter { it.firstOrNull() == "i" }
+            .mapNotNull { tag -> sanitizeHighlightSourceCitation(tag.getOrNull(1)) }
+            .firstOrNull()
+    val bestUrl = urls.firstOrNull { it.first == "source" }?.second ?: urls.firstOrNull { it.first.isEmpty() }?.second
+    val bestCitation =
+        rCitations.firstOrNull { it.first == "source" }?.second
+            ?: iCitation
+            ?: rCitations.firstOrNull { it.first.isEmpty() }?.second
+    return bestUrl to bestCitation
+}
+
+private fun sanitizeHighlightSourceCitation(raw: String?): String? {
+    val trimmed = raw?.trim().orEmpty()
+    val lower = trimmed.lowercase(Locale.ROOT)
+    val disallowed =
+        trimmed.isEmpty() ||
+            lower.contains("://") ||
+            DISALLOWED_CITATION_SCHEMES.any { lower.startsWith(it) }
+    return if (disallowed) null else trimmed.safeField().takeIf(String::isNotBlank)
 }
 
 private fun extractHighlightSourceEvent(tags: List<List<String>>): Pair<String, String>? {
