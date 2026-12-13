@@ -6,5 +6,10 @@ name: creation-message-back
 - tapOn: "New message"
 - assertVisible:
     id: "new_message.screen"
+- tapOn: "Import or export contacts"
+- assertVisible: "Import contacts"
+- assertVisible: "Export contacts as CSV"
+- assertVisible: "Export contacts as JSON"
+- back
 - back
 - assertVisible: "Maestro group"
