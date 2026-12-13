@@ -182,7 +182,7 @@ internal fun ChatsScreen(
     onSavePrivateKey: (() -> Unit)? = null,
     chatsActive: () -> Boolean = { true },
 ) {
-    RecordInboxObservation(appState)
+    recordInboxObservationEffect(appState)
     val groupTitleCopy = rememberGroupTitleCopy()
     var showNewChatFlow by rememberSaveable { mutableStateOf(false) }
     val accountSheets = remember(appState.runtimeGeneration) { ChatListAccountSheets() }

@@ -8,6 +8,6 @@ import dev.ipf.whitenoise.android.state.recordProductObservation
 
 /** Records that the inbox was shown once per composition of the Chats screen. */
 @Composable
-internal fun RecordInboxObservation(appState: WhiteNoiseAppState) {
+internal fun recordInboxObservationEffect(appState: WhiteNoiseAppState) {
     LaunchedEffect(Unit) { appState.recordProductObservation(ProductObservation.INBOX) }
 }
