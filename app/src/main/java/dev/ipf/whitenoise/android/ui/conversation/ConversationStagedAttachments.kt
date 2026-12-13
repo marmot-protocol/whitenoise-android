@@ -25,6 +25,7 @@ import dev.ipf.whitenoise.android.state.StagedAttachmentSendClaim
 import dev.ipf.whitenoise.android.state.StagedAttachmentSender
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.consumeInboundShareStreamsCapped
+import dev.ipf.whitenoise.android.state.sendAgentAddressedCaption
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerDocumentReader
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerDocumentSelection
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
@@ -209,8 +210,13 @@ internal class ConversationStagedAttachments(
             removeAcceptedDocumentOccurrences(pendingDocumentUris, sendingDocuments)
     }
 
-    // Dictation's Send never sees the composer's staged attachments, so it asks the controller for this
-    // same send. The updated reference keeps the registered sender on the newest media owner.
+    /**
+     * The one attachment send for keyboard Send and dictation Send alike. Dictation's Send never sees the composer's
+     * staged attachments, so it asks the controller for this same send; the updated reference keeps the registered
+     * sender on the newest media owner. After any PDF consent, the caption is addressed to the chat's targeted agent,
+     * like a typed text send, so an agent who left while the dialog was open is not mentioned. The documents and
+     * consent are rechecked after addressing, just before the send claim.
+     */
     fun confirmAndSend(
         caption: String,
         onResult: (Boolean) -> Unit,
@@ -219,11 +225,14 @@ internal class ConversationStagedAttachments(
         val documents = pendingDocumentUris
         val choices = owner.mediaSender.pdfChoices
         choices.confirmThen(documents, { onResult(false) }) { consent ->
-            val consentIsCurrent = choices.consentMatchesPreparedDocuments(consent, mediaDraftState.preparedDocuments)
-            if (pendingDocumentUris != documents || !consentIsCurrent) {
-                onResult(false)
-            } else {
-                sendWithCaption(caption, onResult, onCaptionSettled, consent)
+            owner.appState.sendAgentAddressedCaption(owner.controller, caption, onResult) { addressed ->
+                val consentIsCurrent =
+                    choices.consentMatchesPreparedDocuments(consent, mediaDraftState.preparedDocuments)
+                if (pendingDocumentUris != documents || !consentIsCurrent) {
+                    onResult(false)
+                } else {
+                    sendWithCaption(addressed, onResult, onCaptionSettled, consent)
+                }
             }
         }
     }
