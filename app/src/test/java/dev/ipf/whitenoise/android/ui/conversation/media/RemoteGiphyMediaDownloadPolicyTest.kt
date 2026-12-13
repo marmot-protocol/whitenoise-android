@@ -90,6 +90,7 @@ class RemoteGiphyMediaDownloadPolicyTest {
         assertTrue(cache.get("third") != null)
     }
 
+    /** Verifies approvals match only their own account and chat, and that clearAccount and clear remove them. */
     @Test
     fun sessionApprovalIsScopedByAccountAndChatAndClearsOnWipeOrSignOut() {
         RemoteGiphyAutoLoadSession.clear()

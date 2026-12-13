@@ -444,6 +444,10 @@ private fun DataUsageRemoteMediaPreviewsGroup(appState: WhiteNoiseAppState) {
     }
 }
 
+/**
+ * Switch row for a per-account remote-media consent: disabling calls [onBeforeDisable] first so it takes effect
+ * immediately, then [onSave] persists and a false result shows a save-failed notice.
+ */
 @Composable
 @Suppress("LongParameterList")
 private fun DataUsageRemoteToggleRow(

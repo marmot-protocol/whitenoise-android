@@ -137,6 +137,7 @@ class GiphySearchDebounceTest {
         )
     }
 
+    /** Runs pending coroutines and advances two Compose frames so state changes settle. */
     private fun advanceFrame() {
         scheduler.runCurrent()
         composeRule.mainClock.advanceTimeByFrame()
