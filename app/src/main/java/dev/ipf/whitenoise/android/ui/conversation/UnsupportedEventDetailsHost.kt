@@ -152,11 +152,10 @@ internal fun UnsupportedEventDetailsHost(
 
     val summary = remember(liveItem.record) { summarizeUnsupportedEvent(liveItem.record) }
     val senderName =
-        remember(liveItem.record.sender, appState.profileRevision) {
-            appState
-                .displayName(liveItem.record.sender)
-                .ifBlank { IdentityFormatter.short(liveItem.record.sender) }
-        }
+        appState
+            .contactDisplayNameCachedOrNull(open.owner.accountRef, liveItem.record.sender)
+            ?.takeIf { it.isNotBlank() }
+            ?: remember(liveItem.record.sender) { IdentityFormatter.short(liveItem.record.sender) }
     UnsupportedEventDetailsSheet(
         summary = summary,
         eventIdHex = liveItem.record.messageIdHex,

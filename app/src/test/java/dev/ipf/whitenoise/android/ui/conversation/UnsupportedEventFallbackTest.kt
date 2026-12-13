@@ -18,13 +18,18 @@ import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.THREAD_MESSAGE_KIND
 import dev.ipf.whitenoise.android.core.TimelineRowKind
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.summarizeUnsupportedEvent
 import dev.ipf.whitenoise.android.core.timelineRowKind
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.putTimelineRecord
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -36,6 +41,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** Verifies unsupported-event routing, inert bounded presentation, and expiry/deletion dismissal (#5158). */
 @RunWith(RobolectricTestRunner::class)
@@ -110,9 +116,57 @@ class UnsupportedEventFallbackTest : PollMessageTestFixtures() {
     @Test
     fun unfamiliarEventWithMarkupRendersInertPlainTextWithZeroRemoteLookups() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        val profileRefreshRequests = CopyOnWriteArrayList<String>()
+        val (observedState, observedController) = observedFallbackPair(profileRefreshRequests)
         val hostileMarkup =
             "![pixel](https://tracker.example/x.png) **bold** <script>alert(1)</script> nostr:nevent1abc"
-        val record =
+        val item = hostileFallbackItem(hostileMarkup)
+        observedController.retainTimelineItemForTest(item)
+        item.projected?.let { observedController.putTimelineRecord(item.record.messageIdHex, it) }
+        observedController.timeline = listOf(item)
+        val host = UnsupportedEventDetailsHostState()
+
+        try {
+            compose.setContent {
+                WhiteNoiseTheme {
+                    CompositionLocalProvider(LocalUnsupportedEventDetailsHost provides host) {
+                        UnsupportedEventTimelineRow(item, observedController, observedState)
+                        UnsupportedEventDetailsHost(host, observedController, observedState)
+                    }
+                }
+            }
+            compose.onNodeWithText(context.getString(R.string.unsupported_event_title)).assertIsDisplayed()
+            compose.onNodeWithText(context.getString(R.string.unsupported_event_kind, 31922L)).assertIsDisplayed()
+            compose.onNodeWithText("Calendar invite **not markdown** <img src=x>").assertIsDisplayed()
+            compose.onNodeWithText(IdentityFormatter.short(item.record.sender)).assertIsDisplayed()
+            assertNull(host.open)
+            assertTrue("Fallback row must not trigger relay profile lookups", profileRefreshRequests.isEmpty())
+
+            compose.onNodeWithTag(UNSUPPORTED_EVENT_DETAILS_ACTION_TAG).performClick()
+            compose.waitForIdle()
+            assertNotNull(host.open)
+            compose.onNodeWithTag(UNSUPPORTED_EVENT_DETAILS_SHEET_TAG).assertIsDisplayed()
+            compose.onNodeWithText(hostileMarkup).assertIsDisplayed()
+            assertTrue("Details sheet must not trigger relay profile lookups", profileRefreshRequests.isEmpty())
+
+            compose.onNodeWithTag(UNSUPPORTED_EVENT_COPY_DETAILS_TAG).performClick()
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val copied =
+                clipboard.primaryClip
+                    ?.getItemAt(0)
+                    ?.text
+                    ?.toString()
+                    .orEmpty()
+            assertTrue(copied.contains("Kind: 31922") && copied.contains(hostileMarkup))
+            assertTrue(profileRefreshRequests.isEmpty())
+            assertTrue(recordedCalls().none { it.first == "refreshProfile" })
+        } finally {
+            observedController.onCleared()
+        }
+    }
+
+    private fun hostileFallbackItem(hostileMarkup: String): TimelineMessage =
+        projectedRow(
             sampleRecord(
                 id = "e1".repeat(32),
                 kind = 31922uL,
@@ -122,42 +176,25 @@ class UnsupportedEventFallbackTest : PollMessageTestFixtures() {
                         MessageTagFfi(listOf("alt", "Calendar invite **not markdown** <img src=x>")),
                         MessageTagFfi(listOf("r", "https://tracker.example/should-not-fetch")),
                     ),
+            ),
+        )
+
+    private fun observedFallbackPair(requests: MutableList<String>): Pair<WhiteNoiseAppState, ConversationController> {
+        val state =
+            stateWithNativeDispatcher(
+                dispatcher = Dispatchers.Unconfined,
+                profileReader = { null },
+                profileRefreshRequest = { id -> requests += id },
             )
-        val item = projectedRow(record)
-        retain(item)
-        pollController.timeline = listOf(item)
-        val host = UnsupportedEventDetailsHostState()
-
-        compose.setContent {
-            WhiteNoiseTheme {
-                CompositionLocalProvider(LocalUnsupportedEventDetailsHost provides host) {
-                    UnsupportedEventTimelineRow(item = item, controller = pollController, appState = pollState)
-                    UnsupportedEventDetailsHost(host = host, controller = pollController, appState = pollState)
-                }
-            }
-        }
-
-        compose.onNodeWithText(context.getString(R.string.unsupported_event_title)).assertIsDisplayed()
-        compose.onNodeWithText(context.getString(R.string.unsupported_event_kind, 31922L)).assertIsDisplayed()
-        compose.onNodeWithText("Calendar invite **not markdown** <img src=x>").assertIsDisplayed()
-        assertNull(host.open)
-
-        compose.onNodeWithTag(UNSUPPORTED_EVENT_DETAILS_ACTION_TAG).performClick()
-        compose.waitForIdle()
-        assertNotNull(host.open)
-        compose.onNodeWithTag(UNSUPPORTED_EVENT_DETAILS_SHEET_TAG).assertIsDisplayed()
-        compose.onNodeWithText(hostileMarkup).assertIsDisplayed()
-
-        compose.onNodeWithTag(UNSUPPORTED_EVENT_COPY_DETAILS_TAG).performClick()
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val copied =
-            clipboard.primaryClip
-                ?.getItemAt(0)
-                ?.text
-                ?.toString()
-                .orEmpty()
-        assertTrue(copied.contains("Kind: 31922"))
-        assertTrue(copied.contains(hostileMarkup))
+        val controller =
+            ConversationController(
+                appState = state,
+                initialGroup = group(),
+                initialMemberSnapshot = memberSnapshot(),
+                groupRosterReader = { _, _ -> authoritativeRoster() },
+                clockMillis = { pollClockMillis },
+            )
+        return state to controller
     }
 
     @Test

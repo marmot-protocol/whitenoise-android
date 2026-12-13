@@ -87,9 +87,10 @@ internal fun UnsupportedEventTimelineRow(
     val mine = controller.isMessageMine(item.record)
     val summary = remember(item.record) { summarizeUnsupportedEvent(item.record) }
     val senderName =
-        remember(item.record.sender, appState.profileRevision) {
-            appState.displayName(item.record.sender).ifBlank { IdentityFormatter.short(item.record.sender) }
-        }
+        appState
+            .contactDisplayNameCachedOrNull(controller.boundAccountRef, item.record.sender)
+            ?.takeIf { it.isNotBlank() }
+            ?: remember(item.record.sender) { IdentityFormatter.short(item.record.sender) }
     val showSenderName = !mine && !controller.usesDirectTranscriptChrome
     val timeLabel = rememberedMessageBubbleTime(item.record.recordedAt)
     val owner =
