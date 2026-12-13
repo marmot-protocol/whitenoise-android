@@ -158,6 +158,14 @@
         ]
       },
       {
+        "surface": "string:public_jpeg_preview_save_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StorageDocumentDestination.kt",
+        "anchor": "R.string.public_jpeg_preview_save_failed",
+        "test_ids": [
+          "SET-047"
+        ]
+      },
+      {
         "surface": "string:explanation_privacy_storage_document_destination",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StorageDocumentDestination.kt",
         "anchor": "R.string.explanation_privacy_storage_document_destination",
