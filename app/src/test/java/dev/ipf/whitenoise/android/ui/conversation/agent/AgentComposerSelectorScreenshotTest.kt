@@ -445,7 +445,7 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
                 pictureUrl = null,
                 status = AgentStatus.Idle,
                 lab = AgentLab.Antigravity,
-                settings = listOf(setting("model", "Model", "gemini-2.5-pro")),
+                settings = listOf(setting("model", "Model", "claude-sonnet-4-5")),
             )
         val local =
             AgentSelectorEntry(
