@@ -176,6 +176,7 @@ internal class PhotoCollectionRecoveryFixture(
         assertReceived(run, photos.size - if (removeSource) 1 else 0)
     }
 
+    /** Asserts every selected chunk is still shown as a local row before the first upload settles. */
     private fun assertPendingBeforeAnyUploadSettles(operation: () -> AttachmentCollectionOperation?) {
         rule.waitUntil(30_000) { operation()?.nextChunk?.clientToken != null }
         val running = requireNotNull(operation())

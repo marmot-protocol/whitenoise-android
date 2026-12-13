@@ -34,6 +34,14 @@
         "test_ids": [
           "MED-045"
         ]
+      },
+      {
+        "surface": "CollectionResumePdfChoices",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionTimeline.kt",
+        "anchor": "fun CollectionResumePdfChoices(",
+        "test_ids": [
+          "MED-045"
+        ]
       }
     ]
   },

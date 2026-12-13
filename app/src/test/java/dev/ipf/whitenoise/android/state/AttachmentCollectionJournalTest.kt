@@ -23,6 +23,7 @@ class AttachmentCollectionJournalTest {
     /** A journal under a temporary no-backup directory with a test clock. */
     private fun journal() = AttachmentCollectionJournal(folder.root, clock = { now })
 
+    /** A failed journal write rolls back without restore adopting the provisional record. */
     @Test
     fun admittingOperationStaysProvisionalUntilTheJournalWriteCompletes() {
         val journal = journal()

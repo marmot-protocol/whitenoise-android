@@ -219,7 +219,8 @@ internal data class AttachmentCollectionOperation(
     /** In-memory only. Restore must leave this ID alone while the journal admits it. */
     val admitting: Boolean = false,
 ) {
-    fun presentationId(chunk: CollectionChunk): String = "collection:$id:${chunk.itemIds.firstOrNull() ?: chunk.id}"
+    /** The timeline row identity of [chunk], keyed on its plan position so a replan keeps the row. */
+    fun presentationId(chunk: CollectionChunk): String = "collection:$id:${chunk.index}"
 
     /** Every item the operation started with; it never shrinks, so progress cannot run backwards. */
     val total: Int

@@ -54,6 +54,7 @@ internal data class CollectionSendRequest(
     val keepPdfMetadata: Set<Uri> = emptySet(),
 )
 
+/** The PDF sources this request still needs, so a resume asks only about those. */
 private fun CollectionSendRequest.keptPdfUris(operation: AttachmentCollectionOperation): Set<Uri> =
     documentUris
         .zip(operation.items.drop(imageSlots.size))

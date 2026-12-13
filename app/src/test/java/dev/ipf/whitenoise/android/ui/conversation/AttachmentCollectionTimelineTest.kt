@@ -17,6 +17,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class AttachmentCollectionTimelineTest {
+    /** The whole plan shows at once, with the album grouped. */
     @Test
     fun showsTheEntireOrderedPlanAndGroupsTheAlbumBeforeSeeding() {
         val operation = operation()
@@ -29,6 +30,7 @@ class AttachmentCollectionTimelineTest {
         assertEquals(0, conversationTimelineTailListIndex(1, trailing, hasPendingAttachments = true))
     }
 
+    /** A failed row keeps its recovery controls once matched by its current token. */
     @Test
     fun keepsRecoveryOnAnExistingFailedRowMatchedByItsCurrentToken() {
         val operation = operation()
@@ -40,6 +42,7 @@ class AttachmentCollectionTimelineTest {
         assertEquals(failed, projection.controlsByRow[existing.presentationId])
     }
 
+    /** Optimistic and confirmed rows replace the same placeholder. */
     @Test
     fun optimisticAndConfirmedRowsReplaceTheSamePlaceholder() {
         val operation = operation()
@@ -57,6 +60,7 @@ class AttachmentCollectionTimelineTest {
         assertEquals(emptyMap<String, AttachmentCollectionOperation>(), projection.controlsByRow)
     }
 
+    /** Dropping a later album item keeps the row key. */
     @Test
     fun replanAfterLosingOneAlbumItemPreservesTheOutgoingRowKey() {
         val operation = operation()
@@ -68,6 +72,17 @@ class AttachmentCollectionTimelineTest {
         assertEquals(oldKeys, retryKeys)
     }
 
+    /** Dropping the first album item keeps the row key. */
+    @Test
+    fun replanAfterLosingTheFirstAlbumItemPreservesTheOutgoingRowKey() {
+        val operation = operation()
+        val retry = operation.resumedWithout(setOf("photo-a"), generation = 1, nowMs = 2L)
+        val oldKeys = collectionTimeline(listOf(operation), emptyList()).pendingRows.map { it.key }
+        val retryKeys = collectionTimeline(listOf(retry), emptyList()).pendingRows.map { it.key }
+        assertEquals(oldKeys, retryKeys)
+    }
+
+    /** A three-item operation: two photos and one document. */
     private fun operation(): AttachmentCollectionOperation {
         val items =
             listOf(
@@ -86,6 +101,7 @@ class AttachmentCollectionTimelineTest {
         )
     }
 
+    /** A timeline row with the given presentation identity. */
     private fun message(
         id: String,
         presentationId: String,

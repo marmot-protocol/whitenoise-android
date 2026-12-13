@@ -244,6 +244,7 @@ private fun ConversationTranscriptBody(
     }
 }
 
+/** The transcript shown before any row exists. */
 @Composable
 private fun EmptyConversationTranscript(
     controller: ConversationController,

@@ -36,6 +36,7 @@ internal suspend fun ConversationController.pendingAttachmentRecord(
     )
 }
 
+/** Builds the failed-send row shown for a media item whose attempt did not reach MDK. */
 internal fun failedMediaItem(
     key: String,
     record: AppMessageRecordFfi,

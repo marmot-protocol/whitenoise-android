@@ -852,6 +852,7 @@ internal fun ConversationScreen(
             timelineViewport = timelineViewport,
             renderedTimelineSize = renderedSize,
             trailingRowCount = trailingRowCount,
+            hasPendingAttachments = collectionTimeline.pendingRows.isNotEmpty(),
         )
 
     /** Resolves a saved logical anchor after current header and error rows. */
@@ -881,6 +882,7 @@ internal fun ConversationScreen(
             timelineViewport = timelineViewport,
             timelineSize = liveRenderedSize,
             trailingRowCount = controller.conversationTrailingRowCount(liveRenderedSize),
+            hasPendingAttachments = controller.liveCollectionTimeline().pendingRows.isNotEmpty(),
         )
     }
 

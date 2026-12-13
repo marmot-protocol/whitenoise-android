@@ -82,6 +82,7 @@ class AttachmentCollectionScreenshotTest : ShotsComposeV2Test() {
         }
     }
 
+    /** Records the pending-row screenshots for one theme, direction and font scale. */
     private fun capturePendingRows(
         name: String,
         dark: Boolean = false,
