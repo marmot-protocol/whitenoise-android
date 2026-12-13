@@ -58,6 +58,9 @@ jobs:
           languages: java-kotlin
           build-mode: manual
           queries: security-extended
+          # CodeQL 2.27.6 rejects Kotlin 2.5.0. Remove this temporary pin when
+          # the action's stable bundle supports Kotlin 2.5.0 in both flavors.
+          tools: https://github.com/dsp-testing/codeql-cli-nightlies/releases/download/codeql-bundle-20261212/codeql-bundle-java-linux64.tar.zst
 
       # Each scan extracts shared production code and its flavor-specific code.
       # Compilation must execute under the extractor, even with warm caches.
