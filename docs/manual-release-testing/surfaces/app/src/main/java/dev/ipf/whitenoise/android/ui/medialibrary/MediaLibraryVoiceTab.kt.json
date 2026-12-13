@@ -42,6 +42,14 @@
         "test_ids": [
           "MED-037"
         ]
+      },
+      {
+        "surface": "VoiceLibraryActionButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibraryVoiceTab.kt",
+        "anchor": "fun VoiceLibraryActionButton(",
+        "test_ids": [
+          "MED-037"
+        ]
       }
     ],
     "settings_controls": [
