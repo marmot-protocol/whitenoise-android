@@ -136,14 +136,18 @@ An HTTP success response or “Ready to share” status is not evidence of persi
    `mdk_session_started` and at least one of
    `mdk_onboarding_step`, `mdk_account_summary` or `mdk_group_summary` persisted
    in the staging application with Android platform, the expected app version
-   without its staging suffix, and only catalogue properties.
+   without its staging suffix, and only catalogue properties. Also confirm the
+   `mdk_group_summary` with `operation=create` for this test's group in the
+   recorded window, with no other staging testing during it, or record the
+   check as pending.
 4. **Consent.** Run each phase in its own 15-minute window beginning on a UTC
    quarter-hour boundary. Record both bounds for each window and use a
    period with no other staging testing. Open the consent control before the
    off window. Save and timestamp the choice at the start of the off window,
    with all consented test activity in earlier windows.
    - On the same install, revoke sharing. Repeat one group action and relaunch
-     in that off window.
+     in that off window. After the relaunch, perform one different group action
+     while sharing is still off, then regrant without restarting the app.
    - On a fresh synthetic install, decline the sheet. Perform one group action
      in that off window.
    - After each off window, turn on **Share usage and telemetry** in Diagnostics
@@ -154,9 +158,13 @@ An HTTP success response or “Ready to share” status is not evidence of persi
    After both regrants, the operator queries by recorded event time from each
    window's start (inclusive) to its end (exclusive). The two off windows,
    including the minutes when the choices were saved, must contain zero Android
-   events for the tested version. Check that the regrant-only windows report
-   no group operations and the following windows report the permitted
-   operations once each. If earlier events share a bucket and make attribution
+   events for the tested version. Check that each regrant-only window holds
+   an `mdk_runtime_summary` with `operation=coverage`, which proves the window
+   was delivered, and holds only coverage and session rows, with no group,
+   account or onboarding summaries. Repeat the phase or record consent as
+   pending if the coverage row is missing. Check that the following windows
+   report the permitted operations once each, and that the group action
+   performed after the revoke relaunch never appears. If earlier events share a bucket and make attribution
    ambiguous, repeat the isolated check or record it as pending. Run
    `HostTimingConsentDeviceTest` on a disposable emulator for the
    registry-expansion and renewed-consent cases.
@@ -165,10 +173,10 @@ An HTTP success response or “Ready to share” status is not evidence of persi
    query's UTC bounds from the production test interval as in step 3. The
    operator confirms those events persisted in the production application. For
    staging isolation, query the production application separately over the
-   recorded staging smoke and consent windows, with the staging build's
-   reported version and Android platform. Use a staging build version absent
-   from ordinary production traffic for this check, or record isolation as
-   pending if shared traffic makes attribution ambiguous.
+   recorded staging smoke and consent windows for Android rows with
+   `environment=staging`, after ingestion has drained. Staging and production
+   report the same app version, so do not key this check on the version. Zero
+   rows is a pass.
 6. **Operator receipt.** The operator confirms the deployed Aptabase version,
    180-day retention covering events, derived sessions, exports and backups,
    and that ingest, proxy and container logs do not retain IP addresses or app
