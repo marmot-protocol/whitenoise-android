@@ -28,17 +28,18 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.acceptInvite
 import dev.ipf.whitenoise.android.state.isDeviceRemovedCopy
 import dev.ipf.whitenoise.android.state.mediaReferencesFor
+import dev.ipf.whitenoise.android.state.modelChangesForPrompt
 import dev.ipf.whitenoise.android.ui.chats.ConversationSearchNavBar
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentAttachmentLimit
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRunningBar
 import dev.ipf.whitenoise.android.ui.conversation.agent.ComposerAgentModelStatus
 import dev.ipf.whitenoise.android.ui.conversation.agent.ComposerWithAgentFiles
 import dev.ipf.whitenoise.android.ui.conversation.agent.ConversationAgentActivity
-import dev.ipf.whitenoise.android.ui.conversation.agent.composerModelChanges
 import dev.ipf.whitenoise.android.ui.conversation.agent.modelSession
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentCommandSets
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentRequestProgress
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentWaitingItems
+import dev.ipf.whitenoise.android.ui.conversation.agent.rememberComposerModelMentions
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberComposerModelSessions
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberComposerStopAction
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberWorkingAgentTurns
@@ -233,6 +234,9 @@ internal fun ConversationBottomBar(
                         val modelProgress = rememberAgentRequestProgress(controller)
                         val target = agentActivity?.messageTarget
                         val textTarget = target?.takeUnless { hasPendingAttachments }
+                        val tracksModelChange = modelProgress.trackedModelAgents.isNotEmpty()
+                        val modelDraft = if (tracksModelChange) composerTextState.valueState.value.text else ""
+                        val modelMentions = rememberComposerModelMentions(controller, textTarget?.agent, modelDraft)
                         val draftKey = composerDraftOwnerKey(controller.boundAccountRef, controller.group.groupIdHex)
                         val secretGuard =
                             rememberComposerSecretGuard(
@@ -251,8 +255,7 @@ internal fun ConversationBottomBar(
                             )
                             ComposerAgentModelStatus(
                                 controller = controller,
-                                target = textTarget?.agent,
-                                text = if (agentModels.isEmpty()) "" else composerTextState.valueState.value.text,
+                                mentionedAgents = modelMentions.orEmpty(),
                                 sessions = agentModels,
                                 canFollowUp = !hasPendingAttachments,
                             )
@@ -291,13 +294,24 @@ internal fun ConversationBottomBar(
                                                 onAccepted,
                                             )
                                         },
-                                    agentModelAllowsSend = { text ->
-                                        val changes = controller.composerModelChanges(modelProgress, textTarget?.agent, text)
-                                        changes.all {
-                                            val current = agentModels[it.target.agent.lowercase()]?.modelSession()
-                                            it.allowsPrompt(current, allowFollowUp = !hasPendingAttachments && changes.size == 1)
-                                        }
-                                    },
+                                    agentModelAllowsSend =
+                                        if (tracksModelChange) {
+                                            { text ->
+                                                val mentions =
+                                                    if (text == modelDraft) {
+                                                        modelMentions
+                                                    } else {
+                                                        rememberComposerModelMentions(controller, textTarget?.agent, text)
+                                                    }
+                                                val changes = mentions?.let { controller.modelChangesForPrompt(modelProgress, it) }
+                                                changes?.all {
+                                                    val current = agentModels[it.target.agent.lowercase()]?.modelSession()
+                                                    it.allowsPrompt(current, allowFollowUp = !hasPendingAttachments && changes.size == 1)
+                                                } == true
+                                            }
+                                        } else {
+                                            null
+                                        },
                                     initialDraft = initialDraft,
                                     onDraftChange = onDraftChange,
                                     draftKey = draftKey,

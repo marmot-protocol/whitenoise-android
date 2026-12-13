@@ -3,27 +3,18 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
-import dev.ipf.whitenoise.android.core.OfficialAccounts
+import dev.ipf.whitenoise.android.ui.markdownDocumentPromptProfileReferenceBech32s
 
 /** Selects holds for recipients of the outgoing prompt, not the agent whose menu was open. */
 internal fun AgentRequestProgress.modelChangesForPrompt(
-    text: String,
+    mentionedAgents: Set<String>,
     direct: Boolean,
     replySender: String?,
     members: Set<String>? = null,
-    resolveProfile: (String) -> String? = OfficialAccounts::canonicalHexKey,
 ): List<AgentModelChange> {
     val agents = trackedModelAgents
     if (agents.isEmpty()) return emptyList()
-    val recipients =
-        if (direct) {
-            agents
-        } else {
-            AgentPromptMentions
-                .findAll(text)
-                .mapNotNull { resolveProfile(it.groupValues[1]) }
-                .toSet() + listOfNotNull(replySender?.lowercase())
-        }
+    val recipients = if (direct) agents else mentionedAgents + listOfNotNull(replySender?.lowercase())
     return recipients.filter { members == null || it in members }.mapNotNull(::modelChange)
 }
 
@@ -37,11 +28,28 @@ internal fun MarmotInterface.readAgentModelSession(
 
 internal fun ConversationController.modelChangesForPrompt(
     progress: AgentRequestProgress,
-    outgoing: String,
+    mentionedAgents: Set<String>,
 ): List<AgentModelChange> {
     if (editingMessageId != null || progress.trackedModelAgents.isEmpty()) return emptyList()
     val eligible = members.takeIf { membersVerified }?.map { it.memberIdHex.lowercase() }?.toSet()
-    return progress.modelChangesForPrompt(outgoing, isDirectConversation, replyingTo?.sender, eligible, appState::profileReferenceAccountIdHex)
+    return progress.modelChangesForPrompt(mentionedAgents, isDirectConversation, replyingTo?.sender, eligible)
+}
+
+/** Ordinary prompts skip native parsing unless their text could carry a Markdown profile reference. */
+internal fun String.mayMentionAgent(): Boolean = contains("npub1") || contains("nprofile1") || '\\' in this || '&' in this
+
+internal suspend fun WhiteNoiseAppState.readAgentPromptMentions(text: String): Set<String>? =
+    if (text.mayMentionAgent()) {
+        runCatchingCancellable { marmotIo { agentPromptMentions(text) } }.getOrNull()
+    } else {
+        emptySet()
+    }
+
+/** The send transaction derives profile tags from the same native Markdown tokens and plaintext prefix. */
+private fun MarmotInterface.agentPromptMentions(text: String): Set<String> {
+    if (!text.mayMentionAgent()) return emptySet()
+    return markdownDocumentPromptProfileReferenceBech32s(parseMarkdown(text))
+        .mapNotNullTo(mutableSetOf()) { reference -> runCatching { accountIdHex(reference) }.getOrNull() }
 }
 
 /** Revalidates the live session and returns the choices a durably accepted fresh prompt can consume. */
@@ -100,7 +108,7 @@ private suspend fun WhiteNoiseAppState.resolveModelPromptSession(
     return session
 }
 
-private fun WhiteNoiseAppState.refuseAgentModelPrompt(): Nothing? {
+internal fun WhiteNoiseAppState.refuseAgentModelPrompt(): Nothing? {
     present(R.string.agent_model_send_wait)
     return null
 }
@@ -115,7 +123,7 @@ internal suspend fun WhiteNoiseAppState.detachedDictationAgentModelChanges(
 ): List<AgentModelChange>? {
     if (progress.trackedModelAgents.isEmpty()) return emptyList()
     return runCatchingCancellable {
-        val (direct, replySender, memberIds) =
+        val (direct, replySender, memberIds, mentions) =
             marmotIo {
                 val row = checkNotNull(chatListRow(account, group))
                 val members = groupMembers(account, group)
@@ -126,10 +134,20 @@ internal suspend fun WhiteNoiseAppState.detachedDictationAgentModelChanges(
                     } else {
                         checkNotNull(messages(account, group, null, null).validRawMessage(replyTarget)).sender
                     }
-                Triple(isDirect, sender, members.map { it.memberIdHex.lowercase() }.toSet())
+                DetachedAgentPromptRecipients(
+                    direct = isDirect,
+                    replySender = sender,
+                    memberIds = members.map { it.memberIdHex.lowercase() }.toSet(),
+                    mentions = if (isDirect) emptySet() else agentPromptMentions(text),
+                )
             }
-        progress.modelChangesForPrompt(text, direct, replySender, memberIds, ::profileReferenceAccountIdHex)
+        progress.modelChangesForPrompt(mentions, direct, replySender, memberIds)
     }.getOrElse { refuseAgentModelPrompt() }
 }
 
-private val AgentPromptMentions = Regex("(?<![A-Za-z0-9])(?:@|nostr:)((?:npub|nprofile)1[A-Za-z0-9]+)", RegexOption.IGNORE_CASE)
+private data class DetachedAgentPromptRecipients(
+    val direct: Boolean,
+    val replySender: String?,
+    val memberIds: Set<String>,
+    val mentions: Set<String>,
+)

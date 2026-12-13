@@ -163,7 +163,7 @@ internal fun ComposerBar(
     onCancelReply: () -> Unit,
     onSend: (text: String, onAccepted: () -> Unit) -> Unit,
     onSendWithPresentation: ((String, (String?) -> Unit) -> Unit)? = null,
-    agentModelAllowsSend: ((String) -> Boolean)? = null,
+    agentModelAllowsSend: (@Composable (String) -> Boolean)? = null,
     modifier: Modifier = Modifier,
     initialDraft: TextFieldValue = TextFieldValue(""),
     onDraftChange: (TextFieldValue, Boolean) -> Unit = { _, _ -> },
@@ -717,6 +717,12 @@ internal fun ComposerBar(
     val translation = composerTranslation?.takeIf { editingMessageId == null }
     val activeTranslation = translation?.takeIf { it.active }
     val finishControlMorph = LocalFinishControlMorph.current
+    val modelCheck =
+        agentModelAllowsSend?.let { allows ->
+            val draft = textState.valueState.value.text
+            val outgoing = translation?.outgoingFor(draft) ?: draft
+            outgoing to allows(outgoing)
+        }
     val submitMessage: () -> Unit = submit@{
         if (originDictationRequiresCompletion()) return@submit
         finishControlMorph()
@@ -726,7 +732,9 @@ internal fun ComposerBar(
         // Translate mode sends only a current translation of this exact text, never the source text instead.
         val outgoing =
             translation?.let { it.outgoingFor(acceptanceToken.text) ?: return@submit } ?: acceptanceToken.text
-        if (agentModelAllowsSend?.invoke(outgoing) == false) return@submit
+        // A keyboard action can arrive before recomposition. Text admission rechecks that new outgoing content.
+        val rejectedByModel = modelCheck?.let { (checked, allowed) -> if (outgoing == checked) !allowed else hasPendingAttachments }
+        if (rejectedByModel == true) return@submit
         if (hasPendingAttachments && editingMessageId == null) {
             if (!attachmentsPreparing && !attachmentSendInFlight && onSendAttachments != null) {
                 attachmentSendInFlight = true
@@ -1392,13 +1400,8 @@ internal fun ComposerBar(
                     }
                 }
                 val translationSendHidden = translation?.active == true && !draftBlank && !translationReady
-                val modelAllowsSend =
-                    agentModelAllowsSend?.let { allows ->
-                        val draft = textState.valueState.value.text
-                        allows(translation?.outgoingFor(draft) ?: draft)
-                    } != false
                 val primaryActionEnabled =
-                    modelAllowsSend &&
+                    modelCheck?.second != false &&
                         !originDictationRequiresCompletion() &&
                         (!showMicButton || !draftBlank || hasPendingAttachments) &&
                         (!hasPendingAttachments || editingMessageId != null || attachmentSendEnabled) &&

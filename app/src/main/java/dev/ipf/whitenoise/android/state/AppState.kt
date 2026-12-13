@@ -1855,7 +1855,7 @@ class WhiteNoiseAppState private constructor(
         }
     }
 
-    @Suppress("LongParameterList", "ReturnCount") // Text entry points share presentation, settlement and admission guards.
+    @Suppress("LongMethod", "LongParameterList", "ReturnCount") // Entry points share presentation, settlement and admission guards.
     internal suspend fun sendConversationText(
         controller: ConversationController,
         text: String,
@@ -1869,15 +1869,21 @@ class WhiteNoiseAppState private constructor(
         val pendingClear = captureDraftForSend(account, group)
         val outgoing = addressGroupTextForAgent(controller, text)
         val progress = controller.retainedAgentRequestProgress()
-        val changes = controller.modelChangesForPrompt(progress, outgoing)
         val consumedModels =
-            if (changes.isEmpty()) {
-                changes
+            if (progress.trackedModelAgents.isEmpty() || controller.editingMessageId != null) {
+                emptyList()
             } else {
                 val reply = controller.replySelectionVersion
                 val edit = controller.editingMessageId
                 val admitted =
                     withGroupCommitLock(account, group) {
+                        val mentions =
+                            if (controller.isDirectConversation) {
+                                emptySet()
+                            } else {
+                                readAgentPromptMentions(outgoing.trim()) ?: return@withGroupCommitLock refuseAgentModelPrompt()
+                            }
+                        val changes = controller.modelChangesForPrompt(progress, mentions)
                         admitAgentModelPrompt(progress, account, group, changes, allowAgentFollowUp)
                     } ?: return false
                 if (controller.boundAccountRef != account ||

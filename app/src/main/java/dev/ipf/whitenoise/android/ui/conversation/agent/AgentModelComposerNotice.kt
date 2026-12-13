@@ -9,7 +9,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -23,21 +26,31 @@ import dev.ipf.whitenoise.android.core.agent.addressedToAgent
 import dev.ipf.whitenoise.android.state.AgentModelChange
 import dev.ipf.whitenoise.android.state.AgentModelChangeStatus
 import dev.ipf.whitenoise.android.state.AgentModelSession
-import dev.ipf.whitenoise.android.state.AgentRequestProgress
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.mayMentionAgent
 import dev.ipf.whitenoise.android.state.modelChangesForPrompt
+import dev.ipf.whitenoise.android.state.readAgentPromptMentions
 import dev.ipf.whitenoise.android.state.reportedModel
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 
-/** The composer can preview the same recipients its eventual outgoing text or reply will reach. */
-internal fun ConversationController.composerModelChanges(
-    progress: AgentRequestProgress,
+/** Observes profile references in the text the composer will actually send. */
+@Composable
+internal fun rememberComposerModelMentions(
+    controller: ConversationController,
     target: TargetAgent?,
     text: String,
-): List<AgentModelChange> = modelChangesForPrompt(progress, addressedToAgent(text, target?.npub))
+): Set<String>? {
+    val outgoing = addressedToAgent(text, target?.npub).trim()
+    if (controller.isDirectConversation || controller.editingMessageId != null || !outgoing.mayMentionAgent()) return emptySet()
+    val appState = controller.appState
+    val generation = appState.runtimeGeneration
+    var mentions by remember(controller, outgoing, generation) { mutableStateOf<Set<String>?>(null) }
+    LaunchedEffect(controller, outgoing, generation) { mentions = appState.readAgentPromptMentions(outgoing) }
+    return mentions
+}
 
 /** Loads only agents with a model selection and follows their session and turn changes. */
 @Composable
@@ -84,14 +97,13 @@ internal fun AgentSelectorRead.modelSession(): AgentModelSession? {
 @Suppress("ReturnCount") // Editing and the absence of a local choice both omit the notice.
 internal fun ComposerAgentModelStatus(
     controller: ConversationController,
-    target: TargetAgent?,
-    text: String,
+    mentionedAgents: Set<String>,
     sessions: Map<String, AgentSelectorRead>,
     canFollowUp: Boolean,
 ) {
     if (controller.editingMessageId != null) return
     val progress = rememberAgentRequestProgress(controller)
-    val recipients = controller.composerModelChanges(progress, target, text)
+    val recipients = controller.modelChangesForPrompt(progress, mentionedAgents)
     val selected =
         recipients.firstOrNull { !it.allowsPrompt(sessions[it.target.agent.lowercase()]?.modelSession(), canFollowUp && recipients.size == 1) }
             ?: recipients.firstOrNull()

@@ -1,7 +1,16 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.MarkdownNostrHrpFfi
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.ui.MARKDOWN_MAX_CONTAINER_SIBLINGS
+import dev.ipf.whitenoise.android.ui.markdownDocumentPromptProfileReferenceBech32s
+import dev.ipf.whitenoise.android.ui.mdCode
+import dev.ipf.whitenoise.android.ui.mdCodeBlock
+import dev.ipf.whitenoise.android.ui.mdDoc
+import dev.ipf.whitenoise.android.ui.mdMention
+import dev.ipf.whitenoise.android.ui.mdNostrUri
+import dev.ipf.whitenoise.android.ui.mdParagraph
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -47,13 +56,29 @@ class AgentModelPromptCoverageTest {
         val change = selection()
         progress.beginModelChange(change)
 
-        assertEquals(listOf(change), progress.modelChangesForPrompt("direct prompt", true, null))
-        assertTrue(progress.modelChangesForPrompt("group prompt", false, OTHER).isEmpty())
-        assertEquals(listOf(change), progress.modelChangesForPrompt("group reply", false, AGENT))
-        assertEquals(listOf(change), progress.modelChangesForPrompt("@" + AGENT_NPUB + " group mention", false, null))
+        assertEquals(listOf(change), progress.modelChangesForPrompt(emptySet(), true, null))
+        assertTrue(progress.modelChangesForPrompt(emptySet(), false, OTHER).isEmpty())
+        assertEquals(listOf(change), progress.modelChangesForPrompt(emptySet(), false, AGENT))
+        assertEquals(listOf(change), progress.modelChangesForPrompt(setOf(AGENT), false, null))
         assertTrue(
-            progress.modelChangesForPrompt("@" + AGENT_NPUB + " former member", false, null, setOf(OTHER)).isEmpty(),
+            progress.modelChangesForPrompt(setOf(AGENT), false, null, setOf(OTHER)).isEmpty(),
         )
+    }
+
+    @Test
+    fun profileRecipientsComeFromParsedMentionsOutsideCodeAndAcrossTheOutgoingDocument() {
+        val profile = "nprofile1profile"
+        val document =
+            mdDoc(
+                List(MARKDOWN_MAX_CONTAINER_SIBLINGS) { mdParagraph("ordinary text") } +
+                    listOf(
+                        mdCodeBlock("@npub1fenced"),
+                        mdParagraph(mdCode("@npub1inline"), mdMention(AGENT_NPUB)),
+                        mdParagraph(mdNostrUri(profile, MarkdownNostrHrpFfi.NPROFILE)),
+                    ),
+            )
+
+        assertEquals(setOf(AGENT_NPUB, profile), markdownDocumentPromptProfileReferenceBech32s(document))
     }
 
     @Test
@@ -126,7 +151,7 @@ class AgentModelPromptCoverageTest {
         assertTrue("rejectDictationDispatchBeforeTransport(request)" in dictation)
         assertTrue("request.onDispatchRejectedBeforeTransport()" in detached)
         assertTrue("allowFollowUp = false" in detached)
-        assertTrue(composer.indexOf("agentModelAllowsSend?.invoke(outgoing)") in 0 until composer.indexOf("onSendWithPresentation(outgoing"))
+        assertTrue(composer.indexOf("if (rejectedByModel == true)") in 0 until composer.indexOf("onSendWithPresentation(outgoing"))
         assertTrue("else submitMessage()" in composer)
     }
 

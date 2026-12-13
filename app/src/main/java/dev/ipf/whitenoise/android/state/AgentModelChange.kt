@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.state
 import android.os.SystemClock
 import dev.ipf.marmotkit.AgentItemStateFfi
 import dev.ipf.marmotkit.AppMessageRecordFfi
+import dev.ipf.marmotkit.MessageTagFfi
+import dev.ipf.marmotkit.ReceivedMessageFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemBodyParser
@@ -77,14 +79,24 @@ internal data class AgentModelSettlement(
     fun matches(change: AgentModelChange): Boolean = rowId == change.target.rowId && session == change.session && model == change.value && version != null
 }
 
+internal fun AppMessageRecordFfi.agentModelSettlements(): Sequence<AgentModelSettlement> =
+    if (invalidated) emptySequence() else rawAgentModelSettlements(kind, sender, messageIdHex, tags)
+
+internal fun ReceivedMessageFfi.agentModelSettlements(): Sequence<AgentModelSettlement> = rawAgentModelSettlements(kind, sender, messageIdHex, tags)
+
 @Suppress("ReturnCount") // Validate the event and the required tags before decoding its body.
-internal fun AppMessageRecordFfi.agentModelSettlements(): Sequence<AgentModelSettlement> {
-    if (invalidated || (kind != AgentItemReader.ITEM_KIND && kind != 1009uL)) return emptySequence()
+private fun rawAgentModelSettlements(
+    kind: ULong,
+    sender: String,
+    messageId: String,
+    tags: List<MessageTagFfi>,
+): Sequence<AgentModelSettlement> {
+    if (kind != AgentItemReader.ITEM_KIND && kind != 1009uL) return emptySequence()
     val requestIds = tags.agentSettlementIds().toList()
     if (requestIds.isEmpty()) return emptySequence()
     val fields = tags.singleTagValue("fields") ?: return emptySequence()
     val session = tags.singleTagValue("session")
-    val rowId = tags.singleTagValue("e") ?: messageIdHex
+    val rowId = tags.singleTagValue("e") ?: messageId
     val version = tags.singleTagValue("v")?.toLongOrNull()
     return agentModelSettlements(sender, rowId, session, fields, version, requestIds.asSequence())
 }
