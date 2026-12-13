@@ -6,7 +6,12 @@ import subprocess
 import tempfile
 import unittest
 import yaml
-from scripts.check_merge_authorization_boundary import DEVELOP_FAILURE, DEVELOP_SUPERSESSION, validate
+from scripts.check_merge_authorization_boundary import (
+    DEVELOP_FAILURE,
+    DEVELOP_SUPERSESSION,
+    action_expressions,
+    validate,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS_DIR = REPO_ROOT / '.github/workflows'
@@ -232,6 +237,24 @@ class AuthorizationBoundaryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'workflow-level secret references'):
             validate('normal.yml', {'on': 'workflow_dispatch', 'permissions': {},
                                    'env': steps[0]['env'], 'jobs': {'test': {}}})
+
+    def test_expression_boundaries_preserve_quoted_braces(self):
+        expressions = (
+            "format('build {0}', github.run_id)",
+            "format('{{build {0}}}', github.run_id)",
+            "format('it''s build {0}', github.run_id)",
+            "contains('literal ${{ delimiter }}', github.ref_name)",
+        )
+        for expression in expressions:
+            with self.subTest(expression=expression):
+                text = "prefix '${{ " + expression + " }}' ${{ github.sha }} suffix"
+                self.assertEqual([body.strip() for body in action_expressions(text)],
+                                 [expression, 'github.sha'])
+
+    def test_expression_checks_skip_plain_text_between_expressions(self):
+        value = "${{ format('build {0}', github.run_id) }} secrets ${{ github.sha }}"
+        validate('normal.yml', {'on': 'workflow_dispatch', 'permissions': {},
+                               'env': {'LABEL': value}, 'jobs': {'test': {}}})
 
     def test_bare_secret_context_cannot_be_serialized(self):
         for expression in ['${{ toJSON(secrets) }}','${{ fromJSON(toJSON(secrets)) }}','${{ secrets }}']:

@@ -44,7 +44,35 @@ PROTECTED_ENVIRONMENTS = {
 }
 # The preview publisher's independent signing migration is tracked in #4789.
 PREVIEW_PUBLISH_JOB = ('android-pr-preview-publish.yml', 'publish')
-SECRET_EXPRESSION = re.compile(r'\$\{\{[^}]*\bsecrets\b', re.IGNORECASE)
+EXPRESSION_TOKEN = re.compile(r"\$\{\{|\}\}|'")
+SECRET_NAME = re.compile(r'\bsecrets\b', re.IGNORECASE)
+
+
+def action_expressions(text):
+    start = None
+    quoted = False
+    for token in EXPRESSION_TOKEN.finditer(text):
+        symbol = token.group()
+        if start is None:
+            if symbol == '${{':
+                start = token.end()
+        elif symbol == "'":
+            # Actions escapes a single quote by doubling it, so the two
+            # adjacent tokens leave the quoted state unchanged.
+            quoted = not quoted
+        elif symbol == '}}' and not quoted:
+            yield text[start:token.start()]
+            start = None
+
+
+def references_secrets(value):
+    if isinstance(value, str):
+        return any(SECRET_NAME.search(expression) for expression in action_expressions(value))
+    if isinstance(value, dict):
+        return any(references_secrets(key) or references_secrets(item) for key, item in value.items())
+    if isinstance(value, list):
+        return any(references_secrets(item) for item in value)
+    return False
 
 
 def validate(name, workflow):
@@ -66,9 +94,9 @@ def validate(name, workflow):
         if any('uses' in job or 'environment' in job or any('uses' in step for step in job.get('steps', []))
                for job in workflow['jobs'].values()):
             raise ValueError('develop CI listeners cannot run checked-out or delegated code')
-    if (queue_trigger or name in DEVELOP_RUN_TYPES) and re.search(r'\bsecrets\b',json.dumps(workflow),re.IGNORECASE):
+    if (queue_trigger or name in DEVELOP_RUN_TYPES) and SECRET_NAME.search(json.dumps(workflow)):
         raise ValueError('queue workflows cannot access repository secrets')
-    if SECRET_EXPRESSION.search(json.dumps({key: value for key, value in workflow.items() if key != 'jobs'})):
+    if references_secrets({key: value for key, value in workflow.items() if key != 'jobs'}):
         raise ValueError('workflow-level secret references are forbidden')
     for scope, permissions in [(None, workflow.get('permissions'))] + [
             (job_id, job.get('permissions', workflow.get('permissions')))
@@ -92,7 +120,7 @@ def validate(name, workflow):
         if expected_environment is not None and job.get('environment') != expected_environment:
             raise ValueError(f'{job_id} must use the {expected_environment} environment')
         if job_key != PREVIEW_PUBLISH_JOB and expected_environment is None and (
-            'secrets' in job or SECRET_EXPRESSION.search(json.dumps(job))
+            'secrets' in job or references_secrets(job)
         ):
             raise ValueError(f'{job_id} cannot access secrets without a reviewed environment')
         value = job.get('name', job_id)
