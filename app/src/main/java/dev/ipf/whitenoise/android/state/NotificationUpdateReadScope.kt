@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.ReplyMediaKind
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.prepareNotificationEmojiLabels
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -65,6 +66,12 @@ internal class NotificationUpdateReadScope(
         val deferred = requireNotNull(created)
         return try {
             load().also(deferred::complete)
+        } catch (cancelled: CancellationException) {
+            synchronized(groupMembersLock) {
+                if (groupMembersDeferred === deferred) groupMembersDeferred = null
+            }
+            deferred.cancel(cancelled)
+            throw cancelled
         } catch (error: Throwable) {
             synchronized(groupMembersLock) {
                 if (groupMembersDeferred === deferred) groupMembersDeferred = null
@@ -116,6 +123,7 @@ internal data class NotificationReceiptEligibilityInputs(
 /** Overlaps mute settings, direct-chat classification, and member-mute readiness for one incoming update. */
 internal suspend fun WhiteNoiseAppState.loadNotificationReceiptEligibilityInputs(
     update: NotificationUpdateFfi,
+    awaitMemberMutesReady: suspend () -> Unit,
 ): NotificationReceiptEligibilityInputs =
     coroutineScope {
         val muted = async(start = CoroutineStart.UNDISPATCHED) { engineNotificationMuted(update) }
@@ -123,7 +131,7 @@ internal suspend fun WhiteNoiseAppState.loadNotificationReceiptEligibilityInputs
             async(start = CoroutineStart.UNDISPATCHED) {
                 update.isDm || (update.trigger == NotificationTriggerFfi.NEW_MESSAGE && isStoredDirectChat(update))
             }
-        val mutesReady = async(start = CoroutineStart.UNDISPATCHED) { memberMutePreferences.awaitReady() }
+        val mutesReady = async(start = CoroutineStart.UNDISPATCHED) { awaitMemberMutesReady() }
         mutesReady.await()
         NotificationReceiptEligibilityInputs(
             engineMuted = muted.await(),

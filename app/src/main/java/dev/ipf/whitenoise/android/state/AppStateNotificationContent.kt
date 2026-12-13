@@ -1148,7 +1148,8 @@ private suspend fun WhiteNoiseAppState.processNotificationUpdate(incoming: Notif
     scheduleIncomingAttachmentDownloadMaintenance(update)
     val postEpoch = notificationPostEpoch.capture()
     val accountCacheEpoch = profileCacheLifetime.capture()
-    val (engineMuted, directConversation) = loadNotificationReceiptEligibilityInputs(update)
+    val (engineMuted, directConversation) =
+        loadNotificationReceiptEligibilityInputs(update) { memberMutePreferences.awaitReady() }
     try {
         val shouldPost = shouldPostNotification(update, engineMuted, directConversation, reserveRepeat = true)
         recordNotificationFirstPostTiming(

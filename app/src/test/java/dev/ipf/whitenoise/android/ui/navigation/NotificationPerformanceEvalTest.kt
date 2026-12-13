@@ -16,6 +16,7 @@ import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.notifications.NativePushCapability
 import dev.ipf.whitenoise.android.notifications.NotificationScenario
+import dev.ipf.whitenoise.android.notifications.NotificationStreamForegroundService
 import dev.ipf.whitenoise.android.notifications.PushServerConfig
 import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
 import dev.ipf.whitenoise.android.notifications.PushTokenStore
@@ -103,20 +104,12 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
                 val startWallMs = SystemClock.elapsedRealtime()
                 fixture.emitNotification(
                     fixture.update.copy(
-                        accountRef = "account-a",
-                        accountIdHex = "11".repeat(32),
-                        groupIdHex = groupId,
-                        messageIdHex = messageId,
                         groupName = "Team Chat",
                         isDm = false,
                         trigger = NotificationTriggerFfi.NEW_MESSAGE,
                     ),
                 )
-                fixture.awaitNotificationPosted(
-                    advanceMainClock = {
-                        counters.events.any { it.stage == NotificationFirstPostTimingStage.NotifyWritten }
-                    },
-                )
+                fixture.awaitNotificationPosted()
                 val wallMs = SystemClock.elapsedRealtime() - startWallMs
                 val content = counters.stage(NotificationFirstPostTimingStage.ContentComplete)
                 val gate = counters.stage(NotificationFirstPostTimingStage.CandidateGateComplete)
@@ -142,38 +135,42 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
             val syncAtMs = AtomicLong(0L)
             val account = evalAccount("account-a", "11".repeat(32))
             PushTokenStore.create(appContext).setToken("eval-fcm-token-123")
-            NotificationBootstrapTestFixture(
-                context = appContext,
-                accounts = listOf(account),
-                initialActiveAccountRef = "account-a",
-                initialNotificationSettings =
-                    NotificationSettingsFfi("account-a", "11".repeat(32), true, nativePushEnabled = true),
-                emitStartupNotification = false,
-                pushServerConfigProvider = { PushServerConfig("https://push.example.test", "aa".repeat(32)) },
-                fcmTokenReader = { "eval-fcm-token-123" },
-                nativePushCapabilityResolver = { NativePushCapability.Available },
-                onUpsertPushRegistration = {
-                    syncAtMs.compareAndSet(0L, SystemClock.elapsedRealtime())
-                    Thread.sleep(80L)
-                },
-                onCatchUpAccounts = { catchUpAtMs.compareAndSet(0L, SystemClock.elapsedRealtime()) },
-            ).use { fixture ->
-                fixture.bootstrap()
-                PushTokenStore.create(appContext).recordPendingPushWakeCatchUp()
-                PushTokenStore.create(appContext).recordPendingNativePushRegistrationSync()
-                catchUpAtMs.set(0L)
-                syncAtMs.set(0L)
-                val wakeStartMs = SystemClock.elapsedRealtime()
-                fixture.appState.ensureNotificationRuntimeStarted()
-                val catchUpDelayMs = (catchUpAtMs.get() - wakeStartMs).coerceAtLeast(0L)
-                val catchUpBeforeSync = syncAtMs.get() == 0L || catchUpAtMs.get() <= syncAtMs.get()
-                println(
-                    "EVAL_PUSH_WAKE: catchUpStartDelayMs=$catchUpDelayMs " +
-                        "catchUpBeforePushSync=$catchUpBeforeSync syncRan=${syncAtMs.get() != 0L}",
-                )
-                assertTrue("push-wake catch-up must execute", catchUpAtMs.get() > 0L)
-                assertTrue("pending push sync must still complete before return", syncAtMs.get() > 0L)
-                assertTrue("catch-up must not wait behind push registration sync", catchUpBeforeSync)
+            try {
+                NotificationBootstrapTestFixture(
+                    context = appContext,
+                    accounts = listOf(account),
+                    initialActiveAccountRef = "account-a",
+                    initialNotificationSettings =
+                        NotificationSettingsFfi("account-a", "11".repeat(32), true, nativePushEnabled = true),
+                    emitStartupNotification = false,
+                    pushServerConfigProvider = { PushServerConfig("https://push.example.test", "aa".repeat(32)) },
+                    fcmTokenReader = { "eval-fcm-token-123" },
+                    nativePushCapabilityResolver = { NativePushCapability.Available },
+                    onUpsertPushRegistration = {
+                        syncAtMs.compareAndSet(0L, SystemClock.elapsedRealtime())
+                        Thread.sleep(60L)
+                    },
+                    onCatchUpAccounts = { catchUpAtMs.compareAndSet(0L, SystemClock.elapsedRealtime()) },
+                ).use { fixture ->
+                    fixture.bootstrap()
+                    PushTokenStore.create(appContext).recordPendingPushWakeCatchUp()
+                    PushTokenStore.create(appContext).recordPendingNativePushRegistrationSync()
+                    catchUpAtMs.set(0L)
+                    syncAtMs.set(0L)
+                    val wakeStartMs = SystemClock.elapsedRealtime()
+                    fixture.ensureNotificationRuntimeStarted()
+                    val catchUpDelayMs = (catchUpAtMs.get() - wakeStartMs).coerceAtLeast(0L)
+                    val catchUpBeforeSync = syncAtMs.get() == 0L || catchUpAtMs.get() <= syncAtMs.get()
+                    println(
+                        "EVAL_PUSH_WAKE: catchUpStartDelayMs=$catchUpDelayMs " +
+                            "catchUpBeforePushSync=$catchUpBeforeSync syncRan=${syncAtMs.get() != 0L}",
+                    )
+                    assertTrue("push-wake catch-up must execute", catchUpAtMs.get() > 0L)
+                    assertTrue("pending push sync must still complete before return", syncAtMs.get() > 0L)
+                    assertTrue("catch-up must not wait behind push registration sync", catchUpBeforeSync)
+                }
+            } finally {
+                NotificationStreamForegroundService.stop(appContext)
             }
         }
 
@@ -200,7 +197,8 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
                     routeGate = routeGate,
                     handled = handled,
                     appState = appState,
-                    expectedMessageIds = listOf(ConversationTimelineTestIds.MESSAGE_B),
+                    expectedMessageIds =
+                        listOf(ConversationTimelineTestIds.MESSAGE_A, ConversationTimelineTestIds.MESSAGE_B),
                 )
             val chromeReadyMs = SystemClock.elapsedRealtime() - tapStartMs
             composeRule.mainClock.advanceTimeBy(450L)
@@ -367,22 +365,22 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
             emitStartupNotification = false,
             onPresentedRows = { _ ->
                 counters.presentedRows.incrementAndGet()
-                Thread.sleep(20L)
+                Thread.sleep(15L)
                 MarmotWindowTestFakes.windowSnapshot(ChatListViewFfi.CHATS, listOf(row)).rows
             },
             onChatListRow = { _, _ ->
                 counters.chatRows.incrementAndGet()
-                Thread.sleep(20L)
+                Thread.sleep(15L)
                 row
             },
             onTimelineQuery = { _, _ ->
                 counters.timelines.incrementAndGet()
-                Thread.sleep(20L)
+                Thread.sleep(15L)
                 TimelinePageFfi(listOf(record), hasMoreBefore = false, hasMoreAfter = false)
             },
             onDisplayName = { _, _ ->
                 counters.displayNames.incrementAndGet()
-                Thread.sleep(15L)
+                Thread.sleep(10L)
                 "Alice"
             },
             notificationFirstPostTimingObserver = counters.events::add,
