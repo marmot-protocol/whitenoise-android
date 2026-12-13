@@ -44,7 +44,7 @@ internal suspend fun saveMessageMediaAttachments(
                 }
             val saved = result.getOrDefault(false)
             if (saved) savedCount += 1
-            if (!saved && firstFailure == null) firstFailure = result.exceptionOrNull()
+            if (!saved) firstFailure = preferSubstantiveSaveFailure(firstFailure, result.exceptionOrNull())
         }
         MessageAttachmentSaveSummary(
             savedCount = savedCount,

@@ -249,83 +249,158 @@ internal object AndroidDocumentTreeAccess : DocumentTreeAccess {
 
 /** Device-level Storage setting store for explicit chat document saves (#5166). */
 internal object DocumentSaveDestinationPreferences {
+    private val mutationLock = Any()
+    private val activeSavesByTreeUri = mutableMapOf<Uri, Int>()
+    private val pendingGrantReleases = mutableMapOf<Uri, DocumentTreeAccess>()
     private val revisionFlow = MutableStateFlow(0L)
 
     /** Monotonic counter incremented whenever the persisted preference changes in this process. */
     val revision: StateFlow<Long> = revisionFlow.asStateFlow()
 
-    fun read(context: Context): DocumentSaveDestinationPreference {
-        val prefs = preferences(context)
-        val rawMode = DocumentSaveDestinationMode.fromStorageValue(prefs.getString(KEY_MODE, null))
-        val uri = prefs.getString(KEY_FOLDER_TREE_URI, null)?.takeIf { it.isNotBlank() }
-        val displayName = prefs.getString(KEY_FOLDER_DISPLAY_NAME, null)?.takeIf { it.isNotBlank() }
-        return if (rawMode == DocumentSaveDestinationMode.CHOSEN_FOLDER && uri == null) {
-            DocumentSaveDestinationPreference(mode = DocumentSaveDestinationMode.DEFAULT_DOWNLOADS)
-        } else {
-            DocumentSaveDestinationPreference(
-                mode = rawMode,
-                folderTreeUri = uri,
-                folderDisplayName = displayName,
-            )
+    fun read(context: Context): DocumentSaveDestinationPreference = synchronized(mutationLock) { readLocked(context) }
+
+    fun acquireFolderSaveLease(treeUri: Uri) {
+        synchronized(mutationLock) {
+            activeSavesByTreeUri[treeUri] = (activeSavesByTreeUri[treeUri] ?: 0) + 1
+        }
+    }
+
+    fun releaseFolderSaveLease(
+        context: Context,
+        treeUri: Uri,
+    ) {
+        synchronized(mutationLock) {
+            val remaining = (activeSavesByTreeUri[treeUri] ?: 0) - 1
+            if (remaining > 0) {
+                activeSavesByTreeUri[treeUri] = remaining
+            } else {
+                activeSavesByTreeUri.remove(treeUri)
+                val pendingAccess = pendingGrantReleases.remove(treeUri)
+                if (pendingAccess != null && readLocked(context).parsedFolderTreeUri != treeUri) {
+                    pendingAccess.releasePersistablePermission(context, treeUri)
+                }
+            }
         }
     }
 
     fun setDefaultDownloads(
         context: Context,
         treeAccess: DocumentTreeAccess = AndroidDocumentTreeAccess,
-    ) {
-        val previousUri = read(context).parsedFolderTreeUri
-        write(context, DocumentSaveDestinationPreference(DocumentSaveDestinationMode.DEFAULT_DOWNLOADS))
-        if (previousUri != null) treeAccess.releasePersistablePermission(context, previousUri)
-    }
+    ): Boolean =
+        setNonFolderMode(
+            context = context,
+            mode = DocumentSaveDestinationMode.DEFAULT_DOWNLOADS,
+            treeAccess = treeAccess,
+        )
 
     fun setAskEachTime(
         context: Context,
         treeAccess: DocumentTreeAccess = AndroidDocumentTreeAccess,
-    ) {
-        val previousUri = read(context).parsedFolderTreeUri
-        write(context, DocumentSaveDestinationPreference(DocumentSaveDestinationMode.ASK_EACH_TIME))
-        if (previousUri != null) treeAccess.releasePersistablePermission(context, previousUri)
-    }
+    ): Boolean =
+        setNonFolderMode(
+            context = context,
+            mode = DocumentSaveDestinationMode.ASK_EACH_TIME,
+            treeAccess = treeAccess,
+        )
 
     /**
      * Persists [treeUri] as the chosen writable folder after taking persistable read+write permission and confirming
-     * the folder accepts document creation. Leaves the prior valid preference intact on failure.
+     * the folder accepts document creation. Leaves the prior valid preference and its grant intact on failure.
      */
     fun setChosenFolder(
         context: Context,
         treeUri: Uri,
         treeAccess: DocumentTreeAccess = AndroidDocumentTreeAccess,
-    ): Boolean {
-        val previousUri = read(context).parsedFolderTreeUri
-        val granted =
-            runCatching {
-                treeAccess.takePersistablePermission(context, treeUri)
-                treeAccess.isAccessible(context, treeUri)
-            }.getOrDefault(false)
-        if (!granted) {
-            if (previousUri != treeUri) treeAccess.releasePersistablePermission(context, treeUri)
-            return false
+    ): Boolean =
+        synchronized(mutationLock) {
+            val previous = readLocked(context)
+            val previousUri = previous.parsedFolderTreeUri
+            val granted =
+                runCatching {
+                    treeAccess.takePersistablePermission(context, treeUri)
+                    treeAccess.isAccessible(context, treeUri)
+                }.getOrDefault(false)
+            val committed =
+                if (granted) {
+                    val label = treeAccess.resolveDisplayName(context, treeUri) ?: fallbackFolderDisplayName(treeUri)
+                    val target =
+                        DocumentSaveDestinationPreference(
+                            mode = DocumentSaveDestinationMode.CHOSEN_FOLDER,
+                            folderTreeUri = treeUri.toString(),
+                            folderDisplayName = label,
+                        )
+                    writeAndReconcile(context, target, previous)
+                } else {
+                    false
+                }
+            if (committed) {
+                pendingGrantReleases.remove(treeUri)
+                if (previousUri != null && previousUri != treeUri) {
+                    scheduleOrReleaseGrantLocked(context, previousUri, treeAccess)
+                }
+            } else if (previousUri != treeUri) {
+                scheduleOrReleaseGrantLocked(context, treeUri, treeAccess)
+            }
+            committed
         }
-        val label = treeAccess.resolveDisplayName(context, treeUri) ?: fallbackFolderDisplayName(treeUri)
-        write(
-            context,
-            DocumentSaveDestinationPreference(
-                mode = DocumentSaveDestinationMode.CHOSEN_FOLDER,
-                folderTreeUri = treeUri.toString(),
-                folderDisplayName = label,
-            ),
-        )
-        if (previousUri != null && previousUri != treeUri) {
-            treeAccess.releasePersistablePermission(context, previousUri)
+
+    private fun setNonFolderMode(
+        context: Context,
+        mode: DocumentSaveDestinationMode,
+        treeAccess: DocumentTreeAccess,
+    ): Boolean =
+        synchronized(mutationLock) {
+            val previous = readLocked(context)
+            val previousUri = previous.parsedFolderTreeUri
+            val committed = writeAndReconcile(context, DocumentSaveDestinationPreference(mode), previous)
+            if (committed && previousUri != null) {
+                scheduleOrReleaseGrantLocked(context, previousUri, treeAccess)
+            }
+            committed
         }
-        return true
+
+    private fun scheduleOrReleaseGrantLocked(
+        context: Context,
+        uri: Uri,
+        treeAccess: DocumentTreeAccess,
+    ) {
+        if ((activeSavesByTreeUri[uri] ?: 0) > 0) {
+            pendingGrantReleases[uri] = treeAccess
+        } else {
+            pendingGrantReleases.remove(uri)
+            treeAccess.releasePersistablePermission(context, uri)
+        }
     }
 
-    private fun write(
+    private fun readLocked(context: Context): DocumentSaveDestinationPreference {
+        val snapshot = preferences(context).all
+        val rawMode = DocumentSaveDestinationMode.fromStorageValue(snapshot[KEY_MODE] as? String)
+        val uri = (snapshot[KEY_FOLDER_TREE_URI] as? String)?.takeIf { it.isNotBlank() }
+        val displayName = (snapshot[KEY_FOLDER_DISPLAY_NAME] as? String)?.takeIf { it.isNotBlank() }
+        return DocumentSaveDestinationPreference(
+            mode = rawMode,
+            folderTreeUri = uri,
+            folderDisplayName = displayName,
+        )
+    }
+
+    private fun writeAndReconcile(
         context: Context,
         preference: DocumentSaveDestinationPreference,
-    ) {
+        fallbackOnFailure: DocumentSaveDestinationPreference,
+    ): Boolean {
+        val committed = commitPreference(context, preference)
+        if (!committed) {
+            commitPreference(context, fallbackOnFailure)
+        }
+        revisionFlow.value += 1L
+        return committed
+    }
+
+    private fun commitPreference(
+        context: Context,
+        preference: DocumentSaveDestinationPreference,
+    ): Boolean {
         val editor = preferences(context).edit().putString(KEY_MODE, preference.mode.storageValue)
         if (preference.folderTreeUri != null) {
             editor.putString(KEY_FOLDER_TREE_URI, preference.folderTreeUri)
@@ -337,8 +412,7 @@ internal object DocumentSaveDestinationPreferences {
         } else {
             editor.remove(KEY_FOLDER_DISPLAY_NAME)
         }
-        editor.commit()
-        revisionFlow.value += 1L
+        return editor.commit()
     }
 
     private fun preferences(context: Context) =
@@ -417,34 +491,39 @@ internal suspend fun saveDocumentToChosenFolder(
     beforePublish: () -> Unit,
     treeAccess: DocumentTreeAccess = AndroidDocumentTreeAccess,
 ) {
-    beforePublish()
-    if (!treeAccess.isAccessible(context, treeUri)) {
-        throw DocumentFolderUnavailableException()
-    }
-    AttachmentPlaintextCache.protectPublicationFile(source)
+    DocumentSaveDestinationPreferences.acquireFolderSaveLease(treeUri)
     try {
-        val existingNames = treeAccess.listChildDisplayNames(context, treeUri)
-        val displayName = resolveUniqueDocumentDisplayName(fileName, existingNames)
         beforePublish()
-        val createdUri =
-            createDocumentInTree(context, treeUri, normalizeDocumentMime(mediaType), displayName, treeAccess)
-        val writeContext = currentCoroutineContext()
+        if (!treeAccess.isAccessible(context, treeUri)) {
+            throw DocumentFolderUnavailableException()
+        }
+        AttachmentPlaintextCache.protectPublicationFile(source)
         try {
-            copyDocumentToDestination(
-                context = context,
-                source = source,
-                destination = createdUri,
-                checkCancellation = { writeContext.ensureActive() },
-                requireOwner = beforePublish,
-            )
-        } catch (failure: Throwable) {
-            withContext(NonCancellable) {
-                cleanupIncompleteCreatedDocument(context, createdUri, failure, treeAccess)
+            val existingNames = treeAccess.listChildDisplayNames(context, treeUri)
+            val displayName = resolveUniqueDocumentDisplayName(fileName, existingNames)
+            beforePublish()
+            val createdUri =
+                createDocumentInTree(context, treeUri, normalizeDocumentMime(mediaType), displayName, treeAccess)
+            val writeContext = currentCoroutineContext()
+            try {
+                copyDocumentToDestination(
+                    context = context,
+                    source = source,
+                    destination = createdUri,
+                    checkCancellation = { writeContext.ensureActive() },
+                    requireOwner = beforePublish,
+                )
+            } catch (failure: Throwable) {
+                withContext(NonCancellable) {
+                    cleanupIncompleteCreatedDocument(context, createdUri, failure, treeAccess)
+                }
+                throw failure
             }
-            throw failure
+        } finally {
+            AttachmentPlaintextCache.unprotectPublicationFile(source)
         }
     } finally {
-        AttachmentPlaintextCache.unprotectPublicationFile(source)
+        DocumentSaveDestinationPreferences.releaseFolderSaveLease(context, treeUri)
     }
 }
 
@@ -467,11 +546,24 @@ private fun createDocumentInTree(
     } catch (invalid: IllegalArgumentException) {
         throw DocumentFolderUnavailableException(invalid)
     } catch (failure: IOException) {
-        throw AttachmentSaveException(AttachmentSaveStage.DOCUMENT_DESTINATION_OPEN, failure)
+        throw createDocumentFailure(context, treeUri, treeAccess, failure)
     } catch (failure: IllegalStateException) {
-        throw AttachmentSaveException(AttachmentSaveStage.DOCUMENT_DESTINATION_OPEN, failure)
+        throw createDocumentFailure(context, treeUri, treeAccess, failure)
     } catch (failure: UnsupportedOperationException) {
-        throw AttachmentSaveException(AttachmentSaveStage.DOCUMENT_DESTINATION_OPEN, failure)
+        throw createDocumentFailure(context, treeUri, treeAccess, failure)
+    }
+
+@Suppress("TooGenericExceptionCaught")
+private fun createDocumentFailure(
+    context: Context,
+    treeUri: Uri,
+    treeAccess: DocumentTreeAccess,
+    failure: Throwable,
+): Throwable =
+    if (!runCatching { treeAccess.isAccessible(context, treeUri) }.getOrDefault(false)) {
+        DocumentFolderUnavailableException(failure)
+    } else {
+        AttachmentSaveException(AttachmentSaveStage.DOCUMENT_DESTINATION_OPEN, failure)
     }
 
 @Suppress("TooGenericExceptionCaught")

@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -18,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -28,6 +31,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveDestinationP
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveDestinationPreferences
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentTreeAccess
 import dev.ipf.whitenoise.android.ui.conversation.media.openDocumentTreeIntent
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -44,17 +48,25 @@ internal data class StorageDocumentDestinationState(
 /** Observes the device's document save destination and checks persisted folder access off the main thread. */
 @Composable
 internal fun rememberStorageDocumentDestinationState(): StorageDocumentDestinationState {
+    val access = AndroidDocumentTreeAccess
+    return rememberStorageDocumentDestinationState(access)
+}
+
+@Composable
+internal fun rememberStorageDocumentDestinationState(access: DocumentTreeAccess): StorageDocumentDestinationState {
     val context = LocalContext.current
     val revision by DocumentSaveDestinationPreferences.revision.collectAsStateWithLifecycle()
     val preference = remember(context, revision) { DocumentSaveDestinationPreferences.read(context) }
+    var resumeGeneration by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumeGeneration += 1 }
     var folderAvailable by remember(preference) { mutableStateOf(true) }
-    LaunchedEffect(context, preference) {
+    LaunchedEffect(context, preference, resumeGeneration, access) {
         val treeUri = preference.parsedFolderTreeUri
         folderAvailable =
-            if (preference.mode == DocumentSaveDestinationMode.CHOSEN_FOLDER && treeUri != null) {
-                withContext(Dispatchers.IO) { AndroidDocumentTreeAccess.isAccessible(context, treeUri) }
-            } else {
-                true
+            when {
+                preference.mode != DocumentSaveDestinationMode.CHOSEN_FOLDER -> true
+                treeUri == null -> false
+                else -> withContext(Dispatchers.IO) { access.isAccessible(context, treeUri) }
             }
     }
     return StorageDocumentDestinationState(preference = preference, folderAvailable = folderAvailable)
@@ -71,52 +83,54 @@ internal fun rememberStorageDocumentDestinationHandler(
     val scope = rememberCoroutineScope()
     val folderLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            val pickedUri =
-                result.data
-                    ?.data
-                    ?.takeIf { result.resultCode == Activity.RESULT_OK }
+            val pickedUri = result.data?.data?.takeIf { result.resultCode == Activity.RESULT_OK }
             if (pickedUri == null) {
                 appState.presentTransient(R.string.storage_document_destination_cancelled)
                 return@rememberLauncherForActivityResult
             }
-            scope.launch {
-                val saved =
-                    withContext(Dispatchers.IO) {
-                        DocumentSaveDestinationPreferences.setChosenFolder(context, pickedUri, treeAccess)
-                    }
-                if (saved) {
-                    appState.presentTransient(R.string.storage_document_destination_saved)
-                } else {
-                    appState.present(R.string.storage_document_destination_folder_failed)
-                }
-            }
+            persistDestinationChoice(
+                scope = scope,
+                appState = appState,
+                failureTitleRes = R.string.storage_document_destination_folder_failed,
+            ) { DocumentSaveDestinationPreferences.setChosenFolder(context, pickedUri, treeAccess) }
         }
     return remember(context, appState, preference, folderLauncher, treeAccess, scope) {
         { mode ->
             when (mode) {
-                DocumentSaveDestinationMode.DEFAULT_DOWNLOADS -> {
-                    scope.launch {
-                        withContext(Dispatchers.IO) {
-                            DocumentSaveDestinationPreferences.setDefaultDownloads(context, treeAccess)
-                        }
-                        appState.presentTransient(R.string.storage_document_destination_saved)
-                    }
-                }
-                DocumentSaveDestinationMode.ASK_EACH_TIME -> {
-                    scope.launch {
-                        withContext(Dispatchers.IO) {
-                            DocumentSaveDestinationPreferences.setAskEachTime(context, treeAccess)
-                        }
-                        appState.presentTransient(R.string.storage_document_destination_saved)
-                    }
-                }
-                DocumentSaveDestinationMode.CHOSEN_FOLDER -> {
+                DocumentSaveDestinationMode.DEFAULT_DOWNLOADS ->
+                    persistDestinationChoice(
+                        scope = scope,
+                        appState = appState,
+                        failureTitleRes = R.string.public_jpeg_preview_save_failed,
+                    ) { DocumentSaveDestinationPreferences.setDefaultDownloads(context, treeAccess) }
+                DocumentSaveDestinationMode.ASK_EACH_TIME ->
+                    persistDestinationChoice(
+                        scope = scope,
+                        appState = appState,
+                        failureTitleRes = R.string.public_jpeg_preview_save_failed,
+                    ) { DocumentSaveDestinationPreferences.setAskEachTime(context, treeAccess) }
+                DocumentSaveDestinationMode.CHOSEN_FOLDER ->
                     launchDocumentTreePicker(
                         launch = { folderLauncher.launch(openDocumentTreeIntent(preference.parsedFolderTreeUri)) },
                         onFailure = { appState.present(R.string.storage_document_destination_folder_failed) },
                     )
-                }
             }
+        }
+    }
+}
+
+private fun persistDestinationChoice(
+    scope: CoroutineScope,
+    appState: WhiteNoiseAppState,
+    failureTitleRes: Int,
+    persist: () -> Boolean,
+) {
+    scope.launch {
+        val saved = withContext(Dispatchers.IO) { persist() }
+        if (saved) {
+            appState.presentTransient(R.string.storage_document_destination_saved)
+        } else {
+            appState.present(failureTitleRes)
         }
     }
 }
