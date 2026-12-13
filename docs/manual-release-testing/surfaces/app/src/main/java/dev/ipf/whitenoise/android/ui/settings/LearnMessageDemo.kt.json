@@ -4,11 +4,21 @@
   "categories": {
     "composable_surfaces": [
       {
-        "surface": "LearnDemoBubble",
+        "surface": "ColumnScope.LearnDemoBubble",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
-        "anchor": "fun LearnDemoBubble(",
+        "anchor": "fun ColumnScope.LearnDemoBubble(",
         "test_ids": [
-          "SET-071"
+          "SET-071",
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "LearnDemoMenu",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+        "anchor": "fun LearnDemoMenu(",
+        "test_ids": [
+          "SET-071",
+          "ONB-032"
         ]
       },
       {
@@ -16,7 +26,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
         "anchor": "fun LearnDemoMessage(",
         "test_ids": [
-          "SET-071"
+          "SET-071",
+          "ONB-032"
         ]
       },
       {
@@ -24,6 +35,52 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
         "anchor": "fun LearnMessageDemo(",
         "test_ids": [
+          "SET-071",
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "Modifier.practiceMenuTarget",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+        "anchor": "fun Modifier.practiceMenuTarget(",
+        "test_ids": [
+          "ONB-032",
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "ColumnScope.LearnDemoActions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+        "anchor": "fun ColumnScope.LearnDemoActions(",
+        "test_ids": [
+          "ONB-032",
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "PracticeActionDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+        "anchor": "fun PracticeActionDialog(",
+        "test_ids": [
+          "ONB-032",
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "PracticeTextDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+        "anchor": "fun PracticeTextDialog(",
+        "test_ids": [
+          "ONB-032",
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "PracticeSelectionDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+        "anchor": "fun PracticeSelectionDialog(",
+        "test_ids": [
+          "ONB-032",
           "SET-071"
         ]
       }
@@ -34,7 +91,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
         "anchor": "R.string.learn_demo_label",
         "test_ids": [
-          "SET-071"
+          "SET-071",
+          "ONB-032"
         ]
       },
       {
@@ -42,7 +100,17 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
         "anchor": "R.string.learn_demo_sender",
         "test_ids": [
-          "SET-071"
+          "SET-071",
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.learn_example_coffee",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+        "anchor": "R.string.learn_example_coffee",
+        "test_ids": [
+          "SET-071",
+          "ONB-032"
         ]
       },
       {
@@ -50,7 +118,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
         "anchor": "R.string.learn_example_message",
         "test_ids": [
-          "SET-071"
+          "SET-071",
+          "ONB-032"
         ]
       },
       {
@@ -58,7 +127,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
         "anchor": "R.string.learn_example_question",
         "test_ids": [
-          "SET-071"
+          "SET-071",
+          "ONB-032"
         ]
       },
       {
@@ -66,22 +136,133 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
         "anchor": "R.string.learn_show_actions",
         "test_ids": [
+          "SET-071",
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.close",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+        "anchor": "R.string.close",
+        "test_ids": [
+          "ONB-032",
           "SET-071"
         ]
       },
       {
-        "surface": "R.string.message_react",
+        "surface": "R.string.conversation_select_messages",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
-        "anchor": "R.string.message_react",
+        "anchor": "R.string.conversation_select_messages",
         "test_ids": [
+          "ONB-032",
           "SET-071"
         ]
       },
       {
-        "surface": "R.string.reply",
+        "surface": "R.string.copy",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
-        "anchor": "R.string.reply",
+        "anchor": "R.string.copy",
         "test_ids": [
+          "ONB-032",
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.delete_for_me",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+        "anchor": "R.string.delete_for_me",
+        "test_ids": [
+          "ONB-032",
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.delete_message_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+        "anchor": "R.string.delete_message_title",
+        "test_ids": [
+          "ONB-032",
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.edit_message",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+        "anchor": "R.string.edit_message",
+        "test_ids": [
+          "ONB-032",
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.edited",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+        "anchor": "R.string.edited",
+        "test_ids": [
+          "ONB-032",
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.forward_no_chats",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+        "anchor": "R.string.forward_no_chats",
+        "test_ids": [
+          "ONB-032",
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.forward_to",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+        "anchor": "R.string.forward_to",
+        "test_ids": [
+          "ONB-032",
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.message_details",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+        "anchor": "R.string.message_details",
+        "test_ids": [
+          "ONB-032",
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.reset",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+        "anchor": "R.string.reset",
+        "test_ids": [
+          "ONB-032",
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.save",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+        "anchor": "R.string.save",
+        "test_ids": [
+          "ONB-032",
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.select_text",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+        "anchor": "R.string.select_text",
+        "test_ids": [
+          "ONB-032",
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.you",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+        "anchor": "R.string.you",
+        "test_ids": [
+          "ONB-032",
           "SET-071"
         ]
       }

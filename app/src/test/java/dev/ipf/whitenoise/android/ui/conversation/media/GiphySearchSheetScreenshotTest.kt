@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -69,6 +70,57 @@ class GiphySearchSheetScreenshotTest : ShotsComposeTest() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/giphy_search_retry_dark_rtl.png")
         composeRule.onNodeWithText("Retry").performClick()
         composeRule.runOnIdle { assertEquals(true, retried) }
+    }
+
+    /** Idle shows the opt-in Browse trending GIFs button, and tapping it invokes the trending callback. */
+    @Test fun idleOffersOptInBrowseTrending() {
+        var browsedTrending = false
+        val field = TextFieldState("")
+        composeRule.setContent {
+            ShotsTheme(darkTheme = false) {
+                Surface {
+                    Column {
+                        WhiteNoiseSheetHeader("Search GIFs", onClose = {})
+                        GiphySearchContent(
+                            searchField = field,
+                            state = GiphySearchState.Idle,
+                            onRetry = {},
+                            onSend = {},
+                            preview = { _, _ -> GiphyPreviewState.Loading },
+                            onBrowseTrending = { browsedTrending = true },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.onNodeWithTag("giphy.browse_trending").assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertEquals(true, browsedTrending) }
+    }
+
+    /** Paginated results show Load more and invoke the next-page callback on tap. */
+    @Test fun paginatedResultsShowLoadMoreFooter() {
+        var loadedMore = false
+        val playable = GiphyPreviewState.Playable(fixturePreview())
+        composeRule.setContent {
+            ShotsTheme(darkTheme = false) {
+                Surface {
+                    Column {
+                        WhiteNoiseSheetHeader("Search GIFs", onClose = {})
+                        GiphySearchContent(
+                            searchField = TextFieldState("cats"),
+                            state = GiphySearchState.Results(results, hasMore = true),
+                            onRetry = {},
+                            onSend = {},
+                            preview = { _, _ -> playable },
+                            onLoadMore = { loadedMore = true },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.onNodeWithTag("giphy.search.clear").assertIsDisplayed()
+        composeRule.onNodeWithTag("giphy.load_more").assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertEquals(true, loadedMore) }
     }
 
     private fun render(

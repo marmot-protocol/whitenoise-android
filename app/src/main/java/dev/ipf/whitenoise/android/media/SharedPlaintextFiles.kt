@@ -16,7 +16,7 @@ private const val MAX_SHARE_EXTENSION_LENGTH = 12
 private const val ACCOUNT_ONLY = "owner:"
 private val sessionGeneration = AtomicLong()
 private val accountGenerations = ConcurrentHashMap<String, AtomicLong>()
-private val sharedPlaintextMutex = Mutex()
+internal val sharedPlaintextMutex = Mutex()
 private val pendingLiveWipes = mutableSetOf<String>()
 internal const val WIPE_PREFERENCES = "shared_plaintext_wipe"
 private const val PENDING_WIPES = "pending_account_prefixes"
@@ -151,6 +151,7 @@ private fun finishSharedPlaintextWipe(
         onFailure(area, error)
     }
     deleteSharedPlaintext(context, owners, includeUnscoped, reportFailure)
+    pruneMissingSharedMediaIndexEntries(context)
     wipeTranscriptSaveStaging(context.cacheDir, owners, reportFailure)
     if (!failed && !removePendingWipe(context, prefixes)) {
         onFailure(WIPE_PREFERENCES, IOException("could not record shared plaintext cleanup"))

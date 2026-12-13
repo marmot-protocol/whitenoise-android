@@ -12,11 +12,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -34,6 +36,7 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.nativePushCapabilityForContext
 import dev.ipf.whitenoise.android.ui.chats.WelcomeChats
+import dev.ipf.whitenoise.android.ui.conversation.messages.FOCUSED_OVERLAY_FRAME_TEST_TAG
 import dev.ipf.whitenoise.android.ui.settings.AccountScreen
 import dev.ipf.whitenoise.android.ui.settings.ChatsScreen
 import dev.ipf.whitenoise.android.ui.settings.HelpSupportScreen
@@ -123,14 +126,27 @@ class SettingsHubScreenshotTest : ShotsRobolectricTest() {
                 advanceWalkthrough("Find someone", "learn_white_noise_connect_amoled")
                 advanceWalkthrough("Make a private group", "learn_white_noise_groups_amoled")
                 advanceWalkthrough("Reply or react", "learn_white_noise_actions_amoled")
-                composeRule.onNodeWithText("See you tomorrow?").assertExists()
+                composeRule.onNodeWithText("I’ll save us a table.").assertExists()
                 composeRule.onNodeWithText("10:24", useUnmergedTree = true).assertExists()
                 composeRule.onNodeWithText("10:25", useUnmergedTree = true).assertExists()
+                composeRule.onNodeWithText("Coffee at ten?").assertExists()
+                for (text in listOf("I’ll save us a table.", "Coffee at ten?")) {
+                    composeRule.onNodeWithText(text).performScrollTo().performTouchInput { longClick() }
+                    composeRule.mainClock.advanceTimeBy(600)
+                    composeRule.onNodeWithText("Reply").performClick()
+                    composeRule.mainClock.advanceTimeBy(900)
+                    composeRule.onNodeWithText("You").assertIsDisplayed()
+                    composeRule.onNodeWithContentDescription("Cancel reply").performClick()
+                }
                 val example = composeRule.onNodeWithText("See you tomorrow!")
                 example.performScrollTo().performTouchInput { longClick() }
                 composeRule.onNodeWithText("Reply").assertExists()
-                composeRule.onRoot().captureRoboImage("src/test/snapshots/learn_white_noise_demo_actions_amoled.png")
+                composeRule.mainClock.advanceTimeBy(600)
+                composeRule
+                    .onNodeWithTag(FOCUSED_OVERLAY_FRAME_TEST_TAG)
+                    .captureRoboImage("src/test/snapshots/learn_white_noise_demo_actions_amoled.png")
                 composeRule.onNodeWithText("Reply").performClick()
+                composeRule.mainClock.advanceTimeBy(600)
                 composeRule.onNodeWithText("Demo contact").assertExists()
                 composeRule.onNodeWithContentDescription("Cancel reply").performClick()
                 composeRule.onNodeWithText("Demo contact").assertDoesNotExist()

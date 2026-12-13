@@ -34,6 +34,14 @@
         "test_ids": [
           "MED-089"
         ]
+      },
+      {
+        "surface": "Document external-open materialization fences by ciphertext hash and tracks shared_media copies for expiry and delete-for-everyone cleanup",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentExternalOpen.kt",
+        "anchor": "AttachmentCachePublication.capturePermit(attachmentKey, reference.ciphertextSha256)",
+        "test_ids": [
+          "MED-016"
+        ]
       }
     ]
   },

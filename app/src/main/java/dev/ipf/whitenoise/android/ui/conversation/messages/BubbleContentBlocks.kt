@@ -1,7 +1,5 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -101,7 +99,7 @@ import dev.ipf.whitenoise.android.ui.conversation.share.SharedLocation
 import dev.ipf.whitenoise.android.ui.conversation.share.SharedUser
 import dev.ipf.whitenoise.android.ui.conversation.share.UserShareViewAction
 import dev.ipf.whitenoise.android.ui.conversation.share.VCARD_MIME_TYPE
-import dev.ipf.whitenoise.android.ui.conversation.share.formatCoordinate
+import dev.ipf.whitenoise.android.ui.conversation.share.openSharedLocation
 import dev.ipf.whitenoise.android.ui.conversation.traceConversationUiSection
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 import dev.ipf.whitenoise.android.ui.ttsSentenceAccessibilityActions
@@ -171,20 +169,7 @@ internal fun ColumnScope.BubbleMediaBlocks(
         val shareContext = LocalContext.current
         LocationMessageBubble(
             location = sharedLocation,
-            onOpen = {
-                runCatching {
-                    shareContext.startActivity(
-                        Intent(
-                            Intent.ACTION_VIEW,
-                            Uri.parse(
-                                "https://maps.google.com/maps?q=" +
-                                    "${formatCoordinate(sharedLocation.latitude)}," +
-                                    formatCoordinate(sharedLocation.longitude),
-                            ),
-                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                    )
-                }
-            },
+            onOpen = { openSharedLocation(shareContext, sharedLocation) },
         )
     }
     val contactAttachment =

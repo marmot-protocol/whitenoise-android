@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -141,19 +142,16 @@ internal fun rememberTextAttachmentNativeActions(
                                 .AttachmentSpeechOwner(it, group, messageIdHex, attachmentIndex)
                         },
                     shareSource = {
-                        // The original file, so a preview truncated for display never narrows what is shared.
-                        runCatchingCancellable {
-                            shareAttachmentExternally(
-                                context = context,
-                                accountRef = checkNotNull(account),
-                                attachmentIndex = attachmentIndex,
-                                reference = reference,
-                                chooserTitle = shareTitle,
-                                isCurrent = owned::isCurrent,
-                            ) { attachmentSource(controller, messageIdHex, attachmentIndex, reference, mine) }
-                        }.onFailure { failure ->
-                            if (owned.isCurrent()) appState.presentOutboundShareFailure("TEXT_READER_SHARE", failure)
-                        }
+                        shareOwnedTextAttachment(
+                            context = context,
+                            controller = controller,
+                            messageIdHex = messageIdHex,
+                            attachmentIndex = attachmentIndex,
+                            reference = reference,
+                            mine = mine,
+                            shareTitle = shareTitle,
+                            isCurrent = owned::isCurrent,
+                        )
                     },
                 ) {
                     val outcome =
@@ -203,6 +201,33 @@ internal fun rememberTextAttachmentNativeActions(
         }
     DisposableEffect(actions) { onDispose { actions.release() } }
     return actions
+}
+
+/** Shares the original attachment file for the text reader while the reader still owns it. */
+@Suppress("LongParameterList")
+private suspend fun shareOwnedTextAttachment(
+    context: Context,
+    controller: ConversationController,
+    messageIdHex: String,
+    attachmentIndex: Int,
+    reference: MediaAttachmentReferenceFfi,
+    mine: Boolean,
+    shareTitle: String,
+    isCurrent: () -> Boolean,
+) {
+    runCatchingCancellable {
+        shareAttachmentExternally(
+            context = context,
+            accountRef = checkNotNull(controller.boundAccountRef),
+            attachmentIndex = attachmentIndex,
+            reference = reference,
+            chooserTitle = shareTitle,
+            isCurrent = isCurrent,
+            messageIdHex = messageIdHex,
+        ) { attachmentSource(controller, messageIdHex, attachmentIndex, reference, mine) }
+    }.onFailure { failure ->
+        if (isCurrent()) controller.appState.presentOutboundShareFailure("TEXT_READER_SHARE", failure)
+    }
 }
 
 /** Toggle only this native attachment source; another message's queue must never be stopped by this reader. */

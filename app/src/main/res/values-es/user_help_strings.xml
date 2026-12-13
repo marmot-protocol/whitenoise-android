@@ -5,8 +5,8 @@
     <string name="learn_share_title">Comparte tu perfil</string>
     <string name="learn_share_body">Abre Compartir y conectar para mostrar tu código QR o compartir tu enlace de perfil. No compartas tu clave privada.</string>
     <string name="learn_actions_title">Responder o reaccionar</string>
-    <string name="learn_actions_body">Por defecto, desliza al centro para responder. Cámbialo en Configuración → Conversaciones → Acciones al deslizar. Mantén pulsado para reacciones y más.</string>
-    <string name="learn_example_question">¿Nos vemos mañana?</string>
+    <string name="learn_actions_body">%1$s para responder. Mantén pulsado el mensaje para reaccionar. Cámbialo en Configuración → Conversaciones → Acciones al deslizar.</string>
+    <string name="learn_example_question">¿Un café a las diez?</string>
     <string name="learn_example_message">¡Hasta mañana!</string>
     <string name="learn_show_actions">Mostrar acciones del mensaje</string>
     <string name="learn_open_share">Abrir Compartir y conectar</string>

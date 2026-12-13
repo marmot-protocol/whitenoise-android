@@ -24,6 +24,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
+import dev.ipf.whitenoise.android.state.hidesTranscriptSenderAvatars
 import dev.ipf.whitenoise.android.state.usesDirectTranscriptChrome
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.AgentAccountBadge
@@ -54,12 +55,13 @@ internal fun AgentItemTimelineRow(
     }
     val groupChrome =
         GroupProjector.shouldShowTranscriptSenderAvatar(isDm = controller.usesDirectTranscriptChrome, mine = false)
+    val showAvatarGutter = groupChrome && !controller.hidesTranscriptSenderAvatars(appState)
     Box(Modifier.fillMaxWidth()) {
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(start = if (groupChrome) AgentAvatarGutter else 0.dp, end = AgentTrailingGutter),
+                    .padding(start = if (showAvatarGutter) AgentAvatarGutter else 0.dp, end = AgentTrailingGutter),
             verticalArrangement = Arrangement.spacedBy(Dimens.spaceXxs),
         ) {
             if (groupChrome && context.showSenderName) {
@@ -80,7 +82,7 @@ internal fun AgentItemTimelineRow(
             }
             context.threadTaskId?.let { AgentThreadLink(it) }
         }
-        if (groupChrome && context.showSenderAvatar) {
+        if (showAvatarGutter && context.showSenderAvatar) {
             Box(Modifier.align(Alignment.BottomStart)) {
                 AgentRowAvatar(
                     agentItem,

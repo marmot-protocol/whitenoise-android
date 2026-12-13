@@ -3,20 +3,15 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import java.util.Locale
 
 internal object ChatScreenshotPreferences {
-    private const val KEY_ALLOW_CHAT_SCREENSHOTS = "allow_chat_screenshots"
+    private const val KEY_ALLOW = "allow_chat_screenshots"
 
-    fun readAllowChatScreenshots(preferences: SharedPreferences): Boolean = preferences.getBoolean(KEY_ALLOW_CHAT_SCREENSHOTS, true)
+    fun readAllowChatScreenshots(preferences: SharedPreferences): Boolean = preferences.getBoolean(KEY_ALLOW, true)
 
     fun readAllowChatScreenshots(context: Context): Boolean =
-        readAllowChatScreenshots(
-            context.applicationContext.getSharedPreferences("whitenoise", Context.MODE_PRIVATE),
-        )
+        readAllowChatScreenshots(context.applicationContext.getSharedPreferences("whitenoise", Context.MODE_PRIVATE))
 
     fun writeAllowChatScreenshots(
         preferences: SharedPreferences,
@@ -25,26 +20,18 @@ internal object ChatScreenshotPreferences {
         editAllowChatScreenshots(preferences.edit(), enabled).apply()
     }
 
-    /** Adds the screenshot preference to a caller-owned durable editor transaction. */
     fun editAllowChatScreenshots(
         editor: SharedPreferences.Editor,
         enabled: Boolean,
-    ): SharedPreferences.Editor = editor.putBoolean(KEY_ALLOW_CHAT_SCREENSHOTS, enabled)
+    ): SharedPreferences.Editor = editor.putBoolean(KEY_ALLOW, enabled)
 }
 
 internal object LongMessageCollapsePreferences {
     internal const val KEY_PREFIX = "collapse_long_messages:"
 
-    fun normalizedAccountRef(accountRef: String?): String? =
-        accountRef
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
+    fun normalizedAccountRef(accountRef: String?): String? = normalizedTrimmed(accountRef)
 
-    fun normalizedGroupId(groupIdHex: String): String? =
-        groupIdHex
-            .trim()
-            .lowercase(Locale.ROOT)
-            .takeIf { it.isNotEmpty() }
+    fun normalizedGroupId(groupIdHex: String): String? = normalizedLowerHex(groupIdHex)
 
     fun preferenceKey(
         accountRef: String?,
@@ -59,10 +46,7 @@ internal object LongMessageCollapsePreferences {
         preferences: SharedPreferences,
         accountRef: String?,
         groupIdHex: String,
-    ): Boolean {
-        val key = preferenceKey(accountRef, groupIdHex) ?: return true
-        return readCollapseLongMessagesByKey(preferences, key)
-    }
+    ): Boolean = preferenceKey(accountRef, groupIdHex)?.let { readCollapseLongMessagesByKey(preferences, it) } ?: true
 
     fun readCollapseLongMessagesByKey(
         preferences: SharedPreferences,
@@ -84,13 +68,7 @@ internal object LongMessageCollapsePreferences {
         key: String,
         enabled: Boolean,
     ) {
-        val edit = preferences.edit()
-        if (enabled) {
-            edit.remove(key)
-        } else {
-            edit.putBoolean(key, false)
-        }
-        edit.apply()
+        preferences.edit().apply { if (enabled) remove(key) else putBoolean(key, false) }.apply()
     }
 }
 

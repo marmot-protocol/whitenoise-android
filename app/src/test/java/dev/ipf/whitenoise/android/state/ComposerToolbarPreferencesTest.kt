@@ -348,6 +348,16 @@ class ComposerToolbarPreferencesTest {
             }
         }
 
+    /** GIF shortcut is unpinned by default, round-trips cleanly, and stays dictation-usable when pinned. */
+    @Test
+    fun gifShortcutRoundTripsAndStaysOptionalByDefault() {
+        val defaults = ComposerToolbarSettings()
+        assertFalse(ComposerShortcut.Gif in defaults.shortcuts)
+        val pinned = defaults.insertOnSide(ComposerShortcut.Gif, ComposerShortcutSide.Left, 1)
+        assertTrue(ComposerShortcut.Gif in pinned.displayedShortcuts)
+        assertEquals(pinned, ComposerToolbarSettings.decode(pinned.encode()))
+    }
+
     /** Fails one selected durable write while retaining the real preference editor. */
     private fun failOnCommit(
         actual: SharedPreferences,

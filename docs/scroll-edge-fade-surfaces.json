@@ -702,7 +702,7 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/MentionPicker.kt",
       "calls": {
-        "fadingVerticalScroll": 1
+        "WhiteNoiseLazyColumn": 1
       },
       "family": "conversation/composer",
       "policy": "ordinary",
@@ -1216,10 +1216,10 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
       "calls": {
-        "whiteNoiseVerticalScroll": 1
+        "whiteNoiseVerticalScroll": 2
       },
       "family": "onboarding",
-      "policy": "Scroll the first-run page so Sign in stays reachable at large text.",
+      "policy": "Keep Sign in and the name sheet’s Save action reachable at large text.",
       "test_ids": [
         "SCR-001",
         "SCR-002",
@@ -2512,6 +2512,22 @@
         "SCR-002",
         "SCR-003",
         "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "settings",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004",
+        "ONB-032",
+        "SET-071"
       ]
     },
     {

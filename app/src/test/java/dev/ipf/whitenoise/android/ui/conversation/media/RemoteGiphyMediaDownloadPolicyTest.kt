@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import dev.ipf.whitenoise.android.media.RemoteGiphyAutoLoadSession
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -87,5 +88,25 @@ class RemoteGiphyMediaDownloadPolicyTest {
         assertTrue(cache.get("first") != null)
         assertTrue(cache.get("second") == null)
         assertTrue(cache.get("third") != null)
+    }
+
+    /** Verifies approvals match only their own account and chat, and that clearAccount and clear remove them. */
+    @Test
+    fun sessionApprovalIsScopedByAccountAndChatAndClearsOnWipeOrSignOut() {
+        RemoteGiphyAutoLoadSession.clear()
+        val url = "https://media.giphy.com/media/approved/giphy.gif"
+        assertFalse(RemoteGiphyAutoLoadSession.isApproved("acct-a", "group-1", url))
+        RemoteGiphyAutoLoadSession.approve("acct-a", "group-1", url)
+        assertTrue(RemoteGiphyAutoLoadSession.isApproved("acct-a", "group-1", url))
+        assertFalse(RemoteGiphyAutoLoadSession.isApproved("acct-a", "group-2", url))
+        assertFalse(RemoteGiphyAutoLoadSession.isApproved("acct-b", "group-1", url))
+
+        RemoteGiphyAutoLoadSession.approve("acct-b", "group-1", url)
+        RemoteGiphyAutoLoadSession.clearAccount("acct-a")
+        assertFalse(RemoteGiphyAutoLoadSession.isApproved("acct-a", "group-1", url))
+        assertTrue(RemoteGiphyAutoLoadSession.isApproved("acct-b", "group-1", url))
+
+        clearRemoteGiphyPickerCaches()
+        assertFalse(RemoteGiphyAutoLoadSession.isApproved("acct-b", "group-1", url))
     }
 }

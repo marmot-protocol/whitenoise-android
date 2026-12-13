@@ -23,9 +23,9 @@
     ],
     "settings_controls": [
       {
-        "surface": "R.string.chat_with_support",
+        "surface": "R.string.first_run_say_hi_team",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SupportScreen.kt",
-        "anchor": "R.string.chat_with_support",
+        "anchor": "R.string.first_run_say_hi_team",
         "test_ids": [
           "SET-018"
         ]
@@ -58,14 +58,6 @@
         "surface": "R.string.support_contact_explainer",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SupportScreen.kt",
         "anchor": "R.string.support_contact_explainer",
-        "test_ids": [
-          "SET-018"
-        ]
-      },
-      {
-        "surface": "R.string.support_contact_subtitle",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SupportScreen.kt",
-        "anchor": "R.string.support_contact_subtitle",
         "test_ids": [
           "SET-018"
         ]

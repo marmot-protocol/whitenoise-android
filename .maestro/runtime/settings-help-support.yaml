@@ -25,8 +25,8 @@ name: settings-help-support
     element:
       text: "See you tomorrow!"
     direction: DOWN
-- longPressOn: "See you tomorrow!"
 - assertVisible: "Practice chat · nothing is sent"
+- longPressOn: "See you tomorrow!"
 - tapOn: "Reply"
 - assertVisible: "Demo contact"
 - tapOn: "Next"
