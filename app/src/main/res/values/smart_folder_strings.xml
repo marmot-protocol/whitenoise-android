@@ -75,7 +75,7 @@
   <string name="folder_manual_only">Only chats you pick</string>
   <string name="folder_filters_help">Choose which chats to include automatically.</string>
   <string name="folder_first_filter_hint">Start with accepted chats outside the archive. You can change these filters.</string>
-  <string name="smart_folder_quick_hint">Tap a selected option again to clear it.</string>
+  <string name="smart_folder_quick_hint">Choose either side to restrict chats. Tap it again to clear that restriction. Save applies your changes.</string>
   <string name="smart_folder_quick_accepted">Accepted chats only. Reset keeps this scope; edit it in Advanced.</string>
   <string name="smart_folder_quick_not_accepted">Accepted chats: No. Reset keeps this scope; edit it in Advanced.</string>
   <string name="smart_folder_quick_reset">Reset quick filters</string>

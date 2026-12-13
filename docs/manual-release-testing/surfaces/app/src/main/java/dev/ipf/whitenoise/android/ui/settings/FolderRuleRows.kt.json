@@ -1,0 +1,246 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderRuleRows.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "FolderMatchRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderRuleRows.kt",
+        "anchor": "fun FolderMatchRow(",
+        "test_ids": [
+          "FLD-004",
+          "FLD-009",
+          "SET-057"
+        ]
+      },
+      {
+        "surface": "FolderAddRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderRuleRows.kt",
+        "anchor": "fun FolderAddRow(",
+        "test_ids": [
+          "FLD-003",
+          "FLD-004",
+          "FLD-017"
+        ]
+      },
+      {
+        "surface": "FolderRuleRows",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderRuleRows.kt",
+        "anchor": "fun FolderRuleRows(",
+        "test_ids": [
+          "FLD-004",
+          "FLD-017"
+        ]
+      },
+      {
+        "surface": "ConditionRows",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderRuleRows.kt",
+        "anchor": "fun ConditionRows(",
+        "test_ids": [
+          "FLD-003",
+          "FLD-004",
+          "FLD-018"
+        ]
+      },
+      {
+        "surface": "FolderSubgroup",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderRuleRows.kt",
+        "anchor": "fun FolderSubgroup(",
+        "test_ids": [
+          "FLD-004",
+          "FLD-009"
+        ]
+      },
+      {
+        "surface": "FolderGroupOptions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderRuleRows.kt",
+        "anchor": "fun FolderGroupOptions(",
+        "test_ids": [
+          "FLD-004",
+          "FLD-009"
+        ]
+      },
+      {
+        "surface": "FolderGroupFooter",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderRuleRows.kt",
+        "anchor": "fun FolderGroupFooter(",
+        "test_ids": [
+          "FLD-004",
+          "FLD-009"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "smart_folder_add",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderRuleRows.kt",
+        "anchor": "FolderAddFilterButton(",
+        "test_ids": [
+          "FLD-004",
+          "FLD-017"
+        ]
+      },
+      {
+        "surface": "smart_folder_group_items",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderRuleRows.kt",
+        "anchor": "R.plurals.smart_folder_group_items",
+        "test_ids": [
+          "FLD-004"
+        ]
+      },
+      {
+        "surface": "explanation_organize_condition_row",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderRuleRows.kt",
+        "anchor": "R.string.explanation_organize_condition_row",
+        "test_ids": [
+          "SET-057"
+        ]
+      },
+      {
+        "surface": "explanation_organize_group_match",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderRuleRows.kt",
+        "anchor": "R.string.explanation_organize_group_match",
+        "test_ids": [
+          "SET-057"
+        ]
+      },
+      {
+        "surface": "explanation_organize_group_options",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderRuleRows.kt",
+        "anchor": "R.string.explanation_organize_group_options",
+        "test_ids": [
+          "SET-057"
+        ]
+      },
+      {
+        "surface": "explanation_organize_group_toggle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderRuleRows.kt",
+        "anchor": "R.string.explanation_organize_group_toggle",
+        "test_ids": [
+          "SET-057"
+        ]
+      },
+      {
+        "surface": "smart_folder_all",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderRuleRows.kt",
+        "anchor": "R.string.smart_folder_all",
+        "test_ids": [
+          "FLD-004"
+        ]
+      },
+      {
+        "surface": "smart_folder_any",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderRuleRows.kt",
+        "anchor": "R.string.smart_folder_any",
+        "test_ids": [
+          "FLD-004"
+        ]
+      },
+      {
+        "surface": "smart_folder_group_rules",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderRuleRows.kt",
+        "anchor": "R.string.smart_folder_group_rules",
+        "test_ids": [
+          "FLD-004"
+        ]
+      },
+      {
+        "surface": "smart_folder_group_summary",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderRuleRows.kt",
+        "anchor": "R.string.smart_folder_group_summary",
+        "test_ids": [
+          "FLD-004"
+        ]
+      },
+      {
+        "surface": "smart_folder_not_summary",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderRuleRows.kt",
+        "anchor": "R.string.smart_folder_not_summary",
+        "test_ids": [
+          "FLD-004"
+        ]
+      },
+      {
+        "surface": "smart_folder_quick_collapsed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderRuleRows.kt",
+        "anchor": "R.string.smart_folder_quick_collapsed",
+        "test_ids": [
+          "FLD-004"
+        ]
+      },
+      {
+        "surface": "smart_folder_quick_expanded",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderRuleRows.kt",
+        "anchor": "R.string.smart_folder_quick_expanded",
+        "test_ids": [
+          "FLD-004"
+        ]
+      },
+      {
+        "surface": "smart_folder_group",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderRuleRows.kt",
+        "anchor": "R.string.smart_folder_group",
+        "test_ids": [
+          "FLD-004"
+        ]
+      },
+      {
+        "surface": "smart_folder_include_match",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderRuleRows.kt",
+        "anchor": "R.string.smart_folder_include_match",
+        "test_ids": [
+          "FLD-004"
+        ]
+      },
+      {
+        "surface": "smart_folder_limit",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderRuleRows.kt",
+        "anchor": "R.string.smart_folder_limit",
+        "test_ids": [
+          "FLD-004"
+        ]
+      },
+      {
+        "surface": "smart_folder_not_hint",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderRuleRows.kt",
+        "anchor": "R.string.smart_folder_not_hint",
+        "test_ids": [
+          "FLD-004"
+        ]
+      },
+      {
+        "surface": "smart_folder_remove_group",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderRuleRows.kt",
+        "anchor": "R.string.smart_folder_remove_group",
+        "test_ids": [
+          "FLD-004"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_organize_add_group",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderRuleRows.kt",
+        "anchor": "R.string.explanation_organize_add_group",
+        "test_ids": [
+          "SET-057"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_organize_group_not",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderRuleRows.kt",
+        "anchor": "R.string.explanation_organize_group_not",
+        "test_ids": [
+          "SET-057"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_organize_remove_group",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderRuleRows.kt",
+        "anchor": "R.string.explanation_organize_remove_group",
+        "test_ids": [
+          "SET-057"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

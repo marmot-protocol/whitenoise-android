@@ -79,14 +79,15 @@ internal fun ChatFolderEditContent(
             onDelete,
             onSortChange,
             onShowWhenEmptyChange,
-            onIncludeAllChange,
         ) {
             SmartFolderRulePanel(
                 state = SmartFolderPanelState(state.advancedRules, state.smartRoot, state.hasSimpleRules()),
                 people = people,
                 resolveKey = resolveKey,
                 onChange = onRulesChange,
+                onIncludeAll = { onIncludeAllChange(true) },
             ) {
+                FolderIncludeAll(state.includeAll, onIncludeAllChange)
                 LegacyFolderRuleControls(
                     state.keyword,
                     state.unreadOnly,
@@ -121,7 +122,6 @@ private fun FolderOverview(
     onDelete: () -> Unit,
     onSortChange: (ChatFolderSort) -> Unit,
     onShowWhenEmptyChange: (Boolean) -> Unit,
-    onIncludeAllChange: (Boolean) -> Unit,
     rules: @Composable () -> Unit,
 ) {
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
@@ -135,7 +135,7 @@ private fun FolderOverview(
         item("filters") {
             FolderDisclosure(
                 title = stringResource(R.string.smart_folder_filters),
-                summary = folderFilterSummary(state),
+                summary = folderFilterSummary(state, filtersOpen),
                 icon = R.drawable.ic_filter_list,
                 tag = "folder.filters",
                 expanded = filtersOpen,
@@ -144,7 +144,6 @@ private fun FolderOverview(
             )
         }
         if (filtersOpen) {
-            if (!state.advancedRules) item("all") { FolderIncludeAll(state.includeAll, onIncludeAllChange) }
             item("rules") { rules() }
         }
         item("chats") { FolderChatsGroups(state, onOpenManualChats, onOpenExcluded) }

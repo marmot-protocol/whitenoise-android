@@ -9,7 +9,9 @@
         "anchor": "internal fun LegacyFolderRuleControls(",
         "test_ids": [
           "FLD-003",
-          "FLD-004"
+          "FLD-004",
+          "FLD-017",
+          "SET-009"
         ]
       }
     ],

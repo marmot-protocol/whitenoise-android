@@ -71,7 +71,7 @@
   <string name="folder_manual_only">Nur ausgewählte Chats</string>
   <string name="folder_filters_help">Wähle aus, welche Chats automatisch hinzugefügt werden.</string>
   <string name="folder_first_filter_hint">Beginne mit angenommenen Chats außerhalb des Archivs. Du kannst diese Filter ändern.</string>
-  <string name="smart_folder_quick_hint">Tippe erneut auf eine ausgewählte Option, um sie abzuwählen.</string>
+  <string name="smart_folder_quick_hint">Wähle eine der beiden Optionen, um die Chats einzuschränken. Tippe erneut darauf, um diese Einschränkung aufzuheben. Speichern übernimmt deine Änderungen.</string>
   <string name="smart_folder_quick_accepted">Nur angenommene Chats. Diese Einschränkung bleibt beim Zurücksetzen erhalten; ändere sie unter Erweitert.</string>
   <string name="smart_folder_quick_not_accepted">Angenommene Chats: Nein. Diese Einschränkung bleibt beim Zurücksetzen erhalten; ändere sie unter Erweitert.</string>
   <string name="smart_folder_quick_reset">Schnellfilter zurücksetzen</string>

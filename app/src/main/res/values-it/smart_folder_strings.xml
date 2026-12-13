@@ -71,7 +71,7 @@
   <string name="folder_manual_only">Solo le chat che scegli</string>
   <string name="folder_filters_help">Scegli quali chat includere automaticamente.</string>
   <string name="folder_first_filter_hint">Inizia con le chat accettate non archiviate. Puoi cambiare questi filtri.</string>
-  <string name="smart_folder_quick_hint">Tocca di nuovo un’opzione selezionata per deselezionarla.</string>
+  <string name="smart_folder_quick_hint">Scegli una delle due opzioni per filtrare le chat. Toccala di nuovo per rimuovere quel vincolo. Salva applica le modifiche.</string>
   <string name="smart_folder_quick_accepted">Solo chat accettate. Il ripristino mantiene questo ambito; modificalo in Avanzate.</string>
   <string name="smart_folder_quick_not_accepted">Chat accettate: No. Il ripristino mantiene questo ambito; modificalo in Avanzate.</string>
   <string name="smart_folder_quick_reset">Ripristina filtri rapidi</string>

@@ -14,10 +14,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -156,7 +157,11 @@ class SmartFolderEditorTest {
     @Test fun extraLogicIsOptionalButAnExistingExclusionStaysVisible() {
         render(SmartFolderFilter.Group(not = true, children = listOf(SmartFolderFilter.Condition(FolderField.UNREAD))))
         composeRule.onNodeWithTag("folder.not.").assertExists()
-        composeRule.onNodeWithTag("folder.options.").performClick()
+        val options = composeRule.onNodeWithTag("folder.options.")
+        val expanded = context.getString(R.string.smart_folder_quick_expanded)
+        val collapsed = context.getString(R.string.smart_folder_quick_collapsed)
+        options.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expanded)).performClick()
+        options.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, collapsed))
         composeRule.onNodeWithTag("folder.not.").assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.smart_folder_not_hint)).assertExists()
         composeRule.onNodeWithTag("folder.condition.0").performClick()
@@ -165,22 +170,30 @@ class SmartFolderEditorTest {
         composeRule.onNodeWithTag("folder.conditionNot").assertExists()
     }
 
-    @Test fun manualQuickChoicesWaitForATapAndApplyTheDefaultScopeOnce() {
+    @Test fun manualFolderAddsDefaultScopeOnlyWhenTheFirstConditionIsSaved() {
         val root = renderPanel(null)
-        composeRule.onNodeWithTag("folder.quick.start").assertDoesNotExist()
-        composeRule.onNodeWithTag("folder.add.").assertExists()
-        val unread = composeRule.onNodeWithTag("folder.quick.UNREAD.PRESENT")
-        unread.performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("folder.presets").assertIsDisplayed()
+        composeRule.onNodeWithTag("folder.group.").assertDoesNotExist()
+        composeRule.onNodeWithTag("folder.add.").performClick()
+        composeRule.onNodeWithTag("folder.addField.UNREAD").performClick()
         assertNull(root.value)
-        unread.performClick()
-        unread.assertIsSelected()
+        composeRule.onNodeWithTag("folder.conditionDone").performClick()
         val defaults = defaultSmartFolder()
         assertEquals(
             defaults.copy(children = defaults.children + SmartFolderFilter.Condition(FolderField.UNREAD)),
             root.value,
         )
-        unread.performScrollTo().performClick()
-        assertEquals(defaults, root.value)
+        composeRule
+            .onNodeWithTag("folder.condition.0")
+            .assertTextContains(context.getString(R.string.smart_folder_quick_not_archived))
+        composeRule
+            .onNodeWithTag("folder.condition.1")
+            .assertTextContains(context.getString(R.string.smart_folder_accepted))
+        composeRule
+            .onNodeWithTag("folder.condition.2")
+            .assertTextContains(context.getString(R.string.smart_folder_has_unread))
+            .assertHasClickAction()
+        composeRule.onNodeWithTag("folder.condition.3").assertDoesNotExist()
     }
 
     @Test fun pendingPresetRequiresAPendingSendInTheDefaultScope() {
@@ -279,119 +292,51 @@ class SmartFolderEditorTest {
         composeRule.onNodeWithTag("folder.conditionDone").assertExists()
     }
 
-    /** Each paired row selects, swaps and clears one condition, and Reset keeps only the accepted-chat scope. */
-    @Test fun pairedControlsReplaceClearAndResetOnlyTheVisiblePredicates() {
-        val initial = defaultSmartFolder()
-        val root = renderPanel(initial)
-        quickFolderFields.forEach { field ->
-            val positive = if (field == FolderField.TYPE) FolderMode.DIRECT else FolderMode.PRESENT
-            val negative = if (field == FolderField.TYPE) FolderMode.GROUP else FolderMode.NONE
-            val positiveTag = "folder.quick.${field.name}.${positive.name}"
-            val negativeTag = "folder.quick.${field.name}.${negative.name}"
-            composeRule.onNodeWithTag(positiveTag).performScrollTo().performClick()
-            assertEquals(positive, root.value!!.quickMode(field))
-            composeRule
-                .onNodeWithTag(positiveTag)
-                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
-            composeRule.onNodeWithTag(negativeTag).performScrollTo().performClick()
-            assertEquals(negative, root.value!!.quickMode(field))
-            assertEquals(
-                1,
-                root.value!!
-                    .children
-                    .filterIsInstance<SmartFolderFilter.Condition>()
-                    .count { it.field == field },
-            )
-            composeRule.onNodeWithTag(negativeTag).performClick()
-            assertEquals(null, root.value!!.quickMode(field))
-        }
-        composeRule.onNodeWithTag("folder.quick.UNREAD.PRESENT").performScrollTo().performClick()
-        composeRule.onNodeWithTag("folder.quick.reset").performScrollTo().performClick()
-        assertEquals(listOf(SmartFolderFilter.Condition(FolderField.ACCEPTED)), root.value!!.children)
+    @Test fun editingAndRemovingAConditionAfterASubgroupKeepsTheOtherRowsIntact() {
+        val siblings = listOf(SmartFolderFilter.Condition(FolderField.PINNED), defaultSmartFolder())
+        val unread = SmartFolderFilter.Condition(FolderField.UNREAD)
+        val root = renderPanel(SmartFolderFilter.Group(children = siblings + unread))
+        val row = composeRule.onNodeWithTag("folder.condition.2")
+        row.assertTextContains(context.getString(R.string.smart_folder_has_unread)).performClick()
+        composeRule.onNodeWithTag("folder.mode").performClick()
+        val noUnread = context.getString(R.string.smart_folder_no_unread)
+        composeRule.onNodeWithText(noUnread).performClick()
+        composeRule.onNodeWithTag("folder.conditionDone").performClick()
+        row.assertTextContains(noUnread)
+        assertEquals(siblings + unread.copy(mode = FolderMode.NONE), root.value!!.children)
+        row.performClick()
+        composeRule.onNodeWithText(context.getString(R.string.smart_folder_ignore)).performClick()
+        row.assertDoesNotExist()
+        assertEquals(siblings, root.value!!.children)
     }
 
-    /** Both halves of a row announce its whole state, and Advanced announces collapsed then expanded. */
-    @Test fun pairedRowsAnnounceNeutralAndBothSelectionsAndAdvancedExpansion() {
-        renderPanel(SmartFolderFilter.Group())
-        val positive = composeRule.onNodeWithTag("folder.quick.UNREAD.PRESENT")
-        val negative = composeRule.onNodeWithTag("folder.quick.UNREAD.NONE")
-
-        /** Asserts that both halves of the Unread row announce [choice] as the row's state. */
-        fun assertRowState(choice: Int) {
-            val expected =
-                context.getString(
-                    R.string.smart_folder_quick_state,
-                    context.getString(R.string.smart_folder_unread),
-                    context.getString(choice),
-                )
-            positive.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expected))
-            negative.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expected))
-        }
-        assertRowState(R.string.smart_folder_quick_neutral)
-        positive.performScrollTo().performClick()
-        assertRowState(R.string.smart_folder_quick_unread)
-        negative.performClick()
-        assertRowState(R.string.smart_folder_no_unread)
-        negative.performClick()
-        assertRowState(R.string.smart_folder_quick_neutral)
-        val advanced = composeRule.onNodeWithTag("folder.quick.advanced")
-        advanced
-            .assert(
-                SemanticsMatcher.expectValue(
-                    SemanticsProperties.StateDescription,
-                    context.getString(R.string.smart_folder_quick_collapsed),
-                ),
-            ).performScrollTo()
-            .performClick()
-        advanced.assert(
-            SemanticsMatcher.expectValue(
-                SemanticsProperties.StateDescription,
-                context.getString(R.string.smart_folder_quick_expanded),
-            ),
-        )
-    }
-
-    /** Opening Advanced, cancelling a condition edit and closing Advanced leave the draft exactly as it was. */
-    @Test fun switchingAdvancedPresentationAndCancellingAnEditPreservesTheExactDraft() {
-        val initial = defaultSmartFolder().toggleQuickFilter(FolderField.DRAFT, FolderMode.NONE)
+    @Test fun cancellingAnActiveConditionEditPreservesTheExactDraft() {
+        val defaults = defaultSmartFolder()
+        val draft = SmartFolderFilter.Condition(FolderField.DRAFT, FolderMode.NONE)
+        val initial = defaults.copy(children = defaults.children + draft)
         val root = renderPanel(initial)
-        assertEquals(initial, root.value)
-        composeRule.onNodeWithTag("folder.quick.advanced").performScrollTo().performClick()
         composeRule.onNodeWithTag("folder.condition.2").performScrollTo().performClick()
         composeRule.onNodeWithTag("folder.mode").performClick()
         composeRule.onNodeWithText(context.getString(R.string.smart_folder_has_draft)).performClick()
         composeRule.onNodeWithText(context.getString(R.string.cancel)).performClick()
-        assertEquals(initial, root.value)
-        composeRule.onNodeWithTag("folder.quick.advanced").performScrollTo().performClick()
-        assertEquals(initial, root.value)
         composeRule
-            .onNodeWithTag("folder.quick.DRAFT.NONE")
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
+            .onNodeWithTag("folder.condition.2")
+            .assertTextContains(context.getString(R.string.smart_folder_no_draft))
+        assertEquals(initial, root.value)
     }
 
-    /** Switching legacy rules to quick filters asks first, and cancelling leaves the draft untouched. */
-    @Test fun legacyQuickReplacementCanBeCancelledBeforeAnyDraftChange() {
-        val root = renderPanel(null, legacy = true)
-        composeRule.onNodeWithTag("folder.quick.start").performScrollTo().performClick()
-        assertEquals(null, root.value)
-        composeRule.onNodeWithText(context.getString(R.string.cancel)).performClick()
-        assertEquals(null, root.value)
-        composeRule.onNodeWithTag("folder.quick.start").performScrollTo().performClick()
-        composeRule.onNodeWithTag("folder.confirmPreset").performClick()
-        composeRule.waitForIdle()
-        assertEquals(defaultSmartFolder(), root.value)
-    }
-
-    /** A nested or negated rule shows only the tree and is never flattened to fit the quick controls. */
-    @Test fun complexRulesHaveNoQuickControlsOrImplicitNormalization() {
+    @Test fun nestedNegatedRulesRemainCollapsedAndUnchangedUntilEdited() {
         val nested = SmartFolderFilter.Group(children = listOf(defaultSmartFolder()), not = true)
         val root = renderPanel(nested)
-        composeRule.onNodeWithTag("folder.quick.UNREAD.PRESENT").assertDoesNotExist()
-        composeRule.onNodeWithTag("folder.quick.advanced").assertDoesNotExist()
+        composeRule.onNodeWithTag("folder.group.0").assertIsDisplayed()
+        composeRule.onNodeWithTag("folder.condition.0.0").assertDoesNotExist()
+        val count = context.resources.getQuantityString(R.plurals.smart_folder_group_items, 2, 2)
+        composeRule.onNodeWithText(count, substring = true).performClick()
+        composeRule.onNodeWithTag("folder.condition.0.0").assertHasClickAction()
         assertEquals(nested, root.value)
     }
 
-    @Test fun quickDraftAndAdvancedDisclosureSurviveSavedStateRestoration() {
+    @Test fun activeConditionsSurviveSavedStateRestoration() {
         val restoration = StateRestorationTester(composeRule)
         var current: SmartFolderFilter.Group? = null
         restoration.setContent {
@@ -423,32 +368,33 @@ class SmartFolderEditorTest {
                 }
             }
         }
-        composeRule.onNodeWithTag("folder.quick.UNREAD.NONE").performScrollTo().performClick()
+        composeRule.onNodeWithTag("folder.add.").performScrollTo().performClick()
+        composeRule.onNodeWithTag("folder.addField.UNREAD").performClick()
+        composeRule.onNodeWithTag("folder.mode").performClick()
+        val noUnread = context.getString(R.string.smart_folder_no_unread)
+        composeRule.onNodeWithText(noUnread).performClick()
+        composeRule.onNodeWithTag("folder.conditionDone").performClick()
         val defaults = defaultSmartFolder()
         val edited =
             defaults.copy(
                 children = defaults.children + SmartFolderFilter.Condition(FolderField.UNREAD, FolderMode.NONE),
             )
         composeRule.runOnIdle { assertEquals(edited, current) }
-        composeRule.onNodeWithTag("folder.quick.advanced").performScrollTo().performClick()
         restoration.emulateSavedInstanceStateRestore()
         composeRule.runOnIdle { assertEquals(edited, current) }
         composeRule.onNodeWithTag("folder.group.").assertExists()
-        composeRule.onNodeWithTag("folder.quick.UNREAD.NONE").assertDoesNotExist()
+        composeRule.onNodeWithTag("folder.condition.2").assertTextContains(noUnread).assertHasClickAction()
     }
 
-    /** Switching to Match any in Advanced removes the quick controls instead of offering a lossy toggle. */
-    @Test fun becomingIncompatibleInAdvancedNeverOffersAFlatteningQuickToggle() {
-        val root = renderPanel(defaultSmartFolder())
-        composeRule.onNodeWithTag("folder.quick.advanced").performScrollTo().performClick()
+    @Test fun changingMatchModePreservesBothConditionsAndTheirOrder() {
+        val defaults = defaultSmartFolder()
+        val root = renderPanel(defaults)
         composeRule.onNodeWithTag("folder.match.").performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.smart_folder_any)).performClick()
         composeRule.waitForIdle()
-        val any = root.value
-        assertFalse(any!!.all)
-        composeRule.onNodeWithTag("folder.quick.advanced").assertDoesNotExist()
-        composeRule.onNodeWithTag("folder.quick.UNREAD.PRESENT").assertDoesNotExist()
-        assertEquals(any, root.value)
+        assertEquals(defaults.copy(all = false), root.value)
+        composeRule.onNodeWithTag("folder.condition.0").assertHasClickAction()
+        composeRule.onNodeWithTag("folder.condition.1").assertHasClickAction()
     }
 
     @Test fun pendingLegacyReplacementSurvivesRotationAndCanStillBeCancelled() {
@@ -469,7 +415,7 @@ class SmartFolderEditorTest {
                 }
             }
         }
-        composeRule.onNodeWithTag("folder.quick.start").performScrollTo().performClick()
+        choosePreset(R.string.smart_folder_preset_read)
         restoration.emulateSavedInstanceStateRestore()
         composeRule.onNodeWithTag("folder.confirmPreset").assertExists()
         composeRule.onNodeWithText(context.getString(R.string.cancel)).performClick()

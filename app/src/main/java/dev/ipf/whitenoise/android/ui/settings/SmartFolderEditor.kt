@@ -4,13 +4,11 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -22,7 +20,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
@@ -96,6 +93,7 @@ internal fun SmartFolderEditor(
     people: List<WhiteNoisePickerItem>,
     resolveKey: suspend (String) -> String?,
     onChange: (SmartFolderFilter.Group) -> Unit,
+    presets: @Composable () -> Unit = {},
 ) {
     // Add and edit paths belong to separate dialogs; dismissing either leaves the draft untouched.
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
@@ -106,6 +104,7 @@ internal fun SmartFolderEditor(
         root,
         people,
         onChange,
+        presets = presets,
         onEdit = { path, add ->
             if (add) adding = path.joinToString(",") else editing = path.joinToString(",")
         },
@@ -147,12 +146,9 @@ internal fun SmartFolderEditor(
     }
 }
 
-/** One rule group: its localized match-mode summary, its rules and nested groups, and the group actions. */
+/** Opening a group never rewrites its child order, match mode or negation. */
 @Composable
-@Suppress(
-    "LongMethod",
-    "CyclomaticComplexMethod",
-) // One bounded visual tree; each property edits in its own dialog.
+@Suppress("LongParameterList") // Each level shares the draft and callbacks but owns its path and disclosure.
 private fun SmartFolderGroup(
     group: SmartFolderFilter.Group,
     path: List<Int>,
@@ -160,172 +156,39 @@ private fun SmartFolderGroup(
     people: List<WhiteNoisePickerItem>,
     onChange: (SmartFolderFilter.Group) -> Unit,
     onEdit: (List<Int>, Boolean) -> Unit,
+    presets: @Composable () -> Unit = {},
 ) {
     var expanded by rememberSaveable { mutableStateOf(path.isEmpty()) }
     var optionsExpanded by rememberSaveable { mutableStateOf(group.not) }
-    val mode = stringResource(if (group.all) R.string.smart_folder_all else R.string.smart_folder_any)
-    Card(Modifier.fillMaxWidth().testTag("folder.group." + path.joinToString("."))) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (path.isNotEmpty()) {
-                val count = group.children.size
-                val items = pluralStringResource(R.plurals.smart_folder_group_items, count, count)
-                val summary = stringResource(R.string.smart_folder_group_summary, mode, items)
-                val groupLabel = if (group.not) stringResource(R.string.smart_folder_not_summary, summary) else summary
-                TextButton(
-                    onClick = { expanded = !expanded },
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .explainOnLongPress(
-                                Explanation(
-                                    groupLabel,
-                                    stringResource(R.string.explanation_organize_group_toggle),
-                                ),
-                            ),
-                ) {
-                    FolderButtonLabel(groupLabel, R.drawable.ic_expand_more, expanded)
+    val tag = path.joinToString(".")
+    val canAdd = path.size < SmartFolderCodec.MAX_DEPTH && root.nodeCount() < SmartFolderCodec.MAX_NODES
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = if (path.isEmpty()) 0.dp else 12.dp)
+            .testTag("folder.group.$tag"),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (path.isNotEmpty()) FolderSubgroup(group, tag, expanded) { expanded = !expanded }
+        if (expanded) {
+            if (group.children.isNotEmpty() || group.not) {
+                FolderMatchRow(group, tag, optionsExpanded, { optionsExpanded = !optionsExpanded }) {
+                    onChange(root.updateAt(path, group.copy(all = it)))
                 }
             }
-            if (expanded) {
-                if (group.children.size > 1) {
-                    FolderChoice(
-                        mode,
-                        listOf(
-                            true to stringResource(R.string.smart_folder_all),
-                            false to stringResource(R.string.smart_folder_any),
-                        ),
-                        "folder.match." + path.joinToString("."),
-                        Explanation(mode, stringResource(R.string.explanation_organize_group_match)),
-                    ) {
-                        onChange(root.updateAt(path, group.copy(all = it)))
-                    }
-                }
-                if (group.not && !optionsExpanded) {
-                    Text(stringResource(R.string.smart_folder_not_hint), style = MaterialTheme.typography.bodySmall)
-                }
-                if (group.children.isEmpty()) {
-                    Text(
-                        stringResource(
-                            if (path.isEmpty()) R.string.smart_folder_empty else R.string.smart_folder_empty_group,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-                group.children.forEachIndexed { index, child ->
-                    when (child) {
-                        is SmartFolderFilter.Group ->
-                            SmartFolderGroup(
-                                child,
-                                path + index,
-                                root,
-                                people,
-                                onChange,
-                                onEdit,
-                            )
-                        is SmartFolderFilter.Condition ->
-                            {
-                                val summary = conditionSummary(child, people)
-                                TextButton(
-                                    onClick = { onEdit(path + index, false) },
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .testTag("folder.condition." + (path + index).joinToString("."))
-                                            .explainOnLongPress(
-                                                Explanation(
-                                                    summary,
-                                                    stringResource(R.string.explanation_organize_condition_row),
-                                                ),
-                                            ),
-                                ) {
-                                    FolderButtonLabel(summary, R.drawable.ic_edit)
-                                }
-                            }
-                    }
-                }
-                Row(Modifier.fillMaxWidth()) {
-                    if (path.size < SmartFolderCodec.MAX_DEPTH && root.nodeCount() < SmartFolderCodec.MAX_NODES) {
-                        FolderAddFilterButton(
-                            onClick = { onEdit(path, true) },
-                            modifier = Modifier.weight(1f).testTag("folder.add." + path.joinToString(".")),
-                        )
-                    }
-                    TextButton(
-                        onClick = { optionsExpanded = !optionsExpanded },
-                        modifier =
-                            Modifier
-                                .weight(1f)
-                                .testTag("folder.options." + path.joinToString("."))
-                                .explainOnLongPress(
-                                    Explanation(
-                                        stringResource(R.string.smart_folder_group_rules),
-                                        stringResource(R.string.explanation_organize_group_options),
-                                    ),
-                                ),
-                    ) {
-                        FolderButtonLabel(
-                            stringResource(R.string.smart_folder_group_rules),
-                            R.drawable.ic_expand_more,
-                            optionsExpanded,
-                        )
-                    }
-                }
-                if (optionsExpanded) {
-                    val notLabel =
-                        if (group.not) {
-                            stringResource(R.string.smart_folder_not_hint)
-                        } else {
-                            stringResource(R.string.smart_folder_include_match)
-                        }
-                    FolderChoice(
-                        notLabel,
-                        listOf(
-                            false to stringResource(R.string.smart_folder_include_match),
-                            true to stringResource(R.string.smart_folder_not_hint),
-                        ),
-                        "folder.not." + path.joinToString("."),
-                        Explanation(notLabel, stringResource(R.string.explanation_organize_group_not)),
-                    ) { onChange(root.updateAt(path, group.copy(not = it))) }
-                    if (path.size < SmartFolderCodec.MAX_DEPTH - 1 &&
-                        root.nodeCount() < SmartFolderCodec.MAX_NODES - 1
-                    ) {
-                        TextButton(
-                            onClick = {
-                                onChange(
-                                    root.updateAt(
-                                        path,
-                                        group.copy(children = group.children + SmartFolderFilter.Group()),
-                                    ),
-                                )
-                            },
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .explainOnLongPress(
-                                        Explanation(
-                                            stringResource(R.string.smart_folder_group),
-                                            stringResource(R.string.explanation_organize_add_group),
-                                        ),
-                                    ),
-                        ) { Text(stringResource(R.string.smart_folder_group)) }
-                    }
-                }
-                if (root.nodeCount() >= SmartFolderCodec.MAX_NODES - 1 || path.size >= SmartFolderCodec.MAX_DEPTH - 1) {
-                    Text(stringResource(R.string.smart_folder_limit), style = MaterialTheme.typography.bodySmall)
-                }
-                if (path.isNotEmpty()) {
-                    TextButton(
-                        onClick = { onChange(root.updateAt(path, null)) },
-                        modifier =
-                            Modifier.explainOnLongPress(
-                                Explanation(
-                                    stringResource(R.string.smart_folder_remove_group),
-                                    stringResource(R.string.explanation_organize_remove_group),
-                                ),
-                            ),
-                    ) { Text(stringResource(R.string.smart_folder_remove_group)) }
-                }
+            if (optionsExpanded) {
+                FolderGroupOptions(group, path, root, onChange)
+            } else if (group.not) {
+                SettingsExplainer(stringResource(R.string.smart_folder_not_hint))
             }
+            if (group.children.isEmpty() && path.isNotEmpty()) {
+                SettingsExplainer(stringResource(R.string.smart_folder_empty_group))
+            }
+            FolderRuleRows(group, path, people, onEdit) { child, address ->
+                SmartFolderGroup(child, address, root, people, onChange, onEdit)
+            }
+            FolderAddRow(tag, onAdd = if (canAdd) ({ onEdit(path, true) }) else null, presets = presets)
+            FolderGroupFooter(path, root, onChange)
         }
     }
 }
@@ -359,12 +222,16 @@ internal fun conditionSummary(
         }
     val summary =
         when (condition.field) {
-            FolderField.MENTIONS, FolderField.DRAFT,
-            FolderField.PENDING_SEND, FolderField.TYPE,
-            -> detail
-            else -> stringResource(R.string.smart_folder_condition_summary, field, detail)
+            FolderField.PARTICIPANTS, FolderField.TITLE ->
+                stringResource(R.string.smart_folder_condition_summary, field, detail)
+            FolderField.ACCEPTED -> field
+            FolderField.MUTED, FolderField.ARCHIVED, FolderField.PINNED ->
+                stringResource(quickFilterLabel(condition.field, condition.mode))
+            else -> detail
         }
-    return if (condition.not) stringResource(R.string.smart_folder_not_summary, summary) else summary
+    val excludesAccepted = condition.field == FolderField.ACCEPTED && condition.mode == FolderMode.NONE
+    val negated = condition.not != excludesAccepted
+    return if (negated) stringResource(R.string.smart_folder_not_summary, summary) else summary
 }
 
 /**

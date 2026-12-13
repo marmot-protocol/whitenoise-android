@@ -15,7 +15,9 @@ appId: dev.ipf.whitenoise.android.maestrolab
     id: folder.filters
 - scrollUntilVisible:
     element:
-      id: folder.presets
+      id: folder.add.
     direction: DOWN
+- assertVisible:
+    id: folder.add.
 - assertVisible:
     id: folder.presets

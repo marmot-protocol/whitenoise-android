@@ -72,7 +72,7 @@
     <string name="folder_manual_only">Vain valitsemasi keskustelut</string>
     <string name="folder_filters_help">Valitse automaattisesti lisättävät keskustelut.</string>
     <string name="folder_first_filter_hint">Aluksi mukana ovat hyväksytyt keskustelut arkiston ulkopuolelta. Voit muuttaa suodattimia.</string>
-    <string name="smart_folder_quick_hint">Poista valinta napauttamalla sitä uudelleen.</string>
+    <string name="smart_folder_quick_hint">Rajaa keskusteluja valitsemalla jompikumpi puoli. Poista rajaus napauttamalla sitä uudelleen. Tallenna ottaa muutokset käyttöön.</string>
     <string name="smart_folder_quick_accepted">Vain hyväksytyt keskustelut. Nollaus säilyttää tämän rajauksen; muokkaa sitä kohdassa Lisäasetukset.</string>
     <string name="smart_folder_quick_not_accepted">Hyväksytyt keskustelut: Ei. Nollaus säilyttää tämän rajauksen; muokkaa sitä kohdassa Lisäasetukset.</string>
     <string name="smart_folder_quick_reset">Nollaa pikasuodattimet</string>

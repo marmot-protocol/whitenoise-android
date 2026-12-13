@@ -1,7 +1,51 @@
 appId: dev.ipf.whitenoise.android.maestrolab
 name: folder-rules-discard-new-preset
 ---
-- runFlow: ../fixtures/open-fixture-read-folder-preset.yaml
+- runFlow: ../fixtures/open-named-smart-folder.yaml
+- tapOn:
+    id: folder.presets
+- tapOn: Include all active chats
+- scrollUntilVisible:
+    element:
+      id: folder.legacy
+    direction: UP
+- assertNotVisible:
+    id: folder.includeAll
+- tapOn:
+    id: folder.legacy
+- scrollUntilVisible:
+    element:
+      id: folder.includeAll
+    direction: DOWN
+- assertVisible:
+    id: folder.includeAll
+    checked: true
+- tapOn:
+    id: folder.includeAll
+- assertVisible:
+    id: folder.includeAll
+    checked: false
+- scrollUntilVisible:
+    element:
+      id: folder.legacy
+    direction: UP
+- tapOn:
+    id: folder.legacy
+- assertNotVisible:
+    id: folder.includeAll
+- scrollUntilVisible:
+    element:
+      id: folder.presets
+    direction: DOWN
+- tapOn:
+    id: folder.presets
+- tapOn: All read
+- runFlow: ../fixtures/show-folder-rule-tree.yaml
+- scrollUntilVisible:
+    element:
+      id: folder.condition.2
+    direction: DOWN
+- assertVisible: ^No unread messages$
 - back
 - assertVisible: Discard changes?
 - tapOn: Discard changes

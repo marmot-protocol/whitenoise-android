@@ -9,7 +9,6 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
@@ -74,14 +73,14 @@ class ChatFolderEditScreenTest {
         composeRule.onNodeWithTag("folder.includeAll").assertDoesNotExist()
         composeRule.onNodeWithTag("folder.add.").assertDoesNotExist()
         composeRule.onNodeWithTag("folder.presets").assertDoesNotExist()
-        composeRule.onNodeWithTag("folder.quick.UNREAD.PRESENT").assertDoesNotExist()
         editorNode("folder.filters").performClick()
-        editorNode("folder.includeAll").assertIsOff()
-        editorNode("folder.quick.UNREAD.PRESENT").assertIsDisplayed()
+        editorNode("folder.presets").assertIsDisplayed()
+        editorNode("folder.add.").assertIsDisplayed()
+        composeRule.onNodeWithTag("folder.includeAll").assertDoesNotExist()
+        composeRule.onNodeWithTag("folder.legacy").assertDoesNotExist()
         assertNull(store.folderRule(ACCOUNT_REF, id))
         editorNode("folder.filters").performClick()
-        composeRule.onNodeWithTag("folder.includeAll").assertDoesNotExist()
-        editorNode("folder.filters").performClick()
+        composeRule.onNodeWithTag("folder.add.").assertDoesNotExist()
         composeRule.onNodeWithTag(WHITE_NOISE_TOP_BAR_BACK_TAG).performClick()
         assertTrue(closed)
         val reloaded = ChatFolderPreferences(app)
@@ -105,7 +104,8 @@ class ChatFolderEditScreenTest {
         editorNode("folder.presets").performClick()
         composeRule.onNodeWithText(app.getString(R.string.smart_folder_pending)).performClick()
         assertPreview(1)
-        editorNode("folder.filters").assertTextContains(app.getString(R.string.smart_folder_pending))
+        editorNode("folder.filters").performClick()
+        editorNode("folder.filters").assertTextContains(app.getString(R.string.smart_folder_pending)).performClick()
         composeRule.runOnIdle {
             chats.items = listOf(ChatRowPortFixtures.item(delivery = ChatListMessageDeliveryStateFfi.DELIVERED))
         }
@@ -148,7 +148,7 @@ class ChatFolderEditScreenTest {
         store.commitFolderDraft(ACCOUNT_REF, id, null, "", emptySet(), ChatFolderRule(keyword = "Before"))
         renderEditor(appState, {})
         composeRule.onNodeWithTag("folder.keyword").assertDoesNotExist()
-        editorNode("folder.filters").performClick()
+        openSavedFilters()
         editorNode("folder.keyword").performTextReplacement("")
         composeRule.onNodeWithTag("folder.keyword").performTextReplacement("After")
         composeRule.onNodeWithTag("folder.save").assertDoesNotExist()
@@ -163,7 +163,7 @@ class ChatFolderEditScreenTest {
         store.foldersFor(ACCOUNT_REF)
         store.commitFolderDraft(ACCOUNT_REF, id, null, "", emptySet(), ChatFolderRule(unreadOnly = true))
         renderEditor(appState, {})
-        editorNode("folder.filters").performClick()
+        openSavedFilters()
         toggle(R.string.chat_folder_unread_only).assertIsOff()
         toggle(R.string.chat_folder_unread_only).assertIsOn()
     }
@@ -200,7 +200,7 @@ class ChatFolderEditScreenTest {
         var closed = false
         renderEditor(appState, onClose = { closed = true })
         // An untouched default name must keep following locale changes after a rule edit.
-        editorNode("folder.filters").performClick()
+        openSavedFilters()
         toggle(R.string.chat_folder_unread_mentions_only)
         composeRule.onNodeWithTag(WHITE_NOISE_TOP_BAR_BACK_TAG).performClick()
         assertTrue(closed)
@@ -279,8 +279,7 @@ class ChatFolderEditScreenTest {
         val appState = appState()
         appState.chatFolderPreferences.foldersFor(ACCOUNT_REF)
         renderEditor(appState, onClose = {})
-        editorNode("folder.filters").performClick()
-
+        openSavedFilters()
         toggle(R.string.chat_folder_unread_mentions_only)
         toggle(R.string.chat_folder_pinned_only)
         toggle(R.string.chat_folder_groups_only)
@@ -310,7 +309,7 @@ class ChatFolderEditScreenTest {
         var closed = false
         renderEditor(appState, onClose = { closed = true })
         composeRule.onNodeWithTag("folder.save").assertDoesNotExist()
-        editorNode("folder.filters").performClick()
+        openSavedFilters()
         toggle(R.string.chat_folder_unread_mentions_only)
         composeRule.waitForIdle()
         val saved = appState.chatFolderPreferences.folderRule(ACCOUNT_REF, SYSTEM_UNREAD)
@@ -387,7 +386,6 @@ class ChatFolderEditScreenTest {
         composeRule.onNodeWithTag("folder.name").performTextReplacement("Personal")
         editorNode("folder.filters").performClick()
         editorNode("folder.add.").assertIsDisplayed()
-        composeRule.onNodeWithTag("folder.quick.start").assertDoesNotExist()
         composeRule.onNodeWithTag("folder.group.").assertDoesNotExist()
         composeRule.onNodeWithTag("folder.save").performClick()
         assertTrue(closed)
@@ -397,20 +395,25 @@ class ChatFolderEditScreenTest {
         assertEquals(manual, reloaded.membershipFor(ACCOUNT_REF, folder.id))
     }
 
-    /** Clearing and re-picking a saved quick choice reorders the rule but is not an edit, so Back just closes. */
-    @Test fun reselectingAClearedQuickChoiceLeavesNothingToDiscard() {
+    @Test fun removingAndRestoringAnActiveConditionLeavesNothingToDiscard() {
         val appState = appState()
         saveValidSmartRule(appState)
         var closed = false
         renderEditor(appState, onClose = { closed = true })
-        val archived = "folder.quick.ARCHIVED.NONE"
-        composeRule.onNodeWithTag(archived).assertDoesNotExist()
         editorNode("folder.filters").performClick()
-        repeat(2) { editorNode(archived).performClick() }
-        composeRule.onNodeWithTag(archived).assertIsSelected()
+        editorNode("folder.condition.0").performClick()
+        composeRule.onNodeWithText(app.getString(R.string.smart_folder_ignore)).performClick()
+        editorNode("folder.condition.0").assertTextContains(app.getString(R.string.smart_folder_accepted))
+        openFilterSheet(expandFilters = false)
+        composeRule.onNodeWithTag("folder.addField.ARCHIVED").performScrollTo().performClick()
+        composeRule.onNodeWithTag("folder.mode").performClick()
+        composeRule.onNodeWithText(app.getString(R.string.no)).performClick()
+        composeRule.onNodeWithTag("folder.conditionDone").performClick()
         composeRule.onNodeWithTag(WHITE_NOISE_TOP_BAR_BACK_TAG).performClick()
-        composeRule.onNodeWithText(app.getString(R.string.folder_discard)).assertDoesNotExist()
         assertTrue(closed)
+        val rule = ChatFolderPreferences(app).folderRule(ACCOUNT_REF, SYSTEM_UNREAD)!!
+        val restored = SmartFolderCodec.decode(rule.smartFilter!!)!!
+        assertEquals(defaultSmartFolder().children.toSet(), restored.children.toSet())
     }
 
     /** An empty group added just before Back, with no recomposition between, keeps the last valid stored rule. */
@@ -449,7 +452,7 @@ class ChatFolderEditScreenTest {
         var closed = false
         renderEditor(appState, onClose = { closed = true })
         editorNode("folder.filters").performClick()
-        openAdvancedGroupOptions()
+        openGroupOptions()
         // An incomplete draft, composed: an empty subgroup, then excluding matching chats.
         composeRule.onNodeWithText(app.getString(R.string.smart_folder_group)).performClick()
         editorNode("folder.filters").assertTextContains(app.getString(R.string.smart_folder_empty_group))
@@ -486,8 +489,7 @@ class ChatFolderEditScreenTest {
         composeRule.waitForIdle()
         val storedFilter = { ChatFolderPreferences(app).folderRule(ACCOUNT_REF, SYSTEM_UNREAD)?.smartFilter }
         assertEquals(repaired, storedFilter()?.let(SmartFolderCodec::decode))
-        // The repaired rule fits the quick filters again, so Advanced collapses and has to be reopened.
-        openAdvancedGroupOptions()
+        openGroupOptions()
         composeRule.onNodeWithText(app.getString(R.string.smart_folder_group)).performClick()
         composeRule.waitForIdle()
         assertEquals(repaired, storedFilter()?.let(SmartFolderCodec::decode))
@@ -511,8 +513,7 @@ class ChatFolderEditScreenTest {
         return requireNotNull(store.folderRule(ACCOUNT_REF, SYSTEM_UNREAD))
     }
 
-    private fun openAdvancedGroupOptions() {
-        editorNode("folder.quick.advanced").performClick()
+    private fun openGroupOptions() {
         editorNode("folder.options.").performClick()
         val addGroup = app.getString(R.string.smart_folder_group)
         composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasText(addGroup))
@@ -521,27 +522,23 @@ class ChatFolderEditScreenTest {
     /** Adds an empty, invalid subgroup and stops the clock so no recomposition observes it. */
     private fun addEmptyGroupWithoutRecomposing() {
         editorNode("folder.filters").performClick()
-        openAdvancedGroupOptions()
+        openGroupOptions()
         composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithText(app.getString(R.string.smart_folder_group)).performClick()
     }
 
-    /** A new folder's first filter opens quick controls, and the condition tree appears only behind Advanced. */
-    @Test fun newFolderEntersAutomaticRulesOnlyAfterExplicitChoice() {
+    @Test fun firstSavedConditionImmediatelyShowsTheActiveRules() {
         val appState = appState()
         renderEditor(appState, {}, folderId = null)
-        composeRule.onNodeWithTag("folder.name").performTextReplacement("Advanced")
+        composeRule.onNodeWithTag("folder.name").performTextReplacement("Mentions")
         openFilterSheet()
         composeRule.onNodeWithTag("folder.addField.MENTIONS").performClick()
         composeRule.onNodeWithTag("folder.group.").assertDoesNotExist()
         composeRule.onNodeWithTag("folder.conditionDone").performClick()
-        editorNode("folder.quick.MENTIONS.PRESENT").assertIsSelected()
-        composeRule.onNodeWithTag("folder.group.").assertDoesNotExist()
-        editorNode("folder.quick.advanced").performClick()
-        composeRule.onNodeWithTag("folder.group.").assertExists()
+        editorNode("folder.condition.2").assertTextContains(app.getString(R.string.smart_folder_has_mentions))
         composeRule.onNodeWithTag("folder.save").performClick()
         val reloaded = ChatFolderPreferences(app)
-        val folder = reloaded.foldersFor(ACCOUNT_REF).first { it.name == "Advanced" }
+        val folder = reloaded.foldersFor(ACCOUNT_REF).first { it.name == "Mentions" }
         assertTrue(reloaded.folderRule(ACCOUNT_REF, folder.id)?.smartFilter != null)
     }
 
@@ -556,8 +553,13 @@ class ChatFolderEditScreenTest {
         return composeRule.onNodeWithTag(tag)
     }
 
-    private fun openFilterSheet() {
+    private fun openSavedFilters() {
         editorNode("folder.filters").performClick()
+        editorNode("folder.legacy").performClick()
+    }
+
+    private fun openFilterSheet(expandFilters: Boolean = true) {
+        if (expandFilters) editorNode("folder.filters").performClick()
         editorNode("folder.add.").performClick()
         composeRule.mainClock.advanceTimeBy(1000L)
     }

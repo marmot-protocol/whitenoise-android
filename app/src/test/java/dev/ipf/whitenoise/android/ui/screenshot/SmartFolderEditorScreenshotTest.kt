@@ -28,12 +28,14 @@ import org.robolectric.annotation.Config
 
 @Config(qualifiers = "en-w360dp-h1100dp-mdpi")
 class SmartFolderEditorScreenshotTest : ShotsComposeTest() {
-    /** Quick controls with mixed selections in the light theme. */
+    /** A saved combination of active conditions in the light theme. */
     @Test fun quickMixedLight() = capture("smart_folder_quick_mixed_light", quick = true, mixed = true)
 
     @Test fun quickAmoled() = capture("smart_folder_quick_amoled", quick = true, mixed = true)
 
     @Test fun light() = capture("smart_folder_light")
+
+    @Test fun expandedGroup() = capture("smart_folder_active_group_amoled")
 
     @Test fun nested() = capture("smart_folder_nested", nested = true)
 
@@ -95,13 +97,14 @@ class SmartFolderEditorScreenshotTest : ShotsComposeTest() {
     ) {
         var mentionLabel = ""
         val simpleExpanded = name.startsWith("smart_folder_simple_")
-        val manual = name == "smart_folder_manual" || name == "smart_folder_first_filter_light" || simpleExpanded
+        val manual =
+            simpleExpanded || name in setOf("smart_folder_manual", "smart_folder_first_filter_light", "smart_folder_add_filter")
         val pending = name == "smart_folder_pending_amoled"
         val root =
-            if (pending) {
-                firstFolderRule(SmartFolderFilter.Condition(FolderField.PENDING_SEND))
-            } else {
-                screenshotRules(quick, mixed, empty, nested)
+            when {
+                pending -> firstFolderRule(SmartFolderFilter.Condition(FolderField.PENDING_SEND))
+                name == "smart_folder_active_group_amoled" -> groupedRules()
+                else -> screenshotRules(quick, mixed, empty, nested)
             }
         composeRule.setContent {
             val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
@@ -141,8 +144,11 @@ class SmartFolderEditorScreenshotTest : ShotsComposeTest() {
             composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasTestTag("folder.filters"))
             composeRule.onNodeWithTag("folder.filters").performClick()
         }
+        if (name == "smart_folder_active_group_amoled") {
+            composeRule.onNodeWithTag("folder.subgroup.1").performClick()
+        }
         if (quick) {
-            val target = "folder.quick.UNREAD.PRESENT"
+            val target = "folder.condition.2"
             composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasTestTag(target))
         }
         prepareCapture(
@@ -156,6 +162,21 @@ class SmartFolderEditorScreenshotTest : ShotsComposeTest() {
                 else -> composeRule.onRoot()
             }
         if (record) target.captureRoboImage("src/test/snapshots/$name.png")
+    }
+
+    private fun groupedRules(): SmartFolderFilter.Group {
+        val either =
+            SmartFolderFilter.Group(
+                all = false,
+                children =
+                    listOf(
+                        SmartFolderFilter.Condition(FolderField.UNREAD),
+                        SmartFolderFilter.Condition(FolderField.DRAFT),
+                    ),
+            )
+        return SmartFolderFilter.Group(
+            children = listOf(SmartFolderFilter.Condition(FolderField.MUTED, FolderMode.NONE), either),
+        )
     }
 
     private fun screenshotRules(
@@ -222,6 +243,7 @@ class SmartFolderEditorScreenshotTest : ShotsComposeTest() {
         }
         if (actions.options) composeRule.onNodeWithTag("folder.options.").performClick()
         if (actions.replace) {
+            composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasTestTag("folder.presets"))
             composeRule.onNodeWithTag("folder.presets").performClick()
             composeRule.onNodeWithText(mentionLabel).performClick()
             composeRule.mainClock.advanceTimeBy(PRESET_MENU_SETTLE_MILLIS)
@@ -272,6 +294,7 @@ class SmartFolderEditorScreenshotTest : ShotsComposeTest() {
         )
 
     private fun expandSimple(rtl: Boolean) {
+        composeRule.onNodeWithTag("folder.legacy").performClick()
         val content = composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG)
         content.performScrollToNode(hasTestTag("folder.keyword"))
         if (rtl) content.performScrollToNode(hasTestTag("folder.includeAll"))

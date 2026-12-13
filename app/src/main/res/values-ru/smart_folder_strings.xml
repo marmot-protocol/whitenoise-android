@@ -73,7 +73,7 @@
   <string name="folder_manual_only">Только выбранные чаты</string>
   <string name="folder_filters_help">Выберите, какие чаты добавлять автоматически.</string>
   <string name="folder_first_filter_hint">Изначально учитываются принятые чаты вне архива. Эти фильтры можно изменить.</string>
-  <string name="smart_folder_quick_hint">Нажмите на выбранный вариант ещё раз, чтобы снять выбор.</string>
+  <string name="smart_folder_quick_hint">Выберите один из двух вариантов, чтобы ограничить список чатов. Нажмите на него ещё раз, чтобы убрать это ограничение. Кнопка «Сохранить» применяет изменения.</string>
   <string name="smart_folder_quick_accepted">Только принятые чаты. Сброс сохраняет это ограничение; изменить его можно в разделе «Дополнительно».</string>
   <string name="smart_folder_quick_not_accepted">Принятые чаты: Нет. Сброс сохраняет это ограничение; изменить его можно в разделе «Дополнительно».</string>
   <string name="smart_folder_quick_reset">Сбросить быстрые фильтры</string>

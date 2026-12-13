@@ -71,7 +71,7 @@
   <string name="folder_manual_only">Apenas as conversas que escolher</string>
   <string name="folder_filters_help">Escolha as conversas a incluir automaticamente.</string>
   <string name="folder_first_filter_hint">Comece com as conversas aceites fora do arquivo. Pode alterar estes filtros.</string>
-  <string name="smart_folder_quick_hint">Toque de novo numa opção selecionada para a desmarcar.</string>
+  <string name="smart_folder_quick_hint">Escolha uma das duas opções para restringir as conversas. Toque novamente para remover essa restrição. Salvar aplica as alterações.</string>
   <string name="smart_folder_quick_accepted">Apenas conversas aceites. Esta restrição é mantida ao redefinir; altere-a em Avançado.</string>
   <string name="smart_folder_quick_not_accepted">Conversas aceites: Não. Esta restrição é mantida ao redefinir; altere-a em Avançado.</string>
   <string name="smart_folder_quick_reset">Redefinir filtros rápidos</string>

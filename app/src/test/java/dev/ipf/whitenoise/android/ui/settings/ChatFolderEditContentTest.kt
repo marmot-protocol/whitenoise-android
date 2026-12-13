@@ -82,11 +82,21 @@ class ChatFolderEditContentTest {
             composeRule.onNodeWithTag("folder.sort.${sort.name}").performClick()
         }
         assertEquals(ChatFolderSort.entries, selected)
-        composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasTestTag("folder.filters"))
-        composeRule.onNodeWithTag("folder.filters").performClick()
+        openSavedFilters()
         composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasTestTag("folder.includeAll"))
         composeRule.onNodeWithTag("folder.includeAll").assertIsOn().performClick()
         assertEquals(false, includeAll)
+    }
+
+    @Test fun manualFolderOffersAllActiveThroughPresets() {
+        var includeAll = false
+        render(editState("Work"), onIncludeAll = { includeAll = it })
+        composeRule.onNodeWithTag("folder.filters").performClick()
+        composeRule.onNodeWithTag("folder.includeAll").assertDoesNotExist()
+        composeRule.onNodeWithTag("folder.legacy").assertDoesNotExist()
+        composeRule.onNodeWithTag("folder.presets").performClick()
+        composeRule.onNodeWithText(app.getString(R.string.folder_all_active)).performClick()
+        composeRule.runOnIdle { assertTrue(includeAll) }
     }
 
     @Test fun saveDisabledWhenNameBlank() {
@@ -110,7 +120,7 @@ class ChatFolderEditContentTest {
     /** Category labels expose checked state through their single switch target. */
     @Test fun switchRowsExposeLabelsAndCheckedState() {
         render(state = editState(name = "Work", unreadOnly = true, groupsOnly = true))
-        composeRule.onNodeWithTag("folder.filters").performClick()
+        openSavedFilters()
         val categories =
             listOf(
                 R.string.chat_folder_unread_only to true,
@@ -160,7 +170,7 @@ class ChatFolderEditContentTest {
     @Test fun peopleRowOpensPicker() {
         var opened = false
         render(state = editState(name = "Work", peopleCount = 2), onOpenPeople = { opened = true })
-        composeRule.onNodeWithTag("folder.filters").performClick()
+        openSavedFilters()
         val people = hasText(app.getString(R.string.chat_folder_people)) and hasClickAction() and hasText("2")
         composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(people)
         composeRule
@@ -210,6 +220,15 @@ class ChatFolderEditContentTest {
         composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasTestTag("folder.delete"))
         composeRule.onNodeWithTag("folder.delete").assertIsEnabled().performClick()
         assertEquals(true, retryRequested)
+    }
+
+    private fun openSavedFilters() {
+        val content = composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG)
+        content.performScrollToNode(hasTestTag("folder.filters"))
+        composeRule.onNodeWithTag("folder.filters").performClick()
+        composeRule.onNodeWithTag("folder.includeAll").assertDoesNotExist()
+        content.performScrollToNode(hasTestTag("folder.legacy"))
+        composeRule.onNodeWithTag("folder.legacy").performClick()
     }
 
     private fun editState(

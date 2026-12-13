@@ -16,3 +16,4 @@ appId: dev.ipf.whitenoise.android.maestrolab
     id: folder.description
     text: ^Maestro rules description$
 - runFlow: expand-folder-filters.yaml
+- runFlow: show-folder-rule-tree.yaml

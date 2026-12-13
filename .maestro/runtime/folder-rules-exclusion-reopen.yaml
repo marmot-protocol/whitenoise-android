@@ -5,7 +5,8 @@ name: folder-rules-exclusion-reopen
 - scrollUntilVisible:
     element:
       id: folder.options.
-    direction: DOWN
+    direction: UP
+    centerElement: true
 - tapOn:
     id: folder.options.
 - scrollUntilVisible:

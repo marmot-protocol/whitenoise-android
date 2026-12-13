@@ -3,6 +3,8 @@ appId: dev.ipf.whitenoise.android.maestrolab
 - runFlow: ../fixtures/open-named-smart-folder.yaml
 - tapOn:
     id: folder.presets
+- assertVisible:
+    text: Include all active chats
 - tapOn: All read
 - runFlow: show-folder-rule-tree.yaml
 - scrollUntilVisible:
@@ -12,4 +14,4 @@ appId: dev.ipf.whitenoise.android.maestrolab
     centerElement: true
 - assertVisible:
     id: folder.condition.2
-- assertVisible: '^Read status: No unread messages$'
+- assertVisible: '^No unread messages$'

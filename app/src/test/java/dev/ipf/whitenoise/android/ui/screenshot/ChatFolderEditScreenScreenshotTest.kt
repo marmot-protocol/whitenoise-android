@@ -126,6 +126,7 @@ class ChatFolderEditScreenScreenshotTest : ShotsComposeTest() {
         }
         if (attention) {
             composeRule.onNodeWithTag("folder.filters").performClick()
+            composeRule.onNodeWithTag("folder.legacy").performClick()
             composeRule
                 .onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG)
                 .performScrollToNode(hasText(context.getString(R.string.chat_folder_unread_mentions_only)))

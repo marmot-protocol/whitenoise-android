@@ -30,6 +30,15 @@
           "FLD-003",
           "FLD-017"
         ]
+      },
+      {
+        "surface": "quickSummary",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderFilterSummary.kt",
+        "anchor": "fun quickSummary(",
+        "test_ids": [
+          "FLD-004",
+          "FLD-017"
+        ]
       }
     ],
     "source_coverage": [
@@ -181,6 +190,104 @@
         "surface": "smart_folder_quick_unread",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderFilterSummary.kt",
         "anchor": "R.string.smart_folder_quick_unread",
+        "test_ids": [
+          "FLD-004",
+          "FLD-017"
+        ]
+      },
+      {
+        "surface": "Show the summary only while valid automatic filters are collapsed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderFilterSummary.kt",
+        "anchor": "expanded -> \"\"",
+        "test_ids": [
+          "FLD-017"
+        ]
+      },
+      {
+        "surface": "smart_folder_empty_group",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderFilterSummary.kt",
+        "anchor": "R.string.smart_folder_empty_group",
+        "test_ids": [
+          "FLD-004",
+          "FLD-017"
+        ]
+      },
+      {
+        "surface": "smart_folder_has_draft",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderFilterSummary.kt",
+        "anchor": "R.string.smart_folder_has_draft",
+        "test_ids": [
+          "FLD-004",
+          "FLD-017"
+        ]
+      },
+      {
+        "surface": "smart_folder_has_mentions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderFilterSummary.kt",
+        "anchor": "R.string.smart_folder_has_mentions",
+        "test_ids": [
+          "FLD-004",
+          "FLD-017"
+        ]
+      },
+      {
+        "surface": "smart_folder_muted",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderFilterSummary.kt",
+        "anchor": "R.string.smart_folder_muted",
+        "test_ids": [
+          "FLD-004",
+          "FLD-017"
+        ]
+      },
+      {
+        "surface": "smart_folder_no_draft",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderFilterSummary.kt",
+        "anchor": "R.string.smart_folder_no_draft",
+        "test_ids": [
+          "FLD-004",
+          "FLD-017"
+        ]
+      },
+      {
+        "surface": "smart_folder_no_mentions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderFilterSummary.kt",
+        "anchor": "R.string.smart_folder_no_mentions",
+        "test_ids": [
+          "FLD-004",
+          "FLD-017"
+        ]
+      },
+      {
+        "surface": "smart_folder_no_unread",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderFilterSummary.kt",
+        "anchor": "R.string.smart_folder_no_unread",
+        "test_ids": [
+          "FLD-004",
+          "FLD-017"
+        ]
+      },
+      {
+        "surface": "smart_folder_quick_not_archived",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderFilterSummary.kt",
+        "anchor": "R.string.smart_folder_quick_not_archived",
+        "test_ids": [
+          "FLD-004",
+          "FLD-017"
+        ]
+      },
+      {
+        "surface": "smart_folder_quick_not_muted",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderFilterSummary.kt",
+        "anchor": "R.string.smart_folder_quick_not_muted",
+        "test_ids": [
+          "FLD-004",
+          "FLD-017"
+        ]
+      },
+      {
+        "surface": "smart_folder_quick_not_pinned",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderFilterSummary.kt",
+        "anchor": "R.string.smart_folder_quick_not_pinned",
         "test_ids": [
           "FLD-004",
           "FLD-017"

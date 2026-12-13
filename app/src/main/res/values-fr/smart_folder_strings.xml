@@ -71,7 +71,7 @@
   <string name="folder_manual_only">Uniquement les discussions choisies</string>
   <string name="folder_filters_help">Choisissez les discussions à inclure automatiquement.</string>
   <string name="folder_first_filter_hint">Commencez avec les discussions acceptées non archivées. Vous pouvez modifier ces filtres.</string>
-  <string name="smart_folder_quick_hint">Touchez à nouveau une option sélectionnée pour la désélectionner.</string>
+  <string name="smart_folder_quick_hint">Choisissez une des deux options pour restreindre les discussions. Touchez-la à nouveau pour supprimer cette restriction. Enregistrer applique vos modifications.</string>
   <string name="smart_folder_quick_accepted">Discussions acceptées uniquement. Cette restriction est conservée lors de la réinitialisation ; modifiez-la dans Avancé.</string>
   <string name="smart_folder_quick_not_accepted">Discussions acceptées : Non. Cette restriction est conservée lors de la réinitialisation ; modifiez-la dans Avancé.</string>
   <string name="smart_folder_quick_reset">Réinitialiser les filtres rapides</string>

@@ -12,14 +12,18 @@ import dev.ipf.whitenoise.android.state.SmartFolderFilter
 
 /** Describe existing rules without changing their representation or exposing participant keys. */
 @Composable
-internal fun folderFilterSummary(state: ChatFolderEditFormState): String {
+internal fun folderFilterSummary(
+    state: ChatFolderEditFormState,
+    expanded: Boolean,
+): String {
     val root = state.smartRoot
     return when {
         !state.advancedRules -> simpleFilterSummary(state)
         root == null -> stringResource(R.string.smart_folder_invalid)
         root.children.isEmpty() -> stringResource(R.string.folder_manual_only)
-        remember(root) { root.supportsQuickFilters() } -> quickSummary(root)
         !remember(root) { SmartFolderCodec.valid(root) } -> stringResource(R.string.smart_folder_empty_group)
+        expanded -> ""
+        remember(root) { root.supportsQuickFilters() } -> quickSummary(root)
         else -> groupSummary(root)
     }
 }
@@ -69,4 +73,29 @@ private fun simpleFilterSummary(state: ChatFolderEditFormState): String {
     if (state.keyword.text.isNotBlank()) labels.add(stringResource(R.string.smart_folder_keyword))
     if (labels.isEmpty() && state.includeAll) labels.add(stringResource(R.string.folder_all_active))
     return if (labels.isEmpty()) stringResource(R.string.folder_manual_only) else labels.joinToString(" · ")
+}
+
+/** A concise description of a saved [mode] for the folder overview. */
+internal fun quickFilterLabel(
+    field: FolderField,
+    mode: FolderMode,
+): Int {
+    val labels =
+        when (field) {
+            FolderField.UNREAD -> R.string.smart_folder_quick_unread to R.string.smart_folder_no_unread
+            FolderField.MENTIONS -> R.string.smart_folder_has_mentions to R.string.smart_folder_no_mentions
+            FolderField.DRAFT -> R.string.smart_folder_has_draft to R.string.smart_folder_no_draft
+            FolderField.MUTED -> R.string.smart_folder_muted to R.string.smart_folder_quick_not_muted
+            FolderField.PINNED -> R.string.smart_folder_pinned to R.string.smart_folder_quick_not_pinned
+            FolderField.ARCHIVED -> R.string.smart_folder_archived to R.string.smart_folder_quick_not_archived
+            else -> R.string.smart_folder_direct to R.string.smart_folder_chat_group
+        }
+    val firstMode =
+        when (field) {
+            FolderField.UNREAD, FolderField.MENTIONS, FolderField.DRAFT,
+            FolderField.MUTED, FolderField.PINNED, FolderField.ARCHIVED,
+            -> FolderMode.PRESENT
+            else -> FolderMode.DIRECT
+        }
+    return if (mode == firstMode) labels.first else labels.second
 }

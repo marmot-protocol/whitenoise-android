@@ -5,7 +5,6 @@ package dev.ipf.whitenoise.android.ui.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
@@ -33,7 +32,6 @@ import dev.ipf.whitenoise.android.state.SmartFolderFilter
 import dev.ipf.whitenoise.android.state.references
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.Explanation
-import dev.ipf.whitenoise.android.ui.common.SectionHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
 import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerItem
@@ -48,9 +46,11 @@ internal fun SmartFolderRulePanel(
     people: List<WhiteNoisePickerItem>,
     resolveKey: suspend (String) -> String?,
     onChange: (SmartFolderFilter.Group) -> Unit,
+    onIncludeAll: (() -> Unit)? = null,
     legacyControls: @Composable () -> Unit,
 ) {
-    val editSimpleRules = rememberSaveable { state.confirmSimpleReplacement }
+    val openedWithRules = rememberSaveable { state.confirmSimpleReplacement }
+    var editSimpleRules by rememberSaveable { mutableStateOf(false) }
     var adding by rememberSaveable { mutableStateOf(false) }
     var pendingPayload by rememberSaveable { mutableStateOf<String?>(null) }
     val requestRules: (SmartFolderFilter.Group) -> Unit = { tree ->
@@ -60,39 +60,29 @@ internal fun SmartFolderRulePanel(
             onChange(tree)
         }
     }
+    val presets: @Composable () -> Unit = {
+        val includeAll = onIncludeAll?.takeUnless { state.advanced || state.confirmSimpleReplacement }
+        SmartFolderPresetMenu(includeAll) { requestRules(firstFolderRule(it)) }
+    }
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        SectionHeader(
-            text = stringResource(R.string.folder_rules),
-            contentPadding = PaddingValues(0.dp),
-        ) {
-            SmartFolderPresetMenu { requestRules(firstFolderRule(it)) }
-        }
         if (state.advanced) {
-            SmartFolderAutomaticRules(state.root, people, resolveKey, onChange, requestRules)
+            SmartFolderAutomaticRules(state.root, people, resolveKey, onChange, requestRules, presets)
         } else {
-            if (editSimpleRules) {
-                legacyControls()
-                ReplaceWithQuickFilters { requestRules(defaultSmartFolder()) }
-            } else {
-                SmartFolderQuickFilterControls(
-                    root = SmartFolderFilter.Group(),
-                    starting = true,
-                    onChange = requestRules,
-                )
+            if (openedWithRules || state.confirmSimpleReplacement || editSimpleRules) {
+                SavedFilterDisclosure(editSimpleRules) { editSimpleRules = !editSimpleRules }
+                if (editSimpleRules) legacyControls()
             }
-            FolderAddFilterButton(
-                onClick = { adding = true },
-                modifier = Modifier.fillMaxWidth().testTag("folder.add."),
-            )
+            FolderAddRow("", onAdd = { adding = true }, presets = presets)
         }
     }
     if (adding) {
         SmartFolderAddFilter(
             people,
             resolveKey,
+            firstFilter = true,
             onDismiss = { adding = false },
             onDone = { condition ->
                 adding = false
@@ -131,18 +121,24 @@ internal fun firstFolderRule(choice: SmartFolderFilter.Condition): SmartFolderFi
 }
 
 @Composable
-private fun ReplaceWithQuickFilters(onClick: () -> Unit) {
-    val label = stringResource(R.string.smart_folder_quick_start)
+private fun SavedFilterDisclosure(
+    expanded: Boolean,
+    onClick: () -> Unit,
+) {
+    val label = stringResource(R.string.smart_folder_edit_legacy)
+    val status =
+        stringResource(if (expanded) R.string.smart_folder_quick_expanded else R.string.smart_folder_quick_collapsed)
     TextButton(
         onClick = onClick,
         modifier =
             Modifier
-                .testTag("folder.quick.start")
-                .explainOnLongPress(Explanation(label, stringResource(R.string.explanation_organize_quick_start))),
-    ) { Text(label) }
+                .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
+                .testTag("folder.legacy")
+                .explainOnLongPress(Explanation(label, stringResource(R.string.explanation_organize_legacy_edit)))
+                .semantics { stateDescription = status },
+    ) { FolderButtonLabel(label, R.drawable.ic_expand_more, expanded) }
 }
 
-/** Automatic rule presentation owns only its saveable disclosure; draft edits still use the screen owner. */
 @Composable
 private fun SmartFolderAutomaticRules(
     root: SmartFolderFilter.Group?,
@@ -150,10 +146,14 @@ private fun SmartFolderAutomaticRules(
     resolveKey: suspend (String) -> String?,
     onChange: (SmartFolderFilter.Group) -> Unit,
     requestRules: (SmartFolderFilter.Group) -> Unit,
+    presets: @Composable () -> Unit,
 ) {
-    var advancedExpanded by rememberSaveable { mutableStateOf(false) }
     if (root == null) {
-        Text(stringResource(R.string.smart_folder_invalid), color = MaterialTheme.colorScheme.error)
+        Text(
+            stringResource(R.string.smart_folder_invalid),
+            modifier = Modifier.padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
+            color = MaterialTheme.colorScheme.error,
+        )
         TextButton(
             onClick = { requestRules(defaultSmartFolder()) },
             modifier =
@@ -168,47 +168,18 @@ private fun SmartFolderAutomaticRules(
         }
     } else {
         if (root.references(FolderField.PENDING_SEND)) {
-            Text(stringResource(R.string.smart_folder_pending_hint), style = MaterialTheme.typography.bodySmall)
+            SettingsExplainer(stringResource(R.string.smart_folder_pending_hint))
         }
-        val quickCompatible = root.supportsQuickFilters()
-        if (quickCompatible) {
-            if (!advancedExpanded) SmartFolderQuickFilterControls(root, onChange)
-            val advancedState =
-                stringResource(
-                    if (advancedExpanded) {
-                        R.string.smart_folder_quick_expanded
-                    } else {
-                        R.string.smart_folder_quick_collapsed
-                    },
-                )
-            TextButton(
-                onClick = { advancedExpanded = !advancedExpanded },
-                modifier =
-                    Modifier
-                        .testTag("folder.quick.advanced")
-                        .explainOnLongPress(
-                            Explanation(
-                                stringResource(R.string.advanced),
-                                stringResource(R.string.explanation_organize_quick_advanced),
-                            ),
-                        ).semantics {
-                            stateDescription = advancedState
-                        },
-            ) {
-                FolderButtonLabel(
-                    stringResource(R.string.advanced),
-                    R.drawable.ic_expand_more,
-                    advancedExpanded,
-                )
-            }
-        }
-        if (!quickCompatible || advancedExpanded) SmartFolderEditor(root, people, resolveKey, onChange)
+        SmartFolderEditor(root, people, resolveKey, onChange, presets)
     }
 }
 
 /** The presets overflow: commands that replace the rules, anchored to their ⋮ button on the shared menu. */
 @Composable
-private fun SmartFolderPresetMenu(onSelect: (SmartFolderFilter.Condition) -> Unit) {
+private fun SmartFolderPresetMenu(
+    onIncludeAll: (() -> Unit)?,
+    onSelect: (SmartFolderFilter.Condition) -> Unit,
+) {
     var open by rememberSaveable { mutableStateOf(false) }
     Box {
         val presetsLabel = stringResource(R.string.smart_folder_presets)
@@ -226,11 +197,21 @@ private fun SmartFolderPresetMenu(onSelect: (SmartFolderFilter.Condition) -> Uni
         ) {
             Icon(painterResource(R.drawable.ic_more_vert), presetsLabel)
         }
+        val active =
+            onIncludeAll?.let { includeAll ->
+                val label = stringResource(R.string.folder_all_active)
+                val help = stringResource(R.string.explanation_organize_folder_include_all)
+                WhiteNoiseMenuItem(
+                    label = label,
+                    onClick = includeAll,
+                    modifier = Modifier.explainOnLongPress(Explanation(label, help)),
+                )
+            }
         WhiteNoiseDropdownMenu(
             expanded = open,
             onDismissRequest = { open = false },
             items =
-                folderPresets.map { preset ->
+                listOfNotNull(active) + folderPresets.map { preset ->
                     val label = stringResource(preset.title)
                     WhiteNoiseMenuItem(
                         label = label,

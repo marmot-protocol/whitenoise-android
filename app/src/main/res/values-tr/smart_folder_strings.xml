@@ -71,7 +71,7 @@
   <string name="folder_manual_only">Yalnızca seçtiğiniz sohbetler</string>
   <string name="folder_filters_help">Otomatik olarak eklenecek sohbetleri seçin.</string>
   <string name="folder_first_filter_hint">Başlangıçta arşiv dışındaki kabul edilmiş sohbetler kullanılır. Bu filtreleri değiştirebilirsiniz.</string>
-  <string name="smart_folder_quick_hint">Seçimi kaldırmak için seçili seçeneğe tekrar dokunun.</string>
+  <string name="smart_folder_quick_hint">Sohbetleri sınırlamak için iki seçenekten birini seçin. Bu kısıtlamayı kaldırmak için aynı seçeneğe tekrar dokunun. Kaydet, değişikliklerinizi uygular.</string>
   <string name="smart_folder_quick_accepted">Yalnızca kabul edilen sohbetler. Sıfırlama bu kapsamı korur; Gelişmiş bölümünde düzenleyebilirsiniz.</string>
   <string name="smart_folder_quick_not_accepted">Kabul edilen sohbetler: Hayır. Sıfırlama bu kapsamı korur; Gelişmiş bölümünde düzenleyebilirsiniz.</string>
   <string name="smart_folder_quick_reset">Hızlı filtreleri sıfırla</string>
