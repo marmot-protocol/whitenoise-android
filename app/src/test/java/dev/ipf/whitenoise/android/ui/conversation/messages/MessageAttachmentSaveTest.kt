@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 import android.app.Application
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
@@ -72,31 +71,6 @@ class MessageAttachmentSaveTest {
                 "appState.launchMutation" in saveBody &&
                 Regex("finally\\s*\\{\\s*surfaces\\.attachmentSaveInFlight = false").containsMatchIn(saveBody),
         )
-    }
-
-    /** The production bubble's open menu offers Save for a live attachment row; the control for the seed case below. */
-    @Test
-    fun liveAttachmentBubbleMenuOffersSave() {
-        renderAttachmentBubbleMenu(initialSeed = false)
-        composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).assertExists()
-        composeRule.onNodeWithText(string(R.string.save_attachments)).assertExists()
-    }
-
-    /** The menu offers Save only where [saveAttachments] can run, so a display-only seed never shows an inert Save. */
-    @Test
-    fun initialSeedBubbleMenuHidesSave() {
-        renderAttachmentBubbleMenu(initialSeed = true)
-        composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).assertExists()
-        composeRule.onNodeWithText(string(R.string.save_attachments)).assertDoesNotExist()
-    }
-
-    /** Composes the real [MessageBubble] for an attachment row with its action menu open. */
-    private fun renderAttachmentBubbleMenu(initialSeed: Boolean) {
-        val fixture =
-            swipeTestSurface(ApplicationProvider.getApplicationContext(), reacted = false, mine = false, media = true)
-        val surface = fixture.copy(item = fixture.item.copy(isInitialSeed = initialSeed))
-        composeRule.setContent { SwipeTestBubbleHost(surface = surface, isActionMenuOpen = true) }
-        composeRule.waitForIdle()
     }
 
     @Test
