@@ -140,6 +140,14 @@ class AutomaticAttachmentPolicyTest {
                 restrictBackgroundStatus = ConnectivityManager.RESTRICT_BACKGROUND_STATUS_WHITELISTED,
             ),
         )
+        assertTrue(
+            isSystemSaverRestrictingAutomaticDownloads(
+                powerSaveMode = false,
+                activeNetworkMetered = false,
+                restrictBackgroundStatus = ConnectivityManager.RESTRICT_BACKGROUND_STATUS_DISABLED,
+                batteryLow = true,
+            ),
+        )
         assertFalse(
             isSystemSaverRestrictingAutomaticDownloads(
                 powerSaveMode = false,

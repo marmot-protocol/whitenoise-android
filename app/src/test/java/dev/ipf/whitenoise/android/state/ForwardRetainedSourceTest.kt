@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AttachmentControlFfi
 import dev.ipf.marmotkit.AttachmentTransferSnapshotFfi
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.AttachmentTransferStatusFfi
@@ -19,9 +20,13 @@ import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
 import dev.ipf.whitenoise.android.diagnostics.PerformanceTrace
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -34,6 +39,7 @@ import org.robolectric.annotation.Config
 import java.io.IOException
 import java.io.OutputStream
 import java.lang.reflect.Proxy
+import java.time.Duration
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.Continuation
 
@@ -45,6 +51,16 @@ class ForwardRetainedSourceTest {
     private val downloads = AtomicInteger(0)
     private val nativeExplicitRequests = AtomicInteger(0)
     private val nativeReady = AtomicInteger(0)
+    private val nativeCancels = AtomicInteger(0)
+
+    @Volatile
+    private var initialNativeState: AttachmentTransferStateFfi = AttachmentTransferStateFfi.NOT_REQUESTED
+
+    @Volatile
+    private var suspendNativeTransfer = false
+
+    @Volatile
+    private var transferRequested = CompletableDeferred<Unit>()
 
     @Suppress("UNCHECKED_CAST")
     private val marmot =
@@ -64,19 +80,25 @@ class ForwardRetainedSourceTest {
                 }
                 "attachmentTransferSnapshot" -> {
                     val state =
-                        if (nativeReady.get() > 0) {
-                            AttachmentTransferStateFfi.READY
-                        } else {
-                            AttachmentTransferStateFfi.NOT_REQUESTED
+                        when {
+                            nativeReady.get() > 0 -> AttachmentTransferStateFfi.READY
+                            nativeExplicitRequests.get() > 0 -> AttachmentTransferStateFfi.DOWNLOADING
+                            else -> initialNativeState
                         }
+                    val hasRef = state != AttachmentTransferStateFfi.NOT_REQUESTED
                     AttachmentTransferSnapshotFfi(
                         items =
                             listOf(
                                 AttachmentTransferStatusFfi(
-                                    reference = if (nativeReady.get() > 0) "native-job-id" else null,
+                                    reference = if (hasRef) "native-job-id" else null,
                                     state = state,
                                     attempt = 1u,
-                                    received = DOWNLOADED.size.toULong(),
+                                    received =
+                                        if (state == AttachmentTransferStateFfi.READY) {
+                                            DOWNLOADED.size.toULong()
+                                        } else {
+                                            0u
+                                        },
                                     total = DOWNLOADED.size.toULong(),
                                     retryAt = null,
                                 ),
@@ -85,10 +107,17 @@ class ForwardRetainedSourceTest {
                 }
                 "requestExplicitAttachment" -> {
                     nativeExplicitRequests.incrementAndGet()
-                    nativeReady.incrementAndGet()
+                    if (!suspendNativeTransfer) nativeReady.incrementAndGet()
+                    transferRequested.complete(Unit)
                     "native-job-id"
                 }
-                "subscribeAttachmentTransfers" -> allocateTransferFeed()
+                "controlAttachment" -> {
+                    if (arguments?.getOrNull(2) == AttachmentControlFfi.CANCEL) {
+                        nativeCancels.incrementAndGet()
+                    }
+                    true
+                }
+                "subscribeAttachmentTransfers" -> allocateTransferFeed(suspendForever = suspendNativeTransfer)
                 "accountUnreadSummary", "chatList" -> emptyList<Any>()
                 "toString" -> "ForwardRetainedSourceMarmotFake"
                 "hashCode" -> System.identityHashCode(proxy)
@@ -141,8 +170,14 @@ class ForwardRetainedSourceTest {
     }
 
     private class TestTransferFeed : AttachmentTransferSubscription(NoPointer) {
-        override suspend fun next(): AttachmentTransferSnapshotFfi =
-            AttachmentTransferSnapshotFfi(
+        @Volatile var suspendForever = false
+
+        @Volatile var deliveredInitial = false
+
+        override suspend fun next(): AttachmentTransferSnapshotFfi {
+            if (deliveredInitial && suspendForever) awaitCancellation()
+            deliveredInitial = true
+            return AttachmentTransferSnapshotFfi(
                 listOf(
                     AttachmentTransferStatusFfi(
                         reference = null,
@@ -154,6 +189,7 @@ class ForwardRetainedSourceTest {
                     ),
                 ),
             )
+        }
 
         override fun cancel() = Unit
 
@@ -161,13 +197,16 @@ class ForwardRetainedSourceTest {
     }
 
     /** Allocates [TestTransferFeed] without invoking UniFFI's Android SystemCleaner initializer on JVM. */
-    private fun allocateTransferFeed(): AttachmentTransferSubscription {
+    private fun allocateTransferFeed(suspendForever: Boolean = false): AttachmentTransferSubscription {
         val unsafeClass = Class.forName("sun.misc.Unsafe")
         val field = unsafeClass.getDeclaredField("theUnsafe").apply { isAccessible = true }
-        return unsafeClass.getMethod("allocateInstance", Class::class.java).invoke(
-            field.get(null),
-            TestTransferFeed::class.java,
-        ) as AttachmentTransferSubscription
+        val feed =
+            unsafeClass.getMethod("allocateInstance", Class::class.java).invoke(
+                field.get(null),
+                TestTransferFeed::class.java,
+            ) as TestTransferFeed
+        feed.suspendForever = suspendForever
+        return feed
     }
 
     /** Records the thread that copied it and whether it was closed, like the lease the viewer reads. */
@@ -334,6 +373,102 @@ class ForwardRetainedSourceTest {
         assertTrue("expected IOException when retained bytes are missing: $failure", failure is IOException)
         assertEquals("native explicit transfer must be requested once", 1, nativeExplicitRequests.get())
         assertEquals("legacy downloadMedia must not be called when a native target exists", 0, downloads.get())
+    }
+
+    /** Cancelling forward preparation releases the native demand it created when no other caller wants it. */
+    @Test
+    fun cancelledForwardReleasesNativeDemandItCreated() {
+        suspendNativeTransfer = true
+        val appState = appState()
+        val nativeRequest = nativeRequest("0d")
+        val job =
+            appState.mutationsScope.async {
+                appState.materializeAttachmentPlaintextIsolated(nativeRequest, reference()) { null }
+            }
+        awaitCondition { transferRequested.isCompleted }
+        job.cancel()
+        awaitCondition { job.isCompleted }
+        assertEquals("cancelled forward must cancel the native demand it created", 1, nativeCancels.get())
+    }
+
+    /** Timing out forward preparation releases the native demand it created when no other caller wants it. */
+    @Test
+    fun timedOutForwardReleasesNativeDemandItCreated() {
+        suspendNativeTransfer = true
+        val appState = appState()
+        val nativeRequest = nativeRequest("0c")
+        val deferred =
+            appState.mutationsScope.async {
+                withTimeout(50L) {
+                    appState.materializeAttachmentPlaintextIsolated(nativeRequest, reference()) { null }
+                }
+            }
+        awaitCondition { transferRequested.isCompleted }
+        awaitCondition {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(25))
+            deferred.isCompleted
+        }
+        val failure = runCatching { deferred.getCompleted() }.exceptionOrNull()
+        assertTrue("expected TimeoutCancellationException: $failure", failure is TimeoutCancellationException)
+        assertEquals("timed-out forward must cancel the native demand it created", 1, nativeCancels.get())
+    }
+
+    /** Cancelling forward preparation preserves a native transfer that was already active before forwarding. */
+    @Test
+    fun cancelledForwardPreservesPreExistingNativeDemand() {
+        suspendNativeTransfer = true
+        initialNativeState = AttachmentTransferStateFfi.DOWNLOADING
+        val appState = appState()
+        val nativeRequest = nativeRequest("0b")
+        val job =
+            appState.mutationsScope.async {
+                appState.materializeAttachmentPlaintextIsolated(nativeRequest, reference()) { null }
+            }
+        awaitCondition { transferRequested.isCompleted }
+        job.cancel()
+        awaitCondition { job.isCompleted }
+        assertEquals("cancelled forward must preserve pre-existing native demand", 0, nativeCancels.get())
+    }
+
+    /** Cancelling forward preparation preserves demand once another caller registers interactive intent. */
+    @Test
+    fun cancelledForwardPreservesDemandJoinedByAnotherCaller() {
+        suspendNativeTransfer = true
+        val appState = appState()
+        val nativeRequest = nativeRequest("0a")
+        val job =
+            appState.mutationsScope.async {
+                appState.materializeAttachmentPlaintextIsolated(nativeRequest, reference()) { null }
+            }
+        awaitCondition { transferRequested.isCompleted }
+        appState.attachmentDownloadIntents.setInteractive(nativeRequest, interactive = true)
+        job.cancel()
+        awaitCondition { job.isCompleted }
+        assertEquals("cancelled forward must preserve demand held by another caller", 0, nativeCancels.get())
+    }
+
+    private fun nativeRequest(byteHex: String): AttachmentTransferRequest {
+        val nativeMessageId = byteHex.repeat(32)
+        return AttachmentTransferRequest(
+            accountRef = ACCOUNT,
+            groupIdHex = SOURCE_GROUP,
+            messageIdHex = nativeMessageId,
+            attachmentIndex = 0,
+            sourceMessageIdHex = nativeMessageId,
+        )
+    }
+
+    private fun awaitCondition(
+        timeoutMillis: Long = 10_000,
+        predicate: () -> Boolean,
+    ) {
+        val deadline = System.currentTimeMillis() + timeoutMillis
+        while (System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (predicate()) return
+            Thread.sleep(5)
+        }
+        error("condition not met within ${timeoutMillis}ms")
     }
 
     /** Builds a diagnostics owner whose recorder appends only phase, result and layer. */

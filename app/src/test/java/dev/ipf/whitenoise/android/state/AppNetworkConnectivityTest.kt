@@ -1,8 +1,10 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.RelayHealthFfi
 import kotlinx.coroutines.CoroutineScope
@@ -204,6 +206,40 @@ class AppNetworkConnectivityTest {
         callbacks.forEach { it.onLost(wifi) }
         assertTrue(connectivity.activeNetworkTypes().isNotEmpty())
         assertEquals("same-policy handover drains once", previousDrains + 1, host.drainSchedules)
+    }
+
+    /** Low-battery and battery-okay broadcasts pause and resume live native automatic permissions. */
+    @Test
+    fun batteryLowAndOkayBroadcastsRefreshNativeAutomaticPermissions() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = context.getSystemService(ConnectivityManager::class.java)
+        connectivity.registerActiveNetworkListener()
+        val callbacks = shadowOf(manager).networkCallbacks.toList()
+        val wifi = ShadowNetwork.newInstance(WIFI_NET_ID)
+        val wifiCapabilities =
+            ShadowNetworkCapabilities.newInstance().also { capabilities ->
+                shadowOf(capabilities).addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                shadowOf(capabilities).addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+                shadowOf(capabilities).addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING)
+            }
+        callbacks.forEach { it.onAvailable(wifi) }
+        callbacks.forEach { it.onCapabilitiesChanged(wifi, wifiCapabilities) }
+        assertFalse(connectivity.isSystemSaverRestrictingAutomaticDownloads())
+        val baselineRefreshes = host.permissionRefreshes
+
+        context.sendBroadcast(Intent(Intent.ACTION_BATTERY_LOW))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(connectivity.isSystemSaverRestrictingAutomaticDownloads())
+        assertEquals(baselineRefreshes + 1, host.permissionRefreshes)
+
+        // Capability updates while still low-battery must keep automatic downloads restricted.
+        callbacks.forEach { it.onCapabilitiesChanged(wifi, wifiCapabilities) }
+        assertTrue(connectivity.isSystemSaverRestrictingAutomaticDownloads())
+
+        context.sendBroadcast(Intent(Intent.ACTION_BATTERY_OKAY))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(connectivity.isSystemSaverRestrictingAutomaticDownloads())
+        assertEquals(baselineRefreshes + 2, host.permissionRefreshes)
     }
 
     /** Records recovery callbacks with the generation visible at each one and serves a fully disconnected pool. */

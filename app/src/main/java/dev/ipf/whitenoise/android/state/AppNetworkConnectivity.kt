@@ -116,6 +116,9 @@ internal class AppNetworkConnectivity(
     @Volatile
     internal var systemSaverRestrictedSnapshot = false
 
+    @Volatile
+    private var batteryLowSnapshot = false
+
     internal val activeDefaultNetwork = ActiveDefaultNetworkTracker()
     internal val validatedInternetNetworks = ValidatedInternetNetworkTracker()
     internal val usableValidatedInternetRecovery = UsableValidatedInternetRecoveryTracker()
@@ -194,7 +197,7 @@ internal class AppNetworkConnectivity(
             )
             activeNetworkTypesSnapshot =
                 network?.let { cm.getNetworkCapabilities(it) }?.let(::networkTypesFor) ?: emptySet()
-            systemSaverRestrictedSnapshot = context.readSystemSaverRestrictingAutomaticDownloads()
+            seedSystemSaverSnapshot()
             if (network != null) host.schedulePendingPushWakeCatchUpDrain()
         }.onFailure {
             // Restricted profiles can throw from the connectivity queries; the
@@ -221,7 +224,7 @@ internal class AppNetworkConnectivity(
                         networkCapabilities: android.net.NetworkCapabilities,
                     ) {
                         if (!activeDefaultNetwork.isCurrent(network.networkHandle)) return
-                        noteSystemSaverRestricted(context.readSystemSaverRestrictingAutomaticDownloads())
+                        refreshSystemSaverFromLiveState()
                         noteActiveNetworkSnapshot(
                             isOnline = true,
                             networkTypes = networkTypesFor(networkCapabilities),
@@ -235,7 +238,7 @@ internal class AppNetworkConnectivity(
                                 networkHandle = network.networkHandle,
                                 replacementNetworkHandle = replacement?.networkHandle,
                             ) ?: return
-                        noteSystemSaverRestricted(context.readSystemSaverRestrictingAutomaticDownloads())
+                        refreshSystemSaverFromLiveState()
                         noteActiveNetworkSnapshot(
                             isOnline = update.hasActiveNetwork,
                             identityChanged = update.identityChanged,
@@ -252,12 +255,28 @@ internal class AppNetworkConnectivity(
         registerSystemSaverListener()
     }
 
-    /** Tracks OS Battery Saver and Data Saver toggles so automatic permissions refresh immediately when lifted. */
+    /** Seeds the startup Battery Saver, low-battery, and metered Data Saver snapshots off Main. */
+    private fun seedSystemSaverSnapshot() {
+        batteryLowSnapshot = context.readBatteryLow()
+        systemSaverRestrictedSnapshot =
+            context.readSystemSaverRestrictingAutomaticDownloads(batteryLow = batteryLowSnapshot)
+    }
+
+    /** Re-evaluates Battery Saver and metered Data Saver while preserving the live low-battery snapshot. */
+    private fun refreshSystemSaverFromLiveState() {
+        noteSystemSaverRestricted(
+            context.readSystemSaverRestrictingAutomaticDownloads(batteryLow = batteryLowSnapshot),
+        )
+    }
+
+    /** Tracks OS Battery Saver, low-battery, and Data Saver toggles so native automatic permissions stay current. */
     private fun registerSystemSaverListener() {
         val filter =
             IntentFilter().apply {
                 addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
                 addAction(ConnectivityManager.ACTION_RESTRICT_BACKGROUND_CHANGED)
+                addAction(Intent.ACTION_BATTERY_LOW)
+                addAction(Intent.ACTION_BATTERY_OKAY)
             }
         val receiver =
             object : BroadcastReceiver() {
@@ -265,19 +284,30 @@ internal class AppNetworkConnectivity(
                     context: Context,
                     intent: Intent?,
                 ) {
-                    noteSystemSaverRestricted(context.readSystemSaverRestrictingAutomaticDownloads())
+                    when (intent?.action) {
+                        Intent.ACTION_BATTERY_LOW -> noteBatteryLow(true)
+                        Intent.ACTION_BATTERY_OKAY -> noteBatteryLow(false)
+                        else -> refreshSystemSaverFromLiveState()
+                    }
                 }
             }
         runCatchingCancellable {
             ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
             // Re-read after registration to close the window between the startup seed and receiver attachment.
-            noteSystemSaverRestricted(context.readSystemSaverRestrictingAutomaticDownloads())
+            noteBatteryLow(context.readBatteryLow())
         }.onFailure {
             appStateDebug(it) { "system saver receiver registration failed: ${it.readableMessage()}" }
         }
     }
 
-    /** Updates the Battery Saver / metered Data Saver snapshot and refreshes native permissions on change. */
+    /** Updates the low-battery snapshot and refreshes native automatic permissions when restriction changes. */
+    @Synchronized
+    internal fun noteBatteryLow(low: Boolean) {
+        batteryLowSnapshot = low
+        noteSystemSaverRestricted(context.readSystemSaverRestrictingAutomaticDownloads(batteryLow = low))
+    }
+
+    /** Updates the Battery Saver / low-battery / metered Data Saver snapshot and refreshes native permissions. */
     @Synchronized
     internal fun noteSystemSaverRestricted(restricted: Boolean) {
         if (systemSaverRestrictedSnapshot == restricted) return
