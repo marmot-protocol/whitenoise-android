@@ -61,10 +61,13 @@ class AttachmentCollectionScreenshotTest : ShotsComposeV2Test() {
     /** Large type in right-to-left layout wraps the panel actions instead of clipping them. */
     @Test fun collectionPanelsLargeRtl() = capturePanels("large_rtl", rtl = true, fontScale = 1.6f)
 
+    /** Shows all pending messages and controls on a light transcript. */
     @Test fun pendingCollectionLight() = capturePendingRows("light")
 
+    /** Shows queued, failed and paused states on a dark transcript. */
     @Test fun pendingCollectionDark() = capturePendingRows("dark", dark = true)
 
+    /** Keeps pending states and controls readable at doubled font scale in RTL. */
     @Test fun pendingCollectionAmoledLargeRtl() = capturePendingRows("amoled_large_rtl", dark = true, rtl = true)
 
     private fun render(

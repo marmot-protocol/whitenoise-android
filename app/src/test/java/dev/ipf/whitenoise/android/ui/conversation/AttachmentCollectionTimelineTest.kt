@@ -22,10 +22,16 @@ class AttachmentCollectionTimelineTest {
     fun showsTheEntireOrderedPlanAndGroupsTheAlbumBeforeSeeding() {
         val operation = operation()
         val projection = collectionTimeline(listOf(operation), emptyList())
-        assertEquals(listOf(listOf("photo-a", "photo-b"), listOf("file")), projection.pendingRows.map { it.chunk.itemIds })
+        assertEquals(
+            listOf(listOf("photo-a", "photo-b"), listOf("file")),
+            projection.pendingRows.map { it.chunk.itemIds },
+        )
         assertEquals(emptyMap<String, AttachmentCollectionOperation>(), projection.controlsByRow)
         val trailing =
-            conversationTimelineTrailingRowCount(hasBottomError = true, pendingAttachmentCount = projection.pendingRows.size)
+            conversationTimelineTrailingRowCount(
+                hasBottomError = true,
+                pendingAttachmentCount = projection.pendingRows.size,
+            )
         assertEquals(3, conversationTimelineListIndex(0, 1, trailing))
         assertEquals(0, conversationTimelineTailListIndex(1, trailing, hasPendingAttachments = true))
     }
@@ -48,14 +54,16 @@ class AttachmentCollectionTimelineTest {
         val operation = operation()
         val first = operation.chunks.first()
         val key = operation.presentationId(first)
-        for (row in listOf(message("temporary-token", key, MessageStatus.Pending), message("confirmed-id", key, MessageStatus.Sent))) {
+        val optimistic = message("temporary-token", key, MessageStatus.Pending)
+        val confirmed = message("confirmed-id", key, MessageStatus.Sent)
+        for (row in listOf(optimistic, confirmed)) {
             val projection = collectionTimeline(listOf(operation), listOf(row))
             assertEquals(listOf(operation.chunks.last()), projection.pendingRows.map { it.chunk })
             assertEquals(operation, projection.controlsByRow[key])
         }
         val accepted =
             operation.withChunkState(first.id, CollectionChunkState.ACCEPTED, CollectionItemState.PUBLISHED, 1L)
-        val projection = collectionTimeline(listOf(accepted), listOf(message("confirmed-id", key, MessageStatus.Sent)))
+        val projection = collectionTimeline(listOf(accepted), listOf(confirmed))
         assertEquals(listOf(accepted.chunks.last()), projection.pendingRows.map { it.chunk })
         assertEquals(emptyMap<String, AttachmentCollectionOperation>(), projection.controlsByRow)
     }

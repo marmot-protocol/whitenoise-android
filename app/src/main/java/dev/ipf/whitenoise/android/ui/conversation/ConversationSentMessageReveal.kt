@@ -71,7 +71,8 @@ internal suspend fun ConversationScrollCoordinator.revealSentAtLiveTail(
             val pendingAttachmentCount = controller.liveCollectionTimeline().pendingRows.size
             conversationTimelineTailListIndex(
                 timelineSize = renderedTimelineSize,
-                trailingRowCount = controller.conversationTrailingRowCount(renderedTimelineSize, pendingAttachmentCount),
+                trailingRowCount =
+                    controller.conversationTrailingRowCount(renderedTimelineSize, pendingAttachmentCount),
                 hasPendingAttachments = pendingAttachmentCount > 0,
             ) ?: 0
         },
@@ -140,7 +141,7 @@ internal suspend fun ConversationController.prepareNewestEdgeForSend(): Boolean 
 }
 
 /** Follows the transcript tail after a send handoff and records its first visible frame. */
-internal fun launchConversationSendReveal(
+internal fun launchSendReveal(
     controller: ConversationController,
     navigationState: ConversationNavigationState,
     scope: CoroutineScope,

@@ -167,7 +167,7 @@ class ComposeHotPathCoverageTest {
         val messageList = source("conversation/ConversationMessageList.kt").readText()
         assertTrue(
             "lazy row reuse must use the bubble shape",
-            "rememberConversationTimelineContentTypes(renderedTimelineNewestFirst, controller)" in messageList &&
+            "rememberConversationTimelineContentTypes(list.renderedTimelineNewestFirst, controller)" in messageList &&
                 "contentType = { _, item -> timelineContentTypes.getValue(item.presentationId) }" in messageList,
         )
     }

@@ -36,9 +36,9 @@
         ]
       },
       {
-        "surface": "CollectionResumePdfChoices",
+        "surface": "Collection PDF consent in the transcript",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionTimeline.kt",
-        "anchor": "fun CollectionResumePdfChoices(",
+        "anchor": "fun rememberCollectionDetails(",
         "test_ids": [
           "MED-045"
         ]

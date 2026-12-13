@@ -20,7 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -34,11 +33,8 @@ import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
-import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
 import dev.ipf.whitenoise.android.state.TimelineMessage
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isLoadingOlder
 import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
@@ -86,7 +82,7 @@ internal fun ConversationMessageList(
     val textSelectionMessageId by rows.textSelectionMessageIdState
     val openActionMenuId by rows.openActionMenuIdState
     val overlayPadding by overlayPaddingState
-    val collectionDetails = rememberCollectionDetails(transcript)
+    val collectionDetails = rememberCollectionDetails(transcript.attachments.sender)
     Box(
         modifier =
             Modifier
@@ -337,32 +333,13 @@ private fun ConversationTimelineListRow(
         Column {
             bubble()
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                CollectionTimelineDetailsButton { details.toggle(collectionControl.id) }
+                CollectionTimelineDetailsButton { details.toggle(collectionControl) }
             }
             if (details.openId == collectionControl.id) {
-                CollectionTimelineDetails(collectionControl, controller, transcript.attachments.sender, details.dismiss)
+                CollectionTimelineDetails(collectionControl, controller, details)
             }
         }
     }
-}
-
-/** Which collection's progress card is open under its row, and the callbacks that toggle and close it. */
-internal class CollectionDetailsState(
-    val openId: String?,
-    val toggle: (String) -> Unit,
-    val dismiss: () -> Unit,
-)
-
-/** Hosts the resume prompt and the open-card state shared by the pending rows and the confirmed bubbles. */
-@Composable
-private fun rememberCollectionDetails(transcript: ConversationTranscriptInputs): CollectionDetailsState {
-    var openId by remember(transcript.controller) { mutableStateOf<String?>(null) }
-    CollectionResumePdfChoices(transcript.attachments.sender)
-    return CollectionDetailsState(
-        openId = openId,
-        toggle = { openId = if (openId == it) null else it },
-        dismiss = { openId = null },
-    )
 }
 
 /** Emits the local placeholder rows against the composer, ahead of the confirmed timeline. */
@@ -374,20 +351,21 @@ private fun LazyListScope.conversationPendingCollectionRows(
     val controller = transcript.controller
     // The first row in a reversed list sits against the composer.
     items(
-        transcript.list.collectionTimeline.pendingRows.asReversed(),
+        transcript.list.collectionTimeline.pendingRows
+            .asReversed(),
         key = { it.key },
         contentType = { TimelineContentType.PendingAttachment },
     ) { row ->
         Column {
             PendingCollectionTimelineRow(
                 row,
-                onDetails = { details.toggle(row.operation.id) },
+                onDetails = { details.toggle(row.operation) },
                 onRetry = {
                     appState.launchMutation { controller.retryCollectionChunk(row.operation.id, row.chunk.id) }
                 },
             )
             if (row.isHead && details.openId == row.operation.id) {
-                CollectionTimelineDetails(row.operation, controller, transcript.attachments.sender, details.dismiss)
+                CollectionTimelineDetails(row.operation, controller, details)
             }
         }
     }

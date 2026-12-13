@@ -366,6 +366,7 @@ internal suspend fun ConversationController.performMediaUpload(
                             timelineOrder = order,
                             retentionAtSendSeconds = retentionAtSendSeconds,
                             presentationId = pending?.presentationId ?: key,
+                            bridgedClientToken = tempId,
                         )
                     // Register the bridge through the same tracked preserve path
                     // as text sends so orphan cleanup can release its overrides

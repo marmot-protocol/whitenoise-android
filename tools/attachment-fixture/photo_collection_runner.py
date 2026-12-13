@@ -106,6 +106,7 @@ def main():
         "retriesBeforeFirstPhotoAfterReturning",
         "retriesOnlyTheUnsentPhotoAfterReturning",
         "identifiesAnUnavailableSourceAfterReturning",
+        "promptsForPdfConsentAfterClosingTimelineDetails",
     )
     parser.add_argument("--method", action="append", choices=methods)
     args = parser.parse_args()

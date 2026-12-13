@@ -21,8 +21,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -104,8 +107,10 @@ internal fun ConversationController.liveCollectionTimeline(): AttachmentCollecti
     val account = collectionAccount()
     val operations =
         account
-            ?.let { appState.attachmentCollections.operations.value.forConversation(it, group.groupIdHex) }
-            .orEmpty()
+            ?.let {
+                appState.attachmentCollections.operations.value
+                    .forConversation(it, group.groupIdHex)
+            }.orEmpty()
     return if (operations.isEmpty()) {
         EMPTY_COLLECTION_TIMELINE
     } else {
@@ -174,7 +179,12 @@ internal fun PendingCollectionTimelineRow(
                     Text(
                         stringResource(status),
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (failed && !paused) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color =
+                            if (failed && !paused) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
@@ -223,39 +233,67 @@ internal fun CollectionTimelineDetailsButton(onClick: () -> Unit) {
     }
 }
 
-/** Hosts the resume flow's PDF consent prompt once for the whole transcript. */
-@Composable
-internal fun CollectionResumePdfChoices(sender: ConversationMediaSender) {
-    ComposerPdfMetadataDialog(sender.collectionResumePdfChoices)
-    DisposableEffect(sender) { onDispose { sender.collectionResumePdfChoices.cancel() } }
+/** Holds one collection's open card and item expansion while the card moves between transcript rows. */
+internal class CollectionDetailsState(
+    private val resumeCollection: (String) -> Unit,
+) {
+    var openId by mutableStateOf<String?>(null)
+        private set
+    val itemsExpanded = mutableStateOf(false)
+
+    /** Opens the card under this collection, or closes it if it is already open. */
+    fun toggle(operation: AttachmentCollectionOperation) {
+        openId = operation.id.takeUnless { openId == it }
+        itemsExpanded.value = operation.phase == CollectionOperationPhase.BLOCKED
+    }
+
+    /** Closes the card even if its row has moved. */
+    fun dismiss() {
+        openId = null
+    }
+
+    /** Closes the card while the transcript's PDF consent host handles the resume. */
+    fun resume(operationId: String) {
+        dismiss()
+        resumeCollection(operationId)
+    }
 }
+
+/** Hosts PDF consent and the card state at the transcript, outside its disposable lazy rows. */
+@Composable
+internal fun rememberCollectionDetails(sender: ConversationMediaSender): CollectionDetailsState =
+    key(sender) {
+        val scope = rememberCoroutineScope()
+        ComposerPdfMetadataDialog(sender.collectionResumePdfChoices)
+        DisposableEffect(sender) { onDispose { sender.collectionResumePdfChoices.cancel() } }
+        remember(scope) {
+            CollectionDetailsState { operationId ->
+                sender.resumeCollection(operationId, canAskForPdfConsent = { scope.isActive })
+            }
+        }
+    }
 
 /** The collection progress card for [operation], shown inline in the transcript beneath its row. */
 @Composable
 internal fun CollectionTimelineDetails(
     operation: AttachmentCollectionOperation,
     controller: ConversationController,
-    sender: ConversationMediaSender,
-    onDismiss: () -> Unit,
+    details: CollectionDetailsState,
 ) {
-    val scope = rememberCoroutineScope()
     val appState = controller.appState
     AttachmentCollectionProgress(
         operation = operation,
         modifier = Modifier.padding(vertical = 4.dp),
-        initiallyExpanded = operation.phase == CollectionOperationPhase.BLOCKED,
+        itemsExpanded = details.itemsExpanded,
         actions =
             AttachmentCollectionPanelActions(
                 onRetryChunk = { chunk ->
-                    onDismiss()
+                    details.dismiss()
                     appState.launchMutation { controller.retryCollectionChunk(operation.id, chunk) }
                 },
                 onSkipChunk = { appState.launchMutation { controller.skipCollectionChunk(operation.id, it) } },
                 onCancel = { appState.launchMutation { controller.cancelCollection(operation.id) } },
-                onResume = {
-                    onDismiss()
-                    sender.resumeCollection(operation.id, canAskForPdfConsent = { scope.isActive })
-                },
+                onResume = { details.resume(operation.id) },
                 onDiscard = { appState.discardCollection(operation.id) },
             ),
     )

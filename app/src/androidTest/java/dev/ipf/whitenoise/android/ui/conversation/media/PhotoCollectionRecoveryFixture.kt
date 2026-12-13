@@ -5,14 +5,17 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.marmotkit.AttachmentAcquisitionModeFfi
@@ -29,14 +32,23 @@ import dev.ipf.whitenoise.android.media.FixtureSession
 import dev.ipf.whitenoise.android.media.HeldAttachmentCancellationProbe
 import dev.ipf.whitenoise.android.media.SenderHarness
 import dev.ipf.whitenoise.android.media.openSenderHarness
+import dev.ipf.whitenoise.android.media.pdf.PdfMetadataResult
+import dev.ipf.whitenoise.android.media.pdf.PdfMetadataScrubber
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
+import dev.ipf.whitenoise.android.state.CollectionChunkState
+import dev.ipf.whitenoise.android.state.CollectionItem
+import dev.ipf.whitenoise.android.state.CollectionItemKind
+import dev.ipf.whitenoise.android.state.CollectionItemState
 import dev.ipf.whitenoise.android.state.CollectionOperationPhase
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.PendingAttachment
+import dev.ipf.whitenoise.android.state.PlannedCollectionItem
 import dev.ipf.whitenoise.android.state.RetainedMediaUpload
 import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.page
+import dev.ipf.whitenoise.android.state.planAttachmentChunks
+import dev.ipf.whitenoise.android.state.withChunkState
 import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_BOTTOM_BAR_TAG
 import dev.ipf.whitenoise.android.ui.conversation.ConversationMediaSender
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScreen
@@ -63,38 +75,62 @@ internal class PhotoCollectionRecoveryFixture(
     fun verify(
         acceptedBeforeFailure: Int,
         removeSource: Boolean = false,
-    ) = runBlocking {
-        assumeTrue(args.getString("photoCollectionRecovery") == "true")
-        check(Build.PRODUCT.startsWith("sdk_") && context.packageName.endsWith(".medialatency"))
-        val blobPort = requireNotNull(args.getString("fixtureBlobPort")).toInt()
-        val relayPort = requireNotNull(args.getString("fixtureRelayPort")).toInt()
-        val root = File(context.cacheDir, "photo-recovery-" + System.nanoTime()).apply { mkdirs() }
-        val relays = listOf("ws://127.0.0.1:$relayPort")
-        MarmotAndroid.initialize(context)
-        val marmot =
-            Marmot.newWithConfiguration(
-                root.absolutePath,
-                relays,
-                MarmotOptions(
-                    deployment = marmotDeploymentWhiteNoise(),
-                    relayPolicy = RelayPolicyFfi.ALLOW_LOOPBACK_RELAYS_AND_BLOBS,
-                    attachmentAcquisitionMode = AttachmentAcquisitionModeFfi.HOST_MANAGED,
-                ),
-            )
-        val session = FixtureSession(context, root, marmot, relays, blobPort)
-        try {
-            marmot.start()
-            val peers = session.createPeers()
-            val harness = openSenderHarness(context, root, marmot, peers.sender, peers.group, blobPort, false)
-            try {
-                verifyRecovery(RecoveryRun(session, peers, harness), acceptedBeforeFailure, removeSource)
-            } finally {
-                harness.close()
+    ) = withRecoveryRun { run -> verifyRecovery(run, acceptedBeforeFailure, removeSource) }
+
+    /** Opens the real consent dialog after Resume closes the inline Details card. */
+    fun verifyPausedPdfConsent() =
+        withRecoveryRun { run ->
+            mountConversation(run, mutableStateOf(true))
+            val registry = run.harness.state.attachmentCollections
+            val operation = pausedPdfOperation(run)
+            assertTrue(withContext(Dispatchers.IO) { registry.start(operation) })
+
+            rule.onNodeWithTag("conversation.attachment.collection.details").performClick()
+            rule.onNodeWithText(context.getString(R.string.attachment_collection_resume)).performClick()
+            rule.waitUntil(30_000) {
+                rule.onAllNodesWithTag(COMPOSER_PDF_METADATA_DIALOG_TAG).fetchSemanticsNodes().isNotEmpty()
             }
-        } finally {
-            session.close(preserve = false)
+            rule.onNodeWithTag(COMPOSER_PDF_METADATA_DIALOG_TAG).assertIsDisplayed()
+            rule.onNodeWithTag("conversation.attachment.collection.panel").assertDoesNotExist()
+            rule.onNodeWithText(context.getString(R.string.cancel)).performClick()
+            rule.onNodeWithTag(COMPOSER_PDF_METADATA_DIALOG_TAG).assertDoesNotExist()
+            assertEquals(operation, registry.operations.value[operation.id])
         }
-    }
+
+    /** Provides the isolated emulator conversation used by each collection recovery case. */
+    private fun withRecoveryRun(verify: suspend (RecoveryRun) -> Unit) =
+        runBlocking {
+            assumeTrue(args.getString("photoCollectionRecovery") == "true")
+            check(Build.PRODUCT.startsWith("sdk_") && context.packageName.endsWith(".medialatency"))
+            val blobPort = requireNotNull(args.getString("fixtureBlobPort")).toInt()
+            val relayPort = requireNotNull(args.getString("fixtureRelayPort")).toInt()
+            val root = File(context.cacheDir, "photo-recovery-" + System.nanoTime()).apply { mkdirs() }
+            val relays = listOf("ws://127.0.0.1:$relayPort")
+            MarmotAndroid.initialize(context)
+            val marmot =
+                Marmot.newWithConfiguration(
+                    root.absolutePath,
+                    relays,
+                    MarmotOptions(
+                        deployment = marmotDeploymentWhiteNoise(),
+                        relayPolicy = RelayPolicyFfi.ALLOW_LOOPBACK_RELAYS_AND_BLOBS,
+                        attachmentAcquisitionMode = AttachmentAcquisitionModeFfi.HOST_MANAGED,
+                    ),
+                )
+            val session = FixtureSession(context, root, marmot, relays, blobPort)
+            try {
+                marmot.start()
+                val peers = session.createPeers()
+                val harness = openSenderHarness(context, root, marmot, peers.sender, peers.group, blobPort, false)
+                try {
+                    verify(RecoveryRun(session, peers, harness))
+                } finally {
+                    harness.close()
+                }
+            } finally {
+                session.close(preserve = false)
+            }
+        }
 
     /** One generated sender's UI and recipient in the loopback fixture. */
     private class RecoveryRun(
@@ -110,22 +146,10 @@ internal class PhotoCollectionRecoveryFixture(
         removeSource: Boolean,
     ) {
         val (state, controller) = run.harness.let { it.state to it.controller }
-        val chat = state.loadCreatedChatListItem(run.peers.group)
-        withContext(Dispatchers.Main.immediate) {
-            controller.retryMembers()
-            controller.start()
-        }
         val mounted = mutableStateOf(true)
+        mountConversation(run, mounted)
         val photos =
             listOf(photo(run.session.root, "red.jpg", Color.RED), photo(run.session.root, "blue.jpg", Color.BLUE))
-        rule.setContent {
-            if (mounted.value) {
-                WhiteNoiseTheme {
-                    ConversationScreen(state, chat, controller, onBack = { mounted.value = false })
-                }
-            }
-        }
-        rule.waitUntil(30_000) { controller.hasPublishedAuthoritativeTimeline && controller.canSendMessages }
         val composer = rule.onNodeWithTag(CONVERSATION_BOTTOM_BAR_TAG)
         val normalComposerHeight = composer.getUnclippedBoundsInRoot().let { it.bottom - it.top }
         val transportGate =
@@ -174,6 +198,51 @@ internal class PhotoCollectionRecoveryFixture(
         rule.waitUntil(45_000) { operation() == null }
         details.assertDoesNotExist()
         assertReceived(run, photos.size - if (removeSource) 1 else 0)
+    }
+
+    /** Mounts the conversation and waits for it to be ready to send. */
+    private suspend fun mountConversation(
+        run: RecoveryRun,
+        mounted: MutableState<Boolean>,
+    ) {
+        val (state, controller) = run.harness.let { it.state to it.controller }
+        val chat = state.loadCreatedChatListItem(run.peers.group)
+        withContext(Dispatchers.Main.immediate) {
+            controller.retryMembers()
+            controller.start()
+        }
+        rule.setContent {
+            if (mounted.value) {
+                WhiteNoiseTheme {
+                    ConversationScreen(state, chat, controller, onBack = { mounted.value = false })
+                }
+            }
+        }
+        rule.waitUntil(30_000) { controller.hasPublishedAuthoritativeTimeline && controller.canSendMessages }
+    }
+
+    /** Creates the journal state after one item was accepted and an unsupported PDF remains paused. */
+    private fun pausedPdfOperation(run: RecoveryRun): AttachmentCollectionOperation {
+        val id = "paused-pdf-consent"
+        val pdf = File(run.session.root, "metadata-consent.pdf").apply { writeText("%PDF-1.7\n%%EOF\n") }
+        assertTrue(PdfMetadataScrubber.inspect(pdf) is PdfMetadataResult.Refused)
+        val items =
+            listOf(
+                CollectionItem("sent-photo", "", CollectionItemKind.MEDIA),
+                CollectionItem("paused-pdf", Uri.fromFile(pdf).toString(), CollectionItemKind.DOCUMENT),
+            )
+        val chunks = planAttachmentChunks(id, items.map { PlannedCollectionItem(it.id, it.kind, null) })
+        val now = System.currentTimeMillis()
+        return AttachmentCollectionOperation(
+            id = id,
+            accountRef = run.peers.sender.label,
+            groupIdHex = run.peers.group,
+            items = items,
+            chunks = chunks,
+            createdAtMs = now,
+            updatedAtMs = now,
+            paused = true,
+        ).withChunkState(chunks.first().id, CollectionChunkState.ACCEPTED, CollectionItemState.PUBLISHED, now)
     }
 
     /** Asserts every selected chunk is still shown as a local row before the first upload settles. */

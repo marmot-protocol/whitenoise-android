@@ -38,14 +38,6 @@
         "test_ids": [
           "NAV-015"
         ]
-      },
-      {
-        "surface": "rememberCollectionDetails",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMessageList.kt",
-        "anchor": "fun rememberCollectionDetails(",
-        "test_ids": [
-          "MED-045"
-        ]
       }
     ],
     "settings_controls": [

@@ -16,6 +16,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -69,7 +70,7 @@ internal fun AttachmentCollectionProgress(
     operation: AttachmentCollectionOperation,
     actions: AttachmentCollectionPanelActions,
     modifier: Modifier = Modifier,
-    initiallyExpanded: Boolean = false,
+    itemsExpanded: MutableState<Boolean>? = null,
 ) {
     // The failed chunk that holds the rest of the send, or null when nothing is blocked.
     val blocked =
@@ -77,7 +78,7 @@ internal fun AttachmentCollectionProgress(
             operation.phase == CollectionOperationPhase.BLOCKED && it.state == CollectionChunkState.FAILED
         }
     // Items opened while the send ran stay separate from a later block's Details, which start collapsed (#4161).
-    var expanded by rememberSaveable(operation.id, blocked != null) { mutableStateOf(initiallyExpanded) }
+    var expanded by itemsExpanded ?: rememberSaveable(operation.id, blocked != null) { mutableStateOf(false) }
     Surface(
         modifier = modifier.fillMaxWidth().testTag("conversation.attachment.collection.panel"),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
