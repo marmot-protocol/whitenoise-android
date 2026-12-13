@@ -1539,6 +1539,13 @@
     <string name="media_cancelling_download">Cancelling download</string>
     <string name="media_cancel_unconfirmed">Could not confirm cancellation</string>
     <string name="media_download_queued">Queued for download</string>
+    <string name="media_queued_short">Queued</string>
+    <string name="media_retrying_short">Retrying</string>
+    <string name="media_paused_short">Paused</string>
+    <string name="media_removed_short">Removed</string>
+    <string name="media_unavailable_short">Unavailable</string>
+    <string name="media_cancelling_short">Cancelling</string>
+    <string name="media_cancel_failed_short">Cancel failed</string>
     <string name="media_download_body_known">%1$s of %2$s</string>
     <string name="media_download_body_unknown">%1$s received</string>
     <string name="media_upload_preparing_body">Preparing %1$s of %2$s</string>

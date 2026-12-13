@@ -4,8 +4,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -78,6 +80,38 @@ internal fun VoiceActionGlyph(actionVisual: VoiceActionVisual) {
             )
     }
 }
+
+/** Semantic M3 container color for the voice action circle: errorContainer on failure/storage block. */
+@Composable
+internal fun voiceActionContainerColor(
+    action: VoiceAction,
+    visual: VoiceActionVisual,
+): Color =
+    if (isVoiceActionError(action, visual)) {
+        MaterialTheme.colorScheme.errorContainer
+    } else {
+        MaterialTheme.colorScheme.secondaryContainer
+    }
+
+/** Semantic M3 content color for the voice action circle matching [voiceActionContainerColor]. */
+@Composable
+internal fun voiceActionContentColor(
+    action: VoiceAction,
+    visual: VoiceActionVisual,
+): Color =
+    if (isVoiceActionError(action, visual)) {
+        MaterialTheme.colorScheme.onErrorContainer
+    } else {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    }
+
+private fun isVoiceActionError(
+    action: VoiceAction,
+    visual: VoiceActionVisual,
+): Boolean =
+    action.transfer?.failed == true ||
+        visual == VoiceActionVisual.FAILED ||
+        visual == VoiceActionVisual.STORAGE_BLOCKED
 
 /** What the voice row's one 48 dp action looks, sounds and does like for the current step. */
 internal class VoiceAction(

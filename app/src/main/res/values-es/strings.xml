@@ -1149,6 +1149,13 @@
     <string name="media_cancelling_download">Cancelando descarga</string>
     <string name="media_cancel_unconfirmed">No se pudo confirmar la cancelación</string>
     <string name="media_download_queued">En cola para descargar</string>
+    <string name="media_queued_short">En cola</string>
+    <string name="media_retrying_short">Reintentando</string>
+    <string name="media_paused_short">En pausa</string>
+    <string name="media_removed_short">Eliminado</string>
+    <string name="media_unavailable_short">No disponible</string>
+    <string name="media_cancelling_short">Cancelando</string>
+    <string name="media_cancel_failed_short">No se pudo cancelar</string>
     <string name="media_download_body_known">%1$s de %2$s</string>
     <string name="media_download_body_unknown">%1$s recibidos</string>
     <string name="media_upload_preparing_body">Preparando %1$s de %2$s</string>

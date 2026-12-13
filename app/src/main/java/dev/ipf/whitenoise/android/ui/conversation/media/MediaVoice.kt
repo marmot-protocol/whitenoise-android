@@ -743,8 +743,8 @@ private fun VoiceActionCircle(
     ) {
         sendingOverlay()
         Surface(
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            color = voiceActionContainerColor(action, actionVisual),
+            contentColor = voiceActionContentColor(action, actionVisual),
             shape = CircleShape,
             modifier = Modifier.size(40.dp),
         ) {

@@ -205,7 +205,12 @@ internal fun MediaVideoBubble(
         Box(contentAlignment = Alignment.Center) {
             VideoPosterBackdrop(state.posterBitmap, load.thumbhashImage, messageIdHex, attachmentIndex, epoch)
             if (load.transferShown) {
-                TileTransferControl(load.transfer, { requestDownload(retry = true) }, Modifier.align(Alignment.Center))
+                TileTransferControl(
+                    transfer = load.transfer,
+                    onRetry = { requestDownload(retry = true) },
+                    modifier = Modifier.align(Alignment.Center),
+                    showCaption = true,
+                )
             }
             if (!load.transferShown) {
                 // A failed send or playback makes Retry the disc's one action, so its glyph takes no tap of its own.
