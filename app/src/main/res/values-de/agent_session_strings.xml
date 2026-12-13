@@ -100,4 +100,7 @@
     <string name="agent_account_badge_description">KI-Agent</string>
     <string name="agent_setting_suggestions">Vorschläge. Die Verfügbarkeit hängt vom Agenten ab.</string>
     <string name="agent_setting_no_choices">Dieser Agent hat noch keine Auswahl bereitgestellt.</string>
+    <string name="agent_attachment_cant_read_one">%1$s kann diese Datei nicht lesen</string>
+    <string name="agent_attachment_cant_read_all">%1$s kann nicht alle diese Dateien lesen</string>
+    <string name="agent_attachment_some_agents_cant_read">Manche Agenten können nicht alle diese Dateien lesen</string>
 </resources>

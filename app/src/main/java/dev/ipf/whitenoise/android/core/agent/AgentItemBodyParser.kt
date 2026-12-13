@@ -274,6 +274,7 @@ internal object AgentItemBodyParser {
             title = AgentItemSanitizer.singleLineOrNull(body.stringOrNull("title"), MAX_AGENT_LABEL_LENGTH),
             rights = AgentRightsParser.parse(body.optJSONObject("rights")),
             label = AgentItemSanitizer.singleLineOrNull(body.stringOrNull("label"), MAX_AGENT_SHORT_TEXT_LENGTH),
+            filesIn = AgentFilesIn.parse(body.optJSONObject("capabilities")?.stringOrNull("files_in")),
         )
     }
 

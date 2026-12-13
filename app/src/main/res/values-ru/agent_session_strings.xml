@@ -104,4 +104,7 @@
     <string name="agent_account_badge_description">ИИ-агент</string>
     <string name="agent_setting_suggestions">Только предложения. Доступность зависит от агента.</string>
     <string name="agent_setting_no_choices">Этот агент пока не предоставил варианты.</string>
+    <string name="agent_attachment_cant_read_one">%1$s не может прочитать этот файл</string>
+    <string name="agent_attachment_cant_read_all">%1$s не может прочитать все эти файлы</string>
+    <string name="agent_attachment_some_agents_cant_read">Некоторые агенты не могут прочитать все эти файлы</string>
 </resources>
