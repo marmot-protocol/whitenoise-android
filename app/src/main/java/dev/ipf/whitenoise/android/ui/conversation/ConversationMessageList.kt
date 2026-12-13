@@ -82,9 +82,7 @@ internal fun ConversationMessageList(
     var seededTailAlignmentRetryGeneration by list.seededTailState.retryGeneration
     val stickyDayLabelState = list.stickyDayLabelState
     val rows = list.rows
-    val renderedTimelineNewestFirst = list.renderedTimelineNewestFirst
-    val timelineContentTypes = rememberConversationTimelineContentTypes(renderedTimelineNewestFirst, controller)
-    val selectionMode = rows.selectionMode
+    val timelineContentTypes = rememberConversationTimelineContentTypes(list.renderedTimelineNewestFirst, controller)
     val textSelectionMessageId by rows.textSelectionMessageIdState
     val openActionMenuId by rows.openActionMenuIdState
     val overlayPadding by overlayPaddingState
@@ -105,7 +103,7 @@ internal fun ConversationMessageList(
                         ),
                     enabled =
                         transcriptReadyToReveal &&
-                            !selectionMode &&
+                            !rows.selectionMode &&
                             textSelectionMessageId == null &&
                             openActionMenuId == null,
                 ),
@@ -227,21 +225,11 @@ internal fun ConversationMessageList(
                 }
             }
             itemsIndexed(
-                renderedTimelineNewestFirst,
+                list.renderedTimelineNewestFirst,
                 key = { _, item -> item.presentationId },
                 contentType = { _, item -> timelineContentTypes.getValue(item.presentationId) },
             ) { index, item ->
-                ConversationTimelineListRow(
-                    index,
-                    item,
-                    list,
-                    appState,
-                    controller,
-                    collectionControl =
-                        list.collectionTimeline.controlsByRow[item.presentationId]?.takeUnless { selectionMode },
-                    details = collectionDetails,
-                    sender = transcript.attachments.sender,
-                )
+                ConversationTimelineListRow(index, item, transcript, collectionDetails)
             }
             if (controller.hasMoreBefore || controller.isLoadingOlder) {
                 item(key = "older-messages-loading", contentType = TimelineContentType.OlderMessages) {
@@ -321,13 +309,14 @@ internal fun ConversationMessageList(
 private fun ConversationTimelineListRow(
     index: Int,
     item: TimelineMessage,
-    list: ConversationMessageListInputs,
-    appState: WhiteNoiseAppState,
-    controller: ConversationController,
-    collectionControl: AttachmentCollectionOperation?,
+    transcript: ConversationTranscriptInputs,
     details: CollectionDetailsState,
-    sender: ConversationMediaSender,
 ) {
+    val list = transcript.list
+    val appState = transcript.appState
+    val controller = transcript.controller
+    val collectionControl =
+        list.collectionTimeline.controlsByRow[item.presentationId]?.takeUnless { list.rows.selectionMode }
     val newestFirst = list.renderedTimelineNewestFirst
     val bubble: @Composable () -> Unit = {
         ConversationTimelineItem(
@@ -351,7 +340,7 @@ private fun ConversationTimelineListRow(
                 CollectionTimelineDetailsButton { details.toggle(collectionControl.id) }
             }
             if (details.openId == collectionControl.id) {
-                CollectionTimelineDetails(collectionControl, controller, sender, details.dismiss)
+                CollectionTimelineDetails(collectionControl, controller, transcript.attachments.sender, details.dismiss)
             }
         }
     }
@@ -393,7 +382,9 @@ private fun LazyListScope.conversationPendingCollectionRows(
             PendingCollectionTimelineRow(
                 row,
                 onDetails = { details.toggle(row.operation.id) },
-                onRetry = { appState.launchMutation { controller.retryCollectionChunk(row.operation.id, row.chunk.id) } },
+                onRetry = {
+                    appState.launchMutation { controller.retryCollectionChunk(row.operation.id, row.chunk.id) }
+                },
             )
             if (row.isHead && details.openId == row.operation.id) {
                 CollectionTimelineDetails(row.operation, controller, transcript.attachments.sender, details.dismiss)
