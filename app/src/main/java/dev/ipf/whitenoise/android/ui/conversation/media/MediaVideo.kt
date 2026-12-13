@@ -347,8 +347,8 @@ internal fun rememberVideoTileLoadState(binding: VideoTileBinding): VideoTileLoa
     val epoch = binding.epoch
     val localFile by binding.cacheAvailability.file
     // MDK-retained bytes from a background download count as local, so the tile plays offline (#3308).
-    val cachedPlaintextOnEntry by
-        rememberLocalAttachmentAvailability(controller, messageIdHex, attachmentIndex, Pair(pillKey, epoch))
+    val localProbe by rememberLocalAttachmentProbe(controller, messageIdHex, attachmentIndex, Pair(pillKey, epoch))
+    val cachedPlaintextOnEntry = localProbe == true
     val pending = if (binding.mine) controller.pendingAttachmentsList(messageIdHex).getOrNull(attachmentIndex) else null
     val retainedPendingVideoBytes = pending?.takeIf { it.isPendingVideo }?.inMemoryBytes
     val retainedPlaintextOnEntry = pending?.inMemoryBytes != null
@@ -357,8 +357,9 @@ internal fun rememberVideoTileLoadState(binding: VideoTileBinding): VideoTileLoa
         remember(pillKey, epoch) {
             VideoTileState(controller.thumbnailFor(messageIdHex, attachmentIndex)?.asImageBitmap())
         }
+    // Both probes must answer before an empty host cache can offer Download: MDK may still hold the bytes.
     val cacheProbeReady =
-        binding.cacheAvailability.resolved.value ||
+        (binding.cacheAvailability.resolved.value && localProbe != null) ||
             localFile != null ||
             cachedPlaintextOnEntry ||
             retainedPlaintextOnEntry ||

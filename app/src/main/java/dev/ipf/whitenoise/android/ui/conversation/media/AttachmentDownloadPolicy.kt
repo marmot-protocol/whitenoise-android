@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -130,20 +131,21 @@ internal enum class AttachmentMaterializationIntent {
  * bytes, as a background automatic download leaves them (#3308). A bubble that finds them that way materializes from
  * local data even when its automatic network policy is off, so it plays offline instead of showing Download, as the
  * image and file bubbles already do. [key] restarts the check when the bubble's identity or source epoch changes.
+ * The value is null until that check answers, so a caller can hold Download back until then.
  */
 @Composable
-internal fun rememberLocalAttachmentAvailability(
+internal fun rememberLocalAttachmentProbe(
     controller: ConversationController,
     messageIdHex: String,
     attachmentIndex: Int,
     key: Any?,
-): State<Boolean> {
+): State<Boolean?> {
     val local =
         remember(controller, messageIdHex, attachmentIndex, key) {
-            mutableStateOf(controller.hasCachedAttachment(messageIdHex, attachmentIndex))
+            mutableStateOf(true.takeIf { controller.hasCachedAttachment(messageIdHex, attachmentIndex) })
         }
     LaunchedEffect(controller, messageIdHex, attachmentIndex, key) {
-        if (!local.value) {
+        if (local.value == null) {
             local.value =
                 runCatchingCancellable {
                     controller.hasCachedAttachmentAfterHydration(messageIdHex, attachmentIndex)
@@ -151,6 +153,18 @@ internal fun rememberLocalAttachmentAvailability(
         }
     }
     return local
+}
+
+/** [rememberLocalAttachmentProbe] read as a plain answer: false until the check finds local bytes. */
+@Composable
+internal fun rememberLocalAttachmentAvailability(
+    controller: ConversationController,
+    messageIdHex: String,
+    attachmentIndex: Int,
+    key: Any?,
+): State<Boolean> {
+    val probe = rememberLocalAttachmentProbe(controller, messageIdHex, attachmentIndex, key)
+    return remember(probe) { derivedStateOf { probe.value == true } }
 }
 
 /**

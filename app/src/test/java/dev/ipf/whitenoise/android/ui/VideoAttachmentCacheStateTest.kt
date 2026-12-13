@@ -245,7 +245,7 @@ class VideoAttachmentCacheStateTest {
                 .substringBefore("internal fun VideoUploadIndicator(")
         assertTrue(
             "the bubble's probe must re-key on the source epoch",
-            "rememberLocalAttachmentAvailability(controller, messageIdHex, attachmentIndex, Pair(pillKey, epoch))" in
+            "rememberLocalAttachmentProbe(controller, messageIdHex, attachmentIndex, Pair(pillKey, epoch))" in
                 bubble,
         )
     }
