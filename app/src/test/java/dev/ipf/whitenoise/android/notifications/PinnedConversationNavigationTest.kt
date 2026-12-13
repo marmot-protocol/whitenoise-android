@@ -479,6 +479,100 @@ class PinnedConversationNavigationTest {
         assertTrue(capability.legacyShortcutId in platform.disabled)
     }
 
+    /**
+     * An in-place refresh of a pre-upgrade pin keeps its legacy launcher ID while storing a keyed intent URI.
+     * Later refreshes must still recognize that pair so revocation after a failed delete redacts and disables it.
+     */
+    @Test
+    fun updatedLegacyPinWithKeyedIntentUriIsRedactedAndDisabledAfterRevocation() {
+        val capability = requireNotNull(tokens.issue("account-a", GROUP))
+        val keyedId = requireNotNull(capability.keyedShortcutIdOrNull(context))
+        val legacyPin =
+            ShortcutInfoCompat
+                .Builder(context, capability.legacyShortcutId)
+                .setShortLabel("Old Title")
+                .setLongLabel("Old Title")
+                .setIntent(legacyPinIntent(capability))
+                .build()
+        val platform = PinnedShortcutTestPlatform(context)
+        platform.approve(legacyPin)
+        val shortcuts = PinnedConversationShortcuts(context, platform, tokens)
+
+        // First in-place refresh keeps legacyShortcutId on the launcher while upgrading the stored URI to keyedId.
+        assertTrue(
+            shortcuts.refresh(
+                "account-a",
+                mapOf(GROUP to PinnedConversationPresentation(title = "Updated Title")),
+            ),
+        )
+        val firstUpdate = platform.updates.last().single()
+        assertEquals(capability.legacyShortcutId, firstUpdate.id)
+        assertEquals("/$keyedId", firstUpdate.intent.data?.path)
+        platform.approve(firstUpdate)
+        val storedUpdated = platform.inventory.single { it.id == capability.legacyShortcutId }
+        assertTrue(storedUpdated.isPinned)
+        assertEquals("/$keyedId", storedUpdated.intent.data?.path)
+
+        // Revoke without removing the launcher pin (failed native delete), then verify the next refresh cleans it up.
+        tokens.revokeGroup("account-a", GROUP)
+        assertTrue(shortcuts.hasPinnedConversations("account-a"))
+        assertTrue(
+            shortcuts.refresh(
+                "account-a",
+                mapOf(GROUP to PinnedConversationPresentation(title = "Updated Title")),
+            ),
+        )
+        val redacted = platform.updates.last().single()
+        assertEquals(capability.legacyShortcutId, redacted.id)
+        assertEquals(context.getString(R.string.app_name), redacted.longLabel)
+        assertTrue(capability.legacyShortcutId in platform.disabled)
+    }
+
+    /** Malformed pin intents with blank query fields are ignored without crashing MainActivity (#5135). */
+    @Test
+    fun malformedPinIntentWithBlankFieldsIsIgnoredByTapGateAndTargetParser() {
+        val gate =
+            PinnedShortcutTapGate(
+                lockDecision = { PinnedShortcutLockDecision.WAIT },
+                activeAccount = { "account-a" },
+                evaluationPending = { true },
+                appContext = context,
+            )
+        val malformedIntents =
+            listOf(
+                pinIntentWithFields(account = "", group = GROUP, accountToken = "at", groupToken = "gt"),
+                pinIntentWithFields(account = "   ", group = GROUP, accountToken = "at", groupToken = "gt"),
+                pinIntentWithFields(account = "account-a", group = "", accountToken = "at", groupToken = "gt"),
+                pinIntentWithFields(account = "account-a", group = GROUP, accountToken = "", groupToken = "gt"),
+                pinIntentWithFields(account = "account-a", group = GROUP, accountToken = "at", groupToken = " "),
+            )
+        for (intent in malformedIntents) {
+            assertNull(PinnedConversationNavigation.capability(intent, context))
+            assertNull(PinnedConversationNavigation.target(context, intent, "account-a", locked = false))
+            assertFalse(gate.hold(intent))
+        }
+    }
+
+    private fun pinIntentWithFields(
+        account: String,
+        group: String,
+        accountToken: String,
+        groupToken: String,
+    ): Intent =
+        Intent(
+            PinnedConversationNavigation.ACTION_OPEN,
+            Uri
+                .Builder()
+                .scheme("whitenoise-pinned")
+                .authority("conversation")
+                .appendPath("wn-conv-any-pin-1234")
+                .appendQueryParameter("account", account)
+                .appendQueryParameter("group", group)
+                .appendQueryParameter("account_token", accountToken)
+                .appendQueryParameter("group_token", groupToken)
+                .build(),
+        )
+
     private fun legacyPinIntent(capability: PinnedConversationCapability): Intent =
         Intent(
             PinnedConversationNavigation.ACTION_OPEN,

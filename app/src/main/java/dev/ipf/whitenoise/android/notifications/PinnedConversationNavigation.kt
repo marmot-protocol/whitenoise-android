@@ -40,38 +40,43 @@ internal object PinnedConversationNavigation {
         intent: Intent?,
         context: Context? = null,
     ): PinnedConversationCapability? =
-        parseCapabilityWithPath(intent)
-            ?.takeIf { (path, capability) -> matchesAuthenticPath(path, capability, context) }
-            ?.second
+        runCatching {
+            parseCapabilityWithPath(intent)
+                ?.takeIf { (path, capability) -> matchesAuthenticPath(path, capability, context) }
+                ?.second
+        }.getOrNull()
 
     /**
      * Recognizes app-owned launcher entries by their stored [ACTION_OPEN] action and matching shortcut ID (keyed or
      * pre-upgrade legacy) without requiring live credentials, so launcher refresh can redact and disable pins revoked
-     * before a failed local delete (#5135). Never use for inbound Activity taps.
+     * before a failed local delete (#5135). Validates the launcher ID and URI path independently against the IDs for
+     * the same capability because an in-place update of a legacy pin keeps its legacy launcher ID while upgrading its
+     * intent URI to the keyed path. Never use for inbound Activity taps.
      */
     fun launcherInventoryCapability(
         intent: Intent?,
         shortcutId: String,
         context: Context,
     ): PinnedConversationCapability? =
-        intent
-            ?.takeIf { it.action == ACTION_OPEN }
-            ?.let(::parseCapabilityWithPath)
-            ?.takeIf { (path, capability) ->
-                path == "/$shortcutId" &&
-                    (
-                        shortcutId == capability.keyedShortcutIdOrNull(context) ||
-                            shortcutId == capability.legacyShortcutId
-                    )
-            }?.second
+        runCatching {
+            intent
+                ?.takeIf { it.action == ACTION_OPEN }
+                ?.let(::parseCapabilityWithPath)
+                ?.takeIf { (path, capability) ->
+                    val validIds = setOfNotNull(capability.keyedShortcutIdOrNull(context), capability.legacyShortcutId)
+                    shortcutId in validIds && validIds.any { path == "/$it" }
+                }?.second
+        }.getOrNull()
 
     private fun parseCapabilityWithPath(intent: Intent?): Pair<String?, PinnedConversationCapability>? =
         runCatching {
             val data = intent?.data?.takeIf(::hasExpectedLocation) ?: return@runCatching null
-            val account = data.getQueryParameter("account") ?: return@runCatching null
-            val group = data.getQueryParameter("group") ?: return@runCatching null
-            val accountToken = data.getQueryParameter("account_token") ?: return@runCatching null
-            val groupToken = data.getQueryParameter("group_token") ?: return@runCatching null
+            val account = data.getQueryParameter("account")?.takeIf(String::isNotBlank) ?: return@runCatching null
+            val group = data.getQueryParameter("group")?.takeIf(String::isNotBlank) ?: return@runCatching null
+            val accountToken =
+                data.getQueryParameter("account_token")?.takeIf(String::isNotBlank) ?: return@runCatching null
+            val groupToken =
+                data.getQueryParameter("group_token")?.takeIf(String::isNotBlank) ?: return@runCatching null
             data.path to PinnedConversationCapability(account, group, accountToken, groupToken)
         }.getOrNull()
 
