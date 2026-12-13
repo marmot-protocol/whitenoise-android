@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -21,6 +22,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.positionOnScreen
@@ -28,15 +31,21 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import dev.ipf.whitenoise.android.ui.conversation.messages.editChromeAlpha
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.coroutineContext
 import kotlin.math.ceil
 
 internal const val EDIT_SURFACE_ALIGN_TOLERANCE_PX = 2f
 internal const val EDIT_IME_SYNC_FLIGHT_MILLIS = 230
+internal const val EDIT_CHROME_DISMISS_MILLIS = 180
+internal const val EDIT_LEAD_IN_BACKDROP_FRACTION = 0.25f
+internal const val EDIT_LEAD_IN_HORIZONTAL_FRACTION = 0.3f
 private const val EDIT_IME_WAKE_TIMEOUT_MILLIS = 750L
-private const val EDIT_IME_SETTLE_TAIL_MILLIS = 280L
+internal const val EDIT_IME_SETTLE_TAIL_MILLIS = 350L
+private const val EDIT_PROJECTION_RELEASE_MILLIS = 110
 private const val EDIT_MAX_SCALED_FLIGHT_MILLIS = 10_000L
 private const val EDIT_CHROME_INITIAL_SCALE = 0.94f
 private val EditChromePartingDistance = 10.dp
@@ -54,54 +63,62 @@ internal data class EditImeMetrics(
     val wakeDetected: Boolean
         get() = imeTargetBottomPx > navBottomPx || imeBottomPx > navBottomPx
 
-    val totalLiftPx: Float
-        get() = (maxOf(imeTargetBottomPx, imeBottomPx) - navBottomPx).coerceAtLeast(0).toFloat()
+    /** True once live IME insets begin rising above the navigation bar. */
+    val imeStartedRising: Boolean
+        get() = wakeDetected && maxOf(imeBottomPx, presentedImeBottomPx) > navBottomPx
 
     val remainingLiftPx: Float
         get() {
             val applied = maxOf(imeBottomPx, navBottomPx, presentedImeBottomPx)
             return (maxOf(imeTargetBottomPx, imeBottomPx) - applied).coerceAtLeast(0).toFloat()
         }
-
-    /** Normalized 0..1 keyboard rise progress above the navigation bar, 1:1 with the rising composer. */
-    val liftFraction: Float
-        get() {
-            val total = totalLiftPx
-            if (total <= 0f) return 1f
-            val applied = maxOf(imeBottomPx, navBottomPx, presentedImeBottomPx)
-            val current = (applied - navBottomPx).coerceAtLeast(0).toFloat()
-            return (current / total).coerceIn(0f, 1f)
-        }
 }
 
 /**
  * Snapshot-backed projection state for one edit flight. Projects the landing target upward by the
- * exact remaining IME lift so the bubble, text, scrim/blur, popup chrome, composer controls, and
- * soft keyboard all start and finish together on one shared 0..1 clock with zero drop-back.
+ * remaining IME lift while the soft keyboard rises so the bubble, text, and composer controls glide
+ * straight to the settled docked height without plunging to the closed bottom or dropping back.
  */
 internal class EditFlightImeState(
     internal val imeCoupled: Boolean,
 ) {
     private var aligned by mutableStateOf(!imeCoupled)
+    private val liftWeight = Animatable(1f)
 
     /** Locks projection offset to zero once live composer bounds align with the settled keyboard. */
     fun lockAligned() {
         aligned = true
     }
 
+    /** Eases any residual projection lift to zero so a slow-IME tail timeout never snaps down in one frame. */
+    suspend fun releaseProjectionSmoothly(scale: Float) {
+        if (!imeCoupled || aligned) return
+        val deadline = scaledMillis(EDIT_PROJECTION_RELEASE_MILLIS.toLong() + EDIT_MOTION_DEADLINE_BUFFER_MILLIS, scale)
+        withTimeoutOrNull(deadline) {
+            liftWeight.animateTo(0f, tween(EDIT_PROJECTION_RELEASE_MILLIS, easing = FastOutSlowInEasing))
+        }
+    }
+
+    /**
+     * Upward offset applied to landing targets this frame: the remaining keyboard lift, weighted by any
+     * smooth release in progress and capped at [maxSafeLiftPx] so the target never leaves the screen.
+     */
     fun effectiveLiftPx(
         metrics: EditImeMetrics,
         maxSafeLiftPx: Float,
     ): Float {
         if (!imeCoupled || aligned) return 0f
-        return metrics.remainingLiftPx.coerceIn(0f, maxSafeLiftPx.coerceAtLeast(0f))
+        val weighted = metrics.remainingLiftPx * liftWeight.value.coerceIn(0f, 1f)
+        return weighted.coerceIn(0f, maxSafeLiftPx.coerceAtLeast(0f))
     }
 
+    /** Alpha of the real composer pill, revealed during the late part of the flight [progress]. */
     fun composerSurfaceAlpha(progress: Float): Float {
         val elapsed = progress - EDIT_COMPOSER_REVEAL_START
         return (elapsed / EDIT_COMPOSER_REVEAL_SPAN).coerceIn(0f, 1f)
     }
 
+    /** Alpha of the drawn bubble shell, faded out as the real composer pill takes over. */
     fun shellAlpha(progress: Float): Float {
         val elapsed = progress - EDIT_SHELL_FADE_START
         return 1f - (elapsed / EDIT_SHELL_FADE_INTERVAL).coerceIn(0f, 1f)
@@ -109,42 +126,102 @@ internal class EditFlightImeState(
 }
 
 /**
- * Runs the single-clock synchronized edit flight:
- * 1. When a soft keyboard is expected to rise, waits at progress=0 (focused menu intact) until the
- *    keyboard actually starts rising above the navigation bar, then drives all five movements
- *    (menu dismissal, blur/scrim clearing, bubble+text morph, composer controls reveal, keyboard)
- *    1:1 with [EditImeMetrics.liftFraction] so they start and finish on the exact same frame.
- * 2. When the keyboard is already open, hardware-backed, instant-snapped, or does not rise within
- *    the wake window, runs one smooth [COMPOSER_EDIT_MOTION_MILLIS] wave directly to the live
- *    composer bounds with zero drop-back.
+ * Combines frame-0 chrome dismissal lead-in with flight progress so the scrim and backdrop blur
+ * soften immediately on tap (avoiding a static freeze while a cold IME wakes) and finish clearing
+ * monotonically with the bubble landing.
+ */
+internal fun editBackdropPresence(
+    flightProgress: Float,
+    chromeDismissProgress: Float,
+): Float {
+    val leadIn = 1f - chromeDismissProgress.coerceIn(0f, 1f) * EDIT_LEAD_IN_BACKDROP_FRACTION
+    return (leadIn * (1f - flightProgress.coerceIn(0f, 1f))).coerceIn(0f, 1f)
+}
+
+/**
+ * Horizontal morph progress for the bubble shell, corner radius, fill and text column. It starts on
+ * frame 0 from the chrome lead-in clock, so the bubble visibly widens toward the composer at once
+ * while its vertical descent waits for the keyboard, and it reaches 1 together with [flightProgress].
+ */
+internal fun editHorizontalProgress(
+    flightProgress: Float,
+    chromeDismissProgress: Float,
+): Float {
+    val lead = chromeDismissProgress.coerceIn(0f, 1f) * EDIT_LEAD_IN_HORIZONTAL_FRACTION
+    return 1f - (1f - lead) * (1f - flightProgress.coerceIn(0f, 1f))
+}
+
+/** Interpolates horizontal edges by [horizontal] and vertical edges by [vertical] so each axis has its own clock. */
+internal fun editFlightBounds(
+    source: Rect,
+    target: Rect,
+    horizontal: Float,
+    vertical: Float,
+): Rect =
+    Rect(
+        left = source.left + (target.left - source.left) * horizontal,
+        top = source.top + (target.top - source.top) * vertical,
+        right = source.right + (target.right - source.right) * horizontal,
+        bottom = source.bottom + (target.bottom - source.bottom) * vertical,
+    )
+
+/**
+ * Runs the edit flight with immediate frame-0 feedback and keyboard-aligned landing:
+ * 1. Immediately on frame 0, starts parting and fading the reaction rail and action menu
+ *    ([chromeProgress]), softening the backdrop and widening the bubble toward the composer
+ *    ([editHorizontalProgress]) so tapping Edit shows motion on the first frame.
+ * 2. When a soft keyboard is expected to rise, holds the bubble's vertical descent until
+ *    [EditImeMetrics.imeStartedRising] fires (bounded by the wake timeout), then drives the bubble,
+ *    text morph, remaining backdrop clear, and composer pill reveal on a fixed
+ *    `tween(EDIT_IME_SYNC_FLIGHT_MILLIS, LinearOutSlowInEasing)` curve sized to the platform IME
+ *    animation (not frame-locked to it), projecting the target to the settled keyboard height and
+ *    waiting in a bounded tail for final inset alignment.
+ * 3. When the keyboard is already open, hardware-backed, instant-snapped, or does not rise within
+ *    the wake window, runs one smooth [COMPOSER_EDIT_MOTION_MILLIS] wave directly to live bounds.
  */
 internal suspend fun runUnifiedEditFlight(
     progress: Animatable<Float, AnimationVector1D>,
+    chromeProgress: Animatable<Float, AnimationVector1D>,
     imeState: EditFlightImeState,
     readMetrics: () -> EditImeMetrics,
 ) {
     val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
     val scaledBaseMillis = COMPOSER_EDIT_MOTION_MILLIS.toDouble() * scale
     if (!scale.isFinite() || scale <= 0f || scaledBaseMillis > EDIT_MAX_SCALED_FLIGHT_MILLIS) return
-    // Let frame 0 (handoff overlay + prefilled composer) commit before starting the flight clock.
+    // Let frame 0 (handoff overlay + prefilled composer) commit before starting the motion clocks.
     withFrameNanos {}
-    if (!imeState.imeCoupled) {
-        animateStandardFlight(progress, scaledBaseMillis)
-    } else {
-        val wakeTimeout = scaledMillis(EDIT_IME_WAKE_TIMEOUT_MILLIS, scale)
-        val woke =
-            withTimeoutOrNull(wakeTimeout) {
-                snapshotFlow(readMetrics).first { it.wakeDetected && it.liftFraction > 0f }
+    coroutineScope {
+        val chromeDeadline =
+            scaledMillis(EDIT_CHROME_DISMISS_MILLIS.toLong() + EDIT_MOTION_DEADLINE_BUFFER_MILLIS, scale)
+        val chromeJob =
+            launch {
+                withTimeoutOrNull(chromeDeadline) {
+                    chromeProgress.animateTo(1f, tween(EDIT_CHROME_DISMISS_MILLIS, easing = FastOutSlowInEasing))
+                }
             }
-        if (woke == null || woke.remainingLiftPx <= EDIT_SURFACE_ALIGN_TOLERANCE_PX) {
-            imeState.lockAligned()
-            animateStandardFlight(progress, scaledBaseMillis)
-        } else {
-            trackRisingImeSynchronized(progress, imeState, readMetrics, scale)
+        try {
+            if (!imeState.imeCoupled) {
+                animateStandardFlight(progress, scaledBaseMillis)
+            } else {
+                val wakeTimeout = scaledMillis(EDIT_IME_WAKE_TIMEOUT_MILLIS, scale)
+                val woke =
+                    withTimeoutOrNull(wakeTimeout) {
+                        snapshotFlow(readMetrics).first { it.imeStartedRising }
+                    }
+                if (woke == null || woke.remainingLiftPx <= EDIT_SURFACE_ALIGN_TOLERANCE_PX) {
+                    imeState.lockAligned()
+                    animateStandardFlight(progress, scaledBaseMillis)
+                } else {
+                    trackRisingImeSynchronized(progress, imeState, readMetrics, scale)
+                }
+            }
+        } finally {
+            chromeJob.cancel()
         }
     }
 }
 
+/** Runs one [COMPOSER_EDIT_MOTION_MILLIS] flight straight to live bounds when no keyboard rise is coupled. */
 private suspend fun animateStandardFlight(
     progress: Animatable<Float, AnimationVector1D>,
     scaledBaseMillis: Double,
@@ -155,6 +232,11 @@ private suspend fun animateStandardFlight(
     }
 }
 
+/**
+ * Runs the keyboard-coupled flight once the IME starts rising: a fixed-duration tween toward the
+ * projected docked target, then a bounded wait for insets to settle, easing out any leftover
+ * projection before locking alignment so a slow keyboard never causes a one-frame drop.
+ */
 private suspend fun trackRisingImeSynchronized(
     progress: Animatable<Float, AnimationVector1D>,
     imeState: EditFlightImeState,
@@ -175,6 +257,9 @@ private suspend fun trackRisingImeSynchronized(
             }
         }
     }
+    if (readMetrics().remainingLiftPx > EDIT_SURFACE_ALIGN_TOLERANCE_PX) {
+        imeState.releaseProjectionSmoothly(scale)
+    }
     imeState.lockAligned()
     // Present one aligned u=1.0 frame before clearing the overlay.
     withFrameNanos {}
@@ -190,9 +275,11 @@ internal data class EditChromeLayerSnapshot(
 internal fun DrawScope.drawEditHandoffChrome(
     reactionChrome: EditChromeLayerSnapshot?,
     menuChrome: EditChromeLayerSnapshot?,
-    progress: Float,
+    chromeDismissProgress: Float,
+    flightProgress: Float,
 ) {
-    val chromeAlpha = editChromeAlpha(1f, handedOff = true, handoffProgress = progress)
+    val flightChrome = editChromeAlpha(1f, handedOff = true, handoffProgress = flightProgress)
+    val chromeAlpha = minOf((1f - chromeDismissProgress).coerceIn(0f, 1f), flightChrome)
     if (chromeAlpha <= 0f) return
     val scale = EDIT_CHROME_INITIAL_SCALE + (1f - EDIT_CHROME_INITIAL_SCALE) * chromeAlpha
     val partingPx = (1f - chromeAlpha) * EditChromePartingDistance.toPx()
@@ -200,6 +287,7 @@ internal fun DrawScope.drawEditHandoffChrome(
     drawChromeSnapshot(menuChrome, chromeAlpha, scale, offsetY = partingPx)
 }
 
+/** Draws one handed-off chrome layer at its recorded screen bounds with the given fade, scale and parting offset. */
 private fun DrawScope.drawChromeSnapshot(
     snapshot: EditChromeLayerSnapshot?,
     alpha: Float,
@@ -215,6 +303,7 @@ private fun DrawScope.drawChromeSnapshot(
     }
 }
 
+/** Scales a duration by the motion duration scale, capped at the longest flight we allow. */
 private fun scaledMillis(
     baseMillis: Long,
     scale: Float,
@@ -239,6 +328,10 @@ internal data class ResolvedEditTargets(
     val viewport: Rect,
 )
 
+/**
+ * Per-flight cache of landing rectangles. Remembers editor and viewport offsets relative to the
+ * composer surface so targets stay stable while the composer layer itself is transformed.
+ */
 internal class EditDestinationCache {
     var surface: Rect? = null
     var editor: Rect? = null
@@ -252,6 +345,7 @@ internal class EditDestinationCache {
     private var cachedDestLayout: TextLayoutResult? = null
     private var cachedSameWrap = true
 
+    /** Rebuilds the reusable shell path for [bounds] and returns its outline and path. */
     fun buildShell(
         bounds: Rect,
         topRadius: Float,
@@ -265,6 +359,7 @@ internal class EditDestinationCache {
         return outline to shellPath
     }
 
+    /** Resolves this frame's surface, editor and viewport targets, falling back to the last known ones. */
     fun resolve(
         surfaceAnchor: LayoutCoordinates?,
         sendMotion: ComposerSendMotion,
@@ -284,6 +379,7 @@ internal class EditDestinationCache {
         return ResolvedEditTargets(destSurface, destEditor, destViewport)
     }
 
+    /** Uses the live editor bounds when the surface is untransformed, else the remembered offset from the surface. */
     private fun resolveEditor(
         destSurface: Rect,
         rawEditor: Rect?,
@@ -303,6 +399,7 @@ internal class EditDestinationCache {
         }
     }
 
+    /** Uses the live viewport bounds when the surface is untransformed, else the remembered offset from the surface. */
     private fun resolveViewport(
         destSurface: Rect,
         rawViewport: Rect?,
@@ -323,6 +420,7 @@ internal class EditDestinationCache {
         }
     }
 
+    /** Caches whether source and destination layouts wrap identically, so one layout can be drawn throughout. */
     fun matchesWrapping(
         source: TextLayoutResult,
         destination: TextLayoutResult?,
@@ -334,12 +432,33 @@ internal class EditDestinationCache {
     }
 }
 
+/** Consumes taps over the active edit scrim so rapid double-taps cannot fall through to transcript rows. */
+internal fun Modifier.editFlightTouchShield(
+    key: Any,
+    hasScrim: Boolean,
+    scrimVisible: () -> Boolean,
+): Modifier =
+    if (!hasScrim) {
+        this
+    } else {
+        pointerInput(key) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    if (scrimVisible()) event.changes.forEach { it.consume() }
+                }
+            }
+        }
+    }
+
+/** Screen origin of these coordinates, falling back to window bounds when the screen position is not finite. */
 internal fun LayoutCoordinates.canvasScreenOrigin(): Offset? =
     takeIf { it.isAttached }?.let { coords ->
         val screen = coords.positionOnScreen()
         if (screen.x.isFinite() && screen.y.isFinite()) screen else coords.boundsInWindow().topLeft
     }
 
+/** Screen bounds of attached, non-empty coordinates; null otherwise. */
 internal fun LayoutCoordinates.screenBounds(): Rect? =
     takeIf { it.isAttached && it.size.width > 0 && it.size.height > 0 }?.let { coords ->
         val origin = coords.canvasScreenOrigin()

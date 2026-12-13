@@ -1,0 +1,146 @@
+package dev.ipf.whitenoise.android.ui.conversation
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.ResolvedTextDirection
+import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
+
+/**
+ * Tapping Edit shows motion on the first frames even while a cold soft keyboard has not started
+ * rising: the bubble widens toward the composer and the popup chrome starts dismissing, while the
+ * vertical descent waits for the keyboard so the bubble never plunges to the closed composer.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "en-w360dp-h640dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ComposerEditStartCoverageTest {
+    @get:Rule val composeRule = createComposeRule()
+
+    /** With no IME inset at all, the first three frames (about 50 ms) move the bubble sideways and part the chrome. */
+    @Test
+    fun editFlightMovesWithinThreeFramesWhileColdKeyboardWakes() {
+        val sendMotion = ComposerSendMotion()
+        val editingId = mutableStateOf<String?>(null)
+        val observed = mutableListOf<ComposerEditFlightGeometry>()
+        var editMotion: ComposerEditMotion? = null
+        var layout: TextLayoutResult? = null
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 1f) {
+                CompositionLocalProvider(
+                    LocalSystemAnimationsEnabled provides true,
+                    LocalComposerEditGeometryObserver provides { observed += it },
+                ) {
+                    ComposerMotionHost(sendMotion, editingId.value, true) {
+                        editMotion = LocalComposerEditMotion.current
+                        Box(Modifier.fillMaxSize().background(Color.Black)) {
+                            Text(
+                                text = "Edit me without waiting",
+                                style = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
+                                onTextLayout = { layout = it },
+                                modifier = Modifier.align(Alignment.TopEnd).padding(24.dp),
+                            )
+                            Box(
+                                Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .height(72.dp)
+                                    .onGloballyPositioned {
+                                        sendMotion.sourceSurface = it
+                                        sendMotion.sourceEditor = it
+                                    },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val motion = checkNotNull(editMotion)
+        val frame = Rect(120f, 120f, 340f, 190f)
+        val source =
+            ComposerEditSource(
+                messageIdHex = "ee".repeat(32),
+                text = "Edit me without waiting",
+                layout = checkNotNull(layout),
+                frameBoundsOnScreen = frame,
+                textBoundsOnScreen = Rect(132f, 128f, 328f, 182f),
+                fill = Color(0xFF2B6CB0),
+                contentColor = Color.White,
+                borderColor = Color.Transparent,
+                strokeWidthPx = 0f,
+                cornerRadiusPx = 16f,
+                paragraphDirection = ResolvedTextDirection.Ltr,
+            )
+        sendMotion.sourceFill = Color.DarkGray
+        sendMotion.sourceTopRadius = 24f
+        sendMotion.sourceBottomRadius = 24f
+
+        composeRule.runOnIdle {
+            editingId.value = source.messageIdHex
+            assertTrue(motion.start(source))
+            motion.attachHandoffScrim(Color.Black)
+            Snapshot.sendApplyNotifications()
+        }
+        repeat(3) {
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+            composeRule.onRoot().captureToImage()
+        }
+
+        val drawn = checkNotNull(observed.lastOrNull()) { "The edit overlay must draw on the first frames" }
+        assertEquals("Vertical flight still waits for the keyboard", 0f, drawn.progress, 0.001f)
+        assertEquals("The bubble does not plunge toward the closed composer", frame.top, drawn.bounds.top, 0.5f)
+        assertTrue(
+            "The bubble starts widening toward the composer within three frames, drew ${drawn.bounds}",
+            abs(drawn.bounds.left - frame.left) > 1f,
+        )
+        assertTrue("Popup chrome starts dismissing within three frames", motion.chromeDismissProgress > 0f)
+        assertTrue("Scrim softens within three frames", drawn.scrimAlpha < EDIT_HANDOFF_SCRIM_ALPHA)
+    }
+
+    /** The horizontal lead starts at the lead-in fraction on frame 0 and converges with the flight at 1. */
+    @Test
+    fun horizontalLeadConvergesWithFlight() {
+        assertEquals(0f, editHorizontalProgress(0f, 0f), 0.0001f)
+        assertEquals(EDIT_LEAD_IN_HORIZONTAL_FRACTION, editHorizontalProgress(0f, 1f), 0.0001f)
+        assertEquals(1f, editHorizontalProgress(1f, 0f), 0.0001f)
+        assertEquals(1f, editHorizontalProgress(1f, 1f), 0.0001f)
+        var previous = 0f
+        for (step in 0..10) {
+            val p = step / 10f
+            val h = editHorizontalProgress(p, 1f)
+            assertTrue("Horizontal progress stays ahead of the flight and monotonic", h >= p && h >= previous)
+            previous = h
+        }
+    }
+}

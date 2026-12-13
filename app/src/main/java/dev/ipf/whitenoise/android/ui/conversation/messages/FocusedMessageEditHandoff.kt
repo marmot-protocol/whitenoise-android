@@ -212,8 +212,8 @@ internal fun rememberMessageEditHandoff(
 }
 
 /**
- * Drives reaction rail and action menu visibility during an edit handoff from the same shared 0..1
- * flight clock as the rising keyboard, blur, and gliding bubble so every movement starts together.
+ * Computes reaction-rail and action-menu opacity as a fallback bound during edit handoff so chrome
+ * finishes clearing well before the gliding bubble reaches the composer even on fast flights.
  */
 internal fun editChromeAlpha(
     presence: Float,

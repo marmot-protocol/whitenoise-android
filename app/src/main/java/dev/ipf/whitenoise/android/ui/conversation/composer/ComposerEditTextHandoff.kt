@@ -62,10 +62,13 @@ internal fun Modifier.composerEditSurfaceHandoff(tag: String): Modifier =
 internal fun Modifier.composerEditTextHandoff(tag: String): Modifier = testTag(tag).then(ComposerEditTextHandoffElement)
 
 private data object EditSurfaceAnchorElement : ModifierNodeElement<ComposerEditSurfaceAnchorNode>() {
+    /** Creates the node that reports the composer surface bounds to the edit flight. */
     override fun create(): ComposerEditSurfaceAnchorNode = ComposerEditSurfaceAnchorNode()
 
+    /** Stateless element: nothing to update. */
     override fun update(node: ComposerEditSurfaceAnchorNode) = Unit
 
+    /** Names the modifier in the layout inspector. */
     override fun InspectorInfo.inspectableProperties() {
         name = "composerEditSurfaceAnchor"
     }
@@ -78,6 +81,7 @@ private class ComposerEditSurfaceAnchorNode :
     private var attachedMotion: ComposerEditMotion? = null
     private var lastCoordinates: LayoutCoordinates? = null
 
+    /** Publishes the latest composer surface coordinates as the flight's landing anchor. */
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
         val motion = currentValueOf(LocalComposerEditMotion)
         attachedMotion = motion
@@ -85,6 +89,7 @@ private class ComposerEditSurfaceAnchorNode :
         motion?.surfaceAnchor = coordinates
     }
 
+    /** Clears the anchor only if it is still ours, so a newer composer surface keeps its registration. */
     override fun onDetach() {
         val motion = attachedMotion
         if (motion != null && motion.surfaceAnchor === lastCoordinates) {
