@@ -186,9 +186,8 @@ class ChatFolderEditContentTest {
         render(state = editState(name = "Work", previewCount = 4), onOpenPreview = { opened = true })
         val count = app.resources.getQuantityString(R.plurals.chat_folder_chat_count, 4, 4)
         composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasText(count))
-        composeRule
-            .onAllNodes(hasText(app.getString(R.string.folder_loaded_preview)) and hasText(count) and hasClickAction())[0]
-            .performClick()
+        val preview = hasText(app.getString(R.string.folder_loaded_preview))
+        composeRule.onAllNodes(preview and hasText(count) and hasClickAction())[0].performClick()
         assertEquals(true, opened)
     }
 

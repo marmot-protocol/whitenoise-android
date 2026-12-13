@@ -89,12 +89,16 @@ class ChatFolderEditScreenTest {
         assertEquals(setOf("g1"), reloaded.membershipFor(ACCOUNT_REF, id))
     }
 
-    /** Checks the read-only preview and both pending modes with missing delivery data. */
+    /** Checks both pending modes when an accepted, unarchived chat has no delivery indicator. */
     @Test fun pendingPreviewCountsSendingChatsAndNeverInfersAbsenceFromDelivery() {
         val appState = appState()
         val chats = ChatsController(appState, ACCOUNT_REF) { _, _ -> emptyList() }
         val sending = ChatRowPortFixtures.item(delivery = ChatListMessageDeliveryStateFfi.PENDING)
-        val unknown = sending.copy(group = sending.group.copy(groupIdHex = "g2"), projection = null)
+        val unknown =
+            sending.copy(
+                group = sending.group.copy(groupIdHex = "g2"),
+                projection = requireNotNull(sending.projection).copy(groupIdHex = "g2", lastMessage = null),
+            )
         chats.items = listOf(sending, unknown)
         appState.attachChatsController(chats)
         renderEditor(appState, {}, folderId = null)

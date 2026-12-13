@@ -167,7 +167,8 @@ class SmartFolderEditorScreenshotTest : ShotsComposeTest() {
     ): ChatFolderEditFormState {
         val simpleExpanded = name.startsWith("smart_folder_simple_")
         val manual =
-            simpleExpanded || name in setOf("smart_folder_manual", "smart_folder_first_filter_light", "smart_folder_add_filter")
+            simpleExpanded ||
+                name in setOf("smart_folder_manual", "smart_folder_first_filter_light", "smart_folder_add_filter")
         val pending = name == "smart_folder_pending_amoled"
         val root =
             when {
