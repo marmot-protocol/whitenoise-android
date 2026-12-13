@@ -125,6 +125,16 @@ internal enum class AttachmentMaterializationIntent {
 }
 
 /**
+ * Result of [rememberLocalAttachmentAvailability]: delegates to [available] as a [State] and exposes [resolved] once
+ * MDK's off-main hydration probe has answered, so tiles never flash a Download affordance while MDK retention is still
+ * being checked.
+ */
+internal class LocalAttachmentAvailability(
+    val available: State<Boolean>,
+    val resolved: State<Boolean>,
+) : State<Boolean> by available
+
+/**
  * Whether this device already holds an attachment's bytes, for the video and voice bubbles' "local bytes" input. It
  * starts from the Android-side caches, read synchronously, and then asks off the main thread whether MDK retains the
  * bytes, as a background automatic download leaves them (#3308). A bubble that finds them that way materializes from
@@ -137,10 +147,14 @@ internal fun rememberLocalAttachmentAvailability(
     messageIdHex: String,
     attachmentIndex: Int,
     key: Any?,
-): State<Boolean> {
+): LocalAttachmentAvailability {
     val local =
         remember(controller, messageIdHex, attachmentIndex, key) {
             mutableStateOf(controller.hasCachedAttachment(messageIdHex, attachmentIndex))
+        }
+    val resolved =
+        remember(controller, messageIdHex, attachmentIndex, key) {
+            mutableStateOf(local.value)
         }
     LaunchedEffect(controller, messageIdHex, attachmentIndex, key) {
         if (!local.value) {
@@ -149,8 +163,9 @@ internal fun rememberLocalAttachmentAvailability(
                     controller.hasCachedAttachmentAfterHydration(messageIdHex, attachmentIndex)
                 }.getOrDefault(false)
         }
+        resolved.value = true
     }
-    return local
+    return remember(local, resolved) { LocalAttachmentAvailability(local, resolved) }
 }
 
 /**
