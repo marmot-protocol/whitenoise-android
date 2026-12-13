@@ -207,15 +207,12 @@ private fun ConversationTranscriptBody(
             notificationOpenRequestId != 0L &&
             !controller.terminalConversationUnavailable &&
             !transcriptReadyToReveal ->
-            ConversationInitialLoadingOverlay(
-                visible = true,
-                graceMillis = CONVERSATION_ANCHORED_LOADING_GRACE_MILLIS,
-                routeTransitionInProgress = routeTransitionInProgress,
-            )
-        // A chat-list open stays blank here: the empty-state copy below waits for group state, never a spinner (#4688).
+            // Hold empty-state copy and unverified sender chrome without flashing a spinner (#2231, #5229).
+            Box(modifier = Modifier.fillMaxSize())
+        // Chat-list and notification opens stay blank here: empty-state copy waits for group state, never a spinner (#4688, #5229).
         renderedTimeline.isEmpty() && controller.isLoading ->
             ConversationInitialLoadingOverlay(
-                visible = !transcript.chatListOpen,
+                visible = !transcript.chatListOpen && notificationOpenRequestId == 0L,
                 routeTransitionInProgress = routeTransitionInProgress,
             )
         renderedTimeline.isEmpty() &&

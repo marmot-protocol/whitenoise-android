@@ -1,5 +1,9 @@
 package dev.ipf.whitenoise.android.ui.navigation
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableLongState
@@ -12,12 +16,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import dev.ipf.whitenoise.android.notifications.NotificationMessagePreload
 import dev.ipf.whitenoise.android.notifications.NotificationMessagePreloadKey
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import dev.ipf.whitenoise.android.notifications.notificationMessagePreloadKey
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.common.LoadingScreen
 
 /*
  * Notification-open route lifetimes (#3309), recorded before the orchestration left MainShell.
@@ -164,13 +170,33 @@ internal class NotificationOpenRouteState(
  * that process-scoped completions consult.
  */
 @Composable
+internal fun MainShellStateHolder.rememberNotificationRoute(
+    appState: WhiteNoiseAppState,
+    inboundTarget: NotificationTarget?,
+    inboundRequestId: Long,
+): NotificationOpenRouteState = rememberNotificationOpenRouteState(appState, inboundTarget, inboundRequestId, this)
+
+@Composable
 internal fun rememberNotificationOpenRouteState(
     appState: WhiteNoiseAppState,
     inboundTarget: NotificationTarget?,
     inboundRequestId: Long,
+    shellStateHolder: MainShellStateHolder? = null,
 ): NotificationOpenRouteState {
     val runtimeGeneration = appState.runtimeGeneration
-    val routingSlot = remember(inboundRequestId) { mutableStateOf(inboundTarget != null) }
+    val selectedChatGroupId = shellStateHolder?.selectedChat?.value?.id
+    val selectedConversationAccountRef =
+        shellStateHolder?.selectedChatOpenContext?.value?.pinnedAccountRef ?: appState.activeAccountRef
+    val alreadyInSameConversation =
+        inboundTarget != null &&
+            inboundTarget.replyDraft == null &&
+            inboundTarget.shortcutCapability == null &&
+            selectedChatGroupId == inboundTarget.groupIdHex &&
+            selectedConversationAccountRef == inboundTarget.accountRef
+    val routingSlot =
+        remember(inboundRequestId) {
+            mutableStateOf(inboundTarget != null && !alreadyInSameConversation)
+        }
     val armedRequestIdSlot = remember { mutableLongStateOf(0L) }
     val runtimeSlots = remember(runtimeGeneration) { NotificationRuntimeRouteSlots() }
     val inviteSlots =
@@ -254,5 +280,31 @@ internal fun NotificationOpenRouteEffect(
         route.preloadSlot.preload,
     ) {
         router.route(inboundTarget, inboundRequestId)
+    }
+}
+
+/**
+ * Spinner-free themed surface held while a multi-step notification route switches accounts or loads
+ * its target, preventing wrong-account chat-list flashes without showing a loading spinner (#5229).
+ */
+@Composable
+@Suppress("FunctionNaming") // Jetpack Compose functions use UpperCamelCase.
+internal fun NotificationRoutePlaceholderSurface() {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+    )
+}
+
+/** Keeps notification account transitions spinner-free while preserving the privacy boundary. */
+@Composable
+@Suppress("FunctionNaming") // Jetpack Compose functions use UpperCamelCase.
+internal fun AccountInvalidationRouteSurface(notificationRouteActive: Boolean) {
+    if (notificationRouteActive) {
+        NotificationRoutePlaceholderSurface()
+    } else {
+        LoadingScreen()
     }
 }

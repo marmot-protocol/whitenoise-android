@@ -88,6 +88,20 @@ class NotificationRouteCardCancellationTest {
             assertEquals(2, manager.activeNotifications.size)
         }
 
+    /** Async route dismissal captures the boundary synchronously and clears only target cards off-main. */
+    @Test
+    fun asyncRouteDismissalCapturesSynchronouslyAndKeepsSourceCards() =
+        runTest {
+            val state = appState(StandardTestDispatcher(testScheduler))
+            state.dismissNotificationRouteCardsAsync(TARGET, GROUP)
+            assertEquals(2, manager.activeNotifications.size)
+
+            testScheduler.runCurrent()
+
+            val sourceKey = LocalNotificationFormatter.conversationDismissalKey(SOURCE, GROUP)
+            assertEquals(listOf(sourceKey.tag to sourceKey.id), manager.activeNotifications.map { it.tag to it.id })
+        }
+
     /** A later conversation transition retires queued cleanup before its first platform read. */
     @Test
     fun replacedVisibleConversationCannotRunItsQueuedCleanup() =

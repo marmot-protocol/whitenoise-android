@@ -16,6 +16,7 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.PinnedShortcutLockDecision
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.dismissNotificationRouteCardsAsync
 import dev.ipf.whitenoise.android.state.pinnedShortcutLockDecision
 import dev.ipf.whitenoise.android.state.pinnedShortcutTargetIsCurrent
 import dev.ipf.whitenoise.android.ui.conversation.toLandingTarget
@@ -271,7 +272,7 @@ internal class NotificationOpenCompletion(
     }
 
     /** Opens the listed row, or consumes a tap whose row vanished between resolution and lookup. */
-    suspend fun openListed(
+    fun openListed(
         attempt: NotificationOpenAttempt,
         item: ChatListItem?,
     ) {
@@ -283,8 +284,8 @@ internal class NotificationOpenCompletion(
         }
     }
 
-    /** Rechecks pinned-target authority around card dismissal before committing the captured conversation route. */
-    suspend fun commit(
+    /** Captures card dismissal and commits the conversation atomically without suspending on platform IPC. */
+    fun commit(
         attempt: NotificationOpenAttempt,
         chatItem: ChatListItem,
     ) {
@@ -293,12 +294,11 @@ internal class NotificationOpenCompletion(
         if (rejectUnavailablePin(attempt)) return
         if (target.replyDraft != null) state.routing = true
         appState.notificationReplyDraftHandoff.stage(target)
-        // Await cancellation before publishing any route state. A superseded
-        // pass must not partially commit while its platform call is pending.
+        // Capture the dismissal boundary synchronously before opening, then retire cards off-main so
+        // route publication never stalls behind NotificationManager Binder IPC or retry sleeps.
         NotificationRouteTrace.tracePhase(requestId, NotificationRouteTraceSection.COMMIT_DISMISS) {
-            appState.dismissNotificationRouteCards(target.accountRef, target.groupIdHex)
+            appState.dismissNotificationRouteCardsAsync(target.accountRef, target.groupIdHex)
         }
-        if (rejectUnavailablePin(attempt)) return
         // Keep ownership pinned for every open produced by this account-switch
         // request. The active ref can land a frame before this commit while the
         // shell still remembers the source account, and dropping the pin in that

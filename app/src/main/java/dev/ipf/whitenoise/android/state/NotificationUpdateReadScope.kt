@@ -13,6 +13,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
@@ -126,6 +127,27 @@ internal suspend fun WhiteNoiseAppState.loadNotificationReceiptEligibilityInputs
             directConversation = direct.await(),
         )
     }
+
+/**
+ * Captures the notification-open dismissal boundary synchronously and retires existing cards off-main
+ * so route commit opens the conversation immediately without waiting on NotificationManager IPC or retries.
+ */
+internal fun WhiteNoiseAppState.dismissNotificationRouteCardsAsync(
+    accountRef: String,
+    groupIdHex: String,
+) {
+    val target = conversationOpenDismissalTarget(accountRef, groupIdHex) ?: return
+    val request =
+        localNotificationPresenter.captureConversationDismissal(target.accountRef, target.groupIdHex) ?: return
+    notificationScope.launch(notificationCardCancellationDispatcher) {
+        runCatchingCancellable {
+            localNotificationPresenter.dismissConversationMessages(
+                request = request,
+                dispatcher = notificationCardCancellationDispatcher,
+            )
+        }.onFailure { appStateDebug { "notification route dismiss failed group=${target.groupIdHex.take(8)}" } }
+    }
+}
 
 /** Resolves all independent local first-post fields concurrently under the caller's deadline. */
 internal suspend fun NotificationFirstPostResolver.resolveNotificationFirstPostConcurrently(
