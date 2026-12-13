@@ -13,9 +13,11 @@ import dev.ipf.marmotkit.MessageDraftRevisionFfi
 import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.marmotkit.SelectedMessageDraftFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
+import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import dev.ipf.whitenoise.android.core.EMPTY_MARKDOWN_DOCUMENT
 import dev.ipf.whitenoise.android.core.MAX_OUTGOING_MESSAGE_CHARACTERS
+import dev.ipf.whitenoise.android.functionBody
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
@@ -167,6 +169,7 @@ class AgentMessageTargetSendTest {
             }
         }
 
+    /** A cached npub addresses an attachment caption within the tap; a departed agent is not mentioned. */
     @Test
     fun attachmentCaptionsAreAddressedToTheTargetedAgentWithinTheTap() {
         val appState = testAppState(FakeMarmotFixture(members = listOf(member(VIEWER), member(AGENT_A))))
@@ -195,6 +198,26 @@ class AgentMessageTargetSendTest {
             appState.detachConversationController(controller)
             controller.onCleared()
         }
+    }
+
+    /**
+     * Keyboard Send and dictation Send both reach `confirmAndSend`, so it must address the caption after PDF consent,
+     * when an agent who left during the dialog is no longer a member, and send only the addressed caption.
+     */
+    @Test
+    fun stagedAttachmentSendAddressesTheCaptionAfterConsent() {
+        val body =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationStagedAttachments.kt")
+                .functionBody("confirmAndSend")
+        val consent = body.indexOf("confirmThen(")
+        val addressing = body.indexOf("sendAgentAddressedCaption(")
+        assertTrue("confirmAndSend must ask for PDF consent", consent >= 0)
+        assertTrue("the caption must be addressed after PDF consent", addressing > consent)
+        assertTrue(
+            "only the addressed caption may be sent",
+            "sendWithCaption(addressed," in body.substring(addressing),
+        )
+        assertFalse("the typed caption must never be sent unaddressed", "sendWithCaption(caption" in body)
     }
 
     @Test

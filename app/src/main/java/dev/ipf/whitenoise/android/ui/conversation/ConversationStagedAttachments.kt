@@ -213,31 +213,26 @@ internal class ConversationStagedAttachments(
     /**
      * The one attachment send for keyboard Send and dictation Send alike. Dictation's Send never sees the composer's
      * staged attachments, so it asks the controller for this same send; the updated reference keeps the registered
-     * sender on the newest media owner. The caption is addressed to the chat's targeted agent, like a typed text send.
+     * sender on the newest media owner. After any PDF consent, the caption is addressed to the chat's targeted agent,
+     * like a typed text send, so an agent who left while the dialog was open is not mentioned. The documents and
+     * consent are rechecked after addressing, just before the send claim.
      */
     fun confirmAndSend(
         caption: String,
         onResult: (Boolean) -> Unit,
         onCaptionSettled: () -> Unit = {},
     ) {
-        owner.appState.sendAgentAddressedCaption(owner.controller, caption, onResult) { addressed ->
-            confirmAddressedAndSend(addressed, onResult, onCaptionSettled)
-        }
-    }
-
-    private fun confirmAddressedAndSend(
-        caption: String,
-        onResult: (Boolean) -> Unit,
-        onCaptionSettled: () -> Unit,
-    ) {
         val documents = pendingDocumentUris
         val choices = owner.mediaSender.pdfChoices
         choices.confirmThen(documents, { onResult(false) }) { consent ->
-            val consentIsCurrent = choices.consentMatchesPreparedDocuments(consent, mediaDraftState.preparedDocuments)
-            if (pendingDocumentUris != documents || !consentIsCurrent) {
-                onResult(false)
-            } else {
-                sendWithCaption(caption, onResult, onCaptionSettled, consent)
+            owner.appState.sendAgentAddressedCaption(owner.controller, caption, onResult) { addressed ->
+                val consentIsCurrent =
+                    choices.consentMatchesPreparedDocuments(consent, mediaDraftState.preparedDocuments)
+                if (pendingDocumentUris != documents || !consentIsCurrent) {
+                    onResult(false)
+                } else {
+                    sendWithCaption(addressed, onResult, onCaptionSettled, consent)
+                }
             }
         }
     }
