@@ -4,11 +4,12 @@
   "categories": {
     "composable_surfaces": [
       {
-        "surface": "RequestSeedHandoffTailOnFirstMeasure",
+        "surface": "RequestTailOnFirstMeasure",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationReverseTailVisibility.kt",
-        "anchor": "fun RequestSeedHandoffTailOnFirstMeasure(",
+        "anchor": "fun RequestTailOnFirstMeasure(",
         "test_ids": [
           "CON-002",
+          "MED-045",
           "MED-090"
         ]
       }

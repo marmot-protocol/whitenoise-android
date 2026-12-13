@@ -319,18 +319,12 @@ internal class ConversationEntryPositioning(
         var rendered = renderedTimeline()
         var structure = controller.conversationTimelineStructure()
 
-        fun entryPosition() =
-            conversationViewportEntryPosition(
-                rendered.map { it.id to it.record.messageIdHex },
-                unreadId,
-                controller.conversationTrailingRowCount(rendered.size),
-            )
-        var position = entryPosition() ?: return
+        var entry = ordinaryEntryPosition(rendered, unreadId) ?: return
         if (hasSentMessageAfterUnreadBoundary(rendered, unreadId)) callbacks.retireUnreadDivider()
-        if (position.readingStart) {
-            when (commitReadingStart(position) { true }) {
+        if (entry.position.readingStart) {
+            when (commitReadingStart(entry.position) { true }) {
                 NotificationLandingOutcome.LANDED -> {
-                    complete(position, structure, rendered)
+                    complete(entry.position, structure, rendered)
                     return
                 }
                 NotificationLandingOutcome.SUPERSEDED -> {
@@ -342,15 +336,52 @@ internal class ConversationEntryPositioning(
                     // The settle may have retried across live updates; resolve the row against the current timeline.
                     rendered = renderedTimeline()
                     structure = controller.conversationTimelineStructure()
-                    position = entryPosition()?.copy(readingStart = false) ?: return
+                    val latest = ordinaryEntryPosition(rendered, unreadId) ?: return
+                    entry = latest.copy(position = latest.position.copy(readingStart = false))
                 }
             }
         }
-        while (!owner.commitInitialPosition(position, { viewport.initialAnchorLayout(position.index) })) {
-            if (!owner.isActive) return
-            withFrameNanos { }
-        }
+        val position = commitOrdinaryEntry(entry) { ordinaryEntryPosition(rendered, unreadId) } ?: return
         complete(position, structure, rendered)
+    }
+
+    /** A tail replacement at index zero can move the old keyed item even when the target index is unchanged. */
+    private data class OrdinaryEntryPosition(
+        val position: ConversationViewportInitialPosition,
+        val pendingTailKey: String?,
+    )
+
+    private fun ordinaryEntryPosition(
+        rendered: List<TimelineMessage>,
+        unreadId: String?,
+    ): OrdinaryEntryPosition? {
+        val pending = controller.liveCollectionTimeline().pendingRows
+        val position =
+            conversationViewportEntryPosition(
+                rendered.map { it.id to it.record.messageIdHex },
+                unreadId,
+                controller.conversationTrailingRowCount(rendered.size, pending.size),
+                hasPendingAttachments = pending.isNotEmpty(),
+            ) ?: return null
+        return OrdinaryEntryPosition(position, pending.lastOrNull()?.key)
+    }
+
+    private suspend fun commitOrdinaryEntry(
+        initial: OrdinaryEntryPosition,
+        resolveEntry: () -> OrdinaryEntryPosition?,
+    ): ConversationViewportInitialPosition? {
+        var entry: OrdinaryEntryPosition? = initial
+        var placed: ConversationViewportInitialPosition? = null
+        while (owner.isActive && entry != null && placed == null) {
+            val position = entry.position
+            val committed = owner.commitInitialPosition(position, { viewport.initialAnchorLayout(position.index) })
+            // A paused operation can be restored while the initial measure waits for a frame.
+            val current = if (position.mode is ConversationScrollMode.FollowingTail) resolveEntry() else entry
+            if (committed && current == entry) placed = position
+            entry = current
+            if (!committed && current != null && owner.isActive) withFrameNanos { }
+        }
+        return placed?.takeIf { owner.isActive }
     }
 
     /** Settles the committed position and publishes the anchored timeline, false once the owner is gone. */

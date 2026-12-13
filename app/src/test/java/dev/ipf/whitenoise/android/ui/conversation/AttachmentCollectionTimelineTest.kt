@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import dev.ipf.marmotkit.ChatListAttachmentKindFfi
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
 import dev.ipf.whitenoise.android.state.CollectionChunkState
 import dev.ipf.whitenoise.android.state.CollectionItem
@@ -7,7 +8,9 @@ import dev.ipf.whitenoise.android.state.CollectionItemKind
 import dev.ipf.whitenoise.android.state.CollectionItemState
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.PlannedCollectionItem
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.state.initialConversationTimeline
 import dev.ipf.whitenoise.android.state.planAttachmentChunks
 import dev.ipf.whitenoise.android.state.resumedWithout
 import dev.ipf.whitenoise.android.state.timelineAppMessage
@@ -34,6 +37,45 @@ class AttachmentCollectionTimelineTest {
             )
         assertEquals(3, conversationTimelineListIndex(0, 1, trailing))
         assertEquals(0, conversationTimelineTailListIndex(1, trailing, hasPendingAttachments = true))
+    }
+
+    /** A confirmed bridge replaces its queued row without shifting the cached photo's list index. */
+    @Test
+    fun keepsTheCachedPhotoIndexWhenAQueuedRowBecomesAConfirmedBridge() {
+        val operation = operation()
+        val seed =
+            initialConversationTimeline(
+                preview =
+                    StateRecords.chatListPreview(
+                        messageIdHex = "22".repeat(32),
+                        sender = "33".repeat(32),
+                        attachmentKind = ChatListAttachmentKindFfi.PHOTO,
+                        attachmentCount = 1u,
+                    ),
+                groupIdHex = "11".repeat(16),
+                pendingConfirmation = false,
+                optimisticMessages = emptyList(),
+                cachedThumbnailDimensions = { _, _ -> 640 to 480 },
+            ).single()
+        assertEquals("640x480", seed.seedVisualMedia.single().dim)
+        val beforeHandoff = collectionTimeline(listOf(operation), listOf(seed))
+        val initialTrailing =
+            conversationTimelineTrailingRowCount(false, pendingAttachmentCount = beforeHandoff.pendingRows.size)
+        assertEquals(2, beforeHandoff.pendingRows.size)
+        assertEquals(0, conversationTimelineTailListIndex(1, initialTrailing, hasPendingAttachments = true))
+
+        val bridge = message("confirmed-photo", beforeHandoff.pendingRows.first().key, MessageStatus.Sent)
+        val confirmedPhoto = seed.copy(isInitialSeed = false, seedVisualMedia = emptyList())
+        val afterHandoff = collectionTimeline(listOf(operation), listOf(confirmedPhoto, bridge))
+        val finalTrailing =
+            conversationTimelineTrailingRowCount(false, pendingAttachmentCount = afterHandoff.pendingRows.size)
+        assertEquals(beforeHandoff.pendingRows.last().key, afterHandoff.pendingRows.single().key)
+        assertEquals(operation, afterHandoff.controlsByRow[bridge.presentationId])
+        assertEquals(0, conversationTimelineTailListIndex(2, finalTrailing, hasPendingAttachments = true))
+        assertEquals(
+            conversationTimelineListIndex(0, 1, initialTrailing),
+            conversationTimelineListIndex(0, 2, finalTrailing),
+        )
     }
 
     /** A failed row keeps its recovery controls once matched by its current token. */

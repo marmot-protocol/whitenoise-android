@@ -44,8 +44,12 @@ import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.awaitAttachmentCollectionJournal
 import dev.ipf.whitenoise.android.state.planAttachmentChunks
 import dev.ipf.whitenoise.android.state.requireCreatedGroupId
+import dev.ipf.whitenoise.android.state.updateCollapseLongMessagesInGroup
 import dev.ipf.whitenoise.android.state.withChunkState
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScreen
+import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
+import dev.ipf.whitenoise.android.ui.conversation.reconcileDraftSends
+import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -55,6 +59,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -111,7 +116,7 @@ class AttachmentCollectionPdfConsentAndroidTest {
             }
         }
 
-    /** Opens the production screen with an authoritative row and a paused record only on disk. */
+    /** Opens the production screen with a native transcript and an isolated attachment journal. */
     private suspend fun verifyRestoredConsent(
         context: Context,
         storage: File,
@@ -123,9 +128,9 @@ class AttachmentCollectionPdfConsentAndroidTest {
             native
                 .createGroup(account.label, "PDF collection fixture", emptyList(), null)
                 .requireCreatedGroupId()
+        val text = List(64) { "Previous transcript line" }.joinToString("\n")
+        val messageId = native.sendText(account.label, group, text).messageIds.single()
         val operation = pausedPdfCollectionOperation(context.cacheDir, account.label, group)
-        val journal = AttachmentCollectionJournal(context.noBackupFilesDir)
-        assertTrue(withContext(Dispatchers.IO) { journal.write(operation) })
         val groupRecord = native.groupDetails(account.label, group).group
         val members = GroupMemberSnapshot(native.groupMembers(account.label, group))
         val state =
@@ -139,7 +144,7 @@ class AttachmentCollectionPdfConsentAndroidTest {
                     preferences =
                         context.getSharedPreferences(checkNotNull(storage.parentFile).name, Context.MODE_PRIVATE),
                     initialMarmotRuntime = AppMarmotRuntime(storage.path, native),
-                )
+                ).also { it.updateCollapseLongMessagesInGroup(group, enabled = false) }
             }
         try {
             val chat = state.loadNotificationChatListItem(account.label, group)
@@ -155,7 +160,7 @@ class AttachmentCollectionPdfConsentAndroidTest {
                     )
                 }
             try {
-                verifyMountedConsent(state, controller, chat, operation, journal)
+                verifyMountedConsent(state, controller, chat, operation, messageId)
             } finally {
                 withContext(NonCancellable + Dispatchers.Main.immediate) { controller.onCleared() }
             }
@@ -170,8 +175,9 @@ class AttachmentCollectionPdfConsentAndroidTest {
         controller: ConversationController,
         chat: ChatListItem,
         operation: AttachmentCollectionOperation,
-        journal: AttachmentCollectionJournal,
+        messageId: String,
     ) {
+        val journal = AttachmentCollectionJournal(state.appContext.noBackupFilesDir)
         val mounted = mutableStateOf(true)
         composeRule.setContent {
             if (mounted.value) {
@@ -180,8 +186,22 @@ class AttachmentCollectionPdfConsentAndroidTest {
         }
         try {
             val operations = state.attachmentCollections.operations
+            val message = composeRule.onNodeWithTag(messageBubbleRowTestTag(messageId), useUnmergedTree = true)
+            val viewport = composeRule.onNodeWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE)
             composeRule.waitUntil(30_000) {
-                controller.hasPublishedAuthoritativeTimeline && operations.value[operation.id] != null
+                controller.hasPublishedAuthoritativeTimeline && viewport.isDisplayed() && message.isDisplayed()
+            }
+            assertTrue(
+                "the native row must overflow the transcript",
+                message.fetchSemanticsNode().size.height > viewport.fetchSemanticsNode().size.height,
+            )
+            assertFalse(operations.value.containsKey(operation.id))
+            assertTrue(withContext(Dispatchers.IO) { journal.write(operation) })
+            // Release the on-disk recovery after the list has measured its initial keyed message.
+            withContext(Dispatchers.Main.immediate) { state.reconcileDraftSends(operation.accountRef, controller) }
+            val details = composeRule.onNodeWithTag("conversation.attachment.collection.details")
+            composeRule.waitUntil(30_000) {
+                operations.value[operation.id] != null && details.isDisplayed()
             }
             val restored = checkNotNull(operations.value[operation.id])
             assertEquals(CollectionOperationPhase.PAUSED, restored.phase)
