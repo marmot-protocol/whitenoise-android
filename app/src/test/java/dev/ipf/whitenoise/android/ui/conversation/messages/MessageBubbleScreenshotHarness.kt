@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppMessageRecordFfi
+import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.DeletionSourceFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
@@ -133,7 +134,10 @@ open class MessageBubbleScreenshotFixtures {
         initialMarmotRuntime = marmot?.let { AppMarmotRuntime(context.cacheDir.resolve("file-footer").path, it) },
         accounts = listOf(ShotsFixtures.account(ACCOUNT_REF, ACCOUNT_ID)),
         activeAccountRef = ACCOUNT_REF,
-    )
+    ).also { state ->
+        // The block list is known and empty, as the file-footer suites rendered at base.
+        state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(0uL, emptyList()), accountRef = ACCOUNT_REF)
+    }
 
     /** Builds a deterministic confirmed-message fixture with a canonical protocol id. */
     protected fun fileTimelineMessage(

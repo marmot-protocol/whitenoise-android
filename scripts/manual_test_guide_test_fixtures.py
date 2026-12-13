@@ -39,10 +39,12 @@ _GUIDE_TEMPLATE = """\
 
 
 def guide(*items: str) -> str:
+    """Return a full manual guide document with the given checklist items as the Messages section body."""
     return _GUIDE_TEMPLATE.format(body="\n".join(items))
 
 
 def case_fragment(line: str, legacy_sha256: str = "none") -> str:
+    """Return a case fragment file body: a legacy-sha256 comment followed by the one checklist line."""
     return f"<!-- legacy-sha256: {legacy_sha256} -->\n\n{line}\n"
 
 
@@ -53,6 +55,7 @@ def surface_entry(
     test_ids: list[str] | None = None,
     **extra,
 ) -> dict:
+    """Return one surface inventory entry (anchor defaults to the surface, test_ids to MSG-001; extras pass through)."""
     return {
         "surface": surface,
         "source": source,
@@ -63,7 +66,9 @@ def surface_entry(
 
 
 class ManualGuideTestCase(unittest.TestCase):
+    """Base test case adding an assertion over checker error lists."""
     def assert_error_contains(self, errors: list[str], *needles: str) -> None:
+        """Assert that at least one error contains every needle."""
         self.assertTrue(any(all(needle in error for needle in needles) for error in errors), errors)
 
 
@@ -71,6 +76,7 @@ class ManualGuideRepo:
     """Disposable repository layout with git, fragment, and checker-patching helpers."""
 
     def __init__(self, *, default_inputs: bool = False):
+        """Create the temporary root; with default_inputs also write a one-item guide, inventory and both sources."""
         self._temp = tempfile.TemporaryDirectory()
         self.root = Path(self._temp.name)
         self.inventory: dict | None = None
@@ -90,15 +96,19 @@ class ManualGuideRepo:
             self.write(OTHER, "fun FooScreen() {}")
 
     def cleanup(self) -> None:
+        """Delete the temporary repository directory."""
         self._temp.cleanup()
 
     def __enter__(self) -> "ManualGuideRepo":
+        """Return the repository so it can be used as a context manager."""
         return self
 
     def __exit__(self, *_exc) -> None:
+        """Delete the temporary repository directory on exit, without suppressing exceptions."""
         self.cleanup()
 
     def write(self, path: str | Path, content: str | dict | list) -> Path:
+        """Write text or JSON-encoded content under the root, creating parent directories, and return the path."""
         destination = self.root / path
         destination.parent.mkdir(parents=True, exist_ok=True)
         text = content if isinstance(content, str) else json.dumps(content)
@@ -106,26 +116,33 @@ class ManualGuideRepo:
         return destination
 
     def write_guide(self, *items: str, suffix: str = "") -> Path:
+        """Write the manual guide built from the given items plus an optional suffix and return its path."""
         return self.write(fragments.GUIDE_PATH, guide(*items) + suffix)
 
     def write_inventory(self, data: object | None = None) -> Path:
+        """Write the given inventory, or the repository's own inventory when None, and return its path."""
         return self.write(fragments.INVENTORY_PATH, self.inventory if data is None else data)
 
     def case_path(self, test_id: str = "MSG-001") -> Path:
+        """Return the path of a test case's fragment file; nothing is created."""
         return self.root / fragments.CASE_DIR / f"{test_id}.md"
 
     def surface_path(self, source: str = SOURCE) -> Path:
+        """Return the path of a source's surface fragment file; nothing is created."""
         return self.root / fragments.SURFACE_DIR / f"{source}.json"
 
     def write_case(self, test_id: str, line: str, *, legacy_sha256: str = "none") -> Path:
+        """Write one case fragment file with the given line and legacy hash and return its path."""
         return self.write(f"{fragments.CASE_DIR}/{test_id}.md", case_fragment(line, legacy_sha256))
 
     def replace_in_case(self, old: str, new: str, *, test_id: str = "MSG-001") -> Path:
+        """Rewrite a case fragment in place, replacing every occurrence of old with new, and return its path."""
         path = self.case_path(test_id)
         path.write_text(path.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
         return path
 
     def edit_surface(self, mutator, *, source: str = SOURCE) -> dict:
+        """Load a surface fragment, apply the mutator to the parsed data, write it back and return the mutated data."""
         path = self.surface_path(source)
         data = json.loads(path.read_text(encoding="utf-8"))
         mutator(data)
@@ -133,19 +150,23 @@ class ManualGuideRepo:
         return data
 
     def add_surface_test_id(self, test_id: str, *, source: str = SOURCE) -> dict:
+        """Append a test id to the first composable surface of a surface fragment and return the updated data."""
         return self.edit_surface(
             lambda data: data["categories"]["composable_surfaces"][0]["test_ids"].append(test_id),
             source=source,
         )
 
     def seed(self, source: str = SOURCE) -> None:
+        """Extract the MSG-001 case fragment and the source's surface fragment from the current guide and inventory."""
         fragments.extract_case(self.root, "MSG-001")
         fragments.extract_source(self.root, source)
 
     def git(self, *args: str) -> str:
+        """Run git in the repository root and return its stripped stdout; raises on a non-zero exit."""
         return subprocess.run(["git", *args], cwd=self.root, text=True, capture_output=True, check=True).stdout.strip()
 
     def commit(self, message: str) -> str:
+        """Stage everything, commit with the message and return the new HEAD sha."""
         self.git("add", ".")
         self.git("commit", "-qm", message)
         return self.git("rev-parse", "HEAD")
@@ -164,6 +185,7 @@ class ManualGuideRepo:
 
     @contextmanager
     def patch_checker(self, *, inventory_path: Path | None = None, **extra):
+        """Patch the checker's paths to this repo plus each extra attribute, skipping KEEP_DEFAULT values; restored on exit."""
         with ExitStack() as stack:
             stack.enter_context(mock.patch.object(checker, "ROOT", self.root))
             stack.enter_context(mock.patch.object(checker, "GUIDE", self.root / fragments.GUIDE_PATH))
@@ -176,6 +198,7 @@ class ManualGuideRepo:
             yield
 
     def collect_errors(self, fn, *args, **patch_kwargs) -> list[str]:
+        """Call a checker validator with the given args and a fresh error list under patch_checker and return that list."""
         errors: list[str] = []
         with self.patch_checker(**patch_kwargs):
             fn(*args, errors)
@@ -184,13 +207,16 @@ class ManualGuideRepo:
     def fragment_maintenance_errors(
         self, base: str, source: str = SOURCE, case_id: str = "MSG-001", *, surface_source: str | None = None
     ) -> list[str]:
+        """Return the fragment-maintenance errors for a change touching the source, case and surface fragments against base."""
         changed = {source, f"{fragments.CASE_DIR}/{case_id}.md", f"{fragments.SURFACE_DIR}/{surface_source or source}.json"}
         return self.collect_errors(checker.validate_fragment_maintenance, base, changed)
 
     def changed_surface_errors(self, base: str) -> list[str]:
+        """Return the changed-surface-contract errors against base."""
         return self.collect_errors(checker.validate_changed_surface_contract, base)
 
     def history_errors(self, base: str, active: set[str], retired: set[str] | None = None, **extra) -> list[str]:
+        """Return the history errors against base for the given active and retired id sets."""
         return self.collect_errors(checker.validate_history, base, active, set() if retired is None else retired, **extra)
 
 
@@ -203,6 +229,7 @@ def validate_temp_inventory(
     required_categories=frozenset(),
     semantic_owner_ids=KEEP_DEFAULT,
 ) -> list[str]:
+    """Return errors from validating an inventory in a throwaway repo; KEEP_DEFAULT keeps the checker's own semantic owners."""
     with ManualGuideRepo() as repo:
         if files is None and categories is not None:
             anchors: dict[str, list[str]] = {}

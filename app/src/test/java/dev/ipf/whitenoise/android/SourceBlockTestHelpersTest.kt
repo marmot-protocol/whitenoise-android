@@ -19,6 +19,7 @@ class SourceBlockTestHelpersTest {
         assertEquals("{ return \"body\" }", source.functionBody("sample"))
     }
 
+    /** Braces inside nested comments, raw strings, char and escaped string literals must not end or extend the body. */
     @Test
     fun functionBodyHandlesNestedCommentsTripleStringsAndCharLiterals() {
         val source =
@@ -38,6 +39,7 @@ class SourceBlockTestHelpersTest {
         assertTrue("trailing" !in body)
     }
 
+    /** A missing function, an expression body and an unterminated body each throw instead of returning a partial slice. */
     @Test
     fun functionBodyFailsClosedOnMissingOrBrokenDeclarations() {
         assertThrows(IllegalStateException::class.java) {
@@ -75,6 +77,7 @@ class SourceBlockTestHelpersTest {
         )
     }
 
+    /** A missing property, an initializer without a call and an unbalanced argument list each throw. */
     @Test
     fun propertyInitializerCallFailsClosedOnMissingOrUnbalancedProperty() {
         assertThrows(IllegalStateException::class.java) {
@@ -88,6 +91,7 @@ class SourceBlockTestHelpersTest {
         }
     }
 
+    /** Picks the requested occurrence, and absent, out-of-range, negative or empty markers throw. */
     @Test
     fun requiredSectionExtractsOccurrenceAndFailsClosedOnMissingMarkers() {
         val source = "alpha [first] end alpha [second] end"
@@ -112,6 +116,7 @@ class SourceBlockTestHelpersTest {
         }
     }
 
+    /** Braces in comments and strings are skipped, a brace-ending marker is handled, and a missing marker, unbalanced block or empty marker throws. */
     @Test
     fun bracedBlockAfterRespectsTriviaAndFailsClosed() {
         val source =
@@ -148,6 +153,7 @@ class SourceBlockTestHelpersTest {
         }
     }
 
+    /** Resolvers find real main files and throw for a missing source or repository path rather than reading nothing. */
     @Test
     fun sourceResolversFindMainFilesAndFailClosedWhenMissing() {
         assertTrue(mainSourceFile("MainActivity.kt").isFile)

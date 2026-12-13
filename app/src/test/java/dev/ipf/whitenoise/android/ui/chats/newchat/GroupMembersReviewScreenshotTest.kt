@@ -6,7 +6,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -544,7 +543,11 @@ class GroupMembersReviewScreenshotTest : ShotsComposeV2Test() {
         searchProfile = featureUserProfile(displayName = null, name = publicName),
     )
 
-    @Suppress("LongParameterList")
+    /**
+     * Shows the review dialog. [title], [dismissEnabled] and [showProgress] are forwarded only when set, so callers
+     * that omit them exercise the production defaults; the last two must be overridden together.
+     */
+    @Suppress("LongParameterList", "LongMethod")
     private fun setReviewDialog(
         members: List<RecipientSearch.Candidate>,
         state: WhiteNoiseAppState = ownerState(),
@@ -557,30 +560,79 @@ class GroupMembersReviewScreenshotTest : ShotsComposeV2Test() {
         title: String? = null,
         description: String? = null,
         invitation: Boolean = true,
-        dismissEnabled: Boolean = !busy,
-        showProgress: Boolean = busy,
+        dismissEnabled: Boolean? = null,
+        showProgress: Boolean? = null,
         initialAdminIds: Set<String> = emptySet(),
         onInitialAdminChange: ((RecipientSearch.Candidate, Boolean) -> Unit)? = null,
         onDismiss: () -> Unit = {},
         onConfirm: () -> Unit = {},
     ) {
+        require((dismissEnabled == null) == (showProgress == null)) { "override dismissEnabled and showProgress together" }
         composeRule.setFeatureShotContent(darkTheme = darkTheme, fontScale = fontScale, rtl = rtl) {
-            GroupMembersReviewDialog(
-                appState = state,
-                groups = groups,
-                members = members,
-                busy = busy,
-                onDismiss = onDismiss,
-                onConfirm = onConfirm,
-                confirmLabel = confirmLabel,
-                title = title ?: stringResource(groupReviewAddMembersLabel(members.size)),
-                description = description,
-                invitation = invitation,
-                dismissEnabled = dismissEnabled,
-                showProgress = showProgress,
-                initialAdminIds = initialAdminIds,
-                onInitialAdminChange = onInitialAdminChange,
-            )
+            when {
+                title == null && dismissEnabled == null ->
+                    GroupMembersReviewDialog(
+                        appState = state,
+                        groups = groups,
+                        members = members,
+                        busy = busy,
+                        onDismiss = onDismiss,
+                        onConfirm = onConfirm,
+                        confirmLabel = confirmLabel,
+                        description = description,
+                        invitation = invitation,
+                        initialAdminIds = initialAdminIds,
+                        onInitialAdminChange = onInitialAdminChange,
+                    )
+                title != null && dismissEnabled == null ->
+                    GroupMembersReviewDialog(
+                        appState = state,
+                        groups = groups,
+                        members = members,
+                        busy = busy,
+                        onDismiss = onDismiss,
+                        onConfirm = onConfirm,
+                        confirmLabel = confirmLabel,
+                        title = title,
+                        description = description,
+                        invitation = invitation,
+                        initialAdminIds = initialAdminIds,
+                        onInitialAdminChange = onInitialAdminChange,
+                    )
+                title == null ->
+                    GroupMembersReviewDialog(
+                        appState = state,
+                        groups = groups,
+                        members = members,
+                        busy = busy,
+                        onDismiss = onDismiss,
+                        onConfirm = onConfirm,
+                        confirmLabel = confirmLabel,
+                        description = description,
+                        invitation = invitation,
+                        dismissEnabled = requireNotNull(dismissEnabled),
+                        showProgress = requireNotNull(showProgress),
+                        initialAdminIds = initialAdminIds,
+                        onInitialAdminChange = onInitialAdminChange,
+                    )
+                else ->
+                    GroupMembersReviewDialog(
+                        appState = state,
+                        groups = groups,
+                        members = members,
+                        busy = busy,
+                        onDismiss = onDismiss,
+                        onConfirm = onConfirm,
+                        confirmLabel = confirmLabel,
+                        title = title,
+                        description = description,
+                        invitation = invitation,
+                        dismissEnabled = requireNotNull(dismissEnabled),
+                        showProgress = requireNotNull(showProgress),
+                        initialAdminIds = initialAdminIds,
+                        onInitialAdminChange = onInitialAdminChange,
+                    )
+            }
         }
     }
 

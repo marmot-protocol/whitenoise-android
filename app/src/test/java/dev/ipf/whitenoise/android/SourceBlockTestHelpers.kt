@@ -109,6 +109,11 @@ internal fun String.kotlinBlockFrom(
         ),
     )
 
+/**
+ * Scans Kotlin source from [startIndex] for one balanced [opening]/[closing] block, ignoring delimiters inside line
+ * and nested block comments, strings, raw strings and char literals. Each `advance*` step consumes characters for the
+ * state the scanner is in; [scan] drives them until a block closes or the source ends.
+ */
 private class KotlinDelimiterScanner(
     private val source: String,
     private val opening: Char,
@@ -125,6 +130,7 @@ private class KotlinDelimiterScanner(
     private var inTripleString: Boolean = false
     private var inChar: Boolean = false
 
+    /** Returns the range of the first balanced block, or null when the source ends before it closes. */
     fun scan(): IntRange? {
         while (index < source.length) {
             when {
@@ -139,12 +145,14 @@ private class KotlinDelimiterScanner(
         return null
     }
 
+    /** Consumes one character of a line comment; a line break ends the comment. */
     private fun advanceLineComment() {
         val current = source[index]
         if (current == '\n' || current == '\r') inLineComment = false
         index += 1
     }
 
+    /** Consumes a block-comment character or marker, tracking nested openers and closers. */
     private fun advanceBlockComment() {
         val current = source[index]
         val next = source.getOrNull(index + 1)
@@ -161,6 +169,7 @@ private class KotlinDelimiterScanner(
         }
     }
 
+    /** Consumes one raw-string character, or the closing triple quote that ends the string. */
     private fun advanceTripleString() {
         if (source.startsWith("\"\"\"", index)) {
             inTripleString = false
@@ -170,6 +179,7 @@ private class KotlinDelimiterScanner(
         }
     }
 
+    /** Consumes one quoted-literal character, skipping an escaped character and calling [onClose] at [quote]. */
     private fun advanceQuoted(
         quote: Char,
         onClose: () -> Unit,
@@ -184,6 +194,7 @@ private class KotlinDelimiterScanner(
         }
     }
 
+    /** Consumes one code token: enters comments and literals, counts delimiters; returns the range when depth returns to 0. */
     private fun advanceCode(): IntRange? {
         val current = source[index]
         val next = source.getOrNull(index + 1)
@@ -224,6 +235,10 @@ private class KotlinDelimiterScanner(
     }
 }
 
+/**
+ * Returns the range of the balanced block at [openDelimiter], or the first one after it when [searchForOpening].
+ * Fails closed: throws if the opening delimiter is missing or the block never terminates.
+ */
 private fun String.kotlinBlockRangeFrom(
     openDelimiter: Int,
     description: String,
