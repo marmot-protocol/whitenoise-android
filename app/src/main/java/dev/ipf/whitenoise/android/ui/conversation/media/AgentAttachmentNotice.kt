@@ -39,12 +39,17 @@ internal fun AgentAttachmentNotice(
     items: List<StagedPreviewItem>,
     metadata: Map<Uri, LocalPreviewMetadata>,
     preparedDocuments: Map<Uri, DraftPreparedPhoto>,
+    preparedMedia: Map<String, DraftPreparedPhoto> = emptyMap(),
 ) {
     if (limits.isEmpty() || items.isEmpty()) return
     val hasNonImage =
         limits.any { it.filesIn == AgentFilesIn.Images } &&
             (
-                items.any { it is StagedPreviewItem.Media && metadata[it.uri]?.isVideo == true } ||
+                items.any { item ->
+                    if (item !is StagedPreviewItem.Media) return@any false
+                    val mime = preparedMedia[item.slot.id]?.attachment?.mediaType
+                    mime?.let(::isVideoMediaType) ?: (metadata[item.uri]?.isVideo == true)
+                } ||
                     hasNonImageDocument(items, preparedDocuments)
             )
     val affected = agentsUnableToReadAttachments(limits, items.size, hasNonImage)

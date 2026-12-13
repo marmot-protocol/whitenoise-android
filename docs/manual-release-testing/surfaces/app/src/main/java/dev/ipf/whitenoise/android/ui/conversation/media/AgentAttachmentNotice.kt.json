@@ -28,6 +28,14 @@
         "test_ids": [
           "CON-104"
         ]
+      },
+      {
+        "surface": "Restored video attachment notice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AgentAttachmentNotice.kt",
+        "anchor": "preparedMedia[item.slot.id]?.attachment?.mediaType",
+        "test_ids": [
+          "CON-104"
+        ]
       }
     ],
     "settings_controls": [

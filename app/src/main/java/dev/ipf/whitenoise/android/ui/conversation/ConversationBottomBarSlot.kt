@@ -199,6 +199,7 @@ internal fun ConversationBottomBarSlot(
                                     documentUris = attachments.documentUris,
                                     enabled = !attachments.sendClaim.isHeld,
                                     prepared = attachments.draftState.preparedPreviews(),
+                                    preparedMedia = attachments.draftState.preparedPhotos,
                                     preparing = attachments.draftState.isPreparing,
                                     preparedDocuments = attachments.draftState.preparedDocuments,
                                     pdfChoices = attachments.sender.pdfChoices,

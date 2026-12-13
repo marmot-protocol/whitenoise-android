@@ -146,6 +146,7 @@ internal fun ComposerAttachmentShelf(
     onOpenDocument: (Uri) -> Unit = {},
     pdfChoices: ComposerPdfMetadataChoices? = null,
     agentLimits: List<AgentAttachmentLimit> = emptyList(),
+    preparedMedia: Map<String, DraftPreparedPhoto> = emptyMap(),
 ) {
     val items = remember(mediaSlots, documentUris) { stagedPreviewItems(mediaSlots, documentUris) }
     val metadata = rememberPreviewMetadata(items)
@@ -194,7 +195,7 @@ internal fun ComposerAttachmentShelf(
                 )
             }
         }
-        AgentAttachmentNotice(agentLimits, items, metadata, preparedDocuments)
+        AgentAttachmentNotice(agentLimits, items, metadata, preparedDocuments, preparedMedia)
         if (preparing) AttachmentPreparationStatus()
         // The prototype only rules off the shelf once it carries visual media.
         if (hasVisual) AppDivider(Modifier.padding(horizontal = SHELF_DIVIDER_INSET))

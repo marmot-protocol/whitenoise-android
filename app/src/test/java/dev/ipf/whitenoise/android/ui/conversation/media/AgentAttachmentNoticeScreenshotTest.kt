@@ -113,6 +113,25 @@ class AgentAttachmentNoticeScreenshotTest {
         composeRule.onNodeWithText("Codex can't read this file").assertIsDisplayed()
     }
 
+    /** A restored video still warns after the picker URI loses its MIME metadata. */
+    @Test
+    fun restoredVideoWarnsWithoutPickerMetadata() {
+        val slot = PendingMediaSlot("restored-video", Uri.parse("content://expired-picker/clip"))
+        composeRule.setThemed {
+            ComposerAttachmentShelf(
+                mediaSlots = listOf(slot),
+                documentUris = emptyList(),
+                prepared = emptyMap(),
+                preparedMedia = mapOf(slot.id to ComposerDocumentReaderTest.prepared("video/mp4", "clip.mp4")),
+                agentLimits = listOf(AgentAttachmentLimit("Codex", AgentFilesIn.Images)),
+                onPreview = {},
+                onRemoveMedia = {},
+                onRemoveDocument = {},
+            )
+        }
+        composeRule.onNodeWithText("Codex can't read this file").assertIsDisplayed()
+    }
+
     /** A long agent name wraps at large text in AMOLED right-to-left. */
 
     @Test
