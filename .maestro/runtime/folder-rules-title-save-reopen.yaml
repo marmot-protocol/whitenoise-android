@@ -5,7 +5,7 @@ name: folder-rules-title-save-reopen
 - scrollUntilVisible:
     element:
       id: folder.add.
-    direction: UP
+    direction: DOWN
     centerElement: true
 - tapOn:
     id: folder.add.

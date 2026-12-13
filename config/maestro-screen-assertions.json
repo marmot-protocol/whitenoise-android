@@ -5229,10 +5229,10 @@
           },
           "scope": "structured rules panel persists and reloads its read-status condition.",
           "entry_assertion": {
-            "id": "folder.presetRead"
+            "id": "folder.presets"
           },
           "opened_by": {
-            "text": "New folder"
+            "id": "folder.filters"
           }
         }
       ]

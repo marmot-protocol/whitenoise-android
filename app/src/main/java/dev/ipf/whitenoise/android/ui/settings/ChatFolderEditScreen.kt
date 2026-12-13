@@ -382,6 +382,7 @@ private fun ChatFolderEditSession(
                 peopleCount = memberHexes.size,
                 previewCount = previewRows.size,
                 advancedRules = smartPayload != null,
+                smartRoot = smartRoot,
                 canSave =
                     name.text.isNotBlank() &&
                         !missing &&
@@ -414,49 +415,9 @@ private fun ChatFolderEditSession(
             if (it) groupsOnly = false
         },
         onPinnedOnlyChange = { pinnedOnly = it },
-        rulesContent = {
-            SmartFolderRulePanel(
-                state =
-                    SmartFolderPanelState(
-                        smartPayload != null,
-                        smartRoot,
-                        confirmSimpleReplacement = rule != ChatFolderRule(),
-                    ),
-                people = memberRows,
-                resolveKey = { input -> appState.accountIdHex(input).takeIf { canMutate() } },
-                onChange = { tree -> if (canMutate()) smartPayload = SmartFolderCodec.encode(tree) },
-                legacyControls = {
-                    LegacyFolderRuleControls(
-                        keyword,
-                        unreadOnly,
-                        includeMuted,
-                        groupsOnly,
-                        archivedOnly,
-                        unreadMentionsOnly,
-                        directChatsOnly,
-                        pinnedOnly,
-                        memberHexes.size,
-                        onUnread = { unreadOnly = it },
-                        onMuted = { includeMuted = it },
-                        onGroups = {
-                            groupsOnly = it
-                            if (it) directChatsOnly = false
-                        },
-                        onArchived = { archivedOnly = it },
-                        onMentions = { unreadMentionsOnly = it },
-                        onDirect = {
-                            directChatsOnly = it
-                            if (it) {
-                                groupsOnly =
-                                    false
-                            }
-                        },
-                        onPinned = { pinnedOnly = it },
-                        onPeople = { picker = FolderPicker.People },
-                    )
-                },
-            )
-        },
+        people = memberRows,
+        resolveKey = { input -> appState.accountIdHex(input).takeIf { canMutate() } },
+        onRulesChange = { tree -> if (canMutate()) smartPayload = SmartFolderCodec.encode(tree) },
         onArchivedOnlyChange = { archivedOnly = it },
         onOpenManualChats = { picker = FolderPicker.Chats },
         onOpenPeople = { picker = FolderPicker.People },

@@ -45,6 +45,7 @@ internal data class ChatFolderEditFormState(
     val directChatsOnly: Boolean = false,
     val pinnedOnly: Boolean = false,
     val advancedRules: Boolean = false,
+    val smartRoot: SmartFolderFilter.Group? = null,
     val showWhenEmpty: Boolean = false,
     val sort: ChatFolderSort = ChatFolderSort.RECENT,
     val includeAll: Boolean = false,

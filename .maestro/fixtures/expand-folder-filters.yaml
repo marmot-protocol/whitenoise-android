@@ -1,0 +1,21 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+---
+- scrollUntilVisible:
+    element:
+      id: folder.name
+    direction: UP
+- scrollUntilVisible:
+    element:
+      id: folder.filters
+    direction: DOWN
+    centerElement: true
+- assertNotVisible:
+    id: folder.presets
+- tapOn:
+    id: folder.filters
+- scrollUntilVisible:
+    element:
+      id: folder.presets
+    direction: DOWN
+- assertVisible:
+    id: folder.presets

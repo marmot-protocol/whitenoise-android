@@ -1,0 +1,72 @@
+package dev.ipf.whitenoise.android.ui.settings
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.FolderField
+import dev.ipf.whitenoise.android.state.FolderMode
+import dev.ipf.whitenoise.android.state.SmartFolderCodec
+import dev.ipf.whitenoise.android.state.SmartFolderFilter
+
+/** Describe existing rules without changing their representation or exposing participant keys. */
+@Composable
+internal fun folderFilterSummary(state: ChatFolderEditFormState): String {
+    val root = state.smartRoot
+    return when {
+        !state.advancedRules -> simpleFilterSummary(state)
+        root == null -> stringResource(R.string.smart_folder_invalid)
+        root.children.isEmpty() -> stringResource(R.string.folder_manual_only)
+        remember(root) { root.supportsQuickFilters() } -> quickSummary(root)
+        !remember(root) { SmartFolderCodec.valid(root) } -> stringResource(R.string.smart_folder_empty_group)
+        else -> groupSummary(root)
+    }
+}
+
+@Composable
+private fun quickSummary(root: SmartFolderFilter.Group): String {
+    val labels = mutableListOf<String>()
+    quickFolderFields.forEach { field ->
+        root.quickMode(field)?.let { mode -> labels.add(stringResource(quickFilterLabel(field, mode))) }
+    }
+    val accepted = stringResource(R.string.smart_folder_accepted)
+    when (root.quickMode(FolderField.ACCEPTED)) {
+        FolderMode.PRESENT -> labels.add(accepted)
+        FolderMode.NONE -> labels.add(stringResource(R.string.smart_folder_not_summary, accepted))
+        else -> Unit
+    }
+    return labels.joinToString(" · ")
+}
+
+@Composable
+private fun groupSummary(root: SmartFolderFilter.Group): String {
+    remember(root) { presetTitle(root) }?.let { return stringResource(it) }
+    val size = root.children.size
+    val summary =
+        stringResource(
+            R.string.smart_folder_group_summary,
+            stringResource(if (root.all) R.string.smart_folder_all else R.string.smart_folder_any),
+            pluralStringResource(R.plurals.smart_folder_group_items, size, size),
+        )
+    return if (root.not) stringResource(R.string.smart_folder_not_summary, summary) else summary
+}
+
+internal fun ChatFolderEditFormState.hasSimpleRules(): Boolean =
+    includeAll || unreadOnly || unreadMentionsOnly || pinnedOnly || groupsOnly || directChatsOnly ||
+        archivedOnly || includeMuted || peopleCount > 0 || keyword.text.isNotBlank()
+
+@Composable
+private fun simpleFilterSummary(state: ChatFolderEditFormState): String {
+    val labels = mutableListOf<String>()
+    if (state.unreadOnly) labels.add(stringResource(R.string.smart_folder_quick_unread))
+    if (state.unreadMentionsOnly) labels.add(stringResource(R.string.smart_folder_mentions))
+    if (state.groupsOnly) labels.add(stringResource(R.string.smart_folder_chat_group))
+    if (state.directChatsOnly) labels.add(stringResource(R.string.smart_folder_direct))
+    if (state.pinnedOnly) labels.add(stringResource(R.string.smart_folder_pinned))
+    if (state.archivedOnly) labels.add(stringResource(R.string.smart_folder_archived))
+    if (state.peopleCount > 0) labels.add(stringResource(R.string.chat_folder_people))
+    if (state.keyword.text.isNotBlank()) labels.add(stringResource(R.string.smart_folder_keyword))
+    if (labels.isEmpty() && state.includeAll) labels.add(stringResource(R.string.folder_all_active))
+    return if (labels.isEmpty()) stringResource(R.string.folder_manual_only) else labels.joinToString(" · ")
+}

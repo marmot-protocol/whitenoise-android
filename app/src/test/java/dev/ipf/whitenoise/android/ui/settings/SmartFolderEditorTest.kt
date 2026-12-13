@@ -17,6 +17,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -35,6 +36,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -134,25 +136,14 @@ class SmartFolderEditorTest {
     }
 
     @Test fun allReadPresetIncludesActiveAcceptedScopeAndManualUnreadPredicate() {
-        val root = mutableStateOf(SmartFolderFilter.Group())
-        composeRule.setUiOtherContent {
-            Surface {
-                SmartFolderRulePanel(
-                    SmartFolderPanelState(true, root.value),
-                    emptyList(),
-                    resolveKey = { null },
-                    onChange = { root.value = it },
-                    legacyControls = {},
-                )
-            }
-        }
-        composeRule.onNodeWithTag("folder.presets").performClick()
-        composeRule.onNodeWithText(context.getString(R.string.smart_folder_preset_read)).performClick()
+        val root = renderPanel(SmartFolderFilter.Group())
+        choosePreset(R.string.smart_folder_preset_read)
         composeRule.onNodeWithTag("folder.confirmPreset").performClick()
         composeRule.waitForIdle()
-        assertTrue(root.value.all)
+        val selected = requireNotNull(root.value)
+        assertTrue(selected.all)
         val conditions =
-            root.value.children
+            selected.children
                 .filterIsInstance<SmartFolderFilter.Condition>()
                 .associateBy { it.field }
         assertEquals(setOf(FolderField.ARCHIVED, FolderField.ACCEPTED, FolderField.UNREAD), conditions.keys)
@@ -174,58 +165,61 @@ class SmartFolderEditorTest {
         composeRule.onNodeWithTag("folder.conditionNot").assertExists()
     }
 
-    @Test fun presetStartsDirectlyFromSimpleModeAndReplacementCanBeCancelled() {
-        val root = mutableStateOf<SmartFolderFilter.Group?>(null)
-        composeRule.setUiOtherContent {
-            Surface {
-                SmartFolderRulePanel(
-                    SmartFolderPanelState(root.value != null, root.value),
-                    emptyList(),
-                    resolveKey = { null },
-                    onChange = { root.value = it },
-                    legacyControls = {},
-                )
-            }
-        }
-        composeRule.onNodeWithTag("folder.presetRead").performClick()
+    @Test fun manualQuickChoicesWaitForATapAndApplyTheDefaultScopeOnce() {
+        val root = renderPanel(null)
+        composeRule.onNodeWithTag("folder.quick.start").assertDoesNotExist()
+        composeRule.onNodeWithTag("folder.add.").assertExists()
+        val unread = composeRule.onNodeWithTag("folder.quick.UNREAD.PRESENT")
+        unread.performScrollTo().assertIsDisplayed()
+        assertNull(root.value)
+        unread.performClick()
+        unread.assertIsSelected()
+        val defaults = defaultSmartFolder()
+        assertEquals(
+            defaults.copy(children = defaults.children + SmartFolderFilter.Condition(FolderField.UNREAD)),
+            root.value,
+        )
+        unread.performScrollTo().performClick()
+        assertEquals(defaults, root.value)
+    }
+
+    @Test fun pendingPresetRequiresAPendingSendInTheDefaultScope() {
+        val root = renderPanel(null)
+        choosePreset(R.string.smart_folder_pending)
+        composeRule.onNodeWithText(context.getString(R.string.smart_folder_pending_hint)).assertExists()
+        composeRule.onNodeWithTag("folder.group.").assertExists()
+        val defaults = defaultSmartFolder()
+        val pending = SmartFolderFilter.Condition(FolderField.PENDING_SEND, FolderMode.PRESENT)
+        assertEquals(defaults.copy(children = defaults.children + pending), root.value)
+    }
+
+    @Test fun presetStartsDirectlyFromManualModeAndReplacementCanBeCancelled() {
+        val root = renderPanel(null)
+        choosePreset(R.string.smart_folder_preset_read)
         val read = root.value
         assertEquals(FolderMode.NONE, (read!!.children.last() as SmartFolderFilter.Condition).mode)
-        composeRule.onNodeWithTag("folder.presets").performClick()
-        composeRule.onNodeWithText(context.getString(R.string.smart_folder_preset_mentions)).performClick()
+        choosePreset(R.string.smart_folder_preset_mentions)
         assertEquals(read, root.value)
         composeRule.onNodeWithText(context.getString(R.string.cancel)).performClick()
         assertEquals(read, root.value)
-        composeRule.onNodeWithTag("folder.presets").performClick()
-        composeRule.onNodeWithText(context.getString(R.string.smart_folder_preset_mentions)).performClick()
+        choosePreset(R.string.smart_folder_preset_mentions)
         composeRule.onNodeWithTag("folder.confirmPreset").performClick()
         composeRule.waitForIdle()
         assertEquals(FolderField.MENTIONS, (root.value!!.children.last() as SmartFolderFilter.Condition).field)
     }
 
     @Test fun replacingSavedFiltersRequiresConfirmationAndCancelKeepsTheOriginal() {
-        val root = mutableStateOf<SmartFolderFilter.Group?>(null)
-        composeRule.setUiOtherContent {
-            Surface {
-                SmartFolderRulePanel(
-                    SmartFolderPanelState(root.value != null, root.value, confirmSimpleReplacement = true),
-                    emptyList(),
-                    resolveKey = { null },
-                    onChange = { root.value = it },
-                    legacyControls = {},
-                )
-            }
-        }
-        composeRule.onNodeWithTag("folder.presets").performClick()
-        composeRule.onNodeWithText(context.getString(R.string.smart_folder_preset_read)).performClick()
+        val root = renderPanel(null, legacy = true)
+        choosePreset(R.string.smart_folder_preset_read)
         assertEquals(null, root.value)
         composeRule.onNodeWithText(context.getString(R.string.cancel)).performClick()
-        composeRule.onNodeWithTag("folder.add.").performClick()
+        composeRule.onNodeWithTag("folder.add.").performScrollTo().performClick()
         composeRule.onNodeWithTag("folder.addField.UNREAD").performClick()
         composeRule.onNodeWithTag("folder.conditionDone").performClick()
         assertEquals(null, root.value)
         composeRule.onNodeWithText(context.getString(R.string.cancel)).performClick()
         assertEquals(null, root.value)
-        composeRule.onNodeWithTag("folder.add.").performClick()
+        composeRule.onNodeWithTag("folder.add.").performScrollTo().performClick()
         composeRule.onNodeWithTag("folder.addField.MENTIONS").performClick()
         composeRule.onNodeWithTag("folder.conditionDone").performClick()
         composeRule.onNodeWithTag("folder.confirmPreset").performClick()
@@ -378,11 +372,11 @@ class SmartFolderEditorTest {
     /** Switching legacy rules to quick filters asks first, and cancelling leaves the draft untouched. */
     @Test fun legacyQuickReplacementCanBeCancelledBeforeAnyDraftChange() {
         val root = renderPanel(null, legacy = true)
-        composeRule.onNodeWithTag("folder.quick.start").performClick()
+        composeRule.onNodeWithTag("folder.quick.start").performScrollTo().performClick()
         assertEquals(null, root.value)
         composeRule.onNodeWithText(context.getString(R.string.cancel)).performClick()
         assertEquals(null, root.value)
-        composeRule.onNodeWithTag("folder.quick.start").performClick()
+        composeRule.onNodeWithTag("folder.quick.start").performScrollTo().performClick()
         composeRule.onNodeWithTag("folder.confirmPreset").performClick()
         composeRule.waitForIdle()
         assertEquals(defaultSmartFolder(), root.value)
@@ -475,12 +469,17 @@ class SmartFolderEditorTest {
                 }
             }
         }
-        composeRule.onNodeWithTag("folder.quick.start").performClick()
+        composeRule.onNodeWithTag("folder.quick.start").performScrollTo().performClick()
         restoration.emulateSavedInstanceStateRestore()
         composeRule.onNodeWithTag("folder.confirmPreset").assertExists()
         composeRule.onNodeWithText(context.getString(R.string.cancel)).performClick()
         assertEquals(0, changes)
         composeRule.onNodeWithTag("folder.confirmPreset").assertDoesNotExist()
+    }
+
+    private fun choosePreset(label: Int) {
+        composeRule.onNodeWithTag("folder.presets").performScrollTo().performClick()
+        composeRule.onNodeWithText(context.getString(label)).performClick()
     }
 
     /** Renders the rule panel for [initial] and returns the draft root its edits write to. */

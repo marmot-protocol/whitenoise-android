@@ -5,25 +5,4 @@ appId: dev.ipf.whitenoise.android.maestrolab
     enabled: true
 - tapOn:
     id: folder.save
-- assertVisible:
-    id: chat-folders-content
-- assertVisible: Maestro rules folder
-- tapOn: Maestro rules folder
-- scrollUntilVisible:
-    element:
-      id: folder.name
-    direction: UP
-- assertVisible:
-    id: folder.name
-    text: ^Maestro rules folder$
-- runFlow: reveal-folder-description.yaml
-- assertVisible:
-    id: folder.description
-    text: ^Maestro rules description$
-- scrollUntilVisible:
-    element:
-      id: folder.name
-    direction: UP
-- assertVisible:
-    id: folder.name
-    text: ^Maestro rules folder$
+- runFlow: reopen-smart-folder.yaml

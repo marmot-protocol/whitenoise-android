@@ -1,15 +1,9 @@
 appId: dev.ipf.whitenoise.android.maestrolab
 ---
 - runFlow: ../fixtures/open-named-smart-folder.yaml
-- scrollUntilVisible:
-    element:
-      id: folder.presetRead
-    direction: UP
-    centerElement: true
-- assertVisible:
-    id: folder.presetRead
 - tapOn:
-    id: folder.presetRead
+    id: folder.presets
+- tapOn: All read
 - runFlow: show-folder-rule-tree.yaml
 - scrollUntilVisible:
     element:

@@ -30,6 +30,7 @@ import dev.ipf.whitenoise.android.state.FolderField
 import dev.ipf.whitenoise.android.state.FolderMode
 import dev.ipf.whitenoise.android.state.SmartFolderCodec
 import dev.ipf.whitenoise.android.state.SmartFolderFilter
+import dev.ipf.whitenoise.android.state.references
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.SectionHeader
@@ -50,7 +51,6 @@ internal fun SmartFolderRulePanel(
     legacyControls: @Composable () -> Unit,
 ) {
     val editSimpleRules = rememberSaveable { state.confirmSimpleReplacement }
-    var legacyExpanded by rememberSaveable { mutableStateOf(false) }
     var adding by rememberSaveable { mutableStateOf(false) }
     var pendingPayload by rememberSaveable { mutableStateOf<String?>(null) }
     val requestRules: (SmartFolderFilter.Group) -> Unit = { tree ->
@@ -60,95 +60,33 @@ internal fun SmartFolderRulePanel(
             onChange(tree)
         }
     }
-    val applyPreset: (Boolean) -> Unit = { allRead ->
-        val condition =
-            if (allRead) {
-                SmartFolderFilter.Condition(FolderField.UNREAD, FolderMode.NONE)
-            } else {
-                SmartFolderFilter.Condition(FolderField.MENTIONS)
-            }
-        val preset = defaultSmartFolder()
-        requestRules(preset.copy(children = preset.children + condition))
-    }
     Column(
         Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         SectionHeader(
-            text = stringResource(R.string.smart_folder_filters),
+            text = stringResource(R.string.folder_rules),
             contentPadding = PaddingValues(0.dp),
         ) {
-            if (state.advanced || editSimpleRules) {
-                SmartFolderPresetMenu(applyPreset)
-            }
+            SmartFolderPresetMenu { requestRules(firstFolderRule(it)) }
         }
-        if (!state.advanced) {
-            TextButton(
-                onClick = { requestRules(defaultSmartFolder()) },
-                modifier =
-                    Modifier
-                        .testTag("folder.quick.start")
-                        .explainOnLongPress(
-                            Explanation(
-                                stringResource(R.string.smart_folder_quick_start),
-                                stringResource(R.string.explanation_organize_quick_start),
-                            ),
-                        ),
-            ) { Text(stringResource(R.string.smart_folder_quick_start)) }
-            if (!editSimpleRules) {
-                TextButton(
-                    onClick = { applyPreset(true) },
-                    modifier =
-                        Modifier
-                            .testTag("folder.presetRead")
-                            .explainOnLongPress(
-                                Explanation(
-                                    stringResource(R.string.smart_folder_preset_read),
-                                    stringResource(R.string.explanation_organize_preset_read),
-                                ),
-                            ),
-                ) {
-                    Text(stringResource(R.string.smart_folder_preset_read))
-                }
-                TextButton(
-                    onClick = { applyPreset(false) },
-                    modifier =
-                        Modifier
-                            .testTag("folder.presetMentions")
-                            .explainOnLongPress(
-                                Explanation(
-                                    stringResource(R.string.smart_folder_preset_mentions),
-                                    stringResource(R.string.explanation_organize_preset_mentions),
-                                ),
-                            ),
-                ) {
-                    Text(stringResource(R.string.smart_folder_preset_mentions))
-                }
+        if (state.advanced) {
+            SmartFolderAutomaticRules(state.root, people, resolveKey, onChange, requestRules)
+        } else {
+            if (editSimpleRules) {
+                legacyControls()
+                ReplaceWithQuickFilters { requestRules(defaultSmartFolder()) }
+            } else {
+                SmartFolderQuickFilterControls(
+                    root = SmartFolderFilter.Group(),
+                    starting = true,
+                    onChange = requestRules,
+                )
             }
             FolderAddFilterButton(
                 onClick = { adding = true },
                 modifier = Modifier.fillMaxWidth().testTag("folder.add."),
             )
-            if (editSimpleRules) {
-                TextButton(
-                    onClick = { legacyExpanded = !legacyExpanded },
-                    modifier =
-                        Modifier
-                            .testTag("folder.legacyEdit")
-                            .explainOnLongPress(
-                                Explanation(
-                                    stringResource(R.string.smart_folder_edit_legacy),
-                                    stringResource(R.string.explanation_organize_legacy_edit),
-                                ),
-                            ),
-                ) {
-                    val label = stringResource(R.string.smart_folder_edit_legacy)
-                    FolderButtonLabel(label, R.drawable.ic_expand_more, legacyExpanded)
-                }
-                if (legacyExpanded) legacyControls()
-            }
-        } else {
-            SmartFolderAutomaticRules(state.root, people, resolveKey, onChange, requestRules)
         }
     }
     if (adding) {
@@ -158,15 +96,7 @@ internal fun SmartFolderRulePanel(
             onDismiss = { adding = false },
             onDone = { condition ->
                 adding = false
-                val defaults = defaultSmartFolder()
-                requestRules(
-                    defaults.copy(
-                        children =
-                            defaults.children.filterNot {
-                                (it as? SmartFolderFilter.Condition)?.field == condition.field
-                            } + condition,
-                    ),
-                )
+                requestRules(firstFolderRule(condition))
             },
         )
     }
@@ -191,6 +121,25 @@ internal fun SmartFolderRulePanel(
                 ),
         )
     }
+}
+
+/** A first choice replaces any default for the same field, including archive scope. */
+internal fun firstFolderRule(choice: SmartFolderFilter.Condition): SmartFolderFilter.Group {
+    val defaults = defaultSmartFolder()
+    val remaining = defaults.children.filterNot { (it as? SmartFolderFilter.Condition)?.field == choice.field }
+    return defaults.copy(children = remaining + choice)
+}
+
+@Composable
+private fun ReplaceWithQuickFilters(onClick: () -> Unit) {
+    val label = stringResource(R.string.smart_folder_quick_start)
+    TextButton(
+        onClick = onClick,
+        modifier =
+            Modifier
+                .testTag("folder.quick.start")
+                .explainOnLongPress(Explanation(label, stringResource(R.string.explanation_organize_quick_start))),
+    ) { Text(label) }
 }
 
 /** Automatic rule presentation owns only its saveable disclosure; draft edits still use the screen owner. */
@@ -218,6 +167,9 @@ private fun SmartFolderAutomaticRules(
             Text(stringResource(R.string.smart_folder_start))
         }
     } else {
+        if (root.references(FolderField.PENDING_SEND)) {
+            Text(stringResource(R.string.smart_folder_pending_hint), style = MaterialTheme.typography.bodySmall)
+        }
         val quickCompatible = root.supportsQuickFilters()
         if (quickCompatible) {
             if (!advancedExpanded) SmartFolderQuickFilterControls(root, onChange)
@@ -256,7 +208,7 @@ private fun SmartFolderAutomaticRules(
 
 /** The presets overflow: commands that replace the rules, anchored to their ⋮ button on the shared menu. */
 @Composable
-private fun SmartFolderPresetMenu(onSelect: (Boolean) -> Unit) {
+private fun SmartFolderPresetMenu(onSelect: (SmartFolderFilter.Condition) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     Box {
         val presetsLabel = stringResource(R.string.smart_folder_presets)
@@ -278,27 +230,42 @@ private fun SmartFolderPresetMenu(onSelect: (Boolean) -> Unit) {
             expanded = open,
             onDismissRequest = { open = false },
             items =
-                listOf(true, false).map { allRead ->
-                    val title =
-                        if (allRead) R.string.smart_folder_preset_read else R.string.smart_folder_preset_mentions
+                folderPresets.map { preset ->
+                    val label = stringResource(preset.title)
                     WhiteNoiseMenuItem(
-                        label = stringResource(title),
-                        onClick = { onSelect(allRead) },
-                        modifier =
-                            Modifier.explainOnLongPress(
-                                Explanation(
-                                    stringResource(title),
-                                    stringResource(
-                                        if (allRead) {
-                                            R.string.explanation_organize_preset_read
-                                        } else {
-                                            R.string.explanation_organize_preset_mentions
-                                        },
-                                    ),
-                                ),
-                            ),
+                        label = label,
+                        onClick = { onSelect(preset.condition) },
+                        modifier = Modifier.explainOnLongPress(Explanation(label, stringResource(preset.help))),
                     )
                 },
         )
     }
 }
+
+private data class FolderPreset(
+    val title: Int,
+    val help: Int,
+    val condition: SmartFolderFilter.Condition,
+)
+
+internal fun presetTitle(root: SmartFolderFilter.Group): Int? =
+    folderPresets.firstOrNull { firstFolderRule(it.condition) == root }?.title
+
+private val folderPresets =
+    listOf(
+        FolderPreset(
+            R.string.smart_folder_preset_read,
+            R.string.explanation_organize_preset_read,
+            SmartFolderFilter.Condition(FolderField.UNREAD, FolderMode.NONE),
+        ),
+        FolderPreset(
+            R.string.smart_folder_preset_mentions,
+            R.string.explanation_organize_preset_mentions,
+            SmartFolderFilter.Condition(FolderField.MENTIONS),
+        ),
+        FolderPreset(
+            R.string.smart_folder_pending,
+            R.string.explanation_organize_filter_pending,
+            SmartFolderFilter.Condition(FolderField.PENDING_SEND),
+        ),
+    )

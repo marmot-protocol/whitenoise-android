@@ -43,8 +43,10 @@ class ChatFolderEditContentTest {
         render(state = editState(name = "Work"))
         composeRule.onNodeWithTag("folder.name").assertExists()
         val content = composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG)
+        val tags =
+            listOf("folder.preview", "folder.filters", "folder.includedChats", "folder.sort", "folder.showWhenEmpty")
         val positions =
-            listOf("folder.includedChats", "folder.preview", "folder.showWhenEmpty").map { tag ->
+            tags.map { tag ->
                 content.performScrollToNode(hasTestTag(tag))
                 val scroll = content.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
                 val top =
@@ -71,12 +73,17 @@ class ChatFolderEditContentTest {
             onIncludeAll = { includeAll = it },
         )
         ChatFolderSort.entries.forEach { sort ->
+            composeRule.onNodeWithTag("folder.sort.${sort.name}").assertDoesNotExist()
+            composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasTestTag("folder.sort"))
+            composeRule.onNodeWithTag("folder.sort").performClick()
             composeRule
                 .onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG)
                 .performScrollToNode(hasTestTag("folder.sort.${sort.name}"))
             composeRule.onNodeWithTag("folder.sort.${sort.name}").performClick()
         }
         assertEquals(ChatFolderSort.entries, selected)
+        composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasTestTag("folder.filters"))
+        composeRule.onNodeWithTag("folder.filters").performClick()
         composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasTestTag("folder.includeAll"))
         composeRule.onNodeWithTag("folder.includeAll").assertIsOn().performClick()
         assertEquals(false, includeAll)
@@ -103,6 +110,7 @@ class ChatFolderEditContentTest {
     /** Category labels expose checked state through their single switch target. */
     @Test fun switchRowsExposeLabelsAndCheckedState() {
         render(state = editState(name = "Work", unreadOnly = true, groupsOnly = true))
+        composeRule.onNodeWithTag("folder.filters").performClick()
         val categories =
             listOf(
                 R.string.chat_folder_unread_only to true,
@@ -125,9 +133,8 @@ class ChatFolderEditContentTest {
     @Test fun manualChatsRowOpensPicker() {
         var opened = false
         render(state = editState(name = "Work", manualChatCount = 3), onOpenManualChats = { opened = true })
-        composeRule
-            .onAllNodes(hasText(app.getString(R.string.folder_included_chats)) and hasText("3") and hasClickAction())[0]
-            .performClick()
+        val included = hasText(app.getString(R.string.smart_folder_always_include))
+        composeRule.onNode(included and hasText("3") and hasClickAction()).performClick()
         assertEquals(true, opened)
     }
 
@@ -153,6 +160,9 @@ class ChatFolderEditContentTest {
     @Test fun peopleRowOpensPicker() {
         var opened = false
         render(state = editState(name = "Work", peopleCount = 2), onOpenPeople = { opened = true })
+        composeRule.onNodeWithTag("folder.filters").performClick()
+        val people = hasText(app.getString(R.string.chat_folder_people)) and hasClickAction() and hasText("2")
+        composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(people)
         composeRule
             .onAllNodes(hasText(app.getString(R.string.chat_folder_people)) and hasText("2") and hasClickAction())[0]
             .performClick()
@@ -250,6 +260,9 @@ class ChatFolderEditContentTest {
             Surface {
                 ChatFolderEditContent(
                     state = state,
+                    people = emptyList(),
+                    resolveKey = { null },
+                    onRulesChange = {},
                     onUnreadOnlyChange = {},
                     onIncludeMutedChange = {},
                     onGroupsOnlyChange = {},

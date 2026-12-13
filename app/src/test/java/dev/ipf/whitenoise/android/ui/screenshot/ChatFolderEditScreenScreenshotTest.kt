@@ -2,12 +2,11 @@ package dev.ipf.whitenoise.android.ui.screenshot
 
 import android.content.Context
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -23,6 +22,10 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = "en-w360dp-h1100dp-mdpi")
 class ChatFolderEditScreenScreenshotTest : ShotsComposeTest() {
     @Test fun chatFolderEditScreenLight() = capture("chat_folder_edit_screen_light", dark = false, amoled = false)
+
+    @Test fun editAmoled() = capture("chat_folder_edit_amoled", dark = true, amoled = true)
+
+    @Test fun sortAmoled() = capture("chat_folder_sort_amoled", dark = true, amoled = true)
 
     @Test fun emptyFolderVisibleLight() = capture("chat_folder_empty_visible_light", dark = false, amoled = false)
 
@@ -64,7 +67,6 @@ class ChatFolderEditScreenScreenshotTest : ShotsComposeTest() {
         amoled: Boolean,
         unavailable: Boolean = false,
         largeRtl: Boolean = false,
-        rules: Boolean = false,
         deleteAction: Boolean = false,
         showDeleteDialog: Boolean = false,
         attention: Boolean = false,
@@ -83,6 +85,9 @@ class ChatFolderEditScreenScreenshotTest : ShotsComposeTest() {
                             canDelete = !unavailable,
                             error = if (unavailable) context.getString(R.string.folder_unavailable) else null,
                         ),
+                    people = emptyList(),
+                    resolveKey = { null },
+                    onRulesChange = {},
                     onUnreadOnlyChange = {},
                     onIncludeMutedChange = {},
                     onGroupsOnlyChange = {},
@@ -102,7 +107,7 @@ class ChatFolderEditScreenScreenshotTest : ShotsComposeTest() {
                 }
             }
         }
-        scrollToCaptureState(name, context, attention, rules, deleteAction)
+        scrollToCaptureState(name, context, attention, deleteAction)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 
@@ -111,26 +116,19 @@ class ChatFolderEditScreenScreenshotTest : ShotsComposeTest() {
         name: String,
         context: Context,
         attention: Boolean,
-        rules: Boolean,
         deleteAction: Boolean,
     ) {
+        if (name == "chat_folder_sort_amoled") composeRule.onNodeWithTag("folder.sort").performClick()
         if (name == "chat_folder_empty_visible_light") {
             composeRule
                 .onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG)
                 .performScrollToNode(hasTestTag("folder.showWhenEmpty"))
         }
         if (attention) {
+            composeRule.onNodeWithTag("folder.filters").performClick()
             composeRule
                 .onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG)
                 .performScrollToNode(hasText(context.getString(R.string.chat_folder_unread_mentions_only)))
-        }
-        if (rules) {
-            composeRule
-                .onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG)
-                .performScrollToNode(
-                    hasText(context.getString(R.string.folder_preview)) and
-                        SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading),
-                )
         }
         if (deleteAction) {
             composeRule

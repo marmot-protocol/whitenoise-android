@@ -20,7 +20,11 @@
         "anchor": "R.string.folder_keyword_hint",
         "test_ids": [
           "FLD-003",
-          "FLD-004"
+          "FLD-004",
+          "SET-009",
+          "FLD-001",
+          "FLD-002",
+          "ACC-017"
         ]
       },
       {
@@ -29,7 +33,11 @@
         "anchor": "R.string.folder_rule_hint",
         "test_ids": [
           "FLD-003",
-          "FLD-004"
+          "FLD-004",
+          "SET-009",
+          "FLD-001",
+          "FLD-002",
+          "ACC-017"
         ]
       }
     ],
@@ -40,7 +48,11 @@
         "anchor": "R.string.chat_folder_archived_only",
         "test_ids": [
           "FLD-003",
-          "FLD-004"
+          "FLD-004",
+          "SET-009",
+          "FLD-001",
+          "FLD-002",
+          "ACC-017"
         ]
       },
       {
@@ -49,7 +61,8 @@
         "anchor": "R.string.chat_folder_direct_chats_only",
         "test_ids": [
           "FLD-003",
-          "FLD-004"
+          "FLD-004",
+          "SET-009"
         ]
       },
       {
@@ -58,7 +71,11 @@
         "anchor": "R.string.chat_folder_groups_only",
         "test_ids": [
           "FLD-003",
-          "FLD-004"
+          "FLD-004",
+          "SET-009",
+          "FLD-001",
+          "FLD-002",
+          "ACC-017"
         ]
       },
       {
@@ -67,7 +84,11 @@
         "anchor": "R.string.chat_folder_include_muted",
         "test_ids": [
           "FLD-003",
-          "FLD-004"
+          "FLD-004",
+          "SET-009",
+          "FLD-001",
+          "FLD-002",
+          "ACC-017"
         ]
       },
       {
@@ -76,7 +97,11 @@
         "anchor": "R.string.chat_folder_keyword_label",
         "test_ids": [
           "FLD-003",
-          "FLD-004"
+          "FLD-004",
+          "SET-009",
+          "FLD-001",
+          "FLD-002",
+          "ACC-017"
         ]
       },
       {
@@ -85,7 +110,11 @@
         "anchor": "R.string.chat_folder_people",
         "test_ids": [
           "FLD-003",
-          "FLD-004"
+          "FLD-004",
+          "SET-009",
+          "FLD-001",
+          "FLD-002",
+          "ACC-017"
         ]
       },
       {
@@ -94,7 +123,8 @@
         "anchor": "R.string.chat_folder_pinned_only",
         "test_ids": [
           "FLD-003",
-          "FLD-004"
+          "FLD-004",
+          "SET-009"
         ]
       },
       {
@@ -103,7 +133,8 @@
         "anchor": "R.string.chat_folder_unread_mentions_only",
         "test_ids": [
           "FLD-003",
-          "FLD-004"
+          "FLD-004",
+          "SET-009"
         ]
       },
       {
@@ -112,7 +143,11 @@
         "anchor": "R.string.chat_folder_unread_only",
         "test_ids": [
           "FLD-003",
-          "FLD-004"
+          "FLD-004",
+          "SET-009",
+          "FLD-001",
+          "FLD-002",
+          "ACC-017"
         ]
       },
       {

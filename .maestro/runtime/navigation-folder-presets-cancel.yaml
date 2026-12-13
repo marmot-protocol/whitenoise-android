@@ -13,6 +13,8 @@ name: navigation-folder-presets-cancel
     text: All read
 - assertVisible:
     text: Unread mentions
+- assertVisible:
+    text: Pending outgoing messages
 - back
 - assertVisible:
     id: folder.presets
