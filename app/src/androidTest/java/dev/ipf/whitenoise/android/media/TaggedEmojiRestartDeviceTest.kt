@@ -22,6 +22,7 @@ import dev.ipf.whitenoise.android.state.page
 import dev.ipf.whitenoise.android.state.recoverOrRecordTaggedComposerDraft
 import dev.ipf.whitenoise.android.state.recoverTaggedComposerDraft
 import dev.ipf.whitenoise.android.state.requireCreatedGroupId
+import dev.ipf.whitenoise.android.state.sendConversationText
 import dev.ipf.whitenoise.android.state.sendTextWithCustomEmoji
 import dev.ipf.whitenoise.android.ui.conversation.restoreCollectionOperations
 import kotlinx.coroutines.Dispatchers

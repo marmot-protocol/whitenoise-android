@@ -149,6 +149,8 @@ sealed interface AgentItemBody {
         /** The owner's optional name for this install, such as "laptop", to tell two installs of one harness apart. */
         val label: String? = null,
         val filesIn: AgentFilesIn? = null,
+        /** A prompt joins the current turn when the agent reports mid_turn: fold. */
+        val foldsPromptsIntoActiveTurn: Boolean = false,
     ) : AgentItemBody
 
     /** A type this app does not know yet. The row falls back to the plain rendering. */

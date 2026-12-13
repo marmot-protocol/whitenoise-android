@@ -1,0 +1,113 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentModelComposerNotice.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ComposerAgentModelStatus",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentModelComposerNotice.kt",
+        "anchor": "fun ComposerAgentModelStatus(",
+        "test_ids": [
+          "CON-072"
+        ]
+      },
+      {
+        "surface": "AgentModelComposerNotice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentModelComposerNotice.kt",
+        "anchor": "fun AgentModelComposerNotice(",
+        "test_ids": [
+          "CON-072"
+        ]
+      },
+      {
+        "surface": "AgentModelNoticeActions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentModelComposerNotice.kt",
+        "anchor": "fun AgentModelNoticeActions(",
+        "test_ids": [
+          "CON-072"
+        ]
+      },
+      {
+        "surface": "R.string.agent_model_change_pending",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentModelComposerNotice.kt",
+        "anchor": "R.string.agent_model_change_pending",
+        "test_ids": [
+          "CON-072"
+        ]
+      },
+      {
+        "surface": "R.string.agent_model_change_unconfirmed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentModelComposerNotice.kt",
+        "anchor": "R.string.agent_model_change_unconfirmed",
+        "test_ids": [
+          "CON-072"
+        ]
+      },
+      {
+        "surface": "R.string.agent_model_next_prompt",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentModelComposerNotice.kt",
+        "anchor": "R.string.agent_model_next_prompt",
+        "test_ids": [
+          "CON-072"
+        ]
+      },
+      {
+        "surface": "R.string.agent_model_wait_for_turn",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentModelComposerNotice.kt",
+        "anchor": "R.string.agent_model_wait_for_turn",
+        "test_ids": [
+          "CON-072"
+        ]
+      },
+      {
+        "surface": "R.string.agent_model_follow_up_selected",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentModelComposerNotice.kt",
+        "anchor": "R.string.agent_model_follow_up_selected",
+        "test_ids": [
+          "CON-072"
+        ]
+      },
+      {
+        "surface": "R.string.agent_model_follow_up",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentModelComposerNotice.kt",
+        "anchor": "R.string.agent_model_follow_up",
+        "test_ids": [
+          "CON-072"
+        ]
+      },
+      {
+        "surface": "R.string.agent_model_use_current",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentModelComposerNotice.kt",
+        "anchor": "R.string.agent_model_use_current",
+        "test_ids": [
+          "CON-072"
+        ]
+      },
+      {
+        "surface": "R.string.cancel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentModelComposerNotice.kt",
+        "anchor": "R.string.cancel",
+        "test_ids": [
+          "CON-072"
+        ]
+      },
+      {
+        "surface": "R.string.retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentModelComposerNotice.kt",
+        "anchor": "R.string.retry",
+        "test_ids": [
+          "CON-072"
+        ]
+      },
+      {
+        "surface": "R.string.dismiss",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentModelComposerNotice.kt",
+        "anchor": "R.string.dismiss",
+        "test_ids": [
+          "CON-072"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

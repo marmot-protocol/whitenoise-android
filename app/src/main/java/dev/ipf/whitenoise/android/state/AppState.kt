@@ -1855,40 +1855,6 @@ class WhiteNoiseAppState private constructor(
         }
     }
 
-    internal suspend fun sendConversationText(
-        controller: ConversationController,
-        text: String,
-        onPresentationAccepted: (String) -> Unit = {},
-        onSendSettled: (durablyAccepted: Boolean) -> Unit = {},
-        onAccepted: () -> Unit = {},
-    ): Boolean {
-        val pendingClear = captureDraftForSend(controller.boundAccountRef, controller.group.groupIdHex)
-        val outgoing = addressGroupTextForAgent(controller, text)
-        var accepted = false
-        var durablyAccepted = false
-        controller.send(
-            text = outgoing,
-            draft = pendingClear,
-            onPresentationAccepted = onPresentationAccepted,
-            onAccepted = {
-                accepted = true
-                pendingClear?.let(composerDraftExpansionBridge::hideForPendingSend)
-                onAccepted()
-            },
-            onDurablyAccepted = {
-                durablyAccepted = true
-                pendingClear?.let { clearDraftAfterSuccessfulSend(it, textOnly = true) }
-                onSendSettled(true)
-            },
-            onTerminalFailure = {
-                val toRestore = pendingClear.takeIf { accepted && !durablyAccepted }
-                toRestore?.let(composerDraftExpansionBridge::restoreAfterTerminalFailure)
-                onSendSettled(false)
-            },
-        )
-        return durablyAccepted
-    }
-
     internal suspend fun deleteDraftBeforeGroupRemoval(
         accountRef: String,
         groupIdHex: String,

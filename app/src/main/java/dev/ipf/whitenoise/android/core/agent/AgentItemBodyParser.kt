@@ -246,6 +246,7 @@ internal object AgentItemBodyParser {
         val raw = body.optJSONArray("settings").objectSequence().toList()
         val model = raw.firstOrNull { it.optString("id") == "model" }?.stringOrNull("value")
         val owner = body.stringOrNull("owner")
+        val capabilities = body.optJSONObject("capabilities")
         return AgentItemBody.Session(
             settings =
                 raw
@@ -274,7 +275,8 @@ internal object AgentItemBodyParser {
             title = AgentItemSanitizer.singleLineOrNull(body.stringOrNull("title"), MAX_AGENT_LABEL_LENGTH),
             rights = AgentRightsParser.parse(body.optJSONObject("rights")),
             label = AgentItemSanitizer.singleLineOrNull(body.stringOrNull("label"), MAX_AGENT_SHORT_TEXT_LENGTH),
-            filesIn = AgentFilesIn.parse(body.optJSONObject("capabilities")?.stringOrNull("files_in")),
+            filesIn = AgentFilesIn.parse(capabilities?.stringOrNull("files_in")),
+            foldsPromptsIntoActiveTurn = capabilities?.optString("mid_turn") == "fold",
         )
     }
 

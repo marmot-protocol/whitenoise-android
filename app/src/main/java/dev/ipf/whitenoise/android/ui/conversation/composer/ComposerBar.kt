@@ -163,6 +163,7 @@ internal fun ComposerBar(
     onCancelReply: () -> Unit,
     onSend: (text: String, onAccepted: () -> Unit) -> Unit,
     onSendWithPresentation: ((String, (String?) -> Unit) -> Unit)? = null,
+    agentModelAllowsSend: (@Composable (String) -> Boolean)? = null,
     modifier: Modifier = Modifier,
     initialDraft: TextFieldValue = TextFieldValue(""),
     onDraftChange: (TextFieldValue, Boolean) -> Unit = { _, _ -> },
@@ -697,15 +698,7 @@ internal fun ComposerBar(
     val attachmentSendEnabled = !attachmentsPreparing && !attachmentSendInFlight && onSendAttachments != null
 
     /** Rechecks dictation ownership and pending completion before ordinary Send. */
-    fun originDictationRequiresCompletion(): Boolean =
-        dictationAccountRef != null &&
-            dictationGroupIdHex != null &&
-            dictationController?.isOwnedBy(dictationAccountRef, dictationGroupIdHex) == true &&
-            dictationController.completionControlsRequired
-
-    /** This action while no dictation owns the draft, refused again on tap, for controls that leave the composer. */
-    fun (() -> Unit).unlessDictationOwnsDraft(): (() -> Unit)? =
-        if (originDictationRequiresCompletion()) null else ({ if (!originDictationRequiresCompletion()) this() })
+    fun dictationMustFinish() = dictationController.requiresComposerCompletion(dictationAccountRef, dictationGroupIdHex)
 
     // Translate mode belongs to one draft; edits keep the original text, so the mode closes for them.
     LaunchedEffect(composerTranslation, editingMessageId) {
@@ -716,8 +709,9 @@ internal fun ComposerBar(
     val translation = composerTranslation?.takeIf { editingMessageId == null }
     val activeTranslation = translation?.takeIf { it.active }
     val finishControlMorph = LocalFinishControlMorph.current
+    val modelCheck = composerModelSendCheck(agentModelAllowsSend, textState, translation)
     val submitMessage: () -> Unit = submit@{
-        if (originDictationRequiresCompletion()) return@submit
+        if (dictationMustFinish()) return@submit
         finishControlMorph()
         // An IME can commit text and request Send before the next composition.
         // Eligibility and submission must use the same live editor content.
@@ -725,6 +719,7 @@ internal fun ComposerBar(
         // Translate mode sends only a current translation of this exact text, never the source text instead.
         val outgoing =
             translation?.let { it.outgoingFor(acceptanceToken.text) ?: return@submit } ?: acceptanceToken.text
+        if (modelCheck?.blocks(outgoing, hasPendingAttachments) == true) return@submit
         if (hasPendingAttachments && editingMessageId == null) {
             if (!attachmentsPreparing && !attachmentSendInFlight && onSendAttachments != null) {
                 attachmentSendInFlight = true
@@ -1381,7 +1376,7 @@ internal fun ComposerBar(
                         hidden = dictationActiveInComposer,
                         twoSlots = (showMicButton && voiceRecordingController.locked) || stopBesideVoice,
                     )
-                val ordinarySendAlpha = if (originDictationRequiresCompletion()) 0.38f else 1f
+                val ordinarySendAlpha = if (dictationMustFinish()) 0.38f else 1f
                 // Translate mode shows Send only once the translation of this draft is ready; the gate in
                 // submitMessage stays as the safety net for Enter and the keyboard's Send action.
                 val translationReady by remember(textState, translation) {
@@ -1391,7 +1386,8 @@ internal fun ComposerBar(
                 }
                 val translationSendHidden = translation?.active == true && !draftBlank && !translationReady
                 val primaryActionEnabled =
-                    !originDictationRequiresCompletion() &&
+                    modelCheck?.allowed != false &&
+                        !dictationMustFinish() &&
                         (!showMicButton || !draftBlank || hasPendingAttachments) &&
                         (!hasPendingAttachments || editingMessageId != null || attachmentSendEnabled) &&
                         translationReady
@@ -1830,8 +1826,8 @@ internal fun ComposerBar(
                         onSearchContentHeightChange = { measured ->
                             if (measured > 0.dp) composerEmojiSearchRowHeight = measured
                         },
-                        onBrowseSets = onBrowseEmojiSets?.unlessDictationOwnsDraft(),
-                        onOpenSettings = onOpenEmojiSettings?.unlessDictationOwnsDraft(),
+                        onBrowseSets = onBrowseEmojiSets?.unlessDictationOwnsDraft(::dictationMustFinish),
+                        onOpenSettings = onOpenEmojiSettings?.unlessDictationOwnsDraft(::dictationMustFinish),
                     )
                 }
             }

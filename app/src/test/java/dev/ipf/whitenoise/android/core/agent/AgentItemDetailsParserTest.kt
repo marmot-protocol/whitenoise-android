@@ -31,9 +31,19 @@ class AgentItemDetailsParserTest {
         val cases = mapOf("none" to AgentFilesIn.None, "images" to AgentFilesIn.Images, "any" to AgentFilesIn.Any)
         for ((wire, expected) in cases) {
             val body = """{"capabilities":{"interrupt":true,"mid_turn":"queue","files_in":"$wire"}}"""
-            val session = parse("session", body)
-            assertEquals(expected, (session as AgentItemBody.Session).filesIn)
+            val session = parse("session", body) as AgentItemBody.Session
+            assertEquals(expected, session.filesIn)
+            assertFalse(session.foldsPromptsIntoActiveTurn)
         }
+    }
+
+    /** Reads the active-turn behavior and attachment limits from the same session. */
+    @Test
+    fun sessionReadsFoldAndFilesInTogether() {
+        val body = """{"capabilities":{"mid_turn":"fold","files_in":"images"}}"""
+        val session = parse("session", body) as AgentItemBody.Session
+        assertTrue(session.foldsPromptsIntoActiveTurn)
+        assertEquals(AgentFilesIn.Images, session.filesIn)
     }
 
     /** Missing, null, non-string and unknown files_in values stay unknown. */

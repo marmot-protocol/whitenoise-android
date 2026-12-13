@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.whitenoise.android.audio.VoiceRecordingController
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.MentionComposer
@@ -28,15 +29,13 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.acceptInvite
 import dev.ipf.whitenoise.android.state.isDeviceRemovedCopy
 import dev.ipf.whitenoise.android.state.mediaReferencesFor
+import dev.ipf.whitenoise.android.state.sendConversationText
 import dev.ipf.whitenoise.android.ui.chats.ConversationSearchNavBar
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentAttachmentLimit
-import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRunningBar
 import dev.ipf.whitenoise.android.ui.conversation.agent.ComposerWithAgentFiles
 import dev.ipf.whitenoise.android.ui.conversation.agent.ConversationAgentActivity
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentCommandSets
-import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentWaitingItems
-import dev.ipf.whitenoise.android.ui.conversation.agent.rememberComposerStopAction
-import dev.ipf.whitenoise.android.ui.conversation.agent.rememberWorkingAgentTurns
+import dev.ipf.whitenoise.android.ui.conversation.agent.rememberComposerAgentChrome
 import dev.ipf.whitenoise.android.ui.conversation.composer.BlockedDmComposerNotice
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAttachmentSheetState
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
@@ -219,11 +218,15 @@ internal fun ConversationBottomBar(
                             onBack = onBack,
                         )
                     ComposerGate.COMPOSER -> {
-                        val editingRecord =
-                            controller.editingMessageId?.let { id ->
-                                controller.timeline.firstOrNull { it.record.messageIdHex == id }?.record
-                            }
-                        val workingAgents = rememberWorkingAgentTurns(controller, appState)
+                        val editingRecord = controller.composerEditingRecord()
+                        val agentChrome =
+                            rememberComposerAgentChrome(
+                                controller,
+                                agentActivity,
+                                composerTextState,
+                                hasPendingAttachments,
+                                onReviewAgentItem,
+                            )
                         val draftKey = composerDraftOwnerKey(controller.boundAccountRef, controller.group.groupIdHex)
                         val secretGuard =
                             rememberComposerSecretGuard(
@@ -233,13 +236,7 @@ internal fun ConversationBottomBar(
                                 onDraftChange = onDraftChange,
                             )
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            AgentRunningBar(
-                                waiting = rememberAgentWaitingItems(controller, appState),
-                                working = workingAgents,
-                                controller = controller,
-                                agentActivity = agentActivity,
-                                onReview = onReviewAgentItem,
-                            )
+                            agentChrome.status()
                             ComposerSecretWarningHost(secretGuard, composerTextState)
                             ComposerWithAgentFiles(controller, agentActivity, hasPendingAttachments) { slot, limits ->
                                 ComposerBar(
@@ -275,6 +272,7 @@ internal fun ConversationBottomBar(
                                                 onAccepted,
                                             )
                                         },
+                                    agentModelAllowsSend = agentChrome.allowsPrompt,
                                     initialDraft = initialDraft,
                                     onDraftChange = onDraftChange,
                                     draftKey = draftKey,
@@ -284,7 +282,7 @@ internal fun ConversationBottomBar(
                                     attachmentSheetState = composerAttachmentSheet,
                                     attachmentContent = attachmentContent?.let { { it(limits) } },
                                     hasPendingAttachments = hasPendingAttachments,
-                                    agentStop = rememberComposerStopAction(workingAgents, controller, appState),
+                                    agentStop = agentChrome.stop,
                                     agentSelector = slot,
                                     attachmentsPreparing = attachmentsPreparing,
                                     onSendAttachments = secretGuard.wrapSendAttachments(onSendAttachments),
@@ -374,13 +372,19 @@ private fun ConversationPendingBottomSlot(
     }
 }
 
+/** Finds the selected edit in the current timeline for the composer preview. */
+private fun ConversationController.composerEditingRecord(): AppMessageRecordFfi? {
+    val id = editingMessageId ?: return null
+    return timeline.firstOrNull { it.record.messageIdHex == id }?.record
+}
+
 /** Sends typed composer text; group agent addressing is applied authoritatively inside [sendConversationText]. */
 private fun WhiteNoiseAppState.sendTypedText(
     controller: ConversationController,
     text: String,
     onAccepted: () -> Unit,
 ) {
-    launchMutation { sendConversationText(controller, text, onAccepted = onAccepted) }
+    launchMutation { sendConversationText(controller, text, allowAgentFollowUp = true, onAccepted = onAccepted) }
 }
 
 /** Sends typed composer text and reports the accepted presentation ID for send-flight motion. */
@@ -395,6 +399,7 @@ private fun WhiteNoiseAppState.sendTypedTextWithPresentation(
             controller = controller,
             text = text,
             onPresentationAccepted = { acceptedId = it },
+            allowAgentFollowUp = true,
             onAccepted = { onAccepted(acceptedId) },
         )
     }

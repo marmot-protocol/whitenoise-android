@@ -184,4 +184,15 @@
     <string name="agent_attachment_cant_read_one">%1$s can\'t read this file</string>
     <string name="agent_attachment_cant_read_all">%1$s can\'t read all these files</string>
     <string name="agent_attachment_some_agents_cant_read">Some agents can\'t read all these files</string>
+    <!-- Model selection above the composer. %1$s is the agent, %2$s is the chosen model. -->
+    <string name="agent_model_change_pending">Waiting for %1$s to confirm %2$s.</string>
+    <string name="agent_model_change_unconfirmed">%1$s hasn’t confirmed %2$s for the next turn.</string>
+    <string name="agent_model_next_prompt">%1$s will use %2$s for the next turn.</string>
+    <string name="agent_model_wait_for_turn">%1$s will use %2$s after the current turn finishes.</string>
+    <string name="agent_model_follow_up_selected">Send will follow up with %1$s in the current turn. %2$s is for the next turn.</string>
+    <!-- Allows the next Send to join an agent’s running turn. -->
+    <string name="agent_model_follow_up">Follow up in current turn</string>
+    <!-- Uses the current model that the agent reported. %1$s is the model name. -->
+    <string name="agent_model_use_current">Use %1$s</string>
+    <string name="agent_model_send_wait">Check the agent’s model before sending</string>
 </resources>
