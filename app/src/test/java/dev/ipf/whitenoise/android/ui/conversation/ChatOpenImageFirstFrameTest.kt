@@ -356,7 +356,7 @@ class ChatOpenImageFirstFrameTest {
                 holdSnapshotFrames = 6,
                 expectedPixelColor = Color.GREEN,
                 maxFrames = 2,
-            ) { frame ->
+            ) { frame, _ ->
                 if (frame == 0) captionOnFrameZero = hasText(SEED_CAPTION)
             }
 
@@ -388,7 +388,7 @@ class ChatOpenImageFirstFrameTest {
                 chatListOpen = true,
                 holdSnapshotFrames = 3,
                 expectedPixelColor = null,
-            ) { frame ->
+            ) { frame, _ ->
                 if (frame == 0) downloadOfferedWhileSeeded = hasDownloadAction()
                 if (frame == DEFAULT_MAX_FRAMES - 1) downloadOfferedAfterHandoff = hasDownloadAction()
             }
