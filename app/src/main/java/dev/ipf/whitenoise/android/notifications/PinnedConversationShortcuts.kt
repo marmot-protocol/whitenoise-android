@@ -384,12 +384,9 @@ internal class PinnedConversationShortcuts(
         )
     }
 
-    /** Only our explicit pin action can identify an owned pinned conversation. */
+    /** Recognizes app-owned launcher entries by their stored pin action and matching shortcut ID. */
     private fun pinCapability(shortcut: ShortcutInfoCompat): PinnedConversationCapability? =
-        shortcut.intent
-            .takeIf { it.action == PinnedConversationNavigation.ACTION_OPEN }
-            ?.let { PinnedConversationNavigation.capability(it, context) }
-            ?.takeIf { shortcut.matchesCapability(context, it) }
+        PinnedConversationNavigation.launcherInventoryCapability(shortcut.intent, shortcut.id, context)
 
     private companion object {
         const val PICTURE_IDENTITY = "dev.ipf.whitenoise.PINNED_PICTURE_IDENTITY"

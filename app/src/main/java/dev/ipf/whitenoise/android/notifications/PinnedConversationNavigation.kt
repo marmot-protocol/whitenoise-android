@@ -40,14 +40,39 @@ internal object PinnedConversationNavigation {
         intent: Intent?,
         context: Context? = null,
     ): PinnedConversationCapability? =
+        parseCapabilityWithPath(intent)
+            ?.takeIf { (path, capability) -> matchesAuthenticPath(path, capability, context) }
+            ?.second
+
+    /**
+     * Recognizes app-owned launcher entries by their stored [ACTION_OPEN] action and matching shortcut ID (keyed or
+     * pre-upgrade legacy) without requiring live credentials, so launcher refresh can redact and disable pins revoked
+     * before a failed local delete (#5135). Never use for inbound Activity taps.
+     */
+    fun launcherInventoryCapability(
+        intent: Intent?,
+        shortcutId: String,
+        context: Context,
+    ): PinnedConversationCapability? =
+        intent
+            ?.takeIf { it.action == ACTION_OPEN }
+            ?.let(::parseCapabilityWithPath)
+            ?.takeIf { (path, capability) ->
+                path == "/$shortcutId" &&
+                    (
+                        shortcutId == capability.keyedShortcutIdOrNull(context) ||
+                            shortcutId == capability.legacyShortcutId
+                    )
+            }?.second
+
+    private fun parseCapabilityWithPath(intent: Intent?): Pair<String?, PinnedConversationCapability>? =
         runCatching {
             val data = intent?.data?.takeIf(::hasExpectedLocation) ?: return@runCatching null
             val account = data.getQueryParameter("account") ?: return@runCatching null
             val group = data.getQueryParameter("group") ?: return@runCatching null
             val accountToken = data.getQueryParameter("account_token") ?: return@runCatching null
             val groupToken = data.getQueryParameter("group_token") ?: return@runCatching null
-            val capability = PinnedConversationCapability(account, group, accountToken, groupToken)
-            capability.takeIf { matchesAuthenticPath(data.path, it, context) }
+            data.path to PinnedConversationCapability(account, group, accountToken, groupToken)
         }.getOrNull()
 
     private fun hasExpectedLocation(data: Uri): Boolean {

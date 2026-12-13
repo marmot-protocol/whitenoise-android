@@ -121,20 +121,22 @@ internal object ConversationShortcutKey {
 
     private fun purgeLegacyDirectShareShortcuts(context: Context): Boolean =
         runCatching {
-            val cardIds = liveCardShortcutIds(context)
-            val staleIds =
-                ShortcutManagerCompat
-                    .getDynamicShortcuts(context)
-                    .filter { shortcut ->
-                        val isShareTarget =
-                            shortcut.categories?.contains(CONVERSATION_SHARE_TARGET_CATEGORY) == true
-                        isConversationShortcutId(shortcut.id) &&
-                            !shortcut.id.startsWith(CONVERSATION_SHARE_SHORTCUT_PREFIX) &&
-                            isShareTarget &&
-                            shortcut.id !in cardIds
-                    }.map { it.id }
-            if (staleIds.isNotEmpty()) {
-                ShortcutManagerCompat.removeDynamicShortcuts(context, staleIds)
+            synchronized(UserEventNotificationGroup.mutationLock) {
+                val protectedIds = liveCardShortcutIds(context) + InFlightConversationShortcuts.ids()
+                val staleIds =
+                    ShortcutManagerCompat
+                        .getDynamicShortcuts(context)
+                        .filter { shortcut ->
+                            val isShareTarget =
+                                shortcut.categories?.contains(CONVERSATION_SHARE_TARGET_CATEGORY) == true
+                            isConversationShortcutId(shortcut.id) &&
+                                !shortcut.id.startsWith(CONVERSATION_SHARE_SHORTCUT_PREFIX) &&
+                                isShareTarget &&
+                                shortcut.id !in protectedIds
+                        }.map { it.id }
+                if (staleIds.isNotEmpty()) {
+                    ShortcutManagerCompat.removeDynamicShortcuts(context, staleIds)
+                }
             }
             true
         }.getOrDefault(false)

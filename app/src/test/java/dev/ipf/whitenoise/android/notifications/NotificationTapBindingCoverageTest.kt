@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.inboundProfileDataString
@@ -26,6 +28,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * Invariant: every notification tap route checks that its token was issued for the account it opens. A signed tap
@@ -213,6 +217,68 @@ class NotificationTapBindingCoverageTest {
             resolveShareDirectGroupId(ShareRequest(payload, shareShortcutId), accountRef, setOf(groupId)),
         )
     }
+
+    /**
+     * Startup purge of legacy Direct Share shortcuts must serialize on [UserEventNotificationGroup.mutationLock] and
+     * protect [InFlightConversationShortcuts.ids] so a concurrent notification publication is never evicted (#5135).
+     */
+    @Test
+    fun legacyDirectSharePurgeHoldsMutationLockAndProtectsInFlightNotificationShortcut() {
+        val legacyId = checkNotNull(conversationShortcutId("account-interleave", "cd".repeat(16)))
+        val installDir = File(context.cacheDir, "shortcut-interleave-test")
+        installDir.deleteRecursively()
+        installDir.mkdirs()
+        val installContext = isolatedNoBackupContext(installDir)
+        ShortcutManagerCompat.pushDynamicShortcut(context, legacyDirectShareShortcut(legacyId))
+        val purgeStarted = CountDownLatch(1)
+        val purgeFinished = CountDownLatch(1)
+        var worker: Thread? = null
+        try {
+            synchronized(UserEventNotificationGroup.mutationLock) {
+                worker =
+                    Thread {
+                        purgeStarted.countDown()
+                        ConversationShortcutKey.warmAndPurgeLegacyShortcuts(installContext)
+                        purgeFinished.countDown()
+                    }.also(Thread::start)
+                assertTrue(purgeStarted.await(5, TimeUnit.SECONDS))
+                val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+                while (worker.state != Thread.State.BLOCKED && System.nanoTime() < deadline) Thread.yield()
+                assertEquals(Thread.State.BLOCKED, worker.state)
+                assertEquals(1L, purgeFinished.count)
+                InFlightConversationShortcuts.hold(legacyId)
+            }
+            assertTrue(purgeFinished.await(5, TimeUnit.SECONDS))
+            worker?.join(5_000L)
+            assertTrue(ShortcutManagerCompat.getDynamicShortcuts(context).any { it.id == legacyId })
+
+            InFlightConversationShortcuts.release(legacyId)
+            File(installDir, "conversation_shortcut_legacy_purge_done").delete()
+            ConversationShortcutKey.warmAndPurgeLegacyShortcuts(installContext)
+            assertFalse(ShortcutManagerCompat.getDynamicShortcuts(context).any { it.id == legacyId })
+        } finally {
+            InFlightConversationShortcuts.release(legacyId)
+            ShortcutManagerCompat.removeDynamicShortcuts(context, listOf(legacyId))
+            installDir.deleteRecursively()
+        }
+    }
+
+    private fun isolatedNoBackupContext(dir: File): Context =
+        object : ContextWrapper(context) {
+            override fun getNoBackupFilesDir(): File = dir
+
+            override fun getApplicationContext(): Context = this
+        }
+
+    private fun legacyDirectShareShortcut(id: String): ShortcutInfoCompat =
+        ShortcutInfoCompat
+            .Builder(context, id)
+            .setShortLabel("Pre-upgrade DM")
+            .setLongLabel("Pre-upgrade DM")
+            .setIntent(Intent(Intent.ACTION_VIEW))
+            .setCategories(setOf(CONVERSATION_SHARE_TARGET_CATEGORY))
+            .setLongLived(true)
+            .build()
 
     private fun source(path: String) = appModuleSource("src/main/java/dev/ipf/whitenoise/android/$path")
 

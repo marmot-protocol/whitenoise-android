@@ -439,6 +439,46 @@ class PinnedConversationNavigationTest {
             }
         }
 
+    /**
+     * If local deletion revokes a pre-upgrade pin before native deletion fails, the next launcher refresh must still
+     * recognize the app-owned legacy entry, redact its title/icon, and disable it while Activity taps stay rejected.
+     */
+    @Test
+    fun refreshRedactsAndDisablesRevokedLegacyPinAfterFailedDeleteWhileActivityTapStaysRejected() {
+        val capability = requireNotNull(tokens.issue("account-a", GROUP))
+        val legacyIntent = legacyPinIntent(capability)
+        val legacyPin =
+            ShortcutInfoCompat
+                .Builder(context, capability.legacyShortcutId)
+                .setShortLabel("Secret Group")
+                .setLongLabel("Secret Group")
+                .setIntent(legacyIntent)
+                .build()
+        val platform = PinnedShortcutTestPlatform(context)
+        platform.approve(legacyPin)
+        val shortcuts = PinnedConversationShortcuts(context, platform, tokens)
+
+        // Revoke the group token without removing the launcher pin (simulating a failed native delete).
+        tokens.revokeGroup("account-a", GROUP)
+        assertFalse(tokens.isValid(capability))
+
+        // Activity taps still require live credential validation for pre-upgrade legacy paths.
+        assertNull(PinnedConversationNavigation.capability(legacyIntent, context))
+        assertNull(PinnedConversationNavigation.target(context, legacyIntent, "account-a", locked = false))
+
+        assertTrue(shortcuts.hasPinnedConversations("account-a"))
+        assertTrue(
+            shortcuts.refresh(
+                "account-a",
+                mapOf(GROUP to PinnedConversationPresentation(title = "Secret Group")),
+            ),
+        )
+        val redacted = platform.updates.last().single()
+        assertEquals(capability.legacyShortcutId, redacted.id)
+        assertEquals(context.getString(R.string.app_name), redacted.longLabel)
+        assertTrue(capability.legacyShortcutId in platform.disabled)
+    }
+
     private fun legacyPinIntent(capability: PinnedConversationCapability): Intent =
         Intent(
             PinnedConversationNavigation.ACTION_OPEN,
