@@ -98,4 +98,7 @@
     <string name="agent_account_badge_description">AI 代理</string>
     <string name="agent_setting_suggestions">仅供参考。可用选项取决于智能体。</string>
     <string name="agent_setting_no_choices">此智能体尚未提供选项。</string>
+    <string name="agent_attachment_cant_read_one">%1$s 无法读取这个文件</string>
+    <string name="agent_attachment_cant_read_all">%1$s 无法读取其中的部分文件</string>
+    <string name="agent_attachment_some_agents_cant_read">部分代理无法读取所有文件</string>
 </resources>

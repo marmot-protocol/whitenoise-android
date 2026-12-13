@@ -24,6 +24,33 @@ class AgentItemDetailsParserTest {
         body: String,
     ) = AgentItemBodyParser.parse(JSONObject("""{"type":"$type","body":$body}"""))
 
+    @Test
+    fun sessionReadsExactFilesInWireValues() {
+        val cases = mapOf("none" to AgentFilesIn.None, "images" to AgentFilesIn.Images, "any" to AgentFilesIn.Any)
+        for ((wire, expected) in cases) {
+            val session = parse("session", """{"capabilities":{"interrupt":true,"mid_turn":"queue","files_in":"$wire"}}""")
+            assertEquals(expected, (session as AgentItemBody.Session).filesIn)
+        }
+    }
+
+    @Test
+    fun absentAndUnknownFilesInDoNotInventACapability() {
+        val bodies =
+            listOf(
+                "{}",
+                """{"capabilities":null}""",
+                """{"capabilities":[]}""",
+                """{"capabilities":{"interrupt":true}}""",
+                """{"capabilities":{"files_in":null}}""",
+                """{"capabilities":{"files_in":false}}""",
+                """{"capabilities":{"files_in":"documents"}}""",
+            )
+        for (body in bodies) {
+            val session = parse("session", body) as AgentItemBody.Session
+            assertNull(body, session.filesIn)
+        }
+    }
+
     /** A finished turn keeps its duration beside the starter and both token counts. */
     @Test
     fun turnReadsStarterDurationAndUsage() {
