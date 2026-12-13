@@ -567,7 +567,9 @@ class GroupMembersReviewScreenshotTest : ShotsComposeV2Test() {
         onDismiss: () -> Unit = {},
         onConfirm: () -> Unit = {},
     ) {
-        require((dismissEnabled == null) == (showProgress == null)) { "override dismissEnabled and showProgress together" }
+        require((dismissEnabled == null) == (showProgress == null)) {
+            "override dismissEnabled and showProgress together"
+        }
         composeRule.setFeatureShotContent(darkTheme = darkTheme, fontScale = fontScale, rtl = rtl) {
             when {
                 title == null && dismissEnabled == null ->

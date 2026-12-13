@@ -39,7 +39,10 @@ class SourceBlockTestHelpersTest {
         assertTrue("trailing" !in body)
     }
 
-    /** A missing function, an expression body and an unterminated body each throw instead of returning a partial slice. */
+    /**
+     * A missing function, an expression body and an unterminated body each throw instead of returning a partial
+     * slice.
+     */
     @Test
     fun functionBodyFailsClosedOnMissingOrBrokenDeclarations() {
         assertThrows(IllegalStateException::class.java) {
@@ -116,7 +119,10 @@ class SourceBlockTestHelpersTest {
         }
     }
 
-    /** Braces in comments and strings are skipped, a brace-ending marker is handled, and a missing marker, unbalanced block or empty marker throws. */
+    /**
+     * Braces in comments and strings are skipped, a brace-ending marker is handled, and a missing marker,
+     * unbalanced block or empty marker throws.
+     */
     @Test
     fun bracedBlockAfterRespectsTriviaAndFailsClosed() {
         val source =

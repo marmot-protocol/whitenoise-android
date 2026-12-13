@@ -194,7 +194,10 @@ private class KotlinDelimiterScanner(
         }
     }
 
-    /** Consumes one code token: enters comments and literals, counts delimiters; returns the range when depth returns to 0. */
+    /**
+     * Consumes one code token: enters comments and literals, counts delimiters; returns the range when depth
+     * returns to 0.
+     */
     private fun advanceCode(): IntRange? {
         val current = source[index]
         val next = source.getOrNull(index + 1)
