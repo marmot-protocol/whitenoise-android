@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chats_leave_groups_action">Покинуть группы</string>
+    <plurals name="chat_bulk_leave_confirm">
+        <item quantity="one">Покинуть %1$d группу и сохранить локальную историю? Она перейдёт в «Покинутые», где прошлые сообщения останутся доступны с учётом обычного срока хранения.</item>
+        <item quantity="few">Покинуть %1$d группы и сохранить локальную историю? Они перейдут в «Покинутые», где прошлые сообщения останутся доступны с учётом обычного срока хранения.</item>
+        <item quantity="many">Покинуть %1$d групп и сохранить локальную историю? Они перейдут в «Покинутые», где прошлые сообщения останутся доступны с учётом обычного срока хранения.</item>
+        <item quantity="other">Покинуть %1$d группы и сохранить локальную историю? Они перейдут в «Покинутые», где прошлые сообщения останутся доступны с учётом обычного срока хранения.</item>
+    </plurals>
+    <string name="chat_bulk_leave_review_skipped_header">Не включены в этот выход:</string>
+    <string name="chat_bulk_leave_result_summary">%1$d покинуто · %2$d в ожидании · %3$d заблокировано</string>
+    <string name="chat_bulk_leave_result_summary_with_unfinished">%1$d покинуто · %2$d в ожидании · %3$d заблокировано · %4$d не завершено. Повторная попытка продолжает только незавершённые действия.</string>
+    <string name="chat_bulk_leave_outcome_completed">Покинуто — история сохранена в «Покинутых»</string>
+    <string name="chat_bulk_leave_outcome_pending">Запрос на выход ожидает подтверждения</string>
+    <string name="chat_bulk_leave_reason_sole_member">Единственный участник — нельзя покинуть с сохранением истории</string>
+    <string name="chat_bulk_leave_reason_already_left">Вы больше не участник</string>
+    <string name="chat_bulk_leave_reason_pending_invite">Приглашение ещё не принято</string>
+    <string name="chat_bulk_leave_reason_successor_skipped">Пропущено — другой администратор не выбран</string>
+</resources>

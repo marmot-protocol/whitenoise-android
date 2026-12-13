@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chats_leave_groups_action">Salir de grupos</string>
+    <plurals name="chat_bulk_leave_confirm">
+        <item quantity="one">¿Salir de %1$d grupo y conservar su historial local? Pasará a Abandonados, donde los mensajes anteriores seguirán siendo legibles según la retención habitual.</item>
+        <item quantity="other">¿Salir de %1$d grupos y conservar su historial local? Pasarán a Abandonados, donde los mensajes anteriores seguirán siendo legibles según la retención habitual.</item>
+    </plurals>
+    <string name="chat_bulk_leave_review_skipped_header">No incluidos en esta salida:</string>
+    <string name="chat_bulk_leave_result_summary">%1$d abandonados · %2$d pendientes · %3$d bloqueados</string>
+    <string name="chat_bulk_leave_result_summary_with_unfinished">%1$d abandonados · %2$d pendientes · %3$d bloqueados · %4$d sin terminar. Reintentar continúa solo el trabajo pendiente.</string>
+    <string name="chat_bulk_leave_outcome_completed">Abandonado — historial conservado en Abandonados</string>
+    <string name="chat_bulk_leave_outcome_pending">Solicitud de salida pendiente</string>
+    <string name="chat_bulk_leave_reason_sole_member">Único miembro — no se puede conservar el historial al salir</string>
+    <string name="chat_bulk_leave_reason_already_left">Ya no eres miembro</string>
+    <string name="chat_bulk_leave_reason_pending_invite">Invitación aún no aceptada</string>
+    <string name="chat_bulk_leave_reason_successor_skipped">Omitido — no se eligió otra persona administradora</string>
+</resources>

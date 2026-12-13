@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chats_leave_groups_action">Quitter les groupes</string>
+    <plurals name="chat_bulk_leave_confirm">
+        <item quantity="one">Quitter %1$d groupe et conserver son historique local ? Il sera déplacé dans Quittés, où les messages passés restent lisibles selon la conservation habituelle.</item>
+        <item quantity="other">Quitter %1$d groupes et conserver leur historique local ? Ils seront déplacés dans Quittés, où les messages passés restent lisibles selon la conservation habituelle.</item>
+    </plurals>
+    <string name="chat_bulk_leave_review_skipped_header">Non inclus dans ce départ :</string>
+    <string name="chat_bulk_leave_result_summary">%1$d quittés · %2$d en attente · %3$d bloqués</string>
+    <string name="chat_bulk_leave_result_summary_with_unfinished">%1$d quittés · %2$d en attente · %3$d bloqués · %4$d inachevés. Réessayer reprend uniquement les étapes inachevées.</string>
+    <string name="chat_bulk_leave_outcome_completed">Quitté — historique conservé dans Quittés</string>
+    <string name="chat_bulk_leave_outcome_pending">Demande de départ en attente</string>
+    <string name="chat_bulk_leave_reason_sole_member">Seul membre — impossible de quitter tout en gardant l\'historique</string>
+    <string name="chat_bulk_leave_reason_already_left">Plus membre du groupe</string>
+    <string name="chat_bulk_leave_reason_pending_invite">Invitation pas encore acceptée</string>
+    <string name="chat_bulk_leave_reason_successor_skipped">Ignoré — aucun autre administrateur choisi</string>
+</resources>

@@ -384,7 +384,7 @@ internal suspend fun ChatsController.removeSoleMemberChat(
 }
 
 /** Match the durable native group and reject a partial or inconsistent roster before a departure decision. */
-private fun requireDepartureRoster(
+internal fun requireDepartureRoster(
     details: GroupDetailsFfi,
     groupIdHex: String,
     activeAccountId: String?,
@@ -397,7 +397,7 @@ private fun requireDepartureRoster(
 }
 
 /** The binding captured before the first read or mutation of a departure. */
-private class DepartureBinding(
+internal class DepartureBinding(
     val account: String,
     val isCurrent: () -> Boolean,
 ) {
@@ -406,7 +406,7 @@ private class DepartureBinding(
     }
 }
 
-private fun ChatsController.captureDepartureBinding(): DepartureBinding? {
+internal fun ChatsController.captureDepartureBinding(): DepartureBinding? {
     val account = accountRef ?: return null
     val epoch = bindEpoch
     val runtime = appState.runtimeGeneration

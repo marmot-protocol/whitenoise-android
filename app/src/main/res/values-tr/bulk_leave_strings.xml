@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chats_leave_groups_action">Gruplardan ayrıl</string>
+    <plurals name="chat_bulk_leave_confirm">
+        <item quantity="one">%1$d gruptan ayrılıp yerel geçmişini saklamak istiyor musunuz? Grup Ayrılanlar bölümüne taşınacak ve önceki mesajlar normal saklama kurallarına göre okunabilir kalacak.</item>
+        <item quantity="other">%1$d gruptan ayrılıp yerel geçmişlerini saklamak istiyor musunuz? Gruplar Ayrılanlar bölümüne taşınacak ve önceki mesajlar normal saklama kurallarına göre okunabilir kalacak.</item>
+    </plurals>
+    <string name="chat_bulk_leave_review_skipped_header">Bu ayrılmaya dahil edilmeyenler:</string>
+    <string name="chat_bulk_leave_result_summary">%1$d ayrıldı · %2$d bekliyor · %3$d engellendi</string>
+    <string name="chat_bulk_leave_result_summary_with_unfinished">%1$d ayrıldı · %2$d bekliyor · %3$d engellendi · %4$d bitmedi. Yeniden deneme yalnızca bitmemiş işlemleri sürdürür.</string>
+    <string name="chat_bulk_leave_outcome_completed">Ayrıldı — geçmiş Ayrılanlar bölümünde saklandı</string>
+    <string name="chat_bulk_leave_outcome_pending">Ayrılma isteği bekliyor</string>
+    <string name="chat_bulk_leave_reason_sole_member">Tek üye — geçmiş saklanarak ayrılınamaz</string>
+    <string name="chat_bulk_leave_reason_already_left">Artık üye değil</string>
+    <string name="chat_bulk_leave_reason_pending_invite">Davet henüz kabul edilmedi</string>
+    <string name="chat_bulk_leave_reason_successor_skipped">Atlandı — başka bir yönetici seçilmedi</string>
+</resources>

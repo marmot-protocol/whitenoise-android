@@ -30,14 +30,12 @@ internal fun ChatsBottomBarSlot(
     val controller = inputs.screen.controller
     val stateBatch = inputs.screen.stateBatch
     val chatListActions = inputs.screen.chatListActions
-    val actionScope = inputs.screen.actionScope
     val visibleChatIds = inputs.screen.visibleChatIds
     val selectedFolder = inputs.screen.selectedFolder
     val groupTitleCopy = inputs.screen.groupTitleCopy
     val selectionMode = inputs.selection.selectionMode
     val selectedChatIds = inputs.selection.selectedChatIds
     val leavingAndDeleting = inputs.selection.leavingAndDeleting
-    var completeSelection by inputs.selection.completeSelection
     var pendingBulkDelete by inputs.selection.pendingBulkDelete
     var pendingLeaveAndDelete by inputs.selection.pendingLeaveAndDelete
     val selectedVisibleItems = inputs.selectedVisibleItems
@@ -47,12 +45,14 @@ internal fun ChatsBottomBarSlot(
     val selectionActions = inputs.selectionActions
     val bulkArchiveAction = inputs.bulkArchiveAction
     val completeSelectAllScope = inputs.completeSelectAllScope
-    val scope = inputs.scope
-    val resources = inputs.resources
     if (selectionMode) {
         val selectionAccount = appState.activeAccountRef
         val selectionRuntime = appState.runtimeGeneration
         val selectionIds = selectedChatIds.toSet()
+        val leaveEligible =
+            !selectionBeyondLoaded &&
+                controller.accountRef != null &&
+                selectedVisibleItems.offersBulkLeaveKeepHistory(appState.activeAccount?.accountIdHex)
         // The review names the acting account, so a selection with no bound account offers nothing. Direct
         // chats alone need no separate entry: Leave and delete already forgets them.
         val abandonableSelection =
@@ -127,6 +127,23 @@ internal fun ChatsBottomBarSlot(
                     },
                 showDelete = !selectionBeyondLoaded,
                 showAddToFolder = !selectionBeyondLoaded,
+                leaveLabel =
+                    leaveEligible.takeIf { it }?.let {
+                        val eligibleCount =
+                            selectedVisibleItems.count {
+                                !it.isDm() &&
+                                    it.bulkLeaveCaptureIneligibility(appState.activeAccount?.accountIdHex) == null
+                            }
+                        stringResource(
+                            if (eligibleCount == 1) R.string.leave_group else R.string.chats_leave_groups_action,
+                        )
+                    },
+                onLeave = {
+                    if (selectedVisibleItems.none { it.group.groupIdHex in leavingAndDeleting }) {
+                        captureBulkLeaveKeepHistory(selectedVisibleItems, controller, appState, groupTitleCopy)
+                            ?.let { pendingLeaveAndDelete = it }
+                    }
+                },
                 onDeleteLocal =
                     if (
                         !selectionBeyondLoaded &&
@@ -175,33 +192,7 @@ internal fun ChatsBottomBarSlot(
                 onMovePinned = { delta -> chatListActions.movePinnedChats(selectedChatIds.toSet(), delta) },
                 onSelectAll = {
                     selectedChatIds.addAll(selectAllVisibleChats(visibleChatIds))
-                    // #2925: extend past the loaded window to MDK's complete view where it owns membership.
-                    val target = completeSelectAllScope
-                    val owner = target?.let { controller.captureChatListActionOwner { actionScope.get() } }
-                    if (target != null && owner != null) {
-                        val pending = ChatListCompleteSelection(target, resolved = false)
-                        val loadedIds = visibleChatIds
-                        completeSelection = pending
-                        scope.launch {
-                            val ids =
-                                runCatchingCancellable {
-                                    resolveCompleteChatListIds { controller.completeChatListIds(target, owner) }
-                                }.getOrNull()
-                            if (completeSelection !== pending) return@launch
-                            if (ids != null && controller.chatListActionIsCurrent(owner)) {
-                                selectedChatIds.addAll(mergeCompleteChatListIds(ids, loadedIds))
-                                completeSelection = pending.copy(resolved = true)
-                            } else {
-                                completeSelection = null
-                                if (controller.chatListActionIsCurrent(owner)) {
-                                    appState.presentTransient(
-                                        resources.getString(R.string.toast_chat_list_select_all_loaded_only),
-                                        kind = TransientNoticeKind.Information,
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    startCompleteSelectAll(inputs)
                 },
                 onDeselectAll = { actions.clearChatSelection() },
                 isCurrent = {
@@ -217,6 +208,37 @@ internal fun ChatsBottomBarSlot(
                     sameOwner && available && sameSelection
                 },
             )
+        }
+    }
+}
+
+/** #2925: extend Select all past the loaded window to MDK's complete view where it owns membership. */
+private fun startCompleteSelectAll(inputs: ChatListSelectionBarInputs) {
+    val target = inputs.completeSelectAllScope ?: return
+    val controller = inputs.screen.controller
+    val owner = controller.captureChatListActionOwner { inputs.screen.actionScope.get() } ?: return
+    val selectedChatIds = inputs.selection.selectedChatIds
+    var completeSelection by inputs.selection.completeSelection
+    val pending = ChatListCompleteSelection(target, resolved = false)
+    val loadedIds = inputs.screen.visibleChatIds
+    completeSelection = pending
+    inputs.scope.launch {
+        val ids =
+            runCatchingCancellable {
+                resolveCompleteChatListIds { controller.completeChatListIds(target, owner) }
+            }.getOrNull()
+        if (completeSelection !== pending) return@launch
+        if (ids != null && controller.chatListActionIsCurrent(owner)) {
+            selectedChatIds.addAll(mergeCompleteChatListIds(ids, loadedIds))
+            completeSelection = pending.copy(resolved = true)
+        } else {
+            completeSelection = null
+            if (controller.chatListActionIsCurrent(owner)) {
+                inputs.screen.appState.presentTransient(
+                    inputs.resources.getString(R.string.toast_chat_list_select_all_loaded_only),
+                    kind = TransientNoticeKind.Information,
+                )
+            }
         }
     }
 }
