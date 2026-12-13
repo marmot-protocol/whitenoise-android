@@ -73,7 +73,7 @@ internal fun initialConversationTimeline(
 }
 
 /** True when [messageIdHex] is in this device's "Delete for me" set, whose IDs may differ in hex case. */
-internal fun Set<String>.containsMessageId(messageIdHex: String): Boolean = any { it.equals(messageIdHex, ignoreCase = true) }
+internal fun Set<String>.containsMessageId(messageIdHex: String): Boolean = any { messageIdHex.equals(it, true) }
 
 /** True when a failed first-page load must discard the seed because no authoritative page was published. */
 internal fun shouldDiscardInitialTimelineSeedForFailure(published: Boolean): Boolean = !published
@@ -85,10 +85,16 @@ internal fun isValidMlsGroupIdHex(groupIdHex: String): Boolean =
         groupIdHex.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
 
 /** True for a preview of one or more photos. */
-private fun ChatListMessagePreviewFfi.isRenderablePhotoPreview(): Boolean = attachmentKind == ChatListAttachmentKindFfi.PHOTO && attachmentCount >= 1u
+private fun ChatListMessagePreviewFfi.isRenderablePhotoPreview(): Boolean {
+    val photo = attachmentKind == ChatListAttachmentKindFfi.PHOTO
+    return photo && attachmentCount >= 1u
+}
 
 /** True for a non-blank preview without attachments. */
-private fun ChatListMessagePreviewFfi.isRenderablePlainTextPreview(): Boolean = attachmentKind == null && attachmentCount == 0u && plaintext.isNotBlank()
+private fun ChatListMessagePreviewFfi.isRenderablePlainTextPreview(): Boolean {
+    val noAttachments = attachmentKind == null && attachmentCount == 0u
+    return noAttachments && plaintext.isNotBlank()
+}
 
 /** True when this preview is a well-formed, live kind-9 text or photo message safe to show before MDK answers. */
 private fun ChatListMessagePreviewFfi.isRenderableInitialSeed(

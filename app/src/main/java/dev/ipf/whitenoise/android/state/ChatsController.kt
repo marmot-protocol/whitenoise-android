@@ -1474,8 +1474,6 @@ class ChatsController private constructor(
     }
 
     internal val recomputeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-
-    /** Single-flight state for the chat-list photo L2 warm. */
     internal val photoThumbnailWarm = ChatListPhotoThumbnailWarmState()
 
     internal val previewEnrichment =

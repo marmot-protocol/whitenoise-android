@@ -144,7 +144,7 @@ private fun ConversationController.claimSeedThumbnailWarms(
  */
 internal suspend fun ConversationController.warmInitialDisplayThumbnails(targets: List<InitialThumbnailTarget>) {
     val account = boundAccountRef?.takeIf { it == appState.activeAccountRef } ?: return
-    val pending = collectPendingInitialThumbnailWarms(targets)
+    val pending = claimSeedWarms(targets)
     val uncachedThumbhashes =
         targets.mapNotNull {
             it.reference.thumbhash?.takeIf { th -> th.isNotBlank() && Thumbhash.cachedImageBitmap(th) == null }
@@ -180,7 +180,7 @@ internal suspend fun ConversationController.warmInitialDisplayThumbnails(targets
 }
 
 /** Claims a single-flight warm for each uncached, resolvable target that is not already warming. */
-private fun ConversationController.collectPendingInitialThumbnailWarms(targets: List<InitialThumbnailTarget>): List<PendingThumbnailWarm> =
+private fun ConversationController.claimSeedWarms(targets: List<InitialThumbnailTarget>): List<PendingThumbnailWarm> =
     targets.mapNotNull { target ->
         if (thumbnailEntryFor(target.messageIdHex, target.attachmentIndex) != null) return@mapNotNull null
         val warmKey = displayThumbnailWarmKey(target.messageIdHex, target.attachmentIndex)
