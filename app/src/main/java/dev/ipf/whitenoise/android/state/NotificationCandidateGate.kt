@@ -182,7 +182,9 @@ internal class NotificationCandidateGate(
         if (unacceptedInvite(update.accountRef, update.groupIdHex, row)) {
             return NotificationCandidateState.PendingInvite
         }
-        val latest = host.timelinePage(update.accountRef, update.groupIdHex, NOTIFICATION_CANDIDATE_PAGE_LIMIT)
+        val latest =
+            currentNotificationUpdateReadScope(update.accountRef, update.groupIdHex)?.takeLatestTimelinePage()
+                ?: host.timelinePage(update.accountRef, update.groupIdHex, NOTIFICATION_CANDIDATE_PAGE_LIMIT)
         val page =
             if (latest.any { it.messageIdHex.equals(messageIdHex, ignoreCase = true) }) {
                 latest

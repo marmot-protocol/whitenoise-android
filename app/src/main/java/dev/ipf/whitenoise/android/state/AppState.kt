@@ -186,7 +186,7 @@ class WhiteNoiseAppState private constructor(
     internal val notificationDispatcher: CoroutineDispatcher,
     private val marmotIoDispatcher: CoroutineDispatcher,
     internal val notificationCardCancellationDispatcher: CoroutineDispatcher,
-    private val notificationReceiverTimeoutMillis: () -> Long,
+    internal val notificationReceiverTimeoutMillis: () -> Long,
     private val pushWakeNowMs: () -> Long,
     private val pushWakeStorageDispatcher: CoroutineDispatcher,
     private val schedulePushWakeRecovery: () -> Boolean,
@@ -723,7 +723,7 @@ class WhiteNoiseAppState private constructor(
     private var pendingStartupUnreadRefresh: StartupUnreadRefresh? = null
 
     @Volatile
-    private var bootstrapCompleted = false
+    internal var bootstrapCompleted = false
     internal val auditLogSettingsMutex = Mutex()
     internal val auditUploadConsent = AuditUploadConsent(preferences)
     val auditUploadConsentRequired: Boolean get() = auditUploadConsent.requiresChoice
@@ -1575,13 +1575,20 @@ class WhiteNoiseAppState private constructor(
 
         override suspend fun timelineRecord(update: NotificationUpdateFfi) = notificationTimelineRecord(update)
 
-        override suspend fun groupMembers(update: NotificationUpdateFfi): List<AppGroupMemberRecordFfi> =
-            runCatchingCancellable { marmotIo { groupMembers(update.accountRef, update.groupIdHex) } }
-                .getOrNull()
-                .orEmpty()
+        override suspend fun groupMembers(update: NotificationUpdateFfi): List<AppGroupMemberRecordFfi> {
+            val read = suspend {
+                runCatchingCancellable { marmotIo { groupMembers(update.accountRef, update.groupIdHex) } }
+                    .getOrNull()
+                    .orEmpty()
+            }
+            return currentNotificationUpdateReadScope(update.accountRef, update.groupIdHex)
+                ?.memoizedGroupMembers(read) ?: read()
+        }
 
-        /** Uses the receiver's chat row, including when its chat list is cold or another account is active. */
-        override suspend fun isDirectConversation(update: NotificationUpdateFfi): Boolean = isStoredDirectChat(update)
+        /** Uses the receiver's chat row, reusing the per-update classification when already resolved. */
+        override suspend fun isDirectConversation(update: NotificationUpdateFfi): Boolean =
+            currentNotificationUpdateReadScope(update.accountRef, update.groupIdHex)?.directConversation
+                ?: isStoredDirectChat(update)
 
         override suspend fun mediaKind(update: NotificationUpdateFfi): ReplyMediaKind =
             resolveNotificationMediaKind(
@@ -2835,10 +2842,10 @@ class WhiteNoiseAppState private constructor(
         return true
     }
 
-    private fun receiverUnavailable() = IllegalStateException("notification receiver unavailable during bootstrap")
+    internal fun receiverUnavailable() = IllegalStateException("notification receiver unavailable during bootstrap")
 
     /** Await the process receiver within a caller-specific bounded budget. */
-    private suspend fun awaitNotificationReceiverForStartupWithin(timeoutMillis: Long): Boolean {
+    internal suspend fun awaitNotificationReceiverForStartupWithin(timeoutMillis: Long): Boolean {
         if (networkNotificationRecoverySuppressed) return false
         return awaitNotificationReceiverForStartup(
             notificationJob = notificationJob,
@@ -2853,22 +2860,7 @@ class WhiteNoiseAppState private constructor(
      * Starts the receiver and reports pending push catch-up success; ordinary startup can use local state on failure.
      * Push-wake owners must inspect the result and retry within their bounded background supervisor.
      */
-    suspend fun ensureNotificationRuntimeStarted(): Boolean {
-        if (!bootstrapCompleted) {
-            bootstrap()
-            val receiverReady = bootstrapCompleted && notificationReceiverActive.value
-            if (!receiverReady) throw receiverUnavailable()
-            pushWakeRecovery.drainPendingNativePushRegistrationSyncIfNeeded()
-            return pushWakeRecovery.drainPendingPushWakeCatchUpIfNeeded()
-        }
-        localNotificationPresenter.ensureChannels()
-        refreshLocalNotificationPermission()
-        if (!awaitNotificationReceiverForStartupWithin(notificationReceiverTimeoutMillis())) throw receiverUnavailable()
-        if (accounts.isEmpty()) refreshAccounts()
-        refreshLocalNotificationSettings()
-        pushWakeRecovery.drainPendingNativePushRegistrationSyncIfNeeded()
-        return pushWakeRecovery.drainPendingPushWakeCatchUpIfNeeded()
-    }
+    suspend fun ensureNotificationRuntimeStarted(): Boolean = ensureNotificationRuntimeStartedImpl()
 
     /** Captures the active notification-runtime recovery lifetime. */
     internal fun notificationRuntimeRecoveryGeneration(): Long = notificationRuntimeRecovery.capture()

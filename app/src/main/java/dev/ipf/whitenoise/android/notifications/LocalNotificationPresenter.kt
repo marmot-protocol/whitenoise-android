@@ -482,8 +482,8 @@ class LocalNotificationPresenter(
                         showStillAllowed() &&
                             NotificationChannelWriteGuard.isCurrent(channelWriteEpoch, accountRef, channelShortcutId)
                     }
-                    val channelId =
-                        resolvePostChannelId(
+                    val resolvedChannel =
+                        resolvePostChannel(
                             update = update,
                             existingCardChannel = existingCardChannel,
                             channelShortcutId = channelShortcutId,
@@ -493,8 +493,9 @@ class LocalNotificationPresenter(
                             vibrationPattern = vibrationPattern,
                             isWriteAllowed = channelWriteAllowed,
                         ) ?: return@withRegisteredShow false
-                    val silentChild =
-                        silentPost || isQuietChannel(channelId) || decision.importance == ChannelImportance.LOW
+                    val channelId = resolvedChannel.channelId
+                    val quietChannel = resolvedChannel.quiet
+                    val silentChild = silentPost || quietChannel || decision.importance == ChannelImportance.LOW
                     // #1717 evidence: the OS channel, never the app, plays this alert. Debug builds only.
                     notificationDebug {
                         messageAlertDiagnostic(context, category, channelId, existingCardChannel, silentChild).line()

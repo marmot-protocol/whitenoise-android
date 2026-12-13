@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -30,6 +31,42 @@ internal suspend fun WhiteNoiseAppState.startBootstrapWithNotificationSetup(run:
         }
     }
 }
+
+/**
+ * Starts the notification runtime and prioritizes pending push-wake message catch-up ahead of
+ * non-urgent push-token sync and settings refreshes, while still completing both before returning.
+ */
+internal suspend fun WhiteNoiseAppState.ensureNotificationRuntimeStartedImpl(): Boolean {
+    if (!bootstrapCompleted) {
+        bootstrap()
+        val receiverReady = bootstrapCompleted && notificationReceiverActive.value
+        if (!receiverReady) throw receiverUnavailable()
+        return drainPushWakeCatchUpAlongsideSync()
+    }
+    refreshLocalNotificationPermission()
+    if (!awaitNotificationReceiverForStartupWithin(notificationReceiverTimeoutMillis())) throw receiverUnavailable()
+    if (accounts.isEmpty()) refreshAccounts()
+    return coroutineScope {
+        val catchUp =
+            async(start = CoroutineStart.UNDISPATCHED) { pushWakeRecovery.drainPendingPushWakeCatchUpIfNeeded() }
+        val settingsAndSync =
+            async {
+                refreshLocalNotificationSettings()
+                pushWakeRecovery.drainPendingNativePushRegistrationSyncIfNeeded()
+            }
+        settingsAndSync.await()
+        catchUp.await()
+    }
+}
+
+private suspend fun WhiteNoiseAppState.drainPushWakeCatchUpAlongsideSync(): Boolean =
+    coroutineScope {
+        val catchUp =
+            async(start = CoroutineStart.UNDISPATCHED) { pushWakeRecovery.drainPendingPushWakeCatchUpIfNeeded() }
+        val sync = async { pushWakeRecovery.drainPendingNativePushRegistrationSyncIfNeeded() }
+        sync.await()
+        catchUp.await()
+    }
 
 /**
  * Runs local migrations, voice-draft eviction resume, draft editor reconciliation, and external

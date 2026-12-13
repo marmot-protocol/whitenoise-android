@@ -24,12 +24,15 @@ import dev.ipf.whitenoise.android.notifications.PushWakeEvent
 import dev.ipf.whitenoise.android.notifications.notificationEmojiLabelFormatter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -120,24 +123,12 @@ internal fun WhiteNoiseAppState.automaticAttachmentPolicy(accountRef: String): A
 
 /** The stored timeline row for a notification's message, or null when it has no id or the read fails. */
 internal suspend fun WhiteNoiseAppState.notificationTimelineRecord(update: NotificationUpdateFfi) =
-    update.messageIdHex?.let { messageId ->
-        runCatchingCancellable {
-            marmotIo {
-                timelineMessages(
-                    update.accountRef,
-                    TimelineMessageQueryFfi.page(
-                        groupIdHex = update.groupIdHex,
-                        search = null,
-                        before = null,
-                        beforeMessageId = null,
-                        after = null,
-                        afterMessageId = null,
-                        limit = 30u,
-                    ),
-                ).messages
-            }
-        }.getOrNull()
-            ?.firstOrNull { it.messageIdHex.equals(messageId, ignoreCase = true) }
+    update.messageIdHex?.let { id ->
+        runCatchingCancellable { notificationTimelinePage(update.accountRef, update.groupIdHex, 30u) }
+            .getOrNull()
+            ?.also { page ->
+                currentNotificationUpdateReadScope(update.accountRef, update.groupIdHex)?.recordLatestTimelinePage(page)
+            }?.firstOrNull { it.messageIdHex.equals(id, ignoreCase = true) }
     }
 
 /** The conversation's latest timeline page of at most [limit] messages. */
@@ -1157,10 +1148,7 @@ private suspend fun WhiteNoiseAppState.processNotificationUpdate(incoming: Notif
     scheduleIncomingAttachmentDownloadMaintenance(update)
     val postEpoch = notificationPostEpoch.capture()
     val accountCacheEpoch = profileCacheLifetime.capture()
-    val engineMuted = engineNotificationMuted(update)
-    val directConversation =
-        update.isDm || (update.trigger == NotificationTriggerFfi.NEW_MESSAGE && isStoredDirectChat(update))
-    memberMutePreferences.awaitReady()
+    val (engineMuted, directConversation) = loadNotificationReceiptEligibilityInputs(update)
     try {
         val shouldPost = shouldPostNotification(update, engineMuted, directConversation, reserveRepeat = true)
         recordNotificationFirstPostTiming(
@@ -1168,24 +1156,24 @@ private suspend fun WhiteNoiseAppState.processNotificationUpdate(incoming: Notif
             receivedAtElapsedMs = receivedAtElapsedMs,
             outcome = "resolved",
         )
-        val firstPost =
-            resolveNotificationFirstPost(
-                update,
-                postEpoch,
-                accountCacheEpoch,
-                engineMuted,
-                shouldPost,
-                receivedAtElapsedMs,
-            ).copy(
-                contentRemovalVersion = contentRemovalVersion,
-                profileDirectConversation = directConversation,
+        withNotificationUpdateReadScope(update.accountRef, update.groupIdHex, directConversation) {
+            val firstPost =
+                resolveNotificationFirstPost(
+                    update,
+                    postEpoch,
+                    accountCacheEpoch,
+                    engineMuted,
+                    shouldPost,
+                    receivedAtElapsedMs,
+                ).copy(
+                    contentRemovalVersion = contentRemovalVersion,
+                    profileDirectConversation = directConversation,
+                )
+            postBeforeNotificationEnrichment(
+                post = { postInitialNotificationUpdate(update, firstPost, receivedAtElapsedMs) },
+                scheduleEnrichment = { scheduleNotificationEnrichment(update, firstPost, receivedAtElapsedMs) },
             )
-        postBeforeNotificationEnrichment(
-            post = { postInitialNotificationUpdate(update, firstPost, receivedAtElapsedMs) },
-            scheduleEnrichment = {
-                scheduleNotificationEnrichment(update, firstPost, receivedAtElapsedMs)
-            },
-        )
+        }
     } finally {
         notificationProfileRepeats.finish(update, posted = false, nowMs = System.currentTimeMillis())
     }
@@ -1263,9 +1251,13 @@ private suspend fun WhiteNoiseAppState.resolveNotificationFirstPost(
     val result =
         if (shouldPost && !appLock.screenVisible) {
             notificationFirstPostContentCoordinator.resolve(stage) {
-                // Every card draws its sender, in a group too (#3635), so their private picture is warmed.
-                contactDetails.warmPrivateContactAvatar(update.accountRef, update.sender.accountIdHex)
-                notificationContentResolution.firstPost.resolve(update, localOnly = true)
+                coroutineScope {
+                    val avatar =
+                        async(start = CoroutineStart.UNDISPATCHED) {
+                            contactDetails.warmPrivateContactAvatar(update.accountRef, update.sender.accountIdHex)
+                        }
+                    notificationContentResolution.firstPost.resolve(update, localOnly = true).also { avatar.await() }
+                }
             }
         } else {
             null
