@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
@@ -52,6 +54,45 @@ class ComposerEditOverlayTailTouchTest {
         val imeBottom = mutableIntStateOf(0)
         val imeTarget = mutableIntStateOf(0)
         var underlyingClicks = 0
+        val (motion, layout) = mountTranscriptHost(sendMotion, editingId, imeBottom) { underlyingClicks++ }
+        motion.imeMetricsProvider = {
+            EditImeMetrics(imeBottom.intValue, imeTarget.intValue, navBottomPx = 0, presentedImeBottomPx = 0)
+        }
+        sendMotion.sourceFill = Color.DarkGray
+        sendMotion.sourceBorder = Color.Gray
+        sendMotion.sourceTopRadius = 24f
+        sendMotion.sourceBottomRadius = 24f
+        val source = editSource(layout)
+
+        composeRule.runOnIdle {
+            editingId.value = source.messageIdHex
+            assertTrue(motion.start(source))
+            motion.attachHandoffScrim(Color.Black)
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.runOnIdle {
+            imeTarget.intValue = 220
+            imeBottom.intValue = 110
+            Snapshot.sendApplyNotifications()
+        }
+        // The main flight completes and the scrim has faded while the stalled keyboard holds the settle tail open.
+        composeRule.mainClock.advanceTimeBy(EDIT_IME_SYNC_FLIGHT_MILLIS + 32L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(COMPOSER_EDIT_OVERLAY_TAG).assertExists()
+
+        composeRule.onRoot().performTouchInput { click(center) }
+        composeRule.waitForIdle()
+        assertEquals("A tap after the scrim fades must reach the transcript", 1, underlyingClicks)
+    }
+
+    /** Mounts the motion host over a clickable dark transcript with a composer above the keyboard inset. */
+    private fun mountTranscriptHost(
+        sendMotion: ComposerSendMotion,
+        editingId: MutableState<String?>,
+        imeBottom: MutableIntState,
+        onTranscriptClick: () -> Unit,
+    ): Pair<ComposerEditMotion, TextLayoutResult> {
         var editMotion: ComposerEditMotion? = null
         var layout: TextLayoutResult? = null
         composeRule.mainClock.autoAdvance = false
@@ -60,7 +101,7 @@ class ComposerEditOverlayTailTouchTest {
                 CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
                     ComposerMotionHost(sendMotion, editingId.value, true) {
                         editMotion = LocalComposerEditMotion.current
-                        Box(Modifier.fillMaxSize().background(Color.Black).clickable { underlyingClicks++ }) {
+                        Box(Modifier.fillMaxSize().background(Color.Black).clickable(onClick = onTranscriptClick)) {
                             Text(
                                 text = "Edit me smoothly into the composer",
                                 style = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
@@ -84,36 +125,7 @@ class ComposerEditOverlayTailTouchTest {
             }
         }
         composeRule.waitForIdle()
-        val motion = checkNotNull(editMotion)
-        motion.imeMetricsProvider = {
-            EditImeMetrics(imeBottom.intValue, imeTarget.intValue, navBottomPx = 0, presentedImeBottomPx = 0)
-        }
-        sendMotion.sourceFill = Color.DarkGray
-        sendMotion.sourceBorder = Color.Gray
-        sendMotion.sourceTopRadius = 24f
-        sendMotion.sourceBottomRadius = 24f
-        val source = editSource(checkNotNull(layout))
-
-        composeRule.runOnIdle {
-            editingId.value = source.messageIdHex
-            assertTrue(motion.start(source))
-            motion.attachHandoffScrim(Color.Black)
-            Snapshot.sendApplyNotifications()
-        }
-        composeRule.mainClock.advanceTimeByFrame()
-        composeRule.runOnIdle {
-            imeTarget.intValue = 220
-            imeBottom.intValue = 110
-            Snapshot.sendApplyNotifications()
-        }
-        // The main flight completes and the scrim has faded while the stalled keyboard holds the settle tail open.
-        composeRule.mainClock.advanceTimeBy(EDIT_IME_SYNC_FLIGHT_MILLIS + 32L)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag(COMPOSER_EDIT_OVERLAY_TAG).assertExists()
-
-        composeRule.onRoot().performTouchInput { click(center) }
-        composeRule.waitForIdle()
-        assertEquals("A tap after the scrim fades must reach the transcript", 1, underlyingClicks)
+        return checkNotNull(editMotion) to checkNotNull(layout)
     }
 
     private fun editSource(layout: TextLayoutResult): ComposerEditSource =

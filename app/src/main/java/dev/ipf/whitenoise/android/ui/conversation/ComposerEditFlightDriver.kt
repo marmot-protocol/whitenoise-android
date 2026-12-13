@@ -10,14 +10,11 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -29,8 +26,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.positionOnScreen
@@ -57,7 +52,7 @@ private const val EDIT_MAX_SCALED_FLIGHT_MILLIS = 10_000L
 private const val EDIT_CHROME_INITIAL_SCALE = 0.94f
 private val EditChromePartingDistance = 10.dp
 
-/** True when no keyboard rise will follow: a hardware keyboard, or a shown IME, including a floating one with no bottom inset. */
+/** True when no keyboard rise will follow: a hardware keyboard, or any shown IME, even a floating one with no inset. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun keyboardRiseNotExpected(): Boolean =
@@ -417,45 +412,6 @@ internal class EditDestinationCache {
         return cachedSameWrap
     }
 }
-
-/**
- * True while [flight]'s handoff scrim is visible. Derived, so the overlay recomposes only when the scrim
- * appears or finishes fading, not on every flight frame.
- */
-@Composable
-internal fun rememberEditFlightShielding(
-    flight: ComposerEditFlight,
-    progress: Animatable<Float, AnimationVector1D>,
-    chromeProgress: Animatable<Float, AnimationVector1D>,
-): Boolean {
-    val shielding by remember(flight) {
-        derivedStateOf {
-            flight.scrimColor.alpha > 0f && editBackdropPresence(progress.value, chromeProgress.value) > 0f
-        }
-    }
-    return shielding
-}
-
-/**
- * Consumes taps over the active edit scrim so rapid double-taps cannot fall through to transcript rows.
- * Attached only while [shielding]: Compose delivers a pointer to the topmost sibling it hits, so a handler
- * left on the full-screen overlay after the scrim fades would swallow taps during the keyboard settle tail.
- */
-internal fun Modifier.editFlightTouchShield(
-    key: Any,
-    shielding: Boolean,
-): Modifier =
-    if (!shielding) {
-        this
-    } else {
-        pointerInput(key) {
-            awaitPointerEventScope {
-                while (true) {
-                    awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
-                }
-            }
-        }
-    }
 
 /** Screen origin of these coordinates, falling back to window bounds when the screen position is not finite. */
 internal fun LayoutCoordinates.canvasScreenOrigin(): Offset? =

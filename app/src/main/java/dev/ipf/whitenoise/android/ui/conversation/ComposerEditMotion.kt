@@ -221,7 +221,7 @@ internal class ComposerEditMotion {
     var lastRenderedGeometry: ComposerEditFlightGeometry? = null
         private set
 
-    /** Starts a flight for [source], resetting both clocks and the keyboard state; false when motion is off or bounds are empty. */
+    /** Starts a flight for [source] with fresh clocks and keyboard state; false if motion is off or bounds empty. */
     fun start(source: ComposerEditSource): Boolean {
         if (!enabled || source.frameBoundsOnScreen.isEmpty || source.textBoundsOnScreen.isEmpty) return false
         lastRenderedGeometry = null
