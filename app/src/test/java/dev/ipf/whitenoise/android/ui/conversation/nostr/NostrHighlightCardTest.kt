@@ -258,6 +258,38 @@ class NostrHighlightCardTest {
         composeRule.onNodeWithText(context.getString(R.string.cancel)).assertIsDisplayed()
     }
 
+    @Test
+    fun nip01AuthorPubkeyInETagFourthSlotAndInvalidAddressKindsAreHandledCorrectly() {
+        val authorPk = "a".repeat(64)
+        val validEventId = "b".repeat(64)
+        val mentionEventId = "c".repeat(64)
+        val invalidAddressEvent =
+            highlightEvent(
+                content = "Fallback to unmarked e tag when a tag has non-addressable kind.",
+                tags =
+                    listOf(
+                        listOf("a", "1:$authorPk:regular-note", "", "source"),
+                        listOf("e", mentionEventId, "wss://relay.example", "mention"),
+                        listOf("e", validEventId, "wss://relay.example", authorPk),
+                    ),
+            )
+        val parsed = invalidAddressEvent.highlightContent()
+        assertEquals(validEventId, parsed.sourceEventRef)
+
+        val validAddress = "30023:$authorPk:essay-slug"
+        val addressableEvent =
+            highlightEvent(
+                content = "Valid addressable a tag still wins.",
+                tags =
+                    listOf(
+                        listOf("a", validAddress, "wss://relay.example", "source"),
+                        listOf("e", validEventId, "wss://relay.example", authorPk),
+                    ),
+            )
+        assertEquals(validAddress, addressableEvent.highlightContent().sourceEventRef)
+        assertEquals("essay-slug", addressableEvent.highlightContent().sourceEventLabel)
+    }
+
     private fun highlightEvent(
         content: String,
         tags: List<List<String>>,

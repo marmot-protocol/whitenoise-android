@@ -14,7 +14,12 @@ private const val MAX_EVENT_REF_LENGTH = 512
 private const val HEX_PUBKEY_OR_EVENT_LENGTH = 64
 private const val MAX_SOURCE_PATH_LENGTH = 48
 private const val TAG_ROLE_INDEX = 3
+private const val REPLACEABLE_KIND_MIN = 10_000
+private const val REPLACEABLE_KIND_MAX = 19_999
+private const val ADDRESSABLE_KIND_MIN = 30_000
+private const val ADDRESSABLE_KIND_MAX = 39_999
 private val HEX_64_REGEX = Regex("[0-9a-f]{$HEX_PUBKEY_OR_EVENT_LENGTH}")
+private val ADDRESS_TAG_REGEX = Regex("^(\\d+):([0-9a-fA-F]{$HEX_PUBKEY_OR_EVENT_LENGTH}):(.*)$")
 
 /** Structured, plain-text NIP-84 highlight payload extracted from a verified kind 9802 event (#5168). */
 internal data class NostrHighlightContent(
@@ -150,12 +155,14 @@ private data class SourceEventCandidate(
 
 private fun parseSourceEventCandidate(tag: List<String>): SourceEventCandidate? {
     val name = tag.firstOrNull() ?: return null
-    val marker =
+    val rawRole =
         tag
             .getOrNull(TAG_ROLE_INDEX)
             ?.trim()
             ?.lowercase(Locale.ROOT)
             .orEmpty()
+    // NIP-01 allows an `e` tag's fourth element to hold the author's 64-hex pubkey rather than a role marker.
+    val marker = if (name == "e" && HEX_64_REGEX.matches(rawRole)) "" else rawRole
     val parsed =
         when {
             marker == "mention" -> null
@@ -198,18 +205,16 @@ private fun formatSourceUrlLabel(url: String): String =
 
 private fun parseHighlightAddressTag(raw: String?): Pair<String, String>? {
     val trimmed = raw?.trim().orEmpty()
-    val firstColon = trimmed.indexOf(':')
-    val secondColon = if (firstColon >= 0) trimmed.indexOf(':', firstColon + 1) else -1
-    val shapeValid =
-        trimmed.isNotEmpty() &&
-            trimmed.length <= MAX_EVENT_REF_LENGTH &&
-            trimmed.none(Char::isISOControl) &&
-            firstColon > 0 &&
-            secondColon > firstColon + 1
-    val kind = if (shapeValid) trimmed.substring(0, firstColon).toIntOrNull()?.takeIf { it >= 0 } else null
-    val pubkey = if (kind != null) trimmed.substring(firstColon + 1, secondColon).lowercase(Locale.ROOT) else null
-    return if (kind != null && pubkey != null && HEX_64_REGEX.matches(pubkey)) {
-        val identifier = trimmed.substring(secondColon + 1)
+    val match =
+        trimmed
+            .takeIf { it.length <= MAX_EVENT_REF_LENGTH && it.none(Char::isISOControl) }
+            ?.let(ADDRESS_TAG_REGEX::matchEntire)
+    val kind = match?.groupValues?.get(1)?.toIntOrNull()
+    val pubkey = match?.groupValues?.get(2)?.lowercase(Locale.ROOT)
+    val identifier = match?.groupValues?.get(3).orEmpty()
+    val replaceable = kind == 0 || kind == 3 || kind in REPLACEABLE_KIND_MIN..REPLACEABLE_KIND_MAX
+    val validKind = kind in ADDRESSABLE_KIND_MIN..ADDRESSABLE_KIND_MAX || (identifier.isEmpty() && replaceable)
+    return if (validKind && pubkey != null) {
         val canonical = "$kind:$pubkey:$identifier"
         val label = identifier.safeField().takeIf(String::isNotBlank) ?: compactEventReference(canonical)
         canonical to label
