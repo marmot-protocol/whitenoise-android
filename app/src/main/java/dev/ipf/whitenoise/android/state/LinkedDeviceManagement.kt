@@ -8,8 +8,6 @@ import dev.ipf.marmotkit.ChatClosedToLinkedDevicesFfi
 import dev.ipf.marmotkit.GroupEventKindFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotKitException
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /** MDK's device-management reads and edits for one runtime, so tests can stand in for the native library. */
@@ -74,10 +72,7 @@ internal enum class LinkedDeviceAction {
     Repair,
 }
 
-/**
- * Why MDK did not make a device change. [Busy] and [LinkPending] have their own advice because waiting helps;
- * [Other] carries the failure for the app's copyable report.
- */
+/** Why MDK did not make a device change; [Busy] and [LinkPending] map to specific retry advice. */
 internal sealed interface LinkedDeviceActionFailure {
     val action: LinkedDeviceAction
 
@@ -131,10 +126,10 @@ internal fun linkedDeviceActionFailure(
  */
 @Stable
 internal class LinkedDeviceManagementController(
-    val accountRef: String,
+    accountRef: String,
     private val native: LinkedDeviceManagementNative,
-    private val owns: () -> Boolean = { true },
-) {
+    owns: () -> Boolean = { true },
+) : RetirableAccountOwner<LinkedDeviceAction, LinkedDeviceActionFailure>(accountRef, owns) {
     var closedChats by mutableStateOf<List<ChatClosedToLinkedDevicesFfi>?>(null)
         private set
 
@@ -143,42 +138,23 @@ internal class LinkedDeviceManagementController(
     /** Both chat counts come from the same reads that supply the roster and reasons sheet. */
     val counts: LinkedDeviceChatCounts
         get() = LinkedDeviceChatCounts(closedChats?.size, holdingRemovedDevice)
+
     var keyPackageRefreshOverdue by mutableStateOf(false)
         private set
 
     var repairNeedsConfirmation by mutableStateOf(false)
         private set
 
-    var running by mutableStateOf<LinkedDeviceAction?>(null)
-        private set
-
-    var failure by mutableStateOf<LinkedDeviceActionFailure?>(null)
-        private set
-
-    private val actions = Mutex()
-    private val reads = Mutex()
-
-    @Volatile
-    private var retired = false
-
-    private val current: Boolean
-        get() = !retired && owns()
-
-    /** Stops publishing for good. */
-    fun retire() {
-        retired = true
-    }
-
-    /** Forgets the failure once the screen has shown it. */
-    fun failureShown() {
-        failure = null
-    }
+    override fun mapFailure(
+        action: LinkedDeviceAction,
+        error: Throwable,
+    ): LinkedDeviceActionFailure = linkedDeviceActionFailure(action, error)
 
     /**
      * Re-reads both chat counts and the overdue-refresh flag. A failed read keeps the value already shown: a count
      * that could not be read is never reported as zero.
      */
-    suspend fun refresh() {
+    override suspend fun refresh() {
         reads.withLock {
             val closed = read { native.chatsClosedToLinkedDevices(accountRef) }
             val leftover = read { native.removedDeviceLeftoverChats(accountRef).toInt() }
@@ -198,9 +174,8 @@ internal class LinkedDeviceManagementController(
             when (event) {
                 is MarmotEventFfi.LinkedDevicesChanged -> event.accountLabel == accountRef
                 is MarmotEventFfi.KeyPackageRefreshOverdueChanged -> event.accountLabel == accountRef
-                is MarmotEventFfi.GroupEvent -> {
+                is MarmotEventFfi.GroupEvent ->
                     event.accountLabel == accountRef && event.event is GroupEventKindFfi.EpochChanged
-                }
                 else -> false
             }
         if (mine) refresh()
@@ -223,7 +198,7 @@ internal class LinkedDeviceManagementController(
         act(LinkedDeviceAction.Remove) { native.removeLinkedDevice(accountRef, slotIdHex) }
     }
 
-    /** Returns true only once the original group has been discarded and a fresh KeyPackage has been published. */
+    /** Returns true only once the original group has been discarded and a fresh KeyPackage published. */
     suspend fun resetForRepair(): Boolean {
         var completed = false
         act(LinkedDeviceAction.Repair) {
@@ -232,35 +207,4 @@ internal class LinkedDeviceManagementController(
         }
         return current && completed
     }
-
-    /** Runs one action, then re-reads the counts it may have changed. */
-    @Suppress("TooGenericExceptionCaught") // Every non-cancellation native failure is shown to the user once.
-    private suspend fun act(
-        action: LinkedDeviceAction,
-        run: suspend () -> Unit,
-    ) {
-        if (!current || !actions.tryLock()) return
-        try {
-            running = action
-            run()
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (error: Throwable) {
-            if (current) failure = linkedDeviceActionFailure(action, error)
-        } finally {
-            running = null
-            actions.unlock()
-        }
-        refresh()
-    }
-
-    @Suppress("TooGenericExceptionCaught") // Every non-cancellation native failure keeps the prior value.
-    private suspend fun <T> read(call: suspend () -> T): T? =
-        try {
-            call()
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (_: Throwable) {
-            null
-        }
 }
