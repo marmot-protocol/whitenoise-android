@@ -163,6 +163,7 @@ internal fun ComposerBar(
     onCancelReply: () -> Unit,
     onSend: (text: String, onAccepted: () -> Unit) -> Unit,
     onSendWithPresentation: ((String, (String?) -> Unit) -> Unit)? = null,
+    agentModelAllowsSend: ((String) -> Boolean)? = null,
     modifier: Modifier = Modifier,
     initialDraft: TextFieldValue = TextFieldValue(""),
     onDraftChange: (TextFieldValue, Boolean) -> Unit = { _, _ -> },
@@ -725,6 +726,7 @@ internal fun ComposerBar(
         // Translate mode sends only a current translation of this exact text, never the source text instead.
         val outgoing =
             translation?.let { it.outgoingFor(acceptanceToken.text) ?: return@submit } ?: acceptanceToken.text
+        if (agentModelAllowsSend?.invoke(outgoing) == false) return@submit
         if (hasPendingAttachments && editingMessageId == null) {
             if (!attachmentsPreparing && !attachmentSendInFlight && onSendAttachments != null) {
                 attachmentSendInFlight = true
@@ -1390,8 +1392,14 @@ internal fun ComposerBar(
                     }
                 }
                 val translationSendHidden = translation?.active == true && !draftBlank && !translationReady
+                val modelAllowsSend =
+                    agentModelAllowsSend?.let { allows ->
+                        val draft = textState.valueState.value.text
+                        allows(translation?.outgoingFor(draft) ?: draft)
+                    } != false
                 val primaryActionEnabled =
-                    !originDictationRequiresCompletion() &&
+                    modelAllowsSend &&
+                        !originDictationRequiresCompletion() &&
                         (!showMicButton || !draftBlank || hasPendingAttachments) &&
                         (!hasPendingAttachments || editingMessageId != null || attachmentSendEnabled) &&
                         translationReady

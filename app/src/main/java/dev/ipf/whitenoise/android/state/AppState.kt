@@ -1855,15 +1855,40 @@ class WhiteNoiseAppState private constructor(
         }
     }
 
+    @Suppress("LongParameterList", "ReturnCount") // Text entry points share presentation, settlement and admission guards.
     internal suspend fun sendConversationText(
         controller: ConversationController,
         text: String,
         onPresentationAccepted: (String) -> Unit = {},
         onSendSettled: (durablyAccepted: Boolean) -> Unit = {},
+        allowAgentFollowUp: Boolean = false,
         onAccepted: () -> Unit = {},
     ): Boolean {
-        val pendingClear = captureDraftForSend(controller.boundAccountRef, controller.group.groupIdHex)
+        val account = controller.boundAccountRef ?: return false
+        val group = controller.group.groupIdHex
+        val pendingClear = captureDraftForSend(account, group)
         val outgoing = addressGroupTextForAgent(controller, text)
+        val progress = controller.retainedAgentRequestProgress()
+        val changes = controller.modelChangesForPrompt(progress, outgoing)
+        val consumedModels =
+            if (changes.isEmpty()) {
+                changes
+            } else {
+                val reply = controller.replySelectionVersion
+                val edit = controller.editingMessageId
+                val admitted =
+                    withGroupCommitLock(account, group) {
+                        admitAgentModelPrompt(progress, account, group, changes, allowAgentFollowUp)
+                    } ?: return false
+                if (controller.boundAccountRef != account ||
+                    controller.group.groupIdHex != group ||
+                    controller.replySelectionVersion != reply ||
+                    controller.editingMessageId != edit
+                ) {
+                    return false
+                }
+                admitted
+            }
         var accepted = false
         var durablyAccepted = false
         controller.send(
@@ -1877,6 +1902,7 @@ class WhiteNoiseAppState private constructor(
             },
             onDurablyAccepted = {
                 durablyAccepted = true
+                consumedModels.forEach(progress::finishModelPrompt)
                 pendingClear?.let { clearDraftAfterSuccessfulSend(it, textOnly = true) }
                 onSendSettled(true)
             },

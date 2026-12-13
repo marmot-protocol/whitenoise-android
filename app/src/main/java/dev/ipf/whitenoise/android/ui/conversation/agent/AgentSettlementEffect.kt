@@ -15,6 +15,7 @@ import dev.ipf.whitenoise.android.state.AgentRequestProgress
 import dev.ipf.whitenoise.android.state.AgentRequestTarget
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
+import dev.ipf.whitenoise.android.state.agentModelSettlements
 import dev.ipf.whitenoise.android.state.agentNativeRequestHistory
 import dev.ipf.whitenoise.android.state.agentSettlementIds
 import dev.ipf.whitenoise.android.state.ownAgentRequests
@@ -68,11 +69,13 @@ internal fun ObserveAgentSettlementEvents(
             stream.use {
                 // The blocking native reads run on IO; confirmations write progress state back on this dispatcher.
                 withContext(Dispatchers.IO) { stream.snapshot() }.filterNot { it.invalidated }.forEach {
+                    progress.observeModelSettlements(it.agentModelSettlements())
                     progress.confirm(it.sender, it.tags.agentSettlementIds())
                 }
                 while (true) {
                     val update = withContext(Dispatchers.IO) { stream.next() }
                     val event = (update as? MessageUpdateFfi.Message)?.received?.message ?: break
+                    progress.observeModelSettlements(event.agentModelSettlements())
                     progress.confirm(event.sender, event.tags.agentSettlementIds())
                 }
             }

@@ -62,6 +62,8 @@ internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(request: Conve
         return false
     }
     val clientToken = UUID.randomUUID().toString()
+    val progress = retainedConversationStates.agentRequestProgress(request.accountRef, request.groupIdHex)
+    var consumedModels = emptyList<AgentModelChange>()
     val summary =
         withConversationTextSendOrder(request.accountRef, request.groupIdHex) {
             retryPendingConversationSend(
@@ -69,6 +71,24 @@ internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(request: Conve
                 retryableFailure = { isTransientRelaySendError(it) || isTransientRuntimeWorkerError(it) },
             ) { attempt ->
                 withGroupCommitLock(request.accountRef, request.groupIdHex) {
+                    if (attempt == 1) {
+                        val changes =
+                            detachedDictationAgentModelChanges(
+                                progress,
+                                request.accountRef,
+                                request.groupIdHex,
+                                addressed,
+                                replyTarget,
+                            ) ?: return@withGroupCommitLock null
+                        consumedModels =
+                            admitAgentModelPrompt(
+                                progress,
+                                request.accountRef,
+                                request.groupIdHex,
+                                changes,
+                                allowFollowUp = false,
+                            ) ?: return@withGroupCommitLock null
+                    }
                     marmotIo(MarmotTraceSection.TEXT_SEND) {
                         val canAdmit =
                             attempt > 1 ||
@@ -98,6 +118,7 @@ internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(request: Conve
         request.onDispatchRejectedBeforeTransport()
         false
     } else {
+        consumedModels.forEach(progress::finishModelPrompt)
         settleDetachedDictationSend(request, summary, pendingClear)
     }
 }

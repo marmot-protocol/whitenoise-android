@@ -1,0 +1,209 @@
+@file:Suppress("FunctionNaming")
+
+package dev.ipf.whitenoise.android.ui.conversation.agent
+
+import android.os.SystemClock
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.agent.AgentItemBody
+import dev.ipf.whitenoise.android.core.agent.AgentRequest
+import dev.ipf.whitenoise.android.core.agent.addressedToAgent
+import dev.ipf.whitenoise.android.state.AgentModelChange
+import dev.ipf.whitenoise.android.state.AgentModelChangeStatus
+import dev.ipf.whitenoise.android.state.AgentModelSession
+import dev.ipf.whitenoise.android.state.AgentRequestProgress
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.modelChangesForPrompt
+import dev.ipf.whitenoise.android.state.reportedModel
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+
+/** The composer can preview the same recipients its eventual outgoing text or reply will reach. */
+internal fun ConversationController.composerModelChanges(
+    progress: AgentRequestProgress,
+    target: TargetAgent?,
+    text: String,
+): List<AgentModelChange> = modelChangesForPrompt(progress, addressedToAgent(text, target?.npub))
+
+/** Loads only agents with a model selection and follows their session and turn changes. */
+@Composable
+internal fun rememberComposerModelSessions(controller: ConversationController): Map<String, AgentSelectorRead> {
+    val progress = rememberAgentRequestProgress(controller)
+    val agents = progress.trackedModelAgents.sorted()
+    val account = controller.conversationAccountRef ?: return emptyMap()
+    if (agents.isEmpty()) return emptyMap()
+    val group = controller.group.groupIdHex
+    val triggers = remember(controller, account, group) { Channel<Unit>(Channel.CONFLATED) }
+    LaunchedEffect(triggers) { observeAgentSessionChanges(controller, account, group, triggers) }
+    val choices = agents.mapNotNull(progress::modelChange)
+    for (change in choices.filter { it.status == AgentModelChangeStatus.Pending }) {
+        LaunchedEffect(progress, change) {
+            delay((change.expiresAt - SystemClock.elapsedRealtime()).coerceAtLeast(0))
+            progress.expireModelChange(change)
+        }
+    }
+    return rememberAgentSelectorReads(triggers, agents, choices to controller.timeline) { agent ->
+        val change = progress.modelChange(agent)
+        controller.appState.readAgentSelectorSession(account, group, agent)?.also { read ->
+            if (change != null) progress.observeModelSession(change, read.modelSession())
+        }
+    }
+}
+
+@Suppress("ReturnCount") // A selector with incomplete session data cannot confirm a model.
+internal fun AgentSelectorRead.modelSession(): AgentModelSession? {
+    val item = session ?: return null
+    val sessionId = item.session?.takeIf { it.isNotBlank() && item.state.isOpen } ?: return null
+    val body = item.body as? AgentItemBody.Session ?: return null
+    val activeTurnRowId = turn?.takeIf { it.session == sessionId && it.state.isOpen }?.rowId
+    return AgentModelSession(
+        item.rowId,
+        sessionId,
+        body.reportedModel,
+        body.foldsPromptsIntoActiveTurn,
+        activeTurnRowId,
+        item.version,
+    )
+}
+
+@Composable
+@Suppress("ReturnCount") // Editing and the absence of a local choice both omit the notice.
+internal fun ComposerAgentModelStatus(
+    controller: ConversationController,
+    target: TargetAgent?,
+    text: String,
+    sessions: Map<String, AgentSelectorRead>,
+    canFollowUp: Boolean,
+) {
+    if (controller.editingMessageId != null) return
+    val progress = rememberAgentRequestProgress(controller)
+    val recipients = controller.composerModelChanges(progress, target, text)
+    val selected =
+        recipients.firstOrNull { !it.allowsPrompt(sessions[it.target.agent.lowercase()]?.modelSession(), canFollowUp && recipients.size == 1) }
+            ?: recipients.firstOrNull()
+            ?: progress.trackedModelAgents.mapNotNull(progress::modelChange).maxByOrNull { it.expiresAt }
+            ?: return
+    val appState = controller.appState
+    val agent = selected.target.agent
+    val account = controller.conversationAccountRef
+    val agentName = appState.displayNameForAccount(account, agent)
+    val read = sessions[agent.lowercase()]
+    val current = read?.modelSession()
+    val activeTurn = current?.takeIf { it.foldsPromptsIntoActiveTurn }?.activeTurnRowId
+    val mayPrompt = (read?.session?.body as? AgentItemBody.Session)?.rights.allowsPrompt(controller.conversationAccountIdHex)
+    val freshTurnRequired = selected.status == AgentModelChangeStatus.Confirmed && activeTurn != null
+    AgentModelComposerNotice(
+        name = agentName,
+        model = selected.value,
+        status = selected.status,
+        freshTurnRequired = freshTurnRequired,
+        followUpSelected = selected.followUpTurnRowId == activeTurn && activeTurn != null,
+        onToggleFollowUp =
+            if (canFollowUp && mayPrompt && recipients.singleOrNull() == selected && freshTurnRequired) {
+                { progress.setModelFollowUp(selected, activeTurn.takeUnless { it == selected.followUpTurnRowId }) }
+            } else {
+                null
+            },
+        currentModel = current?.model?.takeIf { mayPrompt },
+        onUseCurrent = current?.takeIf { mayPrompt }?.let { session -> { progress.useCurrentModel(selected, session) } },
+        onRetry = rememberModelRetry(controller, selected, read),
+    )
+}
+
+@Composable
+@Suppress("ReturnCount") // The recovery action is available only for a currently writable model choice.
+private fun rememberModelRetry(
+    controller: ConversationController,
+    change: AgentModelChange,
+    read: AgentSelectorRead?,
+): (() -> Unit)? {
+    if (change.status != AgentModelChangeStatus.Unconfirmed) return null
+    val session = read?.session?.takeIf { it.state.isOpen && !it.session.isNullOrBlank() } ?: return null
+    val body = session.body as? AgentItemBody.Session ?: return null
+    val model =
+        body.settings.firstOrNull {
+            it.id == AGENT_MODEL_SETTING_ID &&
+                change.value in it.options &&
+                it.value != change.value &&
+                body.rights.allowsChange(it, controller.conversationAccountIdHex)
+        } ?: return null
+    if (!controller.canSendMessages || controller.group.pendingConfirmation) return null
+    val progress = rememberAgentRequestProgress(controller)
+    val sender = rememberAgentRequestSender(session, controller, controller.appState, progress)
+    return { sender.send(AgentRequest.Set(model.id, change.value, "${model.label} · ${change.value}")) }
+}
+
+@Composable
+@Suppress("LongParameterList")
+internal fun AgentModelComposerNotice(
+    name: String,
+    model: String,
+    status: AgentModelChangeStatus,
+    freshTurnRequired: Boolean,
+    followUpSelected: Boolean,
+    onToggleFollowUp: (() -> Unit)?,
+    currentModel: String?,
+    onUseCurrent: (() -> Unit)?,
+    onRetry: (() -> Unit)?,
+) {
+    val text =
+        when (status) {
+            AgentModelChangeStatus.Pending -> R.string.agent_model_change_pending
+            AgentModelChangeStatus.Unconfirmed -> R.string.agent_model_change_unconfirmed
+            AgentModelChangeStatus.Confirmed ->
+                when {
+                    followUpSelected -> R.string.agent_model_follow_up_selected
+                    freshTurnRequired -> R.string.agent_model_wait_for_turn
+                    else -> R.string.agent_model_next_prompt
+                }
+        }
+    val showRecovery = status == AgentModelChangeStatus.Unconfirmed && (onRetry != null || onUseCurrent != null)
+    val showActions = showRecovery || onToggleFollowUp != null
+    WhiteNoiseCallout(
+        modifier =
+            Modifier
+                .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
+                .testTag(AGENT_MODEL_NOTICE_TAG)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+        icon = R.drawable.ic_memory,
+        text = stringResource(text, name, model),
+        content =
+            if (showActions) {
+                {
+                    FlowRow {
+                        if (onToggleFollowUp != null) {
+                            TextButton(onClick = onToggleFollowUp) {
+                                Text(stringResource(if (followUpSelected) R.string.cancel else R.string.agent_model_follow_up))
+                            }
+                        }
+                        if (showRecovery && onRetry != null) {
+                            TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+                        }
+                        if (showRecovery && onUseCurrent != null && currentModel != null) {
+                            TextButton(onClick = onUseCurrent) {
+                                Text(stringResource(R.string.agent_model_use_current, currentModel))
+                            }
+                        }
+                    }
+                }
+            } else {
+                null
+            },
+    )
+}
+
+internal const val AGENT_MODEL_NOTICE_TAG = "composer.agent.model"

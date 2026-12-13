@@ -103,4 +103,12 @@
     <string name="agent_attachment_cant_read_one">%1$s bu dosyayı okuyamıyor</string>
     <string name="agent_attachment_cant_read_all">%1$s bu dosyaların tümünü okuyamıyor</string>
     <string name="agent_attachment_some_agents_cant_read">Bazı ajanlar bu dosyaların tümünü okuyamıyor</string>
+    <string name="agent_model_change_pending">%1$s adlı ajanın %2$s modelini onaylaması bekleniyor.</string>
+    <string name="agent_model_change_unconfirmed">%1$s, bir sonraki tur için %2$s modelini henüz onaylamadı.</string>
+    <string name="agent_model_next_prompt">%1$s, bir sonraki turda %2$s modelini kullanacak.</string>
+    <string name="agent_model_wait_for_turn">%1$s, mevcut tur bittikten sonra %2$s modelini kullanacak.</string>
+    <string name="agent_model_follow_up_selected">Gönderdiğiniz mesaj %1$s adlı ajanın mevcut turuna eklenecek. %2$s modeli bir sonraki turda kullanılacak.</string>
+    <string name="agent_model_follow_up">Mevcut turda devam et</string>
+    <string name="agent_model_use_current">%1$s modelini kullan</string>
+    <string name="agent_model_send_wait">Göndermeden önce ajanın modelini kontrol edin</string>
 </resources>

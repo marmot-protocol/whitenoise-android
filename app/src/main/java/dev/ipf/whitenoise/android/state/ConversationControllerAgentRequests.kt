@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.core.agent.AgentRequestEncoder
 import dev.ipf.whitenoise.android.core.agent.AgentRequestEvent
+import dev.ipf.whitenoise.android.ui.conversation.agent.AGENT_MODEL_SETTING_ID
 import dev.ipf.whitenoise.android.ui.conversation.agent.allowsSecretAnswerTo
 import dev.ipf.whitenoise.android.ui.conversation.agent.secretAnswersAllowed
 
@@ -35,6 +36,8 @@ internal suspend fun ConversationController.sendAgentRequest(
     val groupId = group.groupIdHex
     return try {
         val account = checkNotNull(boundAccountRef?.takeIf { canSendMessages && target.agent.isNotBlank() })
+        val progress = retainedAgentRequestProgress()
+        val retired = progress.retiredModelAdmission(target.rowId)
         val admission =
             appState.withGroupCommitLock(account, groupId) {
                 check(canSendMessages && boundAccountRef == account && group.groupIdHex == groupId)
@@ -48,8 +51,12 @@ internal suspend fun ConversationController.sendAgentRequest(
                     ) {
                         throw SecretAnswerRefused()
                     }
-                    agentNativeRequestHistory(account, groupId, listOf(target)).outstanding(target)
-                        ?: admitAgentRequest(account, groupId, target, event, token)
+                    val history = agentNativeRequestHistory(account, groupId, listOf(target))
+                    val outstanding = history.outstanding(target)?.takeUnless { it.eventId == retired }
+                    if (outstanding != null && request is AgentRequest.Set && request.setting == AGENT_MODEL_SETTING_ID) {
+                        check(history.matchesSetting(outstanding.eventId, request))
+                    }
+                    outstanding ?: admitAgentRequest(account, groupId, target, event, token)
                 }
             }
         Log.i("WNAgents", "event=request_result outcome=accepted action=${request.logName}")
