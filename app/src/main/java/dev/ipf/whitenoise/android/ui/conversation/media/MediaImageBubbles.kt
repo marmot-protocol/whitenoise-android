@@ -456,7 +456,7 @@ internal fun MediaImageGridTile(
         )
 
     val retryDownload = { retryAttachmentDownload(controller, messageIdHex, attachmentIndex, load.markFailed) }
-    val requestDownload = { controller.requestAttachmentDownload(messageIdHex, attachmentIndex) }
+    val requestDownload: () -> Unit = { controller.requestAttachmentDownload(messageIdHex, attachmentIndex) }
     val ready = load.presentation != null && !load.transfer.cancelling
     Box(
         modifier =
