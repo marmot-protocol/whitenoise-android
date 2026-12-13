@@ -298,7 +298,7 @@ class UntrustedInputAndMediaHygieneCoverageTest {
         val screen =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt")
         assertTrue(
-            "val attachmentRouteStates = remember(attachmentOrigin) { ConversationAttachmentRouteStates() }" in screen,
+            "val attachmentRouteStates = rememberAttachmentRouteStates(attachmentOrigin, composerGate)" in screen,
         )
     }
 

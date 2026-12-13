@@ -35,6 +35,7 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.ui.account.StartingAccount
 import dev.ipf.whitenoise.android.ui.account.StartingAccountIndicator
+import dev.ipf.whitenoise.android.ui.chats.NewMessageFlowLaunch
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
@@ -80,7 +81,7 @@ internal class NewMessageSearchFocus(
     fun take(): Boolean = pending.also { pending = false }
 }
 
-internal val LocalNewMessageFocusSearch = staticCompositionLocalOf<NewMessageSearchFocus?> { null }
+internal val LocalNewMessageLaunch = staticCompositionLocalOf<NewMessageFlowLaunch?> { null }
 
 /** Prototype discovery hierarchy driven exclusively by the caller's current native result state. */
 @Composable
@@ -103,7 +104,7 @@ internal fun NewMessageContent(
 ) {
     val query = queryState.text.toString()
     val busy = creatingHex != null
-    val focusSearch = LocalNewMessageFocusSearch.current
+    val focusSearch = LocalNewMessageLaunch.current?.searchFocus
     val searchFocus = remember { FocusRequester() }
     SettingsScaffold(
         topBarActions = { StartingAccountIndicator(startingAs) },

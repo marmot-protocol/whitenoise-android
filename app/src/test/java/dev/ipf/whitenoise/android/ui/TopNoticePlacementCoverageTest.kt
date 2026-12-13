@@ -199,6 +199,20 @@ class TopNoticePlacementCoverageTest {
         assertTrue("the owning slot must present the confirmation overlay", "AnchoredConfirmationBubble(" in region)
     }
 
+    /** The shared confirmation bubble uses the active pane's safe width rather than a fixed max-width cap (#5228). */
+    @Test fun confirmationBubbleUsesAvailablePaneWidthWithoutFixedCap() {
+        val bubble = mainSource("ui/common/ConfirmationBubble.kt").functionBody("ConfirmationBubble")
+        assertFalse(
+            "ConfirmationBubble must size to the active pane's safe width instead of hardcoding widthIn(max = ...)",
+            Regex("""\bwidthIn\s*\(""").containsMatchIn(bubble),
+        )
+        val snackbar = mainSource("ui/common/Snackbar.kt").functionBody("SwipeDismissibleSnackbar")
+        assertTrue(
+            "media-host confirmations must route through the shared ConfirmationBubble",
+            "ConfirmationBubble(" in snackbar,
+        )
+    }
+
     /** Material `Scaffold(` calls in one source, as their balanced argument lists, skipping the app's own scaffold. */
     private fun plainScaffoldCalls(source: String): List<String> {
         if (SCAFFOLD_ALIAS in source) return emptyList()

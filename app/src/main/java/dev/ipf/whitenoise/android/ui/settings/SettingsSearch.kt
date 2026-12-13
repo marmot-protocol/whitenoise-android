@@ -176,8 +176,14 @@ internal fun searchSettings(
 }
 
 @Composable
-internal fun rememberDeferredSettingsCatalog(active: Boolean): List<SettingsSearchEntry> =
-    remember(active) { if (active) settingsSearchCatalog() else emptyList() }
+internal fun rememberDeferredSettingsCatalog(active: Boolean): List<SettingsSearchEntry> {
+    val firstRun = LocalFirstRunSettings.current
+    return remember(active, firstRun) {
+        if (!active) return@remember emptyList()
+        val entries = settingsSearchCatalog()
+        if (firstRun == null) entries else entries.filter(firstRun::searchable)
+    }
+}
 
 internal fun prepareSettingsSearchIfOpen(
     searchOpen: Boolean,

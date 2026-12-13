@@ -105,10 +105,11 @@ private fun AgentSessionControls(
     }
 }
 
-/**
- * Shows a setting's current value as a disclosure that expands to its options, or to a free-text field when the agent
- * offers none, and sends the chosen value.
- */
+/** Folder paths are the only open-ended values. Never ask people to type a model or a permission flag. */
+internal val AgentSessionSetting.needsPath: Boolean
+    get() = options.isEmpty() && (id == "folder" || id == "cwd")
+
+/** The choice list follows the current session, even when choices arrive while it is open. */
 @Composable
 internal fun AgentSessionSettingControl(
     setting: AgentSessionSetting,
@@ -123,9 +124,10 @@ internal fun AgentSessionSettingControl(
             actions.onSend(AgentRequest.Set(setting.id, value, "${setting.label} · $value"))
         }
     }
-    if (setting.options.isEmpty()) {
+    if (setting.needsPath) {
         AgentSessionSettingInput(setting, actions.canSend, apply)
     } else {
+        setting.choiceNotice?.let { AgentSessionHelp(stringResource(it)) }
         Column(Modifier.selectableGroup()) {
             setting.options.forEach { value ->
                 WhiteNoiseChoiceRow(

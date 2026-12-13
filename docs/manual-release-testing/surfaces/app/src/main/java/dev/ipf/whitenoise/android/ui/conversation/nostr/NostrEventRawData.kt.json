@@ -1,0 +1,142 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventRawData.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "NostrEventRawDataView",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventRawData.kt",
+        "anchor": "fun NostrEventRawDataView(",
+        "test_ids": [
+          "RDR-001"
+        ]
+      },
+      {
+        "surface": "RawEventDataList",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventRawData.kt",
+        "anchor": "fun RawEventDataList(",
+        "test_ids": [
+          "RDR-001"
+        ]
+      },
+      {
+        "surface": "RawEventFieldCard",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventRawData.kt",
+        "anchor": "fun RawEventFieldCard(",
+        "test_ids": [
+          "RDR-001"
+        ]
+      },
+      {
+        "surface": "RawEventSectionHeading",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventRawData.kt",
+        "anchor": "fun RawEventSectionHeading(",
+        "test_ids": [
+          "RDR-001"
+        ]
+      },
+      {
+        "surface": "RawEventInertBlock",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventRawData.kt",
+        "anchor": "fun RawEventInertBlock(",
+        "test_ids": [
+          "RDR-001"
+        ]
+      },
+      {
+        "surface": "R.string.nostr_event_data_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventRawData.kt",
+        "anchor": "R.string.nostr_event_data_title",
+        "test_ids": [
+          "RDR-001"
+        ]
+      },
+      {
+        "surface": "R.string.nostr_event_copy_json",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventRawData.kt",
+        "anchor": "R.string.nostr_event_copy_json",
+        "test_ids": [
+          "RDR-001"
+        ]
+      },
+      {
+        "surface": "R.string.nostr_event_data_id",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventRawData.kt",
+        "anchor": "R.string.nostr_event_data_id",
+        "test_ids": [
+          "RDR-001"
+        ]
+      },
+      {
+        "surface": "R.string.nostr_event_data_author",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventRawData.kt",
+        "anchor": "R.string.nostr_event_data_author",
+        "test_ids": [
+          "RDR-001"
+        ]
+      },
+      {
+        "surface": "R.string.nostr_event_data_kind",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventRawData.kt",
+        "anchor": "R.string.nostr_event_data_kind",
+        "test_ids": [
+          "RDR-001"
+        ]
+      },
+      {
+        "surface": "R.string.nostr_event_data_created",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventRawData.kt",
+        "anchor": "R.string.nostr_event_data_created",
+        "test_ids": [
+          "RDR-001"
+        ]
+      },
+      {
+        "surface": "R.string.nostr_event_data_signature",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventRawData.kt",
+        "anchor": "R.string.nostr_event_data_signature",
+        "test_ids": [
+          "RDR-001"
+        ]
+      },
+      {
+        "surface": "R.string.nostr_event_data_content",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventRawData.kt",
+        "anchor": "R.string.nostr_event_data_content",
+        "test_ids": [
+          "RDR-001"
+        ]
+      },
+      {
+        "surface": "R.string.nostr_event_data_tags",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventRawData.kt",
+        "anchor": "R.string.nostr_event_data_tags",
+        "test_ids": [
+          "RDR-001"
+        ]
+      },
+      {
+        "surface": "R.string.nostr_event_data_empty",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventRawData.kt",
+        "anchor": "R.string.nostr_event_data_empty",
+        "test_ids": [
+          "RDR-001"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Scroll boundaries: NostrEventRawData",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventRawData.kt",
+        "anchor": "WhiteNoiseLazyColumn(",
+        "test_ids": [
+          "SCR-001",
+          "SCR-002",
+          "SCR-003",
+          "SCR-004"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

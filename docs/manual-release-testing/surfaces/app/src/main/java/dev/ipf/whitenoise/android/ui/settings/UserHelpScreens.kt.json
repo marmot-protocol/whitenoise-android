@@ -16,7 +16,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
         "anchor": "fun LearnTopicPage(",
         "test_ids": [
-          "SET-071"
+          "SET-071",
+          "ONB-032"
         ]
       },
       {
@@ -24,7 +25,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
         "anchor": "fun LearnWalkthroughFooter(",
         "test_ids": [
-          "SET-071"
+          "SET-071",
+          "ONB-032"
         ]
       },
       {
@@ -32,7 +34,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
         "anchor": "fun LearnWhiteNoiseScreen(",
         "test_ids": [
-          "SET-071"
+          "SET-071",
+          "ONB-032"
         ]
       }
     ],
@@ -43,6 +46,24 @@
         "anchor": "R.string.done",
         "test_ids": [
           "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.gestures_left",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
+        "anchor": "R.string.gestures_left",
+        "test_ids": [
+          "SET-071",
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.gestures_right",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
+        "anchor": "R.string.gestures_right",
+        "test_ids": [
+          "SET-071",
+          "ONB-032"
         ]
       },
       {
@@ -163,6 +184,54 @@
         "anchor": "R.string.learn_white_noise",
         "test_ids": [
           "SET-071"
+        ]
+      },
+      {
+        "surface": "Sharing instructions before account creation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
+        "anchor": "R.string.first_run_learn_share",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "Finding a friend before account creation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
+        "anchor": "R.string.first_run_learn_find",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "Group creation after setup",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
+        "anchor": "R.string.first_run_learn_groups",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "Practice message gestures in the first-run tour",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
+        "anchor": "R.string.first_run_learn_actions",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.first_run_learn_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
+        "anchor": "R.string.first_run_learn_title",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.first_run_learn_intro",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
+        "anchor": "R.string.first_run_learn_intro",
+        "test_ids": [
+          "ONB-032"
         ]
       }
     ]

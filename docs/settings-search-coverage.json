@@ -643,10 +643,6 @@
         {
           "declaration": "\"retry\"",
           "excluded": "Retry, permission-grant failure, storage recovery and update-install progress actions exist only during a transient state and retain their visible parent management entry."
-        },
-        {
-          "declaration": "\"support_identity\"",
-          "excluded": "Fixed support identity or transient retry; support management remains indexed, no account/contact values enter metadata."
         }
       ],
       "non_row_controls": [
