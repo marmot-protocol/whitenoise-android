@@ -10,7 +10,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isEnabled
@@ -297,6 +301,50 @@ class DownloadNeverOpensTest {
             VoicePlaybackController.state.value.sessionId != initialSession
         }
         composeRule.runOnIdle { VoicePlaybackController.stop() }
+    }
+
+    @Test
+    fun aSharedMediaVoiceRowCancelsThenRetriesAndDownloadsWithoutPlaying() {
+        fixture.emitAdmissionSnapshot = true
+        // Shared media is outside the conversation timeline destination.
+        fixture.state.attachmentOpens.setDestination(null)
+        val row = sharedMediaRow(reference(0).copy(mediaType = "audio/ogg", fileName = "note.ogg"))
+        val initialSession = VoicePlaybackController.state.value.sessionId
+        composeRule.setContent {
+            WhiteNoiseTheme { VoiceLibraryRow(row, controller, fixture.state, onJumpToMessage = {}) }
+        }
+        val download = appString(R.string.media_tap_to_download)
+        val cancelAction =
+            SemanticsMatcher("clickLabel=${appString(R.string.media_cancel_download)}") { node ->
+                node.config.getOrNull(SemanticsActions.OnClick)?.label == appString(R.string.media_cancel_download)
+            }
+        val cancelled = appString(R.string.media_download_cancelled)
+        awaitDescribed(download)
+        composeRule.onNodeWithContentDescription(download).performClick()
+        awaitSingleTransfer()
+        composeRule.waitUntil(WAIT_MILLIS) {
+            composeRule.waitForIdle()
+            composeRule.onAllNodes(cancelAction).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        // Cancel the active download; the row must clear loading and offer Download again.
+        composeRule.onNode(cancelAction).performClick()
+        awaitDescribed(cancelled)
+        composeRule.onNodeWithContentDescription(cancelled).assertIsEnabled()
+
+        // Tapping Download again must route through retryAttachmentTransfer and download without starting playback.
+        composeRule.onNodeWithContentDescription(cancelled).performClick()
+        composeRule.waitUntil(WAIT_MILLIS) {
+            composeRule.waitForIdle()
+            fixture.retryDemands.get() == 1 && fixture.calls.size == 2
+        }
+        composeRule.runOnIdle { fixture.calls.last().succeed(byteArrayOf(1, 2, 3, 4)) }
+        awaitDescribed(appString(R.string.voice_message_play))
+        assertEquals(
+            "a retried download started playback instead of waiting for Play",
+            initialSession,
+            VoicePlaybackController.state.value.sessionId,
+        )
     }
 
     @Test

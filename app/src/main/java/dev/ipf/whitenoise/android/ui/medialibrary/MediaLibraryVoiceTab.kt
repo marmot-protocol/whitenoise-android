@@ -40,9 +40,11 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.state.AttachmentTransferCancelledByUserException
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.presentFailure
+import dev.ipf.whitenoise.android.state.retryAttachmentTransfer
 import dev.ipf.whitenoise.android.state.voicePlaybackSource
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.Avatar
@@ -57,7 +59,10 @@ import dev.ipf.whitenoise.android.ui.conversation.media.voicePlaybackKey
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.ArrowDownward
 import dev.ipf.whitenoise.android.ui.theme.amoledSurfaceBorder
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -242,28 +247,31 @@ internal fun VoiceLibraryRow(
             transferCancelLabel = transferCancelLabel,
             transferDescription = transferDescription,
             onClick = {
-                if (!playable && transfer.active) {
-                    transfer.onCancel()
-                } else if (isPlayingThis) {
-                    VoicePlaybackController.pause()
-                } else {
-                    val probedOnDevice = onDevice == true
-                    scope.launch {
-                        val nextFile =
-                            loadOrPlayVoiceLibraryClip(
-                                context = context,
-                                controller = controller,
-                                appState = appState,
-                                row = row,
-                                pillKey = pillKey,
-                                playbackTitleCopy = playbackTitleCopy,
-                                currentFile = localFile,
-                                probedOnDevice = probedOnDevice,
-                                onLoadingChanged = { loading = it },
-                            )
-                        if (nextFile != null) localFile = nextFile
-                    }
-                }
+                handleVoiceLibraryAction(
+                    playable = playable,
+                    isPlayingThis = isPlayingThis,
+                    transfer = transfer,
+                    controller = controller,
+                    row = row,
+                    onStartLoadOrPlay = {
+                        val probedOnDevice = onDevice == true
+                        scope.launch {
+                            val nextFile =
+                                loadOrPlayVoiceLibraryClip(
+                                    context = context,
+                                    controller = controller,
+                                    appState = appState,
+                                    row = row,
+                                    pillKey = pillKey,
+                                    playbackTitleCopy = playbackTitleCopy,
+                                    currentFile = localFile,
+                                    probedOnDevice = probedOnDevice,
+                                    onLoadingChanged = { loading = it },
+                                )
+                            if (nextFile != null) localFile = nextFile
+                        }
+                    },
+                )
             },
         )
         SenderAvatar(sender = row.sender, appState = appState)
@@ -341,6 +349,33 @@ private fun VoiceLibraryActionButton(
 }
 
 /**
+ * Routes a Shared media voice button tap: cancels an active download, pauses playing audio, routes a cancelled,
+ * failed, or locally removed transfer through deliberate retry, or starts loading/playing an available clip.
+ */
+@Suppress("LongParameterList")
+private fun handleVoiceLibraryAction(
+    playable: Boolean,
+    isPlayingThis: Boolean,
+    transfer: TileTransfer,
+    controller: ConversationController,
+    row: SharedMediaRow,
+    onStartLoadOrPlay: () -> Unit,
+) {
+    when {
+        !playable && transfer.active -> transfer.onCancel()
+        isPlayingThis -> VoicePlaybackController.pause()
+        !playable && transfer.needsDeliberateRetry ->
+            controller.retryAttachmentTransfer(
+                messageIdHex = row.messageIdHex,
+                attachmentIndex = row.attachmentIndex,
+                onAccepted = onStartLoadOrPlay,
+                onFailure = {},
+            )
+        else -> onStartLoadOrPlay()
+    }
+}
+
+/**
  * Materializes a voice clip on first tap (never auto-playing) or plays an already-local clip on subsequent taps.
  * Returns the latest validated local file, or null if loading failed or was cancelled.
  */
@@ -358,25 +393,35 @@ private suspend fun loadOrPlayVoiceLibraryClip(
 ): java.io.File? {
     val (current, downloaded) = libraryClipAtTap(currentFile, probedOnDevice)
     val file =
-        current ?: runCatching {
+        current ?: try {
             onLoadingChanged(true)
-            materializeVoiceAttachment(
-                context = context,
-                controller = controller,
-                messageIdHex = row.messageIdHex,
-                attachmentIndex = row.attachmentIndex,
-                reference = row.reference,
-                mine = row.mine,
-            )
-        }.onFailure { error ->
-            if (error is kotlinx.coroutines.CancellationException) throw error
-            appState.presentFailure(
-                R.string.shared_media_voice_failed,
-                "MEDIA_LIBRARY_VOICE_LOAD",
-                error,
-            )
-        }.also { onLoadingChanged(false) }
-            .getOrNull()
+            runCatching {
+                materializeVoiceAttachment(
+                    context = context,
+                    controller = controller,
+                    messageIdHex = row.messageIdHex,
+                    attachmentIndex = row.attachmentIndex,
+                    reference = row.reference,
+                    mine = row.mine,
+                )
+            }.onFailure { error ->
+                if (error is CancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    val cancelledByUser =
+                        generateSequence<Throwable>(error) { it.cause }
+                            .any { it is AttachmentTransferCancelledByUserException }
+                    if (!cancelledByUser) throw error
+                } else {
+                    appState.presentFailure(
+                        R.string.shared_media_voice_failed,
+                        "MEDIA_LIBRARY_VOICE_LOAD",
+                        error,
+                    )
+                }
+            }.getOrNull()
+        } finally {
+            onLoadingChanged(false)
+        }
     if (file != null && downloaded) {
         controller.voicePlaybackSource(appState, row.messageIdHex, playbackTitleCopy)?.let { source ->
             VoicePlaybackController.play(pillKey, file, source = source)
