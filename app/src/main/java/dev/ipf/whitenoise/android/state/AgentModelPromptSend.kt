@@ -14,10 +14,16 @@ internal fun AgentRequestProgress.modelChangesForPrompt(
 ): List<AgentModelChange> {
     val agents = trackedModelAgents
     if (agents.isEmpty()) return emptyList()
-    val recipients = if (direct) agents else mentionedAgents + listOfNotNull(replySender?.lowercase())
+    val recipients =
+        if (direct) {
+            agents
+        } else {
+            mentionedAgents + listOfNotNull(replySender?.lowercase()) + agents.filter { answersUnaddressed(it) }
+        }
     return recipients.filter { members == null || it in members }.mapNotNull(::modelChange)
 }
 
+/** Reads the agent's open session and active turn natively, or null when none is open. */
 internal fun MarmotInterface.readAgentModelSession(
     account: String,
     group: String,
@@ -139,6 +145,7 @@ private suspend fun WhiteNoiseAppState.resolveModelPromptSession(
     return session
 }
 
+/** Tells the person to check the agent's model and leaves the draft unsent. */
 internal fun WhiteNoiseAppState.refuseAgentModelPrompt(): Nothing? {
     present(R.string.agent_model_send_wait)
     return null

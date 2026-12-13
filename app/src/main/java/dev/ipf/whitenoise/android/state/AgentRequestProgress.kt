@@ -35,10 +35,16 @@ internal class AgentRequestProgress {
 
     val trackedModelAgents: Set<String> get() = modelChanges.keys.toSet()
 
+    private val unaddressedAnswerAgents = mutableStateMapOf<String, Boolean>()
+
+    /** Whether the agent's last observed session answers group prompts that do not mention it. */
+    fun answersUnaddressed(agent: String): Boolean = unaddressedAnswerAgents[agent.lowercase()] == true
+
     fun modelChange(agent: String): AgentModelChange? = modelChanges[agent.lowercase()]
 
     fun retiredModelAdmission(rowId: String): String? = retiredModelAdmissions[rowId]
 
+    /** Starts tracking a person's model choice for an agent, replacing any earlier one. */
     fun beginModelChange(change: AgentModelChange) {
         modelChanges[change.target.agent.lowercase()] = change
     }
@@ -59,6 +65,7 @@ internal class AgentRequestProgress {
         }
     }
 
+    /** Confirms or fails pending choices from receipts that name their request. */
     fun observeModelSettlements(settlements: Sequence<AgentModelSettlement>) {
         settlements.forEach { settlement ->
             val change =
@@ -77,11 +84,13 @@ internal class AgentRequestProgress {
         }
     }
 
+    /** Fails a choice whose session timed out, closed or reports a different model; otherwise keeps it. */
     fun observeModelSession(
         change: AgentModelChange,
         current: AgentModelSession?,
         now: Long = SystemClock.elapsedRealtime(),
     ) {
+        if (current != null) unaddressedAnswerAgents[change.target.agent.lowercase()] = current.answersUnaddressed
         val sessionChanged = current == null || current.session != change.session || current.rowId != change.target.rowId
         val newEnough = current != null && change.confirmedVersion?.let { current.version >= it } != false
         val modelChanged = change.status == AgentModelChangeStatus.Confirmed && newEnough && current?.model != change.value
@@ -99,6 +108,7 @@ internal class AgentRequestProgress {
         if (change.timedOut(now)) failModelChange(change)
     }
 
+    /** Accepts the model the agent currently reports in place of an unconfirmed choice. */
     fun useCurrentModel(
         change: AgentModelChange,
         session: AgentModelSession,
@@ -116,6 +126,7 @@ internal class AgentRequestProgress {
             )
     }
 
+    /** Arms or clears a separate choice to follow up in the named running turn. */
     fun setModelFollowUp(
         change: AgentModelChange,
         turnRowId: String?,
@@ -124,11 +135,16 @@ internal class AgentRequestProgress {
         if (modelChanges[agent] == change) modelChanges[agent] = change.copy(followUpTurnRowId = turnRowId)
     }
 
+    /** Forgets a choice a prompt consumed or a person dismissed, if it is still the current one. */
     fun finishModelPrompt(change: AgentModelChange) {
         val agent = change.target.agent.lowercase()
-        if (modelChanges[agent] == change) modelChanges.remove(agent)
+        if (modelChanges[agent] == change) {
+            modelChanges.remove(agent)
+            unaddressedAnswerAgents.remove(agent)
+        }
     }
 
+    /** Marks a choice unconfirmed so Send waits for an explicit recovery. */
     private fun failModelChange(change: AgentModelChange) {
         val agent = change.target.agent.lowercase()
         if (modelChanges[agent] != change || change.status == AgentModelChangeStatus.Unconfirmed) return
@@ -195,6 +211,7 @@ internal class AgentRequestProgress {
     fun clear() {
         pending.clear()
         modelChanges.clear()
+        unaddressedAnswerAgents.clear()
         retiredModelAdmissions.clear()
         historyRevision += 1L
     }

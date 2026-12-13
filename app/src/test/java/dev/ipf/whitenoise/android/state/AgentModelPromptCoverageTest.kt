@@ -65,6 +65,37 @@ class AgentModelPromptCoverageTest {
         )
     }
 
+    /** An agent that answers every group message is a recipient of a plain prompt, so its pending model holds it. */
+    @Test
+    fun anAgentAnsweringEveryMessageHoldsUnaddressedGroupPrompts() {
+        val progress = AgentRequestProgress()
+        val change = selection()
+        progress.beginModelChange(change)
+        assertTrue(progress.modelChangesForPrompt(emptySet(), false, null).isEmpty())
+
+        progress.observeModelSession(change, currentSession().copy(answersUnaddressed = true), now = 0L)
+        assertEquals(listOf(change), progress.modelChangesForPrompt(emptySet(), false, null))
+        assertTrue(progress.modelChangesForPrompt(emptySet(), false, null, setOf(OTHER)).isEmpty())
+
+        progress.observeModelSession(change, currentSession(), now = 0L)
+        assertTrue(progress.modelChangesForPrompt(emptySet(), false, null).isEmpty())
+    }
+
+    /** A change whose session closed can be discarded, which frees Send and keeps the draft untouched. */
+    @Test
+    fun anUnconfirmedChangeWithNoOpenSessionCanBeDismissed() {
+        val progress = AgentRequestProgress()
+        val change = selection()
+        progress.beginModelChange(change)
+        progress.observeModelSession(change, null, now = 0L)
+        val unconfirmed = requireNotNull(progress.modelChange(AGENT))
+        assertEquals(AgentModelChangeStatus.Unconfirmed, unconfirmed.status)
+        assertEquals(listOf(unconfirmed), progress.modelChangesForPrompt(emptySet(), true, null))
+
+        progress.finishModelPrompt(unconfirmed)
+        assertTrue(progress.modelChangesForPrompt(emptySet(), true, null).isEmpty())
+    }
+
     @Test
     fun profileRecipientsComeFromParsedMentionsOutsideCodeAndAcrossTheOutgoingDocument() {
         val profile = "nprofile1profile"
@@ -139,6 +170,8 @@ class AgentModelPromptCoverageTest {
 
     @Test
     fun typedAndDictatedTextUseTheGateBeforeOptimismOrNativeAdmission() {
+        val mounted = appModuleSource("$MAIN/state/MountedComposerTextSend.kt")
+        assertEquals(1, Regex("fun\\s+(\\w+\\.)*sendConversationText\\s*\\(").findAll(mounted).count())
         val app = appModuleSource("$MAIN/state/MountedComposerTextSend.kt").functionBody("sendConversationText")
         val detached = appModuleSource("$MAIN/state/DraftSend.kt").functionBody("sendDetachedDictationText")
         val dictation =

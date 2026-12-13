@@ -33,6 +33,7 @@ internal data class AgentModelChange(
 ) {
     fun timedOut(now: Long): Boolean = status == AgentModelChangeStatus.Pending && now >= expiresAt
 
+    /** True when this confirmed choice lets a fresh prompt go out against the reported session. */
     fun allowsPrompt(
         current: AgentModelSession?,
         allowFollowUp: Boolean,
@@ -42,6 +43,7 @@ internal data class AgentModelChange(
         return if (activeTurn == null) followUpTurnRowId == null else allowFollowUp && followUpTurnRowId == activeTurn
     }
 
+    /** True when [other] is the same choice, so a revalidated send still owns it. */
     fun samePromptChoice(other: AgentModelChange): Boolean =
         token == other.token &&
             target == other.target &&
@@ -58,7 +60,10 @@ internal data class AgentModelSession(
     val foldsPromptsIntoActiveTurn: Boolean,
     val activeTurnRowId: String?,
     val version: Long,
+    /** True unless the session's `answers` setting is explicitly `mentions`, so unaddressed group prompts may reach the agent. */
+    val answersUnaddressed: Boolean = false,
 ) {
+    /** True when this session is the one the choice targets and reports its model. */
     fun reports(change: AgentModelChange): Boolean =
         rowId == change.target.rowId &&
             session == change.session &&
@@ -76,6 +81,7 @@ internal data class AgentModelSettlement(
     val refused: Boolean,
     val version: Long?,
 ) {
+    /** True when the receipt confirms exactly this choice. */
     fun matches(change: AgentModelChange): Boolean = rowId == change.target.rowId && session == change.session && model == change.value && version != null
 }
 
@@ -130,6 +136,7 @@ private fun agentModelSettlements(
     return requestIds.map { AgentModelSettlement(sender, it, rowId, session, model, refused, version) }
 }
 
+/** Reads the open session and its active turn from timeline rows, or null when none is open. */
 @Suppress("ReturnCount") // Each missing or unusable session field closes the send gate.
 internal fun TimelineMessageRecordFfi.currentAgentModelSession(turn: TimelineMessageRecordFfi?): AgentModelSession? {
     val item = agentItem ?: return null
@@ -148,8 +155,15 @@ internal fun TimelineMessageRecordFfi.currentAgentModelSession(turn: TimelineMes
         body.foldsPromptsIntoActiveTurn,
         activeTurnRowId,
         item.version.toLong(),
+        body.answersUnaddressed,
     )
 }
+
+/** The connector answers every member prompt in a group unless `answers` is `mentions`; `default` may mean either. */
+internal val AgentItemBody.Session.answersUnaddressed: Boolean
+    get() = settings.firstOrNull { it.id == AGENT_ANSWERS_SETTING_ID }?.let { it.value != "mentions" } ?: false
+
+internal const val AGENT_ANSWERS_SETTING_ID = "answers"
 
 internal val AgentItemBody.Session.reportedModel: String?
     get() = settings.firstOrNull { it.id == AGENT_MODEL_SETTING_ID }?.value

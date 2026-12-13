@@ -28,6 +28,7 @@ import dev.ipf.whitenoise.android.state.AgentModelChangeStatus
 import dev.ipf.whitenoise.android.state.AgentModelSession
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.mayMentionAgent
+import dev.ipf.whitenoise.android.state.answersUnaddressed
 import dev.ipf.whitenoise.android.state.modelChangesForPrompt
 import dev.ipf.whitenoise.android.state.readAgentPromptMentions
 import dev.ipf.whitenoise.android.state.reportedModel
@@ -77,6 +78,7 @@ internal fun rememberComposerModelSessions(controller: ConversationController): 
     }
 }
 
+/** Builds the model session from an open selector read, or null when it is incomplete. */
 @Suppress("ReturnCount") // A selector with incomplete session data cannot confirm a model.
 internal fun AgentSelectorRead.modelSession(): AgentModelSession? {
     val item = session ?: return null
@@ -90,9 +92,11 @@ internal fun AgentSelectorRead.modelSession(): AgentModelSession? {
         body.foldsPromptsIntoActiveTurn,
         activeTurnRowId,
         item.version,
+        body.answersUnaddressed,
     )
 }
 
+/** Shows the model choice a prompt to these recipients would wait on, with its recovery actions. */
 @Composable
 @Suppress("ReturnCount") // Editing and the absence of a local choice both omit the notice.
 internal fun ComposerAgentModelStatus(
@@ -118,6 +122,7 @@ internal fun ComposerAgentModelStatus(
     val activeTurn = current?.takeIf { it.foldsPromptsIntoActiveTurn }?.activeTurnRowId
     val mayPrompt = (read?.session?.body as? AgentItemBody.Session)?.rights.allowsPrompt(controller.conversationAccountIdHex)
     val freshTurnRequired = selected.status == AgentModelChangeStatus.Confirmed && activeTurn != null
+    val retry = rememberModelRetry(controller, selected, read)
     AgentModelComposerNotice(
         name = agentName,
         model = selected.value,
@@ -132,10 +137,17 @@ internal fun ComposerAgentModelStatus(
             },
         currentModel = current?.model?.takeIf { mayPrompt },
         onUseCurrent = current?.takeIf { mayPrompt }?.let { session -> { progress.useCurrentModel(selected, session) } },
-        onRetry = rememberModelRetry(controller, selected, read),
+        onRetry = retry,
+        onDismiss =
+            if (selected.status == AgentModelChangeStatus.Unconfirmed) {
+                { progress.finishModelPrompt(selected) }
+            } else {
+                null
+            },
     )
 }
 
+/** Returns a retry that resends the choice while the session still accepts it, otherwise null. */
 @Composable
 @Suppress("ReturnCount") // The recovery action is available only for a currently writable model choice.
 private fun rememberModelRetry(
@@ -159,6 +171,7 @@ private fun rememberModelRetry(
     return { sender.send(AgentRequest.Set(model.id, change.value, "${model.label} · ${change.value}")) }
 }
 
+/** Renders one model choice's status and the actions that apply to it. */
 @Composable
 @Suppress("LongParameterList")
 internal fun AgentModelComposerNotice(
@@ -171,6 +184,7 @@ internal fun AgentModelComposerNotice(
     currentModel: String?,
     onUseCurrent: (() -> Unit)?,
     onRetry: (() -> Unit)?,
+    onDismiss: (() -> Unit)? = null,
 ) {
     val text =
         when (status) {
@@ -183,8 +197,9 @@ internal fun AgentModelComposerNotice(
                     else -> R.string.agent_model_next_prompt
                 }
         }
-    val showRecovery = status == AgentModelChangeStatus.Unconfirmed && (onRetry != null || onUseCurrent != null)
-    val showActions = showRecovery || onToggleFollowUp != null
+    val showRecovery = status == AgentModelChangeStatus.Unconfirmed && (onRetry != null || (onUseCurrent != null && currentModel != null))
+    val showDismiss = status == AgentModelChangeStatus.Unconfirmed && !showRecovery && onDismiss != null
+    val showActions = showRecovery || showDismiss || onToggleFollowUp != null
     WhiteNoiseCallout(
         modifier =
             Modifier
@@ -204,6 +219,9 @@ internal fun AgentModelComposerNotice(
                         }
                         if (showRecovery && onRetry != null) {
                             TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+                        }
+                        if (showDismiss && onDismiss != null) {
+                            TextButton(onClick = onDismiss) { Text(stringResource(R.string.dismiss)) }
                         }
                         if (showRecovery && onUseCurrent != null && currentModel != null) {
                             TextButton(onClick = onUseCurrent) {

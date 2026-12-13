@@ -138,6 +138,7 @@ private fun AppMessageRecordFfi.matchesTarget(target: AgentRequestTarget): Boole
 /** Returns the value of the tag named `name`, or null when the tag is missing or appears more than once. */
 private fun AppMessageRecordFfi.singleTag(name: String): String? = tags.singleTagValue(name)
 
+/** Returns the tag's value only when exactly one tag of that name exists. */
 internal fun List<MessageTagFfi>.singleTagValue(name: String): String? = singleOrNull { it.values.firstOrNull() == name }?.values?.getOrNull(1)
 
 /** Event ids named by the `settles` tags, in tag order. */
