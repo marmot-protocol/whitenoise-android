@@ -151,6 +151,7 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
         runBlocking {
             val catchUpAtMs = AtomicLong(0L)
             val syncAtMs = AtomicLong(0L)
+            val syncDone = AtomicBoolean(false)
             val account = evalAccount("account-a", "11".repeat(32))
             PushTokenStore.create(appContext).setToken("eval-fcm-token-123")
             try {
@@ -167,6 +168,7 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
                     onUpsertPushRegistration = {
                         syncAtMs.compareAndSet(0L, SystemClock.elapsedRealtime())
                         Thread.sleep(60L)
+                        syncDone.set(true)
                     },
                     onCatchUpAccounts = { catchUpAtMs.compareAndSet(0L, SystemClock.elapsedRealtime()) },
                 ).use { fixture ->
@@ -175,6 +177,7 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
                     PushTokenStore.create(appContext).recordPendingNativePushRegistrationSync()
                     catchUpAtMs.set(0L)
                     syncAtMs.set(0L)
+                    syncDone.set(false)
                     val wakeStartMs = SystemClock.elapsedRealtime()
                     fixture.ensureNotificationRuntimeStarted()
                     val catchUpDelayMs = (catchUpAtMs.get() - wakeStartMs).coerceAtLeast(0L)
@@ -184,7 +187,7 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
                             "catchUpBeforePushSync=$catchUpBeforeSync syncRan=${syncAtMs.get() != 0L}",
                     )
                     assertTrue("push-wake catch-up must execute", catchUpAtMs.get() > 0L)
-                    assertTrue("pending push sync must still complete before return", syncAtMs.get() > 0L)
+                    assertTrue("pending push sync must still complete before return", syncDone.get())
                     assertTrue("catch-up must not wait behind push registration sync", catchUpBeforeSync)
                 }
             } finally {
@@ -426,11 +429,11 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
 
         /** Records a timing event and snapshots read counts when the first post is written. */
         fun recordEvent(event: NotificationFirstPostTimingEvent) {
-            events += event
             if (event.stage == NotificationFirstPostTimingStage.NotifyWritten) {
                 presentedRowsAtFirstPost.compareAndSet(-1, presentedRows.get())
                 timelinePagesAtFirstPost.compareAndSet(-1, timelinePages.get())
             }
+            events += event
         }
 
         /** Returns the first recorded event for stage [s], or null. */

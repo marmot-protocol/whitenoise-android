@@ -251,7 +251,8 @@ internal suspend fun NotificationFirstPostResolver.resolveNotificationFirstPostC
             }
         val senderName = sender.await()
         val resolvedSystem = system.await()
-        val title = resolvedSystem?.title ?: titleAsync?.await()
+        // A structured rename supplies its own title; cancel the unneeded roster lookup so it cannot hold the post.
+        val title = resolvedSystem?.title?.also { titleAsync?.cancel() } ?: titleAsync?.await()
         val preview = resolvedSystem?.body ?: previewAsync?.await()
         val mediaKind =
             if (resolvedSystem == null && needsPreview && preview.isNullOrBlank()) {
