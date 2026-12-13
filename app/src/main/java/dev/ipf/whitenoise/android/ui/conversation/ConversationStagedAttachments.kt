@@ -25,6 +25,7 @@ import dev.ipf.whitenoise.android.state.StagedAttachmentSendClaim
 import dev.ipf.whitenoise.android.state.StagedAttachmentSender
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.consumeInboundShareStreamsCapped
+import dev.ipf.whitenoise.android.state.sendAgentAddressedCaption
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerDocumentReader
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerDocumentSelection
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
@@ -209,12 +210,25 @@ internal class ConversationStagedAttachments(
             removeAcceptedDocumentOccurrences(pendingDocumentUris, sendingDocuments)
     }
 
-    // Dictation's Send never sees the composer's staged attachments, so it asks the controller for this
-    // same send. The updated reference keeps the registered sender on the newest media owner.
+    /**
+     * The one attachment send for keyboard Send and dictation Send alike. Dictation's Send never sees the composer's
+     * staged attachments, so it asks the controller for this same send; the updated reference keeps the registered
+     * sender on the newest media owner. The caption is addressed to the chat's targeted agent, like a typed text send.
+     */
     fun confirmAndSend(
         caption: String,
         onResult: (Boolean) -> Unit,
         onCaptionSettled: () -> Unit = {},
+    ) {
+        owner.appState.sendAgentAddressedCaption(owner.controller, caption, onResult) { addressed ->
+            confirmAddressedAndSend(addressed, onResult, onCaptionSettled)
+        }
+    }
+
+    private fun confirmAddressedAndSend(
+        caption: String,
+        onResult: (Boolean) -> Unit,
+        onCaptionSettled: () -> Unit,
     ) {
         val documents = pendingDocumentUris
         val choices = owner.mediaSender.pdfChoices
