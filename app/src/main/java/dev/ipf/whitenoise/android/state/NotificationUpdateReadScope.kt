@@ -3,11 +3,11 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
+import dev.ipf.marmotkit.PresentedChatListRowFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.ReplyMediaKind
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.prepareNotificationEmojiLabels
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -32,10 +32,14 @@ private const val GROUP_LOG_PREFIX_LENGTH = 8
 internal class NotificationUpdateReadScope(
     private val accountRef: String,
     private val groupIdHex: String,
-    val directConversation: Boolean,
 ) : AbstractCoroutineContextElement(Key) {
-    private val groupMembersLock = Any()
+    private val lock = Any()
     private var groupMembersDeferred: Deferred<List<AppGroupMemberRecordFfi>>? = null
+    private var presentedRowDeferred: Deferred<PresentedChatListRowFfi?>? = null
+
+    @Volatile
+    var directConversation: Boolean? = null
+        private set
 
     @Volatile
     private var latestTimelinePage: List<TimelineMessageRecordFfi>? = null
@@ -46,40 +50,30 @@ internal class NotificationUpdateReadScope(
         targetGroupIdHex: String,
     ): Boolean = accountRef == targetAccountRef && groupIdHex.equals(targetGroupIdHex, ignoreCase = true)
 
+    /** Records the resolved direct-conversation classification for reuse within this update. */
+    fun recordDirectConversation(isDirect: Boolean) {
+        directConversation = isDirect
+    }
+
     /** Runs [load] at most once for this update; concurrent callers share the in-flight read. */
-    @Suppress("TooGenericExceptionCaught")
     suspend fun memoizedGroupMembers(
         load: suspend () -> List<AppGroupMemberRecordFfi>,
-    ): List<AppGroupMemberRecordFfi> {
-        val existing: Deferred<List<AppGroupMemberRecordFfi>>?
-        val created: CompletableDeferred<List<AppGroupMemberRecordFfi>>?
-        synchronized(groupMembersLock) {
-            existing = groupMembersDeferred
-            created =
-                if (existing == null) {
-                    CompletableDeferred<List<AppGroupMemberRecordFfi>>().also { groupMembersDeferred = it }
-                } else {
-                    null
-                }
-        }
-        if (existing != null) return existing.await()
-        val deferred = requireNotNull(created)
-        return try {
-            load().also(deferred::complete)
-        } catch (cancelled: CancellationException) {
-            synchronized(groupMembersLock) {
-                if (groupMembersDeferred === deferred) groupMembersDeferred = null
-            }
-            deferred.cancel(cancelled)
-            throw cancelled
-        } catch (error: Throwable) {
-            synchronized(groupMembersLock) {
-                if (groupMembersDeferred === deferred) groupMembersDeferred = null
-            }
-            deferred.completeExceptionally(error)
-            throw error
-        }
-    }
+    ): List<AppGroupMemberRecordFfi> =
+        singleFlight(
+            get = { groupMembersDeferred },
+            set = { groupMembersDeferred = it },
+            load = load,
+        )
+
+    /** Runs [load] at most once for this update; concurrent callers share the in-flight read. */
+    suspend fun memoizedPresentedRow(
+        load: suspend () -> PresentedChatListRowFfi?,
+    ): PresentedChatListRowFfi? =
+        singleFlight(
+            get = { presentedRowDeferred },
+            set = { presentedRowDeferred = it },
+            load = load,
+        )
 
     /** Records the latest 30-row page fetched during first-post resolution for reuse by the candidate gate. */
     fun recordLatestTimelinePage(page: List<TimelineMessageRecordFfi>) {
@@ -93,6 +87,40 @@ internal class NotificationUpdateReadScope(
         return page
     }
 
+    private suspend fun <T> singleFlight(
+        get: () -> Deferred<T>?,
+        set: (Deferred<T>?) -> Unit,
+        load: suspend () -> T,
+    ): T {
+        val existing: Deferred<T>?
+        val created: CompletableDeferred<T>?
+        synchronized(lock) {
+            existing = get()
+            created =
+                if (existing == null) {
+                    CompletableDeferred<T>().also(set)
+                } else {
+                    null
+                }
+        }
+        if (existing != null) return existing.await()
+        val deferred = requireNotNull(created)
+        var completed = false
+        return try {
+            load().also {
+                completed = true
+                deferred.complete(it)
+            }
+        } finally {
+            if (!completed) {
+                synchronized(lock) {
+                    if (get() === deferred) set(null)
+                }
+                deferred.cancel()
+            }
+        }
+    }
+
     companion object Key : CoroutineContext.Key<NotificationUpdateReadScope>
 }
 
@@ -100,12 +128,11 @@ internal class NotificationUpdateReadScope(
 internal suspend fun <T> withNotificationUpdateReadScope(
     accountRef: String,
     groupIdHex: String,
-    directConversation: Boolean,
-    block: suspend () -> T,
-): T =
-    withContext(NotificationUpdateReadScope(accountRef, groupIdHex, directConversation)) {
-        block()
-    }
+    block: suspend (NotificationUpdateReadScope) -> T,
+): T {
+    val scope = NotificationUpdateReadScope(accountRef, groupIdHex)
+    return withContext(scope) { block(scope) }
+}
 
 /** Returns the active per-update read scope when it matches [accountRef] and [groupIdHex]. */
 internal suspend fun currentNotificationUpdateReadScope(
@@ -123,10 +150,11 @@ internal data class NotificationReceiptEligibilityInputs(
 /** Overlaps mute settings, direct-chat classification, and member-mute readiness for one incoming update. */
 internal suspend fun WhiteNoiseAppState.loadNotificationReceiptEligibilityInputs(
     update: NotificationUpdateFfi,
+    readEngineMuted: suspend () -> Boolean,
     awaitMemberMutesReady: suspend () -> Unit,
 ): NotificationReceiptEligibilityInputs =
     coroutineScope {
-        val muted = async(start = CoroutineStart.UNDISPATCHED) { engineNotificationMuted(update) }
+        val muted = async(start = CoroutineStart.UNDISPATCHED) { readEngineMuted() }
         val direct =
             async(start = CoroutineStart.UNDISPATCHED) {
                 update.isDm || (update.trigger == NotificationTriggerFfi.NEW_MESSAGE && isStoredDirectChat(update))

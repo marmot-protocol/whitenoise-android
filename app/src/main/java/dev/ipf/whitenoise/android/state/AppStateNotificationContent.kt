@@ -604,7 +604,9 @@ private suspend fun WhiteNoiseAppState.storedConversationIdentity(update: Notifi
 
 /** Reads the exact receiver-owned presentation without waiting for a chat list to bind. */
 internal suspend fun WhiteNoiseAppState.presentedNotificationChatRow(update: NotificationUpdateFfi) =
-    runCatchingCancellable { marmotIo { presentedChatListRow(update.accountRef, update.groupIdHex) } }.getOrNull()
+    currentNotificationUpdateReadScope(update.accountRef, update.groupIdHex)?.memoizedPresentedRow {
+        runCatchingCancellable { marmotIo { presentedChatListRow(update.accountRef, update.groupIdHex) } }.getOrNull()
+    } ?: runCatchingCancellable { marmotIo { presentedChatListRow(update.accountRef, update.groupIdHex) } }.getOrNull()
 
 /**
  * #3635: [storedConversationIdentity] for a row already read. Once the loader decodes the row's stored picture, it
@@ -1148,16 +1150,21 @@ private suspend fun WhiteNoiseAppState.processNotificationUpdate(incoming: Notif
     scheduleIncomingAttachmentDownloadMaintenance(update)
     val postEpoch = notificationPostEpoch.capture()
     val accountCacheEpoch = profileCacheLifetime.capture()
-    val (engineMuted, directConversation) =
-        loadNotificationReceiptEligibilityInputs(update) { memberMutePreferences.awaitReady() }
-    try {
-        val shouldPost = shouldPostNotification(update, engineMuted, directConversation, reserveRepeat = true)
-        recordNotificationFirstPostTiming(
-            stage = NotificationFirstPostTimingStage.EligibilityComplete,
-            receivedAtElapsedMs = receivedAtElapsedMs,
-            outcome = "resolved",
-        )
-        withNotificationUpdateReadScope(update.accountRef, update.groupIdHex, directConversation) {
+    withNotificationUpdateReadScope(update.accountRef, update.groupIdHex) { readScope ->
+        val (engineMuted, directConversation) =
+            loadNotificationReceiptEligibilityInputs(
+                update = update,
+                readEngineMuted = { engineNotificationMuted(update) },
+                awaitMemberMutesReady = { memberMutePreferences.awaitReady() },
+            )
+        readScope.recordDirectConversation(directConversation)
+        try {
+            val shouldPost = shouldPostNotification(update, engineMuted, directConversation, reserveRepeat = true)
+            recordNotificationFirstPostTiming(
+                stage = NotificationFirstPostTimingStage.EligibilityComplete,
+                receivedAtElapsedMs = receivedAtElapsedMs,
+                outcome = "resolved",
+            )
             val firstPost =
                 resolveNotificationFirstPost(
                     update,
@@ -1174,9 +1181,9 @@ private suspend fun WhiteNoiseAppState.processNotificationUpdate(incoming: Notif
                 post = { postInitialNotificationUpdate(update, firstPost, receivedAtElapsedMs) },
                 scheduleEnrichment = { scheduleNotificationEnrichment(update, firstPost, receivedAtElapsedMs) },
             )
+        } finally {
+            notificationProfileRepeats.finish(update, posted = false, nowMs = System.currentTimeMillis())
         }
-    } finally {
-        notificationProfileRepeats.finish(update, posted = false, nowMs = System.currentTimeMillis())
     }
     schedulePostNotificationMaintenance(update)
 }

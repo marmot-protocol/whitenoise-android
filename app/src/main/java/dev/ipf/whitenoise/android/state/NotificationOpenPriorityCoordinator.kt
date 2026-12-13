@@ -90,6 +90,19 @@ internal class NotificationOpenPriorityCoordinator(
         return target
     }
 
+    /** True when a staged cold-start target may safely skip speculative previous-account prefetch. */
+    fun hasEligibleColdStartMessageTarget(
+        appLockRequired: Boolean,
+        appLockScreenVisible: Boolean,
+        appLockEvaluationPending: Boolean,
+    ): Boolean =
+        eligibleColdStartMessageTarget(
+            target = coldStartTarget,
+            appLockRequired = appLockRequired,
+            appLockScreenVisible = appLockScreenVisible,
+            appLockEvaluationPending = appLockEvaluationPending,
+        ) != null
+
     /**
      * Runs [maintenance] immediately when no notification tap owns the foreground, or defers it on
      * [scope] until the active notification route commits its first frame (capped at [maxDeferMs]).

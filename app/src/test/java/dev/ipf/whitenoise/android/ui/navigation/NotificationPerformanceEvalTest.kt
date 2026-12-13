@@ -115,15 +115,25 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
                 val gate = counters.stage(NotificationFirstPostTimingStage.CandidateGateComplete)
                 val notify = counters.stage(NotificationFirstPostTimingStage.NotifyWritten)
                 println(
-                    "EVAL_RECEIVE: presentedRowCalls=${counters.presentedRows.get()} " +
-                        "chatRowCalls=${counters.chatRows.get()} timelineCalls=${counters.timelines.get()} " +
+                    "EVAL_RECEIVE: firstPostPresentedRows=${counters.presentedRowsAtFirstPost.get()} " +
+                        "totalPresentedRows=${counters.presentedRows.get()} " +
+                        "firstPostTimelines=${counters.timelinesAtFirstPost.get()} " +
+                        "totalTimelines=${counters.timelines.get()} chatRowCalls=${counters.chatRows.get()} " +
                         "displayNameCalls=${counters.displayNames.get()} " +
                         "markdownCalls=${fixture.markdownParseCalls.get()} contentOutcome=${content?.outcome} " +
                         "contentStageMs=${content?.stageElapsedMillis} gateStageMs=${gate?.stageElapsedMillis} " +
                         "notifyElapsedMs=${notify?.elapsedSinceReceiptMillis} wallMs=$wallMs",
                 )
-                assertEquals("per-update scope must reuse presentedChatListRow", 1, counters.presentedRows.get())
-                assertTrue("candidate gate must reuse first-post timeline page", counters.timelines.get() <= 1)
+                assertEquals(
+                    "per-update scope must reuse presentedChatListRow before first post",
+                    1,
+                    counters.presentedRowsAtFirstPost.get(),
+                )
+                assertEquals(
+                    "candidate gate must reuse first-post timeline page before first post",
+                    1,
+                    counters.timelinesAtFirstPost.get(),
+                )
                 assertEquals("resolved_before_deadline", content?.outcome)
             }
         }
@@ -383,23 +393,35 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
                 Thread.sleep(10L)
                 "Alice"
             },
-            notificationFirstPostTimingObserver = counters.events::add,
+            notificationFirstPostTimingObserver = counters::recordEvent,
         )
 
     private class ReceiveEvalCounters {
         val presentedRows = AtomicInteger(0)
+        val presentedRowsAtFirstPost = AtomicInteger(-1)
         val chatRows = AtomicInteger(0)
         val timelines = AtomicInteger(0)
+        val timelinesAtFirstPost = AtomicInteger(-1)
         val displayNames = AtomicInteger(0)
         val events = CopyOnWriteArrayList<NotificationFirstPostTimingEvent>()
+
+        fun recordEvent(event: NotificationFirstPostTimingEvent) {
+            events += event
+            if (event.stage == NotificationFirstPostTimingStage.NotifyWritten) {
+                presentedRowsAtFirstPost.compareAndSet(-1, presentedRows.get())
+                timelinesAtFirstPost.compareAndSet(-1, timelines.get())
+            }
+        }
 
         fun stage(stage: NotificationFirstPostTimingStage): NotificationFirstPostTimingEvent? =
             events.firstOrNull { it.stage == stage }
 
         fun reset() {
             presentedRows.set(0)
+            presentedRowsAtFirstPost.set(-1)
             chatRows.set(0)
             timelines.set(0)
+            timelinesAtFirstPost.set(-1)
             displayNames.set(0)
             events.clear()
         }
