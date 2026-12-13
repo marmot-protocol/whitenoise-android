@@ -22,9 +22,16 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 
 internal enum class NotificationReactionSendOutcome {
+    /** MDK published the reaction event. */
     Sent,
+
+    /** MDK durably accepted the reaction and owns its later publication. */
     AcceptedPending,
+
+    /** MDK froze the event but relay acknowledgement is unknown; it must not be sent again. */
     CompletionUnknown,
+
+    /** The lock became active before MDK accepted the reaction. */
     BlockedByAppLock,
     RetryableFailure,
     NonRetryableFailure,
@@ -151,6 +158,7 @@ class NotificationReactionWorker(
                 when (sendAttempt.outcome) {
                     NotificationReactionSendOutcome.Sent ->
                         completedReactionResult(application, input, retryStore, retryKey)
+                    // MDK owns delivery of an accepted event; resending would duplicate it.
                     NotificationReactionSendOutcome.AcceptedPending,
                     NotificationReactionSendOutcome.CompletionUnknown,
                     -> {
@@ -182,6 +190,10 @@ class NotificationReactionWorker(
                 markReadAfterNotificationSend(applicationContext, application.appState, input.action)
             }.onFailure { Log.w(TAG, "notification_reaction_mark_read_failed") }
             runCatching {
+                // Receiver cleanup normally removes the card immediately. This
+                // is a process-death fallback. It clears API 34+'s RemoteInput
+                // lifetime extension generation-safely and deliberately reuses
+                // the tap baseline so delayed work cannot clear newer siblings.
                 dismissReactedNotification(
                     presenter = LocalNotificationPresenter(applicationContext),
                     action = input.action,
@@ -201,6 +213,7 @@ class NotificationReactionWorker(
             terminalReactionResult(retryStore, retryKey, failureMessage = R.string.toast_reaction_failed)
         }
 
+    /** Clears retry state, surfaces [failureMessage] on the main thread when present, and fails the work. */
     private suspend fun terminalReactionResult(
         retryStore: NotificationActionRetryStore,
         retryKey: String,

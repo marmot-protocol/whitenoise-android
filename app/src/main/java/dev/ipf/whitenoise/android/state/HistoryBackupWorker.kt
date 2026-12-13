@@ -15,8 +15,10 @@ import kotlinx.coroutines.flow.combine
 import java.util.concurrent.TimeUnit
 
 /**
- * Gives MDK's account history backups a regular chance to run while charging on an unmetered
- * network (#3655). Checks MDK's account inventory before starting the runtime.
+ * Gives MDK's account history backups a regular chance to run while the device is charging on an unmetered network
+ * (#3655). Scheduled with the app's other periodic work; like the expiry sweep, a visit checks MDK's account inventory
+ * before starting the runtime, and MDK answers NotStarted for accounts with backups off. Stopping the work
+ * (constraints lost, runtime closed) detaches the wait; MDK settles any pass it already admitted.
  */
 class HistoryBackupWorker(
     appContext: Context,
@@ -34,7 +36,11 @@ class HistoryBackupWorker(
     companion object {
         private const val TAG = "HistoryBackupWorker"
         private const val UNIQUE_WORK_NAME = "history_backup"
+
+        /** MDK writes at most daily; a twice-daily visit catches a due pass soon after it becomes due. */
         private const val VISIT_INTERVAL_HOURS = 12L
+
+        /** Stays under WorkManager's ten-minute execution limit. */
         private const val PASS_BUDGET_MILLIS = 8L * 60L * 1000L
 
         /** Limits visits to charging devices on unmetered networks with sufficient battery. */
@@ -47,8 +53,8 @@ class HistoryBackupWorker(
                 .build()
 
         /**
-         * Cancels persisted backup work as soon as the last signing account is gone; keeps the
-         * previous schedule when unknown and defers new work until the first-frame handoff.
+         * Cancels persisted backup work as soon as the last signing account is gone. Keep the previous schedule
+         * when the inventory is unknown, and defer new work until the first-frame scheduling handoff.
          */
         internal suspend fun observeAccountInventory(
             context: Context,

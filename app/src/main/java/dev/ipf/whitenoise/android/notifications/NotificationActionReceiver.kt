@@ -38,7 +38,13 @@ class NotificationActionReceiver : BroadcastReceiver() {
         launchActionOrchestration(appContext, action, safeIntent, finish = pending::finish)
     }
 
-    /** Runs one parsed action's enqueue off main and guarantees [finish] runs once within [budgetMs]. */
+    /**
+     * Runs one parsed action's enqueue orchestration off the main thread and guarantees [finish] is
+     * invoked exactly once - on success, on failure, and when the enqueue overruns [budgetMs] - so the
+     * broadcast's [android.content.BroadcastReceiver.PendingResult] can never leak past the receiver
+     * deadline. Exposed with an injectable [finish] and budget because [goAsync]'s framework
+     * PendingResult offers no completion observability under Robolectric.
+     */
     @VisibleForTesting
     internal fun launchActionOrchestration(
         appContext: Context,
@@ -67,6 +73,8 @@ class NotificationActionReceiver : BroadcastReceiver() {
             }
         },
     ) {
+        // Keep receiver orchestration and WorkManager persistence off the main
+        // thread; workers hop to main only for AppState mutations.
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         scope.launch {
             try {
@@ -118,7 +126,9 @@ class NotificationActionReceiver : BroadcastReceiver() {
         if (reply.isBlank()) return
         val refusalNotice =
             when {
+                // Refused before queueing: an over-limit reply is never stored and may not fit in work input.
                 exceedsOutgoingMessageLimit(reply) -> R.string.toast_message_too_long
+                // Refused before queueing: a private key requires the in-app confirmation dialog.
                 OutgoingSecretDetector.detect(reply) != null -> R.string.notification_reply_secret_blocked
                 else -> null
             }
@@ -194,6 +204,8 @@ internal fun isNotificationDeviceLocked(context: Context): Boolean =
 
 internal fun notificationReplyActionHandled(sent: Boolean): Boolean = sent
 
+// The reaction PendingIntent is mutable so SystemUI can attach RemoteInput
+// results. Accept only a normalized value from the current configured choices.
 internal fun notificationReactionChoice(
     intent: Intent,
     allowedChoices: List<String>,
@@ -219,7 +231,7 @@ internal enum class NotificationReactionSubmissionOutcome {
 }
 
 /** Persist the encrypted mutation before changing visible notification state. */
-@Suppress("ReturnCount")
+@Suppress("ReturnCount") // Guard outcomes must not mutate or dismiss the card.
 internal suspend fun submitNotificationReaction(
     action: NotificationAction,
     reaction: String,
@@ -241,7 +253,11 @@ internal suspend fun submitNotificationReaction(
     return NotificationReactionSubmissionOutcome.Submitted
 }
 
-/** Clears RemoteInput lifetime extension then cancels only the matching card generation and older siblings. */
+/**
+ * Clear the RemoteInput lifetime extension and then cancel only the card generation that offered the
+ * selected reaction. Sibling cleanup uses the tap timestamp so work delayed by connectivity can never
+ * consume newer events.
+ */
 internal suspend fun dismissReactedNotification(
     presenter: LocalNotificationPresenter,
     action: NotificationAction,
@@ -276,7 +292,10 @@ internal suspend fun dismissReactedNotification(
     }
 }
 
-/** Restores a replied card to a repliable state stamped with [notice] and shows [notice] as a toast. */
+/**
+ * Restores a replied card to a repliable state stamped with [notice] and shows [notice] as a toast.
+ * The shade clears its reply field on send, so without this an unsent reply looks sent. Best-effort.
+ */
 internal suspend fun surfaceNotificationReplyFailure(
     context: Context,
     action: NotificationAction,
@@ -286,6 +305,9 @@ internal suspend fun surfaceNotificationReplyFailure(
         val failureNotice = context.getString(notice)
         runCatching {
             val presenter = LocalNotificationPresenter(context)
+            // Same bounded retry as the success-path re-post: the system applies the direct-reply lifetime
+            // extension a beat after the reply broadcast, so a fast terminal failure can look before
+            // the card is in the active set and must try again.
             retryReplyCardRestore {
                 presenter.markDirectReplyFailed(
                     notificationTag = action.notificationTag,
@@ -299,7 +321,12 @@ internal suspend fun surfaceNotificationReplyFailure(
     }
 }
 
-/** Bounded retry for restoring a replied conversation card after SystemUI applies lifetime extension. */
+/**
+ * Bounded retry for restoring a replied conversation card, mirroring the success path's re-post loop:
+ * the system applies the direct-reply lifetime extension a beat after the reply broadcast, so the first
+ * look can miss the card. Returns true as soon as [restore] succeeds, false once the attempts are
+ * exhausted (card gone or replaced - the caller's toast is then the only signal).
+ */
 internal suspend fun retryReplyCardRestore(
     attempts: Int = REPLY_DISMISS_RETRIES,
     retryDelayMs: Long = NotificationReplyDismissTiming.retryDelayMillis,
@@ -324,6 +351,12 @@ internal fun notificationReplySendPhaseBudgetMs(
     finishMarginMs: Long = GO_ASYNC_FINISH_MARGIN_MS,
 ): Long = (goAsyncBudgetMs - dismissBudgetMs - finishMarginMs).coerceAtLeast(1L)
 
+// The system applies FLAG_LIFETIME_EXTENDED_BY_DIRECT_REPLY a beat after the
+// reply broadcast fires, so the live notification may not be in the active set
+// on the first look; retry the "reply handled" re-post a few times, then give
+// NMS a moment to clear the extension before cancelling.
+// Keep under the manifest receiver's ~10s goAsync() deadline, leaving margin for
+// pending.finish() so a slow/cold send can't get the process killed mid-reply.
 private const val GO_ASYNC_BUDGET_MS = 8_000L
 private const val GO_ASYNC_FINISH_MARGIN_MS = 300L
 private const val LOGGED_GROUP_ID_PREFIX = 8

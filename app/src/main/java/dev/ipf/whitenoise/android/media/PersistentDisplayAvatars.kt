@@ -10,8 +10,9 @@ import java.io.File
 import java.io.IOException
 
 /**
- * Identifies one rendered derivative of the current account and selected source. [stillOnly] marks a
- * person's picture so its copy is written and read only when its pixels are known still.
+ * Identifies one rendered derivative of the current account and selected source. [stillOnly] marks a person's
+ * picture: only its stored bytes can animate it, so its copy is written and read only when its pixels are known to be
+ * still. It is not part of the entry's identity on disk.
  */
 internal data class DisplayAvatarKey(
     val accountRef: String,
@@ -21,14 +22,20 @@ internal data class DisplayAvatarKey(
     val revision: ULong,
     val stillOnly: Boolean = false,
 ) {
+    /** Whether this key may store or show [pixels]: a person's copy only when its pixels are known still. */
     fun admits(pixels: DisplayAvatarPixels): Boolean = !stillOnly || pixels.animated == false
 
+    /**
+     * [pixels] read from disk, or null, recycling them, when this key may not show them.
+     * Another surface may have written an animated copy of the same picture under the plain key.
+     */
     fun admit(pixels: DisplayAvatarPixels): DisplayAvatarPixels? =
         pixels.takeIf(::admits) ?: run {
             pixels.bitmap.recycle()
             null
         }
 
+    /** Stable key bytes: hashed account, group, target and reference plus revision and edge size. */
     fun canonical(): ByteArray =
         encodeFields {
             writeInt(DISPLAY_AVATAR_KEY_VERSION)
@@ -41,6 +48,7 @@ internal data class DisplayAvatarKey(
         }
 }
 
+/** Generation snapshot captured before async work so late results for a retired account can be dropped. */
 internal data class DisplayAvatarGeneration(
     val accountRef: String,
     val all: Long,
@@ -64,11 +72,13 @@ internal class PersistentDisplayAvatars(
         return DisplayAvatarGeneration(accountRef, all, account)
     }
 
+    /** Runs [publish] under the generation lock only if [generation] is still current. */
     fun publishIfCurrent(
         generation: DisplayAvatarGeneration,
         publish: () -> Unit,
     ) = generations.publishIfCurrent(generation.accountRef, generation.all, generation.account, publish)
 
+    /** True when [generation] belongs to [accountRef] and neither it nor the global generation was retired. */
     private fun isCurrent(
         accountRef: String,
         generation: DisplayAvatarGeneration,
@@ -95,6 +105,7 @@ internal class PersistentDisplayAvatars(
             entry(key, key.canonical()).baseFile.isFile
         }
 
+    /** Reads and decodes one entry, returning null on a miss, a disallowed key, or a retired [generation]. */
     fun read(
         key: DisplayAvatarKey,
         generation: DisplayAvatarGeneration,
@@ -114,6 +125,7 @@ internal class PersistentDisplayAvatars(
         }
     }
 
+    /** Encodes and seals [pixels] under [key] if the key admits them and [generation] is still current. */
     fun write(
         key: DisplayAvatarKey,
         pixels: DisplayAvatarPixels,
@@ -185,6 +197,7 @@ internal class PersistentDisplayAvatars(
         }
     }
 
+    /** Decodes the pack's entries that match [selected]; any malformed or trailing data yields an empty map. */
     private fun unpack(
         encoded: ByteArray,
         selected: Map<String, DisplayAvatarKey>,
@@ -214,6 +227,7 @@ internal class PersistentDisplayAvatars(
             emptyMap()
         }
 
+    /** Retires pending work and deletes every entry of [accountRef]; returns whether deletion succeeded. */
     fun clearAccount(accountRef: String): Boolean =
         synchronized(lock) {
             retirePending(accountRef)
@@ -230,6 +244,7 @@ internal class PersistentDisplayAvatars(
         }
     }
 
+    /** Retires pending work and deletes one group's entries plus the account pack; returns whether both are gone. */
     fun evictGroup(
         accountRef: String,
         groupIdHex: String,
@@ -241,6 +256,7 @@ internal class PersistentDisplayAvatars(
             budget.deleteDirectory(groupDir(accountRef, groupIdHex)) && !startupPack.baseFile.exists()
         }
 
+    /** Retires all pending work and resets the encryption key so every stored entry becomes unreadable. */
     fun clearAll() {
         synchronized(lock) {
             generations.retireAll()
@@ -261,6 +277,7 @@ internal class PersistentDisplayAvatars(
                 return
             }
             val orphaned = root.listFiles()?.filter { it.isDirectory && it.name !in kept }.orEmpty()
+            // Capture registers accounts even if a write has not yet created their directory.
             val accepted = runIfCurrent { generations.retireUnretained(accountRefs) }
             if (accepted) {
                 orphaned.forEach { if (runIfCurrent {}) check(it.deleteRecursively()) }
@@ -269,6 +286,7 @@ internal class PersistentDisplayAvatars(
         }
     }
 
+    /** Exact on-disk size of the cache; recomputes the tracked estimate. */
     fun residentBytes(): Long = synchronized(lock) { budget.residentBytes() }
 
     /** Fast-path write-side pruning: skips recursive filesystem walks while tracked bytes stay within budget. */
@@ -279,29 +297,35 @@ internal class PersistentDisplayAvatars(
         synchronized(lock) { budget.prune() }
     }
 
+    /** Per-account directory named by a hash of [accountRef]. */
     private fun accountDir(accountRef: String): File {
         val hash = sha256(accountRef.encodeToByteArray()).toHex()
         return File(root, "acct-$hash")
     }
 
+    /** Per-group directory under the account, named by a hash of the lowercase group id. */
     private fun groupDir(
         accountRef: String,
         groupIdHex: String,
     ): File = File(accountDir(accountRef), sha256(groupIdHex.lowercase().encodeToByteArray()).toHex())
 
+    /** Atomic file for one entry, named by the hash of its canonical key. */
     private fun entry(
         key: DisplayAvatarKey,
         canonical: ByteArray,
     ): AtomicFile = AtomicFile(File(groupDir(key.accountRef, key.groupIdHex), "${sha256(canonical).toHex()}.dav1"))
 
+    /** Atomic startup-pack file for [accountRef]. */
     private fun pack(accountRef: String): AtomicFile = AtomicFile(File(accountDir(accountRef), "startup_pack_v1.enc"))
 
+    /** AAD binding a startup pack to its account. */
     private fun packAssociatedData(accountRef: String): ByteArray =
         encodeFields {
             writeUTF("startup-pack-v1")
             write(sha256(accountRef.encodeToByteArray()))
         }
 
+    /** Returns the authenticated payload of [file], or null on a miss, a size or header mismatch, or a fault. */
     private fun open(
         file: AtomicFile,
         magic: Int,
@@ -314,6 +338,7 @@ internal class PersistentDisplayAvatars(
             keyProvider = keyProvider::getOrCreate,
         )
 
+    /** Encrypts [payload] into [file] and updates the budget estimate; faults skip the write as a cache miss. */
     private fun seal(
         file: AtomicFile,
         magic: Int,
@@ -344,5 +369,6 @@ internal class PersistentDisplayAvatars(
 private const val DISPLAY_AVATAR_KEY_VERSION = 1
 private const val CANONICAL_BYTES = 4 * 32 + 16
 
+/** Serializes the fields written by [write] into a byte array. */
 private fun encodeFields(write: DataOutputStream.() -> Unit): ByteArray =
     ByteArrayOutputStream().also { bytes -> DataOutputStream(bytes).use(write) }.toByteArray()

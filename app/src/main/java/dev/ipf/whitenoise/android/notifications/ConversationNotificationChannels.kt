@@ -10,12 +10,20 @@ import dev.ipf.whitenoise.android.R
 
 /**
  * Per-conversation notification channels linked via [NotificationChannel.setConversationId].
+ * Creating one lets Android expose per-conversation sound / vibration / importance controls, and a
+ * notification carrying the matching shortcut id + channel id is treated as a conversation.
  * Ordinary messages always use a conversation child; mentions, reactions, and invites inherit their
- * stable global channel until customized.
+ * stable global channel until customized. The id is deterministic so legacy children, the post path,
+ * and settings deep links all resolve the same user-owned channel. Requires API 30 (the app's minSdk).
  */
 object ConversationNotificationChannels {
     private const val CONVERSATION_CHANNEL_INFIX = "conv"
 
+    /**
+     * Stable id for the conversation child of [parentChannelId]. Derived, not stored, so it is
+     * reproducible without any lookup; the shortcut id is already a bounded hash, so the composite
+     * stays within the OS channel-id length limit.
+     */
     fun conversationChannelId(
         parentChannelId: String,
         conversationShortcutId: String,
@@ -29,6 +37,10 @@ object ConversationNotificationChannels {
         }
     }
 
+    /**
+     * The default parent for callers that want the conversation's ordinary message settings.
+     * Typed settings rows pass their parent explicitly.
+     */
     fun primaryMessageParent(isDm: Boolean): NotificationChannelSpec =
         if (isDm) NotificationChannelSpec.DIRECT_MESSAGES else NotificationChannelSpec.GROUP_MESSAGES
 
@@ -61,6 +73,10 @@ object ConversationNotificationChannels {
         }
     }
 
+    /**
+     * Every notification type that can be scoped to a conversation, so each chat can expose independent
+     * native sound, vibration, and importance controls per type.
+     */
     fun relevantParents(isDm: Boolean): List<NotificationChannelSpec> =
         listOf(
             primaryMessageParent(isDm),
@@ -69,6 +85,10 @@ object ConversationNotificationChannels {
             NotificationChannelSpec.INVITES,
         )
 
+    /**
+     * Creates only the required ordinary-message child. Optional event children are provisioned lazily
+     * by [ConversationNotificationRouting].
+     */
     fun ensureConversationChannels(
         context: Context,
         conversationShortcutId: String,
@@ -87,8 +107,12 @@ object ConversationNotificationChannels {
         )
     }
 
-    /** Ensures one conversation child channel exists under [UserEventNotificationGroup.mutationLock]. */
-    @Suppress("LongParameterList")
+    /**
+     * Ensures the conversation channel for a single [parentChannelId] exists, records account ownership
+     * under [UserEventNotificationGroup.mutationLock] when [accountRef] is supplied, and returns its id,
+     * or null when the parent channel is missing (nothing to clone).
+     */
+    @Suppress("LongParameterList") // Optional channel metadata, owner scope, and lock-guarded write check.
     fun ensureConversationChannel(
         context: Context,
         parentChannelId: String,
@@ -132,6 +156,11 @@ object ConversationNotificationChannels {
     }
 
     @Suppress("LongParameterList")
+    /**
+     * Creates or refreshes the `:conv:` child of [parentChannelId] for [vibrationPattern], cloning the
+     * parent's or previous child's alerting settings on first creation, and returns its id, or null when
+     * the parent channel is missing.
+     */
     private fun ensureConversationChannel(
         manager: NotificationManager,
         parentChannelId: String,
@@ -151,6 +180,9 @@ object ConversationNotificationChannels {
         val displayDescription = customDescription ?: parent.description
         val existing = manager.getNotificationChannel(conversationChannelId)
         if (existing != null) {
+            // Android permits an app to refresh a channel's user-visible name while retaining every
+            // user-controlled alerting override. This upgrades channels created before profile/group metadata
+            // resolved; a title-less notification post must not undo that upgrade after a process restart.
             var republish = false
             if (!conversationTitle.isNullOrBlank() && existing.name.toString() != displayName.toString()) {
                 existing.name = displayName
@@ -168,6 +200,13 @@ object ConversationNotificationChannels {
             }
             if (republish) manager.createNotificationChannel(existing)
         } else {
+            // A channel's alert behavior is immutable after creation. Custom choices therefore get one of
+            // three bounded, deterministic channel versions. Clone the previously active child when
+            // available so sound, importance, lights, badge, and other effective OS choices carry over;
+            // never delete the old child during routine preference changes or resets, because that would
+            // erase its user-owned settings and any notification still routed through it. Destructive
+            // deletion of `:conv:` channels is reserved for account Sign Out / Sign Out & Wipe and local
+            // conversation deletion.
             val source =
                 manager.getNotificationChannel(
                     conversationChannelId(parentChannelId, conversationShortcutId, sourceVibrationPattern),
@@ -185,6 +224,12 @@ object ConversationNotificationChannels {
         return conversationChannelId
     }
 
+    /**
+     * Android only re-applies importance on an existing channel when the new value is strictly lower and
+     * the user has never set it themselves; every other field of the update is discarded. Mirroring that
+     * rule keeps a lowered parent default propagating to untouched conversation children while a
+     * customised child is left exactly as the user left it.
+     */
     internal fun shouldDowngradeImportance(
         existing: NotificationChannel,
         parent: NotificationChannel,
@@ -211,7 +256,11 @@ object ConversationNotificationChannels {
             (!usesCustomScope || !conversationTitle.isNullOrBlank() || existing == null)
 }
 
-/** Clones alerting defaults from [source] onto this new channel while preserving [parent] default vibration. */
+/**
+ * Clones alerting defaults from [source] onto this new channel while preserving [parent] default vibration.
+ * The user can then diverge per conversation from the OS settings without affecting the parent or its
+ * other conversations.
+ */
 internal fun NotificationChannel.copyAlertingFrom(
     source: NotificationChannel,
     parent: NotificationChannel,
@@ -223,6 +272,8 @@ internal fun NotificationChannel.copyAlertingFrom(
     lightColor = source.lightColor
     setAllowBubbles(source.canBubble())
     lockscreenVisibility = source.lockscreenVisibility
+    // Preserve an effective DND bypass when the OS grants this app policy access. Without that special
+    // access Android ignores the request, but the old channel remains intact and is never deleted.
     if (source.canBypassDnd()) runCatching { setBypassDnd(true) }
     if (vibrationPattern == ConversationVibrationPattern.SYSTEM_DEFAULT) {
         // Pattern first: `setVibrationPattern(null)` also turns vibration off (#1717).
@@ -233,6 +284,10 @@ internal fun NotificationChannel.copyAlertingFrom(
     }
 }
 
+/**
+ * Returns the per-conversation channel name and description for a custom-scope parent with a
+ * non-blank [conversationTitle], or a pair of nulls when the channel keeps the parent's labels.
+ */
 private fun customChannelLabels(
     context: Context,
     usesCustomScope: Boolean,
@@ -275,7 +330,10 @@ data class EffectiveConversationVibration(
     val overriddenByAndroid: Boolean,
 )
 
-/** Applies a custom waveform through the newest portable channel API. */
+/**
+ * Applies a custom waveform through the newest portable channel API. The injectable [sdkInt] makes both
+ * branches unit-testable; production uses Build.VERSION.SDK_INT, so the API-35 call stays guarded.
+ */
 @SuppressLint("NewApi")
 internal fun applyConversationVibration(
     channel: NotificationChannel,
@@ -288,6 +346,8 @@ internal fun applyConversationVibration(
     val waveform = pattern.waveform ?: return
     channel.enableVibration(true)
     if (sdkInt >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+        // These patterns use only timings, not device-specific primitives. If an OEM rejects effect
+        // construction, retain the API-26 waveform path.
         val effect = runCatching { vibrationEffectFactory(waveform.copyOf()) }.getOrNull()
         if (effect != null) {
             channel.setVibrationEffect(effect)

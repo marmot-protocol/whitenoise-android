@@ -33,6 +33,8 @@ class NotificationMarkReadWorker(
             return Result.failure().also { retryStore.clear(retryKey) }
         }
         return try {
+            // Capture the baseline before the round-trip so a newer message,
+            // reaction, or mention arriving meanwhile keeps its notification.
             val dismissBaselineMs = System.currentTimeMillis()
             val markedRead =
                 withContext(Dispatchers.Main.immediate) {
@@ -67,6 +69,7 @@ class NotificationMarkReadWorker(
         }
     }
 
+    /** Uses the independent lock-wait budget when the action cannot reach the runtime. */
     private suspend fun lockedMarkReadResult(
         retryStore: NotificationActionRetryStore,
         retryKey: String,
@@ -75,6 +78,7 @@ class NotificationMarkReadWorker(
             Result.failure().also { retryStore.clear(retryKey) }
         }
 
+    /** Retries a failed mark-read within the attempt budget, then clears retry state and fails. */
     private suspend fun markReadFailureResult(
         retryStore: NotificationActionRetryStore,
         retryKey: String,
@@ -104,6 +108,7 @@ class NotificationMarkReadWorker(
                 true
             }
 
+        /** Whether another attempt remains after [runAttemptCount] failed runs. */
         internal fun shouldRetryAfterFailure(runAttemptCount: Int) = shouldRetryNotificationAction(runAttemptCount)
 
         /** Separates explicit card dismissal from cursor-only cleanup for the same message. */

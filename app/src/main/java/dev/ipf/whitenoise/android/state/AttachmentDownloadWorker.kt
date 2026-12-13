@@ -28,18 +28,21 @@ import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 
 /**
- * Durable owner for received attachments of every type and for explicit downloads. Foreground UI
- * callers still join the same app-level in-flight Deferred; this worker keeps intent across process
- * death, re-checks automatic policy when running, and verifies local retention before succeeding.
+ * Durable owner for received attachments of every type and for explicit downloads. Foreground UI callers still
+ * join the same app-level in-flight Deferred for immediate response; this worker makes the intent survive process
+ * death, holds automatic work to the live policy when it runs, and verifies that the result is locally available
+ * before declaring success.
  */
 class AttachmentDownloadWorker : CoroutineWorker {
     private val performDownloadOverride: PerformDurableAttachmentDownload?
 
+    /** WorkManager entry point using the production durable download path. */
     constructor(
         appContext: Context,
         params: WorkerParameters,
     ) : this(appContext, params, null)
 
+    /** Test seam for the durable download without opening the native root. */
     internal constructor(
         appContext: Context,
         params: WorkerParameters,
@@ -48,7 +51,7 @@ class AttachmentDownloadWorker : CoroutineWorker {
         this.performDownloadOverride = performDownloadOverride
     }
 
-    /** Resumes a durable download and drops any recorded network wait once the work finishes. */
+    /** Resumes a durable download, promoting explicit work to a foreground service; ending it drops its wait. */
     override suspend fun doWork(): Result =
         runWork().also { result ->
             val request = AttachmentDownloadWorkData.decode(inputData)
@@ -83,7 +86,13 @@ class AttachmentDownloadWorker : CoroutineWorker {
         }
     }
 
-    /** Runs the durable transfer with or without foreground promotion, always closing its ledger token. */
+    /**
+     * Runs the durable transfer with or without a live card, according to its promotion result.
+     *
+     * The ledger entry always ends with this run's outcome, including when the scheduler cancels the run, and
+     * carries only the owner and the attempt, so a repeated card can be matched to retry churn against a
+     * user-initiated job on the same attachment without naming the attachment.
+     */
     private suspend fun runTransfer(
         application: WhiteNoiseApplication,
         request: AttachmentTransferRequest,
@@ -107,6 +116,7 @@ class AttachmentDownloadWorker : CoroutineWorker {
         }
     }
 
+    /** Maps a worker result to how the run ended, so a retry is not reported as a failure. */
     private fun outcomeOf(result: Result): AttachmentTransferOutcome =
         when (result) {
             Result.success() -> AttachmentTransferOutcome.Completed
@@ -114,8 +124,7 @@ class AttachmentDownloadWorker : CoroutineWorker {
             else -> AttachmentTransferOutcome.Failed
         }
 
-    /** Keeps scheduler interruption distinct from terminal acquisition so only completed runs retire intent. */
-    @Suppress("SuspendFunSwallowedCancellation") // Shared-fetch cancel finishes transfer while active; stop rethrows.
+    /** Keeps scheduler interruption distinct from terminal acquisition so only live completed runs retire intent. */
     private suspend fun performDownload(
         application: WhiteNoiseApplication,
         request: AttachmentTransferRequest,
@@ -130,6 +139,9 @@ class AttachmentDownloadWorker : CoroutineWorker {
                 finishTransfer(intentStore, request, Result.success())
             }
         } catch (deferred: AttachmentAutomaticPolicyDeferredException) {
+            // Not a failure: the live policy holds this type back, and no network work was started. A network
+            // hold waits for an allowed connection without spending the failure retry, however long that takes,
+            // and first narrows the queued work so it waits in WorkManager rather than waking on this network.
             val retry = deferred.hold.waits
             Log.i(
                 TAG,
@@ -141,10 +153,14 @@ class AttachmentDownloadWorker : CoroutineWorker {
                 Result.retry()
             } else {
                 intentStore.resetTransientRetry(request)
+                // Work that ends here, for example for an account a loaded list no longer has, keeps no wait record,
+                // since only signed-in accounts are ever swept again.
                 runCatching { AutomaticAttachmentNetworkWaits.get(applicationContext).forget(request) }
                 Result.success()
             }
         } catch (_: AttachmentPermissionPendingException) {
+            // The policy allows the type, but the native approval for the live network has not landed. That is
+            // a network change still settling, not a failed transfer, so it waits without spending the retry.
             Log.i(TAG, "attachment_work_permission_pending run_attempt=$runAttemptCount")
             Result.retry()
         } catch (cancel: CancellationException) {
@@ -159,18 +175,23 @@ class AttachmentDownloadWorker : CoroutineWorker {
             Log.w(TAG, "attachment_fetch_cancelled type=${cancel.javaClass.simpleName}")
             finishTransfer(intentStore, request, Result.failure())
         } catch (expectedFailure: Throwable) {
+            // Exception class and MDK's terminal transfer state are safe to log, while attachment
+            // identity, URLs and decrypted metadata are deliberately excluded from logcat.
             val state = expectedFailure.terminalStateLogSuffix()
             Log.w(TAG, "durable_attachment_download_failed type=${expectedFailure.javaClass.simpleName}$state")
             if (shouldRetryAttachmentDownloadWork(intentStore.hasSpentTransientRetry(request), expectedFailure)) {
                 intentStore.spendTransientRetry(request)
                 Result.retry()
             } else {
+                // A terminal worker must not leave an identity permanently immune to a later automatic-backlog
+                // stop. The durable open intent remains, returning to the bubble can promote and retry it again.
                 intentStore.setInteractive(request, interactive = false)
                 intentStore.resetTransientRetry(request)
                 Result.failure()
             }
         }
 
+    /** Ends a transfer run: clears the interactive intent and transient retry, then returns [result]. */
     private fun finishTransfer(
         intentStore: AttachmentDownloadIntentStore,
         request: AttachmentTransferRequest,
@@ -181,6 +202,7 @@ class AttachmentDownloadWorker : CoroutineWorker {
         return result
     }
 
+    /** Runs the injected download or, in production, starts the notification runtime first on the main thread. */
     private suspend fun durableDownload(
         application: WhiteNoiseApplication,
         request: AttachmentTransferRequest,
@@ -192,7 +214,12 @@ class AttachmentDownloadWorker : CoroutineWorker {
         return application.appState.downloadAttachmentForDurableWork(request = request, priority = priority)
     }
 
-    /** Narrows this automatic work's network constraint for its next run through the shared wait registry. */
+    /**
+     * Narrows this automatic work's network constraint for its next run, so a spec queued wider than the policy
+     * (before its account loaded, or before a settings change) next runs only on a network the policy allows. The
+     * registry applies the live policy under the lock it shares with every widening, falling back to the captured
+     * [networkType], so a settings change made meanwhile is never overwritten, and records the wait under [type].
+     */
     private fun narrowAutomaticNetwork(
         request: AttachmentTransferRequest,
         type: MediaAutoDownloadType?,
@@ -205,7 +232,11 @@ class AttachmentDownloadWorker : CoroutineWorker {
         }.onFailure { Log.w(TAG, "attachment_network_narrowing_failed") }
     }
 
-    /** Upgrades a pre-backoff spec in place by id so cancelled work can never be recreated. */
+    /**
+     * Upgrades a spec persisted before the interruption backoff existed. It is updated in place by id, so it can
+     * never recreate work that was cancelled meanwhile, and a running spec takes the change for its next run. The
+     * first stop of the current run still follows the old behavior.
+     */
     private fun adoptInterruptionBackoff(request: AttachmentTransferRequest) {
         runCatching {
             WorkManager
@@ -220,15 +251,28 @@ class AttachmentDownloadWorker : CoroutineWorker {
         private const val EXPLICIT_LOOKUP_RETRIES = 1
         internal const val RETIRED_TAG = "attachment_download_retired"
 
+        /**
+         * Settles receipts off WorkManager's own serial task thread, where waiting on another WorkManager future
+         * would deadlock, and off the caller's thread, which may be the main thread. Tests replace it to observe
+         * when each settle has finished.
+         */
         @Volatile
         internal var receiptSettleExecutor: Executor = Dispatchers.IO.asExecutor()
 
+        /** Queues one automatic spec as KEEP unique work. Tests replace it to fail the enqueue. */
         @Volatile
         internal var uniqueWorkEnqueuer: (WorkManager, String, OneTimeWorkRequest) -> Operation =
             { manager, name, work -> manager.enqueueUniqueWork(name, ExistingWorkPolicy.KEEP, work) }
         private val explicitFence = ExplicitEnqueueFence()
 
-        /** Builds the durable request for one transfer; automatic work opts into interruption backoff. */
+        /**
+         * Builds the durable request for one transfer. Ordinary (automatic) work opts into WorkManager's
+         * backoff for system interruptions: a job stopped by Android resumes after an exponential delay
+         * from [BACKOFF_SECONDS], doubling per run up to WorkManager's five-hour ceiling, instead of restarting
+         * at once. Explicit work does not opt in, so a stopped explicit download resumes immediately. Automatic
+         * work runs only on [networkType], the narrowest network its policy could allow it on. [id] updates an
+         * existing spec in place.
+         */
         internal fun buildRequest(
             request: AttachmentTransferRequest,
             priority: AttachmentDownloadPriority,
@@ -256,7 +300,13 @@ class AttachmentDownloadWorker : CoroutineWorker {
                 }.build()
         }
 
-        /** Retires work by replacing it with an inert spec so WorkManager 2.12.0 cannot resurrect it. */
+        /**
+         * Retires the transfer's WorkManager work by replacing it with an inert spec rather than cancelling it.
+         * WorkManager 2.12.0 reschedules a cancelled worker that opted into interruption backoff back to ENQUEUED
+         * (upstream issue 552283281), which would resurrect a download that was just handed to a user-initiated
+         * job or cancelled. Replacing deletes the old row, so there is nothing to resurrect, and the inert spec
+         * succeeds without doing any work.
+         */
         internal fun retireWork(
             context: Context,
             request: AttachmentTransferRequest,
@@ -272,7 +322,10 @@ class AttachmentDownloadWorker : CoroutineWorker {
             }.onFailure { Log.w(TAG, "attachment_download_retire_failed") }
         }
 
-        /** Builds the inert spec that replaces retired work and carries [RETIRED_TAG]. */
+        /**
+         * Builds the inert spec that replaces retired work. It carries [RETIRED_TAG] so a fresh explicit request
+         * recognizes it as replaceable, and [constraints] exist only so tests can hold it pending.
+         */
         internal fun buildRetirementRequest(
             request: AttachmentTransferRequest,
             constraints: Constraints = Constraints.NONE,
@@ -285,7 +338,15 @@ class AttachmentDownloadWorker : CoroutineWorker {
                 .addTag(RETIRED_TAG)
                 .build()
 
-        /** Persists one transfer as unique WorkManager work or a user-initiated job on Android 14+. */
+        /**
+         * Persists one transfer as unique WorkManager work. Automatic work coalesces onto any existing
+         * work, waits for [networkType] and backs off after platform interruptions; a duplicate receipt for
+         * waiting work queued on a narrower network widens it in place, and work of a known [type] queued on a
+         * narrowed network is recorded so a later policy can widen it. An explicit request replaces waiting
+         * automatic work instead, and on Android 14 or later a visible one runs as a user-initiated job.
+         * [onAutomaticNotQueued] runs when automatic work queues nothing: paused or cancelled by the reader, a
+         * synchronous enqueue failure, or an enqueue operation that completes as failed.
+         */
         internal fun enqueue(
             context: Context,
             request: AttachmentTransferRequest,
@@ -320,7 +381,10 @@ class AttachmentDownloadWorker : CoroutineWorker {
             }
         }
 
-        /** Queues [request] as KEEP automatic work on [networkType], recording narrowed waits before enqueue. */
+        /**
+         * Queues [request] as KEEP automatic work on [networkType], registering a narrowed wait first and settling
+         * the kept spec once the enqueue completes. [onAutomaticNotQueued] runs when nothing was queued.
+         */
         @Suppress("LongParameterList") // The same inputs [enqueue] received for the automatic branch.
         private fun enqueueAutomatic(
             appContext: Context,
@@ -332,6 +396,7 @@ class AttachmentDownloadWorker : CoroutineWorker {
         ) {
             val manager = WorkManager.getInstance(appContext)
             val waits = AutomaticAttachmentNetworkWaits.get(appContext)
+            // Registered before the enqueue, so no window leaves a narrowed spec without a record to widen.
             val registration =
                 type?.let {
                     runCatching { waits.register(request, it, networkType) }
@@ -339,6 +404,8 @@ class AttachmentDownloadWorker : CoroutineWorker {
                         .getOrDefault(AutomaticAttachmentNetworkWaits.Registration.Failed)
                 }
             val registered = registration == AutomaticAttachmentNetworkWaits.Registration.Created
+            // Narrowed work whose record could not be saved is queued on any network instead: its run re-checks
+            // the live policy and narrows itself through the registry, so it can never wait without a record.
             val effectiveNetwork =
                 if (registration == AutomaticAttachmentNetworkWaits.Registration.Failed) {
                     NetworkType.CONNECTED
@@ -354,6 +421,7 @@ class AttachmentDownloadWorker : CoroutineWorker {
             runCatching {
                 uniqueWorkEnqueuer(manager, attachmentDownloadWorkName(request), queued)
             }.onSuccess { operation ->
+                // A failed operation queued nothing, so it withdraws like a synchronous failure instead of settling.
                 val settle =
                     Runnable {
                         if (runCatching { operation.result.get() }.isFailure) {
@@ -366,6 +434,11 @@ class AttachmentDownloadWorker : CoroutineWorker {
             }.onFailure { notQueued() }
         }
 
+        /**
+         * Settles one automatic receipt once its KEEP enqueue has completed, through the same widening rule as the
+         * policy sweep: the spec it kept, waiting or running, takes [networkType] when that is wider, and the
+         * narrowed-wait record follows only what the live spec actually waits on.
+         */
         private fun settleReceipt(
             waits: AutomaticAttachmentNetworkWaits,
             manager: WorkManager,
@@ -377,7 +450,15 @@ class AttachmentDownloadWorker : CoroutineWorker {
                 .onFailure { Log.w(TAG, "attachment_network_wait_unsaved") }
         }
 
-        /** Queues an explicit request, replacing live automatic or retired work while keeping explicit work. */
+        /**
+         * Queues an explicit request. Automatic work for the same identity may be backed off for hours or still
+         * running unpromoted, and `KEEP` would strand the request behind it, so live automatic work is replaced by
+         * a fresh explicit spec. Explicit work already queued or running stays, preserving coalescing. The probe
+         * is asynchronous, and the intent is re-checked afterwards so a cancel that raced it is not undone. A
+         * failed lookup is retried once. If it fails again nothing is enqueued and the interactive intent stays
+         * set, because choosing a policy without knowing what exists could strand the request behind backed-off
+         * work.
+         */
         internal fun enqueueExplicit(
             context: Context,
             request: AttachmentTransferRequest,
@@ -426,6 +507,11 @@ class AttachmentDownloadWorker : CoroutineWorker {
             }
         }
 
+        /**
+         * Replaces live automatic work, or the inert spec a retirement leaves, with the explicit spec, or keeps
+         * what exists, unless the tap was cancelled. [onSettled] runs once the enqueue has completed or was skipped,
+         * so the fence covers the whole decision.
+         */
         private fun settleExplicit(
             manager: WorkManager,
             name: String,
@@ -454,7 +540,13 @@ class AttachmentDownloadWorker : CoroutineWorker {
             }
         }
 
-        /** Revokes one attachment's durable transfer, clearing interactive intent before retiring work. */
+        /**
+         * Revokes one attachment's durable transfer.
+         *
+         * The interactive intent is cleared before the unique work is cancelled
+         * so a retry scheduled between the two steps cannot re-arm the identity,
+         * and so process restoration cannot resurrect a cancelled transfer.
+         */
         internal fun cancelForRequest(
             context: Context,
             request: AttachmentTransferRequest,
@@ -493,6 +585,7 @@ class AttachmentDownloadWorker : CoroutineWorker {
     }
 }
 
+/** Whether automatic work for [request] is paused for its account or suppressed by the reader's cancel. */
 private fun isAutomaticBlocked(
     intentStore: AttachmentDownloadIntentStore,
     request: AttachmentTransferRequest,

@@ -22,18 +22,21 @@ internal fun hasSignedInAccount(rows: List<AccountSummaryFfi>): Boolean = rows.a
 
 /**
  * Periodic background sweep for expired messages in closed conversations (#745).
- * Checks MDK's account inventory before starting notification or relay work, then delegates
- * eligible accounts to [WhiteNoiseAppState.sweepExpiredDisappearingMessages].
+ * A cold worker checks MDK's account inventory before starting notification or relay work,
+ * then delegates eligible accounts to [WhiteNoiseAppState.sweepExpiredDisappearingMessages].
+ * WorkManager's hourly schedule survives process death and reboot.
  */
 class DisappearingMessageSweepWorker : CoroutineWorker {
     private val sweepOverride: PerformDisappearingMessageSweep?
     private val runtimeOverride: BackgroundAccountWorkerRuntime?
 
+    /** WorkManager entry point using the authoritative MDK preflight and app-owned sweep. */
     constructor(
         appContext: Context,
         params: WorkerParameters,
     ) : this(appContext, params, null, null)
 
+    /** Test seam for account reads and sweep execution without opening the native root. */
     internal constructor(
         appContext: Context,
         params: WorkerParameters,
@@ -49,6 +52,8 @@ class DisappearingMessageSweepWorker : CoroutineWorker {
         runBackgroundAccountWorker(
             applicationContext = applicationContext,
             runtimeOverride = runtimeOverride,
+            // Transient failures (offline relay round-trip, engine still booting) just retry on WorkManager's
+            // backoff; the next coarse tick would catch it anyway, so this is best-effort.
             onFailure = { error -> if (BuildConfig.DEBUG) Log.w(TAG, "background sweep failed", error) },
         ) { app ->
             val override = sweepOverride
@@ -59,9 +64,19 @@ class DisappearingMessageSweepWorker : CoroutineWorker {
     companion object {
         private const val TAG = "DMSweepWorker"
         private const val UNIQUE_WORK_NAME = "disappearing_message_sweep"
+
+        // Coarse on purpose: expiry is enforced precisely by the engine and by
+        // the in-conversation sweep when a chat is open. The background pass
+        // only needs to bound how long an expired message in a *closed*
+        // conversation can linger, so an hourly cadence keeps decrypted media
+        // and stale tray cards from outliving the retention window by much
+        // while staying far off any hot path.
         private const val SWEEP_INTERVAL_HOURS = 1L
 
-        /** Keeps persisted work in sync with the account list; a null list leaves the current schedule alone. */
+        /**
+         * Keeps persisted work in sync with the account list its owner publishes, even before any Activity opens.
+         * A null list is an unknown inventory and leaves the current schedule alone.
+         */
         internal suspend fun observeAccountInventory(
             context: Context,
             authoritativeAccounts: Flow<List<AccountSummaryFfi>?>,

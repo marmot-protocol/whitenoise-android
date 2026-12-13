@@ -15,7 +15,22 @@ internal class NotificationReplyCompletion(
     private val context: Context,
     private val publisher: NotificationCardPublisher,
 ) {
-    /** Re-posts the live card with RemoteInput history to clear API 34+ direct-reply lifetime extension. */
+    /**
+     * Re-post the (tag, id) notification carrying a RemoteInput history entry -
+     * the documented "reply handled" signal that clears the system's
+     * FLAG_LIFETIME_EXTENDED_BY_DIRECT_REPLY. A direct-reply notification is
+     * lifetime-extended by the system (API 34+) and a bare [LocalNotificationPresenter.cancel] is ignored
+     * while that flag is set, so the caller must do this (and let it settle)
+     * before cancelling. Returns true once the live notification was found and
+     * re-posted; false if it isn't in the active set yet (caller should retry -
+     * the extension is applied a beat after the reply broadcast fires).
+     *
+     * The re-post is rebuilt FROM the live notification (recovering its content
+     * intent, MessagingStyle, category, and reply/mark-read actions) with only
+     * the RemoteInput history added on top - so if the follow-up cancel is
+     * dropped or delayed, the card that survives is still the functional
+     * conversation card, not a blank tap-dead one.
+     */
     @SuppressLint("MissingPermission")
     fun markDirectReplyHandled(
         notificationTag: String,
@@ -24,7 +39,12 @@ internal class NotificationReplyCompletion(
         repliedMessageIdHex: String? = null,
     ): Boolean = markRemoteInputHandled(notificationTag, notificationId, repliedMessageIdHex, replyText)
 
-    /** Clears a reaction chip's direct-reply lifetime extension only while the live card matches. */
+    /**
+     * Clear a reaction chip's direct-reply lifetime extension only while the live
+     * card still represents the message that offered the chip. A newer message
+     * reuses the same notification key and must not inherit the old reaction as
+     * RemoteInput history.
+     */
     internal fun markReactionHandledIfSameGeneration(
         notificationTag: String,
         notificationId: Int,
@@ -32,7 +52,14 @@ internal class NotificationReplyCompletion(
         reaction: String,
     ): Boolean = markRemoteInputHandled(notificationTag, notificationId, reactedMessageIdHex, reaction)
 
-    /** Re-posts the live card after terminal failure, stamping [failureNotice] into RemoteInput history. */
+    /**
+     * Re-post the (tag, id) conversation card after a direct reply failed terminally, clearing the
+     * direct-reply lifetime extension the same way [markDirectReplyHandled] does - but stamping
+     * [failureNotice] into the RemoteInput history instead of the reply text, so the card reads as
+     * not-sent while keeping its original actions (the user can tap Reply and retype). Skipped when
+     * the live card is a newer generation than the replied message: that newer post already cleared
+     * the extension, and a failure line rendered over newer messages would mislabel them.
+     */
     @SuppressLint("MissingPermission")
     fun markDirectReplyFailed(
         notificationTag: String,
@@ -50,6 +77,10 @@ internal class NotificationReplyCompletion(
             logLabel = "reply-failed",
         ) { failureNotice }
 
+    /**
+     * Re-posts the live (tag, id) card with [handledText] as its RemoteInput history, ending
+     * SystemUI's reply spinner. Skipped when [expectedMessageIdHex] no longer matches the live card.
+     */
     private fun markRemoteInputHandled(
         notificationTag: String,
         notificationId: Int,
@@ -66,6 +97,11 @@ internal class NotificationReplyCompletion(
             logLabel = "remote-input-handled",
         ) { live -> resolvedRemoteInputHistoryText(live, handledText) }
 
+    /**
+     * Shared re-post under the card lock: rebuilds the live card with [historyText] as RemoteInput history,
+     * silent and alert-once. [requireMessageMatch] skips the write when the live card is a newer message
+     * than [expectedMessageIdHex]; [localOnly] marks the re-post local-only. Returns true only when written.
+     */
     @Suppress("LongParameterList")
     @SuppressLint("MissingPermission")
     private fun repostRemoteInputHistory(

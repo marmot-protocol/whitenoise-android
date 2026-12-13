@@ -15,8 +15,14 @@ internal const val AES_GCM_ALGORITHM = "AES/GCM/NoPadding"
 internal const val AES_GCM_IV_BYTES = 12
 internal const val AES_GCM_TAG_BYTES = 16
 internal const val AES_GCM_TAG_BITS = AES_GCM_TAG_BYTES * Byte.SIZE_BITS
+
+/** Minimum age before a cache file's modification time is refreshed to approximate LRU order. */
 internal const val CACHE_TOUCH_INTERVAL_MS = 60L * 60L * 1000L
+
+/** Bytes of magic plus version preceding the IV in a versioned envelope. */
 internal const val VERSIONED_ENVELOPE_HEADER_BYTES = 5
+
+/** Fixed envelope bytes added to the plaintext: header, IV and authentication tag. */
 internal const val VERSIONED_ENVELOPE_OVERHEAD = VERSIONED_ENVELOPE_HEADER_BYTES + AES_GCM_IV_BYTES + AES_GCM_TAG_BYTES
 
 /** Identifies a versioned single-payload `[4B magic][1B version][12B iv][ciphertext+16B tag]` file envelope. */
@@ -108,18 +114,23 @@ internal fun decryptVersionedEnvelope(
     return cipher.doFinal(encoded, header.position(), header.remaining())
 }
 
-/** Writes [bytes] atomically, optionally calling `fd.sync()` before finishing the atomic rename. */
+/**
+ * Writes [bytes] atomically, optionally calling `fd.sync()` before finishing the atomic rename. [verify] runs after
+ * the rename and still inside the failure path, so a failed readback also removes the staged `.new` file.
+ */
 @Suppress("TooGenericExceptionCaught") // Preserve AtomicFile's previous version on every write failure.
 @Throws(IOException::class)
 internal fun AtomicFile.writeAtomically(
     bytes: ByteArray,
     sync: Boolean = false,
+    verify: () -> Unit = {},
 ) {
     val out = startWrite()
     try {
         out.write(bytes)
         if (sync) out.fd.sync()
         finishWrite(out)
+        verify()
     } catch (failure: Throwable) {
         failWrite(out)
         throw failure
@@ -154,7 +165,9 @@ internal fun openVersionedAtomicEnvelope(
                     input.readFully(buf)
                     input.read() == -1
                 }
-            }?.let { stored ->
+            }?.takeIf { stored -> hasVersionedEnvelopeHeader(stored, spec.magic, spec.version) }
+            // The header check precedes the key lookup, so foreign or old-format files never reach decryption.
+            ?.let { stored ->
                 decryptVersionedEnvelope(stored, spec, keyProvider()).also { touchFileIfStale(file.baseFile) }
             }
     }
@@ -175,6 +188,10 @@ internal fun sealVersionedAtomicEnvelope(
     }
 }
 
+/**
+ * Runs [block], mapping crypto-provider and I/O faults to null: corrupt envelopes and a temporarily unavailable
+ * keystore read as a cache miss, and a failed cache write leaves the ordinary local source unchanged.
+ */
 internal inline fun <T> runCatchingEnvelopeFaults(block: () -> T?): T? =
     try {
         block()

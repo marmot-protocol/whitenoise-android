@@ -19,11 +19,31 @@ import kotlin.concurrent.read
 import kotlin.concurrent.write
 
 /**
- * Bounded on-disk AES-256-GCM byte cache behind the in-memory L1 cache. Entries live under
- * `sha256(key).enc` with authenticated metadata (optional ciphertext tag) and LRU eviction.
+ * Bounded on-disk AES-256-GCM byte cache. Persists across process restarts so re-opening a chat doesn't
+ * re-download every visible image.
  *
+ * Sits as L2 behind an in-memory L1 ([ByteSizeLruCache]):
+ *
+ *   `controller.downloadAttachment` → L1 hit → return
+ *                                   → L2 hit → hydrate L1, return
+ *                                   → FFI download → store in both, return
+ *
+ * Files live under [cacheDir] — typically `context.cacheDir/decrypted-media/` which Android does not back up to
+ * cloud by default. Each entry is a single versioned AES-256-GCM envelope under `sha256(key).enc`; the original
+ * key is not recoverable from disk (no stable account/group/messageId leak via `ls`).
+ *
+ * The envelope optionally embeds the attachment's ciphertext SHA-256 so the disappearing-message sweep can evict
+ * an expired attachment by hash even when its message isn't currently loaded (the in-memory hash→key map only
+ * covers loaded rows). The hash is non-secret metadata bound into the GCM AAD.
+ *
+ * The index monitor (`this`) protects memory only, so [contains] skips disk waits.
+ * [publicationLock] guards rename, publication and same-key deletion.
+ * [directoryMutationLock] fences file creation and publication throughout [clear].
  * Lock order: `hydrationLock` and `directoryMutationLock` before `publicationLock`, then `this`
  * (pure-memory index monitor; never holds disk I/O) and `fileNameMemo`.
+ *
+ * Eviction follows LRU access order via `LinkedHashMap(accessOrder=true)`.
+ * Index hydration uses file `lastModified` as its initial recency estimate.
  */
 internal class DiskByteCache(
     private val cacheDir: File,
@@ -49,9 +69,15 @@ internal class DiskByteCache(
     private val afterLeasePlaintextWritten: () -> Unit = {},
     private val durableSync: Boolean = true,
 ) {
+    /** Returns the private cache root shared by encrypted entries and ephemeral leases. */
     internal fun siblingCacheRoot(): File = cacheDir.parentFile ?: cacheDir
 
+    // accessOrder = true → LinkedHashMap iterates in LRU order for eviction.
     private val index = LinkedHashMap<String, Entry>(8, 0.75f, true)
+
+    // Hydration-time transient auth failures leave valid envelopes on disk but
+    // outside the index until restart. Tracked here so expiry sweeps and exact-key
+    // removal can still delete them without trusting unauthenticated tags.
     private val unresolvedEnvelopes = mutableSetOf<String>()
     private var residentBytes: Long = 0L
     private var hydrated = false
@@ -59,15 +85,34 @@ internal class DiskByteCache(
     private val hydrationLock = Any()
     private val directoryMutationLock = ReentrantReadWriteLock(true)
     private val publicationLock = Any()
+
+    // Bumped on every clear(). A deferred put() captures this at schedule time
+    // and is rejected if a wipe intervened, so decrypted plaintext from a
+    // signed-out session can't be re-persisted after sign-out. See #154.
     private val cacheLifetime = StalenessGuard()
+
+    // Bumped at the start of every non-empty removeByCiphertextTags sweep so an
+    // in-flight put cannot publish after expiry metadata was invalidated.
     private val expirySweeps = StalenessGuard()
     private val entryByteLimit = minOf(maxBytes, maxEntryBytes).coerceAtLeast(1L)
+
+    // contains() runs inside composition for every media tile, so repeated
+    // lookups of the same key must not re-allocate a digest and re-hash on
+    // the main thread during fast scrolls. Access-ordered and bounded. The
+    // epoch (fileNameMemoLifetime, guarded by the memo's monitor) makes clear() authoritative: a
+    // lookup that was hashing while clear() ran must not re-insert its key,
+    // or account/blob identifiers would stay reachable after a wipe.
     private val fileNameMemo = LinkedHashMap<String, String>(16, 0.75f, true)
     private val fileNameMemoLifetime = StalenessGuard()
+
+    // No directory I/O in the constructor. AppState calls prepare() on
+    // Dispatchers.IO at launch, and the first cache operation remains a lazy
+    // fallback for tests or other callers. See #100.
 
     /** Performs deferred disk initialization. Call from an I/O dispatcher. */
     fun prepare() = ensureHydrated()
 
+    /** Installs one authenticated cold-start index unless a concurrent clear supersedes it. */
     private fun ensureHydrated() {
         if (synchronized(this) { hydrated && legacyPlaintextWiped }) return
         val installedEntries =
@@ -94,19 +139,37 @@ internal class DiskByteCache(
         if (installedEntries) onMutation()
     }
 
-    /** Main-thread-safe presence probe backed only by the in-memory index monitor. */
+    /**
+     * Yes/no probe — true iff bytes for [key] are currently indexed on
+     * disk. Doesn't read the file, doesn't promote LRU, doesn't fall
+     * through to anywhere. Lets a caller decide UI affordances (e.g. show
+     * a download chevron only on miss) without paying the read cost.
+     *
+     * Before the first hydration this reports a miss WITHOUT stat-ing the
+     * backing file: contains() is reached from composition (via
+     * `ConversationController.hasCachedAttachment`), and an inline
+     * `File.isFile`/`length()` would put the deferred directory I/O (#100)
+     * back on the caller's thread. A cold-start false only means the bubble
+     * shows its download affordance until the first real get/put hydrates
+     * the index off-thread. See #983.
+     */
     fun contains(key: String): Boolean {
         val hashed = fileNameFor(key)
         return synchronized(this) { hydrated && index.containsKey(hashed) }
     }
 
-    /** Definitive off-main probe waiting for hydration and any in-flight publication. */
+    /**
+     * Definitive off-main probe. Unlike [contains], this waits for cold-start
+     * hydration and for any in-flight publication before reporting a miss, so a
+     * same-key replacement detached during its directory sync still reads as
+     * present. It never decrypts the entry.
+     */
     fun containsAfterHydration(key: String): Boolean {
         ensureHydrated()
         return synchronized(publicationLock) { contains(key) }
     }
 
-    /** Plaintext size recorded for [key] without decrypting, or null on miss. */
+    /** The plaintext size recorded for [key] in the index, read without decrypting anything, or null on a miss. */
     fun plaintextSizeOf(key: String): Long? {
         ensureHydrated()
         val hashed = fileNameFor(key)
@@ -116,12 +179,16 @@ internal class DiskByteCache(
     /** Returns an authenticated entry when its bounded allocation fits current heap headroom. */
     fun get(key: String): ByteArray? = getInternal(key, smallOnly = false)
 
-    /** Returns only entries safe for L1 promotion and within [maxBytes], without decrypting larger ones. */
+    /**
+     * Returns only entries that are safe to promote into the bounded plaintext L1, and only when the entry also fits
+     * the caller's [maxBytes], so this read never decrypts an entry that budget would reject.
+     */
     fun getIfSmall(
         key: String,
         maxBytes: Long = Long.MAX_VALUE,
     ): ByteArray? = getInternal(key, smallOnly = true, maxBytes = maxBytes)
 
+    /** Authenticates and reads one entry while preserving recoverable misses on resource pressure. */
     private fun getInternal(
         key: String,
         smallOnly: Boolean,
@@ -129,6 +196,10 @@ internal class DiskByteCache(
     ): ByteArray? {
         val hashed = fileNameFor(key)
         ensureHydrated()
+        // Look up (and LRU-promote) the entry under the lock, then read the
+        // file OUTSIDE it. Holding the monitor across decryption serialized
+        // every concurrent media load and blocked clear() for the duration of
+        // disk I/O. See #99.
         val (entry, generation) = synchronized(this) { (index[hashed] ?: return null) to cacheLifetime.capture() }
         val maxPlaintextBytes = if (smallOnly) minOf(maxInMemoryEntryBytes, maxBytes) else null
         return if (maxPlaintextBytes != null && entry.plaintextSize > maxPlaintextBytes) {
@@ -139,6 +210,12 @@ internal class DiskByteCache(
                 if (maxPlaintextBytes != null && bytes.size.toLong() > maxPlaintextBytes) {
                     return@executeEncryptedRead null
                 }
+                // A concurrent clear() (sign-out / account switch) bumps
+                // `generation` here, then unlinks files under publicationLock, but an
+                // already-open read still succeeds after the unlink on POSIX —
+                // so re-check before handing back plaintext for a session that
+                // was wiped mid-read. Mirrors put()'s write-side guard (#154).
+                // See #376.
                 if (!isEntryCurrent(hashed, entry, generation)) return@executeEncryptedRead null
                 touchEntryIfStale(entry)
                 bytes
@@ -146,7 +223,7 @@ internal class DiskByteCache(
         }
     }
 
-    /** Visits bounded authenticated payloads without touching LRU recency. */
+    /** Visits bounded authenticated payloads without touching either in-memory or persisted LRU recency. */
     fun forEachStoredEntry(visit: (String, ByteArray) -> Unit) {
         ensureHydrated()
         val (entries, generation) = synchronized(this) { index.toList() to cacheLifetime.capture() }
@@ -156,6 +233,7 @@ internal class DiskByteCache(
         }
     }
 
+    /** Removes a rejected logical entry only while its authenticated content is still the content read. */
     fun discardIfMatches(
         key: String,
         expected: ByteArray,
@@ -202,6 +280,7 @@ internal class DiskByteCache(
                         cacheDir.mkdirs()
                         openPrivateCacheLease(tmp)
                     }
+                // Publication performs the fsync after moving or copying the lease to its presentation directory.
                 if (!output.use { readEncryptedTo(entry, hashed, it, cancellationCheck) }) {
                     return@executeEncryptedRead null
                 }
@@ -214,10 +293,17 @@ internal class DiskByteCache(
                 DiskByteCacheLease(tmp)
             }
         } finally {
+            // Cache materialization is optional. Preserve the encrypted envelope
+            // and delete the partial plaintext lease here so the caller can
+            // continue through its miss path.
             if (!leased) runCatching { tmp.delete() }
         }
     }
 
+    /**
+     * Runs an authenticated read, evicting poisoned entries on authentication or malformed-envelope failures and
+     * turning provider faults and allocation failures into a miss.
+     */
     private inline fun <T> executeEncryptedRead(
         hashed: String,
         entry: Entry,
@@ -229,6 +315,10 @@ internal class DiskByteCache(
         } catch (error: IOException) {
             if (error.isAuthenticationFailure() || error.isMalformedEnvelope()) {
                 evictPoisonedEntry(hashed, entry, generation)
+                // Distinguish a vanished backing file from a transient read failure
+                // (permission, temporary I/O). Only drop stale index state when the
+                // path is actually gone; otherwise report a miss but keep accounting
+                // so LRU eviction can still reclaim the bytes. See #1321.
             } else if (!entry.file.isFile) {
                 synchronized(this) { detachEntryLocked(hashed, entry) }
             }
@@ -236,12 +326,18 @@ internal class DiskByteCache(
         } catch (error: GeneralSecurityException) {
             if (error.isAuthenticationFailure()) evictPoisonedEntry(hashed, entry, generation)
             null
+            // Keystore/provider faults are cache misses. Never fall back to
+            // writing or returning plaintext when encryption is unavailable.
         } catch (_: ProviderException) {
             null
         } catch (_: OutOfMemoryError) {
+            // A cache hit is optional. If the process cannot reserve the single
+            // plaintext result array, preserve the authenticated envelope for a
+            // later attempt and let the caller continue through its miss path.
             null
         }
 
+    /** True when no wipe intervened since [generation] was captured and [entry] is still indexed for [hashed]. */
     private fun isEntryCurrent(
         hashed: String,
         entry: Entry,
@@ -267,6 +363,7 @@ internal class DiskByteCache(
             expirySweepEpoch = expirySweeps.capture(),
         )
 
+    /** Checks both invalidation dimensions carried by a deferred publication. */
     private fun publicationTokenIsCurrent(token: DiskByteCachePublicationToken): Boolean =
         cacheLifetime.isCurrent(token.generation) && expirySweeps.isCurrent(token.expirySweepEpoch)
 
@@ -285,6 +382,9 @@ internal class DiskByteCache(
         val file = File(cacheDir, hashed)
         val putContext = preparePutContext(hashed, token) ?: return
         afterTempFileCreated()
+        // Atomic write: encrypt into a sibling `.tmp` envelope, then rename onto
+        // the final path in one commit step so data and expiry metadata cannot
+        // diverge across process death. See #1373.
         val written = writePutEnvelope(putContext, hashed, bytes, ciphertextTag) ?: return
         afterEncryptedWrite()
         if (written.bytes <= 0L || written.bytes > Int.MAX_VALUE) {
@@ -296,6 +396,7 @@ internal class DiskByteCache(
         onMutation()
     }
 
+    /** Under the publication lock, snapshots the replaced entry and opens the sibling `.tmp` file for the write. */
     private fun preparePutContext(
         hashed: String,
         token: DiskByteCachePublicationToken,
@@ -317,6 +418,7 @@ internal class DiskByteCache(
             PutContext(tmp, output, existingSnapshot, unresolvedAtStart)
         }
 
+    /** Writes the encrypted envelope into the `.tmp` file; aborts and returns null on any crypto or I/O fault. */
     private fun writePutEnvelope(
         putContext: PutContext,
         hashed: String,
@@ -326,10 +428,16 @@ internal class DiskByteCache(
         runCatchingEnvelopeFaults {
             putContext.output.use { writeEncrypted(it, hashed, bytes, ciphertextTag) }
         } ?: run {
+            // Disk full / permission error. L1 still holds the bytes; this
+            // entry just won't survive restart. Silent fail is acceptable.
             abortPut(putContext.tmp)
             null
         }
 
+    /**
+     * Renames the finished `.tmp` onto [file] and indexes it, returning entries evicted for budget, or null when
+     * the write was superseded and its temp artifacts were dropped.
+     */
     @Suppress("LongParameterList", "ReturnCount")
     private fun commitPut(
         hashed: String,
@@ -341,6 +449,10 @@ internal class DiskByteCache(
         written: WrittenEnvelope,
     ): List<Pair<String, List<File>>>? =
         withFilePublication {
+            // A concurrent clear() (sign-out / account switch) or expiry sweep may
+            // have run while we were writing — abort and drop temp artifacts
+            // rather than re-persisting plaintext for a wiped session. See #154,
+            // #1033.
             val canPublish =
                 synchronized(this) {
                     publicationTokenIsCurrent(token) &&
@@ -351,6 +463,8 @@ internal class DiskByteCache(
                 abortPut(putContext.tmp)
                 return@withFilePublication null
             }
+            // Detach the superseded entry before directory sync so eviction cannot pick it and
+            // unlink the new file. contains() misses until the swap; containsAfterHydration() waits.
             putContext.existingSnapshot?.let { existing -> synchronized(this) { detachEntryLocked(hashed, existing) } }
             if (durableSync) runCatching { syncCacheDirectory(cacheDir) }
             synchronized(this) {
@@ -362,13 +476,21 @@ internal class DiskByteCache(
             }
         }
 
+    /** Encrypts and publishes [bytes] under a freshly captured publication token. */
     fun put(
         key: String,
         bytes: ByteArray,
     ) = put(key, bytes, capturePublicationToken())
 
+    /**
+     * Drop a single entry — delete its backing file and index row. Used by the
+     * disappearing-message sweep to evict an expired attachment's encrypted
+     * bytes once the engine reports it secure-deleted, so it isn't recoverable
+     * from the L2 cache after expiry. No-op if absent.
+     */
     fun remove(key: String) = removeStoredEntry(fileNameFor(key))
 
+    /** Removes an opaque slot returned by [forEachStoredEntry], preserving concurrent publication fencing. */
     private fun removeStoredEntry(hashed: String) {
         ensureHydrated()
         val stale =
@@ -389,7 +511,15 @@ internal class DiskByteCache(
         onMutation()
     }
 
-    /** Evicts every entry whose persisted ciphertext tag is in [ciphertextTags] and fails closed on unresolved ones. */
+    /**
+     * Evict every entry whose ciphertext tag is in [ciphertextTags] — deleting
+     * its backing file and index row. Unlike [remove], this matches
+     * by the persisted ciphertext hash rather than the cache key, so the
+     * disappearing-message sweep can wipe expired attachments from disk even
+     * when their message isn't currently loaded (and thus has no entry in the
+     * in-memory hash→key reference map). Fails closed on unresolved envelopes.
+     * Returns the number of entries removed.
+     */
     fun removeByCiphertextTags(ciphertextTags: Set<String>): Int {
         if (ciphertextTags.isEmpty()) return 0
         ensureHydrated()
@@ -400,6 +530,7 @@ internal class DiskByteCache(
         return removed
     }
 
+    /** Advances the expiry epoch and detaches tagged and unresolved entries under the index monitor. */
     private fun removeTaggedAndUnresolvedLocked(
         ciphertextTags: Set<String>,
         stale: MutableList<Pair<String, List<File>>>,
@@ -417,6 +548,9 @@ internal class DiskByteCache(
                     removed++
                 }
             }
+            // Fail closed: an unresolved envelope's tag is unauthenticated, so
+            // any non-empty sweep must delete all of them rather than risk leaving
+            // an expired attachment readable after provider recovery.
             val unresolvedIterator = unresolvedEnvelopes.iterator()
             while (unresolvedIterator.hasNext()) {
                 val hashed = unresolvedIterator.next()
@@ -427,6 +561,12 @@ internal class DiskByteCache(
             removed
         }
 
+    /**
+     * Delete each removed entry only while its key remains absent. The liveness
+     * check and unlink share [publicationLock] with put's rename, so a same-key
+     * re-put cannot publish between them and have its fresh envelope unlinked,
+     * while the index monitor (`this`) is never held across disk I/O.
+     */
     private fun deleteStaleEntries(stale: List<Pair<String, List<File>>>) {
         stale.forEach { (hashed, files) ->
             if (synchronized(this) { index.containsKey(hashed) }) return@forEach
@@ -446,6 +586,10 @@ internal class DiskByteCache(
         return listOf(file, legacyTagFileFor(file, SUFFIX))
     }
 
+    /**
+     * LRU-evict down to [maxBytes], returning each evicted entry keyed by its hashed name so the caller's
+     * deferred delete can skip a concurrent re-put (see [deleteStaleEntries]). Caller holds `this`.
+     */
     private fun evictedEntryFiles(): List<Pair<String, List<File>>> {
         if (residentBytes <= maxBytes) return emptyList()
         val evicted = mutableListOf<Pair<String, List<File>>>()
@@ -465,8 +609,10 @@ internal class DiskByteCache(
             val files =
                 synchronized(publicationLock) {
                     synchronized(this) {
+                        // Revoke older readers, writers and filename lookups before exposing the cleared index.
                         cacheLifetime.advance()
                         synchronized(fileNameMemo) {
+                            // Memoized keys can contain account and attachment identifiers.
                             fileNameMemoLifetime.advance()
                             fileNameMemo.clear()
                         }
@@ -484,25 +630,30 @@ internal class DiskByteCache(
         onMutation()
     }
 
+    /** Runs [block] under the publication lock while excluding a concurrent [clear]. */
     private inline fun <T> withFilePublication(block: () -> T): T =
         directoryMutationLock.read {
             synchronized(publicationLock, block)
         }
 
+    /** Number of indexed entries, after hydration. */
     fun size(): Int {
         ensureHydrated()
         return synchronized(this) { index.size }
     }
 
+    /** Total on-disk envelope bytes currently indexed, after hydration. */
     fun residentBytes(): Long {
         ensureHydrated()
         return synchronized(this) { residentBytes }
     }
 
+    /** Best-effort removal of a `.tmp` envelope that will not be published. */
     private fun abortPut(tmp: File) {
         runCatching { tmp.delete() }
     }
 
+    /** Deletes legacy plaintext `.bin` files and their tag peers; returns false when the scan or a delete failed. */
     private fun wipeLegacyPlaintext(): Boolean {
         val files = cacheDir.listFiles()
         if (files == null) {
@@ -525,6 +676,7 @@ internal class DiskByteCache(
         return complete
     }
 
+    /** Deletes stale startup artifacts only while the observed cache generation remains current. */
     private fun deleteHydrationArtifactsIfGenerationMatches(
         generationAtStart: Long,
         files: List<File>,
@@ -581,6 +733,8 @@ internal class DiskByteCache(
                 HeaderRead.Transient -> unresolvedDuringHydration.add(file.name)
             }
         }
+        // Hot-trim if total resident exceeds cap (e.g., cap was reduced
+        // since the previous run; or disk filled out-of-band).
         val iterator = hydratedIndex.entries.iterator()
         while (iterator.hasNext() && hydratedBytes > maxBytes) {
             val (_, entry) = iterator.next()
@@ -588,10 +742,12 @@ internal class DiskByteCache(
             hydratedBytes -= entry.size
             iterator.remove()
         }
+        // The envelope is authoritative now; every legacy `.tag` is stale.
         allFiles.filter { it.name.endsWith(DISK_CACHE_LEGACY_TAG_SUFFIX) }.forEach { dropHydrationFiles(listOf(it)) }
         return HydratedIndex(hydratedIndex, hydratedBytes, unresolvedDuringHydration)
     }
 
+    /** Computes the exact authenticated envelope length for the declared plaintext size. */
     private fun expectedEnvelopeBytes(
         envelope: EnvelopeHeader,
         plaintextBytes: Long,
@@ -603,6 +759,7 @@ internal class DiskByteCache(
             envelope.headerBytes + ENVELOPE_CRYPTO_OVERHEAD_BYTES + plaintextBytes
         }
 
+    /** Rejects envelopes whose declaration and physical size cannot describe the same payload. */
     private fun isInvalidEnvelopeSize(
         envelope: EnvelopeHeader,
         fileBytes: Long,
@@ -612,6 +769,7 @@ internal class DiskByteCache(
             plaintextBytes !in 1L..entryByteLimit ||
             fileBytes != expectedEnvelopeBytes(envelope, plaintextBytes)
 
+    /** Parsed cache envelope header: optional ciphertext tag, raw header bytes, version and declared plaintext size. */
     private data class EnvelopeHeader(
         val ciphertextTag: String?,
         val bytes: ByteArray,
@@ -622,6 +780,7 @@ internal class DiskByteCache(
             get() = bytes.size
     }
 
+    /** Encodes a versioned header, choosing chunk authentication for large plaintext. */
     private fun envelopeHeaderBytes(
         ciphertextTag: String?,
         plaintextBytes: Int,
@@ -644,6 +803,7 @@ internal class DiskByteCache(
         return header
     }
 
+    /** Outcome of authenticating an envelope header during hydration. */
     private sealed interface HeaderRead {
         class Valid(
             val metadata: AuthenticatedMetadata,
@@ -654,6 +814,7 @@ internal class DiskByteCache(
         data object Transient : HeaderRead
     }
 
+    /** Classifies an envelope header as authenticated, corrupt, or transiently unreadable. */
     private fun readAuthenticatedEnvelopeHeader(file: File): HeaderRead {
         if (file.length() < MIN_ENVELOPE_BYTES) return HeaderRead.Corrupt
         return try {
@@ -672,6 +833,7 @@ internal class DiskByteCache(
     }
 
     @Throws(IOException::class)
+    /** Parses and bounds the versioned header before any ciphertext allocation. */
     private fun readEnvelopeHeader(input: InputStream): EnvelopeHeader {
         val fixedHeader = input.readExactly(FIXED_ENVELOPE_HEADER_BYTES)
         val version = fixedHeader[ENVELOPE_MAGIC.size]
@@ -683,7 +845,10 @@ internal class DiskByteCache(
         val plaintextLengthBytes =
             if (version == CHUNKED_ENVELOPE_VERSION) input.readExactly(Long.SIZE_BYTES) else byteArrayOf()
         val plaintextBytes = plaintextLengthBytes.takeIf { it.isNotEmpty() }?.let { ByteBuffer.wrap(it).long }
-        requireCacheEnvelope(plaintextBytes == null || plaintextBytes in 1L..entryByteLimit, "payload exceeds limit")
+        requireCacheEnvelope(
+            plaintextBytes == null || plaintextBytes in 1L..entryByteLimit,
+            "decrypted cache payload exceeds entry limit",
+        )
         val tagBytes = if (tagLength == 0) byteArrayOf() else input.readExactly(tagLength)
         return EnvelopeHeader(
             ciphertextTag = tagBytes.toString(Charsets.UTF_8).takeIf { it.isNotBlank() },
@@ -694,6 +859,7 @@ internal class DiskByteCache(
     }
 
     @Throws(GeneralSecurityException::class, IOException::class)
+    /** Reads the header and authenticates its metadata record before any payload bytes are trusted. */
     private fun readAndAuthenticateMetadata(
         input: InputStream,
         fileName: String,
@@ -706,11 +872,13 @@ internal class DiskByteCache(
         return AuthenticatedMetadata(envelope, metadataIv, metadataAuthTag)
     }
 
+    /** Binds the metadata record to the file name and the exact header bytes. */
     private fun buildMetadataAad(
         fileName: String,
         header: ByteArray,
     ): ByteArray = METADATA_AAD_DOMAIN + fileName.toByteArray(Charsets.UTF_8) + header
 
+    /** Binds payload ciphertext to its filename, header, and authenticated metadata record. */
     private fun buildPayloadAad(
         fileName: String,
         header: ByteArray,
@@ -719,6 +887,7 @@ internal class DiskByteCache(
     ): ByteArray = PAYLOAD_AAD_DOMAIN + fileName.toByteArray(Charsets.UTF_8) + header + metadataIv + metadataAuthTag
 
     @Throws(GeneralSecurityException::class, IOException::class)
+    /** Writes and durably syncs one metadata-bound authenticated envelope, returning its exact length and identity. */
     private fun writeEncrypted(
         output: FileOutputStream,
         fileName: String,
@@ -743,6 +912,7 @@ internal class DiskByteCache(
             } else {
                 writeEncryptedSegment(output, plaintext, 0, plaintext.size, payloadAad)
             }
+        // Sync the ciphertext before the caller renames it into place so a crash cannot publish a torn envelope.
         if (durableSync) output.fd.sync()
         return WrittenEnvelope(
             bytes = header.size.toLong() + metadataIv.size + metadataAuthTag.size + payloadBytes,
@@ -750,6 +920,7 @@ internal class DiskByteCache(
         )
     }
 
+    /** Encrypts a large payload in independently authenticated, bounded-size chunks and returns bytes written. */
     private fun writeChunkedPayload(
         output: FileOutputStream,
         plaintext: ByteArray,
@@ -768,6 +939,7 @@ internal class DiskByteCache(
         return written
     }
 
+    /** Encrypts one segment under a fresh IV and [aad], returning the bytes written (IV plus ciphertext and tag). */
     private fun writeEncryptedSegment(
         output: FileOutputStream,
         plaintext: ByteArray,
@@ -783,6 +955,7 @@ internal class DiskByteCache(
     }
 
     @Throws(GeneralSecurityException::class, IOException::class)
+    /** Authenticates [entry]'s metadata and runs [block]; yields null when the file is another generation. */
     private inline fun <T> openAuthenticatedEnvelope(
         entry: Entry,
         fileName: String,
@@ -802,6 +975,7 @@ internal class DiskByteCache(
         }
 
     @Throws(GeneralSecurityException::class, IOException::class)
+    /** Authenticates one envelope matching [entry] into a bounded byte array, or null if over [maxPlaintextBytes]. */
     private fun readEncrypted(
         entry: Entry,
         fileName: String,
@@ -836,6 +1010,7 @@ internal class DiskByteCache(
         }
 
     @Throws(GeneralSecurityException::class, IOException::class)
+    /** Authenticates an envelope matching [entry] and streams its plaintext into an owner-private file. */
     private fun readEncryptedTo(
         entry: Entry,
         fileName: String,
@@ -867,6 +1042,7 @@ internal class DiskByteCache(
         } ?: false
 
     @Suppress("LongParameterList")
+    /** Authenticates a single-message legacy payload into a byte array, or null when over [maxPlaintextBytes]. */
     private fun decryptLegacyPayload(
         input: InputStream,
         fileBytes: Long,
@@ -893,6 +1069,7 @@ internal class DiskByteCache(
         return plaintext
     }
 
+    /** Verifies and streams every large-entry chunk while honoring cancellation boundaries. */
     private fun streamChunkedPayload(
         input: InputStream,
         plaintextBytes: Long,
@@ -918,10 +1095,12 @@ internal class DiskByteCache(
         if (processed != plaintextBytes) throw IOException("invalid decrypted cache payload length")
     }
 
+    /** Rejects trailing unauthenticated or undeclared bytes after the expected payload. */
     private fun requirePayloadExhausted(input: InputStream) {
         if (input.read() >= 0) throw IOException("encrypted cache payload exceeds entry limit")
     }
 
+    /** Enforces entry and live-heap budgets before allocating plaintext storage. */
     private fun ensurePlaintextAllocationFits(plaintextBytes: Long) {
         val allocationLimit = minOf(entryByteLimit, Int.MAX_VALUE.toLong())
         if (plaintextBytes !in 1L..allocationLimit) throw IOException("decrypted cache payload exceeds entry limit")
@@ -930,11 +1109,13 @@ internal class DiskByteCache(
         }
     }
 
+    /** Enforces non-empty, bounded plaintext after authenticated decryption. */
     private fun validatePlaintext(plaintext: ByteArray) {
         if (plaintext.isEmpty()) throw IOException("empty decrypted cache payload")
         if (plaintext.size.toLong() > entryByteLimit) throw IOException("decrypted cache payload exceeds entry limit")
     }
 
+    /** Removes a corrupt envelope only if it is still the entry that failed authentication. */
     private fun evictPoisonedEntry(
         fileName: String,
         entry: Entry,
@@ -950,8 +1131,10 @@ internal class DiskByteCache(
         }
     }
 
+    /** Reports memo occupancy for bounded-key-retention regression tests. */
     internal fun memoizedFileNameKeyCount(): Int = synchronized(fileNameMemo) { fileNameMemo.size }
 
+    /** Hashes privacy-sensitive logical keys into bounded, memoized disk filenames. */
     private fun fileNameFor(key: String): String {
         val epochAtLookup =
             synchronized(fileNameMemo) {
@@ -973,25 +1156,34 @@ internal class DiskByteCache(
         return fileName
     }
 
+    /** Throttle recency touches so repeated reads don't dirty flash inodes every time. */
     private fun touchEntryIfStale(entry: Entry) {
         touchFileIfStale(entry.file, entry.lastTouchedMs) { entry.lastTouchedMs = it }
     }
 
+    /** Envelope header plus its authenticated metadata IV and tag. */
     private data class AuthenticatedMetadata(
         val envelope: EnvelopeHeader,
         val metadataIv: ByteArray,
         val metadataAuthTag: ByteArray,
     ) {
+        /**
+         * Identifies one written file generation: the authenticated metadata IV and tag are fresh per
+         * write, so a same-key replacement on the same path never shares them with the indexed entry.
+         */
         fun envelopeId(): ByteArray = metadataIv + metadataAuthTag
 
+        /** Whether this file is the generation the index recorded, so a reader never pairs mixed generations. */
         fun matches(expectedEnvelopeId: ByteArray): Boolean = envelopeId().contentEquals(expectedEnvelopeId)
     }
 
+    /** Result of writing an envelope: exact byte length and its generation identity. */
     private class WrittenEnvelope(
         val bytes: Long,
         val envelopeId: ByteArray,
     )
 
+    /** State captured under the publication lock for one in-flight put. */
     private data class PutContext(
         val tmp: File,
         val output: FileOutputStream,
@@ -999,6 +1191,7 @@ internal class DiskByteCache(
         val unresolvedAtStart: Boolean,
     )
 
+    /** Indexed entry: backing file, sizes, optional ciphertext tag, generation identity and last touch time. */
     private class Entry(
         val file: File,
         val size: Int,
@@ -1008,6 +1201,7 @@ internal class DiskByteCache(
         @Volatile var lastTouchedMs: Long = 0L,
     )
 
+    /** Snapshot built off the index monitor during startup hydration. */
     private data class HydratedIndex(
         val index: LinkedHashMap<String, Entry>,
         val residentBytes: Long,
@@ -1027,6 +1221,10 @@ internal class DiskByteCache(
         const val ENVELOPE_CRYPTO_OVERHEAD_BYTES = METADATA_AUTH_BYTES + PAYLOAD_CRYPTO_OVERHEAD_BYTES
         const val FIXED_ENVELOPE_HEADER_BYTES = 6
         const val MIN_ENVELOPE_BYTES = FIXED_ENVELOPE_HEADER_BYTES + ENVELOPE_CRYPTO_OVERHEAD_BYTES + 1L
+
+        // Large entries use independently authenticated chunks. This keeps
+        // read-time crypto scratch bounded without paying thousands of
+        // provider initializations for a supported multi-megabyte attachment.
         const val ENCRYPTION_CHUNK_BYTES = 256 * 1024
         const val LEGACY_SINGLE_PAYLOAD_MAX_BYTES = 1024 * 1024
         const val DEFAULT_MAX_ENTRY_BYTES: Long = 16L * 1024L * 1024L

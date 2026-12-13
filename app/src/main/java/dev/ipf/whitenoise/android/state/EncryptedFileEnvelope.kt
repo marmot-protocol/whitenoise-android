@@ -21,6 +21,8 @@ import java.security.GeneralSecurityException
 internal object EncryptedFileEnvelope {
     private const val MAGIC = 0x574E4531 // "WNE1"
     private const val VERSION: Byte = 1
+
+    /** Fixed bytes added to plaintext: header, IV and authentication tag. */
     const val OVERHEAD_BYTES: Int = VERSIONED_ENVELOPE_OVERHEAD
 
     /** True when [bytes] begins with the versioned `WNE1` envelope header. */

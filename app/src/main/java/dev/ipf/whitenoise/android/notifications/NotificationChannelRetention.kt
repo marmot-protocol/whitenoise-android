@@ -8,7 +8,14 @@ import androidx.core.content.pm.ShortcutManagerCompat
 
 private const val SHA256_HEX_LENGTH = 64
 
-/** Records the departing [accountRef]'s conversation channels for [groupIds] before native revocation. */
+/**
+ * Records the departing [accountRef]'s conversation channels for [groupIds] before native sign-out or
+ * wipe commits. If the process dies before Android cleanup runs, [retainConversationChannelOwners] still
+ * finds the departed account's record and deletes its upgrade-era channels, which have no shortcut or
+ * earlier record. [includeUnscopedLegacy] also records a last-signer sweep before native work.
+ * Startup waits to sweep until no signer remains, so a failed sign-out cannot erase a live signer's channels.
+ * Returns false when the record could not be saved.
+ */
 internal fun recordDepartingConversationChannelOwners(
     context: Context,
     accountRef: String,
@@ -20,8 +27,10 @@ internal fun recordDepartingConversationChannelOwners(
 }
 
 /**
- * Reports whether Android currently holds any `:conv:` notification channel unaccounted for by
- * existing owner records, scoped shortcuts, or [accountRef]'s captured [knownGroupIds].
+ * Reports whether Android currently holds any `:conv:` notification channel that neither belongs to
+ * an existing account owner record or scoped shortcut nor is covered by [accountRef]'s captured
+ * [knownGroupIds]. Returns true when channel enumeration or ownership lookup fails so an incomplete
+ * native inventory never silently strands an upgrade-era channel title in multi-account mode.
  */
 internal fun hasUnaccountedConversationNotificationChannels(
     context: Context,
@@ -49,6 +58,7 @@ internal fun hasUnaccountedConversationNotificationChannels(
         }.getOrDefault(true)
     }
 
+/** Collects every `:conv:` shortcut id already owned by an account record, scoped shortcut, or capture set. */
 private fun accountedConversationShortcutIds(
     appContext: Context,
     ownerEntries: Map<String, *>,
@@ -71,8 +81,12 @@ private fun accountedConversationShortcutIds(
     }
 
 /**
- * Retains conversation-channel owner records only for [retainedAccountRefs], retrying channel cleanup
- * for departed accounts and sweeping orphan profile/conversation channels and departed shortcuts.
+ * Retains conversation-channel owner records only for [retainedAccountRefs], retrying channel cleanup for
+ * departed accounts before removing their owner records. It also deletes contact channels whose account hash
+ * belongs to no retained account, and the channels and then shortcuts of departed accounts that sign-out left
+ * relabeled. Ownerless `:conv:` channels are swept once no account remains, or while a failed last-signer
+ * sweep is pending and no signing account has joined since. Any failed enumeration, redaction, or deletion
+ * keeps its record and returns false so account refresh retries until cleanup succeeds.
  */
 internal fun retainConversationChannelOwners(
     context: Context,
@@ -88,6 +102,7 @@ internal fun retainConversationChannelOwners(
     }
 }
 
+/** Runs retention under [UserEventNotificationGroup.mutationLock]; see [retainConversationChannelOwners]. */
 private fun retainLocked(
     appContext: Context,
     retainedKeys: Set<String>,
@@ -99,6 +114,8 @@ private fun retainLocked(
     val staleKeys = prefs.all.keys.filter { key -> key !in retainedKeys && key != LEGACY_SWEEP_PENDING_KEY }
     val ownersPruned = staleKeys.isEmpty() || pruneStaleAccountChannelsAndOwners(appContext, prefs, staleKeys)
     val retainedIds = retainedKeys.flatMapTo(HashSet(), prefs::storedChannelShortcutIds)
+    // A remaining read-only account owns no conversation channels; a signer that joined since may own
+    // unrecorded ones, so a pending sweep waits until no signing account is present.
     val sweepUnowned = !signingAccountRemains && (retainedKeys.isEmpty() || sweepPending)
     val departedShortcuts =
         runCatching { departedAccountShortcuts(appContext, retainedScopes, sweepUnowned) }.getOrNull()
@@ -108,6 +125,7 @@ private fun retainLocked(
             isOrphanProfileChannel(channel, retainedKeys) ||
                 isOrphanConversationChannel(channel, departedIds, retainedIds, sweepUnowned)
         }
+    // Remove shortcuts only after their channels are gone, and keep retrying if inventory or removal fails.
     val shortcutsRemoved =
         orphansDeleted &&
             departedShortcuts != null &&
@@ -120,6 +138,7 @@ private fun retainLocked(
     }
 }
 
+/** A `:conv:` channel of a departed account's shortcut, or an unowned one while [sweepUnowned] holds. */
 private fun isOrphanConversationChannel(
     channel: NotificationChannel,
     departedIds: Set<String>,
@@ -130,6 +149,7 @@ private fun isOrphanConversationChannel(
     return convShortcut in departedIds || (sweepUnowned && convShortcut !in retainedIds)
 }
 
+/** Contact channel ids embed sha256(account), so a channel of an account no longer retained is an orphan. */
 private fun isOrphanProfileChannel(
     channel: NotificationChannel,
     retainedKeys: Set<String>,
@@ -139,6 +159,7 @@ private fun isOrphanProfileChannel(
     return rest != channel.id && accountHash.length == SHA256_HEX_LENGTH && accountHash !in retainedKeys
 }
 
+/** Finds shortcuts from departed accounts and, during a last-signer sweep, unscoped legacy shortcuts. */
 private fun departedAccountShortcuts(
     appContext: Context,
     retainedScopes: Set<String>,
@@ -149,6 +170,7 @@ private fun departedAccountShortcuts(
         if (scope.isNullOrBlank()) includeUnscopedLegacy else scope !in retainedScopes
     }
 
+/** Disables pinned copies and removes dynamic and cached copies of [shortcuts]. */
 private fun removeDepartedShortcuts(
     appContext: Context,
     shortcuts: List<ShortcutInfoCompat>,

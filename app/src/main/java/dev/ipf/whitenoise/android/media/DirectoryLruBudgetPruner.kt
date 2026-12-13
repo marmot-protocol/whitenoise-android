@@ -12,12 +12,15 @@ internal class DirectoryLruBudgetPruner(
 ) {
     private var estimatedResidentBytes: Long = -1L
 
+    /** Forgets the tracked resident size so the next [pruneIfOverBudget] falls back to a full sweep. */
     fun invalidateEstimate() {
         estimatedResidentBytes = -1L
     }
 
+    /** Returns [file]'s current length for a later [recordWrite], or 0 while no estimate is tracked. */
     fun previousFileSize(file: File): Long = if (estimatedResidentBytes >= 0L) file.length() else 0L
 
+    /** Adjusts the tracked resident size for a write that replaced [previousSize] bytes with [newSize] bytes. */
     fun recordWrite(
         previousSize: Long,
         newSize: Int,
@@ -27,6 +30,7 @@ internal class DirectoryLruBudgetPruner(
         }
     }
 
+    /** Recomputes the exact resident size by walking [root] and refreshes the tracked estimate. */
     fun residentBytes(): Long = cacheFiles().sumOf(File::length).also { estimatedResidentBytes = it }
 
     /** Fast-path write-side pruning: skips recursive walks while tracked bytes stay within budget. */
@@ -55,6 +59,7 @@ internal class DirectoryLruBudgetPruner(
         estimatedResidentBytes = total
     }
 
+    /** Recursively deletes [directory] and invalidates the tracked estimate; returns whether deletion succeeded. */
     fun deleteDirectory(directory: File): Boolean = directory.deleteRecursively().also { invalidateEstimate() }
 
     private fun cacheFiles(): List<File> = root.walkTopDown().filter { it.isFile }.toList()

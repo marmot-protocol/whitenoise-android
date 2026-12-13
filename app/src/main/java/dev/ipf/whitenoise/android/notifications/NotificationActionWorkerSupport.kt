@@ -23,7 +23,10 @@ import java.util.concurrent.TimeUnit
 import javax.crypto.BadPaddingException
 import javax.crypto.IllegalBlockSizeException
 
+/** Total attempts a notification action worker makes before a failure becomes terminal. */
 internal const val NOTIFICATION_ACTION_MAX_ATTEMPTS = 3
+
+/** Base delay for the exponential WorkManager backoff between notification action attempts. */
 internal const val NOTIFICATION_ACTION_BACKOFF_DELAY_SECONDS = 30L
 
 /** Canonical SHA-256 hex digest of an action's account, group, and message target. */
@@ -33,16 +36,19 @@ internal fun notificationActionTargetDigest(action: NotificationAction): String 
     return sha256(canonical.toByteArray()).toHex()
 }
 
+/** Whether another attempt remains after zero-based [attempt]; legacy plaintext work is never retried. */
 internal fun shouldRetryNotificationAction(
     attempt: Int,
     containsLegacyPlaintext: Boolean = false,
 ): Boolean = !containsLegacyPlaintext && attempt < NOTIFICATION_ACTION_MAX_ATTEMPTS - 1
 
+/** Whether [failure] or a cause is a deterministic decrypt failure that retrying cannot fix. */
 internal fun isTerminalNotificationCryptoFailure(failure: Throwable): Boolean =
     generateSequence(failure) { current -> current.cause?.takeUnless { it === current } }.any {
         it is IllegalArgumentException || it is BadPaddingException || it is IllegalBlockSizeException
     }
 
+/** Whether a crypto [failure] is transient and [operationFailureAttempt] is still within the retry budget. */
 internal fun shouldRetryNotificationCryptoFailure(
     failure: Throwable,
     operationFailureAttempt: Int,
@@ -83,6 +89,7 @@ internal suspend fun deferNotificationActionForLock(
         onExpired()
     }
 
+/** Reads App Lock's notification-action gate on the main thread, where AppState is confined. */
 internal suspend fun notificationActionsAllowed(application: WhiteNoiseApplication): Boolean =
     withContext(Dispatchers.Main.immediate) { application.appState.appLock.notificationActionsAllowed }
 
@@ -96,6 +103,9 @@ internal inline fun <reified W : CoroutineWorker> notificationActionWorkRequest(
     OneTimeWorkRequestBuilder<W>()
         .apply {
             if (requestId != null) setId(requestId)
+            // An unconstrained request runs immediately while offline, burns
+            // NOTIFICATION_ACTION_MAX_ATTEMPTS against guaranteed failures in ~90s, and the
+            // action is dropped. Defer the work until connectivity exists.
             if (requireNetwork) {
                 setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             }
@@ -119,6 +129,7 @@ internal suspend fun retryOrFinalizeNotificationAction(
     }
 }
 
+/** Shows a long toast with [message] on the main thread. */
 internal suspend fun showNotificationActionToast(
     context: Context,
     @StringRes message: Int,

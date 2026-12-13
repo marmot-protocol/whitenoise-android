@@ -13,21 +13,30 @@ import kotlinx.coroutines.sync.Mutex
  */
 @Stable
 internal abstract class RetirableAccountOwner<Action, Failure>(
+    /** The account whose MDK state this owner mirrors. */
     val accountRef: String,
+    /** Whether the runtime and account this owner was built for are still the live ones. */
     private val owns: () -> Boolean,
 ) {
+    /** The action in flight, so the screen can show which one is running; null when idle. */
     var running by mutableStateOf<Action?>(null)
         protected set
 
+    /** The last action failure not yet shown to the user; cleared by [failureShown]. */
     var failure by mutableStateOf<Failure?>(null)
         protected set
 
+    /** Held for the duration of one action; a second tap while it is held is dropped, not queued. */
     private val actions = Mutex()
+
+    /** Serializes [refresh] reads so overlapping refreshes cannot publish out of order. */
     protected val reads = Mutex()
 
+    /** Set once by [retire]; read from any thread, so it is volatile. */
     @Volatile
     private var retired = false
 
+    /** True while this owner may still publish: not retired and still the live account and runtime. */
     protected val current: Boolean
         get() = !retired && owns()
 

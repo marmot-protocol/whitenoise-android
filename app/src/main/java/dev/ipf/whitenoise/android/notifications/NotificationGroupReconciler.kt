@@ -24,7 +24,8 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Coalesces platform-only reconciliation. The OS tray is the sole child inventory; a failed read is
- * unknown, never empty. Only platform summary and legacy-card adoption writes happen here.
+ * unknown, never empty. Retries cannot reconstruct a dismissed card from persisted messages.
+ * Only platform summary/adoption writes; child permission/eligibility policy is unchanged.
  */
 @SuppressLint("MissingPermission")
 internal class NotificationGroupReconciler(
@@ -91,12 +92,14 @@ internal class NotificationGroupReconciler(
     }
 
     @Suppress("ReturnCount")
+    // Refuse superseded/unknown snapshots before pacing or platform mutation.
     private suspend fun reconcileSnapshot(
         expected: Long,
         allowEmpty: Boolean,
     ): Boolean {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return false
         val summaryChannel = manager.getNotificationChannel(NotificationChannelSpec.USER_EVENT_SUMMARY.id)
+        // Android owns a blocked channel's removal. Do not spend shared write slots on discarded summaries.
         if (isNotificationSummaryChannelBlocked(manager, summaryChannel)) {
             return reconcileArtwork(manager, expected, allowEmpty)
         }
@@ -109,6 +112,7 @@ internal class NotificationGroupReconciler(
             if (summaryIsCurrent(children, old)) {
                 true
             } else {
+                // Mandatory summary work must not wait for optional artwork cleanup.
                 if (summaryChannel == null) NotificationChannels.ensureChannels(context)
                 if (revision.get() != expected) return false
                 pacer.awaitSlot()
@@ -120,6 +124,7 @@ internal class NotificationGroupReconciler(
         return summaryDone && artworkDone
     }
 
+    /** Splits a tray snapshot into group children and the current summary card, if any. */
     private fun snapshotSummary(notifications: Array<StatusBarNotification>) =
         notifications.mapNotNull(UserEventNotificationGroup::child) to
             notifications.firstOrNull { it.tag == SUMMARY_TAG && it.id == SUMMARY_ID }
@@ -132,6 +137,7 @@ internal class NotificationGroupReconciler(
         return if (expected == null) old == null else matches(old, expected)
     }
 
+    /** Cleanup is not complete while a write is settling or an empty snapshot still needs confirmation. */
     private fun reconcileArtwork(
         manager: NotificationManager,
         expected: Long,
@@ -153,10 +159,12 @@ internal class NotificationGroupReconciler(
                 }
             }
         } catch (_: RuntimeException) {
+            // An optional export/URI failure must not prevent required summary work.
             false
         }
     }
 
+    /** Called only under the group mutation gate, after pacing and revision validation. */
     private fun commitSummary(
         manager: NotificationManager,
         compat: NotificationManagerCompat,
@@ -169,6 +177,7 @@ internal class NotificationGroupReconciler(
         } else if (!matches(liveSummary, UserEventNotificationGroup.summaryState(liveChildren))) {
             post(compat, SUMMARY_TAG, SUMMARY_ID, UserEventNotificationGroup.summary(context, liveChildren))
         }
+        // A subsequent bounded read confirms asynchronous platform visibility, including cancels.
         val (afterChildren, afterSummary) = snapshotSummary(read(manager))
         return summaryIsCurrent(afterChildren, afterSummary)
     }
@@ -182,6 +191,7 @@ internal class NotificationGroupReconciler(
             summary.notification.group == UserEventNotificationGroup.KEY &&
             summary.notification.extras.getString(UserEventNotificationGroup.EXTRA_SUMMARY_STATE) == state
 
+    /** Takes card stripes first and checks the current generation again before adopting a legacy card. */
     private suspend fun adoptLegacyCards(
         manager: NotificationManager,
         compat: NotificationManagerCompat,
@@ -259,6 +269,7 @@ internal class NotificationGroupReconciler(
         private var sharedContext: Context? = null
         private var shared: NotificationGroupReconciler? = null
 
+        /** Exactly one coordinator per Android application; separate test applications cannot retain its worker. */
         fun shared(context: Context): NotificationGroupReconciler =
             synchronized(sharedLock) {
                 val app = context.applicationContext
@@ -270,12 +281,14 @@ internal class NotificationGroupReconciler(
                 requireNotNull(shared)
             }
 
+        /** Every child mutation schedules reconciliation even when the platform call fails. */
         fun <T> mutate(
             context: Context,
             request: () -> Unit = { shared(context).request() },
             block: () -> T,
         ): T =
             synchronized(UserEventNotificationGroup.mutationLock) {
+                // Publish the revision before the platform write and before releasing the commit gate.
                 request()
                 try {
                     block()
@@ -284,6 +297,7 @@ internal class NotificationGroupReconciler(
                 }
             }
 
+        /** Final generation/live-card check shares the summary-dismissal commit gate. */
         fun postChild(
             context: Context,
             notification: Notification,
@@ -303,6 +317,7 @@ internal class NotificationGroupReconciler(
     }
 }
 
+/** A retired or untrackable legacy payload cannot be republished by grouping while cancellation settles. */
 private fun canAdoptLegacyPayload(live: StatusBarNotification): Boolean =
     ConversationCardPostedRegistry.canAcceptPost(live.tag.orEmpty(), live.id) &&
         ConversationCardPostedRegistry.isCurrentPayload(

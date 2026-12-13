@@ -23,6 +23,7 @@ internal class EnvelopeCacheKeyProvider(
     private val pendingResetMarker: File
         get() = File("${wrapped.baseFile.path}.reset-pending")
 
+    /** Returns the cached software key, unwrapping it from disk or creating/recovering it on first use. */
     @Synchronized
     fun getOrCreate(): SecretKey {
         cached?.let { return it }
@@ -69,6 +70,7 @@ internal class EnvelopeCacheKeyProvider(
         diskClear.getOrThrow()
     }
 
+    /** Persists a marker next to the envelope so a retry still resets the Keystore wrapping alias. */
     private fun writePendingResetMarker(
         marker: File,
         cause: Throwable,
@@ -79,11 +81,13 @@ internal class EnvelopeCacheKeyProvider(
         }.onFailure(cause::addSuppressed)
     }
 
+    /** Discards an unreadable or unauthentic envelope and creates a fresh key. */
     private fun recover(): SecretKey {
         clear()
         return create()
     }
 
+    /** Reads the exact-length key envelope, rejecting truncated or trailing bytes. */
     private fun readEnvelope(): ByteArray {
         val envelope = ByteArray(ENVELOPE_BYTES)
         DataInputStream(wrapped.openRead()).use { stream ->
@@ -93,6 +97,7 @@ internal class EnvelopeCacheKeyProvider(
         return envelope
     }
 
+    /** Validates the envelope header before using the wrapping key, then authenticates and decrypts the key. */
     private fun unwrap(): SecretKey {
         val envelope = readEnvelope()
         val header = ByteBuffer.wrap(envelope)
@@ -109,6 +114,7 @@ internal class EnvelopeCacheKeyProvider(
         }
     }
 
+    /** Generates a new key, commits it with fsync and read-back verification, then notifies [onCreated]. */
     private fun create(): SecretKey {
         val raw = ByteArray(KEY_BYTES)
         SecureRandom().nextBytes(raw)
@@ -143,6 +149,7 @@ internal class EnvelopeCacheKeyProvider(
     }
 }
 
+/** Binds a chunk's index and plaintext length to [payloadAad] so chunks cannot be reordered or truncated. */
 internal fun buildCacheChunkAad(
     payloadAad: ByteArray,
     chunkIndex: Int,

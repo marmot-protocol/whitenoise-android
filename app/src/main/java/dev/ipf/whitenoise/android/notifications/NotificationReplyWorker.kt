@@ -35,6 +35,7 @@ internal sealed interface NotificationReplyInput {
     data object Malformed : NotificationReplyInput
 }
 
+/** The decoded action plus the completion and retry state shared by every step of one reply attempt. */
 private class ReplyAttemptContext(
     val action: NotificationAction,
     val containsLegacyPlaintext: Boolean,
@@ -77,6 +78,8 @@ class NotificationReplyWorker(
             }
         if (reply.isBlank()) return Result.success().also { retryStore.clear(retryKey) }
         val completionStore = NotificationReplyCompletionStore.create(applicationContext, actionOwner)
+        // WorkManager keeps this id stable across retries and assigns a new one
+        // to every separately enqueued reply, even when the text is identical.
         val completionKey = notificationReplyCompletionKey(id)
         val attempt =
             ReplyAttemptContext(
@@ -96,6 +99,9 @@ class NotificationReplyWorker(
         when (completionStore.abandonedOutcome(completionKey)) {
             NotificationReplyAbandonedOutcome.Success -> return Result.success().also { retryStore.clear(retryKey) }
             NotificationReplyAbandonedOutcome.Failure -> {
+                // Crash recovery: the abandon marker persisted but the process
+                // died before the failure was surfaced. Re-surface it here so
+                // the replay doesn't swallow the user's only failure signal.
                 surfaceNotificationReplyFailure(applicationContext, action, R.string.toast_send_failed)
                 return Result.failure().also { retryStore.clear(retryKey) }
             }
@@ -105,6 +111,7 @@ class NotificationReplyWorker(
     }
 
     @Suppress("CyclomaticComplexMethod", "ReturnCount")
+    /** Runs one send attempt for an already decoded reply, honoring App Lock, the attempt budget, and recovery. */
     private suspend fun executeReplyAttempt(
         application: WhiteNoiseApplication,
         attempt: ReplyAttemptContext,
@@ -162,6 +169,7 @@ class NotificationReplyWorker(
         }
     }
 
+    /** Maps a finished send outcome to the worker result, clearing or retaining retry state as needed. */
     private suspend fun handleSendOutcome(
         application: WhiteNoiseApplication,
         attempt: ReplyAttemptContext,
@@ -210,6 +218,7 @@ class NotificationReplyWorker(
         return Result.success()
     }
 
+    /** Retries a thrown send failure within budget, and otherwise finalizes the reply as failed. */
     private suspend fun replyFailureResult(attempt: ReplyAttemptContext): Result =
         retryOrFinalizeNotificationAction(attempt.retryStore, attempt.retryKey, attempt.containsLegacyPlaintext) {
             finalizeReplyFailure(attempt)
@@ -271,6 +280,8 @@ class NotificationReplyWorker(
         failureReason: String? = null,
         @StringRes notice: Int = R.string.toast_send_failed,
     ): Result {
+        // Only persist the abandon marker once we're actually giving up (off the
+        // worker thread); if it can't be recorded, retry encrypted work to preserve crash recovery.
         val persisted =
             withContext(Dispatchers.IO) {
                 attempt.completionStore.markAbandoned(attempt.completionKey, NotificationReplyAbandonedOutcome.Failure)
@@ -298,6 +309,8 @@ class NotificationReplyWorker(
         reply: String,
     ) {
         val presenter = LocalNotificationPresenter(appContext)
+        // Baseline for sparing sibling cards that arrive during the retry+settle
+        // window below: only cards already present when we start are cleared.
         val dismissBaselineMs = System.currentTimeMillis()
         withContext(NonCancellable) {
             try {
@@ -310,8 +323,18 @@ class NotificationReplyWorker(
                             repliedMessageIdHex = action.target.messageIdHex,
                         )
                     }
-                if (resolved) delay(NotificationReplyDismissTiming.settleMillis)
+                // The worker always waited once more after its final miss before the sibling sweep below.
+                delay(
+                    if (resolved) {
+                        NotificationReplyDismissTiming.settleMillis
+                    } else {
+                        NotificationReplyDismissTiming.retryDelayMillis
+                    },
+                )
             } finally {
+                // The replied card was deliberately re-posted above to clear the
+                // direct-reply lifetime extension. Cancel it only when its stamped
+                // latest-message id still matches the replied action target.
                 presenter.cancelRepliedConversationCardIfSameGeneration(
                     notificationTag = action.notificationTag,
                     notificationId = action.notificationId,
@@ -370,6 +393,10 @@ class NotificationReplyWorker(
                 outcome == NotificationReplySendOutcome.Sent ||
                     outcome == NotificationReplySendOutcome.AcceptedPending ||
                     outcome == NotificationReplySendOutcome.AlreadyCommitted -> Result.success()
+                // A retryable failure whose attempt count couldn't be persisted (null)
+                // fails closed: retrying without a durable count lets the bound never
+                // advance and WorkManager loop unbounded, matching the fail-closed guards
+                // in retryOrFinalizeNotificationAction / notificationCryptoFailureResult.
                 operationFailureAttempt != null &&
                     shouldRetryAfterSendOutcome(outcome, operationFailureAttempt, containsLegacyPlaintext) ->
                     Result.retry()

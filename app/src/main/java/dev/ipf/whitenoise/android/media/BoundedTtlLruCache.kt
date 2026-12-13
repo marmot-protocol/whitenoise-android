@@ -18,12 +18,16 @@ internal class BoundedTtlLruCache<K, V>(
     private val entries = LinkedHashMap<K, Entry<V>>(INITIAL_CAPACITY, LOAD_FACTOR, true)
     private var generation: Long = 0L
 
+    /** Runs [block] under the cache monitor so callers can compose compound operations. */
     fun <T> withLock(block: () -> T): T = synchronized(lock, block)
 
+    /** Returns the clear generation, which [clear] increments. */
     fun currentGeneration(): Long = synchronized(lock) { generation }
 
+    /** Returns the unexpired value for [key], refreshing its LRU position. */
     fun get(key: K): V? = synchronized(lock) { getLocked(key, nowMillis()) }
 
+    /** Like [get] for callers already inside [withLock]; expects [now] from the same clock. */
     fun getLocked(
         key: K,
         now: Long = nowMillis(),
@@ -32,6 +36,7 @@ internal class BoundedTtlLruCache<K, V>(
         return entries[key]?.takeIf { now < it.expiresAtMillis }?.value
     }
 
+    /** Stores [value] unless [expectedGeneration] is set and no longer matches the clear generation. */
     fun put(
         key: K,
         value: V,
@@ -43,6 +48,7 @@ internal class BoundedTtlLruCache<K, V>(
         }
     }
 
+    /** Like [put] without the generation check, for callers inside [withLock]; evicts eldest entries over capacity. */
     fun putLocked(
         key: K,
         value: V,
@@ -57,6 +63,7 @@ internal class BoundedTtlLruCache<K, V>(
         }
     }
 
+    /** Drops every entry, advances the generation, and runs [onClearLocked] under the same lock. */
     fun clear(onClearLocked: () -> Unit = {}) {
         synchronized(lock) {
             generation += 1L
@@ -65,6 +72,7 @@ internal class BoundedTtlLruCache<K, V>(
         }
     }
 
+    /** Removes entries whose TTL has elapsed at [now]. */
     private fun pruneExpiredLocked(now: Long) {
         val iterator = entries.entries.iterator()
         while (iterator.hasNext()) {

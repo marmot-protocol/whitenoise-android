@@ -6,8 +6,11 @@ import kotlinx.coroutines.CompletableDeferred
 import java.util.Locale
 
 /**
- * Bounded LRU + TTL cache with in-flight deduplication for web image search queries.
- * When an owner coroutine is cancelled, waiting callers retry and assume ownership.
+ * Bounded LRU + TTL cache with in-flight deduplication for web image search queries so revisiting
+ * or double-submitting a search term avoids repeating the DuckDuckGo token + JSON handshake.
+ *
+ * When an owner coroutine is cancelled while another caller is waiting on the same query, the
+ * waiter is signalled to retry and assume ownership rather than having its own coroutine cancelled.
  */
 internal class ImageSearchCache(
     ttlMillis: Long = DEFAULT_TTL_MILLIS,
@@ -44,8 +47,10 @@ internal class ImageSearchCache(
     private val store = BoundedTtlLruCache<String, List<ImageSearchResult>>(ttlMillis, maxEntries, nowMillis)
     private val inFlight = mutableMapOf<String, CompletableDeferred<FlightOutcome>>()
 
+    /** Returns unexpired cached results for the normalized [query], or null on miss or blank query. */
     fun get(query: String): List<ImageSearchResult>? = normalizeKey(query).takeIf(String::isNotEmpty)?.let(store::get)
 
+    /** Stores [results] for the normalized [query]; blank queries are ignored. */
     fun put(
         query: String,
         results: List<ImageSearchResult>,
@@ -71,6 +76,7 @@ internal class ImageSearchCache(
         }
     }
 
+    /** Atomically picks the next step: cached hit, wait on an identical in-flight query, or become its owner. */
     private fun acquireSlot(key: String): SlotStep =
         store.withLock {
             val cached = store.getLocked(key)
@@ -84,6 +90,7 @@ internal class ImageSearchCache(
             }
         }
 
+    /** Waits for the owner's outcome; returns null when the owner was cancelled so the caller retries. */
     private suspend fun awaitFlight(deferred: CompletableDeferred<FlightOutcome>): List<ImageSearchResult>? =
         when (val outcome = deferred.await()) {
             is FlightOutcome.Value -> outcome.results
@@ -91,6 +98,7 @@ internal class ImageSearchCache(
             FlightOutcome.OwnerCancelled -> null
         }
 
+    /** Runs [fetch] as flight owner, caching only if the clear generation still matches [ownerGeneration]. */
     @Suppress("TooGenericExceptionCaught") // Must signal waiting callers and release in-flight slot on any failure.
     private suspend fun executeOwnerFetch(
         key: String,
@@ -117,8 +125,10 @@ internal class ImageSearchCache(
         }
     }
 
+    /** Evicts all cached results, advances the generation fence, and drops in-flight slots. */
     fun clear() = store.clear { inFlight.clear() }
 
+    /** Normalizes [query] into a lowercase trimmed cache key. */
     private fun normalizeKey(query: String): String = query.trim().lowercase(Locale.ROOT)
 
     companion object {

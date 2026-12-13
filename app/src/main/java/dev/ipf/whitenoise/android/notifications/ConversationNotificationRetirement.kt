@@ -30,6 +30,7 @@ internal data class ConversationDismissalResult(
     val outcomes: Map<NotificationDismissalKey, ConversationCardDismissalOutcome>,
     val inspectionFailed: Boolean,
 ) {
+    /** Whether every pre-existing target card is confirmed absent. */
     val complete: Boolean
         get() =
             !inspectionFailed &&
@@ -45,7 +46,10 @@ internal data class ConversationDismissalRequest(
     val cutoffMs: Long,
 )
 
-/** Invalidates and cancels existing cards through their shared tag/id synchronization. */
+/**
+ * Invalidates and cancels existing cards through their shared tag/id synchronization.
+ * Keeping the related cleanup operations together avoids another synchronization owner.
+ */
 @Suppress("TooManyFunctions")
 internal class ConversationNotificationRetirement(
     private val context: Context,
@@ -100,7 +104,10 @@ internal class ConversationNotificationRetirement(
             result.complete
         }
 
-    /** Runs one synchronous cancellation pass for callers already on an off-main lane. */
+    /**
+     * Runs one synchronous cancellation pass for callers that already own an off-main lane. UI route
+     * cleanup uses [dismissConversationMessages] so it can retry on its dedicated dispatcher.
+     */
     fun dismissConversationMessagesImmediately(
         accountRef: String,
         groupIdHex: String,
@@ -118,6 +125,7 @@ internal class ConversationNotificationRetirement(
         cancelConversationCardIfSameGeneration(key.tag, key.id, messageIdHex)
     }
 
+    /** Runs one cancellation and verification pass without invalidating genuinely later registrations. */
     private fun dismissConversationMessagesOnce(
         accountRef: String,
         groupIdHex: String,
@@ -158,6 +166,7 @@ internal class ConversationNotificationRetirement(
         return ConversationDismissalResult(outcomes, inspectionFailed)
     }
 
+    /** Cancels one deterministic card while isolating platform failures from sibling keys. */
     private fun dismissDeterministicCard(
         manager: NotificationManagerCompat,
         key: NotificationDismissalKey,
@@ -166,7 +175,8 @@ internal class ConversationNotificationRetirement(
     ): ConversationCardDismissalOutcome =
         ConversationCardPostSynchronizer.withLock(key.tag, key.id, ConversationCardOp.DISMISS_CANCEL) {
             val writtenByApp = ConversationCardPostedRegistry.clearPosted(key.tag, key.id, cutoffMs)
-            // A newer accepted app write replaced the listed card after cutoff; do not cancel it (#3711).
+            // The tray snapshot predates this lock. A newer accepted app write under the same key replaced the
+            // listed card after the cutoff, so the stale listing must not cancel it (#3711).
             if (!writtenByApp && ConversationCardPostedRegistry.hasPostedAfter(key.tag, key.id, cutoffMs)) {
                 return@withLock ConversationCardDismissalOutcome.ABSENT
             }
@@ -186,6 +196,7 @@ internal class ConversationNotificationRetirement(
         }
 
     @Suppress("LongParameterList")
+    /** Re-reads an opaque invite under its card lock before cancelling the opening-time generation. */
     private fun dismissInviteCard(
         platform: NotificationManager,
         compat: NotificationManagerCompat,
@@ -214,6 +225,7 @@ internal class ConversationNotificationRetirement(
         }
     }
 
+    /** Produces all deterministic cards owned by one account-scoped conversation. */
     fun conversationDismissalKeys(
         accountRef: String,
         groupIdHex: String,
@@ -226,6 +238,7 @@ internal class ConversationNotificationRetirement(
             LocalNotificationFormatter.groupMembershipDismissalKey(accountRef, groupIdHex),
         )
 
+    /** Emits privacy-safe convergence diagnostics without notification text or full identifiers. */
     private fun logConversationDismissal(
         groupIdHex: String,
         attempts: Int,
@@ -239,6 +252,8 @@ internal class ConversationNotificationRetirement(
         }
     }
 
+    // Replying / marking read owns the acted-on card, so cancel it before taking the sibling snapshot.
+    // Both action paths share this operation so their ordering and newer-sibling preservation cannot drift.
     @Suppress("LongParameterList")
     fun dismissActionNotificationAndOlderSiblings(
         notificationTag: String,
@@ -252,7 +267,11 @@ internal class ConversationNotificationRetirement(
         return dismissConversationSiblingCardsNotNewerThan(accountRef, groupIdHex, sinceMs)
     }
 
-    /** Clears reaction, mention, agent, and invite sibling cards not newer than [sinceMs]. */
+    /**
+     * Clears reaction, mention, agent, and invite sibling cards not newer than [sinceMs]. Cards (re)posted
+     * after [sinceMs] landed during the action window and are genuinely new, so they must survive.
+     * Early exits preserve the existing best-effort sibling cleanup semantics.
+     */
     @Suppress("ReturnCount")
     fun dismissConversationSiblingCardsNotNewerThan(
         accountRef: String,
@@ -283,11 +302,17 @@ internal class ConversationNotificationRetirement(
         return true
     }
 
+    /** Revokes action tokens for a notification card cancelled by content reconciliation. */
     internal fun revokeActionToken(notificationTag: String) {
         tapTokens.removeAction(notificationTag)
     }
 
-    /** Cancels one card under its lock; [onlyIfLive] skips cancelling cards absent on screen and in registry. */
+    /**
+     * Cancels one card under its lock. With [onlyIfLive] the platform cancel is skipped for a card that is
+     * neither on screen nor written by this process since its last cancel, both checked inside the lock so a
+     * post that lands first is still removed even before the platform lists it; the dismissal generation
+     * advances either way so an in-flight post for the key cannot resurrect it afterwards.
+     */
     fun cancelSynchronized(
         manager: NotificationManagerCompat,
         tag: String,
@@ -304,6 +329,7 @@ internal class ConversationNotificationRetirement(
         }
     }
 
+    /** Whether the platform currently shows this card; a failed read counts as live so the cancel still goes out. */
     private fun cardIsLive(
         tag: String,
         id: Int,

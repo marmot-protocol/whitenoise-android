@@ -16,7 +16,12 @@ internal data class PendingLocalGroupDeleteCleanup(
     val ciphertextTags: Set<String>,
 )
 
-/** Durable pre-delete intent stored via [AtomicFile] so lost native responses still replay cleanup. */
+/**
+ * A durable pre-delete intent. It lives beside, not inside, MDK because the referenced caches,
+ * draft projection and notifications belong to Android. AtomicFile prevents a process death
+ * between the native commit and its lost response from losing the cleanup instructions.
+ * This does not guarantee power-loss recovery: the unsynced directory rename can leave cache residue.
+ */
 internal class LocalGroupDeleteCleanupJournal(
     private val directory: File,
 ) {
@@ -30,20 +35,26 @@ internal class LocalGroupDeleteCleanupJournal(
         require(pending.account.isNotBlank() && pending.groupIdHex.isNotBlank())
         check(directory.isDirectory || directory.mkdirs()) { "local delete journal directory unavailable" }
         val file = atomicFile(pending.account, pending.groupIdHex)
-        file.writeAtomically(encode(pending).toByteArray(Charsets.UTF_8), sync = true)
-        pendingKnown = true
-        check(decode(String(file.readFully(), Charsets.UTF_8)) == pending) {
-            "local delete journal commit could not be verified"
+        // AtomicFile logs sync/rename errors instead of throwing; do not admit a delete on that basis.
+        file.writeAtomically(encode(pending).toByteArray(Charsets.UTF_8), sync = true) {
+            pendingKnown = true
+            check(decode(String(file.readFully(), Charsets.UTF_8)) == pending) {
+                "local delete journal commit could not be verified"
+            }
         }
     }
 
-    /** Every readable intent; an unreadable entry is logged and skipped so replay can finish the rest. */
+    /** Every readable intent; an unreadable entry is logged and skipped so replay can still finish the rest. */
     fun pending(): List<PendingLocalGroupDeleteCleanup> =
         readEntries(directory.listFiles().orEmpty())
             .mapNotNull { it.getOrNull() }
 
-    /** Group ids [account] still has pending cleanup for; throws if any journal entry cannot be read. */
+    /**
+     * Group ids [account] still has pending cleanup for, so sign-out can delete them before replay is lost. Throws
+     * when the journal or any of its entries cannot be read, since that entry's account and group are unknown.
+     */
     fun groupIdsForAccount(account: String): Set<String> {
+        // One listing serves both the failure check and the read, so a later failed listing cannot pass as empty.
         val files =
             directory.listFiles() ?: run {
                 check(!directory.exists()) { "local delete journal could not be listed" }
@@ -55,6 +66,11 @@ internal class LocalGroupDeleteCleanupJournal(
             .mapTo(HashSet()) { it.groupIdHex }
     }
 
+    /**
+     * Reads each committed journal entry in [files] once, keeping a failure for the caller to skip or propagate. An
+     * entry is committed once its base file or `.bak` backup exists; a lone `.new` file is a stage that never
+     * committed, so no native delete was admitted for it.
+     */
     private fun readEntries(files: Array<out File>): List<Result<PendingLocalGroupDeleteCleanup>> =
         files
             .mapNotNull { file ->
@@ -80,6 +96,7 @@ internal class LocalGroupDeleteCleanupJournal(
     ): PendingLocalGroupDeleteCleanup? {
         val file = atomicFile(account, groupIdHex)
         val base = file.baseFile
+        // A .new-only file means stage never committed, so the native delete was never admitted.
         if (!base.exists() && !File(base.path + ".bak").exists()) return null
         val pending = decode(String(file.readFully(), Charsets.UTF_8))
         check(pending.account == account && pending.groupIdHex == groupIdHex) {
@@ -131,7 +148,7 @@ internal class LocalGroupDeleteCleanupJournal(
 }
 
 /** A failed read is uncertainty, never proof of a committed wipe. */
-@Suppress("ReturnCount")
+@Suppress("ReturnCount") // Each safety gate stops before the Android-owned cleanup mutation.
 internal suspend fun reconcilePendingLocalGroupDeleteCleanup(
     pending: PendingLocalGroupDeleteCleanup,
     accountReady: () -> Boolean,
