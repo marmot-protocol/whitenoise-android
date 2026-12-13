@@ -20,19 +20,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalCursorBlinkEnabled
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.audio.VoiceRecordingController
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.ui.chats.ChatRowPortFixtures
 import dev.ipf.whitenoise.android.ui.chats.ChatsNewMessageFabContent
 import dev.ipf.whitenoise.android.ui.common.MeasuredControlHandoff
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.junit.After
@@ -62,6 +69,7 @@ class ComposerFabHiddenContentInputTest {
     private var destination by mutableStateOf(ComposerFabEndpoint.NewMessage)
     private var handoff: MeasuredControlHandoff? = null
     private var sent = 0
+    private var focused = false
 
     /** Enables the production motion clock. */
     @Before fun enableMotion() {
@@ -76,8 +84,58 @@ class ComposerFabHiddenContentInputTest {
     }
 
     /** NCH-008 keeps settling on a press, while the saved draft is not sent by that press. */
-    @Test fun pressOnHiddenSendSlotSettlesMorphWithoutSendingSavedDraft() {
-        render()
+    @Test fun pressOnHiddenSendSettlesMorphWithoutSendingSavedDraft() {
+        render(draft = "saved draft")
+        val send = rule.onNodeWithContentDescription(context.getString(R.string.send), useUnmergedTree = true)
+        send.assertExists()
+        pressWhileHidden { send.performTouchInput { click(center) } }
+        assertEquals("The hidden Send slot must not send the saved draft", 0, sent)
+        send.performTouchInput { click(center) }
+        rule.waitForIdle()
+        assertEquals("Once visible, the same Send node sends", 1, sent)
+    }
+
+    /** A press on the hidden editor neither focuses it nor places a caret. */
+    @Test fun pressOnHiddenEditorSettlesMorphWithoutFocusingIt() {
+        render(draft = "")
+        val editor = rule.onNode(hasSetTextAction(), useUnmergedTree = true)
+        editor.assertExists()
+        pressWhileHidden { editor.performTouchInput { click(center) } }
+        assertFalse("The hidden editor must not take focus", focused)
+        editor.performTouchInput { click(center) }
+        rule.waitForIdle()
+        assertTrue("Once visible, the same editor takes focus", focused)
+    }
+
+    /** A press on the hidden mic settles the morph without asking to record. */
+    @Test fun pressOnHiddenMicSettlesMorphWithoutStartingRecording() {
+        var recordRequests = 0
+        val voice =
+            VoiceRecordingController(
+                context = context,
+                outputDirectory = context.cacheDir,
+                scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+                onPermissionRequest = {
+                    recordRequests++
+                    false
+                },
+                onRecordingComplete = { _, _ -> },
+                onError = {},
+            )
+        render(draft = "", voice = voice)
+        val mic = rule.onNodeWithTag("composer.voice.launcher", useUnmergedTree = true)
+        mic.assertExists()
+        pressWhileHidden { mic.performTouchInput { click(center) } }
+        assertEquals("The hidden mic must not start a recording", 0, recordRequests)
+        assertFalse(voice.isRecording)
+        mic.performTouchInput { click(center) }
+        rule.waitForIdle()
+        // The hold gesture and the accessibility click may each ask; one request proves the mic is live.
+        assertTrue("Once visible, the same mic asks to record", recordRequests > 0)
+    }
+
+    /** Opens the composer, requires its content to be invisible, presses, and requires that press to settle it. */
+    private fun pressWhileHidden(press: () -> Unit) {
         rule.runOnIdle {
             destination = ComposerFabEndpoint.Composer
             Snapshot.sendApplyNotifications()
@@ -90,19 +148,20 @@ class ComposerFabHiddenContentInputTest {
             assertTrue(motion.active)
             assertEquals(0f, motion.renderedContentAlpha, 0f)
         }
-        rule.onNodeWithTag("composer.send.slot", useUnmergedTree = true).performTouchInput { click(center) }
-        rule.waitForIdle()
-        rule.mainClock.advanceTimeBy(600)
-        rule.waitForIdle()
+        press()
         rule.runOnIdle {
-            assertFalse("A press during motion settles the morph", motion.active)
+            assertFalse("The press itself settles the morph", motion.active)
             assertEquals(1f, motion.renderedContentAlpha, 0f)
         }
-        assertEquals("The hidden Send slot must not send the saved draft", 0, sent)
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
     }
 
-    /** Production shell, FAB and composer with a saved draft. */
-    private fun render() {
+    /** Production shell, FAB and composer with [draft] and an optional [voice] recorder. */
+    private fun render(
+        draft: String,
+        voice: VoiceRecordingController? = null,
+    ) {
         val state = ChatRowPortFixtures.state(context)
         rule.setContent {
             CompositionLocalProvider(LocalCursorBlinkEnabled provides false) {
@@ -124,7 +183,7 @@ class ComposerFabHiddenContentInputTest {
                                     suppressMotion = false,
                                 )
                             ConversationRouteAnimatedContent(route, 1, false, { it ?: "list" }) { chat ->
-                                Endpoints(chat != null)
+                                Endpoints(chat != null, draft, voice)
                             }
                         }
                     }
@@ -137,7 +196,11 @@ class ComposerFabHiddenContentInputTest {
 
     /** Renders the production composer or pen in the same route owners. */
     @Composable
-    private fun Endpoints(composer: Boolean) {
+    private fun Endpoints(
+        composer: Boolean,
+        draft: String,
+        voice: VoiceRecordingController?,
+    ) {
         Box(Modifier.fillMaxSize()) {
             if (composer) {
                 ComposerBar(
@@ -145,7 +208,9 @@ class ComposerFabHiddenContentInputTest {
                     messageTextCopy = MessageTextCopy.Default,
                     onCancelReply = {},
                     onSend = { _, _ -> sent++ },
-                    initialDraft = TextFieldValue("saved draft"),
+                    initialDraft = TextFieldValue(draft),
+                    voiceRecordingController = voice,
+                    onComposerFocusChanged = { focused = it },
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 144.dp),
                 )
             } else {

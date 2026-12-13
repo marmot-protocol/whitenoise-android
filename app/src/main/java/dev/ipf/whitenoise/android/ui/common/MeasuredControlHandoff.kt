@@ -68,6 +68,7 @@ internal class MeasuredControlHandoff(
     private var enabled by mutableStateOf(true)
     private var awaitingFrame by mutableStateOf(false)
     private var retirement: ControlMorphRetirement? by mutableStateOf(null)
+    private var hiddenPressUptime = Long.MIN_VALUE
     private val fraction: Float get() = if (awaitingFrame) 0f else progress.value
 
     // Material chrome is selected in composition. Keep its final replacement until that
@@ -152,6 +153,16 @@ internal class MeasuredControlHandoff(
         request = null
         start = null
         end = null
+    }
+
+    /**
+     * Settles the morph for the press at [uptimeMillis] and reports whether its content was still invisible.
+     * Every handler of the same press gets the same answer, even after an outer handler already settled it.
+     */
+    fun settlePress(uptimeMillis: Long): Boolean {
+        if (active && renderedContentAlpha <= 0f) hiddenPressUptime = uptimeMillis
+        finish()
+        return hiddenPressUptime == uptimeMillis
     }
 
     /**
@@ -473,7 +484,7 @@ internal fun Modifier.controlMorphSurface(
             awaitPointerEventScope {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
-                    if (event.changes.any { it.pressed }) state?.finish()
+                    event.changes.firstOrNull { it.pressed }?.let { state?.settlePress(it.uptimeMillis) }
                 }
             }
         }.drawWithContent {
