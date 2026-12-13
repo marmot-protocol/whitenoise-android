@@ -306,9 +306,12 @@ class ChatOpenImageFirstFrameTest {
     @Test
     fun seedStaysPaintedWhenDelayedOverflowingPageBringsNewerMessage() {
         val msgText = "c1".repeat(32)
+        val newerId = "c2".repeat(32)
         val older = (0 until 40).map { timelineRecord("%064x".format(it + 1), 10uL + it.toULong(), "Older $it") }
         val preview = timelineRecord(msgText, 100uL, "Preview text")
-        val latest = listOf(preview, timelineRecord("c2".repeat(32), 200uL, "Newer arrival"))
+        val latest = listOf(preview, timelineRecord(newerId, 200uL, "Newer arrival"))
+        var pageFrame = -1
+        var newestPlacedOnPageFrame = false
         val newestOnArrival = mutableListOf<Boolean>()
         val result =
             runScenario(
@@ -317,12 +320,21 @@ class ChatOpenImageFirstFrameTest {
                 chatListOpen = true,
                 holdSnapshotFrames = 4,
                 expectedPixelColor = null,
-                onFrame = { newestOnArrival += hasText("Newer arrival") },
+                onFrame = { frame, draw ->
+                    if (pageFrame == -1 && draw != null && newerId in draw.messageIds) {
+                        pageFrame = frame
+                        val newer = draw.controller.timeline.single { it.record.messageIdHex == newerId }
+                        newestPlacedOnPageFrame = newer.presentationId in draw.visibleItemKeys
+                    }
+                    newestOnArrival += hasText("Newer arrival")
+                },
             )
 
         assertTrue(result.hadInitialSeed)
         assertEquals(0, result.firstDrawFrame)
         assertEquals(0, result.blankFrames)
+        assertTrue("the authoritative page never drew", pageFrame >= 0)
+        assertTrue("the newest row must be placed on the page's first frame ($pageFrame)", newestPlacedOnPageFrame)
         assertTrue(newestOnArrival.last())
     }
 
@@ -555,7 +567,7 @@ class ChatOpenImageFirstFrameTest {
 
     /**
      * Opens the conversation, steps frames while the page is held, and tallies draw, pixel, overlay and spinner
-     * frames; [onFrame] runs after each frame is sampled.
+     * frames; [onFrame] runs after each frame is sampled with the transcript draw that frame painted, if any.
      */
     private fun runScenario(
         records: List<TimelineMessageRecordFfi>,
@@ -564,7 +576,7 @@ class ChatOpenImageFirstFrameTest {
         holdSnapshotFrames: Int,
         expectedPixelColor: Int?,
         maxFrames: Int = DEFAULT_MAX_FRAMES,
-        onFrame: (Int) -> Unit = {},
+        onFrame: (Int, ConversationTranscriptDraw?) -> Unit = { _, _ -> },
     ): FirstFrameScenarioResult {
         val gate = CountDownLatch(1)
         val group = conversationTimelineTestGroup().copy(groupIdHex = GROUP, name = "Image Chat")
@@ -585,7 +597,7 @@ class ChatOpenImageFirstFrameTest {
                 lastDraw = null
                 val bmp = drawRoot(rootView)
                 tally.sample(frame, bmp, lastDraw, hasLoadingOverlay(), hasBubbleSpinner())
-                onFrame(frame)
+                onFrame(frame, lastDraw)
                 if (holdSnapshotFrames > 0 && frame == holdSnapshotFrames - 1 && !chatListOpen) {
                     composeRule.mainClock.advanceTimeBy(LOADING_OVERLAY_DELAY_MILLIS)
                     drawRoot(rootView)
