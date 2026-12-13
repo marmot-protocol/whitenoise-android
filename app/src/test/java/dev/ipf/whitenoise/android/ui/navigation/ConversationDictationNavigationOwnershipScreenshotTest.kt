@@ -86,30 +86,28 @@ internal class ConversationDictationNavigationOwnershipScreenshotTest : Dictatio
 
     @Test fun sameOriginTypedSendLargeFontRtlDark() {
         render(dark = true, largeRtl = true, configured = true)
-        composeRule.onNode(hasSetTextAction()).performTextReplacement("Draft in progress")
-        composeRule
-            .onNode(hasContentDescription("Send") and hasAnyAncestor(hasTestTag(COMPOSER_TAG)))
-            .assertIsDisplayed()
-            .assertIsNotEnabled()
+        typeDraftAndAssertSendDisabled()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/dictation_navigation_same_origin_typed_rtl_dark.png")
     }
 
     @Test fun sameOriginTypedSendAmoled() {
         render(dark = true, amoled = true, configured = true)
+        typeDraftAndAssertSendDisabled()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/dictation_navigation_same_origin_typed_amoled.png")
+    }
+
+    private fun typeDraftAndAssertSendDisabled() {
         composeRule.onNode(hasSetTextAction()).performTextReplacement("Draft in progress")
         composeRule
             .onNode(hasContentDescription("Send") and hasAnyAncestor(hasTestTag(COMPOSER_TAG)))
             .assertIsDisplayed()
             .assertIsNotEnabled()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/dictation_navigation_same_origin_typed_amoled.png")
     }
 
     /** The persistent origin bubble does not take over the destination's ordinary Send. */
     @Test fun foreignTypedSendLight() {
         val fixture = render(configured = true)
-        composeRule.runOnIdle {
-            fixture.route = origin.copy(selectedChatId = "other-chat", selectedGroupIdHex = "other-group")
-        }
+        composeRule.runOnIdle { fixture.route = OTHER_CHAT_ROUTE }
         composeRule.onNode(hasSetTextAction()).performTextReplacement("Another conversation")
         val voiceLabel = ApplicationProvider.getApplicationContext<Context>().getString(R.string.voice_message_record)
         composeRule.onAllNodesWithContentDescription(voiceLabel).assertCountEquals(1)
@@ -143,31 +141,19 @@ internal class ConversationDictationNavigationOwnershipScreenshotTest : Dictatio
     @Test fun otherChatPaintedComposerGapLargeRtlDark() = captureOtherChatGap(largeRtl = true)
 
     /** Light: another chat's jump stack rests above the floating capsule. */
-    @Test fun otherChatJumpStackAboveCapsuleLight() =
-        captureOtherChatJumpStack(
-            dark = false,
-            amoled = false,
-            largeRtl = false,
-            variant = "light",
-        )
+    @Test fun otherChatJumpStackAboveCapsuleLight() {
+        captureOtherChatJumpStack(dark = false, amoled = false, largeRtl = false, variant = "light")
+    }
 
     /** AMOLED: the lifted jump stack stays legible above the capsule on pure black. */
-    @Test fun otherChatJumpStackAboveCapsuleAmoled() =
-        captureOtherChatJumpStack(
-            dark = true,
-            amoled = true,
-            largeRtl = false,
-            variant = "amoled",
-        )
+    @Test fun otherChatJumpStackAboveCapsuleAmoled() {
+        captureOtherChatJumpStack(dark = true, amoled = true, largeRtl = false, variant = "amoled")
+    }
 
     /** Dark RTL at 200% text: the mirrored stack and the larger capsule keep clear of each other. */
-    @Test fun otherChatJumpStackAboveCapsuleLargeRtlDark() =
-        captureOtherChatJumpStack(
-            dark = true,
-            amoled = false,
-            largeRtl = true,
-            variant = "large_rtl_dark",
-        )
+    @Test fun otherChatJumpStackAboveCapsuleLargeRtlDark() {
+        captureOtherChatJumpStack(dark = true, amoled = false, largeRtl = true, variant = "large_rtl_dark")
+    }
 
     @Test
     @Config(qualifiers = "w360dp-h480dp-mdpi")
@@ -190,7 +176,7 @@ internal class ConversationDictationNavigationOwnershipScreenshotTest : Dictatio
         val fixture = render()
         assertSingleActionSet()
         val capture = fixture.controller.state
-        firstNavigationFrame { fixture.route = origin.copy(selectedChatId = null, selectedGroupIdHex = null) }
+        firstNavigationFrame { fixture.route = CHATS_ROUTE }
         composeRule.onNodeWithTag(APP_DICTATION_CONTROL_TAG).assertIsDisplayed()
         composeRule.onNodeWithTag(COMPOSER_TAG).assertExists()
         assertSingleActionSet()
@@ -205,7 +191,7 @@ internal class ConversationDictationNavigationOwnershipScreenshotTest : Dictatio
     @Test fun returnTransfersOwnershipOnFirstCommittedFrame() {
         val fixture = render()
         val capture = fixture.controller.state
-        firstNavigationFrame { fixture.route = origin.copy(selectedChatId = null, selectedGroupIdHex = null) }
+        firstNavigationFrame { fixture.route = CHATS_ROUTE }
         composeRule.onNodeWithTag(APP_DICTATION_CONTROL_TAG).assertIsDisplayed()
         firstNavigationFrame { fixture.route = origin }
         composeRule.onNodeWithTag(APP_DICTATION_CONTROL_TAG).assertIsDisplayed()
@@ -522,15 +508,7 @@ internal class ConversationDictationNavigationOwnershipScreenshotTest : Dictatio
     /** Keeps failed-recovery label changes visible for review rather than claiming active-capture coverage. */
     @Test fun dictationFailedReturnFramesAmoled() {
         val fixture = render(dark = true, amoled = true)
-        composeRule.runOnIdle {
-            fixture.route = origin.copy(selectedChatId = "other-chat", selectedGroupIdHex = "other-group")
-            fixture.platform.listener.onError(ConversationDictationFailure.ProviderUnavailable)
-            assertTrue(fixture.controller.state is ConversationDictationState.Failed)
-            Snapshot.sendApplyNotifications()
-        }
-        scheduler.runCurrent()
-        composeRule.waitForIdle()
-        assertCommittedFailedFixture(fixture, persistent = true)
+        failDictationProvider(fixture, route = OTHER_CHAT_ROUTE)
         firstNavigationFrame { fixture.route = origin }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/dictation_failed_return_first_amoled.png")
         composeRule.mainClock.advanceTimeBy(64)
@@ -576,25 +554,17 @@ internal class ConversationDictationNavigationOwnershipScreenshotTest : Dictatio
     /** The existing frame clock captures the currently drawn command edge on a Failed-route reversal. */
     @Test fun failedCommandsStayContinuousOnMidpointReverse() {
         val fixture = render(dark = true, amoled = true, withComposerMorph = true)
-        composeRule.runOnIdle {
-            fixture.platform.listener.onError(ConversationDictationFailure.ProviderUnavailable)
-            assertTrue(fixture.controller.state is ConversationDictationState.Failed)
-            Snapshot.sendApplyNotifications()
-        }
-        scheduler.runCurrent()
-        composeRule.waitForIdle()
-        assertCommittedFailedFixture(fixture, persistent = true)
+        failDictationProvider(fixture)
 
-        fun commands(): androidx.compose.ui.geometry.Rect {
-            val semanticsNode = composeRule.onNodeWithTag(COMPOSER_DICTATION_COMPACT_ACTIONS_TAG).fetchSemanticsNode()
-            return semanticsNode.boundsInRoot
-        }
+        fun commands() =
+            composeRule
+                .onNodeWithTag(COMPOSER_DICTATION_COMPACT_ACTIONS_TAG)
+                .fetchSemanticsNode()
+                .boundsInRoot
         // Reference the uninterrupted trajectory at the same presentation time as the
         // reversing commit. That commit itself advances 16 ms of the existing clock.
         val referenceStart = composeRule.mainClock.currentTime
-        firstNavigationFrame {
-            fixture.route = origin.copy(selectedChatId = "other-chat", selectedGroupIdHex = "other-group")
-        }
+        firstNavigationFrame { fixture.route = OTHER_CHAT_ROUTE }
         composeRule.mainClock.advanceTimeBy(80)
         val reference = commands()
         assertEquals(referenceStart + 96L, composeRule.mainClock.currentTime)
@@ -603,9 +573,7 @@ internal class ConversationDictationNavigationOwnershipScreenshotTest : Dictatio
         assertCommittedFailedFixture(fixture, persistent = true)
 
         val reversalStart = composeRule.mainClock.currentTime
-        firstNavigationFrame {
-            fixture.route = origin.copy(selectedChatId = "other-chat", selectedGroupIdHex = "other-group")
-        }
+        firstNavigationFrame { fixture.route = OTHER_CHAT_ROUTE }
         composeRule.mainClock.advanceTimeBy(64)
         val beforeReverse = commands()
         firstNavigationFrame { fixture.route = origin }
@@ -617,6 +585,26 @@ internal class ConversationDictationNavigationOwnershipScreenshotTest : Dictatio
             composeRule.mainClock.advanceTimeByFrame()
             assertEquals(beforeReverse.width, commands().width, 0.5f)
         }
+    }
+
+    private fun failDictationProvider(
+        fixture: Fixture,
+        route: ConversationDictationComposerRoute? = null,
+    ) {
+        composeRule.runOnIdle {
+            if (route != null) fixture.route = route
+            fixture.platform.listener.onError(ConversationDictationFailure.ProviderUnavailable)
+            assertTrue(fixture.controller.state is ConversationDictationState.Failed)
+            Snapshot.sendApplyNotifications()
+        }
+        scheduler.runCurrent()
+        composeRule.waitForIdle()
+        assertCommittedFailedFixture(fixture, persistent = true)
+    }
+
+    private companion object {
+        val CHATS_ROUTE = origin.copy(selectedChatId = null, selectedGroupIdHex = null)
+        val OTHER_CHAT_ROUTE = origin.copy(selectedChatId = "other-chat", selectedGroupIdHex = "other-group")
     }
 
     /** Persistent dictation stays single-owned while the production composer handoff reverses. */

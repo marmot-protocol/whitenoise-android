@@ -1,6 +1,6 @@
 package dev.ipf.whitenoise.android.ui.design
 
-import dev.ipf.whitenoise.android.appModuleFile
+import dev.ipf.whitenoise.android.appMainKotlinFiles
 import dev.ipf.whitenoise.android.kotlinBlockFrom
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -127,12 +127,7 @@ class PlatformBackCallbackGateCoverageTest {
         }
 
         /** Every app source file under `src/main/java`, as its name and text. */
-        fun mainSources(): List<Pair<String, String>> =
-            appModuleFile("src/main/java")
-                .walkTopDown()
-                .filter { it.isFile && it.extension == "kt" }
-                .map { it.name to it.readText() }
-                .toList()
+        fun mainSources(): List<Pair<String, String>> = appMainKotlinFiles().map { it.name to it.readText() }
 
         /** Offsets of calls to [name], spaced before `(` or not, leaving out its declarations. */
         fun String.callSites(name: String): List<Int> =

@@ -1,12 +1,8 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -19,8 +15,6 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -51,7 +45,7 @@ class HistoryBackupsScreenshotTest : ShotsRobolectricTest() {
         capture(
             "history_backups_on_dark",
             HistoryBackupsState(status = HistoryBackupStatus.On(thisDeviceWrites = true)),
-            dark = true,
+            ShotsLook.Dark,
         )
 
     @Test fun onAnotherDeviceWithRestoreRunning() =
@@ -73,7 +67,7 @@ class HistoryBackupsScreenshotTest : ShotsRobolectricTest() {
                 restore = progress(BackupRestorePhaseFfi.PARTIAL, messages = 42),
                 problem = HistoryBackupProblem.InvalidRestoreWords,
             ),
-            dark = true,
+            ShotsLook.Dark,
             scrollTo = "history_backups.restore",
         )
 
@@ -98,7 +92,7 @@ class HistoryBackupsScreenshotTest : ShotsRobolectricTest() {
                 setup = setup().confirming(),
                 problem = HistoryBackupProblem.WrongWords,
             ),
-            dark = true,
+            ShotsLook.Dark,
         )
 
     /** Checks that numbered words fit in larger RTL text. */
@@ -108,17 +102,13 @@ class HistoryBackupsScreenshotTest : ShotsRobolectricTest() {
         capture(
             "history_backups_words_rtl_large",
             HistoryBackupsState(status = HistoryBackupStatus.Off, setup = setup()),
-            rtl = true,
+            ShotsLook.LargeRtl,
             revealWords = true,
         )
 
     /** Captures the recovery hint on Chat Info in light theme. */
     @Test fun chatInfoHintLight() {
-        compose.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                Surface { ChatHistoryBackupHintCard(Modifier.padding(16.dp)) }
-            }
-        }
+        compose.setThemedSurface { ChatHistoryBackupHintCard(Modifier.padding(16.dp)) }
         compose.onRoot().captureRoboImage("src/test/snapshots/history_backups_chat_hint_light.png")
     }
 
@@ -181,22 +171,11 @@ class HistoryBackupsScreenshotTest : ShotsRobolectricTest() {
     private fun capture(
         name: String,
         state: HistoryBackupsState,
-        dark: Boolean = false,
-        rtl: Boolean = false,
+        look: ShotsLook = ShotsLook.Light,
         scrollTo: String? = null,
         revealWords: Boolean = false,
     ) {
-        compose.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, if (rtl) 2f else density.fontScale),
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark) {
-                    HistoryBackupsContent(state, HistoryBackupsActions(), onBack = {})
-                }
-            }
-        }
+        compose.setScaledContent(look) { HistoryBackupsContent(state, HistoryBackupsActions(), onBack = {}) }
         if (revealWords) {
             val word = state.setup!!.words.first()
             compose.onNodeWithText(word).assertDoesNotExist()

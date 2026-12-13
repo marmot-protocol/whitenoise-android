@@ -1,19 +1,16 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.MarkdownAutolinkKindFfi
-import dev.ipf.marmotkit.MarkdownBlockFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.MarkdownInlineFfi
-import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.whitenoise.android.ui.MarkdownMessageBody
+import dev.ipf.whitenoise.android.ui.mdAutolink
+import dev.ipf.whitenoise.android.ui.mdParagraphDoc
+import dev.ipf.whitenoise.android.ui.mdText
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -22,53 +19,29 @@ import org.robolectric.annotation.Config
 class MarkdownWwwLinkScreenshotTest : ShotsComposeV2Test() {
     /** Light theme at default text size shows only the `www.` addresses as links. */
     @Test fun wwwLinksLight() {
-        render(darkTheme = false, fontScale = 1f, layoutDirection = LayoutDirection.Ltr)
+        render(ShotsLook.Light)
         capture("markdown_www_links_light.png")
     }
 
     /** Dark theme with large RTL text keeps the link styling on the same address spans. */
     @Test fun wwwLinksDarkLargeRtl() {
-        render(darkTheme = true, fontScale = 1.6f, layoutDirection = LayoutDirection.Rtl)
+        render(ShotsLook(darkTheme = true, fontScale = 1.6f, rtl = true))
         capture("markdown_www_links_dark_large_rtl.png")
     }
 
-    private fun render(
-        darkTheme: Boolean,
-        fontScale: Float,
-        layoutDirection: LayoutDirection,
-    ) {
+    private fun render(look: ShotsLook) {
         val document =
-            MarkdownDocumentFfi(
-                blocks =
-                    listOf(
-                        MarkdownBlockFfi.Paragraph(
-                            listOf(
-                                MarkdownInlineFfi.Text("See "),
-                                wwwAutolink("www.example.network/path?q=1#top"),
-                                MarkdownInlineFfi.Text(". Notes on "),
-                                wwwAutolink("www.example.chat"),
-                                MarkdownInlineFfi.Text(", but example.network stays plain."),
-                            ),
-                        ),
-                    ),
-                truncated = false,
-                blankLinesBefore = byteArrayOf(0),
-            )
-        composeRule.setContent {
-            ShotsScaledTheme(darkTheme = darkTheme, fontScale = fontScale, layoutDirection = layoutDirection) {
-                Surface(modifier = Modifier.width(360.dp).testTag(TAG)) {
-                    MarkdownMessageBody(document)
-                }
-            }
+            mdParagraphDoc(
+                mdText("See "),
+                mdAutolink("www.example.network/path?q=1#top", kind = MarkdownAutolinkKindFfi.WWW),
+                mdText(". Notes on "),
+                mdAutolink("www.example.chat", kind = MarkdownAutolinkKindFfi.WWW),
+                mdText(", but example.network stays plain."),
+            ).copy(blankLinesBefore = byteArrayOf(0))
+        composeRule.setScaledSurface(look, modifier = Modifier.width(360.dp).testTag(TAG)) {
+            MarkdownMessageBody(document)
         }
     }
-
-    private fun wwwAutolink(typed: String) =
-        MarkdownInlineFfi.Autolink(
-            typed,
-            MarkdownAutolinkKindFfi.WWW,
-            MarkdownLinkDestinationKindFfi.WEB,
-        )
 
     private fun capture(name: String) {
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/$name")

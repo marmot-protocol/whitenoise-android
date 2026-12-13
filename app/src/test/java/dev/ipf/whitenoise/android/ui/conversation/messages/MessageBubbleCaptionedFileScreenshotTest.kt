@@ -49,7 +49,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h480dp-mdpi")
 @OptIn(ExperimentalCoroutinesApi::class)
-class MessageBubbleCaptionedFileScreenshotTest : MessageBubbleFileAttachmentFixtures() {
+class MessageBubbleCaptionedFileScreenshotTest : MessageBubbleScreenshotFixtures() {
     @get:Rule val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
 
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()

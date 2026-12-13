@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.audio
 
+import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -34,13 +36,7 @@ class AudioWaveformExtractorTest {
     /** The cache key stats the file, so decode must compute it inside its IO hop, never on the caller's thread. */
     @Test
     fun decodeComputesFileStatCacheKeyOnIoDispatcher() {
-        val source =
-            listOf(
-                File("src/main/java/dev/ipf/whitenoise/android/audio/AudioWaveformExtractor.kt"),
-                File("app/src/main/java/dev/ipf/whitenoise/android/audio/AudioWaveformExtractor.kt"),
-            ).firstOrNull { it.exists() }?.readText()
-                ?: error("Missing AudioWaveformExtractor.kt source file")
-        val decode = source.kotlinFunctionBody("decode")
+        val decode = mainSource("audio/AudioWaveformExtractor.kt").functionBody("decode")
         val ioHop = decode.indexOf("withContext(Dispatchers.IO)")
         val cacheKey = decode.indexOf("val cacheKey = waveformCacheKey(file)")
 
@@ -325,32 +321,6 @@ private fun shortPcmFrames(
     repeat(frameCount) { buf.putShort(sampleAmplitude.toShort()) }
     buf.flip()
     return buf
-}
-
-internal fun String.kotlinFunctionBody(functionName: String): String {
-    val start =
-        Regex("""\bfun\s+(?:\w+\.)?${Regex.escape(functionName)}\s*\(""")
-            .find(this)
-            ?.range
-            ?.first
-            ?: error("Missing function $functionName")
-    val braceStart = indexOf('{', start)
-    require(braceStart >= 0) { "Missing body for $functionName" }
-    var depth = 0
-    var index = braceStart
-    while (index < length) {
-        when (this[index]) {
-            '{' -> depth += 1
-            '}' -> {
-                depth -= 1
-                index += 1
-                if (depth == 0) return substring(braceStart, index)
-                continue
-            }
-        }
-        index += 1
-    }
-    error("Unterminated function $functionName")
 }
 
 private data class FakeFormat(

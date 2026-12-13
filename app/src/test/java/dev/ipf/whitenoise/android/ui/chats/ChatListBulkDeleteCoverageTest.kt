@@ -1,11 +1,11 @@
 package dev.ipf.whitenoise.android.ui.chats
 
-import dev.ipf.whitenoise.android.appModuleSource
-import dev.ipf.whitenoise.android.audio.kotlinFunctionBody
+import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSource
+import dev.ipf.whitenoise.android.requiredSection
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Regression for issue #1169: bulk Delete local must wipe device data only and
@@ -74,15 +74,15 @@ class ChatListBulkDeleteCoverageTest {
      * `LocalGroupDeleteControllerTest` and `LocalGroupDeleteAbandonmentTest`.
      */
     @Test fun localWipeNeverLeavesAndKeepsItsBindingFences() {
-        val departure = File(controllersSource().parentFile, "ChatsControllerDeparture.kt").readText()
+        val departure = mainSource("state/ChatsControllerDeparture.kt")
         val removal =
             departure.requiredSection(
                 "internal suspend fun ChatsController.runLocalChatListRemoval(",
                 "internal suspend fun ChatsController.prepareChatListDeparture(",
             )
-        val body = removal.kotlinFunctionBody("runLocalChatListRemoval")
-        val binding = departure.kotlinFunctionBody("captureDepartureBinding")
-        val session = departure.kotlinFunctionBody("departureSessionAvailable")
+        val body = removal.functionBody("runLocalChatListRemoval")
+        val binding = departure.functionBody("captureDepartureBinding")
+        val session = departure.functionBody("departureSessionAvailable")
         assertFalse(
             "local chat-list wipe must not consult membership or leave the group",
             "leaveGroup" in body || "groupMembers" in body,
@@ -110,8 +110,8 @@ class ChatListBulkDeleteCoverageTest {
 
     /** The screen keeps native eligibility, captured origin and concurrent deletion separate. */
     @Test fun departureWiringRetainsItsEligibilityAndOriginGuards() {
-        val source = chatsScreenSource().readText()
-        val row = File(chatsScreenSource().parentFile, "ChatListRowContent.kt").readText()
+        val source = mainSource("ui/chats/ChatsScreen.kt")
+        val row = mainSource("ui/chats/ChatListRowContent.kt")
         val menu = row.requiredSection("onLeaveAndDelete =", "onDismiss =")
         assertTrue("!item.isDm()" in menu)
         assertTrue("!item.group.leaveRequestPending" in menu)
@@ -127,31 +127,5 @@ class ChatListBulkDeleteCoverageTest {
         assertTrue("busyChats = leavingAndDeleting" in source)
     }
 
-    private fun localDeleteConfirmationSource(): String =
-        appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListLocalDeleteConfirmation.kt")
-
-    private fun chatsScreenSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing ChatsScreen.kt source file")
-
-    private fun controllersSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/ChatsController.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/ChatsController.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing ChatsController.kt source file")
-
-    private fun String.requiredSection(
-        start: String,
-        end: String,
-    ): String {
-        val startIndex = indexOf(start)
-        require(startIndex >= 0) { "Missing section start: $start" }
-        val endIndex = indexOf(end, startIndex + start.length)
-        require(endIndex >= 0) { "Missing section end: $end" }
-        return substring(startIndex, endIndex)
-    }
+    private fun localDeleteConfirmationSource(): String = mainSource("ui/chats/ChatListLocalDeleteConfirmation.kt")
 }

@@ -61,22 +61,21 @@ class MessageSelfMentionScreenshotTest : ShotsComposeV2Test() {
 
     /** AMOLED at 1.6x font, right to left in a narrow column, with a reply, reactions and a captioned photo. */
     @Test fun selfMentionAmoledLargeFontNarrowRtl() {
-        composeRule.setContent {
-            ShotsTheme(darkTheme = true, amoled = true, fontScale = 1.6f, rtl = true) {
-                Surface(color = Color.Black) {
-                    Column(
-                        modifier = Modifier.width(300.dp).padding(12.dp).testTag(ROOT_TAG),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        RichMentionBubble()
-                        MentionMediaBubble(
-                            customArgb = CUSTOM_AMOLED_ARGB,
-                            modifier = Modifier.fillMaxWidth(),
-                            mediaLabel = "صورة المجموعة",
-                            caption = "ذكرك @You في وصف طويل يلتف إلى عدة أسطر",
-                        )
-                    }
-                }
+        composeRule.setThemedSurface(
+            ShotsLook(darkTheme = true, amoled = true, fontScale = 1.6f, rtl = true),
+            surfaceColor = Color.Black,
+        ) {
+            Column(
+                modifier = Modifier.width(300.dp).padding(12.dp).testTag(ROOT_TAG),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                RichMentionBubble()
+                MentionMediaBubble(
+                    customArgb = CUSTOM_AMOLED_ARGB,
+                    modifier = Modifier.fillMaxWidth(),
+                    mediaLabel = "صورة المجموعة",
+                    caption = "ذكرك @You في وصف طويل يلتف إلى عدة أسطر",
+                )
             }
         }
         composeRule

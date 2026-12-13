@@ -4,10 +4,8 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -20,8 +18,6 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.conversation.media.MEDIA_VIEWER_CONTENT_TAG
-import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerFrame
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -75,26 +71,22 @@ class MediaViewerPhotoFitScreenshotTest : ShotsComposeTest() {
         chromeVisible: () -> Boolean,
         darkTheme: Boolean = false,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme, fontScale = 1.3f) {
-                MediaViewerFrame(
-                    senderLabel = "Alex",
+        composeRule.setThemedContent(ShotsLook(darkTheme = darkTheme, fontScale = 1.3f)) {
+            ShotsMediaViewerFrame(
+                ShotsMediaViewerSpec(
                     recordedAtLabel = "Oct 15, 2026, 9:41 AM",
-                    onDismiss = {},
-                    onSave = {},
-                    onShare = {},
                     onForwardMessage = {},
-                    snackbarHostState = remember { SnackbarHostState() },
                     contentWindowInsets = insets,
+                    modifier = Modifier,
                     chromeVisible = chromeVisible(),
-                ) {
-                    Image(
-                        bitmap = photo.asImageBitmap(),
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
+                ),
+            ) {
+                Image(
+                    bitmap = photo.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
         }
     }

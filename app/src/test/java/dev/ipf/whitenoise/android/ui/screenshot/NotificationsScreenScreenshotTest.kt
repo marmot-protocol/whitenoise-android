@@ -5,20 +5,16 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.notifications.NotificationPreviewMode
 import dev.ipf.whitenoise.android.notifications.NotificationPreviewPreferences
 import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
-import dev.ipf.whitenoise.android.state.DraftStore
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.settings.NotificationPreviewControl
 import dev.ipf.whitenoise.android.ui.settings.NotificationPreviewControlState
 import dev.ipf.whitenoise.android.ui.settings.NotificationsScreen
 import dev.ipf.whitenoise.android.ui.settings.SettingsList
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
@@ -37,12 +33,7 @@ class NotificationsScreenScreenshotTest : ShotsRobolectricTest() {
     @Test fun notificationsLight() = capture("notifications_light")
 
     /** RTL at 200 %: wrapping subtitles and mirrored switches. */
-    @Test fun notificationsRtlLargeFont() =
-        capture(
-            "notifications_rtl_large_font",
-            fontScale = 2f,
-            layoutDirection = LayoutDirection.Rtl,
-        )
+    @Test fun notificationsRtlLargeFont() = capture("notifications_rtl_large_font", ShotsLook.LargeRtl)
 
     /** Opted-out previews are shown as the selected choice without an account. */
     @Test fun notificationsPreviewsHidden() {
@@ -60,21 +51,15 @@ class NotificationsScreenScreenshotTest : ShotsRobolectricTest() {
 
     /** A failed save exposes one retry row next to the same privacy choice. */
     @Test fun notificationPreviewsRetry() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                SettingsScaffold(title = "Notifications", onBack = {}) {
-                    SettingsList {
-                        item {
-                            NotificationPreviewControl(
-                                state =
-                                    NotificationPreviewControlState(
-                                        mode = NotificationPreviewMode.NONE,
-                                        failed = true,
-                                    ),
-                                onChange = {},
-                                onRetry = {},
-                            )
-                        }
+        composeRule.setThemedContent {
+            SettingsScaffold(title = "Notifications", onBack = {}) {
+                SettingsList {
+                    item {
+                        NotificationPreviewControl(
+                            state = NotificationPreviewControlState(mode = NotificationPreviewMode.NONE, failed = true),
+                            onChange = {},
+                            onRetry = {},
+                        )
                     }
                 }
             }
@@ -84,23 +69,11 @@ class NotificationsScreenScreenshotTest : ShotsRobolectricTest() {
 
     private fun capture(
         name: String?,
-        fontScale: Float = 1f,
-        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+        look: ShotsLook = ShotsLook.Light,
     ) {
         check(runBlocking { NotificationPreviewPreferences.setMode(app, previews, scrub = { true }) })
-        val appState =
-            WhiteNoiseAppState(
-                context = app,
-                draftStore = DraftStore.forContext(app),
-                accountIdHexResolver = { null },
-                accounts = emptyList(),
-                activeAccountRef = "missing-account",
-            )
-        composeRule.setContent {
-            ShotsScaledTheme(darkTheme = false, fontScale = fontScale, layoutDirection = layoutDirection) {
-                NotificationsScreen(appState = appState, onBack = {})
-            }
-        }
+        val appState = ShotsSettingsFixtures.settingsAppState(context = app)
+        composeRule.setScaledContent(look) { NotificationsScreen(appState = appState, onBack = {}) }
         if (name != null) composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 }

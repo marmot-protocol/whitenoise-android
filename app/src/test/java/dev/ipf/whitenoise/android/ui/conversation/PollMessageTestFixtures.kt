@@ -30,7 +30,7 @@ import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.putTimelineRecord
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
-import dev.ipf.whitenoise.android.ui.conversation.messages.MessageBubbleFileAttachmentFixtures
+import dev.ipf.whitenoise.android.ui.conversation.messages.MessageBubbleScreenshotFixtures
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -47,7 +47,7 @@ private const val POLL_INTERVAL_MS = 25L
 /** Real bubble/controller fixtures with a bounded fake native transport, without network work. */
 open class PollMessageTestFixtures(
     nativeDispatcher: CoroutineDispatcher = Dispatchers.IO,
-) : MessageBubbleFileAttachmentFixtures() {
+) : MessageBubbleScreenshotFixtures() {
     protected val nativeCalls = mutableListOf<Pair<String, List<Any?>>>()
     protected var reactionFailure: Throwable? = null
     protected var reactionSummary =

@@ -1,6 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import dev.ipf.whitenoise.android.motionOwnerSource
+import dev.ipf.whitenoise.android.mainMotionSource
 import dev.ipf.whitenoise.android.ui.conversation.media.MessageAttachmentSaveSummary
 import dev.ipf.whitenoise.android.ui.conversation.media.aggregateMessageAttachmentSaveSummaries
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageAttachmentSaveOutcome
@@ -9,7 +9,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class BatchAttachmentSaveSelectionTest {
     @Test
@@ -54,9 +53,5 @@ class BatchAttachmentSaveSelectionTest {
         )
     }
 
-    private fun conversationScreenSource(): String =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt"),
-        ).first(File::exists).motionOwnerSource()
+    private fun conversationScreenSource(): String = mainMotionSource("ui/conversation/ConversationScreen.kt")
 }

@@ -1,13 +1,10 @@
 package dev.ipf.whitenoise.android
 
-import dev.ipf.whitenoise.android.audio.kotlinFunctionBody
-import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.ui.common.relativeTimeRefreshDelayMillis
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.time.Instant
 
 class FreshSweepCoverageTest {
@@ -196,7 +193,7 @@ class FreshSweepCoverageTest {
                     "fun ChatsController.chatListDepartureAllowed",
                 )
         val conversationLeave =
-            source("state/ConversationControllerGroupManagement.kt").kotlinFunctionBody("leaveGroup")
+            source("state/ConversationControllerGroupManagement.kt").functionBody("leaveGroup")
         val invite =
             source.section(
                 "suspend fun ConversationController.inviteMembers",
@@ -205,7 +202,7 @@ class FreshSweepCoverageTest {
 
         assertTrue(chatListLeave.contains("withContext(NonCancellable)"))
         assertTrue(conversationLeave.contains("leaveWithRoster("))
-        assertTrue(adminLeave.kotlinFunctionBody("demoteThenLeave").contains("withContext(NonCancellable)"))
+        assertTrue(adminLeave.functionBody("demoteThenLeave").contains("withContext(NonCancellable)"))
         val legacyLeave = "leaveAsAdmin(account, group.groupIdHex) { demoteThenLeave(account, onDemoted) }"
         assertTrue(adminLeave.contains(legacyLeave))
         val resolver =
@@ -239,8 +236,8 @@ class FreshSweepCoverageTest {
     /** Successful acceptance still settles UI state before best-effort warmup, with account fencing. */
     @Test
     fun acceptInviteAcknowledgesSuccessBeforeLifecycleScopedWarmup() {
-        val body = conversationControllerSource().kotlinFunctionBody("acceptInvite")
-        val resolution = conversationControllerSource().kotlinFunctionBody("resolveInviteAttempt")
+        val body = conversationControllerSource().functionBody("acceptInvite")
+        val resolution = conversationControllerSource().functionBody("resolveInviteAttempt")
         val optimisticProjection = body.indexOf("group = optimisticGroup")
         val optimisticLocalUpdate = body.indexOf("applyLocalGroupUpdate(optimisticGroup")
         val accept = body.indexOf("resolveInviteAttempt(attempt)")
@@ -393,12 +390,7 @@ class FreshSweepCoverageTest {
         )
     }
 
-    private fun source(relativePath: String): String =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-        ).firstOrNull(File::exists)?.motionOwnerSource()
-            ?: error("Missing source file: $relativePath")
+    private fun source(relativePath: String): String = mainMotionSource(relativePath)
 
     /** Reads the attachment-video sources split across the bubble, grid tile, cache and viewer files. */
     private fun mediaVideoSources(): String =
@@ -408,12 +400,7 @@ class FreshSweepCoverageTest {
     private fun String.section(
         start: String,
         end: String,
-    ): String {
-        val startIndex = indexOf(start)
-        val endIndex = indexOf(end, startIndex + start.length)
-        check(startIndex >= 0 && endIndex > startIndex) { "Missing section $start .. $end" }
-        return substring(startIndex, endIndex)
-    }
+    ): String = requiredSection(start, end)
 
     private fun String.helperBody(name: String): String {
         val start = Regex("""(?:private|internal) fun $name\(""").find(this)?.range?.first ?: -1
