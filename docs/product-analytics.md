@@ -147,7 +147,7 @@ An HTTP success response or “Ready to share” status is not evidence of persi
    with all consented test activity in earlier windows.
    - On the same install, revoke sharing. Repeat one group action and relaunch
      in that off window. After the relaunch, perform one different group action
-     while sharing is still off, then regrant without restarting the app.
+     while sharing is still off. Keep the app running until the regrant window.
    - On a fresh synthetic install, decline the sheet. Perform one group action
      in that off window.
    - After each off window, turn on **Share usage and telemetry** in Diagnostics
@@ -159,13 +159,14 @@ An HTTP success response or “Ready to share” status is not evidence of persi
    window's start (inclusive) to its end (exclusive). The two off windows,
    including the minutes when the choices were saved, must contain zero Android
    events for the tested version. Check that each regrant-only window holds
-   an `mdk_runtime_summary` with `operation=coverage`, which proves the window
-   was delivered, and holds only coverage and session rows, with no group,
-   account or onboarding summaries. Repeat the phase or record consent as
+   an `mdk_runtime_summary` with `operation=coverage`, which confirms delivery
+   in that window. Require zero group, account or onboarding summaries in the
+   regrant-only window. Repeat the phase or record consent as
    pending if the coverage row is missing. Check that the following windows
    report the permitted operations once each, and that the group action
-   performed after the revoke relaunch never appears. If earlier events share a bucket and make attribution
-   ambiguous, repeat the isolated check or record it as pending. Run
+   performed after the revoke relaunch never appears. If earlier events share
+   a bucket and make attribution ambiguous, repeat the isolated check or record
+   it as pending. Run
    `HostTimingConsentDeviceTest` on a disposable emulator for the
    registry-expansion and renewed-consent cases.
 5. **Production smoke.** Agree a short window with the operator first. Repeat
