@@ -70,6 +70,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG_NAME: ${{ github.ref_name }}
         run: python3 scripts/release_bundle.py fetch --tag "$TAG_NAME"
+      - name: Require green Android CI for the tagged release commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/require_green_android_ci.py master "$(git rev-parse HEAD)"
       - name: Verify Repro Verify and publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}

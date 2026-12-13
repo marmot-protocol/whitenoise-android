@@ -7,10 +7,16 @@ import yaml
 
 CONTEXT = 'Android merge authorization'
 RESERVED=[CONTEXT,'Android merge queue canary hold']
+DEVELOP_FAILURE = 'android-develop-ci-failure.yml'
+DEVELOP_SUPERSESSION = 'android-develop-ci-supersession.yml'
+DEVELOP_RUN_TYPES = {DEVELOP_FAILURE: 'completed', DEVELOP_SUPERSESSION: 'requested'}
 # These jobs need scoped writes, never statuses/checks writes.
 WRITE_ALLOW = {
     # Cancels a failed or dropped merge-group run; it runs no repository code.
     ('android-ci.yml', 'merge-group-fail-fast'): {'actions'},
+    (DEVELOP_FAILURE, 'route'): {'issues'},
+    # Only the trusted workflow observing develop pushes may cancel earlier runs.
+    (DEVELOP_SUPERSESSION, 'supersede'): {'actions'},
     ('android-pr-preview-publish.yml', 'publish'): {'contents', 'pull-requests'},
     # Deletes release assets using the trusted close-event cleanup script.
     ('android-pr-preview-cleanup.yml', 'prune'): {'contents'},
@@ -34,7 +40,15 @@ def validate(name, workflow):
         settings=events.get('push') if isinstance(events,dict) else None
         branches=settings.get('branches') if isinstance(settings,dict) else None
         queue_trigger = queue_trigger or branches != ['master']
-    if queue_trigger and re.search(r'\bsecrets\b',json.dumps(workflow),re.IGNORECASE):
+    if name in DEVELOP_RUN_TYPES:
+        expected = {'workflow_run': {'workflows': ['Android CI'], 'branches': ['develop'],
+                                     'types': [DEVELOP_RUN_TYPES[name]]}}
+        if events != expected:
+            raise ValueError('develop CI listeners require the trusted workflow_run trigger')
+        if any('uses' in job or 'environment' in job or any('uses' in step for step in job.get('steps', []))
+               for job in workflow['jobs'].values()):
+            raise ValueError('develop CI listeners cannot run checked-out or delegated code')
+    if (queue_trigger or name in DEVELOP_RUN_TYPES) and re.search(r'\bsecrets\b',json.dumps(workflow),re.IGNORECASE):
         raise ValueError('queue workflows cannot access repository secrets')
     for scope, permissions in [(None, workflow.get('permissions'))] + [
             (job_id, job.get('permissions', workflow.get('permissions')))
