@@ -19,11 +19,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalCursorBlinkEnabled
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -86,9 +88,7 @@ class ComposerFabHiddenContentInputTest {
     /** NCH-008 keeps settling on a press, while the saved draft is not sent by that press. */
     @Test fun pressOnHiddenSendSettlesMorphWithoutSendingSavedDraft() {
         render(draft = "saved draft")
-        val send = rule.onNodeWithContentDescription(context.getString(R.string.send), useUnmergedTree = true)
-        send.assertExists()
-        pressWhileHidden { send.performTouchInput { click(center) } }
+        val send = pressWhileHidden(hasContentDescription(context.getString(R.string.send)))
         assertEquals("The hidden Send slot must not send the saved draft", 0, sent)
         send.performTouchInput { click(center) }
         rule.waitForIdle()
@@ -98,9 +98,7 @@ class ComposerFabHiddenContentInputTest {
     /** A press on the hidden editor neither focuses it nor places a caret. */
     @Test fun pressOnHiddenEditorSettlesMorphWithoutFocusingIt() {
         render(draft = "")
-        val editor = rule.onNode(hasSetTextAction(), useUnmergedTree = true)
-        editor.assertExists()
-        pressWhileHidden { editor.performTouchInput { click(center) } }
+        val editor = pressWhileHidden(hasSetTextAction())
         assertFalse("The hidden editor must not take focus", focused)
         editor.performTouchInput { click(center) }
         rule.waitForIdle()
@@ -123,9 +121,7 @@ class ComposerFabHiddenContentInputTest {
                 onError = {},
             )
         render(draft = "", voice = voice)
-        val mic = rule.onNodeWithTag("composer.voice.launcher", useUnmergedTree = true)
-        mic.assertExists()
-        pressWhileHidden { mic.performTouchInput { click(center) } }
+        val mic = pressWhileHidden(hasTestTag("composer.voice.launcher"))
         assertEquals("The hidden mic must not start a recording", 0, recordRequests)
         assertFalse(voice.isRecording)
         mic.performTouchInput { click(center) }
@@ -134,8 +130,11 @@ class ComposerFabHiddenContentInputTest {
         assertTrue("Once visible, the same mic asks to record", recordRequests > 0)
     }
 
-    /** Opens the composer, requires its content to be invisible, presses, and requires that press to settle it. */
-    private fun pressWhileHidden(press: () -> Unit) {
+    /**
+     * Opens the composer, requires its content to be invisible, presses the node matching [target], and requires
+     * that press to settle the morph. Returns the pressed node for the visible follow-up tap.
+     */
+    private fun pressWhileHidden(target: SemanticsMatcher): SemanticsNodeInteraction {
         rule.runOnIdle {
             destination = ComposerFabEndpoint.Composer
             Snapshot.sendApplyNotifications()
@@ -148,13 +147,16 @@ class ComposerFabHiddenContentInputTest {
             assertTrue(motion.active)
             assertEquals(0f, motion.renderedContentAlpha, 0f)
         }
-        press()
+        val node = rule.onNode(target, useUnmergedTree = true)
+        node.assertExists()
+        node.performTouchInput { click(center) }
         rule.runOnIdle {
             assertFalse("The press itself settles the morph", motion.active)
             assertEquals(1f, motion.renderedContentAlpha, 0f)
         }
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()
+        return node
     }
 
     /** Production shell, FAB and composer with [draft] and an optional [voice] recorder. */

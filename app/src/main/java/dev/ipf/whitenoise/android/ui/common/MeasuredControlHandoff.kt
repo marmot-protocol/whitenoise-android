@@ -179,12 +179,12 @@ internal class MeasuredControlHandoff(
         val token = Any()
         val continuingEntrance = continuesSameOwner && enteringFromLauncher
         val measuredOrigin = captureOrigin()
-        val launcher = initialLauncherOrigin(entranceOrigin, measuredOrigin)
+        val launcher = initialLauncherOrigin(entranceOrigin, measuredOrigin, prepared)
         prepared = true
         enteringFromLauncher = launcher != null || continuingEntrance
         val from = measuredOrigin ?: launcher
         val source = previous
-        val canMove = canPrepareMovement(destination, allowed, from, continuesSameOwner, launcher != null)
+        val canMove = canPrepareMovement(previous, destination, allowed, from, continuesSameOwner, launcher != null)
         if (active) {
             originSurface = renderedSurface
             originRadius = renderedRadius
@@ -219,36 +219,6 @@ internal class MeasuredControlHandoff(
         source: Any?,
         destination: Any?,
     ): Boolean = separateContentFade && closeDestination != null && source == closeDestination && destination != source
-
-    /** A first appearance accepts only a finite current launcher, never a late registration. */
-    private fun initialLauncherOrigin(
-        origin: Rect?,
-        measuredOrigin: Rect?,
-    ): Rect? =
-        origin?.takeIf {
-            !prepared &&
-                measuredOrigin == null &&
-                it.width > 0f &&
-                it.height > 0f &&
-                it.left.isFinite() &&
-                it.top.isFinite() &&
-                it.right.isFinite() &&
-                it.bottom.isFinite()
-        }
-
-    /** Reads the old endpoint before prepare replaces it; exclusions retain direct presentation. */
-    private fun canPrepareMovement(
-        destination: Any?,
-        allowed: Boolean,
-        from: Rect?,
-        continuesSameOwner: Boolean,
-        hasLauncher: Boolean,
-    ): Boolean =
-        destination != null &&
-            (previous != null || hasLauncher) &&
-            allowed &&
-            (previous != destination || continuesSameOwner || hasLauncher) &&
-            from != null
 
     private val motionDirection: SurfaceMotion
         get() = if (previous != null && previous == closeDestination) SurfaceMotion.Close else SurfaceMotion.Open
@@ -546,6 +516,38 @@ private fun DrawScope.drawMorphBridge(
         drawControlMorphOutline(bounds, state.presentationRadius, border, surface.stroke)
     }
 }
+
+/** A first appearance accepts only a finite current launcher, never a late registration. */
+private fun initialLauncherOrigin(
+    origin: Rect?,
+    measuredOrigin: Rect?,
+    prepared: Boolean,
+): Rect? =
+    origin?.takeIf {
+        !prepared &&
+            measuredOrigin == null &&
+            it.width > 0f &&
+            it.height > 0f &&
+            it.left.isFinite() &&
+            it.top.isFinite() &&
+            it.right.isFinite() &&
+            it.bottom.isFinite()
+    }
+
+/** Reads the old endpoint before prepare replaces it; exclusions retain direct presentation. */
+private fun canPrepareMovement(
+    previous: Any?,
+    destination: Any?,
+    allowed: Boolean,
+    from: Rect?,
+    continuesSameOwner: Boolean,
+    hasLauncher: Boolean,
+): Boolean =
+    destination != null &&
+        (previous != null || hasLauncher) &&
+        allowed &&
+        (previous != destination || continuesSameOwner || hasLauncher) &&
+        from != null
 
 internal fun wholePixelCutout(rect: Rect): Rect? {
     val cutLeft = ceil(rect.left)

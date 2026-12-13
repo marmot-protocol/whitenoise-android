@@ -421,7 +421,10 @@ class MeasuredControlHandoffTest {
             runCurrent()
             closeFrames.sendFrame(16_000_000L)
             runCurrent()
-            assertTrue("Early close still shows partial content", state.renderedContentAlpha > 0f)
+            closeFrames.sendFrame(32_000_000L)
+            runCurrent()
+            val partial = state.renderedContentAlpha
+            assertTrue("Early close shows partly faded content, not $partial", partial > 0f && partial < 1f)
             val reopening = state.prepare("editor", true)
             close.cancelAndJoin()
             assertEquals("The remounted editor starts hidden", 0f, state.renderedContentAlpha, 0f)
