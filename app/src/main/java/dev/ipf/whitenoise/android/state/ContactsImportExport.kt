@@ -177,25 +177,34 @@ internal suspend fun runContactsImport(
     onProgress: (ContactsImportProgress) -> Unit = {},
     maxConsecutiveFailures: Int = MAX_CONSECUTIVE_IMPORT_FAILURES,
 ): ContactsImportRunOutcome {
-    val liveFollows = if (isCurrent()) readLiveFollowsSafely(operations.loadCurrentFollowHexes) else null
-    return if (liveFollows == null || !isCurrent()) {
-        ContactsImportRunOutcome.Aborted(addedCount = 0)
-    } else {
-        val completed = alreadyCompletedHexes.map { it.lowercase(Locale.ROOT) }.toMutableSet()
-        val pending = candidates.filter { it.accountIdHex !in completed && it.accountIdHex !in liveFollows }
-        val skippedAlready = candidates.size - pending.size
-        if (pending.isEmpty()) {
-            ContactsImportRunOutcome.Completed(addedCount = 0, skippedAlreadyFollowedCount = skippedAlready)
-        } else {
-            executeFollowLoop(
-                pending = pending,
-                completed = completed,
-                skippedAlready = skippedAlready,
-                operations = operations,
-                isCurrent = isCurrent,
-                onProgress = onProgress,
-                maxConsecutiveFailures = maxConsecutiveFailures,
+    val liveFollowsResult = if (isCurrent()) readLiveFollowsResult(operations.loadCurrentFollowHexes) else null
+    val liveFollows = liveFollowsResult?.getOrNull()
+    val completed = alreadyCompletedHexes.map { it.lowercase(Locale.ROOT) }.toMutableSet()
+    return when {
+        liveFollowsResult == null || !isCurrent() -> ContactsImportRunOutcome.Aborted(addedCount = 0)
+        liveFollows == null ->
+            ContactsImportRunOutcome.Partial(
+                completedHexes = completed.toSet(),
+                addedCount = 0,
+                remainingCandidates = candidates,
+                lastError = liveFollowsResult.exceptionOrNull(),
             )
+        else -> {
+            val pending = candidates.filter { it.accountIdHex !in completed && it.accountIdHex !in liveFollows }
+            val skippedAlready = candidates.size - pending.size
+            if (pending.isEmpty()) {
+                ContactsImportRunOutcome.Completed(addedCount = 0, skippedAlreadyFollowedCount = skippedAlready)
+            } else {
+                executeFollowLoop(
+                    pending = pending,
+                    completed = completed,
+                    skippedAlready = skippedAlready,
+                    operations = operations,
+                    isCurrent = isCurrent,
+                    onProgress = onProgress,
+                    maxConsecutiveFailures = maxConsecutiveFailures,
+                )
+            }
         }
     }
 }
@@ -328,11 +337,11 @@ private fun normalizeHexSet(hexes: Set<String>): Set<String> =
         .toSet()
 
 @Suppress("TooGenericExceptionCaught")
-private suspend fun readLiveFollowsSafely(load: suspend () -> Set<String>): Set<String> =
+private suspend fun readLiveFollowsResult(load: suspend () -> Set<String>): Result<Set<String>> =
     try {
-        normalizeHexSet(load())
+        Result.success(normalizeHexSet(load()))
     } catch (cancelled: CancellationException) {
         throw cancelled
-    } catch (_: Exception) {
-        emptySet()
+    } catch (error: Exception) {
+        Result.failure(error)
     }

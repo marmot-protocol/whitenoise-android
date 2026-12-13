@@ -17,7 +17,7 @@
     <string name="contacts_import_in_progress_title">正在导入联系人</string>
     <string name="contacts_import_progress_status">正在关注 %1$d / %2$d…</string>
     <string name="contacts_import_partial_title">导入未完成</string>
-    <string name="contacts_import_partial_summary">已关注 %1$d 位联系人，仍有 %2$d 位尚未关注。重试仅会添加缺失的关注。</string>
+    <string name="contacts_import_partial_summary">已关注联系人：%1$d。尚未关注联系人：%2$d。重试仅会添加缺失的关注。</string>
     <string name="contacts_import_retry_missing">重试缺失项（%1$d）</string>
     <string name="contacts_import_error_title">无法导入联系人</string>
     <string name="contacts_import_error_invalid_format">此文件不是有效的 White Noise CSV 或 JSON 联系人导出文件。</string>

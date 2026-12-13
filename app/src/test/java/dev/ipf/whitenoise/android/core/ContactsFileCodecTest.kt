@@ -145,6 +145,19 @@ class ContactsFileCodecTest {
             ContactsFileParseResult.InvalidFormat,
             ContactsFileCodec.parse(("[".repeat(25) + "]".repeat(25)).toByteArray()),
         )
+        val commentMaskedNesting = "[" + "/*]*/[".repeat(5_000) + "0" + "]".repeat(5_001)
+        assertEquals(
+            ContactsFileParseResult.InvalidFormat,
+            ContactsFileCodec.parse(commentMaskedNesting.toByteArray(StandardCharsets.UTF_8)),
+        )
+        assertEquals(
+            ContactsFileParseResult.InvalidFormat,
+            ContactsFileCodec.parse("[// comment\n]".toByteArray(StandardCharsets.UTF_8)),
+        )
+        assertEquals(
+            ContactsFileParseResult.InvalidFormat,
+            ContactsFileCodec.parse("[{'npub':'npub1aaa'}]".toByteArray(StandardCharsets.UTF_8)),
+        )
         assertEquals(
             ContactsFileParseResult.InvalidFormat,
             ContactsFileCodec.parse("name,email\nAlice,alice@example.com\n".toByteArray()),

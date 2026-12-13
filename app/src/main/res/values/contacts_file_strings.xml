@@ -17,7 +17,7 @@
     <string name="contacts_import_in_progress_title">Importing contacts</string>
     <string name="contacts_import_progress_status">Following %1$d of %2$d…</string>
     <string name="contacts_import_partial_title">Import incomplete</string>
-    <string name="contacts_import_partial_summary">Followed %1$d contacts. %2$d contacts could not be followed yet. Retrying adds only the missing follows.</string>
+    <string name="contacts_import_partial_summary">Contacts followed: %1$d. Contacts not yet followed: %2$d. Retrying adds only the missing follows.</string>
     <string name="contacts_import_retry_missing">Retry missing (%1$d)</string>
     <string name="contacts_import_error_title">Could not import contacts</string>
     <string name="contacts_import_error_invalid_format">This file is not a valid White Noise CSV or JSON contacts export.</string>

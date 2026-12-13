@@ -414,7 +414,14 @@ private fun ContactsImportPartialDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.contacts_import_partial_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = DIALOG_BODY_MAX_HEIGHT)
+                        .fadingVerticalScroll(),
+                verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
+            ) {
                 Text(
                     text = stringResource(R.string.contacts_import_account_label, state.accountLabel),
                     style = MaterialTheme.typography.titleSmall,

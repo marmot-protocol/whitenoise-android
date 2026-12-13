@@ -371,7 +371,7 @@ private fun sanitizeInformationalField(raw: String?): String? {
     return cleaned?.takeIf(String::isNotBlank)
 }
 
-/** Rejects deeply nested JSON before [JSONTokener] parses recursively. */
+/** Rejects comments, single-quoted strings, unbalanced brackets, and deep nesting before [JSONTokener] parses. */
 private fun withinJsonDepthLimit(
     text: String,
     maxDepth: Int,
@@ -379,24 +379,22 @@ private fun withinJsonDepthLimit(
     var depth = 0
     var inString = false
     var escaped = false
-    for (ch in text) {
-        when {
-            inString -> {
-                if (escaped) {
-                    escaped = false
-                } else if (ch == '\\') {
-                    escaped = true
-                } else if (ch == '"') {
-                    inString = false
-                }
+    var valid = true
+    var index = 0
+    while (valid && index < text.length) {
+        val ch = text[index++]
+        if (inString) {
+            val wasEscaped = escaped
+            escaped = !wasEscaped && ch == '\\'
+            if (!wasEscaped && ch == '"') inString = false
+        } else {
+            when (ch) {
+                '"' -> inString = true
+                '/', '#', '\'' -> valid = false
+                '[', '{' -> valid = ++depth <= maxDepth
+                ']', '}' -> valid = --depth >= 0
             }
-            ch == '"' -> inString = true
-            ch == '[' || ch == '{' -> {
-                depth++
-                if (depth > maxDepth) return false
-            }
-            ch == ']' || ch == '}' -> depth = (depth - 1).coerceAtLeast(0)
         }
     }
-    return !inString
+    return valid && !inString && depth == 0
 }

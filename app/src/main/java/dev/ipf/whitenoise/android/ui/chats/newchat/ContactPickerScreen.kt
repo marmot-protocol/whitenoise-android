@@ -234,12 +234,10 @@ internal fun ContactPickerScreen(
                 busy = busy,
                 icon = confirmIcon,
                 onClick = {
-                    if (canConfirm) {
-                        if (onInitialAdminChange != null || reviewGroup != null) {
-                            reviewingSelection = true
-                        } else {
-                            onConfirm()
-                        }
+                    if (canConfirm && (onInitialAdminChange != null || reviewGroup != null)) {
+                        reviewingSelection = true
+                    } else if (canConfirm) {
+                        onConfirm()
                     }
                 },
                 // The outer performance selector wins in benchmark builds; other builds keep the stable tag.

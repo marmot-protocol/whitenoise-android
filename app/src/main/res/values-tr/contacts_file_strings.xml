@@ -17,7 +17,7 @@
     <string name="contacts_import_in_progress_title">Kişiler içe aktarılıyor</string>
     <string name="contacts_import_progress_status">%2$d kişiden %1$d takip ediliyor…</string>
     <string name="contacts_import_partial_title">İçe aktarma tamamlanmadı</string>
-    <string name="contacts_import_partial_summary">%1$d kişi takip edildi. %2$d kişi henüz takip edilemedi. Yeniden denemek yalnızca eksikleri ekler.</string>
+    <string name="contacts_import_partial_summary">Takip edilen kişiler: %1$d. Henüz takip edilemeyen kişiler: %2$d. Yeniden denemek yalnızca eksikleri ekler.</string>
     <string name="contacts_import_retry_missing">Eksikleri yeniden dene (%1$d)</string>
     <string name="contacts_import_error_title">Kişiler içe aktarılamadı</string>
     <string name="contacts_import_error_invalid_format">Bu dosya geçerli bir White Noise CSV veya JSON kişi dışa aktarımı değil.</string>

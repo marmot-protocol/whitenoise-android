@@ -17,7 +17,7 @@
     <string name="contacts_import_in_progress_title">Importando contatos</string>
     <string name="contacts_import_progress_status">Seguindo %1$d de %2$d…</string>
     <string name="contacts_import_partial_title">Importação incompleta</string>
-    <string name="contacts_import_partial_summary">Seguiu %1$d contatos. %2$d contatos ainda não puderam ser seguidos. Tentar novamente adiciona apenas os que faltam.</string>
+    <string name="contacts_import_partial_summary">Contatos seguidos: %1$d. Contatos ainda não seguidos: %2$d. Tentar novamente adiciona apenas os que faltam.</string>
     <string name="contacts_import_retry_missing">Tentar faltantes novamente (%1$d)</string>
     <string name="contacts_import_error_title">Não foi possível importar os contatos</string>
     <string name="contacts_import_error_invalid_format">Este arquivo não é uma exportação válida de contatos CSV ou JSON do White Noise.</string>

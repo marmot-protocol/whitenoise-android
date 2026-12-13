@@ -2260,7 +2260,7 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
       "calls": {
-        "fadingVerticalScroll": 1
+        "fadingVerticalScroll": 2
       },
       "family": "chats/newchat",
       "policy": "ordinary",

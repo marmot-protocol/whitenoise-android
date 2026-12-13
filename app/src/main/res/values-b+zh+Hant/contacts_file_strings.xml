@@ -17,7 +17,7 @@
     <string name="contacts_import_in_progress_title">正在匯入聯絡人</string>
     <string name="contacts_import_progress_status">正在追蹤 %1$d / %2$d…</string>
     <string name="contacts_import_partial_title">匯入未完成</string>
-    <string name="contacts_import_partial_summary">已追蹤 %1$d 位聯絡人，另有 %2$d 位尚未完成追蹤。重試只會補上遺漏的追蹤。</string>
+    <string name="contacts_import_partial_summary">已追蹤聯絡人：%1$d。尚未追蹤聯絡人：%2$d。重試只會補上遺漏的追蹤。</string>
     <string name="contacts_import_retry_missing">重試未完成項目（%1$d）</string>
     <string name="contacts_import_error_title">無法匯入聯絡人</string>
     <string name="contacts_import_error_invalid_format">此檔案不是有效的 White Noise CSV 或 JSON 聯絡人匯出檔。</string>

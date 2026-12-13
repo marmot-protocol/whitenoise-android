@@ -17,7 +17,7 @@
     <string name="contacts_import_in_progress_title">Tuodaan yhteystietoja</string>
     <string name="contacts_import_progress_status">Seurataan %1$d / %2$d…</string>
     <string name="contacts_import_partial_title">Tuonti keskeytyi</string>
-    <string name="contacts_import_partial_summary">Seurattiin %1$d yhteystietoa. %2$d yhteystietoa ei voitu vielä seurata. Uudelleenyritys lisää vain puuttuvat.</string>
+    <string name="contacts_import_partial_summary">Seuratut yhteystiedot: %1$d. Vielä seuraamattomat yhteystiedot: %2$d. Uudelleenyritys lisää vain puuttuvat.</string>
     <string name="contacts_import_retry_missing">Yritä puuttuvat uudelleen (%1$d)</string>
     <string name="contacts_import_error_title">Yhteystietoja ei voitu tuoda</string>
     <string name="contacts_import_error_invalid_format">Tämä tiedosto ei ole kelvollinen White Noise CSV- tai JSON-yhteystietovienti.</string>

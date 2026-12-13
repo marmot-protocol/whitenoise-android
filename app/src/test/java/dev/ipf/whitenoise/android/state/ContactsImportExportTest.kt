@@ -211,6 +211,36 @@ class ContactsImportExportTest {
         }
 
     @Test
+    fun `failed live follow read returns retryable partial outcome without calling followUser`() =
+        runTest {
+            val followedCalls = mutableListOf<String>()
+            val ops =
+                ContactsImportOperations(
+                    resolveAccountIdHex = { hexBySpelling[it] },
+                    encodeNpub = { npubByHex[it] },
+                    loadCurrentFollowHexes = { error("SQLite busy") },
+                    followUser = { npub -> followedCalls += npub },
+                )
+            val candidates =
+                listOf(
+                    ContactsImportCandidate(aliceHex, npubByHex.getValue(aliceHex)),
+                    ContactsImportCandidate(bobHex, npubByHex.getValue(bobHex)),
+                )
+
+            val outcome =
+                runContactsImport(
+                    candidates = candidates,
+                    operations = ops,
+                    isCurrent = { true },
+                ) as ContactsImportRunOutcome.Partial
+
+            assertEquals(0, outcome.addedCount)
+            assertEquals(candidates, outcome.remainingCandidates)
+            assertEquals("SQLite busy", outcome.lastError?.message)
+            assertTrue(followedCalls.isEmpty())
+        }
+
+    @Test
     fun `export excludes own key carries no private details and round-trips through import planner`() =
         runTest {
             val ops =
