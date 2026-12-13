@@ -5,6 +5,7 @@ package dev.ipf.whitenoise.android.ui.conversation.nostr
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -237,7 +238,7 @@ private fun NostrEventReaderBody(
             document
                 ?.takeUnless { card.literalReaderBody }
                 ?.takeIf(::nostrReaderCanFormat)
-                ?.let(::nostrReaderBlocks)
+                ?.let(::nostrReaderBlockItems)
                 .orEmpty()
         }
     val textChunks =
@@ -255,9 +256,7 @@ private fun NostrEventReaderBody(
     WhiteNoiseLazyColumn(
         modifier = Modifier.fillMaxSize().testTag(NOSTR_EVENT_READER_BODY_TAG),
         state = listState,
-        contentPadding =
-            androidx.compose.foundation.layout
-                .PaddingValues(horizontal = 20.dp, vertical = 18.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item("event-context") {
@@ -269,12 +268,13 @@ private fun NostrEventReaderBody(
         if (parsing) {
             item("parsing") { CircularProgressIndicator(Modifier.testTag(NOSTR_EVENT_READER_LOADING_TAG)) }
         } else if (blocks.isNotEmpty()) {
-            itemsIndexed(blocks, key = { index, _ -> "body:$index" }) { _, block ->
+            itemsIndexed(blocks, key = { index, _ -> "body:$index" }) { _, item ->
                 NostrEventReaderBlock(
-                    block = block,
+                    block = item.block,
                     onWebLinkActivated = onMediaLink,
                     mentionDisplayName = mentionDisplayName,
                     onNostrProfileTap = onNostrProfileTap,
+                    allowDisplayMathTypesetting = item.allowDisplayMathTypesetting,
                 )
             }
         } else {

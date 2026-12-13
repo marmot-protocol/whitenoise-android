@@ -10,6 +10,7 @@ import androidx.compose.ui.res.stringResource
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.LocalAllowDisplayMathTypesetting
 import dev.ipf.whitenoise.android.ui.LocalReceivedEmoji
 import dev.ipf.whitenoise.android.ui.MarkdownLinkLayoutRegistry
 import dev.ipf.whitenoise.android.ui.MarkdownMessageBody
@@ -26,12 +27,16 @@ internal fun NostrEventReaderBlock(
     mentionDisplayName: (String) -> String?,
     onNostrProfileTap: (String) -> Unit,
     onWebLinkActivated: ((String) -> Boolean)? = null,
+    allowDisplayMathTypesetting: Boolean = true,
 ) {
     val layouts = remember(block) { MarkdownLinkLayoutRegistry() }
     val clipboard = rememberClipboardCopier()
     val copyLabel by rememberUpdatedState(stringResource(R.string.copy))
     val copyLink: (String) -> Unit = { destination -> clipboard.copy(destination, copyLabel) }
-    CompositionLocalProvider(LocalReceivedEmoji provides ReceivedEmoji.None) {
+    CompositionLocalProvider(
+        LocalReceivedEmoji provides ReceivedEmoji.None,
+        LocalAllowDisplayMathTypesetting provides allowDisplayMathTypesetting,
+    ) {
         MarkdownMessageBody(
             document =
                 MarkdownDocumentFfi(
