@@ -493,8 +493,7 @@ class LocalNotificationPresenter(
                             vibrationPattern = vibrationPattern,
                             isWriteAllowed = channelWriteAllowed,
                         ) ?: return@withRegisteredShow false
-                    val channelId = resolvedChannel.channelId
-                    val quietChannel = resolvedChannel.quiet
+                    val (channelId, quietChannel) = resolvedChannel
                     val silentChild = silentPost || quietChannel || decision.importance == ChannelImportance.LOW
                     // #1717 evidence: the OS channel, never the app, plays this alert. Debug builds only.
                     notificationDebug {
