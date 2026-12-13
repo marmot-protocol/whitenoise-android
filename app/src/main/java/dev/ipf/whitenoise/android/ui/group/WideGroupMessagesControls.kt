@@ -8,7 +8,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.WideGroupMessagesOverride
+import dev.ipf.whitenoise.android.state.updateWideGroupMessagesOverrideInGroup
+import dev.ipf.whitenoise.android.state.wideGroupMessagesGlobalDefault
+import dev.ipf.whitenoise.android.state.wideGroupMessagesOverrideInGroup
+import dev.ipf.whitenoise.android.ui.common.ChoiceDialog
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroupScope
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsLink
@@ -72,4 +78,29 @@ internal fun SettingsGroupScope.wideGroupMessagesRow(
             leading = { SettingsLeadingIcon(R.drawable.ic_forum) },
         )
     }
+}
+
+/** Per-group Default/On/Off picker; reads and writes the override for the chat's bound account. */
+@Composable
+internal fun WideGroupMessagesPickerDialog(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    onDismiss: () -> Unit,
+) {
+    val groupIdHex = controller.group.groupIdHex
+    val accountRef = controller.boundAccountRef
+    val labels = wideGroupMessagesChoiceLabels(appState.wideGroupMessagesGlobalDefault)
+    val currentOverride = appState.wideGroupMessagesOverrideInGroup(groupIdHex, accountRef = accountRef)
+    ChoiceDialog(
+        title = stringResource(R.string.wide_group_messages),
+        values = WideGroupMessagesChoice.entries,
+        selected = wideGroupMessagesChoiceFor(currentOverride),
+        label = labels::getValue,
+        supportingText = stringResource(R.string.wide_group_messages_subtitle),
+        onDismiss = onDismiss,
+        onSelect = { choice ->
+            onDismiss()
+            appState.updateWideGroupMessagesOverrideInGroup(groupIdHex, choice.override, accountRef = accountRef)
+        },
+    )
 }

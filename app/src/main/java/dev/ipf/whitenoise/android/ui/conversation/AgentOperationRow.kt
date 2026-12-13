@@ -56,7 +56,6 @@ import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.hideMessageForMe
 import dev.ipf.whitenoise.android.state.hidesTranscriptSenderAvatars
 import dev.ipf.whitenoise.android.state.usesDirectTranscriptChrome
-import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.AppDivider
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.DisclosureChevron
@@ -254,31 +253,6 @@ internal fun AgentOperationRow(
             }
         }
     }
-}
-
-@Composable
-private fun AgentOperationSenderLabel(
-    name: String,
-    clickable: Boolean,
-    senderModifier: Modifier,
-    onSenderClick: () -> Unit,
-) {
-    val labelModifier =
-        if (clickable) {
-            senderModifier.clickable(
-                onClickLabel = stringResource(R.string.chat_list_search_open_profile),
-                role = Role.Button,
-                onClick = onSenderClick,
-            )
-        } else {
-            Modifier
-        }
-    EmojiLabel(
-        text = name,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = labelModifier,
-    )
 }
 
 /** Compact tool-call chip with full wire details available on demand. */

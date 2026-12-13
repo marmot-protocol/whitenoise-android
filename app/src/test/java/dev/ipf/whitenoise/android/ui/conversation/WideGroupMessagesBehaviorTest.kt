@@ -47,13 +47,15 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** End-to-end UI, settings search, per-group override, and bubble geometry tests for Wide group messages. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h1200dp-mdpi")
-class WideGroupMessagesBehaviorTest : ConversationRowSpacingFixtures() {
+class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
     @get:Rule val composeRule = createComposeRule()
 
+    /** Restores the shared poll state so later tests start from the default layout. */
     @After
     fun releaseController() {
         pollState.updateWideGroupMessagesGlobalDefault(false)
@@ -61,6 +63,7 @@ class WideGroupMessagesBehaviorTest : ConversationRowSpacingFixtures() {
         pollController.onCleared()
     }
 
+    /** The Settings → Chats switch flips the global default both ways and Settings search finds it by its aliases. */
     @Test
     fun globalSwitchInChatsSettingsTogglesAndIsSearchable() {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -95,6 +98,7 @@ class WideGroupMessagesBehaviorTest : ConversationRowSpacingFixtures() {
         }
     }
 
+    /** The per-group picker writes an Off override over a global On, and Use default clears it again. */
     @Test
     fun perGroupPickerOverridesGlobalAndIsHiddenForDms() {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -155,6 +159,7 @@ class WideGroupMessagesBehaviorTest : ConversationRowSpacingFixtures() {
         groupController.onCleared()
     }
 
+    /** Direct messages have no Wide group messages row in Chat settings. */
     @Test
     fun dmChatSettingsHidesWideGroupMessagesRow() {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -199,7 +204,9 @@ class WideGroupMessagesBehaviorTest : ConversationRowSpacingFixtures() {
         dmController.onCleared()
     }
 
+    /** In a three-member group, wide mode moves the bubble to the start edge, widens it and keeps the sender name. */
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // Real text measurement, so the wrapped bubble can use the freed width.
     fun wideGroupModeRemovesAvatarGutterExpandsBubbleAndKeepsSenderName() {
         val longMessage =
             message(
@@ -210,12 +217,14 @@ class WideGroupMessagesBehaviorTest : ConversationRowSpacingFixtures() {
                         "and gain the full avatar gutter width while keeping the sender name inside.",
             )
         val groupId = pollController.group.groupIdHex
+        nameIncomingSender()
+        val controller = threeMemberController()
         composeRule.setContent {
-            Transcript(listOf(longMessage), dark = true, amoled = true, height = 420.dp)
+            Transcript(listOf(longMessage), dark = true, amoled = true, controller = controller, height = 420.dp)
         }
         composeRule.waitForIdle()
         val bubbleTag = messageBubbleColumnTestTag(longMessage.record.messageIdHex)
-        val senderName = pollState.displayName(longMessage.record.sender)
+        val senderName = SENDER_NAME
         val standardBounds = composeRule.onNodeWithTag(bubbleTag, useUnmergedTree = true).getUnclippedBoundsInRoot()
         composeRule.onNodeWithText(senderName, useUnmergedTree = true).assertExists()
 
@@ -242,8 +251,10 @@ class WideGroupMessagesBehaviorTest : ConversationRowSpacingFixtures() {
             composeRule.onNodeWithTag(bubbleTag, useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertEquals(standardBounds.left.value, overriddenOffBounds.left.value, 1f)
         assertEquals(standardBounds.width.value, overriddenOffBounds.width.value, 1f)
+        controller.onCleared()
     }
 
+    /** A chat opened for an inactive account resolves its own override, not the active account's. */
     @Test
     fun controllerResolvesWideOverrideForBoundAccountWhenInactive() {
         val context = ApplicationProvider.getApplicationContext<Context>()

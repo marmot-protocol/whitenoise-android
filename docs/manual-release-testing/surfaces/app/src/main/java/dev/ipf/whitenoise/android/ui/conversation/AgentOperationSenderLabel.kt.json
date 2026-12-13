@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AgentOperationSenderLabel.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "AgentOperationSenderLabel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AgentOperationSenderLabel.kt",
+        "anchor": "fun AgentOperationSenderLabel(",
+        "test_ids": [
+          "CON-001",
+          "SET-100"
+        ]
+      },
+      {
+        "surface": "Authored emoji label: AgentOperationSenderLabel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AgentOperationSenderLabel.kt",
+        "anchor": "EmojiLabel(",
+        "test_ids": [
+          "MSG-037"
+        ]
+      }
+    ]
+  }
+}

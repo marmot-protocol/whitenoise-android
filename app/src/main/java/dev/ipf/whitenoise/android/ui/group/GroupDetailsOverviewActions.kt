@@ -19,11 +19,9 @@ import dev.ipf.whitenoise.android.core.ChatLink
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.setArchived
 import dev.ipf.whitenoise.android.state.updateMessageRetention
-import dev.ipf.whitenoise.android.state.updateWideGroupMessagesOverrideInGroup
 import dev.ipf.whitenoise.android.state.wideGroupMessagesGlobalDefault
 import dev.ipf.whitenoise.android.state.wideGroupMessagesOverrideInGroup
 import dev.ipf.whitenoise.android.ui.chats.ChatFolderPickerSheet
-import dev.ipf.whitenoise.android.ui.common.ChoiceDialog
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsContour
@@ -139,27 +137,10 @@ internal fun ChatSettingsScreen(
         }
     }
     if (showWideGroupMessagesPicker && !inputs.sheets.isDm) {
-        val labels = wideGroupMessagesChoiceLabels(appState.wideGroupMessagesGlobalDefault)
-        val currentOverride =
-            appState.wideGroupMessagesOverrideInGroup(
-                controller.group.groupIdHex,
-                accountRef = controller.boundAccountRef,
-            )
-        ChoiceDialog(
-            title = stringResource(R.string.wide_group_messages),
-            values = WideGroupMessagesChoice.entries,
-            selected = wideGroupMessagesChoiceFor(currentOverride),
-            label = labels::getValue,
-            supportingText = stringResource(R.string.wide_group_messages_subtitle),
+        WideGroupMessagesPickerDialog(
+            appState = appState,
+            controller = controller,
             onDismiss = { showWideGroupMessagesPicker = false },
-            onSelect = { choice ->
-                showWideGroupMessagesPicker = false
-                appState.updateWideGroupMessagesOverrideInGroup(
-                    controller.group.groupIdHex,
-                    choice.override,
-                    accountRef = controller.boundAccountRef,
-                )
-            },
         )
     }
     if (showFolderPicker) {

@@ -20,11 +20,13 @@ class WideGroupMessagesPreferencesTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val preferences by lazy { context.getSharedPreferences("whitenoise", Context.MODE_PRIVATE) }
 
+    /** Starts every test from empty preferences. */
     @Before
     fun clearPreferences() {
         preferences.edit().clear().commit()
     }
 
+    /** The global default starts Off and survives a new state instance. */
     @Test
     fun globalDefaultStartsOffAndPersistsAcrossInstances() {
         val registry = ScopedCacheRegistry()
@@ -41,6 +43,7 @@ class WideGroupMessagesPreferencesTest {
         assertTrue(second.isWideGroupMessages("account-a", "group-1"))
     }
 
+    /** A group override wins over the global default either way, and clearing it inherits again. */
     @Test
     fun perGroupOverrideBeatsGlobalInBothDirectionsAndInheritsWhenCleared() {
         val state = WideGroupMessagesState(ScopedCacheRegistry(), preferences, maxEntries = 32)
@@ -69,6 +72,7 @@ class WideGroupMessagesPreferencesTest {
         assertNull(reloaded.overrideFor("account-a", "group-2"))
     }
 
+    /** Overrides are kept per account and their keys are removed with the account. */
     @Test
     fun overridesAreAccountScopedAndMatchedForAccountCleanup() {
         val state = WideGroupMessagesState(ScopedCacheRegistry(), preferences, maxEntries = 32)
@@ -88,6 +92,7 @@ class WideGroupMessagesPreferencesTest {
         assertFalse(mainPreferenceAccountKey(WideGroupMessagesPreferences.KEY_GLOBAL_DEFAULT, departingA))
     }
 
+    /** Wide group mode hides sender avatars but keeps sender names. */
     @Test
     fun projectorHidesAvatarsWhileKeepingSenderNamesInWideGroupMode() {
         assertTrue(GroupProjector.shouldShowTranscriptSenderAvatar(isDm = false, mine = false))

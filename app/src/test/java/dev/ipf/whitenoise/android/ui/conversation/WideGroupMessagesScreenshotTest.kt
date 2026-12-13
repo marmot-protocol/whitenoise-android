@@ -35,11 +35,12 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class WideGroupMessagesScreenshotTest : ConversationRowSpacingFixtures() {
+class WideGroupMessagesScreenshotTest : WideGroupMessagesTestFixtures() {
     @get:Rule val composeRule = createComposeRule()
 
     @get:Rule val clock = ShotsClockRule()
 
+    /** Restores the shared poll state so later captures start from the default layout. */
     @After
     fun releaseController() {
         pollState.updateWideGroupMessagesGlobalDefault(false)
@@ -47,26 +48,31 @@ class WideGroupMessagesScreenshotTest : ConversationRowSpacingFixtures() {
         pollController.onCleared()
     }
 
+    /** Wide mode on AMOLED: incoming bubbles start at the edge with sender names inside. */
     @Test
     fun transcriptWideAmoled() {
         captureTranscript("wide_group_messages_transcript_amoled", wide = true, dark = true, amoled = true)
     }
 
+    /** Default layout on AMOLED for comparison: the sender avatar column stays. */
     @Test
     fun transcriptStandardAmoled() {
         captureTranscript("wide_group_messages_transcript_standard_amoled", wide = false, dark = true, amoled = true)
     }
 
+    /** Wide mode in the light theme. */
     @Test
     fun transcriptWideLight() {
         captureTranscript("wide_group_messages_transcript_light", wide = true, dark = false)
     }
 
+    /** Wide mode in the dark theme. */
     @Test
     fun transcriptWideDark() {
         captureTranscript("wide_group_messages_transcript_dark", wide = true, dark = true)
     }
 
+    /** Wide mode in right-to-left layout at 200% font scale. */
     @Test
     fun transcriptWideRtlLarge() {
         captureTranscript(
@@ -78,26 +84,31 @@ class WideGroupMessagesScreenshotTest : ConversationRowSpacingFixtures() {
         )
     }
 
+    /** Settings → Chats on AMOLED with the Wide group messages switch Off. */
     @Test
     fun chatsSettingsAmoled() {
         captureChatsSettings("wide_group_messages_chats_settings_amoled", dark = true, amoled = true, enabled = false)
     }
 
+    /** Settings → Chats in the light theme with the switch On. */
     @Test
     fun chatsSettingsLightOn() {
         captureChatsSettings("wide_group_messages_chats_settings_light", dark = false, amoled = false, enabled = true)
     }
 
+    /** The per-group Default/On/Off picker on AMOLED. */
     @Test
     fun perGroupPickerDialogAmoled() {
         capturePerGroupPicker("wide_group_messages_picker_dialog_amoled", dark = true, amoled = true)
     }
 
+    /** The per-group Default/On/Off picker in the light theme. */
     @Test
     fun perGroupPickerDialogLight() {
         capturePerGroupPicker("wide_group_messages_picker_dialog_light", dark = false, amoled = false)
     }
 
+    /** Captures a named sender's messages in a three-member group with wide mode set to [wide]. */
     private fun captureTranscript(
         name: String,
         wide: Boolean,
@@ -106,6 +117,8 @@ class WideGroupMessagesScreenshotTest : ConversationRowSpacingFixtures() {
         rtl: Boolean = false,
     ) {
         pollState.updateWideGroupMessagesGlobalDefault(wide)
+        nameIncomingSender()
+        val controller = threeMemberController()
         val rows =
             if (rtl) {
                 listOf(
@@ -149,12 +162,15 @@ class WideGroupMessagesScreenshotTest : ConversationRowSpacingFixtures() {
                 amoled = amoled,
                 rtl = rtl,
                 fontScale = if (rtl) 2f else 1f,
+                controller = controller,
                 height = if (rtl) 640.dp else 480.dp,
             )
         }
         composeRule.onNodeWithTag("compact-transcript").captureRoboImage("src/test/snapshots/$name.png")
+        controller.onCleared()
     }
 
+    /** Captures Settings → Chats with the global default set to [enabled]. */
     private fun captureChatsSettings(
         name: String,
         dark: Boolean,
@@ -177,6 +193,7 @@ class WideGroupMessagesScreenshotTest : ConversationRowSpacingFixtures() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 
+    /** Opens Chat settings for a three-member group and captures the Wide group messages picker. */
     private fun capturePerGroupPicker(
         name: String,
         dark: Boolean,
