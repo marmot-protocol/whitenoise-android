@@ -23,11 +23,13 @@ import dev.ipf.marmotkit.MarmotOptions
 import dev.ipf.marmotkit.RelayPolicyFfi
 import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
+import dev.ipf.whitenoise.android.state.ChatFolderPreferences
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.LoopbackNostrRelay
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.requireCreatedGroupId
 import dev.ipf.whitenoise.android.ui.account.otherAccountAvatarTag
+import dev.ipf.whitenoise.android.ui.chats.chatListFilterChipTag
 import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_TOP_BAR_TAG
 import dev.ipf.whitenoise.android.ui.navigation.MainShell
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -47,7 +49,10 @@ internal class QuickAccountSwitchScenario(
     private val compose: ComposeContentTestRule,
 ) {
     /** Stop the Compose clock before selecting the account and drive it one frame at a time. */
-    fun exerciseFirstTap(usePicker: Boolean) =
+    fun exerciseFirstTap(
+        usePicker: Boolean,
+        fromArchived: Boolean = false,
+    ) =
         runBlocking {
             val context = InstrumentationRegistry.getInstrumentation().targetContext
             MarmotAndroid.initialize(context)
@@ -66,6 +71,10 @@ internal class QuickAccountSwitchScenario(
                         val source = native.createIdentity(relays, relays)
                         val target = native.createIdentity(relays, relays)
                         native.createGroup(source.label, SOURCE, emptyList(), null).requireCreatedGroupId()
+                        if (fromArchived) {
+                            val archived = native.createGroup(source.label, ARCHIVED, emptyList(), null)
+                            native.setGroupArchived(source.label, archived.requireCreatedGroupId(), true)
+                        }
                         native.createGroup(target.label, TARGET, emptyList(), null).requireCreatedGroupId()
                         val accounts = listOf(source, target)
                         val app =
@@ -79,7 +88,7 @@ internal class QuickAccountSwitchScenario(
                                 schedulePushWakeRecovery = { false },
                                 preferences = context.getSharedPreferences(root.name, Context.MODE_PRIVATE),
                             )
-                        withAnimations(context) { exerciseSwitch(app, target.label, usePicker) }
+                        withAnimations(context) { exerciseSwitch(app, target.label, usePicker, fromArchived) }
                     }
                 } finally {
                     native.shutdownAndClose()
@@ -112,11 +121,22 @@ internal class QuickAccountSwitchScenario(
         }
     }
 
+    /** Start in the source account's archive while the target has only active chats. */
+    private fun openArchive() {
+        val tag = chatListFilterChipTag(ChatFolderPreferences.SYSTEM_FOLDER_ARCHIVED_ID)
+        compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag(tag).assertIsDisplayed().performTouchInput { click() }
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText(ARCHIVED)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(ARCHIVED).assertIsDisplayed()
+        compose.onNodeWithText(SOURCE).assertDoesNotExist()
+    }
+
     /** Mounts the shell, selects [target] by tap or long-press picker, and taps its first row frame by frame. */
     private suspend fun exerciseSwitch(
         app: WhiteNoiseAppState,
         target: String,
         usePicker: Boolean,
+        fromArchived: Boolean,
     ) {
         var mounted by mutableStateOf(true)
         compose.setContent { if (mounted) WhiteNoiseTheme { MainShell(appState = app) } }
@@ -124,6 +144,7 @@ internal class QuickAccountSwitchScenario(
             compose.waitUntil(10_000) {
                 compose.onAllNodes(hasText(SOURCE)).fetchSemanticsNodes().isNotEmpty()
             }
+            if (fromArchived) openArchive()
             val avatar = compose.onNodeWithTag(otherAccountAvatarTag(target), useUnmergedTree = true)
             val action =
                 if (usePicker) {
@@ -139,6 +160,7 @@ internal class QuickAccountSwitchScenario(
             compose.mainClock.advanceTimeByFrame()
             assertEquals(target, app.activeAccountRef)
             compose.onNodeWithText(SOURCE).assertDoesNotExist()
+            compose.onNodeWithText(ARCHIVED).assertDoesNotExist()
             compose.onNodeWithTag("quick-account-switch-cue").assertDoesNotExist()
             if (usePicker) compose.onNodeWithTag("profile_switcher.profile.$target").assertDoesNotExist()
             compose.onNodeWithText(TARGET).assertIsDisplayed().performTouchInput { click() }
@@ -162,6 +184,7 @@ internal class QuickAccountSwitchScenario(
 
     private companion object {
         const val SOURCE = "Source group"
+        const val ARCHIVED = "Archived source group"
         const val TARGET = "Destination group"
     }
 }

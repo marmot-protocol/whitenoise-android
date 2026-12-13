@@ -83,6 +83,12 @@ class AppNavigationTest {
         QuickAccountSwitchScenario(composeRule).exerciseFirstTap(usePicker = true)
     }
 
+    /** A folder selected on the source account must never filter the destination's first frame. */
+    @Test
+    fun pickerFromArchivedOpensActiveChatOnFirstFrame() {
+        QuickAccountSwitchScenario(composeRule).exerciseFirstTap(usePicker = true, fromArchived = true)
+    }
+
     /** The account avatar is the settings entry: monogram shown, no drawer affordance, one click opens settings. */
     @Test
     fun avatarButtonOpensSettingsWithoutDrawerNavigation() {
