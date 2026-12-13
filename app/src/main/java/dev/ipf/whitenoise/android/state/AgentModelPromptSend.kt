@@ -52,6 +52,37 @@ private fun MarmotInterface.agentPromptMentions(text: String): Set<String> {
         .mapNotNullTo(mutableSetOf()) { reference -> runCatching { accountIdHex(reference) }.getOrNull() }
 }
 
+/** Uses the outgoing recipient and keeps the reply owner pinned across native reads. */
+@Suppress("ReturnCount")
+internal suspend fun WhiteNoiseAppState.prepareMountedAgentModelPrompt(
+    controller: ConversationController,
+    progress: AgentRequestProgress,
+    outgoing: String,
+    allowFollowUp: Boolean,
+): List<AgentModelChange>? {
+    if (progress.trackedModelAgents.isEmpty() || controller.editingMessageId != null) return emptyList()
+    val account = controller.boundAccountRef ?: return null
+    val group = controller.group.groupIdHex
+    val reply = controller.replySelectionVersion
+    val admitted =
+        withGroupCommitLock(account, group) {
+            val mentions =
+                if (controller.isDirectConversation) {
+                    emptySet()
+                } else {
+                    readAgentPromptMentions(outgoing.trim()) ?: return@withGroupCommitLock refuseAgentModelPrompt()
+                }
+            val changes = controller.modelChangesForPrompt(progress, mentions)
+            admitAgentModelPrompt(progress, account, group, changes, allowFollowUp)
+        }
+    return admitted?.takeIf {
+        controller.boundAccountRef == account &&
+            controller.group.groupIdHex == group &&
+            controller.replySelectionVersion == reply &&
+            controller.editingMessageId == null
+    }
+}
+
 /** Revalidates the live session and returns the choices a durably accepted fresh prompt can consume. */
 @Suppress("ReturnCount") // The send remains unaccepted on any missing or changed recipient choice.
 internal suspend fun WhiteNoiseAppState.admitAgentModelPrompt(

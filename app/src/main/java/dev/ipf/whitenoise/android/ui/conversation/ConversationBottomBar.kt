@@ -28,21 +28,13 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.acceptInvite
 import dev.ipf.whitenoise.android.state.isDeviceRemovedCopy
 import dev.ipf.whitenoise.android.state.mediaReferencesFor
-import dev.ipf.whitenoise.android.state.modelChangesForPrompt
+import dev.ipf.whitenoise.android.state.sendConversationText
 import dev.ipf.whitenoise.android.ui.chats.ConversationSearchNavBar
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentAttachmentLimit
-import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRunningBar
-import dev.ipf.whitenoise.android.ui.conversation.agent.ComposerAgentModelStatus
 import dev.ipf.whitenoise.android.ui.conversation.agent.ComposerWithAgentFiles
 import dev.ipf.whitenoise.android.ui.conversation.agent.ConversationAgentActivity
-import dev.ipf.whitenoise.android.ui.conversation.agent.modelSession
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentCommandSets
-import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentRequestProgress
-import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentWaitingItems
-import dev.ipf.whitenoise.android.ui.conversation.agent.rememberComposerModelMentions
-import dev.ipf.whitenoise.android.ui.conversation.agent.rememberComposerModelSessions
-import dev.ipf.whitenoise.android.ui.conversation.agent.rememberComposerStopAction
-import dev.ipf.whitenoise.android.ui.conversation.agent.rememberWorkingAgentTurns
+import dev.ipf.whitenoise.android.ui.conversation.agent.rememberComposerAgentChrome
 import dev.ipf.whitenoise.android.ui.conversation.composer.BlockedDmComposerNotice
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAttachmentSheetState
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
@@ -229,14 +221,8 @@ internal fun ConversationBottomBar(
                             controller.editingMessageId?.let { id ->
                                 controller.timeline.firstOrNull { it.record.messageIdHex == id }?.record
                             }
-                        val workingAgents = rememberWorkingAgentTurns(controller, appState)
-                        val agentModels = rememberComposerModelSessions(controller)
-                        val modelProgress = rememberAgentRequestProgress(controller)
-                        val target = agentActivity?.messageTarget
-                        val textTarget = target?.takeUnless { hasPendingAttachments }
-                        val tracksModelChange = modelProgress.trackedModelAgents.isNotEmpty()
-                        val modelDraft = if (tracksModelChange) composerTextState.valueState.value.text else ""
-                        val modelMentions = rememberComposerModelMentions(controller, textTarget?.agent, modelDraft)
+                        val agentChrome =
+                            rememberComposerAgentChrome(controller, agentActivity, composerTextState, hasPendingAttachments, onReviewAgentItem)
                         val draftKey = composerDraftOwnerKey(controller.boundAccountRef, controller.group.groupIdHex)
                         val secretGuard =
                             rememberComposerSecretGuard(
@@ -246,19 +232,7 @@ internal fun ConversationBottomBar(
                                 onDraftChange = onDraftChange,
                             )
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            AgentRunningBar(
-                                waiting = rememberAgentWaitingItems(controller, appState),
-                                working = workingAgents,
-                                controller = controller,
-                                agentActivity = agentActivity,
-                                onReview = onReviewAgentItem,
-                            )
-                            ComposerAgentModelStatus(
-                                controller = controller,
-                                mentionedAgents = modelMentions.orEmpty(),
-                                sessions = agentModels,
-                                canFollowUp = !hasPendingAttachments,
-                            )
+                            agentChrome.status()
                             ComposerSecretWarningHost(secretGuard, composerTextState)
                             ComposerWithAgentFiles(controller, agentActivity, hasPendingAttachments) { slot, limits ->
                                 ComposerBar(
@@ -294,24 +268,7 @@ internal fun ConversationBottomBar(
                                                 onAccepted,
                                             )
                                         },
-                                    agentModelAllowsSend =
-                                        if (tracksModelChange) {
-                                            { text ->
-                                                val mentions =
-                                                    if (text == modelDraft) {
-                                                        modelMentions
-                                                    } else {
-                                                        rememberComposerModelMentions(controller, textTarget?.agent, text)
-                                                    }
-                                                val changes = mentions?.let { controller.modelChangesForPrompt(modelProgress, it) }
-                                                changes?.all {
-                                                    val current = agentModels[it.target.agent.lowercase()]?.modelSession()
-                                                    it.allowsPrompt(current, allowFollowUp = !hasPendingAttachments && changes.size == 1)
-                                                } == true
-                                            }
-                                        } else {
-                                            null
-                                        },
+                                    agentModelAllowsSend = agentChrome.allowsPrompt,
                                     initialDraft = initialDraft,
                                     onDraftChange = onDraftChange,
                                     draftKey = draftKey,
@@ -321,7 +278,7 @@ internal fun ConversationBottomBar(
                                     attachmentSheetState = composerAttachmentSheet,
                                     attachmentContent = attachmentContent?.let { { it(limits) } },
                                     hasPendingAttachments = hasPendingAttachments,
-                                    agentStop = rememberComposerStopAction(workingAgents, controller, appState),
+                                    agentStop = agentChrome.stop,
                                     agentSelector = slot,
                                     attachmentsPreparing = attachmentsPreparing,
                                     onSendAttachments = secretGuard.wrapSendAttachments(onSendAttachments),

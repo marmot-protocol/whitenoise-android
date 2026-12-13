@@ -139,19 +139,19 @@ class AgentModelPromptCoverageTest {
 
     @Test
     fun typedAndDictatedTextUseTheGateBeforeOptimismOrNativeAdmission() {
-        val app = appModuleSource("$MAIN/state/AppState.kt").functionBody("sendConversationText")
+        val app = appModuleSource("$MAIN/state/MountedComposerTextSend.kt").functionBody("sendConversationText")
         val detached = appModuleSource("$MAIN/state/DraftSend.kt").functionBody("sendDetachedDictationText")
         val dictation =
             appModuleSource("$MAIN/state/AppConversationDictation.kt").functionBody("sendDictationThroughMountedController")
         val composer = appModuleSource("$MAIN/ui/conversation/composer/ComposerBar.kt").functionBody("ComposerBar")
 
-        assertTrue(app.indexOf("admitAgentModelPrompt(") in 0 until app.indexOf("controller.send("))
+        assertTrue(app.indexOf("prepareMountedAgentModelPrompt(") in 0 until app.indexOf("controller.send("))
         assertTrue(detached.indexOf("admitAgentModelPrompt(") in 0 until detached.indexOf("sendComposerTextWithToken("))
         assertTrue("host.sendConversationText(" in dictation)
         assertTrue("rejectDictationDispatchBeforeTransport(request)" in dictation)
         assertTrue("request.onDispatchRejectedBeforeTransport()" in detached)
         assertTrue("allowFollowUp = false" in detached)
-        assertTrue(composer.indexOf("if (rejectedByModel == true)") in 0 until composer.indexOf("onSendWithPresentation(outgoing"))
+        assertTrue(composer.indexOf("modelCheck?.blocks(outgoing") in 0 until composer.indexOf("onSendWithPresentation(outgoing"))
         assertTrue("else submitMessage()" in composer)
     }
 

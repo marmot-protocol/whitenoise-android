@@ -697,12 +697,7 @@ internal fun ComposerBar(
     var attachmentSendInFlight by remember(draftKey) { mutableStateOf(false) }
     val attachmentSendEnabled = !attachmentsPreparing && !attachmentSendInFlight && onSendAttachments != null
 
-    /** Rechecks dictation ownership and pending completion before ordinary Send. */
-    fun originDictationRequiresCompletion(): Boolean =
-        dictationAccountRef != null &&
-            dictationGroupIdHex != null &&
-            dictationController?.isOwnedBy(dictationAccountRef, dictationGroupIdHex) == true &&
-            dictationController.completionControlsRequired
+    fun originDictationRequiresCompletion() = dictationController.requiresComposerCompletion(dictationAccountRef, dictationGroupIdHex)
 
     /** This action while no dictation owns the draft, refused again on tap, for controls that leave the composer. */
     fun (() -> Unit).unlessDictationOwnsDraft(): (() -> Unit)? =
@@ -717,12 +712,7 @@ internal fun ComposerBar(
     val translation = composerTranslation?.takeIf { editingMessageId == null }
     val activeTranslation = translation?.takeIf { it.active }
     val finishControlMorph = LocalFinishControlMorph.current
-    val modelCheck =
-        agentModelAllowsSend?.let { allows ->
-            val draft = textState.valueState.value.text
-            val outgoing = translation?.outgoingFor(draft) ?: draft
-            outgoing to allows(outgoing)
-        }
+    val modelCheck = composerModelSendCheck(agentModelAllowsSend, textState, translation)
     val submitMessage: () -> Unit = submit@{
         if (originDictationRequiresCompletion()) return@submit
         finishControlMorph()
@@ -732,9 +722,7 @@ internal fun ComposerBar(
         // Translate mode sends only a current translation of this exact text, never the source text instead.
         val outgoing =
             translation?.let { it.outgoingFor(acceptanceToken.text) ?: return@submit } ?: acceptanceToken.text
-        // A keyboard action can arrive before recomposition. Text admission rechecks that new outgoing content.
-        val rejectedByModel = modelCheck?.let { (checked, allowed) -> if (outgoing == checked) !allowed else hasPendingAttachments }
-        if (rejectedByModel == true) return@submit
+        if (modelCheck?.blocks(outgoing, hasPendingAttachments) == true) return@submit
         if (hasPendingAttachments && editingMessageId == null) {
             if (!attachmentsPreparing && !attachmentSendInFlight && onSendAttachments != null) {
                 attachmentSendInFlight = true
@@ -1401,7 +1389,7 @@ internal fun ComposerBar(
                 }
                 val translationSendHidden = translation?.active == true && !draftBlank && !translationReady
                 val primaryActionEnabled =
-                    modelCheck?.second != false &&
+                    modelCheck?.allowed != false &&
                         !originDictationRequiresCompletion() &&
                         (!showMicButton || !draftBlank || hasPendingAttachments) &&
                         (!hasPendingAttachments || editingMessageId != null || attachmentSendEnabled) &&
