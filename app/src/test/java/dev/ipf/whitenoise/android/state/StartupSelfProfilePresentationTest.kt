@@ -359,22 +359,26 @@ class StartupSelfProfilePresentationTest {
     fun signOutWhileInteractiveRowsArePendingRejectsActivation() =
         runBlocking {
             val accounts = mutableListOf(account("self", SELF), account("other", OTHER))
-            val hold = AtomicBoolean(false)
             val entered = CountDownLatch(1)
             val release = CountDownLatch(1)
+            val completed = AtomicBoolean(false)
             val fixture =
-                fixture(
-                    accountSnapshot = accounts,
-                    onRowsRead = {
-                        if (hold.get()) {
+                NotificationBootstrapTestFixture(
+                    context = context,
+                    accounts = accounts,
+                    initialActiveAccountRef = "self",
+                    emitStartupNotification = false,
+                    onUserProfile = ::profile,
+                    onPresentedChatList = { label ->
+                        if (label == "other") {
                             entered.countDown()
-                            check(release.await(5, TimeUnit.SECONDS))
+                            completed.set(release.await(5, TimeUnit.SECONDS))
                         }
+                        emptyList()
                     },
-                ) { profile(it) }
+                )
             try {
                 fixture.bootstrap()
-                hold.set(true)
                 val pending =
                     async {
                         fixture.appState.setActiveAccount(
@@ -387,6 +391,7 @@ class StartupSelfProfilePresentationTest {
                 fixture.appState.refreshAccounts()
                 release.countDown()
                 assertFalse(pending.await())
+                assertTrue("the destination row read timed out", completed.get())
                 assertEquals("self", fixture.appState.activeAccountRef)
                 assertNull(fixture.appState.consumeAccountSwitchLocalSnapshot("other"))
             } finally {
