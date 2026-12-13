@@ -13,6 +13,8 @@ import dev.ipf.marmotkit.MessageDraftRevisionFfi
 import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.marmotkit.SelectedMessageDraftFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
+import dev.ipf.marmotkit.TimelineMessageQueryFfi
+import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import dev.ipf.whitenoise.android.core.EMPTY_MARKDOWN_DOCUMENT
@@ -544,9 +546,10 @@ class AgentMessageTargetSendTest {
                     "equals" -> proxy === args?.firstOrNull()
                     "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
                     "localSendStatus" -> null
-                    "latestAgentSession" -> {
-                        modelSessionReads.incrementAndGet()
-                        null
+                    "timelineMessages" -> {
+                        val query = args!![1] as TimelineMessageQueryFfi
+                        if (query.sender == AGENT_A) modelSessionReads.incrementAndGet()
+                        TimelinePageFfi(emptyList(), hasMoreBefore = false, hasMoreAfter = false)
                     }
                     "npub" -> AGENT_NPUB
                     "chatListRow" ->

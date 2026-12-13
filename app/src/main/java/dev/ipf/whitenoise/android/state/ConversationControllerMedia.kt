@@ -17,7 +17,6 @@ import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
 import dev.ipf.whitenoise.android.state.ConversationController.Companion.HEX_MESSAGE_ID
 import dev.ipf.whitenoise.android.state.ConversationController.Companion.albumExceedsRetainedCap
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
@@ -157,7 +156,15 @@ internal suspend fun ConversationController.performMediaUpload(
         discardedDuringRetry.remove(key)
         // Every attempt reports its own transfer from the start, so a Retry never shows the last one's bytes.
         retained.clearTransferProgress()
-        try {
+        runCatchingCancellable(
+            onCancellation = {
+                sendHostAttempt.cancel()
+                if (optimisticSendPhases[key] == OptimisticSendPhase.CANCELLED) {
+                    discardedDuringRetry.remove(key)
+                    trimCancelledSendTombstones()
+                }
+            },
+        ) {
             // Reuse the references if a prior attempt already uploaded the
             // blobs (publish-only failure) — re-uploading would orphan
             // duplicates on the Blossom server.
@@ -433,17 +440,7 @@ internal suspend fun ConversationController.performMediaUpload(
                 publishTimelineFromIndexes()
             }
             optimisticSendPhases.remove(key)
-        } catch (throwable: Throwable) {
-            // Coroutine cancellation (e.g. leaving the screen) is not a send
-            // failure — rethrow so it isn't surfaced as a Failed bubble/toast.
-            if (throwable is CancellationException) {
-                sendHostAttempt.cancel()
-                if (optimisticSendPhases[key] == OptimisticSendPhase.CANCELLED) {
-                    discardedDuringRetry.remove(key)
-                    trimCancelledSendTombstones()
-                }
-                throw throwable
-            }
+        }.onFailure { throwable ->
             if (throwable is OptimisticSendCancelledException) {
                 sendHostAttempt.cancel()
                 discardedDuringRetry.remove(key)
