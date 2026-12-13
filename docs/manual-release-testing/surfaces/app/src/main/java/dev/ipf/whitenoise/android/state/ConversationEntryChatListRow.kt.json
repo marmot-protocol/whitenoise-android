@@ -1,0 +1,27 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationEntryChatListRow.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "Opening conversation source-group identity handoff",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationEntryChatListRow.kt",
+        "anchor": "initialGroup = conversationSourceGroup(openChat, accountRef)",
+        "test_ids": [
+          "CHL-017"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationEntryChatListRow.kt",
+        "surface": "A reopened conversation starts from the account's current chat-list row, not a stale list copy",
+        "anchor": "val entryChatListRow = conversationEntryChatListRow(openChat, chatsController, accountRef)",
+        "test_ids": [
+          "CON-002"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

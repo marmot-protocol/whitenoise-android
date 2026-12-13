@@ -490,16 +490,13 @@ internal fun ConversationScreen(
     val transcriptVisibilityCommitted by
         remember(controller, notificationOpenRequestId, listState, firstFrameSeed.anchorTailImmediately) {
             derivedStateOf {
-                // The list's layout changes every scroll frame but decides nothing once the seeded tail commits, so
-                // it is read, and observed, only while it still can change the answer (#4944).
-                val tailPending =
-                    initialTimelineAnchored && firstFrameSeed.anchorTailImmediately && !seededTailAlignmentCommitted
-                conversationTranscriptVisibilityCommitted(
+                conversationReverseTailVisibilityCommitted(
+                    controller = controller,
                     initialTimelineAnchored = initialTimelineAnchored,
                     anchorTailImmediately = firstFrameSeed.anchorTailImmediately,
                     seededTailAlignmentCommitted = seededTailAlignmentCommitted,
-                    viewportMeasured = tailPending && timelineViewport.readingLayoutInfo().viewportSize.height > 0,
-                    canScrollTowardNewest = tailPending && listState.canScrollBackward,
+                    timelineViewport = timelineViewport,
+                    listState = listState,
                 )
             }
         }
@@ -1449,6 +1446,7 @@ internal fun ConversationScreen(
         firstFrameSeed.anchorTailImmediately &&
             canSeedConversationTail(renderedTimeline.isNotEmpty(), controller.hasMoreBefore) &&
             (!navigationState.seedTailAwaitingAuthoritative || controller.hasPublishedAuthoritativeTimeline)
+    RequestSeedHandoffTailOnFirstMeasure(controller, scrollCoordinator, seededTailState, tailTimelineIndex)
     SeededConversationAnchorBaselineEffect(
         enabled = seededTailAlignmentReady,
         retryGeneration = seededTailAlignmentRetryGeneration,

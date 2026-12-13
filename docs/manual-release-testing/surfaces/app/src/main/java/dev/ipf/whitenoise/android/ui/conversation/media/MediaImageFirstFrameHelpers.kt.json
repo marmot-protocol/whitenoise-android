@@ -1,0 +1,53 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaImageFirstFrameHelpers.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "AdoptWarmedThumbnailEffect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaImageFirstFrameHelpers.kt",
+        "anchor": "fun AdoptWarmedThumbnailEffect(",
+        "test_ids": [
+          "MED-023",
+          "MED-090"
+        ]
+      },
+      {
+        "surface": "MediaImagePendingIndicator",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaImageFirstFrameHelpers.kt",
+        "anchor": "fun MediaImagePendingIndicator(",
+        "test_ids": [
+          "MED-023",
+          "MED-037"
+        ]
+      },
+      {
+        "surface": "ObserveAttachmentDownloadIntentEffect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaImageFirstFrameHelpers.kt",
+        "anchor": "fun ObserveAttachmentDownloadIntentEffect(",
+        "test_ids": [
+          "MED-023"
+        ]
+      },
+      {
+        "surface": "PersistStaticDisplayThumbnailEffect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaImageFirstFrameHelpers.kt",
+        "anchor": "fun PersistStaticDisplayThumbnailEffect(",
+        "test_ids": [
+          "MED-023"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Image grid tile opens the viewer when a sharper load failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaImageFirstFrameHelpers.kt",
+        "anchor": "load.presentation != null -> onTap()",
+        "test_ids": [
+          "MED-042"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
