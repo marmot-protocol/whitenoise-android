@@ -465,6 +465,17 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionTimeline.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "conversation/ConversationScreen.kt",
+      "policy": "Apply the shared fade to the attachment details viewport so recovery actions remain reachable in long collections.",
+      "test_ids": [
+        "MED-045"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMessageList.kt",
       "calls": {
         "LazyColumn": 1

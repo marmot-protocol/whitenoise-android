@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +44,7 @@ import dev.ipf.whitenoise.android.state.CollectionOperationPhase
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.attachmentCollections
+import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerPdfMetadataDialog
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -238,7 +238,7 @@ internal fun CollectionTimelineDetails(
     Dialog(onDismissRequest = onDismiss) {
         AttachmentCollectionProgress(
             operation = operation,
-            modifier = Modifier.verticalScroll(rememberScrollState()),
+            modifier = Modifier.fadingVerticalScroll(rememberScrollState()),
             initiallyExpanded = operation.phase == CollectionOperationPhase.BLOCKED,
             actions =
                 AttachmentCollectionPanelActions(

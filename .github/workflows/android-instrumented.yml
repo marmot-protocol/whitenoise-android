@@ -537,6 +537,7 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
             [ "$FIXTURE_SCOPE" = video-metadata ] || bash scripts/run-controlled-attachment-fixture.sh emulator-5554 "${{ matrix.distribution }}" ci-api34-x86_64
+            [ "$FIXTURE_SCOPE" = video-metadata ] || python3 tools/attachment-fixture/photo_collection_runner.py --serial emulator-5554 --report app/build/reports/attachment-fixture/photo-collection-recovery.txt
             [ "$FIXTURE_SCOPE" = video-metadata ] || bash scripts/run-controlled-attachment-fixture.sh emulator-5554 "${{ matrix.distribution }}" ci-api34-x86_64 controller-resume
             [ "$FIXTURE_SCOPE" = video-metadata ] || bash scripts/run-controlled-attachment-fixture.sh emulator-5554 "${{ matrix.distribution }}" ci-api34-x86_64 controller-resume-changed
             [ "$FIXTURE_SCOPE" = video-metadata ] || bash scripts/run-controlled-attachment-fixture.sh emulator-5554 "${{ matrix.distribution }}" ci-api34-x86_64 controller-unknown-length

@@ -127,7 +127,7 @@ internal class PhotoCollectionRecoveryFixture(
         }
         rule.waitUntil(30_000) { controller.hasPublishedAuthoritativeTimeline && controller.canSendMessages }
         val composer = rule.onNodeWithTag(CONVERSATION_BOTTOM_BAR_TAG)
-        val normalComposerHeight = composer.getUnclippedBoundsInRoot().height
+        val normalComposerHeight = composer.getUnclippedBoundsInRoot().let { it.bottom - it.top }
         val transportGate =
             if (acceptedBeforeFailure == 0) "/__hold-uploads" else "/__fail-uploads-after/$acceptedBeforeFailure"
         HeldAttachmentCancellationProbe.control(run.session.blobPort, transportGate)
@@ -144,7 +144,7 @@ internal class PhotoCollectionRecoveryFixture(
         }
         if (acceptedBeforeFailure == 0) {
             assertPendingBeforeAnyUploadSettles(operation)
-            assertEquals(normalComposerHeight, composer.getUnclippedBoundsInRoot().height)
+            assertEquals(normalComposerHeight, composer.getUnclippedBoundsInRoot().let { it.bottom - it.top })
             HeldAttachmentCancellationProbe.control(run.session.blobPort, "/__fail-uploads-after/0")
         }
         rule.waitUntil(45_000) { operation()?.phase == CollectionOperationPhase.BLOCKED }
