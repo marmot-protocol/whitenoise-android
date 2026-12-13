@@ -1,5 +1,6 @@
 <resources>
     <string name="smart_folder_start">重置筛选条件</string>
+    <string name="smart_folder_clear">清除筛选条件</string>
     <string name="smart_folder_all">全部符合</string>
     <string name="smart_folder_any">任一符合</string>
     <string name="smart_folder_condition_summary">%1$s：%2$s</string>

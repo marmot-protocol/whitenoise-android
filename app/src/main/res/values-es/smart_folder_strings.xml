@@ -1,5 +1,6 @@
 <resources>
     <string name="smart_folder_start">Restablecer filtros</string>
+    <string name="smart_folder_clear">Quitar filtros</string>
     <string name="smart_folder_all">Cumplir todos</string>
     <string name="smart_folder_any">Cumplir cualquiera</string>
     <string name="smart_folder_condition_summary">%1$s: %2$s</string>

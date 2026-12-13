@@ -1,5 +1,6 @@
 <resources>
     <string name="smart_folder_start">Filtreleri sıfırla</string>
+    <string name="smart_folder_clear">Filtreleri temizle</string>
     <string name="smart_folder_all">Tümünü eşleştir</string>
     <string name="smart_folder_any">Herhangi birini eşleştir</string>
     <string name="smart_folder_condition_summary">%1$s: %2$s</string>

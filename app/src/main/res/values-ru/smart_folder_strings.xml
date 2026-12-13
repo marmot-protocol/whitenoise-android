@@ -1,5 +1,6 @@
 <resources>
     <string name="smart_folder_start">Сбросить фильтры</string>
+    <string name="smart_folder_clear">Убрать фильтры</string>
     <string name="smart_folder_all">Все условия</string>
     <string name="smart_folder_any">Любое условие</string>
     <string name="smart_folder_condition_summary">%1$s: %2$s</string>

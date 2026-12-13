@@ -1,5 +1,6 @@
 <resources>
     <string name="smart_folder_start">Reimposta filtri</string>
+    <string name="smart_folder_clear">Cancella filtri</string>
     <string name="smart_folder_all">Tutti i criteri</string>
     <string name="smart_folder_any">Qualsiasi criterio</string>
     <string name="smart_folder_condition_summary">%1$s: %2$s</string>

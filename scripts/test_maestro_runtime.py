@@ -744,6 +744,7 @@ class RuntimeEvidenceTest(unittest.TestCase):
         no_aliases('- inputText: "literal &repeat and *repeat"\n')
 
     def test_saved_folder_rules_open_directly_from_filters(self):
+        """Reopening Filters should reveal saved conditions without another disclosure."""
         root = runtime.ROOT / '.maestro/runtime'
         commands = expanded_flow_commands(root / 'folder-rules-match-any-reopen.yaml')
         save = commands.index({'tapOn': {'id': 'folder.save'}})

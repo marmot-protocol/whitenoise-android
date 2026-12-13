@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="smart_folder_start">Nollaa suodattimet</string>
+    <string name="smart_folder_clear">Tyhjennä suodattimet</string>
     <string name="smart_folder_all">Kaikki ehdot</string>
     <string name="smart_folder_any">Mikä tahansa ehto</string>
     <string name="smart_folder_condition_summary">%1$s: %2$s</string>

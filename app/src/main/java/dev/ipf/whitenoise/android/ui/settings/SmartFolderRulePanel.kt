@@ -218,7 +218,7 @@ private fun SmartFolderPresetMenu(
         val cleared = remember(root) { root?.resetQuickFilters()?.takeUnless { it == root } }
         val reset =
             cleared?.let { rules ->
-                val label = stringResource(R.string.smart_folder_start)
+                val label = stringResource(R.string.smart_folder_clear)
                 val help = stringResource(R.string.explanation_organize_quick_reset)
                 WhiteNoiseMenuItem(
                     label = label,
