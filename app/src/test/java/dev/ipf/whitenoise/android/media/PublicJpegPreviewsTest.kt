@@ -14,9 +14,11 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.publicJpegPreviewUrls
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.share.testAccount
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -455,5 +457,35 @@ class PublicJpegPreviewsTest {
             assertFalse(preferences.enabled("bob"))
             assertTrue(preferences.setEnabled("alice", false))
             assertFalse(publicJpegPreviewPreferences(context) { true }.enabled("alice"))
+        }
+
+    /** Cancelling the caller before IO runs must not drop a started opt-in or leak its saving flag (#5264). */
+    @Test
+    fun cancelledCallerBeforeIoStillPersistsStartedOptIn() =
+        runBlocking {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            for (fileName in listOf(PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME, REMOTE_GIPHY_AUTO_LOAD_PREFERENCES_NAME)) {
+                context
+                    .getSharedPreferences(fileName, Context.MODE_PRIVATE)
+                    .edit()
+                    .clear()
+                    .commit()
+                val preferences = PerAccountConsentPreferences(context, fileName) { true }
+                val job =
+                    synchronized(preferences) {
+                        val started =
+                            launch(start = CoroutineStart.UNDISPATCHED) {
+                                preferences.setEnabled("alice", true)
+                            }
+                        assertTrue("alice" in preferences.savingAccounts.value)
+                        // Cancel before releasing the monitor so the IO commit has not started yet.
+                        started.cancel()
+                        started
+                    }
+                job.join()
+                assertTrue(preferences.enabled("alice"))
+                assertTrue(PerAccountConsentPreferences(context, fileName) { true }.enabled("alice"))
+                assertFalse("alice" in preferences.savingAccounts.value)
+            }
         }
 }
