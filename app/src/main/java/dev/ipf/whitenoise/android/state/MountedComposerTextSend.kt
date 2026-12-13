@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
-@Suppress("LongParameterList") // Entry points share presentation, settlement and admission callbacks.
+/** Sends the mounted draft after revalidating its recipient and pending model choice. */
+@Suppress("LongParameterList", "ReturnCount") // Missing account and a held model both leave the draft intact.
 internal suspend fun WhiteNoiseAppState.sendConversationText(
     controller: ConversationController,
     text: String,
@@ -14,7 +15,8 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
     val pendingClear = captureDraftForSend(account, group)
     val outgoing = addressGroupTextForAgent(controller, text)
     val progress = controller.retainedAgentRequestProgress()
-    val consumedModels = prepareMountedAgentModelPrompt(controller, progress, outgoing, allowAgentFollowUp) ?: return false
+    val consumedModels =
+        prepareMountedAgentModelPrompt(controller, progress, outgoing, allowAgentFollowUp) ?: return false
     var accepted = false
     var durablyAccepted = false
     controller.send(

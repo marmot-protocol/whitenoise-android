@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.audio.VoiceRecordingController
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.MentionComposer
@@ -217,12 +218,15 @@ internal fun ConversationBottomBar(
                             onBack = onBack,
                         )
                     ComposerGate.COMPOSER -> {
-                        val editingRecord =
-                            controller.editingMessageId?.let { id ->
-                                controller.timeline.firstOrNull { it.record.messageIdHex == id }?.record
-                            }
+                        val editingRecord = controller.composerEditingRecord()
                         val agentChrome =
-                            rememberComposerAgentChrome(controller, agentActivity, composerTextState, hasPendingAttachments, onReviewAgentItem)
+                            rememberComposerAgentChrome(
+                                controller,
+                                agentActivity,
+                                composerTextState,
+                                hasPendingAttachments,
+                                onReviewAgentItem,
+                            )
                         val draftKey = composerDraftOwnerKey(controller.boundAccountRef, controller.group.groupIdHex)
                         val secretGuard =
                             rememberComposerSecretGuard(
@@ -366,6 +370,12 @@ private fun ConversationPendingBottomSlot(
                 .height(64.dp),
         )
     }
+}
+
+/** Finds the selected edit in the current timeline for the composer preview. */
+private fun ConversationController.composerEditingRecord(): TimelineMessageRecordFfi? {
+    val id = editingMessageId ?: return null
+    return timeline.firstOrNull { it.record.messageIdHex == id }?.record
 }
 
 /** Sends typed composer text; group agent addressing is applied authoritatively inside [sendConversationText]. */

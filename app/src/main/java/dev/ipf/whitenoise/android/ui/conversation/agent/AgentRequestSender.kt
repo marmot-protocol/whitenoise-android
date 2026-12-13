@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.state.AgentRequestStatus
 import dev.ipf.whitenoise.android.state.AgentRequestTarget
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.answersUnaddressed
 import dev.ipf.whitenoise.android.state.retainedAgentRequestProgress
 import dev.ipf.whitenoise.android.state.sendAgentRequest
 import java.util.UUID
@@ -60,6 +61,7 @@ internal class AgentRequestSender(
     private val rowId: String,
     private val agent: String,
     private val session: String? = null,
+    private val answersUnaddressed: Boolean = false,
     private val start: (AgentRequest, String, (AgentRequestAdmission?) -> Unit) -> Unit,
 ) {
     val status: AgentRequestStatus get() = progress.status(rowId)
@@ -80,7 +82,10 @@ internal class AgentRequestSender(
                 val change = (request as? AgentRequest.Set)?.takeIf { it.setting == AGENT_MODEL_SETTING_ID }
                 change?.let { selected ->
                     AgentRequestTarget(rowId, agent, isSession = true).also { target ->
-                        progress.beginModelChange(AgentModelChange(target, sessionId, selected.value, token))
+                        progress.beginModelChange(
+                            AgentModelChange(target, sessionId, selected.value, token),
+                            answersUnaddressed,
+                        )
                     }
                 }
             }
@@ -114,7 +119,8 @@ internal fun rememberAgentRequestSender(
 ): AgentRequestSender {
     val target = AgentRequestTarget(item.rowId, item.agentPubkeyHex, isSession = item.body is AgentItemBody.Session)
     val session = item.session.takeIf { target.isSession }
-    return remember(progress, controller, target, session) {
+    val answersUnaddressed = (item.body as? AgentItemBody.Session)?.answersUnaddressed == true
+    return remember(progress, controller, target, session, answersUnaddressed) {
         AgentRequestSender(
             progress = progress,
             rowId = item.rowId,
@@ -130,6 +136,7 @@ internal fun rememberAgentRequestSender(
                 }
             },
             session = session,
+            answersUnaddressed = answersUnaddressed,
         )
     }
 }

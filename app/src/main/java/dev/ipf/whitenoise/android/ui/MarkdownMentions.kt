@@ -16,6 +16,7 @@ private enum class ReferenceScope(
 
     val visibleOnly: Boolean get() = this != PromptProfiles
 
+    /** Limits display scans to rendered siblings and gives prompt scans the complete native list. */
     fun <T> siblings(items: List<T>): List<T> = if (visibleOnly) markdownVisibleSiblings(items) else items
 }
 

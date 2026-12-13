@@ -32,6 +32,7 @@ internal fun MarmotInterface.readAgentModelSession(
     latestAgentSession(account, group, agent)
         ?.currentAgentModelSession(latestAgentTurn(account, group, agent))
 
+/** Selects prompt holds using verified chat membership and the current reply selection. */
 internal fun ConversationController.modelChangesForPrompt(
     progress: AgentRequestProgress,
     mentionedAgents: Set<String>,
@@ -42,8 +43,13 @@ internal fun ConversationController.modelChangesForPrompt(
 }
 
 /** Ordinary prompts skip native parsing unless their text could carry a Markdown profile reference. */
-internal fun String.mayMentionAgent(): Boolean = contains("npub1") || contains("nprofile1") || '\\' in this || '&' in this
+internal fun String.mayMentionAgent(): Boolean =
+    contains("npub1") ||
+        contains("nprofile1") ||
+        '\\' in this ||
+        '&' in this
 
+/** Resolves parsed outgoing profile references, or returns null when the native read fails. */
 internal suspend fun WhiteNoiseAppState.readAgentPromptMentions(text: String): Set<String>? =
     if (text.mayMentionAgent()) {
         runCatchingCancellable { marmotIo { agentPromptMentions(text) } }.getOrNull()
@@ -161,7 +167,7 @@ internal suspend fun WhiteNoiseAppState.detachedDictationAgentModelChanges(
 ): List<AgentModelChange>? {
     if (progress.trackedModelAgents.isEmpty()) return emptyList()
     return runCatchingCancellable {
-        val (direct, replySender, memberIds, mentions) =
+        val recipients =
             marmotIo {
                 val row = checkNotNull(chatListRow(account, group))
                 val members = groupMembers(account, group)
@@ -179,7 +185,12 @@ internal suspend fun WhiteNoiseAppState.detachedDictationAgentModelChanges(
                     mentions = if (isDirect) emptySet() else agentPromptMentions(text),
                 )
             }
-        progress.modelChangesForPrompt(mentions, direct, replySender, memberIds)
+        progress.modelChangesForPrompt(
+            recipients.mentions,
+            recipients.direct,
+            recipients.replySender,
+            recipients.memberIds,
+        )
     }.getOrElse { refuseAgentModelPrompt() }
 }
 

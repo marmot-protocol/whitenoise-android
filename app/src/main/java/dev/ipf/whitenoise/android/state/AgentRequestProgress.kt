@@ -37,16 +37,23 @@ internal class AgentRequestProgress {
 
     private val unaddressedAnswerAgents = mutableStateMapOf<String, Boolean>()
 
-    /** Whether the agent's last observed session answers group prompts that do not mention it. */
+    /** Whether the selection or a subsequent session observation says the agent may answer plain group text. */
     fun answersUnaddressed(agent: String): Boolean = unaddressedAnswerAgents[agent.lowercase()] == true
 
+    /** Returns the current model choice for this agent regardless of pubkey case. */
     fun modelChange(agent: String): AgentModelChange? = modelChanges[agent.lowercase()]
 
+    /** Returns the obsolete event that must be skipped when admitting a retry to this row. */
     fun retiredModelAdmission(rowId: String): String? = retiredModelAdmissions[rowId]
 
     /** Starts tracking a person's model choice for an agent, replacing any earlier one. */
-    fun beginModelChange(change: AgentModelChange) {
-        modelChanges[change.target.agent.lowercase()] = change
+    fun beginModelChange(
+        change: AgentModelChange,
+        answersUnaddressed: Boolean = false,
+    ) {
+        val agent = change.target.agent.lowercase()
+        unaddressedAnswerAgents[agent] = answersUnaddressed
+        modelChanges[agent] = change
     }
 
     /** Updates only the exact attempt that owns the callback. */
@@ -90,10 +97,14 @@ internal class AgentRequestProgress {
         current: AgentModelSession?,
         now: Long = SystemClock.elapsedRealtime(),
     ) {
-        if (current != null) unaddressedAnswerAgents[change.target.agent.lowercase()] = current.answersUnaddressed
-        val sessionChanged = current == null || current.session != change.session || current.rowId != change.target.rowId
+        val agent = change.target.agent.lowercase()
+        if (modelChanges[agent] != change) return
+        if (current != null) unaddressedAnswerAgents[agent] = current.answersUnaddressed
+        val sessionChanged =
+            current == null || current.session != change.session || current.rowId != change.target.rowId
         val newEnough = current != null && change.confirmedVersion?.let { current.version >= it } != false
-        val modelChanged = change.status == AgentModelChangeStatus.Confirmed && newEnough && current?.model != change.value
+        val modelChanged =
+            change.status == AgentModelChangeStatus.Confirmed && newEnough && current?.model != change.value
         if (change.timedOut(now) || sessionChanged || modelChanged) {
             failModelChange(change)
         } else if (change.followUpTurnRowId != null && current?.activeTurnRowId != change.followUpTurnRowId) {
@@ -101,6 +112,7 @@ internal class AgentRequestProgress {
         }
     }
 
+    /** Expires this choice only if it is still pending and still owns the model hold. */
     fun expireModelChange(
         change: AgentModelChange,
         now: Long = SystemClock.elapsedRealtime(),
@@ -153,6 +165,7 @@ internal class AgentRequestProgress {
         historyRevision += 1L
     }
 
+    /** Excludes an obsolete event from history restoration and releases its generic request guard. */
     private fun retireModelAdmission(
         rowId: String,
         id: String,
@@ -172,7 +185,9 @@ internal class AgentRequestProgress {
         get() =
             (
                 pending.values.mapNotNull { it.admission?.eventId } +
-                    modelChanges.values.mapNotNull { it.takeIf { change -> change.status == AgentModelChangeStatus.Pending }?.eventId }
+                    modelChanges.values
+                        .filter { it.status == AgentModelChangeStatus.Pending }
+                        .mapNotNull { it.eventId }
             ).toSet()
 
     /**
@@ -232,9 +247,10 @@ internal class AgentRequestProgress {
         val rejected = reject(history.invalidatedIds)
         targets.forEach { target ->
             if (target.rowId !in pending) {
-                history.outstanding(target)?.takeUnless { it.eventId == retiredModelAdmission(target.rowId) }?.let { admission ->
-                    pending[target.rowId] = Pending(target.agent, admission)
-                }
+                history
+                    .outstanding(target)
+                    ?.takeUnless { it.eventId == retiredModelAdmission(target.rowId) }
+                    ?.let { pending[target.rowId] = Pending(target.agent, it) }
             }
         }
         return rejected

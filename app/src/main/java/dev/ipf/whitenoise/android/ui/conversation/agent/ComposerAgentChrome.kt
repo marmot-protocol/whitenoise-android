@@ -32,14 +32,20 @@ internal fun rememberComposerAgentChrome(
     val canFollowUp = !hasPendingAttachments
     return ComposerAgentChrome(
         status = {
-            AgentRunningBar(rememberAgentWaitingItems(controller, appState), working, controller, activity, onReviewAgentItem)
+            val waiting = rememberAgentWaitingItems(controller, appState)
+            AgentRunningBar(waiting, working, controller, activity, onReviewAgentItem)
             ComposerAgentModelStatus(controller, draftMentions.orEmpty(), sessions, canFollowUp)
         },
         stop = rememberComposerStopAction(working, controller, appState),
         allowsPrompt =
             if (tracksModelChange) {
                 { outgoing ->
-                    val mentions = if (outgoing == draft) draftMentions else rememberComposerModelMentions(controller, target, outgoing)
+                    val mentions =
+                        if (outgoing == draft) {
+                            draftMentions
+                        } else {
+                            rememberComposerModelMentions(controller, target, outgoing)
+                        }
                     val changes = mentions?.let { controller.modelChangesForPrompt(progress, it) }
                     changes?.all {
                         val current = sessions[it.target.agent.lowercase()]?.modelSession()

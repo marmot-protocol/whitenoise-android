@@ -697,11 +697,8 @@ internal fun ComposerBar(
     var attachmentSendInFlight by remember(draftKey) { mutableStateOf(false) }
     val attachmentSendEnabled = !attachmentsPreparing && !attachmentSendInFlight && onSendAttachments != null
 
-    fun originDictationRequiresCompletion() = dictationController.requiresComposerCompletion(dictationAccountRef, dictationGroupIdHex)
-
-    /** This action while no dictation owns the draft, refused again on tap, for controls that leave the composer. */
-    fun (() -> Unit).unlessDictationOwnsDraft(): (() -> Unit)? =
-        if (originDictationRequiresCompletion()) null else ({ if (!originDictationRequiresCompletion()) this() })
+    /** Rechecks dictation ownership and pending completion before ordinary Send. */
+    fun dictationMustFinish() = dictationController.requiresComposerCompletion(dictationAccountRef, dictationGroupIdHex)
 
     // Translate mode belongs to one draft; edits keep the original text, so the mode closes for them.
     LaunchedEffect(composerTranslation, editingMessageId) {
@@ -714,7 +711,7 @@ internal fun ComposerBar(
     val finishControlMorph = LocalFinishControlMorph.current
     val modelCheck = composerModelSendCheck(agentModelAllowsSend, textState, translation)
     val submitMessage: () -> Unit = submit@{
-        if (originDictationRequiresCompletion()) return@submit
+        if (dictationMustFinish()) return@submit
         finishControlMorph()
         // An IME can commit text and request Send before the next composition.
         // Eligibility and submission must use the same live editor content.
@@ -1379,7 +1376,7 @@ internal fun ComposerBar(
                         hidden = dictationActiveInComposer,
                         twoSlots = (showMicButton && voiceRecordingController.locked) || stopBesideVoice,
                     )
-                val ordinarySendAlpha = if (originDictationRequiresCompletion()) 0.38f else 1f
+                val ordinarySendAlpha = if (dictationMustFinish()) 0.38f else 1f
                 // Translate mode shows Send only once the translation of this draft is ready; the gate in
                 // submitMessage stays as the safety net for Enter and the keyboard's Send action.
                 val translationReady by remember(textState, translation) {
@@ -1390,7 +1387,7 @@ internal fun ComposerBar(
                 val translationSendHidden = translation?.active == true && !draftBlank && !translationReady
                 val primaryActionEnabled =
                     modelCheck?.allowed != false &&
-                        !originDictationRequiresCompletion() &&
+                        !dictationMustFinish() &&
                         (!showMicButton || !draftBlank || hasPendingAttachments) &&
                         (!hasPendingAttachments || editingMessageId != null || attachmentSendEnabled) &&
                         translationReady
@@ -1829,8 +1826,8 @@ internal fun ComposerBar(
                         onSearchContentHeightChange = { measured ->
                             if (measured > 0.dp) composerEmojiSearchRowHeight = measured
                         },
-                        onBrowseSets = onBrowseEmojiSets?.unlessDictationOwnsDraft(),
-                        onOpenSettings = onOpenEmojiSettings?.unlessDictationOwnsDraft(),
+                        onBrowseSets = onBrowseEmojiSets?.unlessDictationOwnsDraft(::dictationMustFinish),
+                        onOpenSettings = onOpenEmojiSettings?.unlessDictationOwnsDraft(::dictationMustFinish),
                     )
                 }
             }

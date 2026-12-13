@@ -220,6 +220,60 @@ class AgentMessageTargetSendTest {
         assertFalse("the typed caption must never be sent unaddressed", "sendWithCaption(caption" in body)
     }
 
+
+    /** Pending every-message changes hold typed and dictated plain text before either send path accepts it. */
+    @Test
+    fun pendingEveryMessageModelPreservesTypedAndDictatedDraftBeforeSessionObservation() =
+        runTest {
+            val sent = mutableListOf<String>()
+            val members = listOf(viewerMember(), member(AGENT_A))
+            val fixture = FakeMarmotFixture(members)
+            val appState = testAppState(fixture)
+            val controller = groupController(appState, members, sent, mutableListOf()).apply { membersVerified = true }
+            val progress = controller.retainedAgentRequestProgress()
+            val change =
+                AgentModelChange(
+                    AgentRequestTarget(CONFIRMED_ID, AGENT_A, isSession = true),
+                    session = "session",
+                    value = "new-model",
+                    token = "test-request",
+                )
+            val draft = "typed draft"
+            appState.setDraft(ACCOUNT, GROUP, TextFieldValue(draft), textChanged = true)
+            appState.attachConversationController(controller)
+            var optimistic = false
+            var rejected = 0
+            val dictation =
+                dictationRequest("spoken prompt", appState.composerDraftGeneration(ACCOUNT, GROUP)) {
+                    rejected += 1
+                }.copy(expectedDraftText = draft)
+            try {
+                progress.beginModelChange(change, answersUnaddressed = true)
+                val accepted =
+                    appState.sendConversationText(
+                        controller,
+                        draft,
+                        onPresentationAccepted = { optimistic = true },
+                    )
+                assertFalse(accepted)
+
+                progress.beginModelChange(change, answersUnaddressed = true)
+                assertFalse(appState.sendDictationTranscriptIfOriginUnchanged(dictation))
+            } finally {
+                appState.detachConversationController(controller)
+                controller.onCleared()
+            }
+
+            val detachedProgress = appState.retainedConversationStates.agentRequestProgress(ACCOUNT, GROUP)
+            detachedProgress.beginModelChange(change, answersUnaddressed = true)
+            assertFalse(appState.sendDictationTranscriptIfOriginUnchanged(dictation))
+            assertEquals(2, rejected)
+            assertFalse(optimistic)
+            assertTrue(sent.isEmpty())
+            assertTrue(fixture.sentTexts.isEmpty())
+            assertEquals(draft, appState.draftFor(ACCOUNT, GROUP))
+        }
+
     @Test
     fun sendDetachedDictationAddressesGroupRefusesOverLimitAndSkipsDepartedAgent() =
         runTest {
@@ -416,7 +470,7 @@ class AgentMessageTargetSendTest {
                     "hashCode" -> System.identityHashCode(proxy)
                     "equals" -> proxy === args?.firstOrNull()
                     "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
-                    "localSendStatus" -> null
+                    "localSendStatus", "latestAgentSession" -> null
                     "npub" -> AGENT_NPUB
                     "chatListRow" ->
                         StateRecords.chatListRow(

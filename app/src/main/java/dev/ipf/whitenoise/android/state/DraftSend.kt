@@ -90,26 +90,7 @@ internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(request: Conve
                             ) ?: return@withGroupCommitLock null
                     }
                     marmotIo(MarmotTraceSection.TEXT_SEND) {
-                        val canAdmit =
-                            attempt > 1 ||
-                                selectedDraftOrNull(request.accountRef, request.groupIdHex)?.let { selected ->
-                                    val storedReply = selected.draft?.replyToMessageIdHex?.takeIf(String::isNotBlank)
-                                    val replyOk =
-                                        storedReply == null || storedReply.equals(replyTarget, ignoreCase = true)
-                                    selected.draft?.mediaAttachments.isNullOrEmpty() && replyOk
-                                } == true
-                        if (!canAdmit) {
-                            null
-                        } else {
-                            sendComposerTextWithToken(
-                                account = request.accountRef,
-                                group = request.groupIdHex,
-                                replyTarget = replyTarget,
-                                text = addressed,
-                                token = clientToken,
-                                probeExistingAdmission = attempt > 1,
-                            )
-                        }
+                        admitDetachedDictationText(request, replyTarget, addressed, clientToken, attempt > 1)
                     }
                 }
             }
@@ -121,6 +102,32 @@ internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(request: Conve
         consumedModels.forEach(progress::finishModelPrompt)
         settleDetachedDictationSend(request, summary, pendingClear)
     }
+}
+
+/** Admits only a matching text-only draft on the first attempt. Retries probe their existing token. */
+private suspend fun MarmotInterface.admitDetachedDictationText(
+    request: ConversationDictationSendRequest,
+    replyTarget: String?,
+    text: String,
+    clientToken: String,
+    probeExistingAdmission: Boolean,
+): SendSummaryFfi? {
+    val canAdmit =
+        probeExistingAdmission ||
+            selectedDraftOrNull(request.accountRef, request.groupIdHex)?.let { selected ->
+                val storedReply = selected.draft?.replyToMessageIdHex?.takeIf(String::isNotBlank)
+                val replyOk = storedReply == null || storedReply.equals(replyTarget, ignoreCase = true)
+                selected.draft?.mediaAttachments.isNullOrEmpty() && replyOk
+            } == true
+    if (!canAdmit) return null
+    return sendComposerTextWithToken(
+        account = request.accountRef,
+        group = request.groupIdHex,
+        replyTarget = replyTarget,
+        text = text,
+        token = clientToken,
+        probeExistingAdmission = probeExistingAdmission,
+    )
 }
 
 /** Keeps unprojected native ownership recoverable and clears only accepted text for this send. */

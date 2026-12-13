@@ -31,6 +31,7 @@ internal data class AgentModelChange(
     val followUpTurnRowId: String? = null,
     val confirmedVersion: Long? = null,
 ) {
+    /** Checks whether a pending choice outlived its confirmation window. */
     fun timedOut(now: Long): Boolean = status == AgentModelChangeStatus.Pending && now >= expiresAt
 
     /** True when this confirmed choice lets a fresh prompt go out against the reported session. */
@@ -60,7 +61,7 @@ internal data class AgentModelSession(
     val foldsPromptsIntoActiveTurn: Boolean,
     val activeTurnRowId: String?,
     val version: Long,
-    /** True unless the session's `answers` setting is explicitly `mentions`, so unaddressed group prompts may reach the agent. */
+    /** Whether this session may receive unaddressed group prompts. */
     val answersUnaddressed: Boolean = false,
 ) {
     /** True when this session is the one the choice targets and reports its model. */
@@ -82,14 +83,27 @@ internal data class AgentModelSettlement(
     val version: Long?,
 ) {
     /** True when the receipt confirms exactly this choice. */
-    fun matches(change: AgentModelChange): Boolean = rowId == change.target.rowId && session == change.session && model == change.value && version != null
+    fun matches(change: AgentModelChange): Boolean =
+        rowId == change.target.rowId &&
+            session == change.session &&
+            model == change.value &&
+            version != null
 }
 
+/** Reads model receipts from valid native history records. */
 internal fun AppMessageRecordFfi.agentModelSettlements(): Sequence<AgentModelSettlement> =
     if (invalidated) emptySequence() else rawAgentModelSettlements(kind, sender, messageIdHex, tags)
 
-internal fun ReceivedMessageFfi.agentModelSettlements(): Sequence<AgentModelSettlement> = rawAgentModelSettlements(kind, sender, messageIdHex, tags)
+/** Reads model receipts from freshly received native messages. */
+internal fun ReceivedMessageFfi.agentModelSettlements(): Sequence<AgentModelSettlement> =
+    rawAgentModelSettlements(
+        kind,
+        sender,
+        messageIdHex,
+        tags,
+    )
 
+/** Reads receipts from agent items and their subsequent edits. */
 @Suppress("ReturnCount") // Validate the event and the required tags before decoding its body.
 private fun rawAgentModelSettlements(
     kind: ULong,
@@ -97,7 +111,7 @@ private fun rawAgentModelSettlements(
     messageId: String,
     tags: List<MessageTagFfi>,
 ): Sequence<AgentModelSettlement> {
-    if (kind != AgentItemReader.ITEM_KIND && kind != 1009uL) return emptySequence()
+    if (kind != AgentItemReader.ITEM_KIND && kind != MESSAGE_EDIT_EVENT_KIND) return emptySequence()
     val requestIds = tags.agentSettlementIds().toList()
     if (requestIds.isEmpty()) return emptySequence()
     val fields = tags.singleTagValue("fields") ?: return emptySequence()
@@ -107,9 +121,9 @@ private fun rawAgentModelSettlements(
     return agentModelSettlements(sender, rowId, session, fields, version, requestIds.asSequence())
 }
 
+/** Reads receipts from authoritative timeline rows while skipping deleted or invalidated rows. */
 internal fun TimelineMessageRecordFfi.projectedAgentModelSettlements(): Sequence<AgentModelSettlement> {
-    val item = agentItem ?: return emptySequence()
-    if (deleted || invalidationStatus != null) return emptySequence()
+    val item = agentItem?.takeUnless { deleted || invalidationStatus != null } ?: return emptySequence()
     return agentModelSettlements(
         sender,
         messageIdHex,
@@ -120,6 +134,7 @@ internal fun TimelineMessageRecordFfi.projectedAgentModelSettlements(): Sequence
     )
 }
 
+/** Decodes a model-bearing session or refusal as a receipt for each named request. */
 @Suppress("LongParameterList") // Raw and projected message types each supply these wire fields.
 private fun agentModelSettlements(
     sender: String,
@@ -141,12 +156,12 @@ private fun agentModelSettlements(
 internal fun TimelineMessageRecordFfi.currentAgentModelSession(turn: TimelineMessageRecordFfi?): AgentModelSession? {
     val item = agentItem ?: return null
     val session = item.session?.takeIf(String::isNotBlank) ?: return null
-    if (!item.state.isOpenAgentModelState()) return null
+    if (!item.state.isOpen()) return null
     val body = parseAgentModelBody(item.fieldsJson) as? AgentItemBody.Session ?: return null
     val activeTurnRowId =
         turn?.messageIdHex?.takeIf {
             val current = turn.agentItem
-            current != null && current.session == session && current.state.isOpenAgentModelState()
+            current != null && current.session == session && current.state.isOpen()
         }
     return AgentModelSession(
         messageIdHex,
@@ -159,7 +174,10 @@ internal fun TimelineMessageRecordFfi.currentAgentModelSession(turn: TimelineMes
     )
 }
 
-/** The connector answers every member prompt in a group unless `answers` is `mentions`; `default` may mean either. */
+/**
+ * Explicit `mentions` and an absent setting leave unaddressed group text available.
+ * A reported `default` can mean every message, so keep the hold in that case.
+ */
 internal val AgentItemBody.Session.answersUnaddressed: Boolean
     get() = settings.firstOrNull { it.id == AGENT_ANSWERS_SETTING_ID }?.let { it.value != "mentions" } ?: false
 
@@ -168,8 +186,13 @@ internal const val AGENT_ANSWERS_SETTING_ID = "answers"
 internal val AgentItemBody.Session.reportedModel: String?
     get() = settings.firstOrNull { it.id == AGENT_MODEL_SETTING_ID }?.value
 
-private fun parseAgentModelBody(fields: String): AgentItemBody? = runCatching { AgentItemBodyParser.parse(JSONObject(fields)) }.getOrNull()
+/** Ignores malformed or unsupported model receipt bodies. */
+private fun parseAgentModelBody(fields: String): AgentItemBody? =
+    runCatching {
+        AgentItemBodyParser.parse(JSONObject(fields))
+    }.getOrNull()
 
-private fun AgentItemStateFfi.isOpenAgentModelState(): Boolean = this == AgentItemStateFfi.RUNNING || this == AgentItemStateFfi.WAITING
+/** A running or waiting item still belongs to the live model-control session. */
+private fun AgentItemStateFfi.isOpen(): Boolean = this == AgentItemStateFfi.RUNNING || this == AgentItemStateFfi.WAITING
 
 internal const val AGENT_MODEL_TIMEOUT_MILLIS = 45_000L

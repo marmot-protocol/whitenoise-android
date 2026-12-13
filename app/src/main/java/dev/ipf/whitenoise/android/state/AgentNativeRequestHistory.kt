@@ -38,8 +38,11 @@ internal class AgentNativeRequestHistory(
         eventId: String,
         setting: AgentRequest.Set,
     ): Boolean {
-        val details = requests.firstOrNull { it.messageIdHex == eventId }?.singleTag("details") ?: return false
-        val body = runCatching { JSONObject(details) }.getOrNull() ?: return false
+        val body =
+            requests
+                .firstOrNull { it.messageIdHex == eventId }
+                ?.singleTag("details")
+                ?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return false
         return body.optString("action") == "set" &&
             body.optString("setting") == setting.setting &&
             body.optString("value") == setting.value
@@ -139,7 +142,10 @@ private fun AppMessageRecordFfi.matchesTarget(target: AgentRequestTarget): Boole
 private fun AppMessageRecordFfi.singleTag(name: String): String? = tags.singleTagValue(name)
 
 /** Returns the tag's value only when exactly one tag of that name exists. */
-internal fun List<MessageTagFfi>.singleTagValue(name: String): String? = singleOrNull { it.values.firstOrNull() == name }?.values?.getOrNull(1)
+internal fun List<MessageTagFfi>.singleTagValue(name: String): String? {
+    val tag = singleOrNull { it.values.firstOrNull() == name }
+    return tag?.values?.getOrNull(1)
+}
 
 /** Event ids named by the `settles` tags, in tag order. */
 internal fun List<MessageTagFfi>.agentSettlementIds(): Sequence<String> =
@@ -149,5 +155,5 @@ internal fun List<MessageTagFfi>.agentSettlementIds(): Sequence<String> =
 
 private val ITEM_ACTIONS = setOf("choice", "questions", "interrupt")
 private val SESSION_ACTIONS = setOf("set", "new_session", "own")
-internal val AGENT_SETTLEMENT_KINDS = listOf(9uL, 1009uL, 1111uL, AgentItemReader.ITEM_KIND)
+internal val AGENT_SETTLEMENT_KINDS = listOf(9uL, MESSAGE_EDIT_EVENT_KIND, 1111uL, AgentItemReader.ITEM_KIND)
 private const val AGENT_SETTLEMENT_REPLAY_PAGE = 400u

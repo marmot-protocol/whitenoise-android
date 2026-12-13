@@ -11,38 +11,26 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
-import dev.ipf.whitenoise.android.translation.ComposerTranslationState
 import dev.ipf.whitenoise.android.ui.common.AccountActionColors
-
-/** Preview eligibility belongs to the exact outgoing draft checked in this composition. */
-internal data class ComposerModelSendCheck(
-    val outgoing: String,
-    val allowed: Boolean,
-) {
-    /** A keyboard action can arrive before recomposition. Text admission rechecks that new outgoing content. */
-    fun blocks(
-        text: String,
-        hasAttachments: Boolean,
-    ): Boolean = if (text == outgoing) !allowed else hasAttachments
-}
-
-@Composable
-internal fun composerModelSendCheck(
-    allows: (@Composable (String) -> Boolean)?,
-    textState: ComposerTextState,
-    translation: ComposerTranslationState?,
-): ComposerModelSendCheck? {
-    if (allows == null) return null
-    val draft = textState.valueState.value.text
-    val outgoing = translation?.outgoingFor(draft) ?: draft
-    return ComposerModelSendCheck(outgoing, allows(outgoing))
-}
 
 /** Rechecks dictation ownership and pending completion before ordinary Send. */
 internal fun ConversationDictationController?.requiresComposerCompletion(
     accountRef: String?,
     groupIdHex: String?,
-): Boolean = accountRef != null && groupIdHex != null && this != null && isOwnedBy(accountRef, groupIdHex) && completionControlsRequired
+): Boolean =
+    if (accountRef == null || groupIdHex == null || this == null) {
+        false
+    } else {
+        isOwnedBy(accountRef, groupIdHex) && completionControlsRequired
+    }
+
+/** Offers the action while dictation permits it and checks the same condition again on tap. */
+internal fun (() -> Unit).unlessDictationOwnsDraft(completionRequired: () -> Boolean): (() -> Unit)? =
+    if (completionRequired()) {
+        null
+    } else {
+        { if (!completionRequired()) this() }
+    }
 
 /**
  * Send's slot: Stop for a working agent when [stop] is offered, the translation wait while a translate-mode draft has

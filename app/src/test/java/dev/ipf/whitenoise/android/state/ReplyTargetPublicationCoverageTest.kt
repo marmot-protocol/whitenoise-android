@@ -48,7 +48,7 @@ class ReplyTargetPublicationCoverageTest {
     fun detachedDictationVerifiesReplyTargetBeforeSending() {
         val detached = appModuleSource(DRAFT_SEND).functionBody("sendDetachedDictationText")
         val check = detached.indexOf("isPublishableReplyTarget(replyTarget)")
-        val send = detached.indexOf("sendComposerTextWithToken(")
+        val send = detached.indexOf("admitDetachedDictationText(")
         assertTrue("sendDetachedDictationText must verify replyTarget before sending", check in 0 until send)
     }
 
@@ -109,7 +109,7 @@ class ReplyTargetPublicationCoverageTest {
                 "replyToMessage <- state/DraftSend.kt#sendComposerText",
                 "replyToMessageWithClientToken <- state/DurableLocalSends.kt#sendComposerTextWithToken",
                 "sendComposerTextWithToken <- state/AppReviewDemoNative.kt#submitMessage",
-                "sendComposerTextWithToken <- state/DraftSend.kt#sendDetachedDictationText",
+                "sendComposerTextWithToken <- state/DraftSend.kt#admitDetachedDictationText",
                 "sendComposerTextWithToken <- state/DurableLocalSends.kt#publishDurableComposerText",
                 "sendPreparedMediaReplyWithClientToken <- state/DraftFilesUpload.kt#publishRetainedMedia",
                 "sendTextWithCustomEmoji <- state/TaggedComposerDraftAdmission.kt#publishTaggedComposerText",

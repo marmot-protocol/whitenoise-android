@@ -18,6 +18,7 @@ import org.junit.Test
 
 /** Only a matching model receipt can release a prompt for the affected agent and session. */
 class AgentModelPromptCoverageTest {
+    /** Requires a receipt for the exact request, agent, session, model and reported version. */
     @Test
     fun onlyTheSameAgentSessionAndRequestCanConfirmTheExactModel() {
         val progress = AgentRequestProgress()
@@ -50,6 +51,7 @@ class AgentModelPromptCoverageTest {
         assertTrue(currentSession().reports(confirmed))
     }
 
+    /** Keeps an unrelated group recipient available while the selected agent waits. */
     @Test
     fun modelHoldsFollowTheRecipientsOfThePrompt() {
         val progress = AgentRequestProgress()
@@ -65,15 +67,13 @@ class AgentModelPromptCoverageTest {
         )
     }
 
-    /** An agent that answers every group message is a recipient of a plain prompt, so its pending model holds it. */
+    /** The initial session choice holds plain group text even before the first session observation. */
     @Test
     fun anAgentAnsweringEveryMessageHoldsUnaddressedGroupPrompts() {
         val progress = AgentRequestProgress()
         val change = selection()
-        progress.beginModelChange(change)
-        assertTrue(progress.modelChangesForPrompt(emptySet(), false, null).isEmpty())
+        progress.beginModelChange(change, answersUnaddressed = true)
 
-        progress.observeModelSession(change, currentSession().copy(answersUnaddressed = true), now = 0L)
         assertEquals(listOf(change), progress.modelChangesForPrompt(emptySet(), false, null))
         assertTrue(progress.modelChangesForPrompt(emptySet(), false, null, setOf(OTHER)).isEmpty())
 
@@ -96,6 +96,7 @@ class AgentModelPromptCoverageTest {
         assertTrue(progress.modelChangesForPrompt(emptySet(), true, null).isEmpty())
     }
 
+    /** Uses all native profile references outside code, including those past the renderer limit. */
     @Test
     fun profileRecipientsComeFromParsedMentionsOutsideCodeAndAcrossTheOutgoingDocument() {
         val profile = "nprofile1profile"
@@ -112,6 +113,7 @@ class AgentModelPromptCoverageTest {
         assertEquals(setOf(AGENT_NPUB, profile), markdownDocumentPromptProfileReferenceBech32s(document))
     }
 
+    /** Keeps failed choices held until the person explicitly accepts a live model or dismisses the choice. */
     @Test
     fun timeoutRefusalAndSessionReplacementRequireADeliberateRecovery() {
         val progress = AgentRequestProgress()
@@ -147,6 +149,7 @@ class AgentModelPromptCoverageTest {
         assertEquals(AgentModelChangeStatus.Unconfirmed, progress.modelChange(AGENT)?.status)
     }
 
+    /** Only lets an explicit follow-up steer the same turn that was active when it was selected. */
     @Test
     fun onlyASeparateChoiceCanSteerTheExactRunningTurn() {
         val progress = AgentRequestProgress()
@@ -168,26 +171,33 @@ class AgentModelPromptCoverageTest {
         assertTrue(next.allowsPrompt(currentSession(), allowFollowUp = false))
     }
 
+    /** Pins prompt validation ahead of optimism and ahead of the detached native send. */
     @Test
     fun typedAndDictatedTextUseTheGateBeforeOptimismOrNativeAdmission() {
         val mounted = appModuleSource("$MAIN/state/MountedComposerTextSend.kt")
         assertEquals(1, Regex("fun\\s+(\\w+\\.)*sendConversationText\\s*\\(").findAll(mounted).count())
         val app = appModuleSource("$MAIN/state/MountedComposerTextSend.kt").functionBody("sendConversationText")
-        val detached = appModuleSource("$MAIN/state/DraftSend.kt").functionBody("sendDetachedDictationText")
+        val draft = appModuleSource("$MAIN/state/DraftSend.kt")
+        val detached = draft.functionBody("sendDetachedDictationText")
         val dictation =
-            appModuleSource("$MAIN/state/AppConversationDictation.kt").functionBody("sendDictationThroughMountedController")
+            appModuleSource("$MAIN/state/AppConversationDictation.kt")
+                .functionBody("sendDictationThroughMountedController")
         val composer = appModuleSource("$MAIN/ui/conversation/composer/ComposerBar.kt").functionBody("ComposerBar")
 
         assertTrue(app.indexOf("prepareMountedAgentModelPrompt(") in 0 until app.indexOf("controller.send("))
-        assertTrue(detached.indexOf("admitAgentModelPrompt(") in 0 until detached.indexOf("sendComposerTextWithToken("))
+        val detachedCheck = detached.indexOf("admitAgentModelPrompt(")
+        assertTrue(detachedCheck in 0 until detached.indexOf("admitDetachedDictationText("))
+        assertTrue("sendComposerTextWithToken(" in draft.functionBody("admitDetachedDictationText"))
         assertTrue("host.sendConversationText(" in dictation)
         assertTrue("rejectDictationDispatchBeforeTransport(request)" in dictation)
         assertTrue("request.onDispatchRejectedBeforeTransport()" in detached)
         assertTrue("allowFollowUp = false" in detached)
-        assertTrue(composer.indexOf("modelCheck?.blocks(outgoing") in 0 until composer.indexOf("onSendWithPresentation(outgoing"))
+        val composerCheck = composer.indexOf("modelCheck?.blocks(outgoing")
+        assertTrue(composerCheck in 0 until composer.indexOf("onSendWithPresentation(outgoing"))
         assertTrue("else submitMessage()" in composer)
     }
 
+    /** Creates a pending change with a fixed timeout relative to the test clock. */
     private fun selection(): AgentModelChange =
         AgentModelChange(
             target = AgentRequestTarget("row", AGENT, isSession = true),
@@ -197,6 +207,7 @@ class AgentModelPromptCoverageTest {
             expiresAt = 45_000L,
         )
 
+    /** Reports the selected model with the same row, session and version as the test receipt. */
     private fun currentSession(): AgentModelSession =
         AgentModelSession(
             rowId = "row",

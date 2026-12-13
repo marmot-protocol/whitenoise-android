@@ -53,7 +53,10 @@ internal suspend fun ConversationController.sendAgentRequest(
                     }
                     val history = agentNativeRequestHistory(account, groupId, listOf(target))
                     val outstanding = history.outstanding(target)?.takeUnless { it.eventId == retired }
-                    if (outstanding != null && request is AgentRequest.Set && request.setting == AGENT_MODEL_SETTING_ID) {
+                    if (outstanding != null &&
+                        request is AgentRequest.Set &&
+                        request.setting == AGENT_MODEL_SETTING_ID
+                    ) {
                         check(history.matchesSetting(outstanding.eventId, request))
                     }
                     outstanding ?: admitAgentRequest(account, groupId, target, event, token)

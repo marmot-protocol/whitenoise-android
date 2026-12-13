@@ -27,8 +27,8 @@ import dev.ipf.whitenoise.android.state.AgentModelChange
 import dev.ipf.whitenoise.android.state.AgentModelChangeStatus
 import dev.ipf.whitenoise.android.state.AgentModelSession
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.mayMentionAgent
 import dev.ipf.whitenoise.android.state.answersUnaddressed
+import dev.ipf.whitenoise.android.state.mayMentionAgent
 import dev.ipf.whitenoise.android.state.modelChangesForPrompt
 import dev.ipf.whitenoise.android.state.readAgentPromptMentions
 import dev.ipf.whitenoise.android.state.reportedModel
@@ -45,7 +45,9 @@ internal fun rememberComposerModelMentions(
     text: String,
 ): Set<String>? {
     val outgoing = addressedToAgent(text, target?.npub).trim()
-    if (controller.isDirectConversation || controller.editingMessageId != null || !outgoing.mayMentionAgent()) return emptySet()
+    if (controller.isDirectConversation || controller.editingMessageId != null || !outgoing.mayMentionAgent()) {
+        return emptySet()
+    }
     val appState = controller.appState
     val generation = appState.runtimeGeneration
     var mentions by remember(controller, outgoing, generation) { mutableStateOf<Set<String>?>(null) }
@@ -58,8 +60,8 @@ internal fun rememberComposerModelMentions(
 internal fun rememberComposerModelSessions(controller: ConversationController): Map<String, AgentSelectorRead> {
     val progress = rememberAgentRequestProgress(controller)
     val agents = progress.trackedModelAgents.sorted()
-    val account = controller.conversationAccountRef ?: return emptyMap()
-    if (agents.isEmpty()) return emptyMap()
+    val account = controller.conversationAccountRef
+    if (account == null || agents.isEmpty()) return emptyMap()
     val group = controller.group.groupIdHex
     val triggers = remember(controller, account, group) { Channel<Unit>(Channel.CONFLATED) }
     LaunchedEffect(triggers) { observeAgentSessionChanges(controller, account, group, triggers) }
@@ -108,8 +110,11 @@ internal fun ComposerAgentModelStatus(
     if (controller.editingMessageId != null) return
     val progress = rememberAgentRequestProgress(controller)
     val recipients = controller.modelChangesForPrompt(progress, mentionedAgents)
+    val singleRecipientCanFollowUp = canFollowUp && recipients.size == 1
     val selected =
-        recipients.firstOrNull { !it.allowsPrompt(sessions[it.target.agent.lowercase()]?.modelSession(), canFollowUp && recipients.size == 1) }
+        recipients.firstOrNull {
+            !it.allowsPrompt(sessions[it.target.agent.lowercase()]?.modelSession(), singleRecipientCanFollowUp)
+        }
             ?: recipients.firstOrNull()
             ?: progress.trackedModelAgents.mapNotNull(progress::modelChange).maxByOrNull { it.expiresAt }
             ?: return
@@ -120,7 +125,9 @@ internal fun ComposerAgentModelStatus(
     val read = sessions[agent.lowercase()]
     val current = read?.modelSession()
     val activeTurn = current?.takeIf { it.foldsPromptsIntoActiveTurn }?.activeTurnRowId
-    val mayPrompt = (read?.session?.body as? AgentItemBody.Session)?.rights.allowsPrompt(controller.conversationAccountIdHex)
+    val rights = (read?.session?.body as? AgentItemBody.Session)?.rights
+    val mayPrompt = rights.allowsPrompt(controller.conversationAccountIdHex)
+    val canToggleFollowUp = singleRecipientCanFollowUp && mayPrompt && recipients.singleOrNull() == selected
     val freshTurnRequired = selected.status == AgentModelChangeStatus.Confirmed && activeTurn != null
     val retry = rememberModelRetry(controller, selected, read)
     AgentModelComposerNotice(
@@ -130,13 +137,14 @@ internal fun ComposerAgentModelStatus(
         freshTurnRequired = freshTurnRequired,
         followUpSelected = selected.followUpTurnRowId == activeTurn && activeTurn != null,
         onToggleFollowUp =
-            if (canFollowUp && mayPrompt && recipients.singleOrNull() == selected && freshTurnRequired) {
+            if (canToggleFollowUp && freshTurnRequired) {
                 { progress.setModelFollowUp(selected, activeTurn.takeUnless { it == selected.followUpTurnRowId }) }
             } else {
                 null
             },
         currentModel = current?.model?.takeIf { mayPrompt },
-        onUseCurrent = current?.takeIf { mayPrompt }?.let { session -> { progress.useCurrentModel(selected, session) } },
+        onUseCurrent =
+            current?.takeIf { mayPrompt }?.let { session -> { progress.useCurrentModel(selected, session) } },
         onRetry = retry,
         onDismiss =
             if (selected.status == AgentModelChangeStatus.Unconfirmed) {
@@ -186,20 +194,13 @@ internal fun AgentModelComposerNotice(
     onRetry: (() -> Unit)?,
     onDismiss: (() -> Unit)? = null,
 ) {
-    val text =
-        when (status) {
-            AgentModelChangeStatus.Pending -> R.string.agent_model_change_pending
-            AgentModelChangeStatus.Unconfirmed -> R.string.agent_model_change_unconfirmed
-            AgentModelChangeStatus.Confirmed ->
-                when {
-                    followUpSelected -> R.string.agent_model_follow_up_selected
-                    freshTurnRequired -> R.string.agent_model_wait_for_turn
-                    else -> R.string.agent_model_next_prompt
-                }
-        }
-    val showRecovery = status == AgentModelChangeStatus.Unconfirmed && (onRetry != null || (onUseCurrent != null && currentModel != null))
-    val showDismiss = status == AgentModelChangeStatus.Unconfirmed && !showRecovery && onDismiss != null
-    val showActions = showRecovery || showDismiss || onToggleFollowUp != null
+    val text = modelNoticeText(status, freshTurnRequired, followUpSelected)
+    val recovering = status == AgentModelChangeStatus.Unconfirmed
+    val canUseCurrent = recovering && currentModel != null && onUseCurrent != null
+    val retry = onRetry.takeIf { recovering }
+    val dismiss = onDismiss.takeIf { recovering && !canUseCurrent }
+    val useCurrent = onUseCurrent.takeIf { canUseCurrent }
+    val showActions = listOf(retry, dismiss, useCurrent, onToggleFollowUp).any { it != null }
     WhiteNoiseCallout(
         modifier =
             Modifier
@@ -211,29 +212,66 @@ internal fun AgentModelComposerNotice(
         content =
             if (showActions) {
                 {
-                    FlowRow {
-                        if (onToggleFollowUp != null) {
-                            TextButton(onClick = onToggleFollowUp) {
-                                Text(stringResource(if (followUpSelected) R.string.cancel else R.string.agent_model_follow_up))
-                            }
-                        }
-                        if (showRecovery && onRetry != null) {
-                            TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
-                        }
-                        if (showDismiss && onDismiss != null) {
-                            TextButton(onClick = onDismiss) { Text(stringResource(R.string.dismiss)) }
-                        }
-                        if (showRecovery && onUseCurrent != null && currentModel != null) {
-                            TextButton(onClick = onUseCurrent) {
-                                Text(stringResource(R.string.agent_model_use_current, currentModel))
-                            }
-                        }
-                    }
+                    AgentModelNoticeActions(
+                        followUpSelected,
+                        onToggleFollowUp,
+                        retry,
+                        dismiss,
+                        currentModel,
+                        useCurrent,
+                    )
                 }
             } else {
                 null
             },
     )
+}
+
+/** Selects the copy for the request or the choice of turn. */
+private fun modelNoticeText(
+    status: AgentModelChangeStatus,
+    freshTurnRequired: Boolean,
+    followUpSelected: Boolean,
+): Int =
+    when (status) {
+        AgentModelChangeStatus.Pending -> R.string.agent_model_change_pending
+        AgentModelChangeStatus.Unconfirmed -> R.string.agent_model_change_unconfirmed
+        AgentModelChangeStatus.Confirmed ->
+            when {
+                followUpSelected -> R.string.agent_model_follow_up_selected
+                freshTurnRequired -> R.string.agent_model_wait_for_turn
+                else -> R.string.agent_model_next_prompt
+            }
+    }
+
+/** Displays the actions applicable to the selected agent and the composer draft. */
+@Composable
+private fun AgentModelNoticeActions(
+    followUpSelected: Boolean,
+    onToggleFollowUp: (() -> Unit)?,
+    onRetry: (() -> Unit)?,
+    onDismiss: (() -> Unit)?,
+    currentModel: String?,
+    onUseCurrent: (() -> Unit)?,
+) {
+    FlowRow {
+        if (onToggleFollowUp != null) {
+            TextButton(onClick = onToggleFollowUp) {
+                Text(stringResource(if (followUpSelected) R.string.cancel else R.string.agent_model_follow_up))
+            }
+        }
+        if (onRetry != null) {
+            TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+        }
+        if (onDismiss != null) {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.dismiss)) }
+        }
+        if (onUseCurrent != null && currentModel != null) {
+            TextButton(onClick = onUseCurrent) {
+                Text(stringResource(R.string.agent_model_use_current, currentModel))
+            }
+        }
+    }
 }
 
 internal const val AGENT_MODEL_NOTICE_TAG = "composer.agent.model"
