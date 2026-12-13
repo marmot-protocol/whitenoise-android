@@ -12,24 +12,25 @@ HELD_PREFIX_BYTES = 1024
 CANCEL_CONTROLS = ("hold_acquisition", "cancel_marker", "release_acquisition")
 SOCKET_CLOSE_BUDGET_MS = 5_000
 CONTENT = re.compile(r"[0-9a-f]{64}")
-ORDINARY = ("Opened", "NoHandler")
 # A dispatch that expects no installer must have been watched for at least this long, a little under the probe's window.
 OBSERVE_MIN_MS = 900
-# (case, permission) -> allowed results, and whether the system installer must reach the screen.
+# (case, permission) -> allowed results, and whether the system installer must reach the screen. A file named .apk is a
+# package whatever MIME it declares (#5004), so the image/png conflict case installs like the valid one, and a Play build
+# answers InstallUnsupported for every package before it reads the archive.
 ZAPSTORE = {
     ("valid", "denied"): (("InstallPermissionRequired",), False),
     ("valid", "allowed"): (("Opened",), True),
     ("generic", "allowed"): (("Opened",), True),
-    ("conflict", "allowed"): (ORDINARY, False),
+    ("conflict", "allowed"): (("Opened",), True),
     ("no-manifest", "any"): (("InvalidPackage",), False),
     ("truncated", "any"): (("InvalidPackage",), False),
 }
 PLAY = {
     ("valid", "n/a"): (("InstallUnsupported",), False),
     ("generic", "n/a"): (("InstallUnsupported",), False),
-    ("conflict", "n/a"): (ORDINARY, False),
-    ("no-manifest", "any"): (("InvalidPackage",), False),
-    ("truncated", "any"): (("InvalidPackage",), False),
+    ("conflict", "n/a"): (("InstallUnsupported",), False),
+    ("no-manifest", "any"): (("InstallUnsupported",), False),
+    ("truncated", "any"): (("InstallUnsupported",), False),
 }
 # Optional gap rows, selected explicitly by the runner and reported as separate evidence.
 LARGE_ZAPSTORE = {(LARGE_CASE, "allowed"): (("Opened",), True)}
