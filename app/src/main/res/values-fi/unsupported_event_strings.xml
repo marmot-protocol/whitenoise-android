@@ -11,7 +11,7 @@
     <string name="unsupported_event_field_content">Sisältö</string>
     <string name="unsupported_event_field_tags">Tunnisteet</string>
     <string name="unsupported_event_content_truncated">Sisältöä on lyhennetty näyttämistä varten.</string>
-    <string name="unsupported_event_tags_omitted">+%1$d muuta tunnistetta piilotettu</string>
+    <string name="unsupported_event_tags_omitted">Piilotetut lisätunnisteet: %1$d</string>
     <string name="unsupported_event_copy_details">Kopioi tiedot</string>
     <string name="unsupported_event_empty_content">Ei tekstisisältöä</string>
 </resources>

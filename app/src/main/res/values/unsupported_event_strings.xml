@@ -11,7 +11,7 @@
     <string name="unsupported_event_field_content">Content</string>
     <string name="unsupported_event_field_tags">Tags</string>
     <string name="unsupported_event_content_truncated">Content truncated for display.</string>
-    <string name="unsupported_event_tags_omitted">+%1$d more tags not shown</string>
+    <string name="unsupported_event_tags_omitted">Additional tags not shown: %1$d</string>
     <string name="unsupported_event_copy_details">Copy details</string>
     <string name="unsupported_event_empty_content">No text content</string>
 </resources>

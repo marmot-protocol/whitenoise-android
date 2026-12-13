@@ -65,19 +65,18 @@ internal data class UnsupportedEventSummary(
 /** Extracts bounded inert plain-text display fields from [record] for the unsupported-event fallback. */
 internal fun summarizeUnsupportedEvent(record: AppMessageRecordFfi): UnsupportedEventSummary {
     val label = extractPreferredLabel(record.tags) ?: sanitizeSingleLine(record.plaintext, MAX_LABEL_CHARS)
-    val sanitizedContent = sanitizeMultiline(record.plaintext)
-    val contentTruncated = sanitizedContent.length > MAX_DETAILS_CONTENT_CHARS
+    val sanitized = sanitizeMultiline(record.plaintext)
     val detailsContent =
-        sanitizedContent
+        sanitized.text
             .takeIf(String::isNotEmpty)
-            ?.let { if (contentTruncated) it.take(MAX_DETAILS_CONTENT_CHARS).trimEnd() + "…" else it }
+            ?.let { if (sanitized.truncated) "$it…" else it }
     val allTags = record.tags.mapNotNull(::sanitizeTag)
     val shownTags = allTags.take(MAX_DETAILS_TAGS)
     return UnsupportedEventSummary(
         kind = record.kind,
         label = label,
         detailsContent = detailsContent,
-        detailsContentTruncated = contentTruncated,
+        detailsContentTruncated = sanitized.truncated,
         tags = shownTags,
         omittedTagCount = (allTags.size - shownTags.size).coerceAtLeast(0),
     )
@@ -179,14 +178,24 @@ private fun sanitizeSingleLine(
     }
 }
 
-private fun sanitizeMultiline(raw: String): String {
-    val builder = StringBuilder(raw.length.coerceAtMost(MAX_DETAILS_CONTENT_CHARS + 1))
+private data class SanitizedMultiline(
+    val text: String,
+    val truncated: Boolean,
+)
+
+private fun sanitizeMultiline(raw: String): SanitizedMultiline {
+    val builder = StringBuilder(raw.length.coerceAtMost(MAX_DETAILS_CONTENT_CHARS))
+    var truncated = false
     for (ch in raw) {
         val allowed = ch == '\n' || ch == '\t' || (!ch.isISOControl() && ch !in BIDI_CONTROL_CHARS)
         if (allowed && (builder.isNotEmpty() || !ch.isWhitespace())) {
-            builder.append(if (ch == '\t') ' ' else ch)
-            if (builder.length > MAX_DETAILS_CONTENT_CHARS) break
+            if (builder.length < MAX_DETAILS_CONTENT_CHARS) {
+                builder.append(if (ch == '\t') ' ' else ch)
+            } else if (!ch.isWhitespace()) {
+                truncated = true
+                break
+            }
         }
     }
-    return builder.toString().trimEnd()
+    return SanitizedMultiline(text = builder.toString().trimEnd(), truncated = truncated)
 }

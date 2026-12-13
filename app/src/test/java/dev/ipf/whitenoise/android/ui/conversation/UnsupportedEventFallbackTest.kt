@@ -125,6 +125,7 @@ class UnsupportedEventFallbackTest : PollMessageTestFixtures() {
             )
         val item = projectedRow(record)
         retain(item)
+        pollController.timeline = listOf(item)
         val host = UnsupportedEventDetailsHostState()
 
         compose.setContent {
@@ -195,6 +196,15 @@ class UnsupportedEventFallbackTest : PollMessageTestFixtures() {
         assertEquals(32, oversized.tags.size)
         assertEquals(9, oversized.omittedTagCount)
         assertTrue(oversized.tags.all { it.value.length <= 240 })
+
+        val exactCap = summarizeUnsupportedEvent(sampleRecord(kind = 42069uL, plaintext = "A".repeat(4_000)))
+        assertFalse(exactCap.detailsContentTruncated)
+        assertEquals(4_000, exactCap.detailsContent?.length)
+
+        val spaceBeforeOmitted =
+            summarizeUnsupportedEvent(sampleRecord(kind = 42069uL, plaintext = "A".repeat(4_000) + " B"))
+        assertTrue(spaceBeforeOmitted.detailsContentTruncated)
+        assertTrue(spaceBeforeOmitted.detailsContent!!.endsWith("…"))
     }
 
     @Test
@@ -202,6 +212,7 @@ class UnsupportedEventFallbackTest : PollMessageTestFixtures() {
         val record = sampleRecord(id = "d1".repeat(32), kind = 30078uL, plaintext = "App state payload")
         val item = projectedRow(record)
         retain(item)
+        pollController.timeline = listOf(item)
         val host = UnsupportedEventDetailsHostState()
         val owner =
             UnsupportedEventOwner(
@@ -241,6 +252,7 @@ class UnsupportedEventFallbackTest : PollMessageTestFixtures() {
             )
         val item = projectedRow(record)
         retain(item)
+        pollController.timeline = listOf(item)
         val host = UnsupportedEventDetailsHostState()
         val owner =
             UnsupportedEventOwner(
@@ -274,6 +286,38 @@ class UnsupportedEventFallbackTest : PollMessageTestFixtures() {
         compose.runOnIdle {
             assertNull("START reconciles the expired unsupported event and closes details", host.open)
         }
+    }
+
+    @Test
+    fun openDetailsSheetDismissesWhenRowLeavesLiveWindow() {
+        val record = sampleRecord(id = "e9".repeat(32), kind = 30078uL, plaintext = "Windowed payload")
+        val item = projectedRow(record)
+        retain(item)
+        pollController.timeline = listOf(item)
+        val host = UnsupportedEventDetailsHostState()
+        val owner =
+            UnsupportedEventOwner(
+                accountRef = pollState.activeAccountRef,
+                groupIdHex = pollController.group.groupIdHex,
+                messageIdHex = record.messageIdHex,
+            )
+        host.show(owner, item)
+
+        compose.setContent {
+            WhiteNoiseTheme {
+                UnsupportedEventDetailsHost(host = host, controller = pollController, appState = pollState)
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag(UNSUPPORTED_EVENT_DETAILS_SHEET_TAG).assertIsDisplayed()
+
+        compose.runOnUiThread {
+            pollController.removeProjectedRecord(record.messageIdHex)
+            pollController.timeline = emptyList()
+        }
+        compose.waitForIdle()
+        assertNull(host.open)
+        assertEquals(0, compose.onAllNodesWithTag(UNSUPPORTED_EVENT_DETAILS_SHEET_TAG).fetchSemanticsNodes().size)
     }
 
     private fun projectedRow(record: AppMessageRecordFfi): TimelineMessage {

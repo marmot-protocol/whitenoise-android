@@ -11,7 +11,7 @@
     <string name="unsupported_event_field_content">İçerik</string>
     <string name="unsupported_event_field_tags">Etiketler</string>
     <string name="unsupported_event_content_truncated">İçerik görüntüleme için kısaltıldı.</string>
-    <string name="unsupported_event_tags_omitted">+%1$d etiket daha gösterilmiyor</string>
+    <string name="unsupported_event_tags_omitted">Gizlenen ek etiket sayısı: %1$d</string>
     <string name="unsupported_event_copy_details">Ayrıntıları kopyala</string>
     <string name="unsupported_event_empty_content">Metin içeriği yok</string>
 </resources>

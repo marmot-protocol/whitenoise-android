@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -86,6 +87,21 @@ internal class UnsupportedEventDetailsHostState {
 
 internal val LocalUnsupportedEventDetailsHost = compositionLocalOf<UnsupportedEventDetailsHostState?> { null }
 
+/** Provides and mounts the conversation-scoped unsupported-event details host around [content]. */
+@Composable
+internal fun ProvideUnsupportedEventDetailsHost(
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    accountRef: String?,
+    content: @Composable () -> Unit,
+) {
+    val host = remember(controller, accountRef) { UnsupportedEventDetailsHostState() }
+    CompositionLocalProvider(LocalUnsupportedEventDetailsHost provides host) {
+        UnsupportedEventDetailsHost(host, controller, appState)
+        content()
+    }
+}
+
 /** Hosts the unsupported-event details sheet and dismisses it whenever the row expires or is deleted. */
 @Composable
 internal fun UnsupportedEventDetailsHost(
@@ -113,6 +129,7 @@ internal fun UnsupportedEventDetailsHost(
         lifecycle,
         open.owner,
         gone,
+        liveItem == null,
         controller.timeline,
         controller.deletedMessageIds,
         controller.lastReadMessageId,
@@ -123,24 +140,26 @@ internal fun UnsupportedEventDetailsHost(
             return@LaunchedEffect
         }
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            if (controller.awaitUnsupportedEventExpiry(open.owner.messageIdHex, rememberedDeadline)) {
+            val expired =
+                liveItem == null ||
+                    controller.awaitUnsupportedEventExpiry(open.owner.messageIdHex, rememberedDeadline)
+            if (expired) {
                 closeSheet()
             }
         }
     }
-    if (gone) return
+    if (gone || liveItem == null) return
 
-    val currentItem = liveItem ?: open.item
-    val summary = remember(currentItem.record) { summarizeUnsupportedEvent(currentItem.record) }
+    val summary = remember(liveItem.record) { summarizeUnsupportedEvent(liveItem.record) }
     val senderName =
-        remember(currentItem.record.sender, appState.profileRevision) {
+        remember(liveItem.record.sender, appState.profileRevision) {
             appState
-                .displayName(currentItem.record.sender)
-                .ifBlank { IdentityFormatter.short(currentItem.record.sender) }
+                .displayName(liveItem.record.sender)
+                .ifBlank { IdentityFormatter.short(liveItem.record.sender) }
         }
     UnsupportedEventDetailsSheet(
         summary = summary,
-        eventIdHex = currentItem.record.messageIdHex,
+        eventIdHex = liveItem.record.messageIdHex,
         senderName = senderName,
         onDismissRequest = closeSheet,
     )

@@ -11,7 +11,7 @@
     <string name="unsupported_event_field_content">Inhalt</string>
     <string name="unsupported_event_field_tags">Ereignis-Tags</string>
     <string name="unsupported_event_content_truncated">Inhalt zur Anzeige gekürzt.</string>
-    <string name="unsupported_event_tags_omitted">+%1$d weitere Tags ausgeblendet</string>
+    <string name="unsupported_event_tags_omitted">Weitere ausgeblendete Tags: %1$d</string>
     <string name="unsupported_event_copy_details">Details kopieren</string>
     <string name="unsupported_event_empty_content">Kein Textinhalt</string>
 </resources>

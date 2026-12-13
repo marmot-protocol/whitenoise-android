@@ -11,7 +11,7 @@
     <string name="unsupported_event_field_content">Содержимое</string>
     <string name="unsupported_event_field_tags">Теги</string>
     <string name="unsupported_event_content_truncated">Содержимое сокращено для отображения.</string>
-    <string name="unsupported_event_tags_omitted">Скрыто ещё %1$d тегов</string>
+    <string name="unsupported_event_tags_omitted">Скрытые теги: %1$d</string>
     <string name="unsupported_event_copy_details">Копировать данные</string>
     <string name="unsupported_event_empty_content">Нет текстового содержимого</string>
 </resources>

@@ -11,7 +11,7 @@
     <string name="unsupported_event_field_content">內容</string>
     <string name="unsupported_event_field_tags">標籤</string>
     <string name="unsupported_event_content_truncated">內容已截斷以供顯示。</string>
-    <string name="unsupported_event_tags_omitted">另有 %1$d 個標籤未顯示</string>
+    <string name="unsupported_event_tags_omitted">未顯示的其他標籤：%1$d</string>
     <string name="unsupported_event_copy_details">複製詳細資訊</string>
     <string name="unsupported_event_empty_content">無文字內容</string>
 </resources>
