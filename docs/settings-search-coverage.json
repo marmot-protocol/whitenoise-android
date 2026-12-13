@@ -437,6 +437,10 @@
           "represented_by": "Data.public_jpeg_previews"
         },
         {
+          "declaration": "\"remote_giphy_auto_load\"",
+          "represented_by": "Data.remote_giphy_auto_load"
+        },
+        {
           "declaration": "\"quality\"",
           "represented_by": "Data.quality"
         },

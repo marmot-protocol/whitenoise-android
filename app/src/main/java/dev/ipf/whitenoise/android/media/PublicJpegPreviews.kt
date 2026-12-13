@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.media
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.os.SystemClock
 import android.util.LruCache
@@ -8,8 +7,6 @@ import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -97,75 +94,6 @@ private fun isStaticJpegEnvelope(bytes: ByteArray): Boolean {
         }
     }
     return false
-}
-
-/** Device-local rendering consent, fenced per account against removal races (#3623). */
-internal class PublicJpegPreviewPreferences(
-    context: Context,
-    private val accountPresent: (String) -> Boolean,
-) {
-    private val preferences by lazy {
-        context.getSharedPreferences("whitenoise.public_jpeg_previews", Context.MODE_PRIVATE)
-    }
-    private val choices by lazy {
-        MutableStateFlow(preferences.all.mapNotNull { (k, v) -> (v as? Boolean)?.let { k to it } }.toMap())
-    }
-    val state by lazy { choices.asStateFlow() }
-    private val consentRevisions = mutableMapOf<String, Long>()
-
-    fun enabled(accountRef: String): Boolean = choices.value[accountRef] == true
-
-    fun removeAccount(accountId: String) {
-        synchronized(this) {
-            bumpRevisionLocked(accountId)
-            choices.value = choices.value - accountId
-            preferences.edit().remove(accountId).apply()
-        }
-    }
-
-    fun retainAccounts(accountIds: Collection<String>): Set<String> =
-        synchronized(this) {
-            val keep = accountIds.toSet()
-            val removed = choices.value.keys - keep
-            (choices.value.keys + consentRevisions.keys - keep).forEach(::bumpRevisionLocked)
-            choices.value = choices.value.filterKeys { it in keep }
-            preferences.edit().also { editor -> removed.forEach(editor::remove) }.apply()
-            removed
-        }
-
-    fun revoke(accountId: String) {
-        synchronized(this) {
-            if (!accountPresent(accountId)) return
-            bumpRevisionLocked(accountId)
-            choices.value = choices.value + (accountId to false)
-            preferences.edit().putBoolean(accountId, false).apply()
-        }
-    }
-
-    suspend fun setEnabled(
-        accountRef: String,
-        enabled: Boolean,
-    ): Boolean {
-        val revision = synchronized(this) { bumpRevisionLocked(accountRef) }
-        return withContext(Dispatchers.IO) {
-            synchronized(this@PublicJpegPreviewPreferences) {
-                if (!accountPresent(accountRef) || consentRevisions[accountRef] != revision) return@synchronized false
-                val previous = enabled(accountRef)
-                if (!enabled) choices.value = choices.value + (accountRef to false)
-                val saved = preferences.edit().putBoolean(accountRef, enabled).commit()
-                val committedValue = if (saved) enabled else previous
-                if (!saved) preferences.edit().putBoolean(accountRef, previous).apply()
-                choices.value = choices.value + (accountRef to committedValue)
-                saved
-            }
-        }
-    }
-
-    private fun bumpRevisionLocked(accountId: String): Long {
-        val next = (consentRevisions[accountId] ?: 0L) + 1L
-        consentRevisions[accountId] = next
-        return next
-    }
 }
 
 /** Bounded in-memory cache and serialized sandboxed decoder for public JPEG previews. */

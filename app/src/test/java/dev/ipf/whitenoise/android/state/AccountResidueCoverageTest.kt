@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.media.PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME
+import dev.ipf.whitenoise.android.media.REMOTE_GIPHY_AUTO_LOAD_PREFERENCES_NAME
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -105,7 +107,8 @@ class AccountResidueCoverageTest {
             "whitenoise.photo_editor_sessions" to Decision.Own("editorSessionStore.removeAccount(wipedRef)"),
             "whitenoise.photo_editor_source_records" to Decision.Own("editorSourceStore::reconcile"),
             "whitenoise.profile_notification_overrides" to Decision.Own("profileNotificationOverrides.clearAccount("),
-            "whitenoise.public_jpeg_previews" to Decision.Own("publicJpegPreviewPreferences.removeAccount(id)"),
+            PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME to Decision.Own("publicJpegPreviewPreferences.removeAccount(id)"),
+            REMOTE_GIPHY_AUTO_LOAD_PREFERENCES_NAME to Decision.Own("remoteGiphyAutoLoadPreferences.removeAccount(id)"),
             "whitenoise.push.safety" to Decision.Device("import and quarantine flags of the legacy push stores"),
             "whitenoise.push.tokens.keystore" to Decision.Own("pushTokenStore.clearPendingDisable(wipedRef)"),
             "whitenoise.tts_auto_read" to Decision.Registry("ttsAutoReadPreferences.removeAccounts("),
@@ -125,6 +128,8 @@ class AccountResidueCoverageTest {
             "notifications/PushTokenStore.kt|source" to
                 "legacy push stores, imported into the keystore store and deleted",
             "state/AccountResidueStores.kt|preferencesName" to "the registry opening registered stores",
+            "media/PerAccountConsentPreferences.kt|fileName" to
+                "the consent store factories, which pass their named constants",
             "state/AttachmentInstallerHandoffRecordStore.kt|fileName" to
                 "callers' constant names or the declared default",
             "state/KeystoreSecureStore.kt|fileName" to "the encrypted store's backing file, named by each caller",
@@ -522,6 +527,7 @@ class AccountResidueCoverageTest {
                 Opener(Regex("""\bgetSharedPreferences\("""), 0),
                 Opener(Regex("""(?<!class )\bKeystoreSecureStore\("""), 1),
                 Opener(Regex("""(?<!class )\bKeystoreEditorStringStore\("""), 1),
+                Opener(Regex("""(?<!class )\bPerAccountConsentPreferences\("""), 1),
                 Opener(
                     Regex("""\bEncryptedAttachmentInstallerHandoffRecordStore\.create\("""),
                     1,

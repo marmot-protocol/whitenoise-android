@@ -456,6 +456,10 @@
     <string name="giphy_preview_loading">Önizleme yükleniyor</string>
     <string name="giphy_preview_unavailable">Önizleme kullanılamıyor</string>
     <string name="giphy_send_result">GIF gönder: %1$s</string>
+    <string name="giphy_browse_trending">Popüler GIF’lere göz at</string>
+    <string name="giphy_load_more">Daha fazla yükle</string>
+    <string name="giphy_load_more_failed">Daha fazla GIF yüklenemedi</string>
+    <string name="giphy_clear_search">Aramayı temizle</string>
     <string name="copy_text">Metni kopyala</string>
     <string name="select_text">Metin seç</string>
     <string name="open_emoji_picker">Emoji seçiciyi aç</string>
@@ -2733,6 +2737,8 @@
     <string name="chat_batch_order_unconfirmed">Sabitlenmiş sohbetlerin sırası doğrulanamadı. Sohbetleri yeniden taşımadan önce sohbet listesini kontrol edin.</string>
     <string name="public_jpeg_preview_image">Bağlantılı JPEG önizlemesi</string>
     <string name="public_jpeg_preview_save_failed">Bu ayar kaydedilemedi. Tekrar deneyin.</string>
+    <string name="remote_giphy_auto_load_title">Uzak GIF’leri otomatik yükle</string>
+    <string name="remote_giphy_auto_load_privacy">Varsayılan olarak kapalıdır. GIF yüklemek IP adresinizi ve istenen GIF’i GIPHY ile paylaşır. Fotoğraf indirme kurallarınızı kullanır. Kapalıyken yüklemek için GIF’e dokunun.</string>
     <string name="appearance_accessibility_preview">Okunabilirlik önizlemesi</string>
     <string name="appearance_preview_rtl">Sağdan sola düzeni önizle</string>
     <string name="appearance_preview_large_text">Daha büyük metni önizle</string>

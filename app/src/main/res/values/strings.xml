@@ -2667,6 +2667,10 @@
     <string name="giphy_preview_loading">Loading preview</string>
     <string name="giphy_preview_unavailable">Preview unavailable</string>
     <string name="giphy_send_result">Send GIF: %1$s</string>
+    <string name="giphy_browse_trending">Browse trending GIFs</string>
+    <string name="giphy_load_more">Load more</string>
+    <string name="giphy_load_more_failed">Couldn’t load more GIFs</string>
+    <string name="giphy_clear_search">Clear search</string>
     <string name="preview_media">Preview</string>
     <string name="cancel_media_changes">Cancel media changes</string>
     <string name="media_included">Included</string>
@@ -2941,6 +2945,8 @@
     <string name="public_jpeg_previews_privacy">Off by default. Blossom JPEG links may reveal your IP to the host. Uses unmetered Wi-Fi and your photo download rules. Links still work when off.</string>
     <string name="public_jpeg_preview_image">Linked JPEG preview</string>
     <string name="public_jpeg_preview_save_failed">Couldn’t save this setting. Try again.</string>
+    <string name="remote_giphy_auto_load_title">Automatically load remote GIFs</string>
+    <string name="remote_giphy_auto_load_privacy">Off by default. Loading GIFs shares your IP and the requested GIF with GIPHY. Uses your photo download rules. Tap a GIF to load it when off.</string>
     <string name="appearance_accessibility_preview">Readability preview</string>
     <string name="appearance_preview_rtl">Preview right-to-left layout</string>
     <string name="appearance_preview_large_text">Preview larger text</string>
