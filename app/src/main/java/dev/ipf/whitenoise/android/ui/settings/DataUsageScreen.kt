@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -94,8 +95,9 @@ internal fun DataUsageScreen(
     var qualityPicker by rememberSaveable { mutableStateOf(false) }
     var stopConfirmation by rememberSaveable { mutableStateOf(false) }
     val eraseAll = remember { EraseAllAppDataUiState() }
-    // Owned by the screen, not the lazy row, so scrolling a consent row away never cancels its save.
+    // Owned by the screen, not the lazy row, so scrolling a consent row away neither cancels its save nor unlocks it.
     val consentSaveScope = rememberCoroutineScope()
+    val consentSaves = remember(consentSaveScope) { ConsentSaves(consentSaveScope) }
     val matrix = appState.mediaAutoDownloadMatrix
     val lowDataMode = appState.lowDataMode
     val paused = appState.automaticAttachmentDownloadsPaused()
@@ -196,7 +198,7 @@ internal fun DataUsageScreen(
                 }
             }
             item(key = "search.DataUsage.9") {
-                DataUsageRemoteMediaPreviewsGroup(appState = appState, scope = consentSaveScope)
+                DataUsageRemoteMediaPreviewsGroup(appState = appState, saves = consentSaves)
             }
             item(key = "search.DataUsage.12") {
                 DataUsageLowDataModeGroup(lowDataMode = lowDataMode, onToggle = appState::updateLowDataMode)
@@ -403,7 +405,7 @@ private fun DataUsageQualityRow(
 @Composable
 private fun DataUsageRemoteMediaPreviewsGroup(
     appState: WhiteNoiseAppState,
-    scope: CoroutineScope,
+    saves: ConsentSaves,
 ) {
     val previewPreferences = appState.publicJpegPreviewPreferences
     val previewChoices by previewPreferences.state.collectAsStateWithLifecycle()
@@ -416,7 +418,7 @@ private fun DataUsageRemoteMediaPreviewsGroup(
             DataUsageRemoteToggleRow(
                 context = context,
                 appState = appState,
-                scope = scope,
+                saves = saves,
                 accountRef = previewAccount,
                 accountId = previewAccountId,
                 title = stringResource(R.string.public_jpeg_previews_title),
@@ -436,7 +438,7 @@ private fun DataUsageRemoteMediaPreviewsGroup(
             DataUsageRemoteToggleRow(
                 context = context,
                 appState = appState,
-                scope = scope,
+                saves = saves,
                 accountRef = previewAccount,
                 accountId = previewAccountId,
                 title = stringResource(R.string.remote_giphy_auto_load_title),
@@ -452,16 +454,23 @@ private fun DataUsageRemoteMediaPreviewsGroup(
     }
 }
 
+/** Screen-owned save scope plus the in-flight consent saves, keyed by row and account, that keep a row locked. */
+private class ConsentSaves(
+    val scope: CoroutineScope,
+) {
+    val pending = mutableStateMapOf<String, Boolean>()
+}
+
 /**
  * Switch row for a per-account remote-media consent: disabling calls [onBeforeDisable] first so it takes effect
- * immediately, then [onSave] persists in the screen-owned [scope] and a false result shows a save-failed notice.
+ * immediately, then [onSave] persists in the screen-owned [saves] and a false result shows a save-failed notice.
  */
 @Composable
 @Suppress("LongParameterList")
 private fun DataUsageRemoteToggleRow(
     context: SettingsRowContext,
     appState: WhiteNoiseAppState,
-    scope: CoroutineScope,
+    saves: ConsentSaves,
     accountRef: String?,
     accountId: String?,
     title: String,
@@ -473,7 +482,8 @@ private fun DataUsageRemoteToggleRow(
     onBeforeDisable: (String) -> Unit,
     onSave: suspend (String, Boolean) -> Boolean,
 ) {
-    var saving by remember(accountRef) { mutableStateOf(false) }
+    val saveKey = accountId?.let { "$testTag/$it" }
+    val saving = saveKey != null && saves.pending[saveKey] == true
     SettingsSwitch(
         context = context,
         title = title,
@@ -483,17 +493,17 @@ private fun DataUsageRemoteToggleRow(
         modifier = Modifier.testTag(testTag),
         explanation = explanation,
         onCheckedChange = { enabled ->
-            if (accountId != null && !saving) {
+            if (accountId != null && saveKey != null && saves.pending[saveKey] != true) {
                 if (!enabled) onBeforeDisable(accountId)
-                saving = true
-                scope.launch {
+                saves.pending[saveKey] = true
+                saves.scope.launch {
                     try {
                         val saved = onSave(accountId, enabled)
                         if (!saved && appState.activeAccountRef == accountRef) {
                             appState.present(R.string.public_jpeg_preview_save_failed)
                         }
                     } finally {
-                        saving = false
+                        saves.pending.remove(saveKey)
                     }
                 }
             }
