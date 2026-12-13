@@ -28,6 +28,7 @@ internal fun folderFilterSummary(
     }
 }
 
+/** Lists active conditions in a stable order even if the user re-added one. */
 @Composable
 private fun quickSummary(root: SmartFolderFilter.Group): String {
     val labels = mutableListOf<String>()
@@ -43,6 +44,7 @@ private fun quickSummary(root: SmartFolderFilter.Group): String {
     return labels.joinToString(" · ")
 }
 
+/** Shows the preset name or the outer match mode and its immediate child count. */
 @Composable
 private fun groupSummary(root: SmartFolderFilter.Group): String {
     remember(root) { presetTitle(root) }?.let { return stringResource(it) }
@@ -56,10 +58,12 @@ private fun groupSummary(root: SmartFolderFilter.Group): String {
     return if (root.not) stringResource(R.string.smart_folder_not_summary, summary) else summary
 }
 
+/** Protects saved legacy settings from replacement even if they select no chats. */
 internal fun ChatFolderEditFormState.hasSimpleRules(): Boolean =
     includeAll || unreadOnly || unreadMentionsOnly || pinnedOnly || groupsOnly || directChatsOnly ||
         archivedOnly || includeMuted || peopleCount > 0 || keyword.text.isNotBlank()
 
+/** Includes the muted-chat setting only when the legacy rule selects chats. */
 @Composable
 private fun simpleFilterSummary(state: ChatFolderEditFormState): String {
     val labels = mutableListOf<String>()
@@ -72,6 +76,7 @@ private fun simpleFilterSummary(state: ChatFolderEditFormState): String {
     if (state.peopleCount > 0) labels.add(stringResource(R.string.chat_folder_people))
     if (state.keyword.text.isNotBlank()) labels.add(stringResource(R.string.smart_folder_keyword))
     if (labels.isEmpty() && state.includeAll) labels.add(stringResource(R.string.folder_all_active))
+    if (labels.isNotEmpty() && state.includeMuted) labels.add(stringResource(R.string.chat_folder_include_muted))
     return if (labels.isEmpty()) stringResource(R.string.folder_manual_only) else labels.joinToString(" · ")
 }
 

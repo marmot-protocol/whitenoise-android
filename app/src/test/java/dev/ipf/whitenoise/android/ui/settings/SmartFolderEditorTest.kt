@@ -170,6 +170,7 @@ class SmartFolderEditorTest {
         composeRule.onNodeWithTag("folder.conditionNot").assertExists()
     }
 
+    /** Checks that picking a field cannot change membership until the condition is saved. */
     @Test fun manualFolderAddsDefaultScopeOnlyWhenTheFirstConditionIsSaved() {
         val root = renderPanel(null)
         composeRule.onNodeWithTag("folder.presets").assertIsDisplayed()
@@ -196,6 +197,7 @@ class SmartFolderEditorTest {
         composeRule.onNodeWithTag("folder.condition.3").assertDoesNotExist()
     }
 
+    /** Checks that the pending preset retains the usual archive and acceptance constraints. */
     @Test fun pendingPresetRequiresAPendingSendInTheDefaultScope() {
         val root = renderPanel(null)
         choosePreset(R.string.smart_folder_pending)
@@ -206,6 +208,7 @@ class SmartFolderEditorTest {
         assertEquals(defaults.copy(children = defaults.children + pending), root.value)
     }
 
+    /** Only replacement of existing rules requires confirmation. */
     @Test fun presetStartsDirectlyFromManualModeAndReplacementCanBeCancelled() {
         val root = renderPanel(null)
         choosePreset(R.string.smart_folder_preset_read)
@@ -292,6 +295,7 @@ class SmartFolderEditorTest {
         composeRule.onNodeWithTag("folder.conditionDone").assertExists()
     }
 
+    /** A nested sibling must keep its position when a later row changes. */
     @Test fun editingAndRemovingAConditionAfterASubgroupKeepsTheOtherRowsIntact() {
         val siblings = listOf(SmartFolderFilter.Condition(FolderField.PINNED), defaultSmartFolder())
         val unread = SmartFolderFilter.Condition(FolderField.UNREAD)
@@ -310,6 +314,7 @@ class SmartFolderEditorTest {
         assertEquals(siblings, root.value!!.children)
     }
 
+    /** Cancelling a changed selection keeps the original condition and its position. */
     @Test fun cancellingAnActiveConditionEditPreservesTheExactDraft() {
         val defaults = defaultSmartFolder()
         val draft = SmartFolderFilter.Condition(FolderField.DRAFT, FolderMode.NONE)
@@ -325,6 +330,7 @@ class SmartFolderEditorTest {
         assertEquals(initial, root.value)
     }
 
+    /** Expanding a subgroup must preserve the enclosing negation. */
     @Test fun nestedNegatedRulesRemainCollapsedAndUnchangedUntilEdited() {
         val nested = SmartFolderFilter.Group(children = listOf(defaultSmartFolder()), not = true)
         val root = renderPanel(nested)
@@ -336,6 +342,7 @@ class SmartFolderEditorTest {
         assertEquals(nested, root.value)
     }
 
+    /** Restoring the editor keeps the newly added condition editable. */
     @Test fun activeConditionsSurviveSavedStateRestoration() {
         val restoration = StateRestorationTester(composeRule)
         var current: SmartFolderFilter.Group? = null
@@ -386,6 +393,7 @@ class SmartFolderEditorTest {
         composeRule.onNodeWithTag("folder.condition.2").assertTextContains(noUnread).assertHasClickAction()
     }
 
+    /** Switching to Match any changes only the group operator. */
     @Test fun changingMatchModePreservesBothConditionsAndTheirOrder() {
         val defaults = defaultSmartFolder()
         val root = renderPanel(defaults)
@@ -423,6 +431,7 @@ class SmartFolderEditorTest {
         composeRule.onNodeWithTag("folder.confirmPreset").assertDoesNotExist()
     }
 
+    /** Scrolls to the preset menu and chooses a localized entry. */
     private fun choosePreset(label: Int) {
         composeRule.onNodeWithTag("folder.presets").performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(label)).performClick()

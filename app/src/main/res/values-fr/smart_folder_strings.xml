@@ -68,6 +68,7 @@
     <string name="smart_folder_read_help">Tout lu ne signifie pas que l’agent a terminé.</string>
   <string name="folder_show_when_empty">Afficher même vide</string>
   <string name="smart_folder_quick_start">Utiliser les filtres rapides</string>
+  <string name="folder_loaded_preview">Aperçu des discussions chargées</string>
   <string name="folder_manual_only">Uniquement les discussions choisies</string>
   <string name="folder_filters_help">Choisissez les discussions à inclure automatiquement.</string>
   <string name="folder_first_filter_hint">Commencez avec les discussions acceptées non archivées. Vous pouvez modifier ces filtres.</string>

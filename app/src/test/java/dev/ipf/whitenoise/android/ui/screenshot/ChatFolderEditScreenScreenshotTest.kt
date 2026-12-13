@@ -23,8 +23,10 @@ import org.robolectric.annotation.Config
 class ChatFolderEditScreenScreenshotTest : ShotsComposeTest() {
     @Test fun chatFolderEditScreenLight() = capture("chat_folder_edit_screen_light", dark = false, amoled = false)
 
+    /** Checks the collapsed editor and live count on pure black. */
     @Test fun editAmoled() = capture("chat_folder_edit_amoled", dark = true, amoled = true)
 
+    /** Shows all sort choices with the selected order visible. */
     @Test fun sortAmoled() = capture("chat_folder_sort_amoled", dark = true, amoled = true)
 
     @Test fun emptyFolderVisibleLight() = capture("chat_folder_empty_visible_light", dark = false, amoled = false)
@@ -61,6 +63,7 @@ class ChatFolderEditScreenScreenshotTest : ShotsComposeTest() {
         capture("chat_folder_editor_delete_confirm_light", dark = false, amoled = false, showDeleteDialog = true)
     }
 
+    /** Renders the requested editor state and records the relevant screen, dialog or sheet. */
     private fun capture(
         name: String,
         dark: Boolean,

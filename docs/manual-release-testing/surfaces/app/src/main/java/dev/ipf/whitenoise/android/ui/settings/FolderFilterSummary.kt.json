@@ -292,6 +292,15 @@
           "FLD-004",
           "FLD-017"
         ]
+      },
+      {
+        "surface": "chat_folder_include_muted",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FolderFilterSummary.kt",
+        "anchor": "R.string.chat_folder_include_muted",
+        "test_ids": [
+          "FLD-003",
+          "FLD-009"
+        ]
       }
     ]
   },

@@ -131,6 +131,7 @@ internal fun LegacyFolderRuleControls(
     SettingsExplainer(stringResource(R.string.folder_rule_hint))
 }
 
+/** Aligns the saved keyword field with the other settings rows. */
 private fun folderKeywordModifier(): Modifier =
     Modifier
         .fillMaxWidth()

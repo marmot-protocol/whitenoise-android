@@ -69,6 +69,7 @@
     <string name="smart_folder_read_help">”Kaikki luettu” ei tarkoita, että agentti on valmis.</string>
     <string name="folder_show_when_empty">Näytä tyhjänä</string>
     <string name="smart_folder_quick_start">Käytä pikasuodattimia</string>
+    <string name="folder_loaded_preview">Ladattujen keskustelujen esikatselu</string>
     <string name="folder_manual_only">Vain valitsemasi keskustelut</string>
     <string name="folder_filters_help">Valitse automaattisesti lisättävät keskustelut.</string>
     <string name="folder_first_filter_hint">Aluksi mukana ovat hyväksytyt keskustelut arkiston ulkopuolelta. Voit muuttaa suodattimia.</string>

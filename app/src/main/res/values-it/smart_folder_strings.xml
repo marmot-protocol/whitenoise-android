@@ -68,6 +68,7 @@
     <string name="smart_folder_read_help">Tutto letto non significa che l’agente abbia finito.</string>
   <string name="folder_show_when_empty">Mostra anche se vuota</string>
   <string name="smart_folder_quick_start">Usa filtri rapidi</string>
+  <string name="folder_loaded_preview">Anteprima delle chat caricate</string>
   <string name="folder_manual_only">Solo le chat che scegli</string>
   <string name="folder_filters_help">Scegli quali chat includere automaticamente.</string>
   <string name="folder_first_filter_hint">Inizia con le chat accettate non archiviate. Puoi cambiare questi filtri.</string>

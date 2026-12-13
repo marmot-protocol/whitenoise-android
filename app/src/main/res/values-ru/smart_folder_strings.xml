@@ -70,6 +70,7 @@
     <string name="smart_folder_read_help">Всё прочитано не означает, что агент закончил работу.</string>
   <string name="folder_show_when_empty">Показывать пустую папку</string>
   <string name="smart_folder_quick_start">Использовать быстрые фильтры</string>
+  <string name="folder_loaded_preview">Просмотр загруженных чатов</string>
   <string name="folder_manual_only">Только выбранные чаты</string>
   <string name="folder_filters_help">Выберите, какие чаты добавлять автоматически.</string>
   <string name="folder_first_filter_hint">Изначально учитываются принятые чаты вне архива. Эти фильтры можно изменить.</string>

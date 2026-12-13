@@ -68,6 +68,7 @@
     <string name="smart_folder_read_help">Tudo lido não significa que o agente terminou.</string>
   <string name="folder_show_when_empty">Mostrar quando vazia</string>
   <string name="smart_folder_quick_start">Usar filtros rápidos</string>
+  <string name="folder_loaded_preview">Prévia das conversas carregadas</string>
   <string name="folder_manual_only">Apenas as conversas que escolher</string>
   <string name="folder_filters_help">Escolha as conversas a incluir automaticamente.</string>
   <string name="folder_first_filter_hint">Comece com as conversas aceites fora do arquivo. Pode alterar estes filtros.</string>

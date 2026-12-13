@@ -68,6 +68,7 @@
     <string name="smart_folder_read_help">Tümü okundu, ajanın işini bitirdiği anlamına gelmez.</string>
   <string name="folder_show_when_empty">Boşken göster</string>
   <string name="smart_folder_quick_start">Hızlı filtreleri kullan</string>
+  <string name="folder_loaded_preview">Yüklenen sohbetlerin önizlemesi</string>
   <string name="folder_manual_only">Yalnızca seçtiğiniz sohbetler</string>
   <string name="folder_filters_help">Otomatik olarak eklenecek sohbetleri seçin.</string>
   <string name="folder_first_filter_hint">Başlangıçta arşiv dışındaki kabul edilmiş sohbetler kullanılır. Bu filtreleri değiştirebilirsiniz.</string>

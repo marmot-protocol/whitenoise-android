@@ -86,6 +86,7 @@ internal fun FolderMatchRow(
     }
 }
 
+/** Keeps presets beside the root add action and respects the nesting limit. */
 @Composable
 internal fun FolderAddRow(
     tag: String,
@@ -126,6 +127,7 @@ internal fun FolderRuleRows(
     ConditionRows(group, start until group.children.size, path, people, onEdit)
 }
 
+/** Renders consecutive conditions using their original positions as edit addresses. */
 @Composable
 private fun ConditionRows(
     group: SmartFolderFilter.Group,
@@ -154,6 +156,7 @@ private fun ConditionRows(
     }
 }
 
+/** Keeps the mode, size and negation visible when a nested group is closed. */
 @Composable
 internal fun FolderSubgroup(
     group: SmartFolderFilter.Group,
@@ -183,6 +186,7 @@ internal fun FolderSubgroup(
     }
 }
 
+/** Edits group negation and offers nesting while there is room for a valid child. */
 @Composable
 internal fun FolderGroupOptions(
     group: SmartFolderFilter.Group,
@@ -230,6 +234,7 @@ internal fun FolderGroupOptions(
     }
 }
 
+/** Explains the rule limit and lets the user remove a nested group. */
 @Composable
 internal fun FolderGroupFooter(
     path: List<Int>,
@@ -256,6 +261,7 @@ internal fun FolderGroupFooter(
     }
 }
 
+/** Identifies the condition's field while its text conveys the selected value. */
 private fun conditionIcon(field: FolderField): Int =
     when (field) {
         FolderField.PARTICIPANTS -> R.drawable.ic_person

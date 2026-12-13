@@ -72,6 +72,7 @@
     <string name="smart_folder_read_help">All read does not mean the agent has finished.</string>
   <string name="folder_show_when_empty">Show when empty</string>
   <string name="smart_folder_quick_start">Use quick filters</string>
+  <string name="folder_loaded_preview">Preview of loaded chats</string>
   <string name="folder_manual_only">Only chats you pick</string>
   <string name="folder_filters_help">Choose which chats to include automatically.</string>
   <string name="folder_first_filter_hint">Start with accepted chats outside the archive. You can change these filters.</string>

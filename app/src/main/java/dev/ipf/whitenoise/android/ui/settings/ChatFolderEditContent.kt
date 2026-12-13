@@ -112,6 +112,7 @@ internal fun ChatFolderEditContent(
     }
 }
 
+/** Keeps disclosure state local so opening Filters or Sort cannot change the draft. */
 @Composable
 @Suppress("LongParameterList")
 private fun FolderOverview(
@@ -177,6 +178,7 @@ private fun FolderOverview(
     }
 }
 
+/** Keeps the editable name and any save error together at the top of the form. */
 @Composable
 private fun FolderIdentity(state: ChatFolderEditFormState) {
     Column(
@@ -200,6 +202,7 @@ private fun FolderIdentity(state: ChatFolderEditFormState) {
     }
 }
 
+/** Offers deletion for an existing folder and delegates confirmation to its owner. */
 @Composable
 private fun FolderDelete(
     canDelete: Boolean,
@@ -224,6 +227,7 @@ private fun FolderDelete(
     }
 }
 
+/** Shows the current count among loaded chats and opens those same matches. */
 @Composable
 private fun FolderPreview(
     count: Int,
@@ -233,7 +237,7 @@ private fun FolderPreview(
         row("preview") { context ->
             SettingsLink(
                 context = context,
-                title = stringResource(R.string.folder_preview),
+                title = stringResource(R.string.folder_loaded_preview),
                 value = pluralStringResource(R.plurals.chat_folder_chat_count, count, count),
                 modifier = Modifier.testTag("folder.preview"),
                 explanation = stringResource(R.string.explanation_organize_folder_preview),
@@ -244,6 +248,7 @@ private fun FolderPreview(
     }
 }
 
+/** Exposes the summary and expanded state on the same accessible row. */
 @Composable
 @Suppress("LongParameterList")
 private fun FolderDisclosure(
@@ -273,6 +278,7 @@ private fun FolderDisclosure(
     }
 }
 
+/** Edits the saved all-active scope without rewriting the other category switches. */
 @Composable
 private fun FolderIncludeAll(
     checked: Boolean,
@@ -293,6 +299,7 @@ private fun FolderIncludeAll(
     }
 }
 
+/** Controls whether an empty folder remains in the folder list. */
 @Composable
 private fun FolderVisibility(
     showWhenEmpty: Boolean,
@@ -313,6 +320,7 @@ private fun FolderVisibility(
     }
 }
 
+/** Shows the current sort as a single selection and reports the chosen order. */
 @Composable
 private fun FolderSortChoices(
     selected: ChatFolderSort,

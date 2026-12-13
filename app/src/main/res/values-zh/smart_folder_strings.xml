@@ -67,6 +67,7 @@
     <string name="smart_folder_read_help">全部已读并不表示代理已完成工作。</string>
   <string name="folder_show_when_empty">空文件夹仍显示</string>
   <string name="smart_folder_quick_start">使用快捷筛选</string>
+  <string name="folder_loaded_preview">预览已加载的聊天</string>
   <string name="folder_manual_only">仅包含你选择的聊天</string>
   <string name="folder_filters_help">选择要自动加入的聊天。</string>
   <string name="folder_first_filter_hint">默认包含已接受且未归档的聊天。你可以更改这些筛选条件。</string>

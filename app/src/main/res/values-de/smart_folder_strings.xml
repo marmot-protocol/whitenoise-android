@@ -68,6 +68,7 @@
     <string name="smart_folder_read_help">Alles gelesen bedeutet nicht, dass der Agent fertig ist.</string>
   <string name="folder_show_when_empty">Auch leer anzeigen</string>
   <string name="smart_folder_quick_start">Schnellfilter verwenden</string>
+  <string name="folder_loaded_preview">Vorschau der geladenen Chats</string>
   <string name="folder_manual_only">Nur ausgewählte Chats</string>
   <string name="folder_filters_help">Wähle aus, welche Chats automatisch hinzugefügt werden.</string>
   <string name="folder_first_filter_hint">Beginne mit angenommenen Chats außerhalb des Archivs. Du kannst diese Filter ändern.</string>

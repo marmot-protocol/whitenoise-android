@@ -154,9 +154,9 @@
         ]
       },
       {
-        "surface": "setting:folder_preview",
+        "surface": "setting:folder_loaded_preview",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
-        "anchor": "R.string.folder_preview",
+        "anchor": "R.string.folder_loaded_preview",
         "test_ids": [
           "SET-009",
           "FLD-001",

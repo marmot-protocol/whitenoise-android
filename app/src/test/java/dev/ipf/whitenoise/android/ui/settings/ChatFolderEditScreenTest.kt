@@ -62,6 +62,7 @@ class ChatFolderEditScreenTest {
             .commit()
     }
 
+    /** Verifies that exploring Filters cannot autosave a default rule. */
     @Test fun inspectingFiltersAndLeavingPreservesAnExistingManualFolder() {
         val appState = appState()
         val store = appState.chatFolderPreferences
@@ -88,13 +89,17 @@ class ChatFolderEditScreenTest {
         assertEquals(setOf("g1"), reloaded.membershipFor(ACCOUNT_REF, id))
     }
 
+    /** Checks the read-only preview and both pending modes with missing delivery data. */
     @Test fun pendingPreviewCountsSendingChatsAndNeverInfersAbsenceFromDelivery() {
         val appState = appState()
         val chats = ChatsController(appState, ACCOUNT_REF) { _, _ -> emptyList() }
-        chats.items = listOf(ChatRowPortFixtures.item(delivery = ChatListMessageDeliveryStateFfi.PENDING))
+        val sending = ChatRowPortFixtures.item(delivery = ChatListMessageDeliveryStateFfi.PENDING)
+        val unknown = sending.copy(group = sending.group.copy(groupIdHex = "g2"), projection = null)
+        chats.items = listOf(sending, unknown)
         appState.attachChatsController(chats)
         renderEditor(appState, {}, folderId = null)
 
+        /** Checks the pluralized count on the preview row. */
         fun assertPreview(count: Int) {
             val text = app.resources.getQuantityString(R.plurals.chat_folder_chat_count, count, count)
             editorNode("folder.preview").assertTextContains(text)
@@ -104,10 +109,17 @@ class ChatFolderEditScreenTest {
         editorNode("folder.presets").performClick()
         composeRule.onNodeWithText(app.getString(R.string.smart_folder_pending)).performClick()
         assertPreview(1)
+        editorNode("folder.preview").performClick()
+        composeRule.mainClock.advanceTimeBy(1000L)
+        composeRule.onNodeWithTag("folder.choice.g1").assertIsDisplayed()
+        composeRule.onNodeWithTag("folder.choice.g2").assertDoesNotExist()
+        composeRule.onNodeWithText(app.getString(R.string.done), substring = true).performClick()
+        composeRule.mainClock.advanceTimeBy(1000L)
         editorNode("folder.filters").performClick()
         editorNode("folder.filters").assertTextContains(app.getString(R.string.smart_folder_pending)).performClick()
         composeRule.runOnIdle {
-            chats.items = listOf(ChatRowPortFixtures.item(delivery = ChatListMessageDeliveryStateFfi.DELIVERED))
+            val delivered = ChatRowPortFixtures.item(delivery = ChatListMessageDeliveryStateFfi.DELIVERED)
+            chats.items = listOf(delivered, unknown)
         }
         assertPreview(0)
         editorNode("folder.condition.2").performClick()
@@ -119,6 +131,7 @@ class ChatFolderEditScreenTest {
         assertPreview(0)
     }
 
+    /** Choosing archived chats first must remove the default archive exclusion. */
     @Test fun firstArchivedFilterReplacesTheDefaultScopeWithoutAnOppositeConstraint() {
         val appState = appState()
         renderEditor(appState, {}, folderId = null)
@@ -140,6 +153,20 @@ class ChatFolderEditScreenTest {
         assertEquals(FolderMode.PRESENT, archived.single().mode)
     }
 
+    /** The summary follows changes to the muted-chat setting on an existing unread folder. */
+    @Test fun savedFilterSummaryTracksMutedChats() {
+        val state = appState()
+        state.chatFolderPreferences.foldersFor(ACCOUNT_REF)
+        val label = app.getString(R.string.chat_folder_include_muted)
+        renderEditor(state, {})
+        editorNode("folder.filters").assertTextContains(label, substring = true)
+        openSavedFilters()
+        toggle(R.string.chat_folder_include_muted).assertIsOff()
+        editorNode("folder.filters").performClick()
+        editorNode("folder.filters").assertTextContains(app.getString(R.string.smart_folder_quick_unread))
+    }
+
+    /** Checks that clearing the last keyword leaves its editor available for a replacement. */
     @Test fun clearingLastSavedFilterKeepsSimpleControlsEditable() {
         val appState = appState()
         val store = appState.chatFolderPreferences
@@ -395,6 +422,7 @@ class ChatFolderEditScreenTest {
         assertEquals(manual, reloaded.membershipFor(ACCOUNT_REF, folder.id))
     }
 
+    /** Restoring the same conditions in a different order leaves the saved rule equivalent. */
     @Test fun removingAndRestoringAnActiveConditionLeavesNothingToDiscard() {
         val appState = appState()
         saveValidSmartRule(appState)
@@ -513,6 +541,7 @@ class ChatFolderEditScreenTest {
         return requireNotNull(store.folderRule(ACCOUNT_REF, SYSTEM_UNREAD))
     }
 
+    /** Reveals the controls for adding or excluding a group. */
     private fun openGroupOptions() {
         editorNode("folder.options.").performClick()
         val addGroup = app.getString(R.string.smart_folder_group)
@@ -527,6 +556,7 @@ class ChatFolderEditScreenTest {
         composeRule.onNodeWithText(app.getString(R.string.smart_folder_group)).performClick()
     }
 
+    /** Saving a condition reveals it in the draft and persists it with the new folder. */
     @Test fun firstSavedConditionImmediatelyShowsTheActiveRules() {
         val appState = appState()
         renderEditor(appState, {}, folderId = null)
@@ -542,22 +572,26 @@ class ChatFolderEditScreenTest {
         assertTrue(reloaded.folderRule(ACCOUNT_REF, folder.id)?.smartFilter != null)
     }
 
+    /** Finds a saved switch by its localized label before tapping it. */
     private fun toggle(label: Int): SemanticsNodeInteraction {
         val text = app.getString(label)
         composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasText(text))
         return composeRule.onNodeWithText(text).performClick()
     }
 
+    /** Brings a tagged editor control into the viewport before interacting with it. */
     private fun editorNode(tag: String): SemanticsNodeInteraction {
         composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasTestTag(tag))
         return composeRule.onNodeWithTag(tag)
     }
 
+    /** Opens the saved switches through the single Filters row. */
     private fun openSavedFilters() {
         editorNode("folder.filters").performClick()
         editorNode("folder.legacy").performClick()
     }
 
+    /** Opens the chooser and lets the sheet settle before selecting a field. */
     private fun openFilterSheet(expandFilters: Boolean = true) {
         if (expandFilters) editorNode("folder.filters").performClick()
         editorNode("folder.add.").performClick()

@@ -88,6 +88,7 @@ class ChatFolderEditContentTest {
         assertEquals(false, includeAll)
     }
 
+    /** Checks that a manual folder can include active chats through the preset menu. */
     @Test fun manualFolderOffersAllActiveThroughPresets() {
         var includeAll = false
         render(editState("Work"), onIncludeAll = { includeAll = it })
@@ -186,7 +187,7 @@ class ChatFolderEditContentTest {
         val count = app.resources.getQuantityString(R.plurals.chat_folder_chat_count, 4, 4)
         composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasText(count))
         composeRule
-            .onAllNodes(hasText(app.getString(R.string.folder_preview)) and hasText(count) and hasClickAction())[0]
+            .onAllNodes(hasText(app.getString(R.string.folder_loaded_preview)) and hasText(count) and hasClickAction())[0]
             .performClick()
         assertEquals(true, opened)
     }
@@ -222,6 +223,7 @@ class ChatFolderEditContentTest {
         assertEquals(true, retryRequested)
     }
 
+    /** Opens the saved switches through the single Filters row. */
     private fun openSavedFilters() {
         val content = composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG)
         content.performScrollToNode(hasTestTag("folder.filters"))

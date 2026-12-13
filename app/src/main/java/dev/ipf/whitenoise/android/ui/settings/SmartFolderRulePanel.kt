@@ -120,6 +120,7 @@ internal fun firstFolderRule(choice: SmartFolderFilter.Condition): SmartFolderFi
     return defaults.copy(children = remaining + choice)
 }
 
+/** Reveals saved switches without converting the rule to a new format. */
 @Composable
 private fun SavedFilterDisclosure(
     expanded: Boolean,
@@ -139,6 +140,7 @@ private fun SavedFilterDisclosure(
     ) { FolderButtonLabel(label, R.drawable.ic_expand_more, expanded) }
 }
 
+/** Keeps unsupported rules recoverable and flags uncertain pending-message matches. */
 @Composable
 private fun SmartFolderAutomaticRules(
     root: SmartFolderFilter.Group?,
@@ -223,12 +225,14 @@ private fun SmartFolderPresetMenu(
     }
 }
 
+/** Pairs the menu label and help text with the condition added to the default scope. */
 private data class FolderPreset(
     val title: Int,
     val help: Int,
     val condition: SmartFolderFilter.Condition,
 )
 
+/** Names a preset only while its full rule and default scope still match. */
 internal fun presetTitle(root: SmartFolderFilter.Group): Int? =
     folderPresets.firstOrNull { firstFolderRule(it.condition) == root }?.title
 
