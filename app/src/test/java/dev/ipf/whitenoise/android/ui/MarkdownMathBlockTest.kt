@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui
 
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -19,9 +21,11 @@ import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventReaderBlock
+import dev.ipf.whitenoise.android.ui.conversation.nostr.nostrReaderBlockItems
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -91,10 +95,82 @@ class MarkdownMathBlockTest {
         assertNull(parseDisplayMath("""\begin{tikzpicture}\draw (0,0)--(1,1);\end{tikzpicture}"""))
         assertNull(parseDisplayMath("x^2 + ".repeat(500)))
         assertNull(parseDisplayMath("{".repeat(12) + "x" + "}".repeat(12)))
+        assertNull(parseDisplayMath("\\sqrt ".repeat(9) + "x"))
+        assertNull(parseDisplayMath("\\sqrt{".repeat(9) + "x" + "}".repeat(9)))
+        assertNotNull(parseDisplayMath("\\sqrt ".repeat(8) + "x"))
+        assertNull(parseDisplayMath("x^2 % explanation"))
+        assertNull(parseDisplayMath("""\text{50% off} + x^2"""))
         assertNull(parseDisplayMath((1..20).joinToString(" \\\\ ") { "x_$it = $it" }))
 
         val plainAscii = requireNotNull(parseDisplayMath("a + b"))
         assertFalse(plainAscii.hasTypesetStructure)
+    }
+
+    @Test
+    fun alignedEquationRowsShareHorizontalAlignmentPointAcrossUnequalCellWidths() {
+        val alignedTex =
+            """
+            \begin{aligned}
+            a^2 + b^2 &= c^2 \\
+            E &= mc^2
+            \end{aligned}
+            """.trimIndent()
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                Surface {
+                    MarkdownMessageBody(
+                        document =
+                            MarkdownDocumentFfi(
+                                blocks = listOf(MarkdownBlockFfi.MathBlock(alignedTex)),
+                                truncated = false,
+                                blankLinesBefore = byteArrayOf(0),
+                            ),
+                    )
+                }
+            }
+        }
+        val equalsNodes = composeRule.onAllNodesWithText("=", useUnmergedTree = true).fetchSemanticsNodes()
+        assertEquals(2, equalsNodes.size)
+        assertEquals(
+            equalsNodes[0].boundsInRoot.left,
+            equalsNodes[1].boundsInRoot.left,
+            0.5f,
+        )
+    }
+
+    @Test
+    fun readerChunkingKeepsOversizedMathWithSupportedTailInSourceFallback() {
+        val tailEquation = """E = \frac{mc^2}{\sqrt{1 - v^2/c^2}}"""
+        val oversizedMath = "x_1 + ".repeat(700) + "\n" + tailEquation
+        val doc =
+            MarkdownDocumentFfi(
+                blocks = listOf(MarkdownBlockFfi.MathBlock(oversizedMath)),
+                truncated = false,
+                blankLinesBefore = byteArrayOf(0),
+            )
+        val items = nostrReaderBlockItems(doc)
+        assertTrue(items.size > 1)
+        assertTrue(items.all { !it.allowDisplayMathTypesetting })
+
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                Surface {
+                    Column {
+                        items.forEach { item ->
+                            NostrEventReaderBlock(
+                                block = item.block,
+                                mentionDisplayName = { null },
+                                onNostrProfileTap = {},
+                                allowDisplayMathTypesetting = item.allowDisplayMathTypesetting,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        assertEquals(0, composeRule.onAllNodesWithTag(MARKDOWN_MATH_TYPESET_TAG).fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithTag(MARKDOWN_MATH_COPY_TAG).fetchSemanticsNodes().size)
+        composeRule.onNodeWithText(tailEquation, substring = true).assertIsDisplayed()
     }
 
     @Test

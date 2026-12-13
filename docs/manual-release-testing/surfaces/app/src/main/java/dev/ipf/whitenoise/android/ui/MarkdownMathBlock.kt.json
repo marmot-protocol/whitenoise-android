@@ -28,6 +28,14 @@
         ]
       },
       {
+        "surface": "MathAlignedGrid",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/MarkdownMathBlock.kt",
+        "anchor": "fun MathAlignedGrid(",
+        "test_ids": [
+          "RDR-001"
+        ]
+      },
+      {
         "surface": "MathNodeSequence",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/MarkdownMathBlock.kt",
         "anchor": "fun MathNodeSequence(",

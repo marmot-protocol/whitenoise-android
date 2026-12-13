@@ -25,11 +25,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -40,6 +43,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
@@ -50,6 +54,9 @@ import dev.ipf.whitenoise.android.ui.theme.Radii
 
 internal const val MARKDOWN_MATH_TYPESET_TAG = "markdown-math-typeset"
 internal const val MARKDOWN_MATH_COPY_TAG = "markdown-math-copy"
+
+/** Lets chunked reader surfaces force raw source fallback when the original unsplit math block was ineligible. */
+internal val LocalAllowDisplayMathTypesetting = staticCompositionLocalOf { true }
 
 private const val DECORATIVE_BG_ALPHA = 0.08f
 private val COPY_ICON_SIZE = 18.dp
@@ -90,8 +97,9 @@ internal fun MarkdownMathBlockView(
     leafId: String,
     fallback: @Composable () -> Unit,
 ) {
+    val allowTypesetting = LocalAllowDisplayMathTypesetting.current
     val sanitized = remember(content) { markdownSafeDisplayText(content, Int.MAX_VALUE).trimEnd('\n') }
-    val parsed = remember(sanitized) { parseDisplayMath(sanitized) }
+    val parsed = remember(sanitized, allowTypesetting) { if (allowTypesetting) parseDisplayMath(sanitized) else null }
     if (parsed == null || !parsed.hasTypesetStructure) {
         fallback()
         return
@@ -102,11 +110,7 @@ internal fun MarkdownMathBlockView(
     val formulaDescription = stringResource(R.string.markdown_math_accessibility_format, parsed.accessibleText)
     val contentColor = LocalContentColor.current
     val backgroundColor =
-        if (useDecorativeBackground) {
-            contentColor.copy(alpha = DECORATIVE_BG_ALPHA)
-        } else {
-            Color.Transparent
-        }
+        if (useDecorativeBackground) contentColor.copy(alpha = DECORATIVE_BG_ALPHA) else Color.Transparent
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Row(
@@ -160,19 +164,68 @@ private fun MathDocumentLayout(
         if (document.casesBrace) {
             Text(text = "{", style = mathTierStyle(MathTextTier.Large, contentColor))
         }
-        Column(
-            horizontalAlignment = if (document.casesBrace) Alignment.Start else Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(Dimens.spaceSm),
-        ) {
-            document.lines.forEach { line ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Dimens.spaceSm),
-                ) {
-                    line.cells.forEach { cell ->
-                        MathNodeSequence(nodes = cell, tier = MathTextTier.Normal, color = contentColor)
-                    }
+        if (document.lines.any { it.cells.size > 1 }) {
+            MathAlignedGrid(document = document, contentColor = contentColor)
+        } else {
+            Column(
+                horizontalAlignment = if (document.casesBrace) Alignment.Start else Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Dimens.spaceSm),
+            ) {
+                document.lines.forEach { line ->
+                    MathNodeSequence(
+                        nodes = line.cells.firstOrNull().orEmpty(),
+                        tier = MathTextTier.Normal,
+                        color = contentColor,
+                    )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MathAlignedGrid(
+    document: DisplayMathDocument,
+    contentColor: Color,
+) {
+    val rowCount = document.lines.size
+    val columnCount = document.lines.maxOf { it.cells.size }
+    val columnGapPx = with(LocalDensity.current) { Dimens.spaceSm.roundToPx() }
+    val rowGapPx = with(LocalDensity.current) { Dimens.spaceSm.roundToPx() }
+    Layout(
+        content = {
+            document.lines.forEach { line ->
+                repeat(columnCount) { col ->
+                    MathNodeSequence(
+                        nodes = line.cells.getOrNull(col).orEmpty(),
+                        tier = MathTextTier.Normal,
+                        color = contentColor,
+                    )
+                }
+            }
+        },
+    ) { measurables, constraints ->
+        val cellConstraints = Constraints(0, Constraints.Infinity, 0, Constraints.Infinity)
+        val grid = measurables.map { it.measure(cellConstraints) }.chunked(columnCount)
+        val colWidths = IntArray(columnCount) { col -> grid.maxOf { row -> row[col].width } }
+        val rowHeights = IntArray(rowCount) { row -> grid[row].maxOf { it.height } }
+        val totalWidth = colWidths.sum() + columnGapPx * (columnCount - 1).coerceAtLeast(0)
+        val totalHeight = rowHeights.sum() + rowGapPx * (rowCount - 1).coerceAtLeast(0)
+        layout(
+            width = totalWidth.coerceIn(constraints.minWidth, constraints.maxWidth),
+            height = totalHeight.coerceIn(constraints.minHeight, constraints.maxHeight),
+        ) {
+            var y = 0
+            grid.forEachIndexed { rowIndex, row ->
+                var x = 0
+                val rowHeight = rowHeights[rowIndex]
+                row.forEachIndexed { colIndex, placeable ->
+                    val alignRight = !document.casesBrace && colIndex % 2 == 0
+                    val cellX = if (alignRight) x + (colWidths[colIndex] - placeable.width) else x
+                    placeable.placeRelative(cellX, y + (rowHeight - placeable.height) / 2)
+                    x += colWidths[colIndex] + columnGapPx
+                }
+                y += rowHeight + rowGapPx
             }
         }
     }

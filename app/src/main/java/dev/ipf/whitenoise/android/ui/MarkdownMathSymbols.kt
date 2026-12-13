@@ -234,7 +234,7 @@ internal class MathTokenCursor(
             val start = pos
             var invalid = false
             while (pos < input.length && input[pos] != '}') {
-                if (input[pos] == '{' || input[pos] == '\\') {
+                if (input[pos] == '{' || input[pos] == '\\' || input[pos] == '%') {
                     invalid = true
                     break
                 }

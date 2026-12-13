@@ -200,10 +200,11 @@ private class MathParserState(
     }
 
     private fun parseAtom(depth: Int): List<MathNode>? {
+        if (depth > MAX_MATH_DEPTH) return null
         cursor.skipSpaces()
         val ch = cursor.peek()
         return when (ch) {
-            null, '}', '^', '_' -> null
+            null, '}', '^', '_', '%' -> null
             '{' -> parseRequiredArg(depth + 1)
             '\\' -> parseCommand(depth)
             else -> {
@@ -221,6 +222,7 @@ private class MathParserState(
     }
 
     private fun parseRequiredArg(depth: Int): List<MathNode>? {
+        if (depth > MAX_MATH_DEPTH) return null
         cursor.skipSpaces()
         return if (cursor.consume('{')) {
             val content = parseSequence(depth = depth, stopAtChar = '}')
