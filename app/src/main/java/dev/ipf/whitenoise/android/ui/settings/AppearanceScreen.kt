@@ -73,16 +73,15 @@ private fun AppFont.pickerLabel(): String =
     }
 
 /**
- * Appearance preserves existing preference owners and adds the explicit app-wide profile-cycle opt-in.
- * Groups cover Theme, AMOLED color rules and typography; chat and language preferences live on their own pages.
+ * Theme, typography and date formats apply across the app. Signed-out callers omit the two account color editors.
  */
 @Suppress("FunctionNaming", "LongMethod")
 @Composable
 internal fun AppearanceScreen(
     appState: WhiteNoiseAppState,
     onBack: () -> Unit,
-    onOpenActionColor: () -> Unit,
-    onOpenChatBubbleColors: () -> Unit,
+    onOpenActionColor: (() -> Unit)?,
+    onOpenChatBubbleColors: (() -> Unit)?,
 ) {
     var themeOpen by rememberSaveable { mutableStateOf(false) }
     var fontFamilyOpen by rememberSaveable { mutableStateOf(false) }
@@ -120,11 +119,7 @@ internal fun AppearanceScreen(
         )
     }
     if (fontSizeOpen) {
-        val sampleTheme =
-            BubbleTheme.resolve(
-                appState.themeMode,
-                isSystemInDarkTheme(),
-            )
+        val sampleTheme = BubbleTheme.resolve(appState.themeMode, isSystemInDarkTheme())
         FontSizeDialog(
             theme = sampleTheme,
             mineArgb = appState.globalBubbleColorArgb(sampleTheme, BubbleSide.Mine),
@@ -144,8 +139,7 @@ internal fun AppearanceScreen(
             onDismiss = { dateTimeOpen = false },
         )
     }
-    val locale = LocalConfiguration.current.locales[0]
-    val dateTimeSample = dateTimeFormatSample(locale, DateTimeFormatState.display)
+    val dateTimeSample = dateTimeFormatSample(LocalConfiguration.current.locales[0], DateTimeFormatState.display)
     SettingsScaffold(title = stringResource(R.string.appearance), onBack = onBack) {
         SettingsList {
             item(key = "search.Appearance.1") { SettingsSection(stringResource(R.string.appearance_colors_heading)) }
@@ -167,7 +161,7 @@ internal fun AppearanceScreen(
                             leading = { SettingsLeadingIcon(R.drawable.ic_palette) },
                         )
                     }
-                    if (!amoled) {
+                    if (!amoled && onOpenActionColor != null) {
                         row("action_color") { context ->
                             SettingsLink(
                                 context = context,
@@ -179,15 +173,17 @@ internal fun AppearanceScreen(
                             )
                         }
                     }
-                    row("chat_bubble_colors") { context ->
-                        SettingsLink(
-                            context = context,
-                            title = stringResource(R.string.chat_bubble_colors),
-                            routeKey = SettingsDetail.ChatBubbleColors,
-                            onClick = onOpenChatBubbleColors,
-                            explanation = stringResource(R.string.explanation_appearance_chat_bubble_colors),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_settings_chat_bubble_outline) },
-                        )
+                    if (onOpenChatBubbleColors != null) {
+                        row("chat_bubble_colors") { context ->
+                            SettingsLink(
+                                context = context,
+                                title = stringResource(R.string.chat_bubble_colors),
+                                routeKey = SettingsDetail.ChatBubbleColors,
+                                onClick = onOpenChatBubbleColors,
+                                explanation = stringResource(R.string.explanation_appearance_chat_bubble_colors),
+                                leading = { SettingsLeadingIcon(R.drawable.ic_settings_chat_bubble_outline) },
+                            )
+                        }
                     }
                 }
             }

@@ -192,6 +192,7 @@ on:
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/media/SharedImageViewerPinchDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/media/DocumentSaveRollbackDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/media/PdfPreparationAndroidTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunTourDeviceTest.kt'
       - 'app/src/androidTest/assets/pdf-preparation/**'
       - 'app/src/main/java/dev/ipf/whitenoise/android/media/pdf/**'
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationAttachmentReader.kt'

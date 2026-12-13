@@ -73,7 +73,7 @@ import dev.ipf.whitenoise.android.state.nativeFolderMembership
 import dev.ipf.whitenoise.android.state.recordProductObservation
 import dev.ipf.whitenoise.android.state.returnChatListToTop
 import dev.ipf.whitenoise.android.ui.account.RetainedAccountAvatarPixels
-import dev.ipf.whitenoise.android.ui.chats.newchat.LocalNewMessageFocusSearch
+import dev.ipf.whitenoise.android.ui.chats.newchat.LocalNewMessageLaunch
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewChatFlowHost
 import dev.ipf.whitenoise.android.ui.common.ErrorContent
 import dev.ipf.whitenoise.android.ui.common.InlineErrorBanner
@@ -1132,7 +1132,7 @@ internal fun ChatsScreen(
     if (showNewChatFlow) {
         CompositionLocalProvider(
             LocalShellPlaybackHost provides LocalShellPlaybackHost.current.takeIf { showPlaybackTransport },
-            LocalNewMessageFocusSearch provides newChatFlowLaunch?.searchFocus,
+            LocalNewMessageLaunch provides newChatFlowLaunch,
         ) {
             dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog(
                 origin = newChatFlowLaunch?.origin,

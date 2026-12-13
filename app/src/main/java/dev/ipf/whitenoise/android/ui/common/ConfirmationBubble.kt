@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -131,7 +130,6 @@ internal fun ConfirmationBubble(
         Row(
             modifier =
                 modifier
-                    .widthIn(max = 300.dp)
                     .clip(shape)
                     .background(MaterialTheme.colorScheme.inverseSurface)
                     .then(if (outline != null) Modifier.border(outline, shape) else Modifier)

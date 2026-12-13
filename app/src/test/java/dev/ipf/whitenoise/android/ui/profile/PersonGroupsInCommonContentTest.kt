@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.ui.profile
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -12,6 +15,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.chats.ChatRowPortFixtures
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -131,5 +135,40 @@ class PersonGroupsInCommonContentTest {
         composeRule.onNodeWithTag("groups_in_common.menu.friends").assertDoesNotExist()
         composeRule.onNodeWithTag("groups_in_common.group.friends").performClick()
         assertEquals(1, opens)
+    }
+
+    /** In AMOLED, both empty ("Add to group") and populated ("Add to another group") footers invoke Add (#5200). */
+    @Test fun amoledGroupsInCommonFootersInvokeAddForBothLabels() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        var adds = 0
+        var populated by mutableStateOf(false)
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = true, amoled = true) {
+                PersonGroupsInCommonContent(
+                    rows =
+                        if (populated) {
+                            listOf(sharedGroupRow(sharedGroupChat("friends", "Friends", "See you at eight")))
+                        } else {
+                            emptyList()
+                        },
+                    unresolved = false,
+                    onBack = {},
+                    onOpen = {},
+                    onAdd = { adds += 1 },
+                    onRetry = {},
+                    appState = ChatRowPortFixtures.state(context),
+                )
+            }
+        }
+        composeRule.onNodeWithText(context.getString(R.string.person_add_to_group)).assertIsDisplayed().performClick()
+        assertEquals(1, adds)
+
+        populated = true
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithText(context.getString(R.string.profile_add_to_another_group))
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(2, adds)
     }
 }

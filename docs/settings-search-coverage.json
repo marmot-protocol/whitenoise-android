@@ -437,6 +437,10 @@
           "represented_by": "Data.public_jpeg_previews"
         },
         {
+          "declaration": "\"remote_giphy_auto_load\"",
+          "represented_by": "Data.remote_giphy_auto_load"
+        },
+        {
           "declaration": "\"quality\"",
           "represented_by": "Data.quality"
         },
@@ -643,10 +647,6 @@
         {
           "declaration": "\"retry\"",
           "excluded": "Retry, permission-grant failure, storage recovery and update-install progress actions exist only during a transient state and retain their visible parent management entry."
-        },
-        {
-          "declaration": "\"support_identity\"",
-          "excluded": "Fixed support identity or transient retry; support management remains indexed, no account/contact values enter metadata."
         }
       ],
       "non_row_controls": [

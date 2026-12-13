@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.RecentEmojiList
 import dev.ipf.whitenoise.android.ui.conversation.composer.EmojiGlyph
 import dev.ipf.whitenoise.android.ui.conversation.reactions.reactionSourceBounds
 import dev.ipf.whitenoise.android.ui.emojiPlainLabel
@@ -58,6 +59,7 @@ private val FocusedReactionSizingStep = 2.dp
 
 // The requested quick-reaction layout: at most two rows of buttons (#3279).
 private const val FOCUSED_REACTION_MAX_ROWS = 2
+private const val STANDARD_REACTION_TARGETS = RecentEmojiList.QuickLimit + 1 // Includes the picker.
 private val FocusedReactionItemSpacing = 4.dp
 private val FocusedReactionTargetSize = 48.dp
 private val FocusedReactionStateLayerSize = 40.dp
@@ -65,6 +67,31 @@ private val FocusedReactionSelectedFillSize = 36.dp
 internal val FocusedReactionEmojiSize = 28.dp
 private val FocusedMoreIconSize = 24.dp
 internal const val FOCUSED_REACTION_RAIL_TEST_TAG = "focused-reaction-rail"
+
+/** Borrow up to 8dp from either gutter only if it keeps every full-size button on one row. */
+internal fun focusedReactionRailWidth(
+    itemCount: Int,
+    columnWidth: Dp,
+    targetSize: Dp,
+): Dp {
+    if (itemCount != STANDARD_REACTION_TARGETS) return columnWidth
+    val singleRow = targetSize * itemCount + FocusedReactionRailInset * 2
+    // Keep the inset equal on both sides. Halving an odd deficit can round both insets up and lose a pixel.
+    val wider = columnWidth + FocusedStackHorizontalPadding
+    return if (singleRow > columnWidth && singleRow <= wider) wider else columnWidth
+}
+
+/** Remove gaps before wrapping full-size targets. The glyphs still have their own inset. */
+private fun focusedReactionGap(
+    itemCount: Int,
+    availableWidth: Dp,
+    targetSize: Dp,
+): Dp {
+    if (itemCount != STANDARD_REACTION_TARGETS) return FocusedReactionItemSpacing
+    val spare = availableWidth - targetSize * itemCount
+    val gaps = FocusedReactionItemSpacing * (itemCount - 1)
+    return if (spare >= 0.dp && spare < gaps) 0.dp else FocusedReactionItemSpacing
+}
 
 /**
  * Balances the reaction rail over as few rows as the width allows, so every configured choice keeps
@@ -80,8 +107,8 @@ internal fun focusedReactionItemsPerRow(
     targetSize: Dp = FocusedReactionTargetSize,
 ): Int {
     if (itemCount <= 1) return itemCount.coerceAtLeast(1)
-    val step = targetSize + FocusedReactionItemSpacing
-    val fitting = ((availableWidth + FocusedReactionItemSpacing) / step).toInt().coerceAtLeast(1)
+    val gap = focusedReactionGap(itemCount, availableWidth, targetSize)
+    val fitting = ((availableWidth + gap) / (targetSize + gap)).toInt().coerceAtLeast(1)
     // A width that holds everything leaves one row, and the even split then returns every item.
     val rows = ceil(itemCount.toFloat() / fitting).toInt()
     return ceil(itemCount.toFloat() / rows).toInt()
@@ -192,11 +219,13 @@ internal fun FocusedReactionRail(
         BoxWithConstraints(modifier = Modifier.padding(FocusedReactionRailInset)) {
             // The full picker travels with the reactions, so it wraps with them instead of
             // competing with them for one row's worth of width.
-            val perRow = focusedReactionItemsPerRow(quickReactions.size + 1, maxWidth, sizing.target)
-            val wraps = quickReactions.size + 1 > perRow
+            val count = quickReactions.size + 1
+            val perRow = focusedReactionItemsPerRow(count, maxWidth, sizing.target)
+            val gap = focusedReactionGap(count, maxWidth, sizing.target)
+            val wraps = count > perRow
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(FocusedReactionItemSpacing, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(FocusedReactionItemSpacing),
                 maxItemsInEachRow = perRow,
             ) {

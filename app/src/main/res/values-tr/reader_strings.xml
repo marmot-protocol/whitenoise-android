@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="text_attachment_reader_title">Dosya</string>
+    <string name="nostr_event_view_data">Etkinlik verilerini görüntüle</string>
+    <string name="nostr_event_data_title">Etkinlik verileri</string>
+    <string name="nostr_event_copy_json">JSON kopyala</string>
+    <string name="nostr_event_data_id">Etkinlik kimliği</string>
+    <string name="nostr_event_data_author">Yazar anahtarı</string>
+    <string name="nostr_event_data_kind">Tür</string>
+    <string name="nostr_event_data_created">Oluşturulma</string>
+    <string name="nostr_event_data_signature">İmza</string>
+    <string name="nostr_event_data_content">İçerik</string>
+    <string name="nostr_event_data_tags">Etiketler (%1$d)</string>
+    <string name="nostr_event_data_empty">Yok</string>
 </resources>

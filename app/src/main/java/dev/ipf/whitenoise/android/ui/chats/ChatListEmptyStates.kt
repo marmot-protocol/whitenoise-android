@@ -183,6 +183,10 @@ internal fun FirstRunTapEffect(
             val name = firstRun.takePendingAction()
             when (val action = WelcomeAction.entries.firstOrNull { it.name == name }) {
                 WelcomeAction.Search -> launchWelcomeSearch(null, onLaunch, onCreate)
+                WelcomeAction.CreateGroup -> {
+                    onLaunch(NewMessageFlowLaunch(origin = null, startInGroup = true))
+                    onCreate()
+                }
                 null -> Unit
                 else -> onWelcome(action)
             }

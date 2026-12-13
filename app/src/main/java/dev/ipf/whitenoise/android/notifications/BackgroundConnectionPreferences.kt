@@ -29,14 +29,6 @@ object BackgroundConnectionPreferences {
         }
     }
 
-    /**
-     * Persists a capability fallback before native delivery is disabled.
-     *
-     * This deliberately commits even when the in-memory value already equals
-     * [enabled]. A previous failed commit can still update SharedPreferences'
-     * process cache, so treating that cache hit as durable could lose the only
-     * restartable delivery path on process death.
-     */
     @SuppressLint("ApplySharedPref")
     fun setEnabledDurably(
         context: Context,
@@ -47,7 +39,6 @@ object BackgroundConnectionPreferences {
         return target.edit().putBoolean(KEY_ENABLED, enabled).commit()
     }
 
-    /** Commits only while current, then durably restores any explicit write that superseded it. */
     @SuppressLint("ApplySharedPref")
     internal fun setEnabledDurablyIf(
         context: Context,
@@ -60,13 +51,8 @@ object BackgroundConnectionPreferences {
         val (priorValue, priorWrite) =
             synchronized(writeIntentLock) {
                 val currentWrite = latestWrite.get()
-                val currentValue =
-                    if (currentWrite == writeBeforeRead) {
-                        loadedValue
-                    } else {
-                        target.getBoolean(KEY_ENABLED, true)
-                    }
-                currentValue to currentWrite
+                val value = if (currentWrite == writeBeforeRead) loadedValue else target.getBoolean(KEY_ENABLED, true)
+                value to currentWrite
             }
         return if (!isStillDesired()) {
             false
@@ -83,17 +69,13 @@ object BackgroundConnectionPreferences {
         }
     }
 
-    /** Records explicit Main-owned preference intent without waiting on disk I/O. */
     private fun recordWriteIntent(enabled: Boolean) {
-        latestWrite.updateAndGet { previous ->
-            BackgroundConnectionWriteIntent(
-                generation = if (previous.generation == Long.MAX_VALUE) 1L else previous.generation + 1L,
-                enabled = enabled,
-            )
+        latestWrite.updateAndGet { prev ->
+            val next = if (prev.generation == Long.MAX_VALUE) 1L else prev.generation + 1L
+            BackgroundConnectionWriteIntent(next, enabled)
         }
     }
 
-    /** Replays the newest explicit value until no newer apply raced the compensating commit. */
     @SuppressLint("ApplySharedPref")
     private fun restoreLatestWrite(
         target: SharedPreferences,
@@ -111,5 +93,8 @@ object BackgroundConnectionPreferences {
         }
     }
 
-    private fun preferences(context: Context) = context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+    private fun preferences(context: Context): SharedPreferences {
+        val app = context.applicationContext
+        return app.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+    }
 }

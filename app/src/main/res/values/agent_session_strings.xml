@@ -178,4 +178,6 @@
     <string name="agent_account_badge_label">Agent</string>
     <!-- TalkBack accessibility label for the badge identifying an AI agent account. -->
     <string name="agent_account_badge_description">AI agent</string>
+    <string name="agent_setting_suggestions">Suggestions only. Availability depends on the agent.</string>
+    <string name="agent_setting_no_choices">This agent hasn\'t shared any choices yet.</string>
 </resources>
