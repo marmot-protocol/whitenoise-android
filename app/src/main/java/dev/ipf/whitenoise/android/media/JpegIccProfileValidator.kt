@@ -192,7 +192,7 @@ private fun parseValidIccTagTable(profile: ByteArray): Map<String, IccTagSlice>?
     if (tagTableEndLong > profile.size.toLong()) return null
     val tagTableEnd = tagTableEndLong.toInt()
     val tags = HashMap<String, IccTagSlice>(tagCount)
-    val intervals = ArrayList<Pair<Int, Int>>(tagCount)
+    val slices = ArrayList<IccTagSlice>(tagCount)
     for (index in 0 until tagCount) {
         val entryOffset = ICC_MIN_PROFILE_BYTES + index * ICC_TAG_ENTRY_BYTES
         if (!isPrintableAsciiFourCc(profile, entryOffset)) return null
@@ -204,11 +204,11 @@ private fun parseValidIccTagTable(profile: ByteArray): Map<String, IccTagSlice>?
         if (dataSize < ICC_MIN_TAG_ELEMENT_BYTES || dataOffset + dataSize > profile.size.toLong()) return null
         val start = dataOffset.toInt()
         if (!hasValidIccTagElementHeader(profile, start)) return null
-        tags[tagSig] = IccTagSlice(offset = start, size = dataSize.toInt())
-        val paddedEnd = min(profile.size.toLong(), (dataOffset + dataSize + 3L) and 3L.inv()).toInt()
-        intervals.add(start to paddedEnd)
+        val slice = IccTagSlice(offset = start, size = dataSize.toInt())
+        tags[tagSig] = slice
+        slices.add(slice)
     }
-    return if (coversTagDataWithoutGaps(intervals, tagTableEnd, profile.size)) tags else null
+    return if (coversTagDataWithoutGapsOrOverlap(slices, tagTableEnd, profile.size)) tags else null
 }
 
 /**
@@ -223,6 +223,7 @@ private fun hasValidColorTransformTags(
     if (!isValidXyzTag(profile, tags["wtpt"], requirePositiveY = true)) return false
     val deviceClass = ascii(profile, ICC_CLASS_OFFSET, 4)
     val dataSpace = ascii(profile, ICC_COLOR_SPACE_OFFSET, 4)
+    val pcs = ascii(profile, ICC_PCS_OFFSET, 4)
     val channels = ICC_COLOR_SPACE_CHANNELS[dataSpace] ?: return false
     val hasA2B0 =
         isValidLutTag(profile, tags["A2B0"], expectedIn = channels, expectedOut = ICC_PCS_CHANNELS, isA2B = true)
@@ -230,7 +231,7 @@ private fun hasValidColorTransformTags(
         isValidLutTag(profile, tags["B2A0"], expectedIn = ICC_PCS_CHANNELS, expectedOut = channels, isA2B = false)
     val hasValidLut = hasA2B0 && (deviceClass == "scnr" || hasB2A0)
     return when (dataSpace) {
-        "RGB " -> hasValidRgbMatrixTrc(profile, tags) || hasValidLut
+        "RGB " -> (pcs == "XYZ " && hasValidRgbMatrixTrc(profile, tags)) || hasValidLut
         "GRAY" -> isValidTrcTag(profile, tags["kTRC"]) || hasValidLut
         else -> hasValidLut
     }
@@ -417,11 +418,21 @@ private fun isValidLutABTag(
     if (bOff == 0L || invalidClut || invalidMatrix) return false
     val bCount = if (isA2B) outCh else inCh
     val aCount = if (isA2B) inCh else outCh
-    if (!isValidCurveSequence(profile, slice, bOff, bCount)) return false
-    if (matOff != 0L && !isValidSubOffset(matOff, ICC_LUT_AB_MATRIX_BYTES.toLong(), slice.size)) return false
-    if (mOff != 0L && !isValidCurveSequence(profile, slice, mOff, bCount)) return false
-    if (clutOff != 0L && !isValidLutABClut(profile, slice, clutOff, inCh, outCh)) return false
-    return aOff == 0L || isValidCurveSequence(profile, slice, aOff, aCount)
+    var maxEnd = validCurveSequenceEnd(profile, slice, bOff, bCount) ?: return false
+    if (matOff != 0L) {
+        if (!isValidSubOffset(matOff, ICC_LUT_AB_MATRIX_BYTES.toLong(), slice.size)) return false
+        maxEnd = maxOf(maxEnd, matOff.toInt() + ICC_LUT_AB_MATRIX_BYTES)
+    }
+    if (mOff != 0L) {
+        maxEnd = maxOf(maxEnd, validCurveSequenceEnd(profile, slice, mOff, bCount) ?: return false)
+    }
+    if (clutOff != 0L) {
+        maxEnd = maxOf(maxEnd, validLutABClutEnd(profile, slice, clutOff, inCh, outCh) ?: return false)
+    }
+    if (aOff != 0L) {
+        maxEnd = maxOf(maxEnd, validCurveSequenceEnd(profile, slice, aOff, aCount) ?: return false)
+    }
+    return slice.size - maxEnd in 0..3
 }
 
 private fun isValidSubOffset(
@@ -434,45 +445,45 @@ private fun isValidSubOffset(
         relOffset + minLength <= tagSize.toLong()
 
 @Suppress("ReturnCount")
-private fun isValidCurveSequence(
+private fun validCurveSequenceEnd(
     profile: ByteArray,
     slice: IccTagSlice,
     relOffset: Long,
     count: Int,
-): Boolean {
-    if (!isValidSubOffset(relOffset, ICC_CURV_HEADER_BYTES.toLong(), slice.size)) return false
+): Int? {
+    if (!isValidSubOffset(relOffset, ICC_CURV_HEADER_BYTES.toLong(), slice.size)) return null
     var cursor = relOffset.toInt()
     for (index in 0 until count) {
-        val len = validCurveByteLength(profile, slice.offset + cursor, slice.size - cursor) ?: return false
+        val len = validCurveByteLength(profile, slice.offset + cursor, slice.size - cursor) ?: return null
         val padded = (len + 3) and 3.inv()
         cursor += if (index + 1 < count) padded else len
-        if (cursor > slice.size) return false
+        if (cursor > slice.size) return null
     }
-    return true
+    return cursor
 }
 
 @Suppress("ReturnCount")
-private fun isValidLutABClut(
+private fun validLutABClutEnd(
     profile: ByteArray,
     slice: IccTagSlice,
     relOffset: Long,
     inCh: Int,
     outCh: Int,
-): Boolean {
-    if (!isValidSubOffset(relOffset, ICC_LUT_AB_CLUT_HEADER_BYTES.toLong(), slice.size)) return false
+): Int? {
+    if (!isValidSubOffset(relOffset, ICC_LUT_AB_CLUT_HEADER_BYTES.toLong(), slice.size)) return null
     val start = slice.offset + relOffset.toInt()
     val precision = u8(profile, start + 16)
-    if (precision !in 1..2) return false
-    if (u8(profile, start + 17) != 0 || u8(profile, start + 18) != 0 || u8(profile, start + 19) != 0) return false
+    if (precision !in 1..2) return null
+    if (u8(profile, start + 17) != 0 || u8(profile, start + 18) != 0 || u8(profile, start + 19) != 0) return null
     var cells = 1L
     val limit = slice.size.toLong()
     for (dim in 0 until inCh) {
         val points = u8(profile, start + dim)
-        if (points < ICC_MIN_GRID_POINTS || cells > limit / points) return false
+        if (points < ICC_MIN_GRID_POINTS || cells > limit / points) return null
         cells *= points
     }
-    val dataBytes = cells * outCh * precision
-    return relOffset + ICC_LUT_AB_CLUT_HEADER_BYTES.toLong() + dataBytes <= slice.size.toLong()
+    val endLong = relOffset + ICC_LUT_AB_CLUT_HEADER_BYTES.toLong() + cells * outCh * precision
+    return if (endLong <= slice.size.toLong()) endLong.toInt() else null
 }
 
 private fun safePow(
@@ -504,16 +515,23 @@ private fun isPrintableAsciiFourCc(
     return true
 }
 
-private fun coversTagDataWithoutGaps(
-    intervals: List<Pair<Int, Int>>,
+private fun coversTagDataWithoutGapsOrOverlap(
+    slices: List<IccTagSlice>,
     tagTableEnd: Int,
     profileSize: Int,
 ): Boolean {
-    val sorted = intervals.sortedBy { it.first }
+    val distinctRanges =
+        slices
+            .distinct()
+            .map { slice ->
+                val rawEnd = slice.offset.toLong() + slice.size.toLong()
+                val paddedEnd = min(profileSize.toLong(), (rawEnd + 3L) and 3L.inv())
+                slice.offset to paddedEnd.toInt()
+            }.sortedBy { it.first }
     var cursor = tagTableEnd
-    for ((start, end) in sorted) {
-        if (start > cursor) return false
-        if (end > cursor) cursor = end
+    for ((start, end) in distinctRanges) {
+        if (start != cursor) return false
+        cursor = end
     }
     return cursor == profileSize
 }

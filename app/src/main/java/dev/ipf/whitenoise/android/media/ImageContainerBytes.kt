@@ -201,14 +201,20 @@ internal fun stripPngMetadata(bytes: ByteArray): ByteArray? {
         if (chunkEndLong > bytes.size.toLong()) return null
         val chunkEnd = chunkEndLong.toInt()
         val type = ascii(bytes, pos + 4, 4)
+        if (type == "IEND") {
+            if (length != 0L) return null
+            out.write(bytes, pos, chunkEnd - pos)
+            return out.toByteArray()
+        }
         if (type in PNG_ALLOWED_CHUNKS) {
             out.write(bytes, pos, chunkEnd - pos)
         }
         pos = chunkEnd
-        if (type == "IEND") return out.toByteArray()
     }
     return null
 }
+
+private const val WEBP_ANIM_PAYLOAD_BYTES = 6L
 
 /** Walks RIFF chunks with a strict allowlist of WebP rendering chunks and rewrites the bounded RIFF size (#5133). */
 @Suppress("ReturnCount") // Each malformed RIFF boundary must fail closed before output.
@@ -236,8 +242,15 @@ internal fun stripWebpMetadata(bytes: ByteArray): ByteArray? {
                 }
                 out.write(chunk, 0, chunk.size)
             }
+            "ANIM" -> {
+                if (chunkSize != WEBP_ANIM_PAYLOAD_BYTES) return null
+                out.write(bytes, pos, paddedEnd - pos)
+            }
             "ANMF" -> if (!writeStrippedWebpAnmfChunk(bytes, dataStart, chunkSize, out)) return null
-            in WEBP_ALLOWED_CHUNKS -> out.write(bytes, pos, paddedEnd - pos)
+            in WEBP_ALLOWED_CHUNKS -> {
+                out.write(bytes, pos, 8 + chunkSize.toInt())
+                if ((chunkSize and 1L) == 1L) out.write(0)
+            }
             else -> Unit
         }
         pos = paddedEnd
@@ -273,7 +286,8 @@ private fun writeStrippedWebpAnmfChunk(
         if (subPaddedEndLong > frameEnd.toLong()) return false
         val subPaddedEnd = subPaddedEndLong.toInt()
         if (subType in WEBP_ANMF_ALLOWED_SUBCHUNKS) {
-            filteredPayload.write(bytes, subPos, subPaddedEnd - subPos)
+            filteredPayload.write(bytes, subPos, 8 + subSize.toInt())
+            if ((subSize and 1L) == 1L) filteredPayload.write(0)
             if (subType == "VP8 " || subType == "VP8L") hasBitstream = true
         }
         subPos = subPaddedEnd

@@ -239,6 +239,54 @@ class VoiceAndAllowlistMetadataScrubTest {
         assertFalse("nested C2PA subchunk must be stripped", "ANMF-C2PA-SECRET-2" in text)
         assertEquals((stripped.size - 8).toLong(), u32le(stripped, 4))
         assertEquals(ImageAnimationStatus.ANIMATED, MediaPipeline.imageAnimationStatus(stripped))
+        val expectedFrame1 = webpChunk("ANMF", frameHeader + webpChunk("VP8L", SAMPLE_VP8L_FRAME_1))
+        val expectedFrame2 = webpChunk("ANMF", frameHeader + webpChunk("VP8L", SAMPLE_VP8L_FRAME_2))
+        val expectedWebp =
+            animatedWebp(byteArrayOf(0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0), expectedFrame1, expectedFrame2)
+        assertArrayEquals(
+            "rebuilt ANMF frames and VP8L payloads must match exact scrubbed layout",
+            expectedWebp,
+            stripped,
+        )
+    }
+
+    @Test
+    fun pngRejectsNonemptyIendAndWebpRejectsOversizedAnimAndZeroesAnmfSubchunkPadding() {
+        val validPng = encodeBitmap(Bitmap.CompressFormat.PNG)
+        val iendOffset = validPng.size - 12
+        val pngWithNonemptyIend =
+            validPng.copyOfRange(0, iendOffset) +
+                pngChunk("IEND", "TAIL-SECRET".encodeToByteArray())
+        assertNull("nonempty PNG IEND chunk must fail closed", stripPngMetadata(pngWithNonemptyIend))
+
+        val oversizedAnimWebp =
+            ByteArrayOutputStream()
+                .apply {
+                    val body =
+                        "WEBP".encodeToByteArray() +
+                            webpChunk("VP8X", byteArrayOf(0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0)) +
+                            webpChunk("ANIM", ByteArray(6) + "ANIM-SECRET".encodeToByteArray()) +
+                            webpChunk("ANMF", ByteArray(16) + webpChunk("VP8L", SAMPLE_VP8L_FRAME_1))
+                    write("RIFF".encodeToByteArray())
+                    write(u32le(body.size))
+                    write(body)
+                }.toByteArray()
+        assertNull("ANIM chunk longer than 6 bytes must fail closed", stripWebpMetadata(oversizedAnimWebp))
+
+        // Odd-length VP8L subchunk inside ANMF whose trailing padding byte is nonzero (0x5a).
+        val oddVp8l = byteArrayOf(0x2f, 0x01, 0x02)
+        val rawOddSubchunk =
+            "VP8L".encodeToByteArray() + u32le(oddVp8l.size) + oddVp8l + byteArrayOf(0x5a)
+        val frameWithNonzeroPad = webpChunk("ANMF", ByteArray(16) + rawOddSubchunk)
+        val paddedWebp = animatedWebp(byteArrayOf(0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0), frameWithNonzeroPad)
+        val scrubbed = requireNotNull(stripWebpMetadata(paddedWebp))
+        val expectedCleanSubchunk = webpChunk("VP8L", oddVp8l)
+        val expectedClean =
+            animatedWebp(
+                byteArrayOf(0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+                webpChunk("ANMF", ByteArray(16) + expectedCleanSubchunk),
+            )
+        assertArrayEquals("nonzero ANMF subchunk padding byte must be rewritten as zero", expectedClean, scrubbed)
     }
 
     @Test

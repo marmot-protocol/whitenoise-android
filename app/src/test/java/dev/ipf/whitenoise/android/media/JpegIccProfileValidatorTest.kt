@@ -9,6 +9,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.awt.color.ColorSpace
+import java.awt.color.ICC_Profile
 
 /**
  * Verifies `mAB`/`mBA` ICC profiles with unequal input/output channel counts require a CLUT per
@@ -50,17 +52,75 @@ class JpegIccProfileValidatorTest {
         }
     }
 
+    @Test
+    fun rejectsRgbMatrixTrcWithLabPcsTrailingLutAbBytesAndOverlappingIccTags() {
+        val srgb = ICC_Profile.getInstance(ColorSpace.CS_sRGB).data
+        assertTrue("baseline real sRGB profile must validate", isValidIccProfileBytes(srgb))
+
+        val rgbWithLabPcs = srgb.copyOf()
+        "Lab ".encodeToByteArray().copyInto(rgbWithLabPcs, 20)
+        assertFalse("RGB matrix/TRC profile with Lab PCS must be rejected", isValidIccProfileBytes(rgbWithLabPcs))
+
+        val trailingLutProfile =
+            cmykLutAbProfile(
+                canary = "CMYK-TRAILING",
+                includeA2BClut = true,
+                includeB2AClut = true,
+                extraA2bTrailingBytes = "HIDDEN-TRAILING-PAYLOAD!".encodeToByteArray(),
+            )
+        assertFalse(
+            "mAB tag with >3 trailing unvalidated bytes must be rejected",
+            isValidIccProfileBytes(trailingLutProfile),
+        )
+
+        val overlappingTags = overlappingTagIccProfile()
+        assertFalse(
+            "overlapping non-identical ICC tag ranges must be rejected",
+            isValidIccProfileBytes(overlappingTags),
+        )
+    }
+
+    private fun overlappingTagIccProfile(): ByteArray {
+        val wtptData =
+            "XYZ \u0000\u0000\u0000\u0000".encodeToByteArray() +
+                u32be(0x0000f6d6) +
+                u32be(0x00010000) +
+                u32be(0x0000d32d)
+        val kTrcData = "curv\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000".encodeToByteArray()
+        val tagCount = 3
+        val tableEnd = 128 + 4 + tagCount * 12
+        val wtptOffset = tableEnd
+        val kTrcOffset = wtptOffset + wtptData.size
+        // Overlapping tag starts at wtptOffset with shorter size (12 < 20), which is NOT an identical alias.
+        val table =
+            "wtpt".encodeToByteArray() + u32be(wtptOffset) + u32be(wtptData.size) +
+                "desc".encodeToByteArray() + u32be(wtptOffset) + u32be(12) +
+                "kTRC".encodeToByteArray() + u32be(kTrcOffset) + u32be(kTrcData.size)
+        val totalSize = kTrcOffset + kTrcData.size
+        val header = ByteArray(128)
+        u32be(totalSize).copyInto(header, 0)
+        header[8] = 4
+        "mntr".encodeToByteArray().copyInto(header, 12)
+        "GRAY".encodeToByteArray().copyInto(header, 16)
+        "XYZ ".encodeToByteArray().copyInto(header, 20)
+        "acsp".encodeToByteArray().copyInto(header, 36)
+        return header + u32be(tagCount) + table + wtptData + kTrcData
+    }
+
     private fun cmykLutAbProfile(
         canary: String,
         includeA2BClut: Boolean,
         includeB2AClut: Boolean,
+        extraA2bTrailingBytes: ByteArray = ByteArray(0),
     ): ByteArray {
         val wtptData =
             "XYZ \u0000\u0000\u0000\u0000".encodeToByteArray() +
                 u32be(0x0000f6d6) +
                 u32be(0x00010000) +
                 u32be(0x0000d32d)
-        val a2b0Data = lutAbTag(type = "mAB ", inCh = 4, outCh = 3, bCount = 3, includeClut = includeA2BClut)
+        val a2b0Data =
+            lutAbTag(type = "mAB ", inCh = 4, outCh = 3, bCount = 3, includeClut = includeA2BClut) +
+                extraA2bTrailingBytes
         val b2a0Data = lutAbTag(type = "mBA ", inCh = 3, outCh = 4, bCount = 3, includeClut = includeB2AClut)
         val rawDesc = "text\u0000\u0000\u0000\u0000".encodeToByteArray() + canary.encodeToByteArray()
         val descPad = (4 - (rawDesc.size and 3)) and 3

@@ -416,11 +416,38 @@ class DocumentUploadPrivacyCoverageTest {
                 val ascii = String(sent, Charsets.ISO_8859_1)
                 assertFalse("com.android.version" in ascii)
                 assertTrue("voice-payload" in ascii)
+                assertM4aTimestampsZeroed(sent)
             } finally {
                 finishMediaFixture(controller, state)
                 Dispatchers.resetMain()
             }
         }
+
+    /** Verifies every `mvhd`, `tkhd`, and `mdhd` timestamp box in uploaded M4A bytes has zeroed timestamps. */
+    private fun assertM4aTimestampsZeroed(m4a: ByteArray) {
+        val timestampBoxes = listOf("mvhd", "tkhd", "mdhd")
+        val ascii = String(m4a, Charsets.ISO_8859_1)
+        for (box in timestampBoxes) {
+            val typeIndex = ascii.indexOf(box)
+            assertTrue("expected $box box in uploaded voice M4A", typeIndex >= 4)
+            // FullBox layout: [size:4][type:4][version:1][flags:3][creation_time:4][modification_time:4]
+            val creationOffset = typeIndex + 8
+            val modificationOffset = typeIndex + 12
+            val creation = readU32Be(m4a, creationOffset)
+            val modification = readU32Be(m4a, modificationOffset)
+            assertEquals("$box creation_time must be zeroed before upload", 0L, creation)
+            assertEquals("$box modification_time must be zeroed before upload", 0L, modification)
+        }
+    }
+
+    private fun readU32Be(
+        bytes: ByteArray,
+        offset: Int,
+    ): Long =
+        ((bytes[offset].toLong() and 0xffL) shl 24) or
+            ((bytes[offset + 1].toLong() and 0xffL) shl 16) or
+            ((bytes[offset + 2].toLong() and 0xffL) shl 8) or
+            (bytes[offset + 3].toLong() and 0xffL)
 
     /** What MDK received from one send, by file name, and how the send ended. */
     private class SentDocuments(
