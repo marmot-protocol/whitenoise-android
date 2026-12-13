@@ -183,6 +183,8 @@ class TtsLiveAutoReadTransactionTest {
                         assertFalse("superseded draft must never reach engine", spokenTexts.any { "Draft B." in it })
                     } finally {
                         listenJob.cancel()
+                        // The listener finishes cancelling on the main looper, which runBlocking would otherwise park.
+                        awaitCondition("live auto-read listener stops") { listenJob.isCompleted }
                     }
                 }
             } finally {
@@ -236,6 +238,8 @@ class TtsLiveAutoReadTransactionTest {
                         assertFalse("superseded draft must never reach engine", spokenTexts.any { "Draft B." in it })
                     } finally {
                         listenJob.cancel()
+                        // The listener finishes cancelling on the main looper, which runBlocking would otherwise park.
+                        awaitCondition("live auto-read listener stops") { listenJob.isCompleted }
                     }
                 }
             } finally {
