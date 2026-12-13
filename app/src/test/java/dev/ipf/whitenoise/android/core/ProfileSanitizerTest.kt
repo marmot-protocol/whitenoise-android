@@ -41,6 +41,13 @@ class ProfileSanitizerTest {
         assertEquals(prefix, ProfileSanitizer.displayName(prefix + "Ⓜ️"))
         assertEquals(prefix, ProfileSanitizer.displayName(prefix + "🈂️"))
         assertEquals(prefix + "🉐", ProfileSanitizer.displayName(prefix + "🉐"))
+
+        val separatedPrefix = "A".repeat(78)
+        for (glyph in listOf("Ⓜ️", "🈂️")) {
+            val saved = ProfileSanitizer.displayName("$separatedPrefix $glyph")
+            assertEquals(separatedPrefix, saved)
+            assertEquals(saved, ProfileSanitizer.displayName(saved))
+        }
     }
 
     @Test

@@ -245,7 +245,7 @@ private fun takeDisplayName(
     if (prefix.isEmpty() || value.getOrNull(prefix.length) != '\uFE0F') return prefix
     val emojiStart = value.offsetByCodePoints(prefix.length, -1)
     return if (compatibilityEmoji.matches(value.substring(emojiStart, prefix.length + 1))) {
-        prefix.substring(0, emojiStart)
+        prefix.substring(0, emojiStart).trimEnd()
     } else {
         prefix
     }

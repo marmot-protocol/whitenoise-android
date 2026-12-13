@@ -16,8 +16,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -87,18 +89,27 @@ class LoneCustomEmojiScreenshotTest : MessageBubbleFileAttachmentFixtures() {
     fun senderNicknameLargeRtl() = captureSenderNickname(Variant.LargeRtl)
 
     @Test
-    fun changingAnEmojiNicknameUpdatesTheExistingSenderLabel() {
-        val message = message(5, "See you there")
-        appState.profiles.seedPresentationForTest(message.record.sender, ProfilePresentation("Dana", avatarUrl = null))
-        composeRule.setContent { WhiteNoiseTheme { Bubble(message, showSenderName = true) } }
-        composeRule.runOnIdle { appState.setContactNickname(message.record.sender, "Ⓜ️") }
-        composeRule.onNodeWithText("Ⓜ️", useUnmergedTree = true).assertExists()
-        composeRule.runOnIdle { appState.setContactNickname(message.record.sender, "🉐") }
-        composeRule.onNodeWithText("Ⓜ️", useUnmergedTree = true).assertDoesNotExist()
-        composeRule.onNodeWithText("🉐", useUnmergedTree = true).assertExists()
-        composeRule.runOnIdle { appState.setContactNickname(message.record.sender, "") }
-        composeRule.onNodeWithText("🉐", useUnmergedTree = true).assertDoesNotExist()
-        composeRule.onNodeWithText("Dana", useUnmergedTree = true).assertExists()
+    fun changingAnEmojiNicknameUpdatesTheExistingSenderAndQuoteLabels() {
+        val incoming = message(5, "See you there")
+        val reply = message(6, "Sounds good", mine = true, hasReply = true)
+        val sender = incoming.record.sender
+        appState.profiles.seedPresentationForTest(sender, ProfilePresentation("Dana", avatarUrl = null))
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                Column {
+                    Bubble(incoming, showSenderName = true)
+                    Bubble(reply)
+                }
+            }
+        }
+        composeRule.runOnIdle { appState.setContactNickname(sender, "Ⓜ️") }
+        composeRule.onAllNodesWithText("Ⓜ️", useUnmergedTree = true).assertCountEquals(2)
+        composeRule.runOnIdle { appState.setContactNickname(sender, "🉐") }
+        composeRule.onAllNodesWithText("Ⓜ️", useUnmergedTree = true).assertCountEquals(0)
+        composeRule.onAllNodesWithText("🉐", useUnmergedTree = true).assertCountEquals(2)
+        composeRule.runOnIdle { appState.setContactNickname(sender, "") }
+        composeRule.onAllNodesWithText("🉐", useUnmergedTree = true).assertCountEquals(0)
+        composeRule.onAllNodesWithText("Dana", useUnmergedTree = true).assertCountEquals(2)
     }
 
     /** Renders the nickname through the live sender name lookup in the real message bubble. */

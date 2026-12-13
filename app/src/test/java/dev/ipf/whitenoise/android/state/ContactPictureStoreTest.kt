@@ -75,6 +75,20 @@ class ContactPictureStoreTest {
         assertEquals(0, root.walkTopDown().count(File::isFile))
     }
 
+    @Test
+    fun editorKeepsEmojiNicknameAfterReopeningTheStore() {
+        assertTrue(store.save("personal", "contact", "Ⓜ️", "", ContactPictureChange.Keep) { true })
+        assertTrue(store.save("work", "contact", "🉐", "", ContactPictureChange.Keep) { true })
+
+        val reopened = ContactPictureStore(preferences, root)
+        assertEquals("Ⓜ️", reopened.records.nickname("personal", "contact"))
+        assertEquals("🉐", reopened.records.nickname("work", "contact"))
+
+        assertTrue(reopened.save("personal", "contact", "", "", ContactPictureChange.Keep) { true })
+        assertNull(store.records.nickname("personal", "contact"))
+        assertEquals("🉐", store.records.nickname("work", "contact"))
+    }
+
     /** Revoked editor admission and malformed image bytes cannot partially replace saved private details. */
     @Test fun staleOwnerAndInvalidPixelsPreserveAllPreviousFields() {
         save("a", "contact", Color.RED)
