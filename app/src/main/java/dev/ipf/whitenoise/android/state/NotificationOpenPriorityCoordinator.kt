@@ -79,9 +79,13 @@ internal class NotificationOpenPriorityCoordinator(
         gate?.complete(Unit)
     }
 
-    /** Drops the staged cold-start hint when a share or link supersedes the tapped notification. */
-    fun clearColdStartTarget() {
+    /**
+     * A share or link superseded the tapped notification: drop its cold-start hint and release its priority gate,
+     * so deferred maintenance does not wait out [maxDeferMs] for a first frame that will never commit.
+     */
+    fun supersedeTap() {
         coldStartTarget = null
+        releaseRoute()
     }
 
     /** Consumes the one-shot cold-start notification target hint, if any. */

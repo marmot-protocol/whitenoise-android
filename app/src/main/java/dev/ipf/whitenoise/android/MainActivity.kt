@@ -458,7 +458,7 @@ class MainActivity : AppCompatActivity() {
             appState.startNotificationRouteTrace(routing.notificationRequestId, lifecycleClass, target)
         }
         if (hasNewRoute) profileLinks.replace(routing.profilePayload)
-        if (hasNewRoute && target == null) appState.notificationOpenPriority.clearColdStartTarget()
+        if (hasNewRoute && target == null) appState.notificationOpenPriority.supersedeTap()
         inboundShareRequest = routing.shareRequest
     }
 

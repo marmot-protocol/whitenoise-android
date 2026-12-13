@@ -53,6 +53,28 @@ class NotificationOpenPriorityCoordinatorTest {
             assertEquals(1, runs)
         }
 
+    /** A share or link replacing a newer, still-unarmed tap releases maintenance at once instead of at the cap. */
+    @Test
+    fun supersedingShareReleasesTheNewerTapsGate() =
+        runTest {
+            val coordinator = NotificationOpenPriorityCoordinator(maxDeferMs = 1_500L)
+            val scope = TestScope(StandardTestDispatcher(testScheduler))
+            var runs = 0
+            coordinator.beginRoute(requestId = 1L, target = target, stageColdStart = false)
+            coordinator.runOrDeferForegroundMaintenance(scope, { true }) { runs += 1 }
+            coordinator.beginRoute(requestId = 2L, target = target, stageColdStart = true)
+            // The router retires only the armed request, so this release targets the replaced tap and is a no-op.
+            coordinator.releaseRoute(requestId = 1L)
+            testScheduler.runCurrent()
+            assertEquals(0, runs)
+
+            coordinator.supersedeTap()
+            testScheduler.runCurrent()
+
+            assertEquals("maintenance must not wait out the cap", 1, runs)
+            assertNull(coordinator.consumeColdStartTarget())
+        }
+
     /** Clearing the staged hint makes cold-start bootstrap fall back to normal account restoration. */
     @Test
     fun clearedColdStartHintIsNotConsumed() {
@@ -60,7 +82,7 @@ class NotificationOpenPriorityCoordinatorTest {
         coordinator.beginRoute(requestId = 1L, target = target, stageColdStart = true)
         assertTrue(coordinator.hasEligibleColdStartMessageTarget(false, false, false))
 
-        coordinator.clearColdStartTarget()
+        coordinator.supersedeTap()
 
         assertFalse(coordinator.hasEligibleColdStartMessageTarget(false, false, false))
         assertNull(coordinator.consumeColdStartTarget())
