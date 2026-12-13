@@ -24,6 +24,7 @@ class ProfileSanitizerTest {
         assertEquals("finance", ProfileSanitizer.displayName("ﬁnance")) // ﬁ ligature
     }
 
+    /** Keeps picker emoji intact while folding the surrounding text and explicit text forms. */
     @Test
     fun displayNamesPreserveEmojiThatHaveCompatibilityMappings() {
         val emoji = "‼️ ⁉️ ™️ ℹ️ Ⓜ️ ㊗️ ㊙️ 🈂️ 🈷️ 🈁 🈚 🈯 🈲 🈳 🈴 🈵 🈶 🈸 🈹 🈺 🉐 🉑"
@@ -33,8 +34,10 @@ class ProfileSanitizerTest {
         }
         assertEquals("Ⓜ️🉐", ProfileSanitizer.displayName(" \u202EⓂ️🉐\u200B "))
         assertEquals("TM M i", ProfileSanitizer.displayName("™ Ⓜ ℹ"))
+        assertEquals("無\uFE0E", ProfileSanitizer.displayName("🈚\uFE0E"))
     }
 
+    /** Truncates without splitting an emoji or leaving a trailing space that the next read will remove. */
     @Test
     fun displayNameLimitKeepsCompatibilityEmojiWhole() {
         val prefix = "A".repeat(79)
@@ -48,6 +51,9 @@ class ProfileSanitizerTest {
             assertEquals(separatedPrefix, saved)
             assertEquals(saved, ProfileSanitizer.displayName(saved))
         }
+        val savedAtSpace = ProfileSanitizer.displayName("${separatedPrefix}🈁 X")
+        assertEquals("${separatedPrefix}🈁", savedAtSpace)
+        assertEquals(savedAtSpace, ProfileSanitizer.displayName(savedAtSpace))
     }
 
     @Test

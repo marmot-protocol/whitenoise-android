@@ -210,7 +210,7 @@ private val SUBDIVISION_FLAGS =
     )
 
 // Fully qualified emoji from the picker whose characters have compatibility mappings.
-private val compatibilityEmoji = Regex("[‼⁉™ℹⓂ㊗㊙🈂🈷]\uFE0F|[🈁🈚🈯🈲🈳🈴🈵🈶🈸🈹🈺🉐🉑]")
+private val compatibilityEmoji = Regex("[‼⁉™ℹⓂ㊗㊙🈂🈷]\uFE0F|[🈁🈚🈯🈲🈳🈴🈵🈶🈸🈹🈺🉐🉑](?!\uFE0E)")
 
 /**
  * NFKC folds compatibility/fullwidth look-alikes to their canonical forms
@@ -236,19 +236,19 @@ private fun normalizeCompatibilityForms(value: String): String {
     }
 }
 
-// Keep a compatibility emoji whole when the display-name limit lands on its selector.
+/** Keeps compatibility emoji whole and removes trailing space exposed by truncation. */
 private fun takeDisplayName(
     value: String,
     maxLength: Int,
 ): String {
     val prefix = ProfileSanitizer.safeTake(value, maxLength)
-    if (prefix.isEmpty() || value.getOrNull(prefix.length) != '\uFE0F') return prefix
-    val emojiStart = value.offsetByCodePoints(prefix.length, -1)
-    return if (compatibilityEmoji.matches(value.substring(emojiStart, prefix.length + 1))) {
-        prefix.substring(0, emojiStart).trimEnd()
-    } else {
-        prefix
+    if (prefix.isNotEmpty() && value.getOrNull(prefix.length) == '\uFE0F') {
+        val emojiStart = value.offsetByCodePoints(prefix.length, -1)
+        if (compatibilityEmoji.matches(value.substring(emojiStart, prefix.length + 1))) {
+            return prefix.substring(0, emojiStart).trimEnd()
+        }
     }
+    return prefix.trimEnd()
 }
 
 private fun matchSubdivisionFlagAt(

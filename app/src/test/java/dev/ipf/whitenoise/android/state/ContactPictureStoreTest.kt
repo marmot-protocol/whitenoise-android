@@ -75,6 +75,7 @@ class ContactPictureStoreTest {
         assertEquals(0, root.walkTopDown().count(File::isFile))
     }
 
+    /** Persists exact emoji in each account and clears only the edited account's nickname. */
     @Test
     fun editorKeepsEmojiNicknameAfterReopeningTheStore() {
         assertTrue(store.save("personal", "contact", "Ⓜ️", "", ContactPictureChange.Keep) { true })

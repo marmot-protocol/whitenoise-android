@@ -79,15 +79,19 @@ class LoneCustomEmojiScreenshotTest : MessageBubbleFileAttachmentFixtures() {
     /** Lone emoji keep sticker size and mirror their alignment with large text in RTL. */
     @Test fun largeFontRtl() = capture(Variant.LargeRtl)
 
+    /** Shows native, bundled and device-local emoji nicknames in the light theme. */
     @Test
     fun senderNickname() = captureSenderNickname(Variant.Light)
 
+    /** Shows the same group sender nicknames in the dark theme. */
     @Test
     fun senderNicknameDark() = captureSenderNickname(Variant.Dark)
 
+    /** Exercises the sender labels with larger text in right-to-left layout. */
     @Test
     fun senderNicknameLargeRtl() = captureSenderNickname(Variant.LargeRtl)
 
+    /** Refreshes both existing labels on edit and restores the public name on clear. */
     @Test
     fun changingAnEmojiNicknameUpdatesTheExistingSenderAndQuoteLabels() {
         val incoming = message(5, "See you there")
