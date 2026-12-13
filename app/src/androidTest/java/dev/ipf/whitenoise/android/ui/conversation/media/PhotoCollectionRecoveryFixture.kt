@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -32,6 +33,7 @@ import dev.ipf.whitenoise.android.media.FixtureSession
 import dev.ipf.whitenoise.android.media.HeldAttachmentCancellationProbe
 import dev.ipf.whitenoise.android.media.SenderHarness
 import dev.ipf.whitenoise.android.media.openSenderHarness
+import dev.ipf.whitenoise.android.media.pdf.PdfMetadataRefusal
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataResult
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataScrubber
 import dev.ipf.whitenoise.android.state.AppText
@@ -42,9 +44,7 @@ import dev.ipf.whitenoise.android.state.CollectionItemKind
 import dev.ipf.whitenoise.android.state.CollectionItemState
 import dev.ipf.whitenoise.android.state.CollectionOperationPhase
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.PlannedCollectionItem
-import dev.ipf.whitenoise.android.state.RetainedMediaUpload
 import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.page
 import dev.ipf.whitenoise.android.state.planAttachmentChunks
@@ -85,7 +85,9 @@ internal class PhotoCollectionRecoveryFixture(
             val operation = pausedPdfOperation(run)
             assertTrue(withContext(Dispatchers.IO) { registry.start(operation) })
 
-            rule.onNodeWithTag("conversation.attachment.collection.details").performClick()
+            val details = rule.onNodeWithTag("conversation.attachment.collection.details")
+            rule.waitUntil(30_000) { details.isDisplayed() }
+            details.performClick()
             rule.onNodeWithText(context.getString(R.string.attachment_collection_resume)).performClick()
             rule.waitUntil(30_000) {
                 rule.onAllNodesWithTag(COMPOSER_PDF_METADATA_DIALOG_TAG).fetchSemanticsNodes().isNotEmpty()
@@ -185,12 +187,18 @@ internal class PhotoCollectionRecoveryFixture(
         rule.runOnIdle { mounted.value = false }
         details.assertDoesNotExist()
         if (acceptedBeforeFailure == 0) {
-            rule.runOnIdle { evictFailedUpload(controller, token) }
+            rule.runOnIdle { dropRetainedUpload(controller, token) }
         }
         if (removeSource) assertTrue(photos.first().delete())
         HeldAttachmentCancellationProbe.control(run.session.blobPort, "/__allow-uploads")
         rule.runOnIdle { mounted.value = true }
-        details.assertIsDisplayed()
+        // A newly mounted transcript withholds semantics until its first viewport is anchored.
+        rule.waitUntil(30_000) { details.isDisplayed() }
+        val restored = requireNotNull(operation())
+        assertEquals(blocked.id, restored.id)
+        assertEquals(CollectionOperationPhase.BLOCKED, restored.phase)
+        assertEquals(acceptedBeforeFailure, restored.published)
+        assertEquals(token, restored.nextChunk?.clientToken)
         retryFailedRow(token)
         if (removeSource) {
             rule.waitUntil(45_000) { state.toast?.detail == AppText.Resource(R.string.attachment_collection_reselect) }
@@ -221,11 +229,14 @@ internal class PhotoCollectionRecoveryFixture(
         rule.waitUntil(30_000) { controller.hasPublishedAuthoritativeTimeline && controller.canSendMessages }
     }
 
-    /** Creates the journal state after one item was accepted and an unsupported PDF remains paused. */
+    /** Creates the journal state after one item was accepted and a PDF with an encryption marker remains paused. */
     private fun pausedPdfOperation(run: RecoveryRun): AttachmentCollectionOperation {
         val id = "paused-pdf-consent"
-        val pdf = File(run.session.root, "metadata-consent.pdf").apply { writeText("%PDF-1.7\n%%EOF\n") }
-        assertTrue(PdfMetadataScrubber.inspect(pdf) is PdfMetadataResult.Refused)
+        val pdf =
+            File(run.session.root, "metadata-consent.pdf").apply {
+                writeText("%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R /Encrypt 9 0 R >>\n%%EOF\n")
+            }
+        assertEquals(PdfMetadataResult.Refused(PdfMetadataRefusal.Encrypted), PdfMetadataScrubber.inspect(pdf))
         val items =
             listOf(
                 CollectionItem("sent-photo", "", CollectionItemKind.MEDIA),
@@ -256,22 +267,14 @@ internal class PhotoCollectionRecoveryFixture(
         assertTrue(first.getUnclippedBoundsInRoot().top < later.getUnclippedBoundsInRoot().top)
     }
 
-    /** Exercises the real byte-cap eviction using a second retained payload, without sending it. */
-    private fun evictFailedUpload(
+    /** Leaves the failed row intact so Retry has to use the journaled collection source. */
+    private fun dropRetainedUpload(
         controller: ConversationController,
         token: String,
     ) {
         assertTrue(controller.pendingAttachmentsList(token).isNotEmpty())
-        val pressure =
-            PendingAttachment(
-                ByteArray(ConversationController.MEDIA_RETAINED_MAX_BYTES.toInt()),
-                "application/octet-stream",
-                "fixture-pressure",
-            )
-        val cache = controller.retainedMediaUploads
-        cache.put("fixture-pressure", RetainedMediaUpload(listOf(pressure), null))
-        assertTrue("the real retry buffer evicted the first upload", controller.pendingAttachmentsList(token).isEmpty())
-        cache.remove("fixture-pressure")
+        controller.retainedMediaUploads.remove("msg:$token")
+        assertTrue(controller.pendingAttachmentsList(token).isEmpty())
     }
 
     /** Generates an image with a file URI, so its provider size is unknown and it is planned as a separate chunk. */

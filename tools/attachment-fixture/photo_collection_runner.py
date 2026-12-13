@@ -11,6 +11,15 @@ from fixture_relay import FixtureRelay
 from fixture_server import FixtureServer, Handler
 
 
+TEST_CLASS = "dev.ipf.whitenoise.android.ui.conversation.media.AttachmentCollectionJourneyAndroidTest"
+METHODS = (
+    "retriesBeforeFirstPhotoAfterReturning",
+    "retriesOnlyTheUnsentPhotoAfterReturning",
+    "identifiesAnUnavailableSourceAfterReturning",
+    "promptsForPdfConsentAfterClosingTimelineDetails",
+)
+
+
 class PhotoRecoveryHandler(Handler):
     """Refuse uploads after the selected initial successes, without interrupting relay delivery."""
 
@@ -49,7 +58,6 @@ class PhotoRecoveryHandler(Handler):
 
 def instrument(adb, serial, reports, methods):
     """Keep the app installed and run the explicitly selected collection methods."""
-    name = "dev.ipf.whitenoise.android.ui.conversation.media.AttachmentCollectionJourneyAndroidTest"
     ports = []
     with tempfile.TemporaryDirectory(prefix="wn-photo-recovery-") as directory:
         blob = FixtureServer(Path(directory))
@@ -70,7 +78,7 @@ def instrument(adb, serial, reports, methods):
             report = subprocess.run(
                 [
                     adb, "-s", serial, "shell", "am", "instrument", "-w",
-                    "-e", "class", ",".join(f"{name}#{method}" for method in methods),
+                    "-e", "class", ",".join(f"{TEST_CLASS}#{method}" for method in methods),
                     "-e", "photoCollectionRecovery", "true",
                     "-e", "fixtureBlobPort", str(blob.server_port),
                     "-e", "fixtureRelayPort", str(relay.port),
@@ -84,7 +92,13 @@ def instrument(adb, serial, reports, methods):
             reports.write_text(report.stdout + report.stderr)
             expected = f"OK ({len(methods)} {'test' if len(methods) == 1 else 'tests'})"
             if report.returncode or expected not in report.stdout:
-                raise RuntimeError(f"Photo collection recovery did not pass. See {reports}")
+                lines = set(report.stdout.splitlines())
+                failed = [
+                    method for method in METHODS
+                    if method in methods and f"Error in {method}({TEST_CLASS}):" in lines
+                ]
+                summary = f"Failed methods: {', '.join(failed)}." if failed else "No named method failure was reported."
+                raise RuntimeError(f"Photo collection recovery did not pass. {summary} See {reports}")
         finally:
             blob.upload_ready.set()
             for port in ports:
@@ -102,18 +116,12 @@ def main():
     parser.add_argument("--adb", default="adb")
     parser.add_argument("--serial", required=True)
     parser.add_argument("--report", required=True, type=Path)
-    methods = (
-        "retriesBeforeFirstPhotoAfterReturning",
-        "retriesOnlyTheUnsentPhotoAfterReturning",
-        "identifiesAnUnavailableSourceAfterReturning",
-        "promptsForPdfConsentAfterClosingTimelineDetails",
-    )
-    parser.add_argument("--method", action="append", choices=methods)
+    parser.add_argument("--method", action="append", choices=METHODS)
     args = parser.parse_args()
     if (not args.serial.startswith("emulator-")
             or adb_command(args.adb, args.serial, "shell", "getprop", "ro.kernel.qemu").strip() != "1"):
         parser.error("a disposable emulator is required")
-    instrument(args.adb, args.serial, args.report, args.method or methods)
+    instrument(args.adb, args.serial, args.report, args.method or METHODS)
     print(f"Photo collection recovery passed. Report at {args.report}")
 
 
