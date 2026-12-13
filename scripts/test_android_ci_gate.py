@@ -702,30 +702,30 @@ class AndroidCiGateTest(unittest.TestCase):
         """Every workload restores its own task cache; only shared branches write.
 
         Branch-scoped PR entries cannot be shared yet still count toward the
-        repository quota, where they evicted the master entries every PR restores.
+        repository quota, where they evicted the shared entries every PR restores.
         """
         gradle_setup_steps = re.findall(
             r'(?ms)^      - name: Set up Gradle\n.*?(?=^      - |^  [a-z]|\Z)',
             self.workflow,
         )
         self.assertEqual(len(gradle_setup_steps), 7)
-        shared = "github.ref != 'refs/heads/master' }}"
+        shared = "github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/master'"
         for step in gradle_setup_steps:
             if step in self.coverage or step in self.compile_tests:
                 # Report tasks and compile handoff only; the shards own the cache entries.
                 self.assertIn('cache-read-only: true\n', step)
             elif step in self.tests_job:
                 # One shard per flavor writes; the others would race for the same key.
-                self.assertIn('cache-read-only: ${{ matrix.shard != 0 || ' + shared, step)
+                self.assertIn('cache-read-only: ${{ matrix.shard != 0 || (' + shared + ') }}', step)
             else:
-                self.assertIn('cache-read-only: ${{ ' + shared, step)
+                self.assertIn('cache-read-only: ${{ ' + shared + ' }}', step)
         self.assertNotIn('uses: actions/cache@', self.workflow)
         self.assertEqual(self.workflow.count('uses: actions/cache/restore@'), 8)
         self.assertEqual(self.workflow.count('uses: actions/cache/save@'), 2)
         save_step = self.named_step(self.tests_job, 'Save MarmotKit artifact')
         # Zapstore is the only flavor every event runs.
         self.assertIn("matrix.flavor == 'Zapstore' && matrix.shard == 0", save_step)
-        self.assertIn("github.ref == 'refs/heads/master'", save_step)
+        self.assertIn("(github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/master')", save_step)
         self.assertIn("steps.marmotkit-cache.outputs.cache-hit != 'true'", save_step)
         ffmpeg_restore = self.named_step(self.tooling_contracts, 'Restore pinned FFmpeg archive')
         ffmpeg_save = self.named_step(self.tooling_contracts, 'Save pinned FFmpeg archive')
@@ -738,20 +738,21 @@ class AndroidCiGateTest(unittest.TestCase):
             self.assertNotIn('restore-keys:', step)
 
     def test_gradle_cache_writers_outside_ci(self):
-        """Master keeps one Gradle home entry per lane that PR runs restore.
+        """Shared branches keep one Gradle home entry per lane that PR runs restore.
 
-        Each writer adds a few hundred MB per master push. Matrix duplicates and
-        master-only jobs read whichever entry is newest instead, so two pushes
-        fit in the repository cache quota. Jobs that decode a signing keystore
-        restore nothing, because preview builds run PR code on master's cache scope.
+        Each writer adds a few hundred MB per shared-branch push. Matrix duplicates and
+        read-only jobs read whichever entry is newest instead, and no workflow may use
+        combined actions/cache@ writes that create duplicate PR-scoped entries and evict
+        the shared Gradle caches. Jobs that decode a signing keystore restore nothing,
+        because preview builds run PR code on the repository's cache scope.
         """
-        master_only = "github.ref != 'refs/heads/master' }}"
+        shared = "github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/master'"
         expected = {
             'android-instrumented.yml': [
                 'true',  # The opt-in physical attachment APK build is read-only.
-                "${{ matrix.distribution != 'Zapstore' || " + master_only,
-                '${{ matrix.shard != 0 || ' + master_only,
-                '${{ ' + master_only,
+                "${{ matrix.distribution != 'Zapstore' || (" + shared + ') }}',
+                '${{ matrix.shard != 0 || (' + shared + ') }}',
+                '${{ ' + shared + ' }}',
                 'true',
             ],
             'android-production-release.yml': ['disabled'],
@@ -775,6 +776,9 @@ class AndroidCiGateTest(unittest.TestCase):
                     for step in steps
                 ]
                 self.assertEqual(found, values)
+        for workflow_path in sorted(WORKFLOW.parent.glob('*.yml')):
+            with self.subTest(workflow=workflow_path.name):
+                self.assertNotIn('uses: actions/cache@', workflow_path.read_text())
 
     def test_build_phases(self):
         """Packaging runs independently, with phase-specific diagnostics."""

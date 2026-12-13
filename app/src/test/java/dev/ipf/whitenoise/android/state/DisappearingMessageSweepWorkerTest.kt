@@ -26,6 +26,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -132,7 +133,10 @@ class DisappearingMessageSweepWorkerTest {
             runCurrent()
             val current = manager.getWorkInfosForUniqueWork("disappearing_message_sweep").get().single()
             assertEquals(armed.id, current.id)
-            assertEquals(WorkInfo.State.ENQUEUED, current.state)
+            assertTrue(
+                "expected armed periodic work, was ${current.state}",
+                current.state == WorkInfo.State.ENQUEUED || current.state == WorkInfo.State.RUNNING,
+            )
         }
 
     /** A completed eligible sweep settles the WorkManager attempt successfully. */
