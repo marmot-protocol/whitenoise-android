@@ -88,16 +88,7 @@ private suspend fun ConversationController.readSeedThumbnailsVerifiedByMdk(
     sessionEpoch: Long,
     pending: List<PendingSeedThumbnailWarm>,
 ): Map<String, MediaThumbnail> {
-    val candidates =
-        withContext(Dispatchers.IO) {
-            pending.mapNotNull { entry ->
-                runCatchingCancellable {
-                    appState.displayThumbnails
-                        .readStoredByAttachmentKey(entry.target.attachmentKey)
-                        ?.let { entry to it }
-                }.getOrNull()
-            }
-        }
+    val candidates = appState.readStoredWarmThumbnails(pending) { it.target.attachmentKey }
     if (candidates.isEmpty()) return emptyMap()
     return appState.warmPhotoPreviewGroupBatch(
         accountRef = account,

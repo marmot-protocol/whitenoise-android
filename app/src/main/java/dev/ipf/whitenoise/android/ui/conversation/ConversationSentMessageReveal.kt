@@ -43,7 +43,7 @@ internal fun RequestAcceptedSendTailOnFirstMeasure(
         if (previousTail != null && (!routeCanPresentSend || !floatingDictation)) return@SideEffect
         observed.value = newestId
         if (previousTail != null) {
-            coordinator.requestAcceptedSendTailOnNextMeasure(tailIndex, replacesPlacedReadingStart(previousTail))
+            coordinator.requestNewestTailOnNextMeasure(tailIndex, replacesPlacedReadingStart(previousTail))
         }
     }
 }

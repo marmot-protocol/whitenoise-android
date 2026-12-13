@@ -299,6 +299,33 @@ class ChatOpenImageFirstFrameTest {
         assertEquals(0, result.loadingOverlayFrames)
     }
 
+    /**
+     * A painted seed stays painted when the delayed page brings a message newer than the preview plus enough
+     * older rows to fill the viewport, and the newest row lands at the tail on that page's frame.
+     */
+    @Test
+    fun seedStaysPaintedWhenDelayedOverflowingPageBringsNewerMessage() {
+        val msgText = "c1".repeat(32)
+        val older = (0 until 40).map { timelineRecord("%064x".format(it + 1), 10uL + it.toULong(), "Older $it") }
+        val preview = timelineRecord(msgText, 100uL, "Preview text")
+        val latest = listOf(preview, timelineRecord("c2".repeat(32), 200uL, "Newer arrival"))
+        val newestOnArrival = mutableListOf<Boolean>()
+        val result =
+            runScenario(
+                records = (older + latest).map { it.copy(groupIdHex = GROUP) },
+                previewRow = chatRowWithPreview(msgText, "Preview text", null, 0u),
+                chatListOpen = true,
+                holdSnapshotFrames = 4,
+                expectedPixelColor = null,
+                onFrame = { newestOnArrival += hasText("Newer arrival") },
+            )
+
+        assertTrue(result.hadInitialSeed)
+        assertEquals(0, result.firstDrawFrame)
+        assertEquals(0, result.blankFrames)
+        assertTrue(newestOnArrival.last())
+    }
+
     /** A captioned photo seed renders its caption on frame 0, before the authoritative page arrives. */
     @Test
     fun captionedPhotoSeedRendersCaptionOnFrameZero() {
@@ -649,6 +676,7 @@ class ChatOpenImageFirstFrameTest {
         var bubbleSpinnerFrames = 0
         var blankFrames = 0
 
+        /** Records one frame's transcript draw, pixel match, loading overlay and bubble spinner. */
         fun sample(
             frame: Int,
             bmp: Bitmap,
@@ -664,6 +692,7 @@ class ChatOpenImageFirstFrameTest {
             if (firstPixelFrame == -1 && pixelsMatch(bmp)) firstPixelFrame = frame
         }
 
+        /** Snapshots the tallies, with [hadInitialSeed] from the scenario's controller. */
         fun result(hadInitialSeed: Boolean) =
             FirstFrameScenarioResult(
                 hadInitialSeed = hadInitialSeed,

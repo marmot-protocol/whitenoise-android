@@ -2,12 +2,10 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 
 import android.graphics.Bitmap
 import android.os.Looper
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -17,7 +15,6 @@ import androidx.compose.ui.test.percentOffset
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
@@ -54,7 +51,6 @@ import kotlinx.coroutines.ThreadContextElement
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -184,20 +180,21 @@ class MediaDisplayThumbnailPersistenceTest {
     /** A pending outgoing album tile with a seed-shaped reference still decodes its local bytes and opens. */
     @Test
     fun pendingOutgoingAlbumTileWithSeedShapedReferenceDecodesItsLocalBytesAndOpensTheViewer() {
-        val pending = queuePendingPhoto()
+        val pending = queuePendingPhoto(listOf(SEED_SHAPED_FILE_NAME, SECOND_SEED_SHAPED_FILE_NAME))
         val opened = AtomicInteger()
         composeRule.setContent {
             WhiteNoiseTheme {
-                MediaImageGridTile(
-                    messageIdHex = pending.record.messageIdHex,
-                    attachmentIndex = 0,
-                    reference = seedShapedReference(),
+                MediaVisualGridBubble(
+                    item = pending,
+                    attachments =
+                        listOf(
+                            IndexedValue(0, seedShapedReference()),
+                            IndexedValue(1, seedShapedReference().copy(fileName = SECOND_SEED_SHAPED_FILE_NAME)),
+                        ),
                     controller = controller,
                     appState = fixture.state,
+                    onOpenConversationMedia = { opened.incrementAndGet() },
                     mine = true,
-                    onTap = { opened.incrementAndGet() },
-                    overflowCount = 0,
-                    modifier = Modifier.size(160.dp),
                     uploading = true,
                 )
             }
@@ -447,7 +444,7 @@ class MediaDisplayThumbnailPersistenceTest {
      * Queues one in-memory PNG as a pending outgoing send and returns its optimistic row, which is not a seed. Sending
      * needs a resolved self member, so this swaps in a fixture whose active account appears in the group roster.
      */
-    private fun queuePendingPhoto(): TimelineMessage =
+    private fun queuePendingPhoto(fileNames: List<String> = listOf(SEED_SHAPED_FILE_NAME)): TimelineMessage =
         runBlocking {
             controller.onCleared()
             fixture.close()
@@ -473,8 +470,8 @@ class MediaDisplayThumbnailPersistenceTest {
                 )
             controller.retryMembers()
             assertTrue("the pending-photo controller must be able to send", controller.canSendMessages)
-            val attachment = PendingAttachment(imageBytes(), "image/png", SEED_SHAPED_FILE_NAME, "16x16")
-            val queued = requireNotNull(controller.queueAttachments(attachments = listOf(attachment), caption = null))
+            val attachments = fileNames.map { PendingAttachment(imageBytes(), "image/png", it, "16x16") }
+            val queued = requireNotNull(controller.queueAttachments(attachments = attachments, caption = null))
             val pending =
                 TimelineMessage(
                     id = queued.key,
@@ -482,7 +479,7 @@ class MediaDisplayThumbnailPersistenceTest {
                     status = MessageStatus.Pending,
                     timelineOrder = queued.optimisticOrder,
                 )
-            assertNotNull(controller.pendingAttachmentsList(pending.record.messageIdHex).single().inMemoryBytes)
+            assertTrue(controller.pendingAttachmentsList(pending.record.messageIdHex).all { it.inMemoryBytes != null })
             pending
         }
 
@@ -545,6 +542,9 @@ class MediaDisplayThumbnailPersistenceTest {
     private companion object {
         /** File name a seed-shaped reference carries. */
         const val SEED_SHAPED_FILE_NAME = "pending-photo.png"
+
+        /** File name of the album's second seed-shaped frame. */
+        const val SECOND_SEED_SHAPED_FILE_NAME = "pending-photo-2.png"
 
         /** Synthetic account ID for the pending-photo sender. */
         val SELF_ID = "5a".repeat(32)

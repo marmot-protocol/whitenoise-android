@@ -1448,6 +1448,7 @@ internal fun ConversationScreen(
         firstFrameSeed.anchorTailImmediately &&
             canSeedConversationTail(renderedTimeline.isNotEmpty(), controller.hasMoreBefore) &&
             (!navigationState.seedTailAwaitingAuthoritative || controller.hasPublishedAuthoritativeTimeline)
+    RequestSeedHandoffTailOnFirstMeasure(controller, scrollCoordinator, seededTailState, tailTimelineIndex)
     SeededConversationAnchorBaselineEffect(
         enabled = seededTailAlignmentReady,
         retryGeneration = seededTailAlignmentRetryGeneration,

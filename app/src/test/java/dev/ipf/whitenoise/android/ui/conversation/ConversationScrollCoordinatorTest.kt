@@ -36,7 +36,7 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
             runCurrent()
             assertEquals(ConversationScrollMode.ProgrammaticJump(null, ConversationScrollReason.Send), coordinator.mode)
 
-            coordinator.requestAcceptedSendTailOnNextMeasure(0, replacesPlacedReadingStart = false)
+            coordinator.requestNewestTailOnNextMeasure(0, replacesPlacedReadingStart = false)
             assertEquals(listOf(0), writer.nextMeasureRequests)
             assertFalse(reveal.isCompleted)
 
@@ -61,7 +61,7 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
             runCurrent()
             assertTrue(coordinator.isFollowingTailThroughPassiveCorrection)
 
-            coordinator.requestAcceptedSendTailOnNextMeasure(0, replacesPlacedReadingStart = false)
+            coordinator.requestNewestTailOnNextMeasure(0, replacesPlacedReadingStart = false)
             assertFalse(correction.await())
             assertEquals(listOf(0), writer.nextMeasureRequests)
             assertTrue(writer.writes.isEmpty())

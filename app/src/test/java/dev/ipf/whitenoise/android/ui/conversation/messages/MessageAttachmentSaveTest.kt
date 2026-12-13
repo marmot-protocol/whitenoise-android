@@ -47,6 +47,7 @@ class MessageAttachmentSaveTest {
         DocumentDestinationCancelledException().rethrowParentCancellation()
     }
 
+    /** A cancelled parent scope still cancels the batch instead of reading as a dismissed picker. */
     @Test(expected = CancellationException::class)
     fun parentCancellationStillEscapesAttachmentBatch() {
         CancellationException("parent cancelled").rethrowParentCancellation()
@@ -69,6 +70,18 @@ class MessageAttachmentSaveTest {
                 "surfaces.attachmentSaveInFlight = true" in saveBody &&
                 "appState.launchMutation" in saveBody &&
                 Regex("finally\\s*\\{\\s*surfaces\\.attachmentSaveInFlight = false").containsMatchIn(saveBody),
+        )
+    }
+
+    /** The action menu offers Save only where [saveAttachments] can run, so a seed row never shows an inert Save. */
+    @Test
+    fun actionMenuHidesSaveOnInitialSeed() {
+        val menuPath = "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleActionMenu.kt"
+        val menuSource = appModuleSource(menuPath)
+
+        assertTrue(
+            "canSave must exclude display-only seed rows",
+            "canSave = !deleted && !item.isInitialSeed && mediaReferences.isNotEmpty()" in menuSource,
         )
     }
 

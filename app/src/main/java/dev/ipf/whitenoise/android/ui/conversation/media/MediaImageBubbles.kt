@@ -632,6 +632,7 @@ internal fun rememberImageLoadState(
             attachmentIndex,
             reference.sourceEpoch,
             presentation != null || isSeededPreview,
+            seeded = isSeededPreview,
         )
     var cachedPlaintextOnEntry by cacheAvailability.cached
     val retainedPlaintextOnEntry =

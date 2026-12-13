@@ -8,9 +8,11 @@ import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
 import dev.ipf.whitenoise.android.media.DisplayThumbnailSource
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.MediaThumbnail
+import dev.ipf.whitenoise.android.media.StoredDisplayThumbnail
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.GROUP
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -76,6 +78,33 @@ class ChatListPhotoThumbnailWarmTest {
 
             val key = mediaCacheKey(MediaDownloadIntegrationFixture.ACCOUNT, req.groupIdHex, req.messageIdHex, 0)
             assertNull(fixture.state.cachedMediaThumbnailEntry(key, requestedMaxEdgePx = 0))
+        }
+
+    /** A cancellation after a read decoded its bitmap recycles that bitmap instead of leaving it to GC. */
+    @Test
+    fun cancelledStoredThumbnailReadRecyclesAlreadyDecodedBitmaps() =
+        runBlocking {
+            val req = request(0)
+            seedPersistedThumbnail(fixtureIndex = 0, messageIdHex = req.messageIdHex, attachmentIndex = 0)
+            val key = mediaCacheKey(MediaDownloadIntegrationFixture.ACCOUNT, GROUP, req.messageIdHex, 0)
+            val decoded = mutableListOf<StoredDisplayThumbnail>()
+
+            val cancelled =
+                runCatching {
+                    val read = { attachmentKey: String ->
+                        if (attachmentKey == CANCELLING_KEY) throw CancellationException("account switched")
+                        fixture.thumbnails.readStoredByAttachmentKey(attachmentKey)?.also { decoded += it }
+                    }
+                    fixture.state.readStoredWarmThumbnails(listOf(key, CANCELLING_KEY), read) { it }
+                }.exceptionOrNull()
+
+            assertTrue(cancelled is CancellationException)
+            assertEquals(1, decoded.size)
+            assertTrue(
+                decoded
+                    .single()
+                    .thumbnail.bitmap.isRecycled,
+            )
         }
 
     /** Pending, expired and non-photo previews are skipped and the target count stays bounded. */
@@ -227,3 +256,6 @@ class ChatListPhotoThumbnailWarmTest {
         )
     }
 }
+
+/** A key whose read cancels the batch, as an account switch would mid-read. */
+private const val CANCELLING_KEY = "cancelling-key"

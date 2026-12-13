@@ -161,7 +161,7 @@ internal fun MessageBubbleActionMenuHost(
                 !deleted &&
                 !keptMessages.isKept(keptMessageKey),
         canShare = inputs.canShare,
-        canSave = !deleted && mediaReferences.isNotEmpty() && !surfaces.attachmentSaveInFlight,
+        canSave = !deleted && !item.isInitialSeed && mediaReferences.isNotEmpty() && !surfaces.attachmentSaveInFlight,
         canInfo = !deleted,
         canReport = reportAudience != null,
         quickReactionEmojis = quickReactionEmojis,

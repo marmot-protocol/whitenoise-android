@@ -85,14 +85,7 @@ internal suspend fun WhiteNoiseAppState.warmChatListPhotoPreviewThumbnails(
     val sessionEpoch = mediaUploadSessionEpoch()
     val targets = selectChatListPhotoWarmTargets(accountRef, visibleItems, nowSeconds)
     if (targets.isEmpty()) return
-    val candidates =
-        withContext(Dispatchers.IO) {
-            targets.mapNotNull { target ->
-                runCatchingCancellable {
-                    displayThumbnails.readStoredByAttachmentKey(target.attachmentKey)?.let { target to it }
-                }.getOrNull()
-            }
-        }
+    val candidates = readStoredWarmThumbnails(targets) { it.attachmentKey }
     if (candidates.isEmpty()) return
     val byGroup = candidates.groupBy { it.first.groupIdHex }.entries.toList()
     var processedGroups = 0
@@ -116,6 +109,35 @@ internal suspend fun WhiteNoiseAppState.warmChatListPhotoPreviewThumbnails(
             }
         }
     }
+}
+
+/**
+ * Reads the persisted display thumbnail of each of [targets] off the main thread. The caller owns every returned
+ * bitmap. A cancellation or failure that lands after some reads decoded, including during the hop back from IO,
+ * recycles those bitmaps instead of leaving them to GC.
+ */
+internal suspend fun <T> WhiteNoiseAppState.readStoredWarmThumbnails(
+    targets: List<T>,
+    read: (String) -> StoredDisplayThumbnail? = displayThumbnails::readStoredByAttachmentKey,
+    attachmentKeyOf: (T) -> String,
+): List<Pair<T, StoredDisplayThumbnail>> {
+    val decoded = ArrayList<Pair<T, StoredDisplayThumbnail>>(targets.size)
+    try {
+        withContext(Dispatchers.IO) {
+            targets.forEach { target ->
+                runCatchingCancellable { read(attachmentKeyOf(target)) }
+                    .getOrNull()
+                    ?.let { decoded += target to it }
+            }
+        }
+    } catch (failure: Throwable) {
+        decoded.forEach {
+            it.second.thumbnail.bitmap
+                .recycle()
+        }
+        throw failure
+    }
+    return decoded
 }
 
 /**
