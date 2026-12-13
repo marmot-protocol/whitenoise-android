@@ -178,7 +178,9 @@ internal class MeasuredControlHandoff(
             originSurface = renderedSurface
             originRadius = renderedRadius
             originDecorationAlpha = renderedDecorationAlpha
-            originContentAlpha = renderedContentAlpha
+            // Leaving the chat already removed the closing editor, so a reopen reveals the remounted content from zero.
+            val reopening = separateContentFade && closeDestination != null && source == closeDestination
+            originContentAlpha = if (reopening && destination != source) 0f else renderedContentAlpha
         } else {
             val settled = surfaces[source]
             val sourceDecoration = settled?.decorationAlpha ?: 0f
