@@ -14,12 +14,16 @@ import java.util.Locale
 import kotlin.coroutines.resume
 
 private const val GIPHY_API_HOST = "api.giphy.com"
-private const val MAX_RESULTS = 24
+private const val GIPHY_MESSAGING_BUNDLE = "messaging_non_clips"
+internal const val GIPHY_PAGE_SIZE = 24
+internal const val GIPHY_MAX_PAGES = 3
+internal const val GIPHY_MAX_TOTAL_RESULTS = GIPHY_PAGE_SIZE * GIPHY_MAX_PAGES
 private const val MAX_RESPONSE_BYTES = 1024 * 1024
 private const val GIPHY_PREFERRED_MEDIA_BYTES = 2 * 1024 * 1024
 internal const val GIPHY_MAX_MEDIA_BYTES = 5 * 1024 * 1024
 internal const val GIPHY_QUERY_MAX_LENGTH = 50
 internal const val GIPHY_USER_AGENT = "WhiteNoise/Android"
+private const val GIPHY_DOWNSAMPLED_FRAMES = 6
 
 /** The title, bounded send rendition, and compact preview rendition used for picker tiles. */
 internal data class GiphySearchResult(
@@ -28,42 +32,78 @@ internal data class GiphySearchResult(
     val previewMedia: RemoteGiphyMedia = media,
 )
 
-/** Direct, user-initiated search. The key and query never follow redirects. */
+/** One decoded page of GIPHY results along with bounded pagination state. */
+internal data class GiphySearchPage(
+    val results: List<GiphySearchResult>,
+    val nextOffset: Int?,
+    val hasMore: Boolean,
+)
+
+/** Direct, user-initiated GIPHY search and trending client. Keys and queries never follow redirects. */
 internal class GiphySearchClient(
     private val apiKey: String,
     private val cache: GiphySearchCache = GiphySearchCache.shared,
 ) {
-    /** Returns null for a failed request or malformed response, and an empty list for no usable results. */
-    suspend fun search(
+    /** Fetches one bounded page of search results, reusing the TTL cache when available. */
+    suspend fun searchPage(
         query: String,
         language: String,
-    ): List<GiphySearchResult>? =
-        withContext(Dispatchers.IO) {
-            val url = giphySearchUrl(query, apiKey, language) ?: return@withContext emptyList()
-            val cacheGeneration = cache.currentGeneration()
-            cache.get(query, language)?.let { return@withContext it }
-            val bytes =
-                suspendCancellableCoroutine { continuation ->
-                    val response =
-                        SafeHttpsGet.get(
-                            url = url,
-                            maxBodyBytes = MAX_RESPONSE_BYTES,
-                            connectTimeoutMillis = 5_000,
-                            readTimeoutMillis = 8_000,
-                            requestHeaders = mapOf("Accept" to "application/json", "User-Agent" to GIPHY_USER_AGENT),
-                            maxRedirectHops = 0,
-                            hostAllowed = { it.host.equals(GIPHY_API_HOST, ignoreCase = true) },
-                            contentTypeAllowed = { it?.substringBefore(';')?.trim().equals("application/json", true) },
-                            registerCancellation = { cancel ->
-                                continuation.invokeOnCancellation { cancel() }
-                            },
-                        )
-                    continuation.resume(response)
-                }
-            bytes?.let { decodeGiphySearchResults(it.decodeToString()) }?.also { results ->
-                cache.put(query, language, results, expectedGeneration = cacheGeneration)
+        offset: Int = 0,
+    ): GiphySearchPage? {
+        val cacheGeneration = cache.currentGeneration()
+        return withContext(Dispatchers.IO) {
+            val url =
+                giphySearchUrl(query, apiKey, language, offset)
+                    ?: return@withContext GiphySearchPage(emptyList(), nextOffset = null, hasMore = false)
+            cache.getSearchPage(query, language, offset)?.let { return@withContext it }
+            fetchPage(url, offset)?.also { page ->
+                cache.putSearchPage(query, language, offset, page, expectedGeneration = cacheGeneration)
             }
         }
+    }
+
+    /** Fetches one bounded page of trending GIFs after explicit user action, reusing the TTL cache. */
+    suspend fun trendingPage(offset: Int = 0): GiphySearchPage? {
+        val cacheGeneration = cache.currentGeneration()
+        return withContext(Dispatchers.IO) {
+            val url =
+                giphyTrendingUrl(apiKey, offset)
+                    ?: return@withContext GiphySearchPage(emptyList(), nextOffset = null, hasMore = false)
+            cache.getTrendingPage(offset)?.let { return@withContext it }
+            fetchPage(url, offset)?.also { page ->
+                cache.putTrendingPage(offset, page, expectedGeneration = cacheGeneration)
+            }
+        }
+    }
+
+    /**
+     * Performs the bounded HTTPS GET without redirects and decodes the JSON body, returning null on any transport or
+     * format failure.
+     */
+    private suspend fun fetchPage(
+        url: String,
+        requestedOffset: Int,
+    ): GiphySearchPage? {
+        val bytes =
+            suspendCancellableCoroutine { continuation ->
+                val response =
+                    SafeHttpsGet.get(
+                        url = url,
+                        maxBodyBytes = MAX_RESPONSE_BYTES,
+                        connectTimeoutMillis = 5_000,
+                        readTimeoutMillis = 8_000,
+                        requestHeaders = mapOf("Accept" to "application/json", "User-Agent" to GIPHY_USER_AGENT),
+                        maxRedirectHops = 0,
+                        hostAllowed = { it.host.equals(GIPHY_API_HOST, ignoreCase = true) },
+                        contentTypeAllowed = { it?.substringBefore(';')?.trim().equals("application/json", true) },
+                        registerCancellation = { cancel ->
+                            continuation.invokeOnCancellation { cancel() }
+                        },
+                    )
+                continuation.resume(response)
+            }
+        return bytes?.let { decodeGiphySearchPage(it.decodeToString(), requestedOffset) }
+    }
 }
 
 /** Builds a URL containing only GIPHY's search inputs, with no account identifiers. */
@@ -71,33 +111,87 @@ internal fun giphySearchUrl(
     query: String,
     apiKey: String,
     language: String,
+    offset: Int = 0,
 ): String? {
     val trimmed = query.trim()
     val length = trimmed.codePointCount(0, trimmed.length)
-    if (apiKey.isBlank() || length !in 1..GIPHY_QUERY_MAX_LENGTH) return null
+    if (apiKey.isBlank() || length !in 1..GIPHY_QUERY_MAX_LENGTH || offset !in 0 until GIPHY_MAX_TOTAL_RESULTS) {
+        return null
+    }
     val parameters =
-        mapOf(
+        linkedMapOf(
             "api_key" to apiKey,
             "q" to trimmed,
-            "limit" to MAX_RESULTS.toString(),
+            "limit" to GIPHY_PAGE_SIZE.toString(),
+            "offset" to offset.toString(),
             "rating" to "pg-13",
             "lang" to language.ifBlank { "en" },
+            "bundle" to GIPHY_MESSAGING_BUNDLE,
         )
-    val encoded = parameters.entries.joinToString("&") { (key, value) -> "$key=${URLEncoder.encode(value, "UTF-8")}" }
-    return "https://$GIPHY_API_HOST/v1/gifs/search?$encoded"
+    return buildGiphyApiUrl("/v1/gifs/search", parameters)
 }
 
-/** Selects compatible GIF renditions while retaining the provider's ordering and safe creator attribution. */
-internal fun decodeGiphySearchResults(body: String): List<GiphySearchResult>? {
-    val data =
+/** Builds a URL containing only GIPHY's trending parameters, with no account identifiers. */
+internal fun giphyTrendingUrl(
+    apiKey: String,
+    offset: Int = 0,
+): String? {
+    if (apiKey.isBlank() || offset !in 0 until GIPHY_MAX_TOTAL_RESULTS) return null
+    val parameters =
+        linkedMapOf(
+            "api_key" to apiKey,
+            "limit" to GIPHY_PAGE_SIZE.toString(),
+            "offset" to offset.toString(),
+            "rating" to "pg-13",
+            "bundle" to GIPHY_MESSAGING_BUNDLE,
+        )
+    return buildGiphyApiUrl("/v1/gifs/trending", parameters)
+}
+
+/** Joins URL-encoded [parameters] onto the GIPHY API host and [path]. */
+private fun buildGiphyApiUrl(
+    path: String,
+    parameters: Map<String, String>,
+): String {
+    val encoded = parameters.entries.joinToString("&") { (key, value) -> "$key=${URLEncoder.encode(value, "UTF-8")}" }
+    return "https://$GIPHY_API_HOST$path?$encoded"
+}
+
+/**
+ * Decodes one page of GIPHY results, selecting compatible GIF renditions with safe creator attribution, and
+ * computes whether another bounded page can be fetched.
+ */
+internal fun decodeGiphySearchPage(
+    body: String,
+    requestedOffset: Int = 0,
+): GiphySearchPage? {
+    val (root, data) =
         try {
-            JSONObject(body).getJSONArray("data")
+            val parsed = JSONObject(body)
+            parsed to parsed.getJSONArray("data")
         } catch (_: JSONException) {
             return null
         }
-    return (0 until minOf(data.length(), MAX_RESULTS))
-        .mapNotNull { data.optJSONObject(it)?.let(::giphyResult) }
-        .distinctBy { it.media.url }
+    val items =
+        (0 until minOf(data.length(), GIPHY_PAGE_SIZE))
+            .mapNotNull { data.optJSONObject(it)?.let(::giphyResult) }
+            .distinctBy { it.media.url }
+    val pagination = root.optJSONObject("pagination")
+    val safeOffset = requestedOffset.coerceAtLeast(0)
+    val pageOffset = pagination?.optInt("offset", safeOffset)?.coerceAtLeast(safeOffset) ?: safeOffset
+    val rawCount = (pagination?.optInt("count", data.length()) ?: data.length()).coerceIn(0, GIPHY_PAGE_SIZE)
+    val nextOffsetCandidate = pageOffset.toLong() + rawCount.toLong()
+    val totalCount = pagination?.optInt("total_count", -1) ?: -1
+    val hasMore =
+        rawCount > 0 &&
+            nextOffsetCandidate > safeOffset.toLong() &&
+            nextOffsetCandidate < GIPHY_MAX_TOTAL_RESULTS.toLong() &&
+            if (totalCount >= 0) nextOffsetCandidate < totalCount.toLong() else rawCount >= GIPHY_PAGE_SIZE
+    return GiphySearchPage(
+        results = items,
+        nextOffset = if (hasMore) nextOffsetCandidate.toInt() else null,
+        hasMore = hasMore,
+    )
 }
 
 /** Selects a bounded rendition and retains only creator attribution that round-trips through chat parsing. */
@@ -131,15 +225,20 @@ private data class GiphyRendition(
     val bytes: Int,
 )
 
-/** Prefers the largest GIF within the iOS picker's 2 MiB budget and otherwise uses the smallest valid GIF. */
+/** Prefers the largest full GIF within the 2 MiB budget and falls back to downsampled or smallest valid GIFs. */
 private fun selectGiphyRendition(images: JSONObject): String? {
     val originalFrames = images.optJSONObject("original")?.optString("frames")?.toIntOrNull()
-    val candidates =
+    val fullCandidates =
         listOf("original", "downsized_medium", "downsized", "fixed_height", "fixed_width", "fixed_width_small")
             .mapNotNull { images.optJSONObject(it) }
             .mapNotNull { boundedGiphyRendition(it, originalFrames) }
-    val preferred = candidates.filter { it.bytes <= GIPHY_PREFERRED_MEDIA_BYTES }
-    return (preferred.maxByOrNull { it.pixels } ?: candidates.minByOrNull { it.bytes })?.url
+    val downsampledCandidates =
+        listOf("fixed_height_downsampled", "fixed_width_downsampled")
+            .mapNotNull { images.optJSONObject(it) }
+            .mapNotNull { boundedGiphyRendition(it, GIPHY_DOWNSAMPLED_FRAMES) }
+    return fullCandidates.filter { it.bytes <= GIPHY_PREFERRED_MEDIA_BYTES }.maxByOrNull { it.pixels }?.url
+        ?: downsampledCandidates.filter { it.bytes <= GIPHY_PREFERRED_MEDIA_BYTES }.maxByOrNull { it.pixels }?.url
+        ?: (fullCandidates + downsampledCandidates).minByOrNull { it.bytes }?.url
 }
 
 /**
@@ -159,9 +258,12 @@ private fun selectGiphyPreviewRendition(images: JSONObject): String? {
             "downsized",
         )
     val candidates =
-        previewKeys
-            .mapNotNull { images.optJSONObject(it) }
-            .flatMap { rendition -> boundedPreviewRenditions(rendition, originalFrames) }
+        previewKeys.flatMap { key ->
+            images.optJSONObject(key)?.let { rendition ->
+                val fallbackFrames = if (key.endsWith("_downsampled")) GIPHY_DOWNSAMPLED_FRAMES else originalFrames
+                boundedPreviewRenditions(rendition, fallbackFrames)
+            } ?: emptyList()
+        }
     return candidates.minByOrNull { it.bytes }?.url
 }
 

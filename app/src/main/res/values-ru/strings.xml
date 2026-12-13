@@ -482,6 +482,10 @@
     <string name="giphy_preview_loading">Загрузка предпросмотра</string>
     <string name="giphy_preview_unavailable">Предпросмотр недоступен</string>
     <string name="giphy_send_result">Отправить GIF: %1$s</string>
+    <string name="giphy_browse_trending">Популярные GIF</string>
+    <string name="giphy_load_more">Загрузить ещё</string>
+    <string name="giphy_load_more_failed">Не удалось загрузить ещё GIF</string>
+    <string name="giphy_clear_search">Очистить поиск</string>
     <string name="copy_text">Копировать текст</string>
     <string name="select_text">Выбрать текст</string>
     <string name="open_emoji_picker">Открыть выбор эмодзи</string>
@@ -2859,6 +2863,8 @@
     <string name="chat_batch_order_unconfirmed">Не удалось подтвердить порядок закреплённых чатов. Проверьте список чатов перед повторным перемещением.</string>
     <string name="public_jpeg_preview_image">Предпросмотр JPEG по ссылке</string>
     <string name="public_jpeg_preview_save_failed">Не удалось сохранить эту настройку. Повторите попытку.</string>
+    <string name="remote_giphy_auto_load_title">Автоматически загружать внешние GIF</string>
+    <string name="remote_giphy_auto_load_privacy">По умолчанию выключено. Загрузка GIF передаёт GIPHY ваш IP и запрошенный GIF. Используются правила загрузки фото. Если выключено, нажмите на GIF для загрузки.</string>
     <string name="appearance_accessibility_preview">Предпросмотр читаемости</string>
     <string name="appearance_preview_rtl">Предпросмотр макета справа налево</string>
     <string name="appearance_preview_large_text">Предпросмотр увеличенного текста</string>

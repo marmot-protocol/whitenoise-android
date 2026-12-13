@@ -1665,7 +1665,11 @@ class WorkflowBoundaryTests(unittest.TestCase):
         self.assertEqual(['build'], signing_jobs)
         build = jobs['build']
         self.assertIn('    environment: android-staging-signing\n', build)
-        condition = build.split('    if: >-\n', 1)[1].split('    name:', 1)[0]
+        self.assertIn('    needs: qualify\n', build)
+        qualifier = jobs['qualify']
+        self.assertNotIn('secrets.', qualifier)
+        self.assertIn('require_green_android_ci.py develop "$GITHUB_SHA" --wait-seconds 3600', qualifier)
+        condition = qualifier.split('    if: >-\n', 1)[1].split('    name:', 1)[0]
         self.assertEqual(
             "github.repository == 'marmot-protocol/whitenoise-android' &&\n"
             "github.ref == 'refs/heads/develop' &&\n"

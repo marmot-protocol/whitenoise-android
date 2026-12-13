@@ -537,7 +537,7 @@
       "manual_ids": [
         "GRP-016"
       ],
-      "assertions": "Conversation notification settings opens through group details and Back restores that group.",
+      "assertions": "Conversation notification settings and the Wide group messages picker open through group details, and Back restores that group.",
       "postcondition": "none"
     },
     "polls-cancel": {

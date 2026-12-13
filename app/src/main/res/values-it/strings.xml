@@ -458,6 +458,10 @@
     <string name="giphy_preview_loading">Caricamento anteprima</string>
     <string name="giphy_preview_unavailable">Anteprima non disponibile</string>
     <string name="giphy_send_result">Invia GIF: %1$s</string>
+    <string name="giphy_browse_trending">Sfoglia GIF di tendenza</string>
+    <string name="giphy_load_more">Carica altri</string>
+    <string name="giphy_load_more_failed">Impossibile caricare altre GIF</string>
+    <string name="giphy_clear_search">Cancella ricerca</string>
     <string name="copy_text">Copia testo</string>
     <string name="select_text">Seleziona testo</string>
     <string name="open_emoji_picker">Apri selettore emoji</string>
@@ -2741,6 +2745,8 @@
     <string name="chat_batch_order_unconfirmed">Impossibile confermare l’ordine delle conversazioni fissate. Controlla l’elenco prima di spostare nuovamente le conversazioni.</string>
     <string name="public_jpeg_preview_image">Anteprima del JPEG collegato</string>
     <string name="public_jpeg_preview_save_failed">Impossibile salvare questa impostazione. Riprova.</string>
+    <string name="remote_giphy_auto_load_title">Carica automaticamente le GIF remote</string>
+    <string name="remote_giphy_auto_load_privacy">Disattivato di default. Il caricamento delle GIF condivide il tuo IP e la GIF richiesta con GIPHY. Usa le tue regole di download delle foto. Se disattivato, tocca una GIF per caricarla.</string>
     <string name="appearance_accessibility_preview">Anteprima della leggibilità</string>
     <string name="appearance_preview_rtl">Anteprima del layout da destra a sinistra</string>
     <string name="appearance_preview_large_text">Anteprima con testo più grande</string>

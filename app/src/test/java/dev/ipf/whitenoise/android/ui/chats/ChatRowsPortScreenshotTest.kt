@@ -3,8 +3,6 @@ package dev.ipf.whitenoise.android.ui.chats
 import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
@@ -22,10 +20,11 @@ import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.SelectedChatPreviewFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ProfilePresentation
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
-import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setFeatureShotSurface
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -49,12 +48,8 @@ class ChatRowsPortScreenshotTest : ShotsComposeV2Test() {
                 selectedPreview = SelectedChatPreviewFfi.Message,
                 projection = checkNotNull(base.projection).copy(lifecycleState = GroupLifecycleStateFfi.DISBANDED),
             )
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
-                Surface(Modifier.fillMaxSize()) {
-                    ChatRow(item = item, appState = state, onClick = {}, onOpenProfile = {})
-                }
-            }
+        composeRule.setFeatureShotSurface(darkTheme = true, modifier = Modifier.fillMaxSize()) {
+            ChatRow(item = item, appState = state, onClick = {}, onOpenProfile = {})
         }
         composeRule.onNodeWithText(context.getString(R.string.checking_invitation)).assertDoesNotExist()
         composeRule.onNodeWithText(ChatRowPortFixtures.PREVIEW).assertExists()
@@ -63,7 +58,6 @@ class ChatRowsPortScreenshotTest : ShotsComposeV2Test() {
     }
 
     private fun captureCheckingInvitation(dark: Boolean) {
-        val state = ChatRowPortFixtures.state(context)
         val base = ChatRowPortFixtures.item()
         val item = base.copy(inviteConfirmationUnresolved = true, selectedPreview = SelectedChatPreviewFfi.Message)
         val savedDraft = ChatListDraftPreviewFfi("Saved draft", false, 0uL, null)
@@ -73,17 +67,7 @@ class ChatRowsPortScreenshotTest : ShotsComposeV2Test() {
                 inviteConfirmationUnresolved = true,
                 selectedPreview = SelectedChatPreviewFfi.Draft(savedDraft),
             )
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark) {
-                Surface(Modifier.fillMaxSize()) {
-                    Column {
-                        listOf(item, draftItem).forEach { row ->
-                            ChatRow(item = row, appState = state, onClick = {}, onOpenProfile = {})
-                        }
-                    }
-                }
-            }
-        }
+        renderRows(listOf(item, draftItem), dark = dark)
         composeRule.onAllNodesWithText(context.getString(R.string.checking_invitation)).assertCountEquals(2)
         composeRule.onNodeWithText("Saved draft").assertDoesNotExist()
         composeRule.onNodeWithText(ChatRowPortFixtures.PREVIEW).assertDoesNotExist()
@@ -93,7 +77,6 @@ class ChatRowsPortScreenshotTest : ShotsComposeV2Test() {
 
     /** Expiry hides the selected message while preserving the chat, unread badge, and native row selection. */
     @Test fun expiredSelectedMessagePreview() {
-        val state = ChatRowPortFixtures.state(context)
         val original = ChatRowPortFixtures.item(unread = true)
         val projection = checkNotNull(original.projection)
         val row =
@@ -108,15 +91,7 @@ class ChatRowsPortScreenshotTest : ShotsComposeV2Test() {
                             ),
                     ),
             )
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                Surface(Modifier.fillMaxSize()) {
-                    Column {
-                        ChatRow(item = row, appState = state, onClick = {}, onOpenProfile = {})
-                    }
-                }
-            }
-        }
+        renderRows(listOf(row))
         composeRule.onNodeWithText(ChatRowPortFixtures.PREVIEW).assertDoesNotExist()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/chat_row_expired_selected_preview.png")
     }
@@ -125,14 +100,8 @@ class ChatRowsPortScreenshotTest : ShotsComposeV2Test() {
     @Test fun acceptedPendingRowTransitionsFromSendingToSent() {
         val state = ChatRowPortFixtures.state(context)
         val row = mutableStateOf(ChatRowPortFixtures.item(delivery = ChatListMessageDeliveryStateFfi.PENDING))
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                Surface(Modifier.fillMaxSize()) {
-                    Column {
-                        ChatRow(item = row.value, appState = state, onClick = {}, onOpenProfile = {})
-                    }
-                }
-            }
+        composeRule.setFeatureShotSurface(darkTheme = false, modifier = Modifier.fillMaxSize()) {
+            Column { ChatRow(item = row.value, appState = state, onClick = {}, onOpenProfile = {}) }
         }
         composeRule.onNodeWithContentDescription(context.getString(R.string.sending)).assertExists()
         composeRule.runOnIdle {
@@ -149,41 +118,20 @@ class ChatRowsPortScreenshotTest : ShotsComposeV2Test() {
     @Test fun retainedChatsDuringWindowRecoveryDark() = captureRetainedChats(dark = true)
 
     private fun captureRetainedChats(dark: Boolean) {
-        val state = ChatRowPortFixtures.state(context)
-        val dmBase = ChatRowPortFixtures.item(pinned = true, preview = "Last confirmed direct message")
-        val groupBase = ChatRowPortFixtures.item(preview = "Last confirmed group message")
         val dm =
-            dmBase.copy(
-                group = dmBase.group.copy(groupIdHex = "a".repeat(64), name = "Pinned DM"),
-                projection =
-                    checkNotNull(dmBase.projection).copy(
-                        groupIdHex = "a".repeat(64),
-                        title = "Pinned DM",
-                        groupName = "Pinned DM",
-                        conversationKind = ChatConversationKindFfi.DIRECT,
-                    ),
+            namedItem(
+                ChatRowPortFixtures.item(pinned = true, preview = "Last confirmed direct message"),
+                "a".repeat(64),
+                "Pinned DM",
+                ChatConversationKindFfi.DIRECT,
             )
         val group =
-            groupBase.copy(
-                group = groupBase.group.copy(groupIdHex = "b".repeat(64), name = "Active group"),
-                projection =
-                    checkNotNull(groupBase.projection).copy(
-                        groupIdHex = "b".repeat(64),
-                        title = "Active group",
-                        groupName = "Active group",
-                    ),
+            namedItem(
+                ChatRowPortFixtures.item(preview = "Last confirmed group message"),
+                "b".repeat(64),
+                "Active group",
             )
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark) {
-                Surface(Modifier.fillMaxSize()) {
-                    Column {
-                        listOf(dm, group).forEach { item ->
-                            ChatRow(item = item, appState = state, onClick = {}, onOpenProfile = {})
-                        }
-                    }
-                }
-            }
-        }
+        renderRows(listOf(dm, group), dark = dark)
         composeRule.onNodeWithText("Pinned DM").assertExists()
         composeRule.onNodeWithText("Active group").assertExists()
         val theme = if (dark) "dark" else "light"
@@ -251,17 +199,14 @@ class ChatRowsPortScreenshotTest : ShotsComposeV2Test() {
         val invitation =
             ChatRowPortFixtures.item(pending = true).copy(selectedPreview = SelectedChatPreviewFfi.Invitation)
         val empty = ChatRowPortFixtures.item().copy(selectedPreview = SelectedChatPreviewFfi.Empty)
-        composeRule.setContent {
-            ShotsTheme(darkTheme = largeRtl, amoled = largeRtl, fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
-                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-                    Column {
-                        listOf(draft, attachmentDraft, invitation, empty).forEach { row ->
-                            ChatRow(row, state, onClick = {}, onOpenProfile = {})
-                        }
-                    }
-                }
-            }
-        }
+        renderRows(
+            listOf(draft, attachmentDraft, invitation, empty),
+            state = state,
+            dark = largeRtl,
+            amoled = largeRtl,
+            fontScale = if (largeRtl) 2f else 1f,
+            rtl = largeRtl,
+        )
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithText("Draft: Hi @Morgan!").fetchSemanticsNodes().isNotEmpty()
         }
@@ -288,34 +233,73 @@ class ChatRowsPortScreenshotTest : ShotsComposeV2Test() {
                 ChatRowPortFixtures.item(delivery = ChatListMessageDeliveryStateFfi.DELIVERED),
                 ChatRowPortFixtures.item(preview = "Selected chat"),
             )
-        composeRule.setContent {
-            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
-                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-                    when (empty) {
-                        Empty.New -> EmptyChats(onCreate = {})
-                        Empty.Unread -> ChatListNoResults(query = "", unreadFolderSelected = true)
-                        Empty.Archived -> EmptyArchivedChats()
-                        Empty.Search -> ChatListNoResults(query = "unmatched", unreadFolderSelected = false)
-                        null ->
-                            Column {
-                                rows.forEachIndexed { index, row ->
-                                    ChatRow(
-                                        item = row,
-                                        appState = state,
-                                        onClick = {},
-                                        onOpenProfile = {},
-                                        isMuted = index == 1,
-                                        selectionMode = index == rows.lastIndex,
-                                        selected = index == rows.lastIndex,
-                                    )
-                                }
-                            }
+        composeRule.setFeatureShotSurface(
+            darkTheme = dark,
+            amoled = amoled,
+            fontScale = if (largeRtl) 2f else 1f,
+            rtl = largeRtl,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            when (empty) {
+                Empty.New -> EmptyChats(onCreate = {})
+                Empty.Unread -> ChatListNoResults(query = "", unreadFolderSelected = true)
+                Empty.Archived -> EmptyArchivedChats()
+                Empty.Search -> ChatListNoResults(query = "unmatched", unreadFolderSelected = false)
+                null ->
+                    Column {
+                        rows.forEachIndexed { index, row ->
+                            ChatRow(
+                                item = row,
+                                appState = state,
+                                onClick = {},
+                                onOpenProfile = {},
+                                isMuted = index == 1,
+                                selectionMode = index == rows.lastIndex,
+                                selected = index == rows.lastIndex,
+                            )
+                        }
                     }
-                }
             }
         }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
+
+    private fun renderRows(
+        items: List<ChatListItem>,
+        state: WhiteNoiseAppState = ChatRowPortFixtures.state(context),
+        dark: Boolean = false,
+        amoled: Boolean = false,
+        fontScale: Float = 1f,
+        rtl: Boolean? = null,
+    ) {
+        composeRule.setFeatureShotSurface(
+            darkTheme = dark,
+            amoled = amoled,
+            fontScale = fontScale,
+            rtl = rtl,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Column { items.forEach { ChatRow(item = it, appState = state, onClick = {}, onOpenProfile = {}) } }
+        }
+    }
+
+    private fun namedItem(
+        base: ChatListItem,
+        groupId: String,
+        title: String,
+        kind: ChatConversationKindFfi? = null,
+    ) = base.copy(
+        group = base.group.copy(groupIdHex = groupId, name = title),
+        projection =
+            checkNotNull(base.projection).let { projection ->
+                projection.copy(
+                    groupIdHex = groupId,
+                    title = title,
+                    groupName = title,
+                    conversationKind = kind ?: projection.conversationKind,
+                )
+            },
+    )
 
     private enum class Empty { New, Unread, Archived, Search }
 }

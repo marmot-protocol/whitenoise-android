@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
 import dev.ipf.whitenoise.android.ui.common.accountActionColors
@@ -41,6 +42,7 @@ internal fun ComposerToolbarPreview(
     settings: ComposerToolbarSettings,
     editState: ComposerToolbarEditState? = null,
     saving: Boolean = false,
+    gifSearchAvailable: Boolean = BuildConfig.WHITENOISE_GIPHY_API_KEY.isNotBlank(),
 ) {
     val previewHeightLimit =
         ComposerToolbarMaximumHeight + ComposerActionRowHeight +
@@ -49,21 +51,14 @@ internal fun ComposerToolbarPreview(
                     .toDp()
             }
     val displayedSettings = editState?.previewSettings ?: settings
-    val attachments =
-        setOf(
-            ComposerShortcut.Camera,
-            ComposerShortcut.Gallery,
-            ComposerShortcut.Files,
-            ComposerShortcut.Location,
-            ComposerShortcut.Person,
-            ComposerShortcut.Contact,
-            ComposerShortcut.Poll,
-            ComposerShortcut.Sticker,
-        )
+    val attachments = previewAttachmentShortcuts(gifSearchAvailable)
     val visibleShortcuts =
         displayedSettings.displayedShortcuts.filter {
-            it != ComposerShortcut.More ||
-                (attachments + composerMenuTextShortcuts - displayedSettings.shortcuts.toSet()).isNotEmpty()
+            (gifSearchAvailable || it != ComposerShortcut.Gif) &&
+                (
+                    it != ComposerShortcut.More ||
+                        (attachments + composerMenuTextShortcuts - displayedSettings.shortcuts.toSet()).isNotEmpty()
+                )
         }
     // Send always keeps its place; the voice launcher shares it only with Send placement.
     val protectedWidth = ComposerShortcutTarget
@@ -136,3 +131,17 @@ internal fun ComposerToolbarPreview(
         }
     }
 }
+
+/** Attachment shortcuts offered in the preview toolbar, omitting GIF search in keyless builds. */
+private fun previewAttachmentShortcuts(gifSearchAvailable: Boolean): Set<ComposerShortcut> =
+    buildSet {
+        add(ComposerShortcut.Camera)
+        add(ComposerShortcut.Gallery)
+        add(ComposerShortcut.Files)
+        add(ComposerShortcut.Location)
+        add(ComposerShortcut.Person)
+        add(ComposerShortcut.Contact)
+        add(ComposerShortcut.Poll)
+        add(ComposerShortcut.Sticker)
+        if (gifSearchAvailable) add(ComposerShortcut.Gif)
+    }

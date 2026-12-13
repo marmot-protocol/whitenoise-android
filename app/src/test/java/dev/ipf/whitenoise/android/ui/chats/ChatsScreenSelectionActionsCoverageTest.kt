@@ -2,7 +2,9 @@ package dev.ipf.whitenoise.android.ui.chats
 
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.kotlinBlockFrom
+import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.motionOwnerSource
+import dev.ipf.whitenoise.android.requiredSection
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -409,43 +411,11 @@ class ChatsScreenSelectionActionsCoverageTest {
         )
     }
 
-    private fun chatsScreenSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing ChatsScreen.kt source file")
+    private fun chatsScreenSource(): File = mainSourceFile("ui/chats/ChatsScreen.kt")
 
-    private fun mainShellSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShell.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShell.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing MainShell.kt source file")
+    private fun mainShellSource(): File = mainSourceFile("ui/navigation/MainShell.kt")
 
-    private fun groupDetailsSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing GroupDetailsScreen.kt source file")
+    private fun groupDetailsSource(): File = mainSourceFile("ui/group/GroupDetailsScreen.kt")
 
-    /** Main source file under the app package, found from either working directory. */
-    private fun sourceFile(path: String): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$path"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$path"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing $path source file")
-
-    private fun String.requiredSection(
-        start: String,
-        end: String,
-    ): String {
-        val startIndex = indexOf(start)
-        require(startIndex >= 0) { "Missing section start: $start" }
-        val endIndex = indexOf(end, startIndex + start.length)
-        require(endIndex >= 0) { "Missing section end: $end" }
-        return substring(startIndex, endIndex)
-    }
+    private fun sourceFile(path: String): File = mainSourceFile(path)
 }

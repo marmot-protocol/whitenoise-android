@@ -12,7 +12,7 @@ import javax.xml.parsers.DocumentBuilderFactory
 class LearnActionsLessonLocalizationTest {
     @Test
     fun everyLocaleNamesTheSwipeSettingsPath() {
-        val res = listOf(File("src/main/res"), File("app/src/main/res")).first { it.exists() }
+        val res = appModuleFile("src/main/res")
         val directories =
             res
                 .listFiles { dir -> dir.isDirectory && dir.name.startsWith("values") }

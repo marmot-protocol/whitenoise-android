@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.state.MessageAvailability
 import kotlinx.coroutines.CompletableDeferred
@@ -854,10 +855,5 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
         messageId: String = "reader",
     ) = ConversationForegroundSnapshot(owner.bookmark(anchor(messageId = messageId, listIndex = 4)), restoreGeometry)
 
-    private fun sourceFile(name: String): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/$name"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/$name"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing conversation source file: $name")
+    private fun sourceFile(name: String): File = mainSourceFile("ui/conversation/$name")
 }

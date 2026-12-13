@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 import unittest
 import yaml
-from scripts.check_merge_authorization_boundary import validate
+from scripts.check_merge_authorization_boundary import DEVELOP_FAILURE, DEVELOP_SUPERSESSION, validate
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS_DIR = REPO_ROOT / '.github/workflows'
@@ -61,6 +61,138 @@ class AuthorizationBoundaryTest(unittest.TestCase):
             widened = {'permissions': {'actions': 'write', extra: 'write'}}
             with self.assertRaises(ValueError):
                 validate('android-ci.yml', {'permissions': {}, 'jobs': {'merge-group-fail-fast': widened}})
+
+    def test_develop_failure_router_keeps_issue_writes_off_candidate_workflows(self):
+        """Only the trusted completed-run workflow can open a develop CI incident."""
+        path = Path(__file__).resolve().parents[1] / '.github/workflows' / DEVELOP_FAILURE
+        workflow = yaml.safe_load(path.read_text())
+        validate(DEVELOP_FAILURE, workflow)
+        self.assertNotIn('concurrency', workflow)
+        self.assertEqual(workflow['jobs']['route']['concurrency'],
+                         {'group': 'android-develop-ci-failure', 'queue': 'max'})
+        for event in ('pull_request', 'pull_request_target', 'push'):
+            with self.subTest(event=event), self.assertRaisesRegex(ValueError, 'trusted workflow_run'):
+                validate(DEVELOP_FAILURE, {**workflow, 'on': {event: {}}})
+        job = {**workflow['jobs']['route'], 'steps': [{'uses': 'actions/checkout@v7'}]}
+        with self.assertRaisesRegex(ValueError, 'checked-out or delegated'):
+            validate(DEVELOP_FAILURE, {**workflow, 'jobs': {'route': job}})
+
+    def test_develop_failure_router_keeps_one_owner_across_pushes_and_nightlies(self):
+        """Exercise the real issue selection and mutation arguments without sending a notification."""
+        path = Path(__file__).resolve().parents[1] / '.github/workflows' / DEVELOP_FAILURE
+        script = yaml.safe_load(path.read_text())['jobs']['route']['steps'][0]['run']
+        gh = '''
+        gh() {
+          case "$1:$2" in
+            api:--paginate)
+              if [[ "$3" != --slurp || "$#" != 4 ]]; then
+                printf 'gh --slurp requires raw JSON output\n' >&2
+                return 1
+              fi
+              if [[ "$4" == *'/comments' ]]; then
+                issue_path=${4%/comments}
+                jq -c --arg number "${issue_path##*/}" '.[$number] // [[]]' <<< "$COMMENTS"
+              else
+                printf '%s\n' "$INCIDENTS"
+              fi ;;
+            api:repos/*/actions/workflows/*) printf '%s\n' "$GREEN" ;;
+            api:repos/*/git/ref/heads/develop) printf '%s\n' "$TIP" ;;
+            api:repos/*/compare/*)
+              if [[ "$2" == *"compare/$TIP...$FAILED_SHA?"* ]]; then
+                printf 'behind\n'
+              else
+                printf 'ahead\n'
+              fi ;;
+            api:--silent)
+              if [[ "$3" == -X ]]; then printf '%s\n' "$@" >&2; else [[ "${3##*/}" == "$CI_OWNER" ]]; fi ;;
+            api:-X) printf '%s\n' "$@" >&2; printf '%s\n' "$CI_OWNER" ;;
+          esac
+        }
+        '''
+        sha, earlier = 'a' * 40, 'b' * 40
+        title = f'Android CI failed on develop at {sha}'
+        run_url = 'https://github.com/example/repo/actions/runs/901/attempts/2'
+        issue = {'number': 72, 'state': 'open', 'user': {'login': 'github-actions[bot]'},
+                 'assignees': [{'login': 'triage-owner'}], 'body': f'<!-- android-develop-ci-incident:{earlier} -->'}
+        closed = {'number': 73, 'state': 'closed', 'title': title, 'user': issue['user'],
+                  'body': f'<!-- android-develop-ci-incident:{sha} -->'}
+        archived = {**closed, 'number': 74, 'body': f'<!-- android-develop-ci-incident:{earlier} -->'}
+        recorded = f'Failing run: {run_url}'
+        unassigned = {**issue, 'assignees': []}
+        other_open = {**issue, 'number': 71}
+        recorded_closed = {**closed, 'body': f'{closed["body"]}\n\n{recorded}'}
+        for event, conclusion, opened, historical, comments, action in (
+            ('push', 'failure', [], [], [], 'create'),
+            ('schedule', 'timed_out', [], [], [], 'create'),
+            ('push', 'startup_failure', [], [], [], 'create'),
+            ('schedule', 'failure', [issue], [], [], 'comment'),
+            ('push', 'failure', [issue], [], [{**issue, 'body': f'Failing run: {run_url}'}], 'skip'),
+            ('push', 'failure', [], [closed], [], 'reopen'),
+            ('push', 'failure', [], [recorded_closed], [], 'skip'),
+            ('push', 'failure', [unassigned], [recorded_closed], [], 'skip'),
+            ('push', 'failure', [], [closed], [{**issue, 'body': f'Failing run: {run_url}'}], 'skip'),
+            ('push', 'failure', [unassigned], [archived], {'74': [[{**issue, 'body': recorded}]]}, 'skip'),
+            ('push', 'failure', [unassigned], [], [], 'assign_and_comment'),
+            ('push', 'failure', [{**unassigned, 'body': f'{unassigned["body"]}\n\n{recorded}'}], [], [], 'assign_only'),
+            ('push', 'failure', [unassigned], [], [{**issue, 'body': recorded}], 'assign_only'),
+            ('push', 'failure', [other_open, unassigned], [], {'72': [[{**issue, 'body': recorded}]]}, 'assign_only'),
+            ('push', 'failure', [{**issue, 'user': {'login': 'contributor'}}],
+             [{**closed, 'user': {'login': 'contributor'}}], [], 'create'),
+            ('push', 'cancelled', [], [], [], 'skip'),
+            ('pull_request', 'failure', [], [], [], 'skip'),
+            ('push', 'failure', [], [closed], [], 'newer_same_sha'),
+            ('push', 'failure', [], [closed], [], 'green_descendant'),
+        ):
+            with self.subTest(event=event, conclusion=conclusion, action=action, opened=opened):
+                tip = 'c' * 40 if action == 'green_descendant' else sha
+                green = sha if action == 'newer_same_sha' else tip if action == 'green_descendant' else earlier
+                if isinstance(comments, list):
+                    comments = {str((opened or historical)[0]['number']): [comments]} if comments else {}
+                env = {**os.environ, 'INCIDENTS': json.dumps([opened, historical]),
+                       'COMMENTS': json.dumps(comments), 'GREEN': f'{green}\t2026-12-10T10:05:00Z\t902\t1',
+                       'TIP': tip, 'FAILED_UPDATED_AT': '2026-12-10T10:00:00Z',
+                       'FAILED_SHA': sha, 'FAILED_RUN_ID': '901', 'FAILED_BRANCH': 'develop',
+                       'FAILED_EVENT': event, 'FAILED_CONCLUSION': conclusion, 'FAILED_ATTEMPT': '2',
+                       'FAILED_WORKFLOW': '.github/workflows/android-ci.yml', 'FAILED_REPOSITORY': 'example/repo',
+                       'CI_OWNER': 'ci-owner', 'GITHUB_REPOSITORY': 'example/repo'}
+                result = subprocess.run(['bash', '-c', gh + script], env=env, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                if action in {'skip', 'newer_same_sha', 'green_descendant'}:
+                    self.assertEqual(result.stderr, '')
+                    continue
+                if action in {'assign_only', 'assign_and_comment'}:
+                    self.assertIn('POST\nrepos/example/repo/issues/72/assignees\n-f\nassignees[]=ci-owner', result.stderr)
+                    self.assertNotIn('state=open', result.stderr)
+                    if action == 'assign_only':
+                        self.assertNotIn('/comments', result.stderr)
+                        continue
+                self.assertIn(run_url, result.stderr)
+                self.assertIn(f'/compare/{earlier}...{sha}', result.stderr)
+                if action == 'create':
+                    self.assertIn(f'POST\nrepos/example/repo/issues\n-f\ntitle={title}', result.stderr)
+                    self.assertIn('assignees[]=ci-owner', result.stderr)
+                else:
+                    number = closed['number'] if action == 'reopen' else issue['number']
+                    self.assertIn(f'POST\nrepos/example/repo/issues/{number}/comments\n-f\nbody=', result.stderr)
+                    if action == 'reopen':
+                        self.assertIn(f'PATCH\nrepos/example/repo/issues/{number}\n-f\nstate=open\n-f\nassignees[]=ci-owner',
+                                      result.stderr)
+                    elif action == 'comment':
+                        self.assertNotIn('PATCH', result.stderr)
+                        self.assertIn('@triage-owner', result.stderr)
+
+    def test_develop_supersession_write_needs_its_trusted_trigger_and_job(self):
+        """Keep cancellation authority out of PR and queue workflows."""
+        live_path = Path(__file__).resolve().parents[1] / '.github/workflows' / DEVELOP_SUPERSESSION
+        live = yaml.safe_load(live_path.read_text())
+        validate(DEVELOP_SUPERSESSION, live)
+        with self.assertRaisesRegex(ValueError, 'trusted workflow_run'):
+            validate(DEVELOP_SUPERSESSION, {**live, 'on': {'pull_request': {}}})
+        with self.assertRaisesRegex(ValueError, 'unreviewed write permission'):
+            validate(DEVELOP_SUPERSESSION, {**live, 'jobs': {'other': live['jobs']['supersede']}})
+        job = {**live['jobs']['supersede'], 'steps': [{'uses': 'actions/checkout@v7'}]}
+        with self.assertRaisesRegex(ValueError, 'checked-out or delegated code'):
+            validate(DEVELOP_SUPERSESSION, {**live, 'jobs': {'supersede': job}})
 
     def test_reserved_or_unbounded_dynamic_job_names_are_rejected(self):
         for name in ['Android merge authorization','Android merge authorization (${{ matrix.x }})',

@@ -13,7 +13,6 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.audio.tts.TtsState
 import dev.ipf.whitenoise.android.core.AgentOperationProjector
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
-import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.MessageDebugClassifier
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.TimelineRowKind
@@ -26,7 +25,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatHistoryTransfer
 import dev.ipf.whitenoise.android.state.importedHistoryBoundary
 import dev.ipf.whitenoise.android.state.isLoadingOlder
-import dev.ipf.whitenoise.android.state.usesDirectTranscriptChrome
+import dev.ipf.whitenoise.android.state.transcriptSenderDecoration
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentItemRowContext
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentItemTimelineRow
 import dev.ipf.whitenoise.android.ui.conversation.agent.agentThreadDestination
@@ -252,11 +251,11 @@ internal fun TimelineRow(
                     )
                 } == true
             val senderDecoration =
-                GroupProjector.transcriptSenderDecoration(
-                    isDm = controller.usesDirectTranscriptChrome,
-                    mine = controller.isMessageMine(item.record),
-                    sameSenderAsOlderBubble = sameSenderAsOlderBubble,
-                    sameSenderAsNewerBubble = sameSenderAsNewerBubble,
+                controller.transcriptSenderDecoration(
+                    appState,
+                    item.record,
+                    sameSenderAsOlderBubble,
+                    sameSenderAsNewerBubble,
                 )
             DismissMessageActionMenuOnDispose(
                 messageId = item.presentationId,

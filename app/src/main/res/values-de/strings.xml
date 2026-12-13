@@ -456,6 +456,10 @@
     <string name="giphy_preview_loading">Vorschau wird geladen</string>
     <string name="giphy_preview_unavailable">Vorschau nicht verfügbar</string>
     <string name="giphy_send_result">GIF senden: %1$s</string>
+    <string name="giphy_browse_trending">Beliebte GIFs durchsuchen</string>
+    <string name="giphy_load_more">Mehr laden</string>
+    <string name="giphy_load_more_failed">Weitere GIFs konnten nicht geladen werden</string>
+    <string name="giphy_clear_search">Suche löschen</string>
     <string name="copy_text">Text kopieren</string>
     <string name="select_text">Text auswählen</string>
     <string name="open_emoji_picker">Emoji-Auswahl öffnen</string>
@@ -2755,6 +2759,8 @@
     <string name="chat_batch_order_unconfirmed">Die Reihenfolge der angehefteten Unterhaltungen konnte nicht bestätigt werden. Prüfe die Unterhaltungsliste, bevor du Unterhaltungen erneut verschiebst.</string>
     <string name="public_jpeg_preview_image">Vorschau eines verlinkten JPEG-Bildes</string>
     <string name="public_jpeg_preview_save_failed">Diese Einstellung ließ sich nicht speichern. Versuche es erneut.</string>
+    <string name="remote_giphy_auto_load_title">Externe GIFs automatisch laden</string>
+    <string name="remote_giphy_auto_load_privacy">Standardmäßig aus. Beim Laden von GIFs erfährt GIPHY deine IP-Adresse und das angeforderte GIF. Nutzt deine Foto-Download-Regeln. Ist die Option aus, tippe zum Laden auf ein GIF.</string>
     <string name="appearance_accessibility_preview">Lesbarkeitsvorschau</string>
     <string name="appearance_preview_rtl">Layout von rechts nach links anzeigen</string>
     <string name="appearance_preview_large_text">Größeren Text anzeigen</string>

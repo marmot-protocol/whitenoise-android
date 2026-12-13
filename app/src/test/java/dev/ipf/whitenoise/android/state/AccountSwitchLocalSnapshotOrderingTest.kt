@@ -1,12 +1,12 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.whitenoise.android.audio.kotlinFunctionBody
 import dev.ipf.whitenoise.android.chatsControllerSource
+import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /** Local-ready account-switch boundary: profile seeds and the preload plan for every policy. */
 class AccountSwitchLocalSnapshotOrderingTest {
@@ -62,7 +62,7 @@ class AccountSwitchLocalSnapshotOrderingTest {
         assertTrue(
             "AppState must forward the recorder to the performance trace owner",
             "performanceTrace.recordAccountSwitchLocalSnapshotRendered(accountRef, rowCount)" in
-                appStateSource().readText(),
+                mainSource("state/AppState.kt"),
         )
     }
 
@@ -73,7 +73,7 @@ class AccountSwitchLocalSnapshotOrderingTest {
      */
     @Test
     fun bindDrawsLocalStateBeforeCatchUp() {
-        val body = controllersSource().readText().kotlinFunctionBody("bind")
+        val body = mainSource("state/ChatsController.kt").functionBody("bind")
         val retryLoop = body.indexOf("while (coroutineContext.isActive")
         val catchUpGate = body.indexOf("val catchUpGate = ChatListCatchUpGate()")
         val seededSnapshot = body.indexOf("val seededLocalSnapshot")
@@ -133,11 +133,11 @@ class AccountSwitchLocalSnapshotOrderingTest {
      */
     @Test
     fun activationPreloadFollowsItsPlanAndFencesEachRead() {
-        val preload = accountSwitchPreloadSource().readText()
-        val projection = preload.kotlinFunctionBody("projectActivation")
-        val body = preload.kotlinFunctionBody("loadAccountSwitchLocalSnapshot")
-        val presentation = preload.kotlinFunctionBody("loadAccountSwitchPresentationSeeds")
-        val stage = preload.kotlinFunctionBody("stageAccountSwitchLocalSnapshot")
+        val preload = mainSource("state/AppStateAccountSwitchPreload.kt")
+        val projection = preload.functionBody("projectActivation")
+        val body = preload.functionBody("loadAccountSwitchLocalSnapshot")
+        val presentation = preload.functionBody("loadAccountSwitchPresentationSeeds")
+        val stage = preload.functionBody("stageAccountSwitchLocalSnapshot")
         val rows = body.indexOf("presentedChatList(accountRef, includeArchived = true)")
         val rowsGuard = body.indexOf("ensureAccountSwitchRequestIsCurrent", startIndex = rows)
         val presentationStart = body.indexOf("loadAccountSwitchPresentationSeeds", startIndex = rowsGuard)
@@ -172,7 +172,7 @@ class AccountSwitchLocalSnapshotOrderingTest {
     @Test
     fun blockingProfileWarmSelectsWorkAtomicallyBeforeLaunchingReads() {
         val body =
-            source("state/AppProfilePresentations.kt").readText().kotlinFunctionBody("warmProfilePresentationsBlocking")
+            mainSource("state/AppProfilePresentations.kt").functionBody("warmProfilePresentationsBlocking")
         val lock = body.indexOf("synchronized(lock)")
         val selection = body.indexOf("profilePresentationIdsNeedingWarm", startIndex = lock)
         val reads = body.indexOf("coroutineScope", startIndex = selection)
@@ -188,12 +188,12 @@ class AccountSwitchLocalSnapshotOrderingTest {
     @Test
     fun initialMemberProjectionDropsResultsInvalidatedWhileTheBatchReadWasInFlight() {
         val source = chatsControllerSource()
-        val body = source.kotlinFunctionBody("seedInitialMemberIdProjection")
+        val body = source.functionBody("seedInitialMemberIdProjection")
         val currentCheck =
             source
                 .substringAfter("internal fun ChatsController.initialMemberProjectionIsCurrent(")
                 .substringBefore("internal fun ChatsController.initialDirectPeerProfileIds(")
-        val loader = source.kotlinFunctionBody("loadInitialMemberIdProjections")
+        val loader = source.functionBody("loadInitialMemberIdProjections")
         val capturedEpoch = body.indexOf("expectedCacheEpoch = memberCacheEpoch")
         val ffiRead = body.indexOf("loadInitialMemberIdProjections", startIndex = capturedEpoch)
         val staleCheck = body.indexOf("initialMemberProjectionIsCurrent", startIndex = ffiRead)
@@ -221,10 +221,10 @@ class AccountSwitchLocalSnapshotOrderingTest {
      */
     @Test
     fun catchUpSettlesForItsCurrentKeyAndEntriesNameTheirTrigger() {
-        val recovery = pushWakeRecoverySource().readText()
-        val admitted = recovery.kotlinFunctionBody("performAdmittedAccountCatchUp")
-        val foreground = recovery.kotlinFunctionBody("catchUpAfterForegroundActivation")
-        val drain = recovery.kotlinFunctionBody("drainPendingPushWakeCatchUpIfNeeded")
+        val recovery = mainSource("state/PushWakeRecoveryController.kt")
+        val admitted = recovery.functionBody("performAdmittedAccountCatchUp")
+        val foreground = recovery.functionBody("catchUpAfterForegroundActivation")
+        val drain = recovery.functionBody("drainPendingPushWakeCatchUpIfNeeded")
         assertTrue("isCatchUpKeyCurrent(key)" in admitted.substringBefore("if (claim != null)"))
         assertTrue("settle(nativeSucceeded) { isCatchUpKeyCurrent(key) }" in admitted)
         assertTrue("trigger = PerformanceTrigger.FOREGROUND," in foreground)
@@ -234,8 +234,8 @@ class AccountSwitchLocalSnapshotOrderingTest {
     /** Interactive selectors load only authoritative rows before activation. */
     @Test
     fun interactiveSelectorsLoadOnlyAuthoritativeRowsBeforeActivation() {
-        val selector = source("ui/account/ProfileSwitcherSelection.kt").readText().kotlinFunctionBody("select")
-        val mainShell = source("ui/navigation/MainShell.kt").readText()
+        val selector = mainSource("ui/account/ProfileSwitcherSelection.kt").functionBody("select")
+        val mainShell = mainSource("ui/navigation/MainShell.kt")
         val quickSwitchStart =
             Regex("""fun requestQuickAccountSwitch\(\s*targetAccountRef: String""")
                 .find(mainShell)
@@ -275,7 +275,7 @@ class AccountSwitchLocalSnapshotOrderingTest {
     @Test
     fun selectorSheetDismissesBeforeReportingTheSwitch() {
         // The shared body parser stops at a default lambda in the signature; inspect the actual selection slot.
-        val sheet = accountSelectorSource().readText()
+        val sheet = mainSource("ui/account/AccountSelectorSheet.kt")
         val selectionSlot = sheet.substringAfter("onSelectProfile = { label ->").substringBefore("onAddProfileOrigin")
         assertTrue(
             "selection must remain owned by the activation callback",
@@ -286,20 +286,4 @@ class AccountSwitchLocalSnapshotOrderingTest {
         val reset = selectCall.indexOf("switched()")
         assertTrue("the sheet must dismiss at activation before reporting the switch", dismiss >= 0 && reset > dismiss)
     }
-
-    private fun controllersSource(): File = source("state/ChatsController.kt")
-
-    private fun appStateSource(): File = source("state/AppState.kt")
-
-    private fun accountSwitchPreloadSource(): File = source("state/AppStateAccountSwitchPreload.kt")
-
-    private fun pushWakeRecoverySource(): File = source("state/PushWakeRecoveryController.kt")
-
-    private fun accountSelectorSource(): File = source("ui/account/AccountSelectorSheet.kt")
-
-    private fun source(relativePath: String): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-        ).firstOrNull(File::exists) ?: error("Missing source file: $relativePath")
 }

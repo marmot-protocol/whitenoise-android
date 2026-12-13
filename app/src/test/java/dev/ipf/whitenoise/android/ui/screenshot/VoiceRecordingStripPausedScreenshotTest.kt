@@ -1,18 +1,15 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
+import android.content.Context
 import android.media.AudioManager
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -22,7 +19,7 @@ import dev.ipf.whitenoise.android.audio.VoiceRecordingResult
 import dev.ipf.whitenoise.android.audio.VoiceRecordingSession
 import dev.ipf.whitenoise.android.ui.conversation.composer.RecordingStripLeading
 import dev.ipf.whitenoise.android.ui.navigation.PersistentVoiceCapture
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -33,26 +30,14 @@ import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
+import java.io.File
 
 /** Pixel baselines for the voice-recording strip and persistent capture controls. */
 @Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
 class VoiceRecordingStripPausedScreenshotTest : ShotsComposeTest() {
     /** Captures a take paused by an in-app handoff: steady dot, kept timer and the resume control. */
     @Test fun voiceRecordingStripPausedLight() {
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val voiceRecording =
-            VoiceRecordingController(
-                context = context,
-                outputDirectory = context.cacheDir,
-                scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
-                onPermissionRequest = { true },
-                onRecordingComplete = { _, _ -> },
-                onError = {},
-                recorderFactory = { _, file, _ -> PausableRecordingSession(file) },
-                mainDispatcher = Dispatchers.Unconfined,
-                recorderDispatcher = Dispatchers.Unconfined,
-                elapsedRealtime = { 0L },
-            )
+        val voiceRecording = recordingController()
         try {
             assertTrue(voiceRecording.start())
             assertTrue(
@@ -65,15 +50,7 @@ class VoiceRecordingStripPausedScreenshotTest : ShotsComposeTest() {
                 ),
             )
             assertTrue(voiceRecording.isPaused)
-            composeRule.mainClock.autoAdvance = false
-            composeRule.setContent {
-                WhiteNoiseTheme(darkTheme = false) {
-                    Surface(modifier = Modifier.width(320.dp).height(48.dp).testTag(RECORDING_STRIP_TAG)) {
-                        RecordingStripLeading(controller = voiceRecording)
-                    }
-                }
-            }
-            composeRule.mainClock.advanceTimeBy(350L)
+            renderStrip(voiceRecording)
             composeRule.onNodeWithTag("composer.voice.resume").assertIsDisplayed()
             composeRule
                 .onNodeWithTag(RECORDING_STRIP_TAG)
@@ -86,32 +63,11 @@ class VoiceRecordingStripPausedScreenshotTest : ShotsComposeTest() {
 
     /** Captures a locked take: the trash leaves, and the lock and Pause take the hint's place at the end. */
     @Test fun voiceRecordingStripLockedLight() {
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val voiceRecording =
-            VoiceRecordingController(
-                context = context,
-                outputDirectory = context.cacheDir,
-                scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
-                onPermissionRequest = { true },
-                onRecordingComplete = { _, _ -> },
-                onError = {},
-                recorderFactory = { _, file, _ -> PausableRecordingSession(file) },
-                mainDispatcher = Dispatchers.Unconfined,
-                recorderDispatcher = Dispatchers.Unconfined,
-                elapsedRealtime = { 0L },
-            )
+        val voiceRecording = recordingController()
         try {
             assertTrue(voiceRecording.start())
             voiceRecording.lock()
-            composeRule.mainClock.autoAdvance = false
-            composeRule.setContent {
-                WhiteNoiseTheme(darkTheme = false) {
-                    Surface(modifier = Modifier.width(320.dp).height(48.dp).testTag(RECORDING_STRIP_TAG)) {
-                        RecordingStripLeading(controller = voiceRecording)
-                    }
-                }
-            }
-            composeRule.mainClock.advanceTimeBy(350L)
+            renderStrip(voiceRecording)
             composeRule.onNodeWithTag("composer.voice.pause").assertIsDisplayed()
             composeRule.onNodeWithTag("composer.voice.trash").assertDoesNotExist()
             composeRule
@@ -132,39 +88,22 @@ class VoiceRecordingStripPausedScreenshotTest : ShotsComposeTest() {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun voiceRecordingStripClosingShowsSpinner() {
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val scheduler = TestCoroutineScheduler()
         val dispatcher = StandardTestDispatcher(scheduler)
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
         val recording =
-            VoiceRecordingController(
-                context = context,
-                outputDirectory = context.cacheDir,
+            recordingController(
                 scope = scope,
-                onPermissionRequest = { true },
-                onRecordingComplete = { file, _ -> file.delete() },
-                onError = {},
-                recorderFactory = { _, file, _ -> PausableRecordingSession(file) },
-                mainDispatcher = dispatcher,
-                recorderDispatcher = dispatcher,
+                dispatcher = dispatcher,
                 elapsedRealtime = { scheduler.currentTime },
+                onRecordingComplete = { file, _ -> file.delete() },
             )
         try {
             assertTrue(recording.start())
             scheduler.runCurrent()
             recording.stop()
             assertTrue(recording.isClosing)
-            composeRule.mainClock.autoAdvance = false
-            composeRule.setContent {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 2f) {
-                        Surface(modifier = Modifier.width(320.dp).height(48.dp).testTag(RECORDING_STRIP_TAG)) {
-                            RecordingStripLeading(controller = recording)
-                        }
-                    }
-                }
-            }
-            composeRule.mainClock.advanceTimeBy(350L)
+            renderStrip(recording, ShotsLook.AmoledLargeRtl)
             composeRule.onNodeWithTag("composer.voice.closing").assertIsDisplayed()
             composeRule
                 .onNodeWithTag(RECORDING_STRIP_TAG)
@@ -177,27 +116,12 @@ class VoiceRecordingStripPausedScreenshotTest : ShotsComposeTest() {
     }
 
     @Test fun voiceCaptureCapsuleAmoled() {
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val recording =
-            VoiceRecordingController(
-                context = context,
-                outputDirectory = context.cacheDir,
-                scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
-                onPermissionRequest = { true },
-                onRecordingComplete = { _, _ -> },
-                onError = {},
-                recorderFactory = { _, file, _ -> PausableRecordingSession(file) },
-                mainDispatcher = Dispatchers.Unconfined,
-                recorderDispatcher = Dispatchers.Unconfined,
-                elapsedRealtime = { 0L },
-            )
+        val recording = recordingController()
         try {
             assertTrue(recording.start())
             recording.lock()
-            composeRule.setContent {
-                WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                    PersistentVoiceCapture(recording, padStatusBars = false)
-                }
+            composeRule.setThemedContent(ShotsLook.Amoled) {
+                PersistentVoiceCapture(recording, padStatusBars = false)
             }
             composeRule
                 .onNodeWithTag("persistent-voice-capture")
@@ -207,8 +131,43 @@ class VoiceRecordingStripPausedScreenshotTest : ShotsComposeTest() {
         }
     }
 
+    private fun renderStrip(
+        controller: VoiceRecordingController,
+        look: ShotsLook = ShotsLook.Light,
+    ) {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setThemedSurface(
+            look,
+            modifier = Modifier.width(320.dp).height(48.dp).testTag(RECORDING_STRIP_TAG),
+        ) {
+            RecordingStripLeading(controller = controller)
+        }
+        composeRule.mainClock.advanceTimeBy(350L)
+    }
+
+    private fun recordingController(
+        dispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
+        scope: CoroutineScope = CoroutineScope(SupervisorJob() + dispatcher),
+        elapsedRealtime: () -> Long = { 0L },
+        onRecordingComplete: (File, Long) -> Unit = { _, _ -> },
+    ): VoiceRecordingController {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        return VoiceRecordingController(
+            context = context,
+            outputDirectory = context.cacheDir,
+            scope = scope,
+            onPermissionRequest = { true },
+            onRecordingComplete = onRecordingComplete,
+            onError = {},
+            recorderFactory = { _, file, _ -> PausableRecordingSession(file) },
+            mainDispatcher = dispatcher,
+            recorderDispatcher = dispatcher,
+            elapsedRealtime = elapsedRealtime,
+        )
+    }
+
     private class PausableRecordingSession(
-        private val file: java.io.File,
+        private val file: File,
     ) : VoiceRecordingSession {
         override fun start() = file.writeText("captured audio")
 

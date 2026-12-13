@@ -16,10 +16,14 @@ import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
 import dev.ipf.whitenoise.android.core.NostrEventReference
+import dev.ipf.whitenoise.android.media.PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME
+import dev.ipf.whitenoise.android.media.REMOTE_GIPHY_AUTO_LOAD_PREFERENCES_NAME
 import dev.ipf.whitenoise.android.state.AttachmentAutomaticPolicyDeferredException
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.AutomaticAttachmentHold
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork
+import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.ACCOUNT
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
@@ -116,7 +120,13 @@ class OpenedInviteBlockedZeroFetchGuardTest {
         }
         ApplicationProvider
             .getApplicationContext<Context>()
-            .getSharedPreferences("whitenoise.public_jpeg_previews", Context.MODE_PRIVATE)
+            .getSharedPreferences(PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+        ApplicationProvider
+            .getApplicationContext<Context>()
+            .getSharedPreferences(REMOTE_GIPHY_AUTO_LOAD_PREFERENCES_NAME, Context.MODE_PRIVATE)
             .edit()
             .clear()
             .commit()
@@ -588,14 +598,7 @@ class OpenedInviteBlockedZeroFetchGuardTest {
         assertTrue(groupController.automaticAttachmentDownloadsPaused(SENDER_HEX))
         assertFalse(groupController.automaticAttachmentDownloadsPaused(SECOND_MEMBER_HEX))
         assertTrue(blockedDmController.automaticAttachmentDownloadsPaused(SECOND_MEMBER_HEX))
-        assertFalse(remoteGiphyNetworkAllowed(groupController, manualRequest = false, senderPubkeyHex = SENDER_HEX))
-        assertTrue(remoteGiphyNetworkAllowed(groupController, manualRequest = true, senderPubkeyHex = SENDER_HEX))
-        assertTrue(
-            remoteGiphyNetworkAllowed(groupController, manualRequest = false, senderPubkeyHex = SECOND_MEMBER_HEX),
-        )
-        assertFalse(
-            remoteGiphyNetworkAllowed(blockedDmController, manualRequest = false, senderPubkeyHex = SECOND_MEMBER_HEX),
-        )
+        assertRemoteGiphyBlockedAndSessionGuard(groupController, blockedDmController)
     }
 
     private suspend fun assertBlockedAttachmentDownloadDeferred(
@@ -712,4 +715,87 @@ class OpenedInviteBlockedZeroFetchGuardTest {
             predicate()
         }
     }
+}
+
+/**
+ * Asserts session approval and account consent load automatically only for unblocked members, while a
+ * blocked sender or blocked DM stays refused.
+ */
+private fun assertRemoteGiphyBlockedAndSessionGuard(
+    groupController: ConversationController,
+    blockedDmController: ConversationController,
+) {
+    assertFalse(remoteGiphyNetworkAllowed(groupController, manualRequest = false, senderPubkeyHex = SECOND_MEMBER_HEX))
+    val approvedUrl = "https://media.giphy.com/media/blockedcheck/giphy.gif"
+    dev.ipf.whitenoise.android.media.RemoteGiphyAutoLoadSession.approve(
+        groupController.boundAccountRef,
+        groupController.group.groupIdHex,
+        approvedUrl,
+    )
+    assertFalse(
+        remoteGiphyNetworkAllowed(
+            groupController,
+            manualRequest = false,
+            senderPubkeyHex = SENDER_HEX,
+            mediaUrl = approvedUrl,
+        ),
+    )
+    assertTrue(
+        remoteGiphyNetworkAllowed(
+            groupController,
+            manualRequest = false,
+            senderPubkeyHex = SECOND_MEMBER_HEX,
+            mediaUrl = approvedUrl,
+        ),
+    )
+    assertRemoteGiphySessionRespectsImagePolicy(groupController, approvedUrl)
+    dev.ipf.whitenoise.android.media.RemoteGiphyAutoLoadSession
+        .clear()
+    val accountId =
+        requireNotNull(
+            groupController.appState.accounts
+                .firstOrNull { it.label == groupController.boundAccountRef }
+                ?.accountIdHex,
+        )
+    assertTrue(
+        runBlocking {
+            groupController.appState.remoteGiphyAutoLoadPreferences.setEnabled(accountId, true)
+        },
+    )
+    assertFalse(remoteGiphyNetworkAllowed(groupController, manualRequest = false, senderPubkeyHex = SENDER_HEX))
+    assertTrue(remoteGiphyNetworkAllowed(groupController, manualRequest = true, senderPubkeyHex = SENDER_HEX))
+    assertTrue(remoteGiphyNetworkAllowed(groupController, manualRequest = false, senderPubkeyHex = SECOND_MEMBER_HEX))
+    assertFalse(
+        remoteGiphyNetworkAllowed(blockedDmController, manualRequest = false, senderPubkeyHex = SECOND_MEMBER_HEX),
+    )
+}
+
+/**
+ * Asserts that with image auto-download off a session approval stops loading passively while an explicit
+ * tap still loads; restores Wi-Fi image auto-download afterwards.
+ */
+private fun assertRemoteGiphySessionRespectsImagePolicy(
+    groupController: ConversationController,
+    approvedUrl: String,
+) {
+    MediaAutoDownloadNetwork.entries.forEach {
+        groupController.appState.setMediaAutoDownload(MediaAutoDownloadType.Image, it, false)
+    }
+    assertFalse(
+        remoteGiphyNetworkAllowed(
+            groupController,
+            manualRequest = false,
+            senderPubkeyHex = SECOND_MEMBER_HEX,
+            mediaUrl = approvedUrl,
+        ),
+    )
+    assertTrue(
+        remoteGiphyNetworkAllowed(
+            groupController,
+            manualRequest = true,
+            senderPubkeyHex = SECOND_MEMBER_HEX,
+            mediaUrl = approvedUrl,
+        ),
+    )
+    groupController.appState.setMediaAutoDownload(MediaAutoDownloadType.Image, MediaAutoDownloadNetwork.WiFi, true)
 }

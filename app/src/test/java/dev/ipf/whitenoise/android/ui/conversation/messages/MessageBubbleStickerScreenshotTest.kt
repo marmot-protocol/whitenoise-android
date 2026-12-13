@@ -58,7 +58,7 @@ import java.lang.reflect.Proxy
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h1100dp-mdpi")
 @OptIn(ExperimentalCoroutinesApi::class)
-class MessageBubbleStickerScreenshotTest : MessageBubbleFileAttachmentFixtures() {
+class MessageBubbleStickerScreenshotTest : MessageBubbleScreenshotFixtures() {
     @get:Rule val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
@@ -211,33 +211,7 @@ class MessageBubbleStickerScreenshotTest : MessageBubbleFileAttachmentFixtures()
         item: TimelineMessage,
         isActionMenuOpen: Boolean = false,
     ) {
-        MessageBubble(
-            item = item,
-            controller = controller,
-            appState = appState,
-            highlighted = false,
-            selectionMode = false,
-            textSelectionMode = false,
-            onTextSelectionModeChange = {},
-            onTextSelectionBoundsChange = {},
-            batchSelectable = true,
-            selected = false,
-            onToggleSelection = {},
-            rangeDragActive = false,
-            onDragSelectionStart = {},
-            onDragSelection = { false },
-            onDragSelectionEnd = {},
-            onDragSelectionCancel = {},
-            quickReactionEmojis = emptyList(),
-            recentEmojis = emptyList(),
-            onEmojiUsed = {},
-            isActionMenuOpen = isActionMenuOpen,
-            onActionMenuOpenChange = {},
-            onQuickReactionsSave = {},
-            onReplyPreviewClick = {},
-            showSenderAvatar = false,
-            parseMarkdown = ::markdown,
-        )
+        InertMessageBubble(item, controller, appState, isActionMenuOpen = isActionMenuOpen)
     }
 
     private companion object {

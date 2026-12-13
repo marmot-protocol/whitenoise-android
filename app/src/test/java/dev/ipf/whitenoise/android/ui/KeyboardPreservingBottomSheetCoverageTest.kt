@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui
 
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSourceFile
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -71,7 +72,8 @@ class KeyboardPreservingBottomSheetCoverageTest {
         )
         assertTrue(
             "the conversation must explain its composer's controls above the composer",
-            "ExplainAboveComposer {\n" in source("ui/conversation/ConversationBottomBar.kt").readText(),
+            "ExplainAboveComposer { content(" in source("ui/conversation/agent/AgentAttachmentLimit.kt").readText() &&
+                "ComposerWithAgentFiles(" in source("ui/conversation/ConversationBottomBar.kt").readText(),
         )
         assertTrue(
             "the composer must mark the box around its visible surface as the edge, not its taller root",
@@ -82,10 +84,5 @@ class KeyboardPreservingBottomSheetCoverageTest {
     /** The AppSheets source file under either working directory. */
     private fun appSheetsSource(): File = source("ui/design/AppSheets.kt")
 
-    private fun source(relativePath: String): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing $relativePath source file")
+    private fun source(relativePath: String): File = mainSourceFile(relativePath)
 }

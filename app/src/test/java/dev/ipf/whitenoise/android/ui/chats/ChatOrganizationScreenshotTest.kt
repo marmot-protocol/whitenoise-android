@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isDialog
@@ -16,8 +15,8 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.AdaptiveContent
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
-import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setFeatureShotContent
+import dev.ipf.whitenoise.android.ui.setFeatureShotSurface
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -64,12 +63,10 @@ class ChatOrganizationScreenshotTest : ShotsComposeTest() {
         scale: Float = 1f,
         rtl: Boolean = false,
     ) {
-        composeRule.setContent {
-            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = scale, rtl = rtl) {
-                Scaffold(topBar = { ChatListSelectionBar {} }, bottomBar = {
-                    AdaptiveContent { chatSelectionFixture(all = all, single = menu, count = if (menu) 1 else 2) }
-                }) { padding -> Box(Modifier.fillMaxSize().padding(padding)) }
-            }
+        composeRule.setFeatureShotContent(darkTheme = dark, amoled = amoled, fontScale = scale, rtl = rtl) {
+            Scaffold(topBar = { ChatListSelectionBar {} }, bottomBar = {
+                AdaptiveContent { chatSelectionFixture(all = all, single = menu, count = if (menu) 1 else 2) }
+            }) { padding -> Box(Modifier.fillMaxSize().padding(padding)) }
         }
         val selectionLabel = if (all) R.string.chat_list_deselect_all else R.string.chat_list_select_all
         composeRule
@@ -95,10 +92,8 @@ class ChatOrganizationScreenshotTest : ShotsComposeTest() {
         val app = chatOrganizationAppState(context)
         val folder = app.chatFolderPreferences.createFolder("alice", "Project conversations")!!
         app.chatFolderPreferences.setChatInFolder("alice", folder.id, "g1", true)
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = amoled, amoled = amoled, fontScale = scale) {
-                ChatFolderPickerSheet(app, listOf("g1", "g2"), {}, {}, setOf(folder.id))
-            }
+        composeRule.setFeatureShotContent(darkTheme = amoled, amoled = amoled, fontScale = scale) {
+            ChatFolderPickerSheet(app, listOf("g1", "g2"), {}, {}, setOf(folder.id))
         }
         composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/$name.png")
     }
@@ -109,13 +104,13 @@ class ChatOrganizationScreenshotTest : ShotsComposeTest() {
         amoled: Boolean = false,
         dark: Boolean = false,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark || amoled, amoled = amoled) {
-                Surface(Modifier.fillMaxSize()) {
-                    Scaffold(floatingActionButton = { ChatsNewMessageFabContent(missing) {} }) { innerPadding ->
-                        Box(Modifier.fillMaxSize().padding(innerPadding))
-                    }
-                }
+        composeRule.setFeatureShotSurface(
+            darkTheme = dark || amoled,
+            amoled = amoled,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Scaffold(floatingActionButton = { ChatsNewMessageFabContent(missing) {} }) { innerPadding ->
+                Box(Modifier.fillMaxSize().padding(innerPadding))
             }
         }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")

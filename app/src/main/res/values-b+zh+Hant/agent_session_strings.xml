@@ -98,4 +98,7 @@
     <string name="agent_account_badge_description">AI 代理</string>
     <string name="agent_setting_suggestions">僅供參考。可用選項取決於代理程式。</string>
     <string name="agent_setting_no_choices">此代理程式尚未提供選項。</string>
+    <string name="agent_attachment_cant_read_one">%1$s 無法讀取這個檔案</string>
+    <string name="agent_attachment_cant_read_all">%1$s 無法讀取其中的部分檔案</string>
+    <string name="agent_attachment_some_agents_cant_read">部分代理無法讀取所有檔案</string>
 </resources>

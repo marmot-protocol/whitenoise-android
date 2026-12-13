@@ -10,6 +10,7 @@ import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
+import dev.ipf.whitenoise.android.media.PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.ACCOUNT
 import dev.ipf.whitenoise.android.ui.MARKDOWN_MAX_CONTAINER_SIBLINGS
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures
@@ -122,7 +123,7 @@ class PublicJpegMessagePreviewsGateTest {
             ZeroFetchGuardFixtures.setWifiNetwork(state)
             ApplicationProvider
                 .getApplicationContext<Context>()
-                .getSharedPreferences("whitenoise.public_jpeg_previews", Context.MODE_PRIVATE)
+                .getSharedPreferences(PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .clear()
                 .commit()

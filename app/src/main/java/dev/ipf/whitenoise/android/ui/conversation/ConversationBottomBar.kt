@@ -29,10 +29,11 @@ import dev.ipf.whitenoise.android.state.acceptInvite
 import dev.ipf.whitenoise.android.state.isDeviceRemovedCopy
 import dev.ipf.whitenoise.android.state.mediaReferencesFor
 import dev.ipf.whitenoise.android.ui.chats.ConversationSearchNavBar
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentAttachmentLimit
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRunningBar
+import dev.ipf.whitenoise.android.ui.conversation.agent.ComposerWithAgentFiles
 import dev.ipf.whitenoise.android.ui.conversation.agent.ConversationAgentActivity
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentCommandSets
-import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentComposerSelector
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentWaitingItems
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberComposerStopAction
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberWorkingAgentTurns
@@ -43,7 +44,6 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerSecretWarningHost
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
 import dev.ipf.whitenoise.android.ui.conversation.composer.DisbandedGroupComposerNotice
-import dev.ipf.whitenoise.android.ui.conversation.composer.ExplainAboveComposer
 import dev.ipf.whitenoise.android.ui.conversation.composer.FrozenGroupComposerNotice
 import dev.ipf.whitenoise.android.ui.conversation.composer.RemovedMemberComposerNotice
 import dev.ipf.whitenoise.android.ui.conversation.composer.VoiceRecordingReview
@@ -106,7 +106,7 @@ internal fun ConversationBottomBar(
     onDraftChange: (TextFieldValue, Boolean) -> Unit,
     composerTextState: ComposerTextState,
     composerAttachmentSheet: ComposerAttachmentSheetState,
-    attachmentContent: (@Composable () -> Unit)? = null,
+    attachmentContent: (@Composable (List<AgentAttachmentLimit>) -> Unit)? = null,
     hasPendingAttachments: Boolean = false,
     attachmentsPreparing: Boolean = false,
     onSendAttachments: ((String, (Boolean) -> Unit) -> Unit)? = null,
@@ -241,7 +241,7 @@ internal fun ConversationBottomBar(
                                 onReview = onReviewAgentItem,
                             )
                             ComposerSecretWarningHost(secretGuard, composerTextState)
-                            ExplainAboveComposer {
+                            ComposerWithAgentFiles(controller, agentActivity, hasPendingAttachments) { slot, limits ->
                                 ComposerBar(
                                     conversationEmoji =
                                         dev.ipf.whitenoise.android.ui
@@ -282,10 +282,10 @@ internal fun ConversationBottomBar(
                                     draftGroupIdHex = controller.group.groupIdHex,
                                     textState = composerTextState,
                                     attachmentSheetState = composerAttachmentSheet,
-                                    attachmentContent = attachmentContent,
+                                    attachmentContent = attachmentContent?.let { { it(limits) } },
                                     hasPendingAttachments = hasPendingAttachments,
                                     agentStop = rememberComposerStopAction(workingAgents, controller, appState),
-                                    agentSelector = rememberAgentComposerSelector(appState, controller, agentActivity),
+                                    agentSelector = slot,
                                     attachmentsPreparing = attachmentsPreparing,
                                     onSendAttachments = secretGuard.wrapSendAttachments(onSendAttachments),
                                     editingMessageId = controller.editingMessageId,

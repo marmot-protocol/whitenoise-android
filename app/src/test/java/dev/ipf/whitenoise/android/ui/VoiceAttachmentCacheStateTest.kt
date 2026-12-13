@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui
 
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
+import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.DiskByteCacheLease
@@ -414,10 +415,5 @@ class VoiceAttachmentCacheStateTest {
             thumbhash = null,
         )
 
-    private fun bubbleContentBlocksSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/BubbleContentBlocks.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/BubbleContentBlocks.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing BubbleContentBlocks.kt source file")
+    private fun bubbleContentBlocksSource(): File = mainSourceFile("ui/conversation/messages/BubbleContentBlocks.kt")
 }

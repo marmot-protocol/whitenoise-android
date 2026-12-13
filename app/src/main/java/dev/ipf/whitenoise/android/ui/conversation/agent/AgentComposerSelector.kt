@@ -41,7 +41,6 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
 import dev.ipf.whitenoise.android.state.AgentRequestStatus
-import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
@@ -52,23 +51,14 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAgentSlot
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerShortcutTarget
 import kotlin.math.roundToInt
 
-/**
- * The composer's agent button for the chat's agents, or null while the chat has no known agent or the viewer has not
- * pinned the Agent shortcut. Known agents keep the slot while their sessions are read, so the toolbar does not shift.
- * The returned slot keeps its identity while agents come and go, so the toolbar's bindings stay equal.
- */
+/** Keeps the toolbar slot's identity while its live agents change. */
 @Composable
 internal fun rememberAgentComposerSelector(
     appState: WhiteNoiseAppState,
     controller: ConversationController,
     activity: ConversationAgentActivity?,
+    agents: List<AgentSelectorSlot>,
 ): ComposerAgentSlot? {
-    // Nothing is read while the viewer has removed the Agent shortcut from the toolbar.
-    val pinned = ComposerShortcut.Agent in appState.composerToolbarPreference.value.displayedShortcuts
-    val known = if (pinned) activity?.knownAgents.orEmpty() else emptyList()
-    // Without the button the viewer can neither see nor clear the picked agent, so the pick ends with it.
-    if (!pinned && activity?.messageTarget?.agent != null) SideEffect { activity.messageTarget.clear() }
-    val agents = rememberAgentSelectorAgents(appState, controller, known)
     val current by rememberUpdatedState(agents)
     val slot: ComposerAgentSlot =
         remember(appState, controller, activity) {

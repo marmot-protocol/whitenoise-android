@@ -437,6 +437,10 @@
           "represented_by": "Data.public_jpeg_previews"
         },
         {
+          "declaration": "\"remote_giphy_auto_load\"",
+          "represented_by": "Data.remote_giphy_auto_load"
+        },
+        {
           "declaration": "\"quality\"",
           "represented_by": "Data.quality"
         },
@@ -848,6 +852,10 @@
         {
           "declaration": "\"custom_emoji\"",
           "represented_by": "Chats.custom_emoji"
+        },
+        {
+          "declaration": "\"wide_group_messages\"",
+          "represented_by": "Chats.wide_group_messages"
         },
         {
           "declaration": "\"quick_account_switching\"",

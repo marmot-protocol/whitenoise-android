@@ -2558,6 +2558,10 @@
     <string name="giphy_preview_loading">Ladataan esikatselua</string>
     <string name="giphy_preview_unavailable">Esikatselu ei ole saatavilla</string>
     <string name="giphy_send_result">Lähetä GIF: %1$s</string>
+    <string name="giphy_browse_trending">Selaa suosittuja GIFejä</string>
+    <string name="giphy_load_more">Lataa lisää</string>
+    <string name="giphy_load_more_failed">Lisää GIFejä ei voitu ladata</string>
+    <string name="giphy_clear_search">Tyhjennä haku</string>
     <string name="preview_media">Esikatselu</string>
     <string name="cancel_media_changes">Hylkää median muutokset</string>
     <string name="media_included">Mukana</string>
@@ -2817,6 +2821,8 @@
     <string name="public_jpeg_previews_privacy">Oletuksena pois. Blossom-JPEG-linkit voivat paljastaa IP-osoitteesi palvelimelle. Käyttää vain rajoittamatonta Wi-Fi-yhteyttä ja kuvien lataussääntöjäsi. Linkit toimivat myös, kun asetus on pois.</string>
     <string name="public_jpeg_preview_image">Linkitetyn JPEG-kuvan esikatselu</string>
     <string name="public_jpeg_preview_save_failed">Asetusta ei voitu tallentaa. Yritä uudelleen.</string>
+    <string name="remote_giphy_auto_load_title">Lataa ulkoiset GIFit automaattisesti</string>
+    <string name="remote_giphy_auto_load_privacy">Oletuksena pois. GIFien lataaminen jakaa IP-osoitteesi ja pyydetyn GIFin GIPHYlle. Käyttää kuvien lataussääntöjäsi. Kun asetus on pois päältä, lataa GIF napauttamalla sitä.</string>
     <string name="appearance_accessibility_preview">Luettavuuden esikatselu</string>
     <string name="appearance_preview_rtl">Esikatsele oikealta vasemmalle -asettelua</string>
     <string name="appearance_preview_large_text">Esikatsele suurempaa tekstiä</string>

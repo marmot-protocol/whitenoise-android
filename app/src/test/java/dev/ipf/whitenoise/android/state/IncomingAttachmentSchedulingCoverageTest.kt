@@ -2,11 +2,11 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Invariant gate for #3308: every supported attachment type enters the receipt scheduling path under its own
@@ -57,11 +57,7 @@ class IncomingAttachmentSchedulingCoverageTest {
     /** Reads AppState's notification content pipeline from either working directory. */
     private fun notificationContent(): String = source("state/AppStateNotificationContent.kt")
 
-    private fun source(path: String): String =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$path"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$path"),
-        ).firstOrNull(File::exists)?.readText() ?: error("Missing $path")
+    private fun source(path: String): String = mainSource(path)
 
     /**
      * A narrowing records its wait before it updates WorkManager, and a sweep reads the registry under the same

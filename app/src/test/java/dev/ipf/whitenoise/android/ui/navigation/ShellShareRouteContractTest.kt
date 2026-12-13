@@ -15,7 +15,7 @@ import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatListViewFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.notifications.conversationShortcutId
+import dev.ipf.whitenoise.android.notifications.directShareConversationShortcutId
 import dev.ipf.whitenoise.android.share.InboundShareImportState
 import dev.ipf.whitenoise.android.share.PendingShareRequestStore
 import dev.ipf.whitenoise.android.share.PrivateShareFiles
@@ -63,7 +63,8 @@ class ShellShareRouteContractTest {
      */
     @Test fun aShareToAChatShortcutOpensThatChatAndIsAcknowledgedOnce() {
         withShareRoutedShell { fixture, holder ->
-            val shortcut = conversationShortcutId(ConversationTimelineTestIds.ACCOUNT_REF, fixture.target.groupIdHex)
+            val shortcut =
+                directShareConversationShortcutId(ConversationTimelineTestIds.ACCOUNT_REF, fixture.target.groupIdHex)
             composeRule.runOnIdle { holder.acceptInboundShareRequest(shareRequest(shortcut)) }
             shell.awaitCondition { holder.selectedChat.value?.id == fixture.target.groupIdHex }
             shell.settle()
@@ -92,7 +93,7 @@ class ShellShareRouteContractTest {
             val controller = holder.chatsController(accountRef, fixture.appState.runtimeGeneration)
             assertTrue(controller.archivedItems.any { it.group.groupIdHex == targetId })
             assertTrue(controller.items.none { it.group.groupIdHex == targetId })
-            val shortcut = conversationShortcutId(accountRef, targetId)
+            val shortcut = directShareConversationShortcutId(accountRef, targetId)
             composeRule.runOnIdle { holder.acceptInboundShareRequest(shareRequest(shortcut)) }
             shell.awaitCondition { holder.selectedChat.value?.id == targetId }
             shell.settle()
@@ -146,7 +147,7 @@ class ShellShareRouteContractTest {
         withShareRoutedShell { fixture, holder ->
             val accountRef = ConversationTimelineTestIds.ACCOUNT_REF
             val initialTarget = fixture.rows.first()
-            val initialShortcut = conversationShortcutId(accountRef, initialTarget.groupIdHex)
+            val initialShortcut = directShareConversationShortcutId(accountRef, initialTarget.groupIdHex)
             composeRule.runOnIdle {
                 holder.acceptInboundShareRequest(shareRequest(initialShortcut, requestId = "share-open"))
             }
@@ -173,7 +174,7 @@ class ShellShareRouteContractTest {
                 controller.forwardTargets().any { it.group.groupIdHex == HIDDEN_ROW_GROUP_ID },
             )
 
-            val hiddenShortcut = conversationShortcutId(accountRef, HIDDEN_ROW_GROUP_ID)
+            val hiddenShortcut = directShareConversationShortcutId(accountRef, HIDDEN_ROW_GROUP_ID)
             composeRule.runOnIdle { holder.acceptInboundShareRequest(shareRequest(hiddenShortcut)) }
             shell.awaitCondition { holder.selectedChat.value?.id == HIDDEN_ROW_GROUP_ID }
             shell.settle()
@@ -196,7 +197,7 @@ class ShellShareRouteContractTest {
             withShareRoutedShell { fixture, holder ->
                 val accountRef = ConversationTimelineTestIds.ACCOUNT_REF
                 val targetId = fixture.target.groupIdHex
-                val shortcut = conversationShortcutId(accountRef, targetId)
+                val shortcut = directShareConversationShortcutId(accountRef, targetId)
                 val attachmentRequest =
                     ShareRequest(
                         payload = SharePayload(SHARED_TEXT, listOf(uri), "image/png", importReady = true),
@@ -228,7 +229,7 @@ class ShellShareRouteContractTest {
     private fun assertIneligibleShortcutFallsBackToPicker(mutateTarget: (ChatListRowFfi) -> ChatListRowFfi) {
         withShareRoutedShell(customizeTarget = mutateTarget) { fixture, holder ->
             val targetId = fixture.target.groupIdHex
-            val shortcut = conversationShortcutId(ConversationTimelineTestIds.ACCOUNT_REF, targetId)
+            val shortcut = directShareConversationShortcutId(ConversationTimelineTestIds.ACCOUNT_REF, targetId)
             composeRule.runOnIdle { holder.acceptInboundShareRequest(shareRequest(shortcut)) }
             shell.awaitCondition { holder.pendingShareRequest.value?.requestId == REQUEST_ID }
             shell.settle()

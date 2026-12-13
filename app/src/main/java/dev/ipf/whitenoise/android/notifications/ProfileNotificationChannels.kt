@@ -7,11 +7,8 @@ import dev.ipf.whitenoise.android.R
 
 /**
  * One bounded channel family per local account and author, independent of conversation membership.
- *
- * Routine resets to default and vibration-pattern switches retain dormant OS channels so Android-owned
- * sound, importance, lights, and DND settings survive. Destructive account Sign Out and Sign Out &
- * Wipe explicitly delete the leaving account's `profile_messages_v1:` channels via
- * [deleteAccountNotificationChannels] so private contact nicknames do not remain in Android Settings.
+ * Routine resets keep dormant OS channels; Sign Out / Sign Out & Wipe deletes them via
+ * [deleteAccountNotificationChannels].
  */
 internal class ProfileNotificationChannels(
     context: Context,
@@ -20,7 +17,7 @@ internal class ProfileNotificationChannels(
     private val manager = this.context.getSystemService(NotificationManager::class.java)
 
     /** Message/view paths may refresh an existing label, but can never materialize a new channel. */
-    @Suppress("LongParameterList") // Channel identity, label context, and lock-guarded write predicate.
+    @Suppress("LongParameterList")
     fun existing(
         accountRef: String,
         author: String,
@@ -56,11 +53,8 @@ internal class ProfileNotificationChannels(
         }
     }
 
-    /**
-     * Explicit customization is the only creator; dormant versions keep every Android-owned setting
-     * across routine resets until account Sign Out or Sign Out & Wipe deletes the account's channels.
-     */
-    @Suppress("LongParameterList") // Channel identity, migration source, and lock-guarded write predicate.
+    /** Explicit customization is the only creator; dormant versions keep Android-owned settings. */
+    @Suppress("LongParameterList")
     fun customize(
         accountRef: String,
         author: String,
@@ -85,20 +79,7 @@ internal class ProfileNotificationChannels(
                 val created =
                     NotificationChannel(id, label(title, false), source.importance).apply {
                         description = context.getString(R.string.profile_notification_scope_detail)
-                        setShowBadge(source.canShowBadge())
-                        setSound(source.sound, source.audioAttributes)
-                        enableLights(source.shouldShowLights())
-                        lightColor = source.lightColor
-                        setAllowBubbles(source.canBubble())
-                        lockscreenVisibility = source.lockscreenVisibility
-                        if (source.canBypassDnd()) runCatching { setBypassDnd(true) }
-                        if (pattern == ConversationVibrationPattern.SYSTEM_DEFAULT) {
-                            // Pattern first: a null pattern would otherwise switch vibration off.
-                            vibrationPattern = parent.vibrationPattern
-                            enableVibration(parent.shouldVibrate())
-                        } else {
-                            applyConversationVibration(this, pattern)
-                        }
+                        copyAlertingFrom(source, parent, pattern)
                     }
                 platform.createNotificationChannel(created)
             }
@@ -115,10 +96,7 @@ internal class ProfileNotificationChannels(
         val channel =
             id(account, author, pattern)?.let { manager?.getNotificationChannel(it) }
                 ?: return EffectiveConversationVibration(pattern, true, false)
-        val recognized =
-            ConversationVibrationPattern.entries.firstOrNull {
-                it.waveform?.contentEquals(channel.vibrationPattern) == true
-            }
+        val recognized = channel.recognizedVibrationPattern()
         return EffectiveConversationVibration(
             pattern = recognized ?: pattern.takeIf { it == ConversationVibrationPattern.SYSTEM_DEFAULT },
             enabled = channel.shouldVibrate(),
@@ -128,7 +106,6 @@ internal class ProfileNotificationChannels(
         )
     }
 
-    /** Only mutable presentation fields are republished; importance, sound and DND remain OS-owned. */
     private fun refreshLabel(
         channel: NotificationChannel,
         title: String?,
@@ -143,7 +120,6 @@ internal class ProfileNotificationChannels(
         }
     }
 
-    /** Privacy and name writes share the same platform lock as preview cleanup. */
     private fun label(
         title: String?,
         redact: Boolean,
@@ -158,7 +134,6 @@ internal class ProfileNotificationChannels(
         const val PREFIX = "profile_messages_v1:"
         private const val MAX_NAME_LENGTH = 80
 
-        /** Four deterministic versions at most; a new group never creates another profile channel. */
         fun id(
             account: String,
             author: String,

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wide_group_messages">Breite Gruppennachrichten</string>
+    <string name="wide_group_messages_subtitle">Absenderfotos neben Gruppennachrichten für mehr Breite ausblenden.</string>
+    <string name="wide_group_messages_explanation">Blendet Profilbilder neben eingehenden Gruppennachrichten aus, sodass Nachrichten weiter am Rand beginnen und breiter sind. Absendernamen bleiben in der Nachricht.</string>
+    <string name="wide_group_messages_use_default_off">Standard verwenden (Aus)</string>
+    <string name="wide_group_messages_use_default_on">Standard verwenden (Ein)</string>
+    <string name="wide_group_messages_on">Ein</string>
+    <string name="wide_group_messages_off">Aus</string>
+    <string name="settings_search_alias_wide_group_messages">breite ansicht volle breite avatar profilbild gruppenlayout nachrichtenbreite</string>
+</resources>

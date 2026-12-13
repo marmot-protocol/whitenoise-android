@@ -4,12 +4,10 @@ import android.Manifest
 import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationManager
-import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
-import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import android.os.SystemClock
 import android.os.Trace
@@ -23,7 +21,7 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.whitenoise.android.ManualDeviceFixture
-import dev.ipf.whitenoise.android.waitUntil
+import dev.ipf.whitenoise.android.runShellCommand
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -54,8 +52,7 @@ class NotificationHeadsUpDurationDeviceTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val arguments = InstrumentationRegistry.getArguments()
     private val context = instrumentation.targetContext
-    private val listener = ComponentName(context, NotificationTimingListenerService::class.java)
-    private var listenerProvisioned = false
+    private val listenerProvisioner = NotificationTimingListenerProvisioner(instrumentation)
 
     /** Checks every target and permission precondition before moving Home or provisioning listener access. */
     @Before
@@ -80,22 +77,12 @@ class NotificationHeadsUpDurationDeviceTest {
             device.wait(Until.hasObject(By.pkg(device.launcherPackageName).depth(0)), HOME_TIMEOUT_MS),
         )
 
-        val notificationManager = context.getSystemService(NotificationManager::class.java)
-        if (!notificationManager.isNotificationListenerAccessGranted(listener)) {
-            NotificationTimingDeviceEvents.listenerConnected = false
-            listenerProvisioned = true
-            shell("cmd notification allow_listener ${listener.flattenToString()}")
-        }
-        NotificationListenerService.requestRebind(listener)
-        assertTrue(
-            "Debug notification listener did not connect; verify notification-listener access on the device",
-            waitUntil(LISTENER_CONNECT_TIMEOUT_MS) { NotificationTimingDeviceEvents.listenerConnected },
-        )
+        listenerProvisioner.bindListener(LISTENER_CONNECT_TIMEOUT_MS)
     }
 
     /** Rejects physical production/dev installs and leaves runtime permission ownership to the external driver. */
     private fun requireSupportedTarget() {
-        if (shell("getprop ro.kernel.qemu").trim() == "1") {
+        if (instrumentation.runShellCommand("getprop ro.kernel.qemu").trim() == "1") {
             assumeTrue("The disposable emulator must run API 30", Build.VERSION.SDK_INT == Build.VERSION_CODES.R)
             return
         }
@@ -115,11 +102,7 @@ class NotificationHeadsUpDurationDeviceTest {
     /** Drops synthetic events and revokes only listener access provisioned by this fixture. */
     @After
     fun revokeNotificationAccess() {
-        NotificationTimingDeviceEvents.clear()
-        if (listenerProvisioned) {
-            shell("cmd notification disallow_listener ${listener.flattenToString()}")
-            listenerProvisioned = false
-        }
+        listenerProvisioner.release()
     }
 
     /** Records the same initial hold and observation window in every independently selected arm. */
@@ -347,12 +330,6 @@ class NotificationHeadsUpDurationDeviceTest {
             sender = notificationUser("heads-up-sender", null),
         )
     }
-
-    /** Executes a scoped test shell command and closes its returned descriptor. */
-    private fun shell(command: String): String =
-        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use {
-            it.readBytes().toString(Charsets.UTF_8)
-        }
 
     private companion object {
         const val ARG_ALLOW_HEADS_UP_PROBE = "allowHeadsUpProbe"

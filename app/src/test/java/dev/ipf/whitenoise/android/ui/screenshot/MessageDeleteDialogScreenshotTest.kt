@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onNodeWithText
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -9,7 +8,6 @@ import dev.ipf.whitenoise.android.state.MessageDeleteCapability
 import dev.ipf.whitenoise.android.ui.conversation.BatchDeleteBreakdown
 import dev.ipf.whitenoise.android.ui.conversation.messages.BatchMessageDeleteDialog
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageDeleteDialog
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -25,21 +23,23 @@ class MessageDeleteDialogScreenshotTest : ShotsComposeTest() {
     private val bothScopes = MessageDeleteCapability(canDeleteForMe = true, canDeleteForEveryone = true)
     private val localOnly = MessageDeleteCapability(canDeleteForMe = true, canDeleteForEveryone = false)
 
-    @Composable
-    private fun DialogVariant(
-        capability: MessageDeleteCapability,
-        mine: Boolean,
+    private fun renderDialog(
+        capability: MessageDeleteCapability = bothScopes,
+        mine: Boolean = true,
+        look: ShotsLook = ShotsLook.Light,
         senderDisplayName: String = "Member",
     ) {
-        MessageDeleteDialog(
-            capability = capability,
-            mine = mine,
-            senderDisplayName = senderDisplayName,
-            deleteInFlight = false,
-            onDeleteForEveryone = {},
-            onDeleteForMe = {},
-            onDismissRequest = {},
-        )
+        composeRule.setThemedContent(look) {
+            MessageDeleteDialog(
+                capability = capability,
+                mine = mine,
+                senderDisplayName = senderDisplayName,
+                deleteInFlight = false,
+                onDeleteForEveryone = {},
+                onDeleteForMe = {},
+                onDismissRequest = {},
+            )
+        }
     }
 
     private fun capture(name: String) {
@@ -48,43 +48,27 @@ class MessageDeleteDialogScreenshotTest : ShotsComposeTest() {
     }
 
     @Test fun bothScopesLight() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) { DialogVariant(capability = bothScopes, mine = true) }
-        }
+        renderDialog()
         capture("message_delete_dialog_both_light")
     }
 
     @Test fun bothScopesDark() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true) { DialogVariant(capability = bothScopes, mine = true) }
-        }
+        renderDialog(look = ShotsLook.Dark)
         capture("message_delete_dialog_both_dark")
     }
 
     @Test fun bothScopesAmoled() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true) { DialogVariant(capability = bothScopes, mine = true) }
-        }
+        renderDialog(look = ShotsLook.Amoled)
         capture("message_delete_dialog_both_amoled")
     }
 
     @Test fun deleteForMeOnlyStaysCompact() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) { DialogVariant(capability = localOnly, mine = false) }
-        }
+        renderDialog(capability = localOnly, mine = false)
         capture("message_delete_dialog_local_only_light")
     }
 
     @Test fun moderatorCopyForAnotherMembersMessage() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
-                DialogVariant(
-                    capability = bothScopes,
-                    mine = false,
-                    senderDisplayName = "Maple Bat",
-                )
-            }
-        }
+        renderDialog(mine = false, look = ShotsLook.Dark, senderDisplayName = "Maple Bat")
         val app = RuntimeEnvironment.getApplication()
         val title = app.getString(R.string.confirm_delete_member_message_title, "Maple Bat")
         composeRule.onNodeWithText(title).assertExists()
@@ -93,9 +77,7 @@ class MessageDeleteDialogScreenshotTest : ShotsComposeTest() {
     @Test fun largeFontScaleKeepsChoicesReadable() {
         RuntimeEnvironment.setFontScale(2f)
         try {
-            composeRule.setContent {
-                WhiteNoiseTheme(darkTheme = false) { DialogVariant(capability = bothScopes, mine = true) }
-            }
+            renderDialog()
             capture("message_delete_dialog_font_scale_2x_light")
         } finally {
             RuntimeEnvironment.setFontScale(1f)
@@ -103,30 +85,24 @@ class MessageDeleteDialogScreenshotTest : ShotsComposeTest() {
     }
 
     @Test fun rtlWithLongSenderNameWraps() {
-        composeRule.setContent {
-            ShotsTheme(darkTheme = false, rtl = true) {
-                DialogVariant(
-                    capability = bothScopes,
-                    mine = false,
-                    senderDisplayName = "عضو المجموعة ذو الاسم الطويل جدا للتجربة",
-                )
-            }
-        }
+        renderDialog(
+            mine = false,
+            look = ShotsLook(rtl = true),
+            senderDisplayName = "عضو المجموعة ذو الاسم الطويل جدا للتجربة",
+        )
         capture("message_delete_dialog_rtl_long_name_light")
     }
 
     @Test fun batchMixedLight() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                BatchMessageDeleteDialog(
-                    selectedCount = 3,
-                    breakdown = BatchDeleteBreakdown(deleteForEveryone = 2, hideLocally = 1),
-                    deleteInFlight = false,
-                    onDeleteForEveryone = {},
-                    onDeleteForMe = {},
-                    onDismissRequest = {},
-                )
-            }
+        composeRule.setThemedContent {
+            BatchMessageDeleteDialog(
+                selectedCount = 3,
+                breakdown = BatchDeleteBreakdown(deleteForEveryone = 2, hideLocally = 1),
+                deleteInFlight = false,
+                onDeleteForEveryone = {},
+                onDeleteForMe = {},
+                onDismissRequest = {},
+            )
         }
         capture("message_delete_dialog_batch_mixed_light")
     }
