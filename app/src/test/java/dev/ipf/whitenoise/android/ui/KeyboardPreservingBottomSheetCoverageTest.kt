@@ -72,7 +72,7 @@ class KeyboardPreservingBottomSheetCoverageTest {
         )
         assertTrue(
             "the conversation must explain its composer's controls above the composer",
-            "ExplainAboveComposer {\n" in source("ui/conversation/agent/AgentAttachmentLimit.kt").readText() &&
+            "ExplainAboveComposer { content(" in source("ui/conversation/agent/AgentAttachmentLimit.kt").readText() &&
                 "ComposerWithAgentFiles(" in source("ui/conversation/ConversationBottomBar.kt").readText(),
         )
         assertTrue(
