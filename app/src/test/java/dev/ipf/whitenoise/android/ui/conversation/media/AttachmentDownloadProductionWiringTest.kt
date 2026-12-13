@@ -76,14 +76,20 @@ class AttachmentDownloadProductionWiringTest {
         assertTrue("decodeKeys = listOf(controller, key, attachmentIndex, reference.sourceEpoch)" in bubble)
         val tile = source("MediaImageBubbles.kt").functionBody("MediaImageGridTile")
         assertTrue("intentIdentity = \"\$messageIdHex#\$attachmentIndex\"" in tile)
-        assertEquals(4, occurrences(video, "afterInteractiveRequest()"))
+        val videoBubble = source("MediaVideo.kt").functionBody("MediaVideoBubble")
+        val videoTile = source("MediaVideoGridTile.kt").functionBody("MediaVideoGridTile")
+        assertTrue("rememberVideoTileLoadState(" in videoBubble)
+        assertTrue("rememberVideoTileLoadState(" in videoTile)
+        assertTrue("promoteInteractiveDownload(" in videoBubble)
+        assertTrue("promoteInteractiveDownload(" in videoTile)
+        assertEquals(1, occurrences(video, "afterInteractiveRequest()"))
         assertEquals(2, occurrences(video, "persistedAttachmentDownloadEffect("))
         assertEquals(1, occurrences(image, "restoreParkedDownloadOnEntry("))
-        assertEquals(2, occurrences(video, "restoreParkedDownloadOnEntry("))
+        assertEquals(1, occurrences(video, "restoreParkedDownloadOnEntry("))
         assertEquals(1, occurrences(voice, "restoreParkedDownloadOnEntry("))
         val readerPark = "parkedByReader = failed && storageFailed && materializationIntent.readerRequested,"
         assertEquals(1, occurrences(image, readerPark))
-        assertEquals(2, occurrences(video, readerPark))
+        assertEquals(1, occurrences(video, readerPark))
         assertEquals(1, occurrences(voice, readerPark))
     }
 
@@ -93,11 +99,13 @@ class AttachmentDownloadProductionWiringTest {
         val video = mediaVideoSources().normalized()
         val voice = source("MediaVoice.kt").normalized()
 
+        assertTrue("rememberVideoTileLoadState(" in source("MediaVideo.kt").functionBody("MediaVideoBubble"))
+        assertTrue("rememberVideoTileLoadState(" in source("MediaVideoGridTile.kt").functionBody("MediaVideoGridTile"))
         assertEquals(1, occurrences(image, "rememberAttachmentMaterializationIntent("))
-        assertEquals(2, occurrences(video, "rememberAttachmentMaterializationIntent("))
+        assertEquals(1, occurrences(video, "rememberAttachmentMaterializationIntent("))
         assertEquals(1, occurrences(voice, "rememberAttachmentMaterializationIntent("))
         assertEquals(1, occurrences(image, "afterProducerCancellation("))
-        assertEquals(2, occurrences(video, "afterProducerCancellation("))
+        assertEquals(1, occurrences(video, "afterProducerCancellation("))
         assertEquals(1, occurrences(voice, "afterProducerCancellation("))
     }
 

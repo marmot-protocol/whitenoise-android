@@ -138,7 +138,9 @@
     <string name="sign_in_question_new">Was this you?</string>
     <string name="sign_in_question_before">Do you still have this device?</string>
     <string name="sign_in_detail_new">Someone signed in on another device. If it was you, you can link that device. If it’s an app of yours that you don’t want to link, tap Mine, don’t link. If it wasn’t you, tap This wasn’t me.</string>
+    <string name="sign_in_detail_new_external_signer">Someone signed in on another device. If it’s yours, tap Mine, don’t link. If it wasn’t you, tap This wasn’t me.</string>
     <string name="sign_in_detail_before">This device was signed in to the account before this one. If you still have it, link this device from it, or start fresh. If you don’t recognize it, tap I don’t recognize this.</string>
+    <string name="sign_in_detail_before_external_signer">This device was signed in to the account before this one. If you don’t recognize it, tap I don’t recognize this.</string>
     <string name="sign_in_previously_linked">A device previously linked here is missing from this device\'s current list. Open both devices to check the link.</string>
     <string name="sign_in_reject">This wasn\'t me</string>
     <string name="sign_in_reject_confirm">This marks the sign-in as not yours on all your devices and shows a security warning. The device stays signed in and your key stays the same.</string>
@@ -215,14 +217,16 @@
     <string name="link_request_expired_attempt">A device tried to link at %1$s.</string>
     <string name="link_consent_requested_at">Requested at %1$s</string>
     <string name="link_consent_access">A linked device can read your chats, get your chat history and send messages as you.</string>
-    <string name="link_consent_have_device">Continue only if you started setting up White Noise on a device in front of you.</string>
     <string name="link_consent_scam">White Noise will never contact you to ask you to link a device or check emoji. If someone asked you to do this, it’s a scam.</string>
     <string name="link_consent_on_call">You’re on a call. Scammers often guide people through device linking by phone.</string>
     <string name="link_consent_with_me">The new device is with me</string>
     <string name="link_consent_did_not_start">I didn’t start this</string>
     <string name="link_consent_someone_asked">Someone asked me to do this</string>
     <string name="link_consent_unlock">Unlock this phone to compare emoji</string>
-    <string name="link_consent_lock_required">Set a screen lock on this phone to link a device.</string>
+    <string name="link_device_auth_title">Confirm it\'s you to link this device</string>
+    <string name="device_move_auth_title">Confirm it\'s you to move this device</string>
+    <string name="device_detail_remove_auth_title">Confirm it\'s you to remove this device</string>
+    <string name="devices_repair_auth_title">Confirm it\'s you to repair this device\'s link</string>
     <string name="link_consent_report_guidance">Link declined. Open the sign-in in Devices to report it.</string>
     <string name="link_touch_blocked">Another app is covering White Noise. Close its window and try again.</string>
 </resources>

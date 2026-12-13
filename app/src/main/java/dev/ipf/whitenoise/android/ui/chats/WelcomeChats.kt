@@ -42,12 +42,13 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 
-/** One welcome action. [Search] is the field above the rows; every other action is a row in the same list style. */
+/** Welcome actions include the group shortcut queued on first launch, before Chats opens. */
 internal enum class WelcomeAction(
     @param:StringRes val title: Int,
     @param:DrawableRes val icon: Int,
 ) {
     Search(R.string.first_run_search_people, R.drawable.ic_search),
+    CreateGroup(R.string.new_group, R.drawable.ic_group_add),
     EditProfile(R.string.first_run_edit_profile, R.drawable.ic_edit),
     ShareProfile(R.string.first_run_share_profile, R.drawable.ic_settings_qr_code_2),
     Invite(R.string.new_message_invite_friend, R.drawable.ic_share),

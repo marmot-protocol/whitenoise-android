@@ -16,6 +16,34 @@
         ]
       },
       {
+        "surface": "DataUsageRemoteMediaPreviewsGroup",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+        "anchor": "fun DataUsageRemoteMediaPreviewsGroup(",
+        "test_ids": [
+          "MED-038",
+          "MED-057",
+          "MED-078"
+        ]
+      },
+      {
+        "surface": "DataUsageRemoteToggleRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+        "anchor": "fun DataUsageRemoteToggleRow(",
+        "test_ids": [
+          "MED-038",
+          "MED-057",
+          "MED-078"
+        ]
+      },
+      {
+        "surface": "Data usage consent saves: class ConsentSaves",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+        "anchor": "class ConsentSaves(",
+        "test_ids": [
+          "MED-057"
+        ]
+      },
+      {
         "surface": "DownloadNetworkOptions",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
         "anchor": "fun DownloadNetworkOptions(",
@@ -527,6 +555,33 @@
         "anchor": "R.string.public_jpeg_preview_save_failed",
         "test_ids": [
           "MED-038"
+        ]
+      },
+      {
+        "surface": "R.string.remote_giphy_auto_load_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+        "anchor": "R.string.remote_giphy_auto_load_title",
+        "test_ids": [
+          "MED-057",
+          "MED-078"
+        ]
+      },
+      {
+        "surface": "R.string.remote_giphy_auto_load_privacy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+        "anchor": "R.string.remote_giphy_auto_load_privacy",
+        "test_ids": [
+          "MED-057",
+          "MED-078"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_privacy_data_remote_giphy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+        "anchor": "R.string.explanation_privacy_data_remote_giphy",
+        "test_ids": [
+          "MED-057",
+          "MED-078"
         ]
       },
       {

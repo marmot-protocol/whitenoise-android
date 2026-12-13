@@ -140,14 +140,7 @@ internal fun rememberTextAttachmentTtsUi(
         remember(currentPlayback, resolver, selection, policy, links) {
             ReaderSpeechInteractions(currentPlayback, resolver, selection, policy, links)
         }
-    val actions =
-        remember(resolver, target, selection.active) {
-            if (resolver == null || target == null || selection.active) {
-                null
-            } else {
-                TtsSentenceActions(choices = resolver::sentenceChoices, select = interactions::choose)
-            }
-        }
+    val actions = rememberReaderSentenceActions(resolver, interactions, target, selection.active)
     val style = rememberReaderHighlightStyle()
     return TextAttachmentTtsUi(
         bodyModifier = rememberReaderSeekModifier(selection, currentPlayback, interactions, links),
@@ -354,5 +347,21 @@ private fun rememberReaderSentenceLayoutReporter(
                     )
                 }
             }
+        }
+    }
+
+/** Keeps accessibility sentence actions stable across sentence advances within one document and session. */
+@Composable
+private fun rememberReaderSentenceActions(
+    resolver: TtsHighlightProjectionResolver?,
+    interactions: ReaderSpeechInteractions,
+    target: ConversationTtsFollowTarget?,
+    selecting: Boolean,
+): TtsSentenceActions? =
+    remember(resolver, interactions, target?.sessionId, target?.messageIdHex, target?.projectionId, selecting) {
+        if (resolver == null || target == null || selecting) {
+            null
+        } else {
+            TtsSentenceActions(choices = resolver::sentenceChoices, select = interactions::choose)
         }
     }

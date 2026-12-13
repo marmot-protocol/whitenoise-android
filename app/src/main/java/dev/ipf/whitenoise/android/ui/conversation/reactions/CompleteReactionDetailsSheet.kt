@@ -14,10 +14,11 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ReactionDetailsState
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 
 /**
  * Owns an exact-message read for a chat bubble's or group activity's details sheet, opened on [initialEmoji], clearing
- * [summaryClearance] of reactions when it opens upward.
+ * [summaryClearance] of reactions when it opens upward and aligning horizontally with [horizontalAlignment].
  */
 @Composable
 internal fun CompleteReactionDetailsSheet(
@@ -28,6 +29,8 @@ internal fun CompleteReactionDetailsSheet(
     onDismissRequest: () -> Unit,
     initialEmoji: String? = null,
     summaryClearance: Dp = ReactionDetailsSummaryClearance,
+    horizontalAlignment: ReactionDetailsHorizontalAlignment =
+        reactionDetailsAlignmentForMessage(controller.isMessageMine(item.record)),
 ) {
     val messageId = item.record.messageIdHex
     key(controller, messageId) {
@@ -66,6 +69,8 @@ internal fun CompleteReactionDetailsSheet(
             onDismissRequest = onDismissRequest,
             initialEmoji = initialEmoji,
             summaryClearance = summaryClearance,
+            horizontalAlignment = horizontalAlignment,
+            allowRemoteAvatarFetch = { sender -> !controller.automaticMediaBlockedFor(sender) },
         )
     }
 }

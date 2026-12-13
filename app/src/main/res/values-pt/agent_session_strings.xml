@@ -100,4 +100,6 @@
     <string name="agent_overview_no_session_message">Os controles de sessão ainda não estão disponíveis para este agente. Abra Atividade abaixo para ver a atividade da conversa.</string>
     <string name="agent_account_badge_label">Agente</string>
     <string name="agent_account_badge_description">Agente de IA</string>
+    <string name="agent_setting_suggestions">Sugestões. A disponibilidade depende do agente.</string>
+    <string name="agent_setting_no_choices">Este agente ainda não compartilhou opções.</string>
 </resources>

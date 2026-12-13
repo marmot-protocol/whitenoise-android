@@ -119,6 +119,46 @@ class TtsVoiceResolverTest {
         assertTrue(result.options.any { it.unavailableReason == TtsVoiceUnavailableReason.Ambiguous })
     }
 
+    /** Automatic offline fallback skips ambiguous duplicate-key pairs and picks an unambiguous offline voice. */
+    @Test
+    fun automaticOfflineFallbackRejectsAmbiguousDuplicateKeys() {
+        val dupOffline = voice("Duplicate", Locale.US, quality = 500)
+        val dupNetwork = voice("Duplicate", Locale.US, quality = 400, networkRequired = true)
+        val uniqueOffline = voice("Unique", Locale.US, quality = 200)
+
+        val candidates =
+            TtsEngineResolver.offlineVoiceCandidates(Locale.US, listOf(dupOffline, dupNetwork, uniqueOffline))
+        assertEquals(listOf(uniqueOffline), candidates)
+
+        var selected: Voice? = null
+        val applied =
+            TtsEngineResolver.applyResolvedVoice(
+                enginePackage = "engine.a",
+                locale = Locale.US,
+                voices = listOf(dupOffline, dupNetwork, uniqueOffline),
+                requestedKey = null,
+                setVoice = {
+                    selected = it
+                    TextToSpeech.SUCCESS
+                },
+                currentVoice = { dupOffline },
+            )
+        assertSame(uniqueOffline, selected)
+        assertEquals(TtsVoiceKey("engine.a", "Unique", "en-US"), applied.effectiveKey)
+
+        // When only an ambiguous pair exists, even currentVoice() must not establish an effective offline key.
+        val ambiguousOnly =
+            TtsEngineResolver.applyResolvedVoice(
+                enginePackage = "engine.a",
+                locale = Locale.US,
+                voices = listOf(dupOffline, dupNetwork),
+                requestedKey = null,
+                setVoice = { TextToSpeech.SUCCESS },
+                currentVoice = { dupOffline },
+            )
+        assertNull(ambiguousOnly.effectiveKey)
+    }
+
     /** Accepts an equivalent ISO-639-2 voice while excluding a different ISO-639-2 language. */
     @Test
     fun iso639EquivalentVoiceCodesResolveWithoutAdmittingOtherLanguages() {

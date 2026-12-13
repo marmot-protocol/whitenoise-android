@@ -42,6 +42,9 @@ internal class AndroidConversationDictationPlatformSession(
                             listener.onError(ConversationDictationFailure.ProviderUnavailable)
                         }
                     } else {
+                        // The live service now owns its descriptor. Our extra reader could
+                        // otherwise accept tail writes after the service has stopped reading.
+                        if (callerAudio?.continuousStreaming == true) callerAudio.closeProviderEnd()
                         callerAudio?.allowProviderAudio()
                         listener.onReady()
                     }
@@ -121,7 +124,7 @@ internal class AndroidConversationDictationPlatformSession(
         check(!requireCallerAudio || capturing) { "Caller-audio drain requires a provider audio stream" }
         conversationDictationDiagnostic("event=platform_start_listening caller_audio=$capturing")
         val intent = startIntent(capturing)
-        // Both descriptors stay open until capture ends. SpeechRecognizer.startListening only
+        // Keep the read end until the provider is ready. SpeechRecognizer.startListening only
         // queues the request on the main looper, so the intent, and the descriptor inside it, is
         // marshalled after this returns; closing here would hand the provider a dead descriptor
         // and fail the session with ERROR_CLIENT.

@@ -129,15 +129,32 @@ internal suspend fun WhiteNoiseAppState.purgeWipedAccountSources(
 ): WipedAccountEditorCleanupResult {
     wipedShareAccount?.let { id ->
         publicJpegPreviewPreferences.removeAccount(id)
+        remoteGiphyAutoLoadPreferences.removeAccount(id)
         privateKeyReminders.forget(id)
         publicJpegPreviewLoader.clearPixels(id)
     }
+    dev.ipf.whitenoise.android.media.RemoteGiphyAutoLoadSession
+        .clearAccount(wipedRef)
     val result = withContext(NonCancellable + Dispatchers.IO) { purgeWipedAccountEditorState(wipedRef) }
     if (!result.complete) {
         recordWipedAccountEditorCleanup(wipedRef)
         return result.copy(failure = WipeFailureItem(null, appContext.getString(R.string.wipe_media_cleanup_failed)))
     }
     return result
+}
+
+/** Retains per-account remote preview consent for surviving accounts and drops removed accounts' pixels. */
+internal fun WhiteNoiseAppState.retainRemotePreviewConsent(survivingAccounts: Collection<AccountSummaryFfi>) {
+    val retainedIds = survivingAccounts.map { it.accountIdHex }
+    publicJpegPreviewPreferences.retainAccounts(retainedIds).forEach(publicJpegPreviewLoader::clearPixels)
+    remoteGiphyAutoLoadPreferences.retainAccounts(retainedIds)
+}
+
+/** Whether received remote GIPHY links may auto-load for [accountRef] under opt-in and image download rules. */
+internal fun WhiteNoiseAppState.shouldAutoDownloadRemoteGiphy(accountRef: String?): Boolean {
+    val accountId = accounts.firstOrNull { it.label == accountRef }?.accountIdHex ?: return false
+    return remoteGiphyAutoLoadPreferences.enabled(accountId) &&
+        shouldAutoDownloadMedia(MediaAutoDownloadType.Image)
 }
 
 /** Signs out the departing profile's avatar cache alongside the existing media cleanup. */

@@ -11,6 +11,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.lifecycle.LifecycleOwner
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
 
@@ -33,13 +34,25 @@ internal tailrec fun Context.activity(): Activity? =
         else -> null
     }
 
-private val windowSecureFlagRefCounts = java.util.WeakHashMap<android.view.Window, Int>()
+private class WindowSecureFlagState(
+    var count: Int,
+    val hadSecureFlagBeforeHold: Boolean,
+)
 
-internal fun android.view.Window.retainSecureFlag() {
-    synchronized(windowSecureFlagRefCounts) {
-        val previous = windowSecureFlagRefCounts[this] ?: 0
-        windowSecureFlagRefCounts[this] = previous + 1
-        if (previous == 0) {
+private val windowSecureFlagStates = java.util.WeakHashMap<android.view.Window, WindowSecureFlagState>()
+
+internal fun android.view.Window.retainSecureFlag(preserveExisting: Boolean = false) {
+    synchronized(windowSecureFlagStates) {
+        val existing = windowSecureFlagStates[this]
+        if (existing != null) {
+            existing.count += 1
+            return
+        }
+        val alreadySecure =
+            preserveExisting && (attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0
+        windowSecureFlagStates[this] =
+            WindowSecureFlagState(count = 1, hadSecureFlagBeforeHold = alreadySecure)
+        if (!alreadySecure) {
             setFlags(
                 WindowManager.LayoutParams.FLAG_SECURE,
                 WindowManager.LayoutParams.FLAG_SECURE,
@@ -49,13 +62,15 @@ internal fun android.view.Window.retainSecureFlag() {
 }
 
 internal fun android.view.Window.releaseSecureFlag() {
-    synchronized(windowSecureFlagRefCounts) {
-        val previous = windowSecureFlagRefCounts[this] ?: return
-        if (previous <= 1) {
-            windowSecureFlagRefCounts.remove(this)
-            clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    synchronized(windowSecureFlagStates) {
+        val existing = windowSecureFlagStates[this] ?: return
+        if (existing.count <= 1) {
+            windowSecureFlagStates.remove(this)
+            if (!existing.hadSecureFlagBeforeHold) {
+                clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
         } else {
-            windowSecureFlagRefCounts[this] = previous - 1
+            existing.count -= 1
         }
     }
 }
@@ -73,14 +88,18 @@ internal val LocalSettingsRouteLayerLive = compositionLocalOf { true }
 @Composable
 internal fun WindowSecureFlag(enabled: Boolean = true) {
     val context = LocalContext.current
+    val view = LocalView.current
     // A route morph never keeps a picture of protected cards past the flag's release.
     // An inert top-level underlay still retains FLAG_SECURE on the Activity window,
     // without blocking the live unprotected Settings layer from recording its close frame.
     val morph = LocalSettingsCardMorph.current.takeIf { LocalSettingsRouteLayerLive.current }
-    DisposableEffect(context, enabled) {
-        val window = context.activity()?.window
+    DisposableEffect(context, view, enabled) {
+        val activityWindow = context.activity()?.window
+        val dialogWindow = (view.parent as? DialogWindowProvider)?.window?.takeUnless { it === activityWindow }
         if (enabled) {
-            window?.retainSecureFlag()
+            activityWindow?.retainSecureFlag()
+            // Preserve the dialog's own inherited/explicit secure policy when the last child hold disposes (#5130).
+            dialogWindow?.retainSecureFlag(preserveExisting = true)
         }
         onDispose {
             // No symmetric restore for enabled=false: this is the shared
@@ -88,7 +107,8 @@ internal fun WindowSecureFlag(enabled: Boolean = true) {
             // itself instead of resurrecting stale state when a permissive
             // chat surface leaves composition.
             if (enabled) {
-                window?.releaseSecureFlag()
+                dialogWindow?.releaseSecureFlag()
+                activityWindow?.releaseSecureFlag()
             }
         }
     }

@@ -48,7 +48,6 @@ import dev.ipf.whitenoise.android.media.decodeAdmittedAttachmentImage
 import dev.ipf.whitenoise.android.media.decodeLocalPreviewStill
 import dev.ipf.whitenoise.android.media.readLocalPreviewSource
 import dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
-import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.ui.common.TopNoticeSlot
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
@@ -256,9 +255,7 @@ internal fun MediaPreviewScreen(
     onAddPhotos: () -> Unit,
     onAddDocuments: () -> Unit,
     onEditMediaAt: ((Int, Rect?) -> Unit)? = null,
-    onSelectMediaQuality: ((String, MediaQuality) -> Unit)? = null,
     preparedPhotoPreviews: Map<String, PreparedPhotoPreview> = emptyMap(),
-    preparedPhotoQualities: Map<String, PreparedPhotoQuality> = emptyMap(),
     preparingPhotoSlotIds: Set<String> = emptySet(),
     nonEditableMediaSlotIds: Set<String> = emptySet(),
     nonEditableMediaDescriptions: Map<String, String> = emptyMap(),
@@ -288,11 +285,7 @@ internal fun MediaPreviewScreen(
                 }
             }
         },
-        properties =
-            DialogProperties(
-                usePlatformDefaultWidth = false,
-                decorFitsSystemWindows = false,
-            ),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         MediaPreviewContent(
             mediaSlots = mediaSlots,
@@ -308,9 +301,7 @@ internal fun MediaPreviewScreen(
             onAddPhotos = onAddPhotos,
             onAddDocuments = onAddDocuments,
             onEditMediaAt = onEditMediaAt,
-            onSelectMediaQuality = onSelectMediaQuality,
             preparedPhotoPreviews = preparedPhotoPreviews,
-            preparedPhotoQualities = preparedPhotoQualities,
             preparingPhotoSlotIds = preparingPhotoSlotIds,
             nonEditableMediaSlotIds = nonEditableMediaSlotIds,
             nonEditableMediaDescriptions = nonEditableMediaDescriptions,
@@ -321,9 +312,8 @@ internal fun MediaPreviewScreen(
 
 /**
  * Staged attachments in app-theme colors: a pager of frames, a filmstrip and a Done action that applies
- * the frames the user unchecked. Output quality now belongs to the photo editor, so nothing on this
- * screen re-encodes an attachment; [onSelectMediaQuality] and [preparedPhotoQualities] survive only for
- * the existing staging call site. Preview-only mode delegates Send back to the composer.
+ * the frames the user unchecked. Output quality belongs to the photo editor, so nothing on this screen
+ * re-encodes an attachment. Preview-only mode delegates Send back to the composer.
  */
 @Composable
 @Suppress("LongParameterList", "LongMethod", "UNUSED_PARAMETER", "CyclomaticComplexMethod")
@@ -338,9 +328,7 @@ internal fun MediaPreviewContent(
     onAddPhotos: () -> Unit,
     onAddDocuments: () -> Unit,
     onEditMediaAt: ((Int, Rect?) -> Unit)? = null,
-    onSelectMediaQuality: ((String, MediaQuality) -> Unit)? = null,
     preparedPhotoPreviews: Map<String, PreparedPhotoPreview> = emptyMap(),
-    preparedPhotoQualities: Map<String, PreparedPhotoQuality> = emptyMap(),
     preparingPhotoSlotIds: Set<String> = emptySet(),
     nonEditableMediaSlotIds: Set<String> = emptySet(),
     nonEditableMediaDescriptions: Map<String, String> = emptyMap(),

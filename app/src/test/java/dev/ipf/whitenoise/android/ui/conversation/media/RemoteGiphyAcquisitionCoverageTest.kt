@@ -328,7 +328,9 @@ class RemoteGiphyAcquisitionCoverageTest {
         val source = mainSource("ui/conversation/media/RemoteGiphyMediaBubble.kt")
         val row = source.functionBody("RemoteGiphyMediaBubble")
         assertTrue("giphyAcquisition.useBytes(" in row)
-        assertTrue("mayDownload = { remoteGiphyNetworkAllowed(controller, manualRequest, senderPubkeyHex) }" in row)
+        assertTrue(
+            "mayDownload = { remoteGiphyNetworkAllowed(controller, manualRequest, senderPubkeyHex, media.url) }" in row,
+        )
         assertTrue("LaunchedEffect(identity, shouldLoad, networkAllowed, retryToken)" in row)
         assertTrue("!controller.ownsRetainedForegroundPresentation -> decoded?.releaseOwnedPresentation()" in row)
         assertFalse("SafeHttpsGet" in row)

@@ -7,8 +7,12 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.Nip46ErrorFfi
 import dev.ipf.marmotkit.Nip46SessionFfi
+import dev.ipf.whitenoise.android.amber.AmberPublicKeyResult
+import dev.ipf.whitenoise.android.amber.AmberReconnectChallenge
 import dev.ipf.whitenoise.android.amber.Nip55
 import dev.ipf.whitenoise.android.core.MarmotClient
+import dev.ipf.whitenoise.android.core.nostr.NostrEvent
+import dev.ipf.whitenoise.android.core.nostr.NostrEventVerifier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -67,12 +71,26 @@ private suspend fun WhiteNoiseAppState.migrateLegacyAmberBindingsSafely(amberAcc
 
 /**
  * Reattaches the signer an interrupted external setup needs. A remote-signer account reconnects its MDK session;
- * any other external account asks Amber for its key again.
+ * any other external account targets its existing verified signer binding directly, or verifies a fresh signed
+ * reconnect challenge and persists the package and certificate pin before retrying onboarding (#5126).
  */
+@Suppress("LongParameterList")
 internal suspend fun WhiteNoiseAppState.reconnectSetupSigner(
     runtime: MarmotInterface,
     account: String,
     isMountCurrent: () -> Boolean,
+    pendingAmberReconnect: PendingAmberReconnectSelection = PendingAmberReconnectSelection(),
+    requestPublicKey: (targetPackage: String?, expectedCertificatePin: String?) -> AmberPublicKeyResult = {
+        targetPackage,
+        expectedPin,
+        ->
+        if (targetPackage != null) {
+            amberSigner.requestPublicKey(targetPackage, expectedPin)
+        } else {
+            amberPublicKeyRequest()
+        }
+    },
+    verifyChallengeEvent: (NostrEvent) -> Boolean = NostrEventVerifier::verifies,
 ) {
     fun requireMount() {
         if (!isMountCurrent() || marmot() !== runtime) throw CancellationException("Setup mount was replaced")
@@ -91,24 +109,175 @@ internal suspend fun WhiteNoiseAppState.reconnectSetupSigner(
             session.connect()
         }
     } else {
-        val reported = withContext(Dispatchers.IO) { amberPublicKeyRequest() }
-        val pendingBinding = amberSigner.createPendingBinding(reported.signerPackage)
-        try {
-            withAccountLifetime {
-                requireMount()
-                val canonical = withContext(Dispatchers.IO) { runtime.accountIdHex(reported.pubkey) }
-                check(canonical == account) { "signer account does not match setup" }
-                withContext(Dispatchers.IO) {
-                    runtime.registerExternalSigner(account, amberSigner.buildSigner(account, pendingBinding))
-                    if (!amberSigner.commitSignerBinding(canonical, reported.signerPackage)) {
-                        throw MarmotKitException.Runtime("could not verify the signer app")
-                    }
+        reconnectAmberSetupSigner(
+            runtime = runtime,
+            account = account,
+            requireMount = ::requireMount,
+            pendingAmberReconnect = pendingAmberReconnect,
+            requestPublicKey = requestPublicKey,
+            verifyChallengeEvent = verifyChallengeEvent,
+        )
+    }
+}
+
+@Suppress("LongParameterList")
+private suspend fun WhiteNoiseAppState.reconnectAmberSetupSigner(
+    runtime: MarmotInterface,
+    account: String,
+    requireMount: () -> Unit,
+    pendingAmberReconnect: PendingAmberReconnectSelection,
+    requestPublicKey: (targetPackage: String?, expectedCertificatePin: String?) -> AmberPublicKeyResult,
+    verifyChallengeEvent: (NostrEvent) -> Boolean,
+) {
+    val (savedPackage, savedCertPin) = withContext(Dispatchers.IO) { readVerifiedAmberPin(account) }
+    val unpinned = savedPackage == null || savedCertPin == null
+    val rememberedPackage =
+        if (unpinned) {
+            withContext(Dispatchers.IO) {
+                pendingAmberReconnect.matching(account) { pkg, pin ->
+                    Nip55.isSignerPackageAvailable(appContext, pkg) &&
+                        Nip55.verifyExpectedSignerCertificate(appContext, pkg, pin)
                 }
-                pendingBinding.disarm()
             }
-        } finally {
-            pendingBinding.disarm()
+        } else {
+            pendingAmberReconnect.clear()
+            null
         }
+    val signerPackage =
+        rememberedPackage
+            ?: resolveReconnectAmberPackage(
+                runtime = runtime,
+                account = account,
+                savedPackage = savedPackage,
+                savedCertPin = savedCertPin,
+                requireMount = requireMount,
+                requestPublicKey = requestPublicKey,
+            )
+    if (unpinned) {
+        verifyAndCommitUnpinnedAmberBinding(
+            canonical = account,
+            signerPackage = signerPackage,
+            requireMount = requireMount,
+            pendingAmberReconnect = pendingAmberReconnect,
+            verifyChallengeEvent = verifyChallengeEvent,
+        )
+    }
+    withAccountLifetime {
+        requireMount()
+        withContext(Dispatchers.IO) {
+            runtime.registerExternalSigner(account, amberSigner.buildSigner(account))
+        }
+    }
+}
+
+@Suppress("LongParameterList")
+private suspend fun WhiteNoiseAppState.resolveReconnectAmberPackage(
+    runtime: MarmotInterface,
+    account: String,
+    savedPackage: String?,
+    savedCertPin: String?,
+    requireMount: () -> Unit,
+    requestPublicKey: (targetPackage: String?, expectedCertificatePin: String?) -> AmberPublicKeyResult,
+): String {
+    val reported = withContext(Dispatchers.IO) { requestPublicKey(savedPackage, savedCertPin) }
+    if (savedPackage != null && reported.signerPackage != savedPackage) {
+        throw MarmotKitException.Runtime("signer package does not match pinned signer")
+    }
+    val certMismatch =
+        savedCertPin != null &&
+            !withContext(Dispatchers.IO) {
+                Nip55.verifyExpectedSignerCertificate(appContext, reported.signerPackage, savedCertPin)
+            }
+    if (certMismatch) {
+        throw MarmotKitException.Runtime("could not verify the signer app")
+    }
+    val canonical =
+        withAccountLifetime {
+            requireMount()
+            withContext(Dispatchers.IO) { runtime.accountIdHex(reported.pubkey) }
+        }
+    check(canonical == account) { "signer account does not match setup" }
+    return reported.signerPackage
+}
+
+private fun WhiteNoiseAppState.readVerifiedAmberPin(account: String): Pair<String?, String?> {
+    val pkg = Nip55.savedSignerPackage(appContext, account)
+    val pin = Nip55.savedSignerCertificate(appContext, account)
+    if (pkg != null && !Nip55.isSignerPackageAvailable(appContext, pkg)) {
+        throw MarmotKitException.ExternalSignerUnavailable(account)
+    }
+    if (pkg != null && pin != null && !Nip55.verifyExpectedSignerCertificate(appContext, pkg, pin)) {
+        throw MarmotKitException.Runtime("could not verify the signer app")
+    }
+    return pkg to pin
+}
+
+/**
+ * Proves private-key possession over a fresh kind-450 challenge before persisting an unpinned Amber signer's
+ * package and certificate pin. Runs outside native account lifetime so interactive signer UI never blocks shutdown.
+ */
+@Suppress("ThrowsCount")
+private suspend fun WhiteNoiseAppState.verifyAndCommitUnpinnedAmberBinding(
+    canonical: String,
+    signerPackage: String,
+    requireMount: () -> Unit,
+    pendingAmberReconnect: PendingAmberReconnectSelection,
+    verifyChallengeEvent: (NostrEvent) -> Boolean,
+) {
+    val pendingBinding = withContext(Dispatchers.IO) { amberSigner.createPendingBinding(signerPackage) }
+    val certificatePin = pendingBinding.certificatePin
+    if (certificatePin == null) {
+        pendingAmberReconnect.clear()
+        pendingBinding.disarm()
+        throw MarmotKitException.Runtime("could not verify the signer app")
+    }
+    // Keep the unverified selection only in memory for this setup mount so unlocking after App Lock = Immediately
+    // can resume directly at proof-of-possession signing without persisting a pin before verification (#5126).
+    pendingAmberReconnect.remember(canonical, signerPackage, certificatePin)
+    try {
+        val challenge = AmberReconnectChallenge.create(canonical)
+        val signedEventJson =
+            try {
+                withContext(Dispatchers.IO) {
+                    amberSigner.buildSigner(canonical, pendingBinding).signEvent(challenge.toUnsignedEventJson())
+                }
+            } catch (rejected: MarmotKitException.ExternalSignerRejected) {
+                pendingAmberReconnect.clear()
+                throw rejected
+            }
+        val verified =
+            withContext(Dispatchers.IO) {
+                challenge.verifySignedEvent(signedEventJson, verifyChallengeEvent)
+            }
+        if (!verified) {
+            pendingAmberReconnect.clear()
+            throw MarmotKitException.Runtime("could not verify signer proof of possession")
+        }
+        requireMount()
+        withContext(Dispatchers.IO) {
+            commitVerifiedAmberPin(canonical, signerPackage, certificatePin)
+        }
+        pendingAmberReconnect.clear()
+    } finally {
+        pendingBinding.disarm()
+    }
+}
+
+private fun WhiteNoiseAppState.commitVerifiedAmberPin(
+    canonical: String,
+    signerPackage: String,
+    expectedPin: String,
+) {
+    val existingPackage = Nip55.savedSignerPackage(appContext, canonical)
+    val existingPin = Nip55.savedSignerCertificate(appContext, canonical)
+    if (existingPackage != null && existingPackage != signerPackage) {
+        throw MarmotKitException.Runtime("signer package does not match pinned signer")
+    }
+    val pinMatches =
+        Nip55.verifyExpectedSignerCertificate(appContext, signerPackage, expectedPin) &&
+            (existingPin == null || Nip55.verifyExpectedSignerCertificate(appContext, signerPackage, existingPin))
+    if (!pinMatches || !amberSigner.commitSignerBinding(canonical, signerPackage)) {
+        throw MarmotKitException.Runtime("could not verify the signer app")
     }
 }
 

@@ -192,13 +192,22 @@ internal class TranslationPreferences(
 
     private companion object {
         const val PRIVACY_NOTICE_VERSION = "privacy_notice_version"
-        const val CURRENT_PRIVACY_NOTICE = 1
-
-        // The stored name predates the message menu sharing this notice; renaming it would ask everyone again.
-        const val PROVIDER_NOTICE_VERSION = "composer_privacy_notice_version"
         const val OUTGOING_SUFFIX = ":outgoing"
     }
 }
+
+private const val CURRENT_PRIVACY_NOTICE = 1
+
+// The stored name predates the message menu sharing this notice; renaming it would ask everyone again.
+private const val PROVIDER_NOTICE_VERSION = "composer_privacy_notice_version"
+
+/** Reads whether the one-time provider logging notice was accepted without registering a preferences listener. */
+internal fun isTranslationProviderNoticeAccepted(context: Context): Boolean =
+    runCatching {
+        context.applicationContext
+            .getSharedPreferences(TRANSLATION_PREFERENCES_NAME, Context.MODE_PRIVATE)
+            .getInt(PROVIDER_NOTICE_VERSION, 0) >= CURRENT_PRIVACY_NOTICE
+    }.getOrDefault(false)
 
 /** An unsaved target inherits [fallback]; a saved one counts only while the catalog can still translate into it. */
 private fun usableTarget(

@@ -30,28 +30,42 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Test
 import org.robolectric.annotation.Config
 
-/** The reactor card floats beside the tapped reactions over a dimmed chat, clear of the composer. */
+/** The compact reactor card floats beside the tapped reactions, aligned with its bubble and clear of the composer. */
 @Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
 class ReactionDetailsPopupScreenshotTest : ShotsComposeTest() {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
-    /** Reactions on the newest message open the card upward, above the composer. */
-    @Test
-    fun newestMessageOpensAboveLight() = capture("reaction_details_popup_newest_light", dark = false, newest = true)
-
-    /** The AMOLED card stays black with the long-press menu's outline. */
-    @Test fun newestMessageOpensAboveAmoled() {
-        capture("reaction_details_popup_newest_amoled", dark = true, amoled = true, newest = true)
+    /** Reactions on the newest incoming message open the compact card upward, aligned to the bubble's start edge. */
+    @Test fun newestMessageOpensAboveLight() {
+        capture("reaction_details_popup_newest_light", dark = false, newest = true, mine = false)
     }
 
-    /** Reactions higher in the chat open the card downward, like a dropdown menu. */
-    @Test
-    fun earlierMessageOpensBelowDark() = capture("reaction_details_popup_earlier_dark", dark = true, newest = false)
+    /** The AMOLED card stays black with the long-press menu's outline and aligns to the incoming bubble edge. */
+    @Test fun newestMessageOpensAboveAmoled() {
+        capture("reaction_details_popup_newest_amoled", dark = true, amoled = true, newest = true, mine = false)
+    }
 
+    /** Reactions on an outgoing AMOLED message align the compact card with the outgoing bubble's end edge. */
+    @Test fun outgoingMessageOpensAboveAmoled() {
+        capture("reaction_details_popup_outgoing_amoled", dark = true, amoled = true, newest = true, mine = true)
+    }
+
+    /** Reactions higher in the chat open the compact card downward, aligned to the incoming bubble edge. */
+    @Test fun earlierMessageOpensBelowDark() {
+        capture("reaction_details_popup_earlier_dark", dark = true, newest = false, mine = false)
+    }
+
+    /** Reactions on an earlier outgoing message open downward aligned with the outgoing bubble's end edge. */
+    @Test fun outgoingMessageOpensBelowDark() {
+        capture("reaction_details_popup_outgoing_dark", dark = true, newest = false, mine = true)
+    }
+
+    @Suppress("LongParameterList")
     private fun capture(
         name: String,
         dark: Boolean,
         newest: Boolean,
+        mine: Boolean,
         amoled: Boolean = false,
     ) {
         val state = appState()
@@ -71,10 +85,10 @@ class ReactionDetailsPopupScreenshotTest : ShotsComposeTest() {
                                 Arrangement.spacedBy(8.dp, if (newest) Alignment.Bottom else Alignment.Top),
                         ) {
                             Bubble("Anyone up for a hike on Saturday?", mine = false)
-                            if (!newest) ReactedBubble(state, "Trailhead at nine, bring water")
+                            if (!newest) ReactedBubble(state, "Trailhead at nine, bring water", mine = mine)
                             Bubble("Count me in", mine = true)
                             Bubble("Same, I can drive two people", mine = false)
-                            if (newest) ReactedBubble(state, "Trailhead at nine, bring water")
+                            if (newest) ReactedBubble(state, "Trailhead at nine, bring water", mine = mine)
                         }
                         Surface(
                             Modifier.fillMaxWidth().padding(12.dp).height(52.dp),
@@ -97,23 +111,27 @@ class ReactionDetailsPopupScreenshotTest : ShotsComposeTest() {
     private fun ReactedBubble(
         state: WhiteNoiseAppState,
         text: String,
+        mine: Boolean,
     ) {
-        Column {
-            Bubble(text, mine = false)
-            Surface(
-                Modifier.padding(start = 12.dp),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            ) {
-                Text("👍 3  🔥 1", Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+        Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+            Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+                BubbleSurface(text, mine = mine)
+                Surface(
+                    Modifier.padding(horizontal = 12.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                ) {
+                    Text("👍 3  🔥 1", Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                }
+                ReactionDetailsSheet(
+                    participants = PARTICIPANTS,
+                    appState = state,
+                    onRemoveOwnReaction = {},
+                    onDismissRequest = {},
+                    readState = ReactionDetailsReadState(viewerAccountId = ACCOUNT_ID),
+                    horizontalAlignment = reactionDetailsAlignmentForMessage(mine),
+                )
             }
-            ReactionDetailsSheet(
-                participants = PARTICIPANTS,
-                appState = state,
-                onRemoveOwnReaction = {},
-                onDismissRequest = {},
-                readState = ReactionDetailsReadState(viewerAccountId = ACCOUNT_ID),
-            )
         }
     }
 
@@ -123,18 +141,26 @@ class ReactionDetailsPopupScreenshotTest : ShotsComposeTest() {
         mine: Boolean,
     ) {
         Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
-            Surface(
-                Modifier.widthIn(max = 280.dp),
-                shape = RoundedCornerShape(20.dp),
-                color =
-                    if (mine) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainer
-                    },
-            ) {
-                Text(text, Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
-            }
+            BubbleSurface(text, mine = mine)
+        }
+    }
+
+    @Composable
+    private fun BubbleSurface(
+        text: String,
+        mine: Boolean,
+    ) {
+        Surface(
+            Modifier.widthIn(max = 280.dp),
+            shape = RoundedCornerShape(20.dp),
+            color =
+                if (mine) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainer
+                },
+        ) {
+            Text(text, Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
         }
     }
 

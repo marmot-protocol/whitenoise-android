@@ -12,6 +12,8 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME
+import dev.ipf.whitenoise.android.media.REMOTE_GIPHY_AUTO_LOAD_PREFERENCES_NAME
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.settings.DataUsageScreen
 import dev.ipf.whitenoise.android.ui.settings.ERASE_ALL_APP_DATA_TAG
@@ -65,7 +67,8 @@ class DataUsageScreenScreenshotTest : ShotsComposeTest() {
     }
 
     private fun testAppState(name: String): WhiteNoiseAppState {
-        ShotsSettingsFixtures.clearedPrefs("whitenoise.public_jpeg_previews", context)
+        ShotsSettingsFixtures.clearedPrefs(PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME, context)
+        ShotsSettingsFixtures.clearedPrefs(REMOTE_GIPHY_AUTO_LOAD_PREFERENCES_NAME, context)
         val preferences = ShotsSettingsFixtures.clearedPrefs("data-usage-screenshot-$name", context)
         return ShotsSettingsFixtures.settingsAppState(
             activeAccountRef = ACCOUNT_REF,

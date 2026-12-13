@@ -237,7 +237,7 @@ class WelcomeSignInPresentationTest {
     /** An explicit icon tap fills the masked field once when clipboard access is allowed, without import. */
     @Test fun pasteFillsOnlyAfterTheUserRequestsIt() {
         val clipboard = context.getSystemService(ClipboardManager::class.java)
-        clipboard.setPrimaryClip(ClipData.newPlainText("synthetic test key", SECRET))
+        clipboard.clearPrimaryClip()
         val signInField = SignInFieldState()
         val key = signInField.key
         var imports = 0
@@ -279,7 +279,11 @@ class WelcomeSignInPresentationTest {
             }
         }
         composeRule.runOnIdle { assertEquals("", key.text.toString()) }
-        composeRule.onNodeWithContentDescription(context.getString(R.string.paste)).performClick()
+        val paste = composeRule.onNodeWithContentDescription(context.getString(R.string.paste))
+        paste.assertDoesNotExist()
+        clipboard.setPrimaryClip(ClipData.newPlainText("synthetic test key", SECRET))
+        paste.assertIsEnabled().performClick()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.clear)).assertIsDisplayed()
         composeRule.runOnIdle {
             assertEquals(SECRET, key.text.toString())
             assertEquals(TextToolbarStatus.Hidden, toolbar.status)

@@ -63,7 +63,8 @@ object SpeechSentenceSegmenter {
         protectedRanges: List<TtsTextRange>,
     ): Int? {
         if (role != SpeechRole.Prose || source[index] !in ".!?" || isProtected(index, protectedRanges)) return null
-        return punctuationEnd(source, index)?.takeUnless { isNonTerminalPeriod(source, start, index, it) }
+        return punctuationEnd(source, index, protectedRanges)
+            ?.takeUnless { isNonTerminalPeriod(source, start, index, it) }
     }
 
     /** Trims leading and trailing whitespace within `[start, end)` and returns null if blank. */
@@ -123,13 +124,14 @@ object SpeechSentenceSegmenter {
         protectedRanges: List<TtsTextRange>,
     ): Boolean = protectedRanges.any { boundary in (it.start + 1) until it.end }
 
-    /** Advances past closing quotes or brackets after sentence punctuation when followed by whitespace or EOF. */
+    /** Advances past closing quotes or brackets after sentence punctuation, never stepping into [protectedRanges]. */
     private fun punctuationEnd(
         source: String,
         i: Int,
+        protectedRanges: List<TtsTextRange>,
     ): Int? {
         var end = i + 1
-        while (end < source.length && source[end] in "\"'”’)]") end++
+        while (end < source.length && !isProtected(end, protectedRanges) && source[end] in "\"'”’)]") end++
         return end.takeIf { it == source.length || source[it].isWhitespace() }
     }
 

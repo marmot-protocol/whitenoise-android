@@ -53,8 +53,9 @@ internal fun AgentOverviewSwitcher(
     pictureOf: (String) -> String?,
     onSelect: (String) -> Unit,
     unavailableAgentHex: String? = null,
+    allowRemoteAvatarFetchOf: (String) -> Boolean = { true },
 ) {
-    val chips = buildOverviewChips(overviews, unavailableAgentHex, nameOf, pictureOf)
+    val chips = buildOverviewChips(overviews, unavailableAgentHex, nameOf, pictureOf, allowRemoteAvatarFetchOf)
     val selectedIndex = chips.indexOfFirst { it.pubkeyHex.equals(selectedHex, ignoreCase = true) }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = selectedIndex.coerceAtLeast(0))
     val animationsEnabled = rememberSystemAnimationsEnabled()
@@ -110,6 +111,7 @@ private fun buildOverviewChips(
     unavailableAgentHex: String?,
     nameOf: (String) -> String,
     pictureOf: (String) -> String?,
+    allowRemoteAvatarFetchOf: (String) -> Boolean,
 ): List<AgentOverviewChip> =
     buildList {
         overviews.forEach { overview ->
@@ -132,6 +134,7 @@ private fun buildOverviewChips(
                             status = overview.status,
                             lab = agentLabFor(overview.session.harness, overview.body.settings),
                             settings = emptyList(),
+                            allowRemoteAvatarFetch = allowRemoteAvatarFetchOf(hex),
                         ),
                 ),
             )
@@ -139,24 +142,32 @@ private fun buildOverviewChips(
         if (unavailableAgentHex != null &&
             none { it.pubkeyHex.equals(unavailableAgentHex, ignoreCase = true) }
         ) {
-            val name = nameOf(unavailableAgentHex)
-            add(
-                AgentOverviewChip(
-                    pubkeyHex = unavailableAgentHex,
-                    label = name,
-                    entry =
-                        AgentSelectorEntry(
-                            pubkeyHex = unavailableAgentHex,
-                            name = name,
-                            pictureUrl = pictureOf(unavailableAgentHex),
-                            status = null,
-                            lab = null,
-                            settings = emptyList(),
-                        ),
-                ),
-            )
+            add(unavailableOverviewChip(unavailableAgentHex, nameOf, pictureOf, allowRemoteAvatarFetchOf))
         }
     }
+
+private fun unavailableOverviewChip(
+    pubkeyHex: String,
+    nameOf: (String) -> String,
+    pictureOf: (String) -> String?,
+    allowRemoteAvatarFetchOf: (String) -> Boolean,
+): AgentOverviewChip {
+    val name = nameOf(pubkeyHex)
+    return AgentOverviewChip(
+        pubkeyHex = pubkeyHex,
+        label = name,
+        entry =
+            AgentSelectorEntry(
+                pubkeyHex = pubkeyHex,
+                name = name,
+                pictureUrl = pictureOf(pubkeyHex),
+                status = null,
+                lab = null,
+                settings = emptyList(),
+                allowRemoteAvatarFetch = allowRemoteAvatarFetchOf(pubkeyHex),
+            ),
+    )
+}
 
 /** Keeps an already-visible selected chip in place and scrolls offscreen or clipped chips cleanly into view. */
 private suspend fun LazyListState.revealSelectedChip(

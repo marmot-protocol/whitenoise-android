@@ -29,6 +29,7 @@ internal fun ConversationController.textSendAccount(
             if (text.isNotBlank()) appState.presentTransient(blockedLeaveHint(), kind = TransientNoticeKind.Information)
             null
         }
+        dmPeerBlocked || group.pendingConfirmation -> null
         exceedsOutgoingMessageLimit(trimmed) -> {
             // Sends and edits both stop here, before any optimistic bubble, so the composer keeps its text.
             appState.present(R.string.toast_message_too_long)
@@ -64,7 +65,8 @@ private fun ConversationController.presentMembershipVerifyingNotice(
 ) {
     val sendHasContent = accountRef != null && trimmed.isNotEmpty()
     val membershipUnknown = !membersVerified && !seededSelfMember && !selfMembership.selfLeft
-    val groupCanEventuallySend = !group.unrecoverable && !group.disbanding && !group.disbanded
+    val groupCanEventuallySend =
+        !dmPeerBlocked && !group.pendingConfirmation && !group.unrecoverable && !group.disbanding && !group.disbanded
     if (sendHasContent && membershipUnknown && groupCanEventuallySend) {
         appState.present(R.string.toast_send_membership_verifying)
     }

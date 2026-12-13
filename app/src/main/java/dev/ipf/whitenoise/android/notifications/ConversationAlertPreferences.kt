@@ -13,20 +13,16 @@ internal class ConversationAlertPreferences(
         context.applicationContext.getSharedPreferences("whitenoise.conversation_alerts", Context.MODE_PRIVATE),
 ) {
     private val mutationLock = Any()
-    private val _state = MutableStateFlow(read())
+    private val _state =
+        MutableStateFlow(preferences.all.mapNotNull { (key, value) -> (value as? Boolean)?.let { key to it } }.toMap())
     val state: StateFlow<Map<String, Boolean>> = _state.asStateFlow()
 
-    /** Returns the saved device-local choice, or null to retain legacy behavior for this category. */
     fun choice(
         accountRef: String,
         groupIdHex: String,
         channel: NotificationChannelSpec,
     ): Boolean? = key(accountRef, groupIdHex, channel)?.let { _state.value[it] }
 
-    /**
-     * Saves a supported account/chat/category choice durably; call off the main thread.
-     * Returns false for invalid scope or failed persistence, without publishing the rejected choice.
-     */
     fun setEnabled(
         accountRef: String,
         groupIdHex: String,
@@ -35,12 +31,10 @@ internal class ConversationAlertPreferences(
     ): Boolean =
         synchronized(mutationLock) {
             val key = key(accountRef, groupIdHex, channel) ?: return@synchronized false
-            val updated = _state.value + (key to enabled)
             val committed = preferences.edit().putBoolean(key, enabled).commit()
             if (committed) {
-                _state.value = updated
+                _state.value = _state.value + (key to enabled)
             } else {
-                // commit can change SharedPreferences memory before its disk write fails.
                 val rollback = preferences.edit()
                 _state.value[key]?.let { rollback.putBoolean(key, it) } ?: rollback.remove(key)
                 rollback.apply()
@@ -48,21 +42,11 @@ internal class ConversationAlertPreferences(
             committed
         }
 
-    private fun read(): Map<String, Boolean> =
-        preferences.all
-            .mapNotNull { (key, value) -> (value as? Boolean)?.let { key to it } }
-            .toMap()
-
-    /** Prunes choices for absent accounts immediately in memory, with best-effort asynchronous persistence. */
     fun retainAccounts(accountRefs: Collection<String>): Boolean {
-        val retained = accountRefs.map { sha256Hex(it) }.toSet()
+        val retained = accountRefs.map(::sha256Hex).toSet()
         return removeChoices(durable = false) { key -> key.substringBefore(':') !in retained }
     }
 
-    /**
-     * Durably removes only this account's choices; call off the main thread.
-     * Returns false on a failed commit and keeps the accepted state; account erasure must still proceed.
-     */
     fun clearAccount(accountRef: String): Boolean {
         val prefix = sha256Hex(accountRef)
         return removeChoices { key -> key.substringBefore(':') == prefix }
@@ -75,7 +59,7 @@ internal class ConversationAlertPreferences(
         synchronized(mutationLock) {
             val updated = _state.value.filterKeys { !remove(it) }
             val editor = preferences.edit()
-            (_state.value.keys - updated.keys).forEach(editor::remove)
+            (_state.value.keys - updated.keys).forEach { editor.remove(it) }
             if (!durable) {
                 editor.apply()
                 _state.value = updated
@@ -85,9 +69,7 @@ internal class ConversationAlertPreferences(
             if (committed) {
                 _state.value = updated
             } else {
-                val rollback = preferences.edit()
-                _state.value.forEach { (key, value) -> rollback.putBoolean(key, value) }
-                rollback.apply()
+                preferences.edit().apply { _state.value.forEach { (k, v) -> putBoolean(k, v) } }.apply()
             }
             committed
         }

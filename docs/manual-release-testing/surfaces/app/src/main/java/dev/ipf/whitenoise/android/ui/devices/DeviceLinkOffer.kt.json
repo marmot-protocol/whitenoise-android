@@ -90,7 +90,8 @@
         "anchor": "fun DeviceLinkOfferSteps(",
         "test_ids": [
           "ACC-025",
-          "SET-061"
+          "SET-061",
+          "SET-079"
         ]
       },
       {

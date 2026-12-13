@@ -55,6 +55,7 @@ class EmojiSheetFieldAnchorCoverageTest {
             listOf(
                 "dev/ipf/whitenoise/android/ui/conversation/GroupSystemTimelineRow.kt",
                 "dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleOverlays.kt",
+                "dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
             )
     }
 }

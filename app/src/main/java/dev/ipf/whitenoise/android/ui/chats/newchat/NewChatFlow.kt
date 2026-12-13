@@ -208,10 +208,7 @@ private fun projectionFailureUi(
         retryGroupIdHex = groupIdHex,
     )
 
-/**
- * Full-screen New Message flow: pick a person to open/start a direct chat, or
- * branch into the New Group picker + setup steps.
- */
+/** Direct group launches return to Chats on Back, including after recreation. */
 @Composable
 internal fun NewChatFlowHost(
     appState: WhiteNoiseAppState,
@@ -221,7 +218,10 @@ internal fun NewChatFlowHost(
     onGroupCreateCompletedOpen: (ChatListItem, Long) -> Unit = { item, _ -> onOpenConversation(item, false) },
     onGroupCreateFlowSuperseded: () -> Unit = {},
 ) {
-    var stepName by rememberSaveable { mutableStateOf(NewChatStep.NewMessage.name) }
+    val launch = LocalNewMessageLaunch.current
+    val directGroup = rememberSaveable { launch?.startInGroup == true }
+    val initial = if (directGroup) NewChatStep.NewGroup else NewChatStep.NewMessage
+    var stepName by rememberSaveable { mutableStateOf(initial.name) }
     val step = runCatching { NewChatStep.valueOf(stepName) }.getOrDefault(NewChatStep.NewMessage)
     SettingsRouteMotion(
         target = step,
@@ -245,7 +245,7 @@ internal fun NewChatFlowHost(
                     onCreateFlowSuperseded = onGroupCreateFlowSuperseded,
                     onClose = {
                         onGroupCreateFlowSuperseded()
-                        stepName = NewChatStep.NewMessage.name
+                        if (directGroup) onClose() else stepName = NewChatStep.NewMessage.name
                     },
                 )
         }

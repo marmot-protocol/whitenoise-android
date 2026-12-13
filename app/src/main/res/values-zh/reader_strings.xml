@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="text_attachment_reader_title">文件</string>
+    <string name="nostr_event_view_data">查看事件数据</string>
+    <string name="nostr_event_data_title">事件数据</string>
+    <string name="nostr_event_copy_json">复制 JSON</string>
+    <string name="nostr_event_data_id">事件 ID</string>
+    <string name="nostr_event_data_author">作者密钥</string>
+    <string name="nostr_event_data_kind">类型</string>
+    <string name="nostr_event_data_created">创建时间</string>
+    <string name="nostr_event_data_signature">签名</string>
+    <string name="nostr_event_data_content">内容</string>
+    <string name="nostr_event_data_tags">标签（%1$d）</string>
+    <string name="nostr_event_data_empty">无</string>
 </resources>

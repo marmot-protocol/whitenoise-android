@@ -121,7 +121,8 @@ internal fun SetupStageProgress(state: AccountSetupState) {
         stageLabel?.let {
             Text(it, style = MaterialTheme.typography.labelMedium, modifier = Modifier.clearAndSetSemantics {})
         }
-        completedLabel?.takeUnless { state.focusesRelayTimeout() }?.let {
+        // A review can revisit a passed stage, so the count can differ from the stage position.
+        completedLabel?.takeUnless { currentIndex == completed + 1 || state.focusesRelayTimeout() }?.let {
             Text(
                 it,
                 style = MaterialTheme.typography.bodySmall,

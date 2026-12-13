@@ -10,6 +10,14 @@
         "test_ids": [
           "DIC-009"
         ]
+      },
+      {
+        "surface": "Continuous dictation retries extend into live speech while preserving the final second",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationAudioChunkBuffer.kt",
+        "anchor": "private fun extendFromLiveAudio(",
+        "test_ids": [
+          "DIC-029"
+        ]
       }
     ]
   },

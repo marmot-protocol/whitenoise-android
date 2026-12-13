@@ -393,4 +393,14 @@ class PushTokenPreferencesTest {
         assertTrue(store.pendingPushWakeCatchUpGeneration() > observed)
         assertFalse(store.clearPendingPushWakeCatchUp(observed))
     }
+
+    @Test
+    fun coveredUnreadableWipeRecordsRoundTripThroughEncryptedPushPreferences() {
+        val store = PushTokenStore(adapter())
+        assertTrue(store.recordPendingFcmTokenDelete())
+        assertTrue(store.pendingFcmTokenDelete())
+        assertTrue(store.clearPendingFcmTokenDelete(coveredUnreadableRecords = setOf("corrupt.json:abcd")))
+        assertFalse(store.pendingFcmTokenDelete())
+        assertEquals(setOf("corrupt.json:abcd"), PushTokenStore(adapter()).coveredUnreadableFcmWipeRecords())
+    }
 }

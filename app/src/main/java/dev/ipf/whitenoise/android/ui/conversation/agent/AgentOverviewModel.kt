@@ -30,6 +30,7 @@ internal data class AgentOverviewPeople(
     val viewerPubkeyHex: String?,
     val agentName: String,
     val agentPictureUrl: String?,
+    val allowRemoteAvatarFetch: Boolean = true,
     val nameOf: (String) -> String,
 )
 
@@ -173,11 +174,18 @@ internal fun AgentSessionRights?.allowsApprove(viewerPubkeyHex: String?): Boolea
         viewerPubkeyHex != null &&
         approve.includes(viewerPubkeyHex)
 
-/** A setting marked `approve` needs the right to approve; any other setting needs the right to prompt. */
+/**
+ * A setting marked `approve` needs the right to approve; any other setting needs the right to prompt. An owner-only
+ * setting with a named owner is also limited to that owner.
+ */
 internal fun AgentSessionRights?.allowsChange(
     setting: AgentSessionSetting,
     viewerPubkeyHex: String?,
-): Boolean = if (setting.approve) allowsApprove(viewerPubkeyHex) else allowsPrompt(viewerPubkeyHex)
+): Boolean {
+    val owner = setting.requiredOwner
+    if (owner != null && !owner.equals(viewerPubkeyHex, ignoreCase = true)) return false
+    return if (setting.approve) allowsApprove(viewerPubkeyHex) else allowsPrompt(viewerPubkeyHex)
+}
 
 /**
  * Names who holds a right in one short line: [everyone], [nobody] for an empty list, or the members with the viewer

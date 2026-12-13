@@ -92,6 +92,7 @@ internal val composerDictationAttachmentShortcuts =
         ComposerShortcut.Contact,
         ComposerShortcut.Poll,
         ComposerShortcut.Sticker,
+        ComposerShortcut.Gif,
     )
 
 /** Shortcuts that stay usable while dictation owns the draft; VoiceNote, Camera and Translate stay locked out. */

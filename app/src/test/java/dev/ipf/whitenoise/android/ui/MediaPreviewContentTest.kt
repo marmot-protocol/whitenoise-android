@@ -32,13 +32,10 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaPreviewContent
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.PreparedPhotoPreview
-import dev.ipf.whitenoise.android.ui.conversation.media.PreparedPhotoQuality
 import dev.ipf.whitenoise.android.ui.conversation.media.StagedCollectionOrder
-import dev.ipf.whitenoise.android.ui.conversation.media.photoApprovalOutputQuality
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -83,17 +80,13 @@ class MediaPreviewContentTest {
     private fun renderPreview(
         initialMedia: List<Uri>,
         preparingMedia: Set<Uri> = emptySet(),
-        preparedQualities: Map<Uri, PreparedPhotoQuality> = emptyMap(),
         onEditMediaAt: ((Int, androidx.compose.ui.geometry.Rect?) -> Unit)? = null,
-        onSelectMediaQuality: ((String, MediaQuality) -> Unit)? = null,
         onSend: (String, (Boolean) -> Unit) -> Unit = { _, onResult -> onResult(true) },
         onClose: () -> Unit = {},
         previewOnly: Boolean = false,
     ) {
         val initialSlots = initialMedia.mapIndexed { index, uri -> PendingMediaSlot("slot-$index", uri) }
         val preparingSlotIds = initialSlots.filter { it.uri in preparingMedia }.mapTo(mutableSetOf()) { it.id }
-        val qualitiesBySlot =
-            initialSlots.mapNotNull { slot -> preparedQualities[slot.uri]?.let { slot.id to it } }.toMap()
         initialMedia.forEach { stagedUri ->
             shadowOf(app.contentResolver).registerInputStreamSupplier(stagedUri) {
                 ByteArrayInputStream(decodableImageBytes())
@@ -114,9 +107,7 @@ class MediaPreviewContentTest {
                 onAddPhotos = {},
                 onAddDocuments = {},
                 preparingPhotoSlotIds = preparingSlotIds,
-                preparedPhotoQualities = qualitiesBySlot,
                 onEditMediaAt = onEditMediaAt,
-                onSelectMediaQuality = onSelectMediaQuality,
                 previewOnly = previewOnly,
             )
         }
@@ -201,13 +192,6 @@ class MediaPreviewContentTest {
         renderPreview(initialMedia = listOf(staged), onEditMediaAt = { index, _ -> editedIndex = index })
         composeRule.onNodeWithContentDescription(string(R.string.photo_editor_edit_action)).performClick()
         assertEquals(0, editedIndex)
-    }
-
-    @Test fun selectedLowAndOriginalTiersKeepTheirTruthfulOutputProfiles() {
-        assertEquals(MediaQuality.Low, photoApprovalOutputQuality(MediaQuality.Low, MediaQuality.Standard))
-        assertEquals(MediaQuality.Original, photoApprovalOutputQuality(MediaQuality.Original, MediaQuality.High))
-        assertEquals(MediaQuality.Standard, photoApprovalOutputQuality(MediaQuality.High, MediaQuality.Standard))
-        assertEquals(MediaQuality.High, photoApprovalOutputQuality(MediaQuality.Standard, MediaQuality.High))
     }
 
     @Test fun duplicateUriOccurrencesKeepIndependentPreviewPositions() {

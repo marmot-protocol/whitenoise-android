@@ -102,4 +102,6 @@
     <string name="agent_overview_no_session_message">Управление сессией для этого агента пока недоступно. Откройте «Активность» ниже, чтобы посмотреть события чата.</string>
     <string name="agent_account_badge_label">Агент</string>
     <string name="agent_account_badge_description">ИИ-агент</string>
+    <string name="agent_setting_suggestions">Только предложения. Доступность зависит от агента.</string>
+    <string name="agent_setting_no_choices">Этот агент пока не предоставил варианты.</string>
 </resources>

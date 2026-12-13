@@ -37,37 +37,59 @@ class BiometricCryptoBindingTest {
         assertTrue(verifyRawKeyExportCipher(expected, expected))
     }
 
-    /** Device-link consent requires both DEVICE_CREDENTIAL result type and the exact authenticated cipher. */
+    /** Device-link consent requires biometric or device-credential result type and the exact authenticated cipher. */
     @Test
-    fun deviceLinkConsentVerificationRequiresDeviceCredentialAndExactCipher() {
-        val expected = encryptCipher()
+    fun deviceLinkConsentVerificationAcceptsBiometricOrDeviceCredentialAndExactCipher() {
+        val expectedBiometric = encryptCipher()
+        val expectedCredential = encryptCipher()
         val forged = encryptCipher()
         assertFalse(
             verifyDeviceLinkConsentResult(
+                UNKNOWN_AUTH_RESULT_TYPE,
+                expectedBiometric,
+                expectedBiometric,
+            ),
+        )
+        assertFalse(
+            verifyDeviceLinkConsentResult(
                 BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC,
-                expected,
-                expected,
+                forged,
+                expectedBiometric,
+            ),
+        )
+        assertFalse(
+            verifyDeviceLinkConsentResult(
+                BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC,
+                null,
+                expectedBiometric,
             ),
         )
         assertFalse(
             verifyDeviceLinkConsentResult(
                 BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL,
                 forged,
-                expected,
+                expectedCredential,
             ),
         )
         assertFalse(
             verifyDeviceLinkConsentResult(
                 BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL,
                 null,
-                expected,
+                expectedCredential,
+            ),
+        )
+        assertTrue(
+            verifyDeviceLinkConsentResult(
+                BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC,
+                expectedBiometric,
+                expectedBiometric,
             ),
         )
         assertTrue(
             verifyDeviceLinkConsentResult(
                 BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL,
-                expected,
-                expected,
+                expectedCredential,
+                expectedCredential,
             ),
         )
     }
@@ -159,9 +181,9 @@ class BiometricCryptoBindingTest {
         assertEquals(0, authenticated)
     }
 
-    /** DeviceLinkCredentialPrompt requires DEVICE_CREDENTIAL and the exact bound CryptoObject. */
+    /** DeviceLinkCredentialPrompt accepts biometric or device credential only with the exact bound CryptoObject. */
     @Test
-    fun deviceLinkCredentialPromptRequiresDeviceCredentialAndMatchingCryptoObject() {
+    fun deviceLinkCredentialPromptAcceptsBiometricOrDeviceCredentialAndMatchingCryptoObject() {
         val activity = Robolectric.buildActivity(Activity::class.java).create().get()
         var boundCrypto: BiometricPrompt.CryptoObject? = null
         var callback: BiometricPrompt.AuthenticationCallback? = null
@@ -178,33 +200,34 @@ class BiometricCryptoBindingTest {
                 },
             )
 
-        // Biometric result type is rejected even with the exact cipher.
-        prompt.request { outcomes += it }
-        assertSame(cipherToIssue, boundCrypto?.cipher)
-        callback!!.onAuthenticationSucceeded(
-            authResult(boundCrypto, BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC),
-        )
-        assertEquals(listOf(CredentialOutcome.Cancelled), outcomes)
+        fun attempt(
+            crypto: () -> BiometricPrompt.CryptoObject?,
+            type: Int,
+        ) {
+            cipherToIssue = encryptCipher()
+            prompt.request { outcomes += it }
+            assertSame(cipherToIssue, boundCrypto?.cipher)
+            callback!!.onAuthenticationSucceeded(authResult(crypto(), type))
+        }
 
-        // Device credential with a forged cipher is rejected.
-        cipherToIssue = encryptCipher()
-        prompt.request { outcomes += it }
-        callback!!.onAuthenticationSucceeded(
-            authResult(
-                BiometricPrompt.CryptoObject(encryptCipher()),
-                BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL,
-            ),
+        // Unknown result type and forged ciphers are rejected.
+        attempt({ boundCrypto }, UNKNOWN_AUTH_RESULT_TYPE)
+        attempt({ BiometricPrompt.CryptoObject(encryptCipher()) }, BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC)
+        attempt(
+            { BiometricPrompt.CryptoObject(encryptCipher()) },
+            BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL,
         )
-        assertEquals(listOf(CredentialOutcome.Cancelled, CredentialOutcome.Cancelled), outcomes)
-
-        // Device credential with the exact bound cipher verifies.
-        cipherToIssue = encryptCipher()
-        prompt.request { outcomes += it }
-        callback!!.onAuthenticationSucceeded(
-            authResult(boundCrypto, BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL),
-        )
+        // Exact bound cipher verifies for both biometric and device credential.
+        attempt({ boundCrypto }, BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC)
+        attempt({ boundCrypto }, BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL)
         assertEquals(
-            listOf(CredentialOutcome.Cancelled, CredentialOutcome.Cancelled, CredentialOutcome.Verified),
+            listOf(
+                CredentialOutcome.Cancelled,
+                CredentialOutcome.Cancelled,
+                CredentialOutcome.Cancelled,
+                CredentialOutcome.Verified,
+                CredentialOutcome.Verified,
+            ),
             outcomes,
         )
 
@@ -213,9 +236,66 @@ class BiometricCryptoBindingTest {
         prompt.request { outcomes += it }
         prompt.cancel()
         callback!!.onAuthenticationSucceeded(
-            authResult(boundCrypto, BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL),
+            authResult(boundCrypto, BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC),
         )
-        assertEquals(3, outcomes.size)
+        assertEquals(5, outcomes.size)
+    }
+
+    /**
+     * DeviceLinkCredentialPrompt proceeds without a lock prompt when no screen lock is enrolled, and fails closed
+     * for every prompt error code and keystore failure when a screen lock is enrolled.
+     */
+    @Test
+    fun deviceLinkCredentialPromptProceedsWhenUnenrolledAndFailsClosedOnEnrolledErrors() {
+        val activity = Robolectric.buildActivity(Activity::class.java).create().get()
+        val outcomes = mutableListOf<CredentialOutcome>()
+
+        // Unenrolled device (no screen lock / biometrics) proceeds without requiring the user to add one.
+        DeviceLinkCredentialPrompt(
+            activity = activity,
+            isDeviceSecure = { false },
+        ).request { outcomes += it }
+        assertEquals(listOf(CredentialOutcome.NoCredentialConfigured), outcomes)
+
+        // Enrolled device with broken keystore fails closed.
+        DeviceLinkCredentialPrompt(
+            activity = activity,
+            isDeviceSecure = { true },
+            createCipher = { error("keystore unavailable") },
+        ).request { outcomes += it }
+        assertEquals(CredentialOutcome.Unavailable, outcomes.last())
+        assertFalse(outcomes.last().allowsAction)
+
+        // Every framework BiometricPrompt.BIOMETRIC_ERROR_* on an enrolled device fails closed.
+        var callback: BiometricPrompt.AuthenticationCallback? = null
+        val errorPrompt =
+            DeviceLinkCredentialPrompt(
+                activity = activity,
+                isDeviceSecure = { true },
+                createCipher = { encryptCipher() },
+                authenticate = { _, _, _, cb -> callback = cb },
+            )
+        val errorCodes =
+            BiometricPrompt::class.java.fields
+                .filter { it.name.startsWith("BIOMETRIC_ERROR_") && it.type == Int::class.javaPrimitiveType }
+                .map { it.getInt(null) }
+        assertTrue(errorCodes.isNotEmpty())
+        errorCodes.forEach { code ->
+            var outcome: CredentialOutcome? = null
+            errorPrompt.request { outcome = it }
+            callback!!.onAuthenticationError(code, "err-$code")
+            val expected =
+                if (
+                    code == BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL ||
+                    code == BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS
+                ) {
+                    CredentialOutcome.Unavailable
+                } else {
+                    CredentialOutcome.Cancelled
+                }
+            assertEquals("error code $code", expected, outcome)
+            assertFalse("error code $code must fail closed", outcome!!.allowsAction)
+        }
     }
 
     private fun encryptCipher(): Cipher {
@@ -241,5 +321,6 @@ class BiometricCryptoBindingTest {
 
     private companion object {
         const val TRANSFORMATION = "AES/GCM/NoPadding"
+        const val UNKNOWN_AUTH_RESULT_TYPE = -1
     }
 }

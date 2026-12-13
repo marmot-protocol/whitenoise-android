@@ -14,7 +14,6 @@ class NotificationTapTokens internal constructor(
     private val randomBytes: (ByteArray) -> Unit = secureRandom::nextBytes,
     private val nowMillis: () -> Long = System::currentTimeMillis,
 ) {
-    /** Uses the provided storage for the lifetime of the token store. */
     constructor(
         preferences: SharedPreferences,
         randomBytes: (ByteArray) -> Unit = secureRandom::nextBytes,
@@ -24,7 +23,6 @@ class NotificationTapTokens internal constructor(
     internal val preferences by lazy(openPreferences)
     internal val boundTap by lazy { NotificationBoundTap(preferences) }
 
-    /** A signing/storage failure disables mutable draft handoff without preventing the ordinary notification tap. */
     internal fun signatureFor(
         notificationKey: String,
         target: NotificationTarget,
@@ -33,7 +31,6 @@ class NotificationTapTokens internal constructor(
             boundTap.sign(notificationKey, tokenFor(notificationKey, target.accountRef), target)
         }.getOrNull()
 
-    /** Require both this card's live token and its authenticated account/chat/message/kind destination. */
     internal fun isValidTarget(
         notificationKey: String,
         signature: String?,
@@ -49,10 +46,12 @@ class NotificationTapTokens internal constructor(
     ): String =
         synchronized(tokenMutationLock) {
             val key = storageKey(notificationKey)
-            val timeKey = storageTimeKey(notificationKey)
-            val owner = attachmentIdentityDigest(accountRef)
-            val stamp = preferences.edit().putLong(timeKey, nowMillis()).putString(ownerKeyFor(key), owner)
-            preferences.getString(key, null)?.takeIf { isPlausibleToken(it) }?.let {
+            val stamp =
+                preferences
+                    .edit()
+                    .putLong(storageTimeKey(notificationKey), nowMillis())
+                    .putString(ownerKeyFor(key), attachmentIdentityDigest(accountRef))
+            preferences.getString(key, null)?.takeIf(::isPlausibleToken)?.let {
                 stamp.apply()
                 return@synchronized it
             }
@@ -73,17 +72,12 @@ class NotificationTapTokens internal constructor(
         }
     }
 
-    /**
-     * Drops the tokens of accounts [match] accepts. On Sign Out & Wipe, tokens issued before tokens recorded their
-     * account go too, so a notification posted before that by another account opens as a plain launch.
-     */
     internal fun removeAccounts(match: AccountResidueMatch) {
         synchronized(tokenMutationLock) {
             val stored = preferences.all
             val gone =
                 stored.keys.filter(::isTokenStorageKey).filter { key ->
-                    val owner = stored[ownerKeyFor(key)] as? String
-                    owner?.let(match::labelToken) ?: match.departed
+                    (stored[ownerKeyFor(key)] as? String)?.let(match::labelToken) ?: match.departed
                 }
             val editor = preferences.edit()
             gone.forEach { editor.removeToken(it) }
@@ -91,7 +85,6 @@ class NotificationTapTokens internal constructor(
         }
     }
 
-    /** Legacy (unsigned) taps: the token must also have been issued for the account the intent names. */
     internal fun isValidForTarget(
         notificationKey: String,
         token: String?,
@@ -101,34 +94,26 @@ class NotificationTapTokens internal constructor(
             preferences
                 .getString(ownerKeyFor(storageKey(notificationKey)), null)
                 ?.takeIf { isValid(notificationKey, token) }
-        return owner != null &&
-            MessageDigest.isEqual(
-                owner.toByteArray(Charsets.UTF_8),
-                attachmentIdentityDigest(target.accountRef).toByteArray(Charsets.UTF_8),
-            )
+                ?: return false
+        return constantTimeEquals(owner, attachmentIdentityDigest(target.accountRef))
     }
 
     fun isValid(
         notificationKey: String,
         token: String?,
     ): Boolean {
-        val expected =
-            preferences
-                .getString(storageKey(notificationKey), null)
-                ?.takeIf(::isPlausibleToken)
-                ?: return false
-        val candidate = token?.takeIf { isPlausibleToken(it) } ?: return false
-        return MessageDigest.isEqual(
-            expected.toByteArray(Charsets.UTF_8),
-            candidate.toByteArray(Charsets.UTF_8),
-        )
+        val stored = preferences.getString(storageKey(notificationKey), null)?.takeIf(::isPlausibleToken)
+        val candidate = token?.takeIf(::isPlausibleToken)
+        return stored != null &&
+            candidate != null &&
+            MessageDigest.isEqual(stored.toByteArray(Charsets.UTF_8), candidate.toByteArray(Charsets.UTF_8))
     }
 
     private fun pruneIfNeeded() {
         val tokenKeys =
             preferences.all.keys
                 .filter(::isTokenStorageKey)
-                .map { key -> key to preferences.getLong(timeStorageKeyForTokenStorageKey(key), Long.MIN_VALUE) }
+                .map { key -> key to preferences.getLong(timeKeyFor(key), Long.MIN_VALUE) }
                 .sortedBy { (_, lastUsed) -> lastUsed }
         val overflow = tokenKeys.size - MAX_STORED_TOKENS
         if (overflow <= 0) return
@@ -138,9 +123,7 @@ class NotificationTapTokens internal constructor(
     }
 
     internal fun SharedPreferences.Editor.removeToken(key: String) {
-        remove(key)
-        remove(timeStorageKeyForTokenStorageKey(key))
-        remove(ownerKeyFor(key))
+        remove(key).remove(timeKeyFor(key)).remove(ownerKeyFor(key))
     }
 
     private fun newToken(): String {
@@ -153,8 +136,6 @@ class NotificationTapTokens internal constructor(
         private const val PREFERENCES_NAME = "notification_tap_tokens"
         private const val TOKEN_KEY_PREFIX = "tap_"
         private const val TOKEN_TIME_KEY_PREFIX = "tap_time_"
-
-        // Not under `tap_`, which marks a token key.
         private const val OWNER_KEY_PREFIX = "owner_"
         private const val ACTION_TOKEN_KEY_PREFIX = "action|"
         private const val TOKEN_BYTES = 24
@@ -164,7 +145,6 @@ class NotificationTapTokens internal constructor(
         private val secureRandom = SecureRandom()
         internal val tokenMutationLock = Any()
 
-        /** Opens token preferences only when an issued or received notification actually needs them. */
         fun create(context: Context): NotificationTapTokens {
             val appContext = context.applicationContext
             return NotificationTapTokens({ appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE) })
@@ -174,30 +154,24 @@ class NotificationTapTokens internal constructor(
 
         internal fun storageKey(notificationKey: String): String = TOKEN_KEY_PREFIX + sha256Hex(notificationKey)
 
-        internal fun storageTimeKey(notificationKey: String): String = TOKEN_TIME_KEY_PREFIX + sha256Hex(notificationKey)
+        internal fun storageTimeKey(key: String): String = TOKEN_TIME_KEY_PREFIX + sha256Hex(key)
 
         internal fun isPlausibleToken(token: String): Boolean =
             token.length == TOKEN_ENCODED_LENGTH &&
-                token.all { char ->
-                    char in 'a'..'z' ||
-                        char in 'A'..'Z' ||
-                        char in '0'..'9' ||
-                        char == '-' ||
-                        char == '_'
-                }
+                token.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' || it == '_' }
 
-        internal fun isTokenStorageKey(key: String): Boolean =
-            key.startsWith(TOKEN_KEY_PREFIX) &&
-                !key.startsWith(TOKEN_TIME_KEY_PREFIX)
+        internal fun isTokenStorageKey(key: String): Boolean {
+            if (key.startsWith(TOKEN_TIME_KEY_PREFIX)) return false
+            return key.startsWith(TOKEN_KEY_PREFIX)
+        }
 
         internal fun ownerKeyFor(tokenKey: String): String = OWNER_KEY_PREFIX + tokenKey.removePrefix(TOKEN_KEY_PREFIX)
 
-        private fun timeStorageKeyForTokenStorageKey(key: String): String = TOKEN_TIME_KEY_PREFIX + key.removePrefix(TOKEN_KEY_PREFIX)
+        private fun timeKeyFor(key: String): String = TOKEN_TIME_KEY_PREFIX + key.removePrefix(TOKEN_KEY_PREFIX)
 
-        private fun sha256Hex(value: String): String =
-            MessageDigest
-                .getInstance("SHA-256")
-                .digest(value.toByteArray(Charsets.UTF_8))
-                .joinToString(separator = "") { "%02x".format(it) }
+        private fun constantTimeEquals(
+            left: String,
+            right: String,
+        ): Boolean = MessageDigest.isEqual(left.toByteArray(Charsets.UTF_8), right.toByteArray(Charsets.UTF_8))
     }
 }

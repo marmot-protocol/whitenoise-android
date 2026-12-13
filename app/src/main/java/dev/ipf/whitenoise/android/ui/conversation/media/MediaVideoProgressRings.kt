@@ -49,9 +49,21 @@ internal fun VideoUploadIndicator(progress: () -> FileUploadProgress?) {
 @Composable
 @Suppress("FunctionNaming") // Jetpack Compose functions use UpperCamelCase.
 internal fun VideoDownloadingRing() {
-    val downloading = stringResource(R.string.media_downloading)
+    VideoDiscProgressRing(stringResource(R.string.media_downloading))
+}
+
+/** Indeterminate 24 dp spinner inside a video play disc, with an optional TalkBack state label. */
+@Composable
+@Suppress("FunctionNaming")
+internal fun VideoDiscProgressRing(contentDescription: String? = null) {
+    val label =
+        if (contentDescription != null) {
+            Modifier.semantics { this.contentDescription = contentDescription }
+        } else {
+            Modifier
+        }
     CircularProgressIndicator(
-        modifier = Modifier.size(24.dp).semantics { contentDescription = downloading },
+        modifier = Modifier.size(24.dp).then(label),
         strokeWidth = 2.dp,
         color = LocalContentColor.current,
     )

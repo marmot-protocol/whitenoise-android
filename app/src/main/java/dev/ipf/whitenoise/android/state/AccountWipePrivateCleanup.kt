@@ -4,6 +4,7 @@ import android.util.AtomicFile
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.VoiceDraftStore
+import dev.ipf.whitenoise.android.notifications.recordPendingFcmTokenDelete
 import dev.ipf.whitenoise.android.share.PrivateShareFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -27,7 +28,17 @@ internal data class AccountWipeCleanup(
     val editorPending: Boolean = false,
     /** An earlier plain sign-out still owes voice-draft deletion even if this wipe fails or crashes. */
     val voicePending: Boolean = false,
+    /** Last-signer wipe still owes durable FCM token invalidation once native removal commits (#5129). */
+    val fcmTokenDelete: Boolean = false,
 )
+
+/** Snapshot of all wipe-journal entries on disk, identifying any unreadable or mismatched records (#5129). */
+internal data class AccountWipeJournalScan(
+    val entries: List<AccountWipeCleanup>,
+    val unreadableRecordFingerprints: Set<String>,
+) {
+    val hasUnreadable: Boolean get() = unreadableRecordFingerprints.isNotEmpty()
+}
 
 /** Persists unfinished wipe cleanup so a failed delete is retried after the process restarts. */
 internal class AccountWipeCleanupJournal(
@@ -46,6 +57,7 @@ internal class AccountWipeCleanupJournal(
                     .put("voiceOnly", cleanup.voiceOnly)
                     .put("editorPending", cleanup.editorPending)
                     .put("voicePending", cleanup.voicePending)
+                    .put("fcmTokenDelete", cleanup.fcmTokenDelete)
                     .toString()
                     .toByteArray(Charsets.UTF_8)
             val file = fileFor(cleanup.account)
@@ -60,6 +72,42 @@ internal class AccountWipeCleanupJournal(
             file.finishWrite(output)
             file.readFully().contentEquals(data)
         }.getOrDefault(false)
+
+    /**
+     * Reads every committed record and reports whether any `.json`/`.json.bak` file could not be read or validated.
+     * Returns null when the journal directory exists but cannot be listed (#5129).
+     */
+    fun scan(): AccountWipeJournalScan? {
+        if (!directory.exists()) return AccountWipeJournalScan(emptyList(), emptySet())
+        val names = directory.list()
+        return names?.let { listed ->
+            val records =
+                listed
+                    .map { it.removeSuffix(".bak") }
+                    .filter { it.endsWith(".json") }
+                    .distinct()
+            val entries = ArrayList<AccountWipeCleanup>(records.size)
+            val unreadable = mutableSetOf<String>()
+            for (name in records) {
+                val entry = read(name)
+                if (entry != null) entries += entry else unreadable += unreadableFingerprint(name)
+            }
+            AccountWipeJournalScan(entries, unreadable)
+        }
+    }
+
+    private fun unreadableFingerprint(name: String): String {
+        val digest =
+            runCatching {
+                val bytes = AtomicFile(File(directory, name)).readFully()
+                val hash =
+                    java.security.MessageDigest
+                        .getInstance("SHA-256")
+                        .digest(bytes)
+                hash.joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }
+            }.getOrDefault("io-error")
+        return "$name:$digest"
+    }
 
     /** Reads committed records, including records left with an AtomicFile backup. */
     fun pending(): List<AccountWipeCleanup> =
@@ -126,6 +174,7 @@ internal class AccountWipeCleanupJournal(
                     voiceOnly = value.optBoolean("voiceOnly", false),
                     editorPending = value.optBoolean("editorPending", false),
                     voicePending = value.optBoolean("voicePending", false),
+                    fcmTokenDelete = value.optBoolean("fcmTokenDelete", false),
                 )
             check(fileFor(cleanup.account).baseFile.name == name)
             cleanup
@@ -138,7 +187,7 @@ internal class AccountWipeCleanupJournal(
 }
 
 /** Serializes the wipe's own cleanup with the account-list retry so neither deletes under the other. */
-private val accountWipeCleanupMutex = Mutex()
+internal val accountWipeCleanupMutex = Mutex()
 
 /** Confirmed removals whose journal update failed, still treated as removed by this process. Guarded by the lock. */
 private val unrecordedAccountWipeRemovals = mutableSetOf<String>()
@@ -181,6 +230,9 @@ internal suspend fun WhiteNoiseAppState.prepareAccountWipeCleanup(
                 // An earlier confirmed removal's cleanup stays owed through this wipe, whatever its outcome.
                 val owed = journal.owesConfirmedCleanup(accountRef)
                 val editorPending = existing?.editorPending == true || accountRef in unrecordedWipedEditorCleanups
+                val fcmTokenDelete =
+                    (owed && existing?.fcmTokenDelete != false) ||
+                        (retireSession && accounts.none { it.label != accountRef && it.isSignedInSigningAccount() })
                 val record =
                     AccountWipeCleanup(
                         accountRef,
@@ -188,6 +240,7 @@ internal suspend fun WhiteNoiseAppState.prepareAccountWipeCleanup(
                         removed = owed,
                         editorPending = editorPending,
                         voicePending = voicePending,
+                        fcmTokenDelete = fcmTokenDelete,
                     )
                 journal.record(record).also { recorded ->
                     if (recorded) unrecordedAccountWipeRemovals -= accountRef
@@ -316,10 +369,17 @@ internal suspend fun WhiteNoiseAppState.finishAccountWipeCleanup(
                 !voiceOnlyAttempt &&
                     (pending.editorPending || cleanup.account in unrecordedWipedEditorCleanups)
             val editor = !needsEditor || purgeWipedAccountEditorState(cleanup.account).complete
+            val fcmDeleteHandedOff =
+                settlePendingVoiceOnly ||
+                    !pending.fcmTokenDelete ||
+                    withContext(notificationDelivery.pushWakeStorageDispatcher) {
+                        runCatching { notificationDelivery.pushTokenStore.recordPendingFcmTokenDelete() }
+                            .getOrDefault(false)
+                    }
             val finished =
                 when {
                     settlePendingVoiceOnly -> voice && journal.record(pending.copy(voicePending = false))
-                    !editor -> false
+                    !editor || !fcmDeleteHandedOff -> false
                     else -> voice && shares && journal.finish(cleanup.account)
                 }
             if (finished) {
@@ -358,7 +418,7 @@ internal suspend fun WhiteNoiseAppState.clearWipedDrafts(account: String): Boole
         when {
             unreadable ->
                 shareAccountOf(account)?.let {
-                    AccountWipeCleanup(account, it, removed = true, editorPending = true)
+                    AccountWipeCleanup(account, it, removed = true, editorPending = true, fcmTokenDelete = true)
                 }
             pending?.removed == true -> pending
             else -> pending?.copy(voiceOnly = true)

@@ -529,6 +529,26 @@
         ]
       },
       {
+        "surface": "setting:remote_giphy_auto_load_privacy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchCatalog.kt",
+        "anchor": "R.string.remote_giphy_auto_load_privacy",
+        "test_ids": [
+          "SET-042",
+          "SET-043",
+          "SET-044"
+        ]
+      },
+      {
+        "surface": "setting:remote_giphy_auto_load_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchCatalog.kt",
+        "anchor": "R.string.remote_giphy_auto_load_title",
+        "test_ids": [
+          "SET-042",
+          "SET-043",
+          "SET-044"
+        ]
+      },
+      {
         "surface": "setting:quarantined_groups",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchCatalog.kt",
         "anchor": "R.string.quarantined_groups",

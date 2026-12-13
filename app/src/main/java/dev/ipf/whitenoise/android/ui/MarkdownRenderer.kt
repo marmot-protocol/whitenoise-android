@@ -1532,6 +1532,8 @@ private fun AnnotatedString.Builder.appendNostrEntity(
             else -> ctx.codeStyle.copy(color = ctx.linkStyle.color)
         }
     val visible = display.visibleText
+    val visibleAnnotated =
+        if (name != null) EmojiShortcodes.annotate(AnnotatedString(visible), identityOnly = true) else null
     if (opensProfile) {
         withLink(
             LinkAnnotation.Clickable(
@@ -1542,13 +1544,15 @@ private fun AnnotatedString.Builder.appendNostrEntity(
         ) {
             // Keep the span on the text too so flattened copies (and the
             // pure-mapping tests) see the styling without the annotation.
-            withStyle(style) { append(visible) }
+            withStyle(style) {
+                if (visibleAnnotated != null) append(visibleAnnotated) else append(visible)
+            }
         }
     } else {
         // Inert entities inherit the surrounding color normally — no
         // annotation, no color override needed.
         withStyle(if (resolvedMention) SpanStyle(fontWeight = FontWeight.Bold) else ctx.codeStyle) {
-            append(visible)
+            if (visibleAnnotated != null) append(visibleAnnotated) else append(visible)
         }
     }
 }
@@ -1561,7 +1565,7 @@ private const val PLAINTEXT_RELAY_HINT_SUFFIX = "\\?relay=\\S+"
 // The suffix match consumes through the next whitespace, so sentence punctuation
 // after a relay hint is captured too. These characters are restored after the
 // hint is dropped from the rendered mention text.
-private const val PLAINTEXT_RELAY_HINT_TRAILING_PUNCTUATION = ".,;:!?)]}"
+internal const val PLAINTEXT_RELAY_HINT_TRAILING_PUNCTUATION = ".,;:!?)]}"
 
 // `@npub1…`, `nostr:npub1…`, and desktop/NIP-27 `nostr:nprofile1…` runs as
 // they appear in raw engine plaintext. npub bodies have a fixed 58-char bech32
@@ -1569,7 +1573,7 @@ private const val PLAINTEXT_RELAY_HINT_TRAILING_PUNCTUATION = ".,;:!?)]}"
 // left to the resolver rather than the regex. A `?relay=…` query appended to a
 // profile reference is a relay hint for the same account; it is ignored for
 // display/lookup while preserving any sentence punctuation after the hint.
-private val PLAINTEXT_PROFILE_MENTION =
+internal val PLAINTEXT_PROFILE_MENTION =
     Regex(
         "(@|nostr:)((?:$PLAINTEXT_NPUB)|(?:$PLAINTEXT_NPROFILE))(?:$PLAINTEXT_RELAY_HINT_SUFFIX)?",
         RegexOption.IGNORE_CASE,
@@ -1753,40 +1757,13 @@ internal fun markdownDocumentToPreviewAnnotatedString(
     maxLength: Int = MARKDOWN_PREVIEW_MAX_LENGTH,
     mentionDisplayName: ((String) -> String?)? = null,
     applyProfileDirection: Boolean = true,
-): AnnotatedString {
-    val projection = markdownDocumentToPreviewProjection(document, maxLength, mentionDisplayName, captureStyles = true)
-    return EmojiShortcodes.annotate(
-        buildAnnotatedString {
-            append(projection.text)
-            if (applyProfileDirection && length > 0 && markdownDocumentProfileReferenceBech32s(document).isNotEmpty()) {
-                addStyle(ParagraphStyle(textDirection = TextDirection.Content), 0, length)
-            }
-            projection.ranges.forEach { range ->
-                val style =
-                    when (range.style) {
-                        MarkdownPreviewStyle.Code -> codeStyle
-                        MarkdownPreviewStyle.Bold -> SpanStyle(fontWeight = FontWeight.Bold)
-                        MarkdownPreviewStyle.Italic -> SpanStyle(fontStyle = FontStyle.Italic)
-                        MarkdownPreviewStyle.Strike -> SpanStyle(textDecoration = TextDecoration.LineThrough)
-                        MarkdownPreviewStyle.Timestamp -> SpanStyle()
-                    }
-                addStyle(style, range.start, range.end)
-                if (range.style == MarkdownPreviewStyle.Code) {
-                    addStringAnnotation(EmojiShortcodes.LITERAL_TAG, "", range.start, range.end)
-                }
-                range.timestampToken?.let { token ->
-                    addStringAnnotation(TIMESTAMP_TAG, token, range.start, range.end)
-                    addStringAnnotation(
-                        markdownTimestampInlineContentTag,
-                        "markdown-timestamp-clock:" + token,
-                        range.start,
-                        range.start + 1,
-                    )
-                }
-            }
-        },
+): AnnotatedString =
+    buildPreviewAnnotatedString(
+        document = document,
+        projection = markdownDocumentToPreviewProjection(document, maxLength, mentionDisplayName, captureStyles = true),
+        codeStyle = codeStyle,
+        applyProfileDirection = applyProfileDirection,
     )
-}
 
 /** Group ids of the chat links written out in [inlines], so the renderer can name chats the viewer is in. */
 internal fun markdownInlineChatLinkGroupIds(inlines: List<MarkdownInlineFfi>): Set<String> =
