@@ -109,7 +109,7 @@ class ReplyTargetPublicationCoverageTest {
                 "replyToMessage <- state/DraftSend.kt#sendComposerText",
                 "replyToMessageWithClientToken <- state/DurableLocalSends.kt#sendComposerTextWithToken",
                 "sendComposerTextWithToken <- state/AppReviewDemoNative.kt#submitMessage",
-                "sendComposerTextWithToken <- state/DraftSend.kt#admitDetachedDictationText",
+                "sendComposerTextWithToken <- state/DetachedDictationAdmission.kt#admitDetachedDictationText",
                 "sendComposerTextWithToken <- state/DurableLocalSends.kt#publishDurableComposerText",
                 "sendPreparedMediaReplyWithClientToken <- state/DraftFilesUpload.kt#publishRetainedMedia",
                 "sendTextWithCustomEmoji <- state/TaggedComposerDraftAdmission.kt#publishTaggedComposerText",

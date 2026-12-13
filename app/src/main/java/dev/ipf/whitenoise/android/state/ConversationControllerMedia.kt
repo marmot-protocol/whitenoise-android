@@ -219,15 +219,8 @@ internal suspend fun ConversationController.performMediaUpload(
                 retained.localAcceptance
                     ?: run {
                         val startedAtMs = diagnostics.beginMediaPublish(tempId)
-                        appState
-                            .withGroupCommitLock(account, group.groupIdHex) {
-                                requireOptimisticSendNotCancelled(key)
-                                val accepted =
-                                    mediaPublisher?.invoke(account, group.groupIdHex, references, retained.caption)
-                                        ?: admitRetainedMedia(account, references, retained, tempId)
-                                recordOptimisticSendAcceptance(key, accepted)
-                                accepted
-                            }.also { diagnostics.finishMediaPublish(tempId, startedAtMs) }
+                        publishQueuedMedia(account, key, tempId, retained, references)
+                            .also { diagnostics.finishMediaPublish(tempId, startedAtMs) }
                     }
             // Once MDK has accepted the send, no retry uploads again, so large snapshots can go now instead of
             // waiting, possibly offline for hours, for it to settle. Until then a stale-epoch refusal needs them.
@@ -508,7 +501,7 @@ internal suspend fun ConversationController.performMediaUpload(
                 PerformanceResult.FAILURE,
             )
             sendHostAttempt.failure()
-            presentSendFailure(appState, throwable, sendFailureAttempt(key))
+            if (throwable !is AgentModelPromptHeld) presentSendFailure(appState, throwable, sendFailureAttempt(key))
         }
     } finally {
         sendHostAttempt.unavailable()
@@ -516,7 +509,8 @@ internal suspend fun ConversationController.performMediaUpload(
     }
 }
 
-private fun ConversationController.mediaUploadSessionStillCurrent(account: String): Boolean =
+/** Checks that a suspended upload continuation still belongs to the active media generation. */
+internal fun ConversationController.mediaUploadSessionStillCurrent(account: String): Boolean =
     shouldAcceptMediaUploadForAccount(
         account,
         mediaUploadSessionEpoch,

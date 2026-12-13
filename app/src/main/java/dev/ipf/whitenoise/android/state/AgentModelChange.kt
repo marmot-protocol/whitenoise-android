@@ -196,3 +196,12 @@ private fun parseAgentModelBody(fields: String): AgentItemBody? =
 private fun AgentItemStateFfi.isOpen(): Boolean = this == AgentItemStateFfi.RUNNING || this == AgentItemStateFfi.WAITING
 
 internal const val AGENT_MODEL_TIMEOUT_MILLIS = 45_000L
+
+/** The exact addressed text and model choices admitted together by the composer. */
+internal data class AgentAddressedComposerPrompt(
+    val text: String,
+    val modelChoices: List<AgentModelChange>,
+)
+
+/** Retry keeps the staged media and caption when a newer model choice has not been confirmed. */
+internal class AgentModelPromptHeld : IllegalStateException("Agent model choice has not settled")

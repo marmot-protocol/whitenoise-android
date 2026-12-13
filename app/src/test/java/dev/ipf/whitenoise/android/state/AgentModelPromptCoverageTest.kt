@@ -184,10 +184,11 @@ class AgentModelPromptCoverageTest {
                 .functionBody("sendDictationThroughMountedController")
         val composer = appModuleSource("$MAIN/ui/conversation/composer/ComposerBar.kt").functionBody("ComposerBar")
 
-        assertTrue(app.indexOf("prepareMountedAgentModelPrompt(") in 0 until app.indexOf("controller.send("))
+        assertTrue(app.indexOf("prepareAgentAddressedComposerPrompt(") in 0 until app.indexOf("controller.send("))
         val detachedCheck = detached.indexOf("admitAgentModelPrompt(")
         assertTrue(detachedCheck in 0 until detached.indexOf("admitDetachedDictationText("))
-        assertTrue("sendComposerTextWithToken(" in draft.functionBody("admitDetachedDictationText"))
+        val admission = appModuleSource("$MAIN/state/DetachedDictationAdmission.kt")
+        assertTrue("sendComposerTextWithToken(" in admission.functionBody("admitDetachedDictationText"))
         assertTrue("host.sendConversationText(" in dictation)
         assertTrue("rejectDictationDispatchBeforeTransport(request)" in dictation)
         assertTrue("request.onDispatchRejectedBeforeTransport()" in detached)
@@ -202,12 +203,18 @@ class AgentModelPromptCoverageTest {
     fun addressedAttachmentCaptionWaitsForModelBeforeHandoff() {
         val source = appModuleSource("$MAIN/state/AgentMessageTargetSend.kt")
         val caption = source.functionBody("sendAgentAddressedCaption")
-        val address = caption.indexOf("addressGroupTextForAgent(")
-        val gate = caption.indexOf("prepareMountedAgentModelPrompt(")
-        assertTrue(address >= 0)
-        assertTrue(gate in (address + 1) until caption.indexOf("send(addressed)"))
+        val prepare = source.functionBody("prepareAgentAddressedComposerPrompt")
+        val address = prepare.indexOf("addressGroupTextForAgent(")
+        val gate = prepare.indexOf("prepareMountedAgentModelPrompt(")
+        val recheck = prepare.indexOf("target == currentControllerTargetHex(controller)")
+        assertTrue(address in 0 until gate)
+        assertTrue(gate in 0 until recheck)
+        assertTrue(caption.indexOf("prepareAgentAddressedComposerPrompt(") in 0 until caption.indexOf("send(prompt.text)"))
         assertTrue("allowFollowUp = false" in caption)
-        assertTrue("choices.forEach(progress::finishModelPrompt)" in caption)
+        val upload = appModuleSource("$MAIN/state/ConversationControllerMedia.kt").functionBody("performMediaUpload")
+        assertTrue(upload.indexOf("uploadComposerMediaWithToken(") in 0 until upload.indexOf("publishQueuedMedia("))
+        val media = appModuleSource("$MAIN/state/AgentModelMediaSend.kt").functionBody("publishQueuedMedia")
+        assertTrue(media.indexOf("admitComposerMediaAgentPrompt(") in 0 until media.indexOf("admitRetainedMedia("))
     }
 
     /** Creates a pending change with a fixed timeout relative to the test clock. */

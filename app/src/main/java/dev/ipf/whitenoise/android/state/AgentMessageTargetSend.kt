@@ -35,27 +35,39 @@ internal suspend fun WhiteNoiseAppState.addressGroupTextForAgent(
     return addressedToAgent(text, npub)
 }
 
+/** Captures the automatic target across the model read so a changed target leaves the original draft available. */
+internal suspend fun WhiteNoiseAppState.prepareAgentAddressedComposerPrompt(
+    controller: ConversationController,
+    progress: AgentRequestProgress,
+    text: String,
+    allowFollowUp: Boolean,
+): AgentAddressedComposerPrompt? {
+    val target = currentControllerTargetHex(controller)
+    val addressed = addressGroupTextForAgent(controller, text)
+    val models = prepareMountedAgentModelPrompt(controller, progress, addressed, allowFollowUp) ?: return null
+    return AgentAddressedComposerPrompt(addressed, models).takeIf { target == currentControllerTargetHex(controller) }
+}
+
 /**
  * Addresses the attachment [caption] and validates any model choice before handing it to [send].
- * The settlement callback consumes the choice only when the attachment send accepts the caption.
- * With no choice to validate and the agent's npub cached, the handoff still happens within the tap.
+ * Publication checks again after upload. With no tracked choice and the agent's npub cached, the handoff happens
+ * within the tap.
  */
 internal fun WhiteNoiseAppState.sendAgentAddressedCaption(
     controller: ConversationController,
     caption: String,
     onResult: (Boolean) -> Unit,
-    send: (caption: String, onModelPromptSettled: () -> Unit) -> Unit,
+    send: (caption: String) -> Unit,
 ) {
     launchMutation {
         var handedOff = false
         try {
-            val addressed = addressGroupTextForAgent(controller, caption)
             val progress = controller.retainedAgentRequestProgress()
-            val choices =
-                prepareMountedAgentModelPrompt(controller, progress, addressed, allowFollowUp = false)
+            val prompt =
+                prepareAgentAddressedComposerPrompt(controller, progress, caption, allowFollowUp = false)
                     ?: return@launchMutation
             handedOff = true
-            send(addressed) { choices.forEach(progress::finishModelPrompt) }
+            send(prompt.text)
         } finally {
             if (!handedOff) onResult(false)
         }

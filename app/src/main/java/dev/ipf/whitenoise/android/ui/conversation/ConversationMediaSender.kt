@@ -13,11 +13,11 @@ import dev.ipf.whitenoise.android.share.PrivateShareSendLease
 import dev.ipf.whitenoise.android.state.ATTACHMENT_CHUNK_MAX_ITEMS
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.PendingAttachment
-import dev.ipf.whitenoise.android.state.RetainedDraftHandling
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.captureDraftForSend
 import dev.ipf.whitenoise.android.state.clearDraftAfterSuccessfulSend
 import dev.ipf.whitenoise.android.state.isDraftStored
+import dev.ipf.whitenoise.android.state.trackComposerAttachmentPrompt
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerPdfMetadataChoices
 import dev.ipf.whitenoise.android.ui.conversation.media.FileBackedPickBudget
 import dev.ipf.whitenoise.android.ui.conversation.media.FileBackedPickFailure
@@ -598,14 +598,15 @@ internal class ConversationMediaSender(
     ): List<ConversationController.QueuedAttachmentSend> {
         if (replyTarget != null) {
             return listOfNotNull(
-                controller.queueAttachments(
-                    attachments = prepared.images + prepared.documents.attachments,
-                    caption = caption,
-                    canQueue = { controller.replySelectionVersion == replyVersion },
-                    outboundVisibleStartedAtElapsedMs = outboundVisibleStartedAtElapsedMs,
-                    replyTarget = replyTarget,
-                    replyVersion = replyVersion,
-                ),
+                controller
+                    .queueAttachments(
+                        attachments = prepared.images + prepared.documents.attachments,
+                        caption = caption,
+                        canQueue = { controller.replySelectionVersion == replyVersion },
+                        outboundVisibleStartedAtElapsedMs = outboundVisibleStartedAtElapsedMs,
+                        replyTarget = replyTarget,
+                        replyVersion = replyVersion,
+                    )?.trackComposerAttachmentPrompt(controller),
             )
         }
         val seeded = mutableListOf<ConversationController.QueuedAttachmentSend>()
@@ -635,9 +636,7 @@ internal class ConversationMediaSender(
                     outboundVisibleStartedAtElapsedMs = outboundVisibleStartedAtElapsedMs,
                 )?.let(seeded::add)
         }
-        seeded.forEach { queued ->
-            controller.retainedMediaUploads.get(queued.key)?.draftHandling = RetainedDraftHandling.COMPOSER_SELECTION
-        }
+        seeded.forEach { it.trackComposerAttachmentPrompt(controller, composerSelection = true) }
         return seeded
     }
 }

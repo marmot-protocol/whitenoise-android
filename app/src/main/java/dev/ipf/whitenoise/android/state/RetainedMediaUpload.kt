@@ -53,6 +53,9 @@ internal class RetainedMediaUpload(
     private var ended = false
     var draftHandling: RetainedDraftHandling = RetainedDraftHandling.LEGACY
 
+    /** A staged composer send must check for a newer agent model choice before publishing, including on Retry. */
+    var checksAgentModelBeforePublish: Boolean = false
+
     /** A composer selection or collection chunk carries its own caption and uses exact native IDs for cleanup. */
     val admitsPreparedMedia: Boolean
         get() = draftHandling != RetainedDraftHandling.LEGACY

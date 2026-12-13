@@ -13,14 +13,12 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
     val account = controller.boundAccountRef ?: return false
     val group = controller.group.groupIdHex
     val pendingClear = captureDraftForSend(account, group)
-    val outgoing = addressGroupTextForAgent(controller, text)
     val progress = controller.retainedAgentRequestProgress()
-    val consumedModels =
-        prepareMountedAgentModelPrompt(controller, progress, outgoing, allowAgentFollowUp) ?: return false
+    val prompt = prepareAgentAddressedComposerPrompt(controller, progress, text, allowAgentFollowUp) ?: return false
     var accepted = false
     var durablyAccepted = false
     controller.send(
-        text = outgoing,
+        text = prompt.text,
         draft = pendingClear,
         onPresentationAccepted = onPresentationAccepted,
         onAccepted = {
@@ -30,7 +28,7 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
         },
         onDurablyAccepted = {
             durablyAccepted = true
-            consumedModels.forEach(progress::finishModelPrompt)
+            prompt.modelChoices.forEach(progress::finishModelPrompt)
             pendingClear?.let { clearDraftAfterSuccessfulSend(it, textOnly = true) }
             onSendSettled(true)
         },

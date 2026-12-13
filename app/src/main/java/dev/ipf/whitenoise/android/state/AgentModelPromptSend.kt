@@ -157,8 +157,8 @@ internal fun WhiteNoiseAppState.refuseAgentModelPrompt(): Nothing? {
     return null
 }
 
-/** Resolves a detached dictation's direct peer or explicit group recipients from current native chat data. */
-internal suspend fun WhiteNoiseAppState.detachedDictationAgentModelChanges(
+/** Resolves recipients from live native chat data and the reply captured by a queued prompt. */
+internal suspend fun WhiteNoiseAppState.nativeAgentModelChangesForPrompt(
     progress: AgentRequestProgress,
     account: String,
     group: String,
@@ -178,7 +178,7 @@ internal suspend fun WhiteNoiseAppState.detachedDictationAgentModelChanges(
                     } else {
                         checkNotNull(messages(account, group, null, null).validRawMessage(replyTarget)).sender
                     }
-                DetachedAgentPromptRecipients(
+                NativeAgentPromptRecipients(
                     direct = isDirect,
                     replySender = sender,
                     memberIds = members.map { it.memberIdHex.lowercase() }.toSet(),
@@ -194,7 +194,7 @@ internal suspend fun WhiteNoiseAppState.detachedDictationAgentModelChanges(
     }.getOrElse { refuseAgentModelPrompt() }
 }
 
-private data class DetachedAgentPromptRecipients(
+private data class NativeAgentPromptRecipients(
     val direct: Boolean,
     val replySender: String?,
     val memberIds: Set<String>,

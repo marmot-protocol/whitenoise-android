@@ -18,6 +18,11 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import dev.ipf.whitenoise.android.core.EMPTY_MARKDOWN_DOCUMENT
 import dev.ipf.whitenoise.android.core.MAX_OUTGOING_MESSAGE_CHARACTERS
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.acceptedPendingSummary
+import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.pendingVideo
+import dev.ipf.whitenoise.android.ui.conversation.ConversationMediaSender
+import dev.ipf.whitenoise.android.ui.conversation.DocumentReadOutcome
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
@@ -183,12 +188,12 @@ class AgentMessageTargetSendTest {
             val captions = mutableListOf<String>()
             val results = mutableListOf<Boolean>()
             for (caption in listOf("look at this", "", "@$AGENT_NPUB already named")) {
-                appState.sendAgentAddressedCaption(controller, caption, { results += it }) { addressed, _ ->
+                appState.sendAgentAddressedCaption(controller, caption, { results += it }) { addressed ->
                     captions += addressed
                 }
             }
             controller.members = listOf(viewerMember())
-            appState.sendAgentAddressedCaption(controller, "after departure", { results += it }) { addressed, _ ->
+            appState.sendAgentAddressedCaption(controller, "after departure", { results += it }) { addressed ->
                 captions += addressed
             }
 
@@ -302,6 +307,67 @@ class AgentMessageTargetSendTest {
                 listOf("@$AGENT_NPUB spoken prompt", "after departure"),
                 fixture.sentTexts,
             )
+        }
+
+    /** A model picked during an attachment upload holds publication and leaves the same media available to Retry. */
+    @Test
+    fun stagedCaptionChecksTheModelAgainAfterUpload() =
+        runTest {
+            val members = listOf(viewerMember(), member(AGENT_A))
+            val fixture = FakeMarmotFixture(members)
+            val appState = testAppState(fixture)
+            val uploadStarted = CompletableDeferred<Unit>()
+            val finishUpload = CompletableDeferred<Unit>()
+            val captions = mutableListOf<String?>()
+            var uploads = 0
+            val controller =
+                ConversationController(
+                    appState = appState,
+                    initialGroup = StateRecords.groupRecord(groupIdHex = GROUP, selfMembership = SelfMembershipFfi.MEMBER),
+                    initialMemberSnapshot = GroupMemberSnapshot(members),
+                    markdownParser = { EMPTY_MARKDOWN_DOCUMENT },
+                    mediaUploader = { _, _, request ->
+                        uploads += 1
+                        uploadStarted.complete(Unit)
+                        finishUpload.await()
+                        acceptedUploadResult(request.attachments.size)
+                    },
+                    mediaPublisher = { _, _, _, caption ->
+                        captions += caption
+                        acceptedPendingSummary()
+                    },
+                ).apply { membersVerified = true }
+            val sender = ConversationMediaSender(appState, controller, context, onRevealSent = {})
+            val prepared =
+                ConversationMediaSender.PreparedStagedAttachments(
+                    images = listOf(pendingVideo()),
+                    documents = DocumentReadOutcome(emptyList(), emptySet(), albumOverflowed = false, totalBytes = 0L),
+                    imageOverflowed = false,
+                    visualFailureToast = 0,
+                )
+            try {
+                val seeded = sender.seedPreparedAttachments(prepared, "caption", 0L, null, 0L).single()
+                val upload = async(start = CoroutineStart.UNDISPATCHED) { controller.uploadQueued(seeded) }
+                uploadStarted.await()
+                val progress = controller.retainedAgentRequestProgress()
+                val selection = AgentModelChange(AgentRequestTarget("row", AGENT_A, true), "session", "B", "token")
+                progress.beginModelChange(selection, answersUnaddressed = true)
+                finishUpload.complete(Unit)
+                upload.await()
+
+                assertTrue(captions.isEmpty())
+                assertEquals(1, fixture.modelSessionReads.get())
+                val held = controller.timeline.single()
+                assertEquals(MessageStatus.Failed, held.status)
+                assertEquals("caption", held.record.plaintext)
+
+                progress.finishModelPrompt(requireNotNull(progress.modelChange(AGENT_A)))
+                controller.retryFailedSend(held)
+                assertEquals(listOf("caption"), captions)
+                assertEquals(1, uploads)
+            } finally {
+                controller.onCleared()
+            }
         }
 
     @Test
@@ -461,6 +527,7 @@ class AgentMessageTargetSendTest {
         private val onMembersLookup: () -> Unit = {},
     ) {
         val sentTexts = mutableListOf<String>()
+        val modelSessionReads = AtomicInteger()
         private val draftRevision = draftRevisionStub()
 
         fun proxy(): MarmotInterface =
@@ -473,7 +540,11 @@ class AgentMessageTargetSendTest {
                     "hashCode" -> System.identityHashCode(proxy)
                     "equals" -> proxy === args?.firstOrNull()
                     "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
-                    "localSendStatus", "latestAgentSession" -> null
+                    "localSendStatus" -> null
+                    "latestAgentSession" -> {
+                        modelSessionReads.incrementAndGet()
+                        null
+                    }
                     "npub" -> AGENT_NPUB
                     "chatListRow" ->
                         StateRecords.chatListRow(

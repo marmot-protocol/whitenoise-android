@@ -18,7 +18,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.whitenoise.android.audio.VoiceRecordingController
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.MentionComposer
@@ -373,7 +373,7 @@ private fun ConversationPendingBottomSlot(
 }
 
 /** Finds the selected edit in the current timeline for the composer preview. */
-private fun ConversationController.composerEditingRecord(): TimelineMessageRecordFfi? {
+private fun ConversationController.composerEditingRecord(): AppMessageRecordFfi? {
     val id = editingMessageId ?: return null
     return timeline.firstOrNull { it.record.messageIdHex == id }?.record
 }
