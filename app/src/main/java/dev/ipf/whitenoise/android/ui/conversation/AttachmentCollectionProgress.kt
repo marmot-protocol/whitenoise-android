@@ -78,7 +78,8 @@ internal fun AttachmentCollectionProgress(
             operation.phase == CollectionOperationPhase.BLOCKED && it.state == CollectionChunkState.FAILED
         }
     // Items opened while the send ran stay separate from a later block's Details, which start collapsed (#4161).
-    var expanded by itemsExpanded ?: rememberSaveable(operation.id, blocked != null) { mutableStateOf(false) }
+    val expansionState = itemsExpanded ?: rememberSaveable(operation.id, blocked != null) { mutableStateOf(false) }
+    var expanded by expansionState
     Surface(
         modifier = modifier.fillMaxWidth().testTag("conversation.attachment.collection.panel"),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
