@@ -352,7 +352,10 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
         openSecond()
         composeRule.onNodeWithText("Model").performClick()
         composeRule.onNode(hasSetTextAction()).assertDoesNotExist()
-        composeRule.onNodeWithText("This agent hasn't shared any choices yet.").assertHasNoClickAction().assertIsEnabled()
+        composeRule
+            .onNodeWithText("This agent hasn't shared any choices yet.")
+            .assertHasNoClickAction()
+            .assertIsEnabled()
         val suggested = AgentSessionSetting("model", "Model", "a", listOf("a", "preview"), suggested = true)
         second = second.copy(settings = listOf(AgentSelectorSetting(suggested, true)))
         val notice = composeRule.onNodeWithText("Suggestions only. Availability depends on the agent.")

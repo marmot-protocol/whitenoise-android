@@ -535,7 +535,9 @@ class AgentOverviewScreenshotTest : ShotsComposeV2Test() {
         val session = recordedSession()
         val body = session.body as AgentItemBody.Session
         val settings =
-            body.settings.map { if (it.id == "effort") it.copy(options = listOf("low", "medium", "high"), suggested = false) else it }
+            body.settings.map {
+                if (it.id == "effort") it.copy(options = listOf("low", "medium", "high"), suggested = false) else it
+            }
         val commands =
             listOf(
                 AgentSessionCommand("review", "[path]", "Reviews the changes in a path"),

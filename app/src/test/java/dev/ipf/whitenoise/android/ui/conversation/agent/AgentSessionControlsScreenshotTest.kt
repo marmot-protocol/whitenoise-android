@@ -52,7 +52,11 @@ class AgentSessionControlsScreenshotTest : ShotsComposeV2Test() {
         val newValue = "medium"
         val settings =
             session.settings.map { setting ->
-                if (setting.id == effort.id) setting.copy(options = listOfNotNull(effort.value, newValue), suggested = false) else setting
+                if (setting.id == effort.id) {
+                    setting.copy(options = listOfNotNull(effort.value, newValue), suggested = false)
+                } else {
+                    setting
+                }
             }
         val requests = mutableListOf<AgentRequest>()
         composeRule.setContent {
