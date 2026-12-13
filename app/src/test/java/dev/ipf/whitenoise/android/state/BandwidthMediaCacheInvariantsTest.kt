@@ -141,7 +141,11 @@ class BandwidthMediaCacheInvariantsTest {
     fun remoteGiphyLifecycleHooksClearAndTrimSharedPickerCaches() {
         val url = "https://media.giphy.com/media/trim/100w.webp"
         val generationBeforeClear = GiphySearchCache.shared.currentGeneration()
-        GiphySearchCache.shared.putSearchPage("cats", "en", page = GiphySearchPage(emptyList(), nextOffset = null, hasMore = false))
+        GiphySearchCache.shared.putSearchPage(
+            "cats",
+            "en",
+            page = GiphySearchPage(emptyList(), nextOffset = null, hasMore = false),
+        )
         GiphyPreviewLoader.sharedCache.put(url, byteArrayOf(1, 2, 3, 4))
 
         trimRemoteGiphyMemory(PresentationMemoryTrim.EMPTY)
@@ -153,7 +157,12 @@ class BandwidthMediaCacheInvariantsTest {
         assertNull(GiphyPreviewLoader.sharedCache.get(url))
 
         // An in-flight search captured before sign-out clear must not refill the cache.
-        GiphySearchCache.shared.putSearchPage("cats", "en", page = GiphySearchPage(emptyList(), nextOffset = null, hasMore = false), expectedGeneration = generationBeforeClear)
+        GiphySearchCache.shared.putSearchPage(
+            "cats",
+            "en",
+            page = GiphySearchPage(emptyList(), nextOffset = null, hasMore = false),
+            expectedGeneration = generationBeforeClear,
+        )
         assertNull(GiphySearchCache.shared.getSearchPage("cats", "en"))
     }
 

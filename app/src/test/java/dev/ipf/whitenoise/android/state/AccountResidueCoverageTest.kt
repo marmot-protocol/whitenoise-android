@@ -128,7 +128,8 @@ class AccountResidueCoverageTest {
             "notifications/PushTokenStore.kt|source" to
                 "legacy push stores, imported into the keystore store and deleted",
             "state/AccountResidueStores.kt|preferencesName" to "the registry opening registered stores",
-            "media/PerAccountConsentPreferences.kt|fileName" to "the two consent stores built in AppState from their named constants",
+            "media/PerAccountConsentPreferences.kt|fileName" to
+                "the consent store factories, which pass their named constants",
             "state/AttachmentInstallerHandoffRecordStore.kt|fileName" to
                 "callers' constant names or the declared default",
             "state/KeystoreSecureStore.kt|fileName" to "the encrypted store's backing file, named by each caller",
@@ -526,6 +527,7 @@ class AccountResidueCoverageTest {
                 Opener(Regex("""\bgetSharedPreferences\("""), 0),
                 Opener(Regex("""(?<!class )\bKeystoreSecureStore\("""), 1),
                 Opener(Regex("""(?<!class )\bKeystoreEditorStringStore\("""), 1),
+                Opener(Regex("""(?<!class )\bPerAccountConsentPreferences\("""), 1),
                 Opener(
                     Regex("""\bEncryptedAttachmentInstallerHandoffRecordStore\.create\("""),
                     1,

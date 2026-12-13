@@ -322,14 +322,14 @@ class PublicJpegPreviewsTest {
                 .clear()
                 .commit()
             val present = mutableSetOf("alice", "bob")
-            val preferences = PerAccountConsentPreferences(context, PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME) { it in present }
+            val preferences = publicJpegPreviewPreferences(context) { it in present }
             preferences.retainAccounts(present)
             assertTrue(preferences.setEnabled("alice", true))
             present -= "alice"
             preferences.retainAccounts(present)
             assertFalse(preferences.setEnabled("alice", true))
             assertFalse(preferences.enabled("alice"))
-            assertFalse(PerAccountConsentPreferences(context, PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME) { true }.enabled("alice"))
+            assertFalse(publicJpegPreviewPreferences(context) { true }.enabled("alice"))
             assertEquals(emptySet<String>(), preferences.retainAccounts(present))
             // Re-importing the key publishes the account again; consent starts off and can be granted.
             present += "alice"
@@ -342,12 +342,12 @@ class PublicJpegPreviewsTest {
     fun inactiveWipeOnlyRevokesItsOwnPreviewChoice() =
         runBlocking {
             val context = ApplicationProvider.getApplicationContext<Context>()
-            val preferences = PerAccountConsentPreferences(context, PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME) { true }
+            val preferences = publicJpegPreviewPreferences(context) { true }
             assertTrue(preferences.setEnabled("survivor", true))
             assertTrue(preferences.setEnabled("removed", true))
             preferences.removeAccount("removed")
             assertTrue(preferences.enabled("survivor"))
-            val reopened = PerAccountConsentPreferences(context, PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME) { true }
+            val reopened = publicJpegPreviewPreferences(context) { true }
             assertTrue(reopened.enabled("survivor"))
             assertFalse(reopened.enabled("removed"))
         }
@@ -363,11 +363,11 @@ class PublicJpegPreviewsTest {
                 .clear()
                 .commit()
             val present = mutableSetOf("bob")
-            val preferences = PerAccountConsentPreferences(context, PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME) { it in present }
+            val preferences = publicJpegPreviewPreferences(context) { it in present }
             preferences.retainAccounts(present)
             present += "carol"
             assertTrue(preferences.setEnabled("carol", true))
-            assertTrue(PerAccountConsentPreferences(context, PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME) { true }.enabled("carol"))
+            assertTrue(publicJpegPreviewPreferences(context) { true }.enabled("carol"))
         }
 
     @Test
@@ -381,7 +381,7 @@ class PublicJpegPreviewsTest {
                     .clear()
                     .commit()
                 val present = mutableSetOf("alice", "bob")
-                val preferences = PerAccountConsentPreferences(context, PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME) { it in present }
+                val preferences = publicJpegPreviewPreferences(context) { it in present }
                 val pending =
                     synchronized(preferences) {
                         val enable =
@@ -411,7 +411,7 @@ class PublicJpegPreviewsTest {
                 assertFalse(pending.first.await())
                 pending.second?.let { assertTrue(it.await()) }
                 assertFalse(preferences.enabled("alice"))
-                assertFalse(PerAccountConsentPreferences(context, PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME) { true }.enabled("alice"))
+                assertFalse(publicJpegPreviewPreferences(context) { true }.enabled("alice"))
             }
         }
 
@@ -425,12 +425,12 @@ class PublicJpegPreviewsTest {
                 .clear()
                 .commit()
             val present = mutableSetOf("alice")
-            val preferences = PerAccountConsentPreferences(context, PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME) { it in present }
+            val preferences = publicJpegPreviewPreferences(context) { it in present }
             assertTrue(preferences.setEnabled("alice", true))
             preferences.revoke("alice")
             // No setEnabled(false): leaving the screen may cancel that coroutine before it starts.
             assertFalse(preferences.enabled("alice"))
-            assertFalse(PerAccountConsentPreferences(context, PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME) { true }.enabled("alice"))
+            assertFalse(publicJpegPreviewPreferences(context) { true }.enabled("alice"))
             present.clear()
             preferences.retainAccounts(present)
             preferences.revoke("alice")
@@ -448,12 +448,12 @@ class PublicJpegPreviewsTest {
                 .edit()
                 .clear()
                 .commit()
-            val preferences = PerAccountConsentPreferences(context, PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME) { true }
+            val preferences = publicJpegPreviewPreferences(context) { true }
             assertFalse(preferences.enabled("alice"))
             assertTrue(preferences.setEnabled("alice", true))
-            assertTrue(PerAccountConsentPreferences(context, PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME) { true }.enabled("alice"))
+            assertTrue(publicJpegPreviewPreferences(context) { true }.enabled("alice"))
             assertFalse(preferences.enabled("bob"))
             assertTrue(preferences.setEnabled("alice", false))
-            assertFalse(PerAccountConsentPreferences(context, PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME) { true }.enabled("alice"))
+            assertFalse(publicJpegPreviewPreferences(context) { true }.enabled("alice"))
         }
 }
