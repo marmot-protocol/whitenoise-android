@@ -11,7 +11,10 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.percentOffset
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -170,7 +173,10 @@ class MediaDisplayThumbnailPersistenceTest {
             }
         }
         awaitDisplayed(SEED_SHAPED_FILE_NAME)
-        composeRule.onNodeWithContentDescription(SEED_SHAPED_FILE_NAME).performClick()
+        // The centered upload indicator absorbs taps, so tap the photo itself near its corner.
+        composeRule.onNodeWithContentDescription(SEED_SHAPED_FILE_NAME).performTouchInput {
+            click(percentOffset(0.15f, 0.15f))
+        }
         composeRule.waitForIdle()
         assertEquals(1, opened.get())
     }

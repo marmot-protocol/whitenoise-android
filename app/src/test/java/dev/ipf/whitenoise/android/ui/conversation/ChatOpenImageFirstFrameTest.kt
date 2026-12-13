@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.view.View
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.ChatListAttachmentKindFfi
 import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
@@ -535,27 +537,69 @@ class ChatOpenImageFirstFrameTest {
     ): FirstFrameScenarioResult {
         val gate = CountDownLatch(1)
         val group = conversationTimelineTestGroup().copy(groupIdHex = GROUP, name = "Image Chat")
-        val subscription = ScriptedConversationTimelineSubscription(timelinePage(*records.toTypedArray()))
-        if (holdSnapshotFrames > 0) {
-            subscription.beforeSnapshotReply = { gate.await(15, TimeUnit.SECONDS) }
-        }
-        val scripted = ScriptedConversationLiveSubscriptions(listOf(subscription), group)
-        fixture.state.liveSubscriptionOverrides.conversation = scripted.subscriptions
-        val controller =
-            ConversationController(
-                appState = fixture.state,
-                initialGroup = group,
-                initialMemberSnapshot = conversationTimelineMemberSnapshot(),
-                initialChatListRow = previewRow,
-                initialTimelinePreview = previewRow.lastMessage,
-                groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
-                startOnConstruction = true,
-            )
-        controllersToClear += controller
-
+        val controller = scenarioController(records, previewRow, group, gate.takeIf { holdSnapshotFrames > 0 })
         var lastDraw: ConversationTranscriptDraw? = null
         ConversationTranscriptDrawProbe.observer = { lastDraw = it }
+        composeRule.mainClock.autoAdvance = false
+        val mounted = mutableStateOf(true)
+        val rootView = mountConversation(controller, previewRow, group, chatListOpen, mounted)
+        val tally =
+            FrameTally { bmp ->
+                expectedPixelColor != null && countMatchingPixels(bmp, expectedPixelColor) > MIN_MATCHING_PIXELS
+            }
+        try {
+            for (frame in 0 until maxFrames) {
+                if (frame > 0) advanceScenarioFrame(release = gate.takeIf { frame == holdSnapshotFrames })
+                // Reset so a frame that records no transcript draw cannot reuse the previous frame's result.
+                lastDraw = null
+                val bmp = drawRoot(rootView)
+                tally.sample(frame, bmp, lastDraw, hasLoadingOverlay(), hasBubbleSpinner())
+                onFrame(frame)
+                if (holdSnapshotFrames > 0 && frame == holdSnapshotFrames - 1 && !chatListOpen) {
+                    composeRule.mainClock.advanceTimeBy(LOADING_OVERLAY_DELAY_MILLIS)
+                    drawRoot(rootView)
+                    if (hasLoadingOverlay()) tally.loadingOverlayFrames++
+                }
+            }
+        } finally {
+            gate.countDown()
+            composeRule.mainClock.autoAdvance = true
+            composeRule.runOnIdle { mounted.value = false }
+            composeRule.waitForIdle()
+        }
+        return tally.result(hadInitialSeed = controller.hadInitialTimelineSeed)
+    }
 
+    /** A started controller whose first page waits on [hold] when given, seeded from [previewRow]. */
+    private fun scenarioController(
+        records: List<TimelineMessageRecordFfi>,
+        previewRow: ChatListRowFfi,
+        group: AppGroupRecordFfi,
+        hold: CountDownLatch?,
+    ): ConversationController {
+        val subscription = ScriptedConversationTimelineSubscription(timelinePage(*records.toTypedArray()))
+        if (hold != null) subscription.beforeSnapshotReply = { hold.await(15, TimeUnit.SECONDS) }
+        val scripted = ScriptedConversationLiveSubscriptions(listOf(subscription), group)
+        fixture.state.liveSubscriptionOverrides.conversation = scripted.subscriptions
+        return ConversationController(
+            appState = fixture.state,
+            initialGroup = group,
+            initialMemberSnapshot = conversationTimelineMemberSnapshot(),
+            initialChatListRow = previewRow,
+            initialTimelinePreview = previewRow.lastMessage,
+            groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
+            startOnConstruction = true,
+        ).also { controllersToClear += it }
+    }
+
+    /** Mounts the production conversation screen while [mounted] is true and returns its root view. */
+    private fun mountConversation(
+        controller: ConversationController,
+        previewRow: ChatListRowFfi,
+        group: AppGroupRecordFfi,
+        chatListOpen: Boolean,
+        mounted: MutableState<Boolean>,
+    ): View {
         val chat =
             ChatListItem(
                 group = group,
@@ -565,11 +609,7 @@ class ChatOpenImageFirstFrameTest {
                 memberSnapshot = conversationTimelineMemberSnapshot(),
                 projection = previewRow,
             )
-
-        composeRule.mainClock.autoAdvance = false
-        val mounted = mutableStateOf(true)
-        lateinit var rootView: View
-
+        var rootView: View? = null
         composeRule.setContent {
             rootView = LocalView.current
             if (mounted.value) {
@@ -584,57 +624,51 @@ class ChatOpenImageFirstFrameTest {
                 }
             }
         }
+        return checkNotNull(rootView)
+    }
 
+    /** Releases [release] when given, then advances one wall-clock and Compose frame. */
+    private fun advanceScenarioFrame(release: CountDownLatch?) {
+        release?.countDown()
+        Thread.sleep(FRAME_MILLIS)
+        ShadowLooper.idleMainLooper()
+        composeRule.mainClock.advanceTimeByFrame()
+    }
+
+    /** Accumulates per-frame draw, pixel, overlay and spinner observations for one scenario. */
+    private class FrameTally(
+        private val pixelsMatch: (Bitmap) -> Boolean,
+    ) {
         var firstDrawFrame = -1
         var firstPixelFrame = -1
         var loadingOverlayFrames = 0
         var bubbleSpinnerFrames = 0
         var blankFrames = 0
 
-        try {
-            for (frame in 0 until maxFrames) {
-                if (frame > 0) {
-                    if (holdSnapshotFrames > 0 && frame == holdSnapshotFrames) {
-                        gate.countDown()
-                    }
-                    Thread.sleep(FRAME_MILLIS)
-                    ShadowLooper.idleMainLooper()
-                    composeRule.mainClock.advanceTimeByFrame()
-                }
-                // Reset so a frame that records no transcript draw cannot reuse the previous frame's result.
-                lastDraw = null
-                val bmp = drawRoot(rootView)
-                if (hasLoadingOverlay()) loadingOverlayFrames++
-                if (hasBubbleSpinner()) bubbleSpinnerFrames++
-                val draw = lastDraw
-                val painted = draw != null && draw.visibleItemKeys.isNotEmpty()
-                if (!painted) blankFrames++
-                if (firstDrawFrame == -1 && painted) firstDrawFrame = frame
-                val pixelsMatch =
-                    expectedPixelColor != null && countMatchingPixels(bmp, expectedPixelColor) > MIN_MATCHING_PIXELS
-                if (firstPixelFrame == -1 && pixelsMatch) firstPixelFrame = frame
-                onFrame(frame)
-                if (holdSnapshotFrames > 0 && frame == holdSnapshotFrames - 1 && !chatListOpen) {
-                    composeRule.mainClock.advanceTimeBy(LOADING_OVERLAY_DELAY_MILLIS)
-                    drawRoot(rootView)
-                    if (hasLoadingOverlay()) loadingOverlayFrames++
-                }
-            }
-        } finally {
-            gate.countDown()
-            composeRule.mainClock.autoAdvance = true
-            composeRule.runOnIdle { mounted.value = false }
-            composeRule.waitForIdle()
+        fun sample(
+            frame: Int,
+            bmp: Bitmap,
+            draw: ConversationTranscriptDraw?,
+            loadingOverlay: Boolean,
+            bubbleSpinner: Boolean,
+        ) {
+            if (loadingOverlay) loadingOverlayFrames++
+            if (bubbleSpinner) bubbleSpinnerFrames++
+            val painted = draw != null && draw.visibleItemKeys.isNotEmpty()
+            if (!painted) blankFrames++
+            if (firstDrawFrame == -1 && painted) firstDrawFrame = frame
+            if (firstPixelFrame == -1 && pixelsMatch(bmp)) firstPixelFrame = frame
         }
 
-        return FirstFrameScenarioResult(
-            hadInitialSeed = controller.hadInitialTimelineSeed,
-            firstDrawFrame = firstDrawFrame,
-            firstPixelFrame = firstPixelFrame,
-            blankFrames = blankFrames,
-            loadingOverlayFrames = loadingOverlayFrames,
-            bubbleSpinnerFrames = bubbleSpinnerFrames,
-        )
+        fun result(hadInitialSeed: Boolean) =
+            FirstFrameScenarioResult(
+                hadInitialSeed = hadInitialSeed,
+                firstDrawFrame = firstDrawFrame,
+                firstPixelFrame = firstPixelFrame,
+                blankFrames = blankFrames,
+                loadingOverlayFrames = loadingOverlayFrames,
+                bubbleSpinnerFrames = bubbleSpinnerFrames,
+            )
     }
 
     /** Per-scenario frame tallies; frame indexes are -1 when never reached. */
