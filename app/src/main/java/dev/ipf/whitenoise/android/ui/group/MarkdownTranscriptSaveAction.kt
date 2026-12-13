@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -24,12 +25,15 @@ import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ConversationMarkdownTranscript
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.MarkdownTranscriptRangeChangedException
 import dev.ipf.whitenoise.android.state.MarkdownTranscriptScope
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.exportConversationMarkdownTranscriptFile
-import dev.ipf.whitenoise.android.state.markdownTranscriptScope
+import dev.ipf.whitenoise.android.state.markdownExportTitle
+import dev.ipf.whitenoise.android.state.prepareMarkdownTranscriptScope
 import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
+import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
 import dev.ipf.whitenoise.android.ui.conversation.media.discardInterruptedCreatedDocument
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsRowContext
@@ -38,8 +42,102 @@ import java.io.IOException
 
 internal const val CHAT_INFO_SAVE_MARKDOWN_TRANSCRIPT_TAG = "chat_info.save_markdown_transcript"
 
+internal class MarkdownTranscriptSaveTrigger(
+    private val requests: TranscriptSaveRequests,
+    val save: (MarkdownTranscriptScope) -> Unit,
+) {
+    val busy: Boolean get() = requests.busy
+}
+
+private class PendingMarkdownSaveState(
+    origin: String? = null,
+    account: String? = null,
+    confirmedScope: MarkdownTranscriptScope? = null,
+    resultReady: Boolean = false,
+    acceptedDestination: String? = null,
+) {
+    var origin by mutableStateOf(origin)
+    var account by mutableStateOf(account)
+    var confirmedScope by mutableStateOf(confirmedScope)
+    var resultReady by mutableStateOf(resultReady)
+    var acceptedDestination by mutableStateOf(acceptedDestination)
+
+    fun begin(
+        origin: String,
+        account: String?,
+        confirmedScope: MarkdownTranscriptScope,
+    ) {
+        acceptedDestination = null
+        this.origin = origin
+        this.account = account
+        this.confirmedScope = confirmedScope
+    }
+
+    fun clearPending() {
+        origin = null
+        account = null
+        confirmedScope = null
+        acceptedDestination = null
+        resultReady = false
+    }
+
+    fun clearLaunch() {
+        origin = null
+        account = null
+        confirmedScope = null
+    }
+}
+
+private const val SAVED_ORIGIN_INDEX = 0
+private const val SAVED_ACCOUNT_INDEX = 1
+private const val SAVED_RESULT_READY_INDEX = 2
+private const val SAVED_DESTINATION_INDEX = 3
+private const val SAVED_OLDEST_DATE_INDEX = 4
+private const val SAVED_NEWEST_DATE_INDEX = 5
+private const val SAVED_OLDEST_EPOCH_INDEX = 6
+private const val SAVED_NEWEST_EPOCH_INDEX = 7
+private const val SAVED_HAS_SCOPE_INDEX = 8
+
+private val PendingMarkdownSaveStateSaver =
+    listSaver<PendingMarkdownSaveState, String?>(
+        save = { state ->
+            listOf(
+                state.origin,
+                state.account,
+                state.resultReady.toString(),
+                state.acceptedDestination,
+                state.confirmedScope?.oldestDateLabel,
+                state.confirmedScope?.newestDateLabel,
+                state.confirmedScope?.oldestTimestampSeconds?.toString(),
+                state.confirmedScope?.newestTimestampSeconds?.toString(),
+                (state.confirmedScope != null).toString(),
+            )
+        },
+        restore = { saved ->
+            val hasScope = saved.getOrNull(SAVED_HAS_SCOPE_INDEX) == "true"
+            val scope =
+                if (hasScope) {
+                    MarkdownTranscriptScope(
+                        oldestDateLabel = saved.getOrNull(SAVED_OLDEST_DATE_INDEX),
+                        newestDateLabel = saved.getOrNull(SAVED_NEWEST_DATE_INDEX),
+                        oldestTimestampSeconds = saved.getOrNull(SAVED_OLDEST_EPOCH_INDEX)?.toULongOrNull(),
+                        newestTimestampSeconds = saved.getOrNull(SAVED_NEWEST_EPOCH_INDEX)?.toULongOrNull(),
+                    )
+                } else {
+                    null
+                }
+            PendingMarkdownSaveState(
+                origin = saved.getOrNull(SAVED_ORIGIN_INDEX),
+                account = saved.getOrNull(SAVED_ACCOUNT_INDEX),
+                confirmedScope = scope,
+                resultReady = saved.getOrNull(SAVED_RESULT_READY_INDEX) == "true",
+                acceptedDestination = saved.getOrNull(SAVED_DESTINATION_INDEX),
+            )
+        },
+    )
+
 /**
- * User-facing Chat Details row that confirms history scope and unencrypted plaintext output before
+ * User-facing Chat Details row that confirms full-history scope and unencrypted plaintext output before
  * opening Android's document picker to save a readable Markdown transcript (#5161).
  */
 @Composable
@@ -47,28 +145,50 @@ internal fun MarkdownTranscriptAction(
     context: SettingsRowContext,
     appState: WhiteNoiseAppState,
     controller: ConversationController,
-    conversationTitle: String,
 ) {
     val accountAvailable = appState.activeAccountRef != null
-    val saveAction = rememberMarkdownTranscriptSave(appState, controller, conversationTitle)
+    val groupTitleCopy = rememberGroupTitleCopy()
+    appState.profileRevisionForCompose
+    val exportTitle = controller.markdownExportTitle(groupTitleCopy)
     val ownerKey = Triple(controller, appState.activeAccountRef, appState.runtimeGeneration)
+    var preparingScope by remember(ownerKey) { mutableStateOf(false) }
+    var confirmedScope by remember(ownerKey) { mutableStateOf<MarkdownTranscriptScope?>(null) }
     var confirmOpen by remember(ownerKey) { mutableStateOf(false) }
-    val scope = remember(confirmOpen, controller.timeline) { controller.markdownTranscriptScope() }
-
+    val saveAction =
+        rememberMarkdownTranscriptSave(
+            appState = appState,
+            controller = controller,
+            exportTitle = exportTitle,
+            onRangeChanged = { updatedScope ->
+                confirmedScope = updatedScope
+                confirmOpen = true
+            },
+        )
+    LaunchedEffect(preparingScope, ownerKey) {
+        if (!preparingScope) return@LaunchedEffect
+        val loadedScope = controller.prepareMarkdownTranscriptScope()
+        preparingScope = false
+        if (loadedScope != null) {
+            confirmedScope = loadedScope
+            confirmOpen = true
+        }
+    }
+    val busy = preparingScope || saveAction.busy
     MarkdownTranscriptActionRow(
         context = context,
-        busy = saveAction.busy,
-        enabled = accountAvailable && !saveAction.busy,
-        onClick = { confirmOpen = true },
+        busy = busy,
+        enabled = accountAvailable && !busy,
+        onClick = { preparingScope = true },
     )
-    if (confirmOpen) {
+    val activeScope = confirmedScope
+    if (confirmOpen && activeScope != null) {
         MarkdownTranscriptConfirmDialog(
             ownerKey = ownerKey,
-            scope = scope,
-            confirmEnabled = accountAvailable && !saveAction.busy,
+            scope = activeScope,
+            confirmEnabled = accountAvailable && !busy,
             onConfirm = {
                 confirmOpen = false
-                saveAction.save()
+                saveAction.save(activeScope)
             },
             onDismiss = { confirmOpen = false },
         )
@@ -133,62 +253,57 @@ internal fun MarkdownTranscriptConfirmDialog(
 internal fun rememberMarkdownTranscriptSave(
     appState: WhiteNoiseAppState,
     controller: ConversationController,
-    conversationTitle: String,
-): ConversationTranscriptSaveAction {
+    exportTitle: String,
+    onRangeChanged: (MarkdownTranscriptScope) -> Unit,
+): MarkdownTranscriptSaveTrigger {
     val context = LocalContext.current
     val requests = remember { TranscriptSaveRequests() }
-    val latestTitle = rememberUpdatedState(conversationTitle)
+    val latestTitle = rememberUpdatedState(exportTitle)
+    val latestOnRangeChanged = rememberUpdatedState(onRangeChanged)
     val accountRef = appState.activeAccountRef
     val runtimeGeneration = appState.runtimeGeneration
     val groupId = controller.group.groupIdHex
     val origin = "$runtimeGeneration:$accountRef:$groupId"
-    var pendingOrigin by rememberSaveable { mutableStateOf<String?>(null) }
-    var pendingAccount by rememberSaveable { mutableStateOf<String?>(null) }
-    var resultReady by rememberSaveable { mutableStateOf(false) }
-    var acceptedDestination by rememberSaveable { mutableStateOf<String?>(null) }
+    val pending = rememberSaveable(saver = PendingMarkdownSaveStateSaver) { PendingMarkdownSaveState() }
+    val latestExpectedScope = rememberUpdatedState(pending.confirmedScope)
     val owner =
-        rememberMarkdownTranscriptOwner(appState, controller, latestTitle, accountRef, runtimeGeneration, groupId)
+        rememberMarkdownTranscriptOwner(
+            appState,
+            controller,
+            latestTitle,
+            latestExpectedScope,
+            accountRef,
+            runtimeGeneration,
+            groupId,
+        )
     val launcher =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
-            if (pendingOrigin != null && !resultReady) {
-                acceptedDestination = uri?.toString()
-                resultReady = true
+            if (pending.origin != null && !pending.resultReady) {
+                pending.acceptedDestination = uri?.toString()
+                pending.resultReady = true
             }
         }
-    LaunchedEffect(resultReady, appState.appLock.screenVisible, origin) {
-        if (!resultReady || appState.appLock.screenVisible) return@LaunchedEffect
+    LaunchedEffect(pending.resultReady, appState.appLock.screenVisible, origin) {
+        if (!pending.resultReady || appState.appLock.screenVisible) return@LaunchedEffect
         settleMarkdownTranscriptResult(
             context,
             appState,
             requests,
             groupId,
-            pendingOrigin,
-            pendingAccount,
-            acceptedDestination,
-        ) {
-            pendingOrigin = null
-            pendingAccount = null
-            acceptedDestination = null
-            resultReady = false
-        }
+            pending,
+            onRangeChanged = { updatedScope -> latestOnRangeChanged.value(updatedScope) },
+        )
     }
-    return ConversationTranscriptSaveAction(requests) {
+    return MarkdownTranscriptSaveTrigger(requests) { confirmedScope ->
         launchMarkdownTranscriptPicker(
-            appState,
-            owner,
-            requests,
-            pendingOrigin != null,
-            resultReady,
-            ConversationMarkdownTranscript.suggestedFileName(controller.group, latestTitle.value),
-            onBegin = {
-                acceptedDestination = null
-                pendingOrigin = origin
-                pendingAccount = accountRef
-            },
-            onLaunchFailure = {
-                pendingOrigin = null
-                pendingAccount = null
-            },
+            appState = appState,
+            owner = owner,
+            requests = requests,
+            hasPendingOrigin = pending.origin != null,
+            resultReady = pending.resultReady,
+            suggestedName = ConversationMarkdownTranscript.suggestedFileName(controller.group, latestTitle.value),
+            onBegin = { pending.begin(origin, accountRef, confirmedScope) },
+            onLaunchFailure = pending::clearLaunch,
             launch = launcher::launch,
         )
     }
@@ -200,6 +315,7 @@ private fun rememberMarkdownTranscriptOwner(
     appState: WhiteNoiseAppState,
     controller: ConversationController,
     latestTitle: State<String>,
+    latestExpectedScope: State<MarkdownTranscriptScope?>,
     accountRef: String?,
     runtimeGeneration: Int,
     groupId: String,
@@ -222,6 +338,7 @@ private fun rememberMarkdownTranscriptOwner(
                     controller.exportConversationMarkdownTranscriptFile(
                         cacheDir = cacheDir,
                         conversationTitle = latestTitle.value,
+                        expectedScope = latestExpectedScope.value,
                     )
                 },
             )
@@ -255,20 +372,16 @@ private suspend fun settleMarkdownTranscriptResult(
     appState: WhiteNoiseAppState,
     requests: TranscriptSaveRequests,
     groupId: String,
-    pendingOrigin: String?,
-    pendingAccount: String?,
-    acceptedDestination: String?,
-    clearPending: () -> Unit,
+    pending: PendingMarkdownSaveState,
+    onRangeChanged: (MarkdownTranscriptScope) -> Unit,
 ) {
-    val uri = acceptedDestination?.let(Uri::parse)
+    val pendingOrigin = pending.origin
+    val pendingAccount = pending.account
+    val uri = pending.acceptedDestination?.let(Uri::parse)
     val currentOrigin = "${appState.runtimeGeneration}:${appState.activeAccountRef}:$groupId"
     val request = requests.claimResult(uri != null && pendingAccount != null && pendingOrigin == currentOrigin)
     if (request == null || uri == null || pendingAccount == null) {
-        clearPending()
-        if (uri != null) {
-            if (pendingAccount == appState.activeAccountRef) appState.present(R.string.document_save_interrupted)
-            discardInterruptedCreatedDocument(context, uri)
-        }
+        discardUnclaimedMarkdownResult(context, appState, pending, pendingAccount, uri)
         return
     }
     try {
@@ -279,21 +392,38 @@ private suspend fun settleMarkdownTranscriptResult(
             openOutput = { context.contentResolver.openOutputStream(uri, "wt") },
             discardOutput = { discardTranscriptDocument(context.contentResolver, uri) },
         )
-        clearPending()
+        pending.clearPending()
         if (request.owner.isCurrent()) appState.presentTransient(R.string.markdown_transcript_saved)
+    } catch (changed: MarkdownTranscriptRangeChangedException) {
+        pending.clearPending()
+        if (request.owner.isCurrent()) onRangeChanged(changed.updatedScope)
     } catch (error: CancellationException) {
         throw error
     } catch (error: IOException) {
-        clearPending()
+        pending.clearPending()
         reportMarkdownSaveFailure(appState, request.owner, error)
     } catch (error: SecurityException) {
-        clearPending()
+        pending.clearPending()
         reportMarkdownSaveFailure(appState, request.owner, error)
     } catch (error: IllegalStateException) {
-        clearPending()
+        pending.clearPending()
         reportMarkdownSaveFailure(appState, request.owner, error)
     } finally {
         requests.finish(request)
+    }
+}
+
+private suspend fun discardUnclaimedMarkdownResult(
+    context: Context,
+    appState: WhiteNoiseAppState,
+    pending: PendingMarkdownSaveState,
+    pendingAccount: String?,
+    uri: Uri?,
+) {
+    pending.clearPending()
+    if (uri != null) {
+        if (pendingAccount == appState.activeAccountRef) appState.present(R.string.document_save_interrupted)
+        discardInterruptedCreatedDocument(context, uri)
     }
 }
 

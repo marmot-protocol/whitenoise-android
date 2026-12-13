@@ -61,9 +61,9 @@ class ConversationMarkdownTranscriptTest {
             assertTrue(markdown.contains("- Messages: 2\n"))
             assertTrue(markdown.contains("- Range: 2023-11-14 – 2023-11-16\n"))
             assertTrue(markdown.contains("## 2023-11-14\n"))
-            assertTrue(markdown.contains("**You** (22:13)\nFirst visible message\n"))
+            assertTrue(markdown.contains("**You** (22:13)\n\n> First visible message\n"))
             assertTrue(markdown.contains("## 2023-11-16\n"))
-            assertTrue(markdown.contains("**Alice \\[Lead\\]** (00:00)\nSee attached summary.\n"))
+            assertTrue(markdown.contains("**Alice \\[Lead\\]** (00:00)\n\n> See attached summary.\n\n"))
             assertTrue(
                 markdown.contains(
                     "- Attachment: \\[Q4\\]\\*report\\_final\\_\\(1\\)\\`\\~\\#\\|.pdf\n",
@@ -73,6 +73,98 @@ class ConversationMarkdownTranscriptTest {
             assertFalse(markdown.contains("Expired disappearing note"))
             assertFalse(markdown.contains("Deleted for everyone"))
         }
+
+    @Test
+    fun unterminatedCodeFenceInOneMessageDoesNotSwallowLaterDatesSendersOrAttachments() {
+        val markdown =
+            ConversationMarkdownTranscript.render(
+                group = groupRecord(name = "Engineering"),
+                messages = unterminatedFenceFixtureMessages(),
+                senderNames = mapOf(ALICE to "Alice", BOB to "Bob"),
+                exportedAt = Instant.parse("2023-11-16T12:00:00Z"),
+                zoneId = ZoneOffset.UTC,
+                selfAccountIdHex = SELF,
+                selfLabel = "You",
+            )
+
+        val topLevelLines = topLevelMarkdownLines(markdown)
+        assertTrue(
+            "Attachment after unterminated backtick fence must stay top-level",
+            "- Attachment: after-fence.pdf" in topLevelLines,
+        )
+        assertTrue(
+            "Sender after unterminated backtick fence must stay top-level",
+            "**Bob** (22:15)" in topLevelLines,
+        )
+        assertTrue(
+            "Date header after unterminated tilde fence must stay top-level",
+            "## 2023-11-16" in topLevelLines,
+        )
+        assertTrue(
+            "Sender after unterminated tilde fence must stay top-level",
+            "**You** (00:00)" in topLevelLines,
+        )
+        assertTrue(
+            "Next entry attachment must stay top-level",
+            "- Attachment: summary.txt" in topLevelLines,
+        )
+        assertTrue(markdown.contains("> ```\n\n- Attachment: after-fence.pdf\n"))
+        assertTrue(markdown.contains("> ~~~~\n\n## 2023-11-16\n"))
+    }
+
+    private fun unterminatedFenceFixtureMessages(): List<TimelineMessageRecordFfi> =
+        listOf(
+            record(
+                id = "11".repeat(32),
+                sender = ALICE,
+                plaintext = "Broken snippet:\n```kotlin\nval secret = 1",
+                timelineAt = 1_700_000_000uL, // 2023-11-14 22:13 UTC
+                media = listOf(acceptedAttachment(fileName = "after-fence.pdf", mediaType = "application/pdf")),
+            ),
+            record(
+                id = "22".repeat(32),
+                sender = BOB,
+                plaintext = "Tilde fence:\n~~~~\nline inside tilde",
+                timelineAt = 1_700_000_120uL, // 2023-11-14 22:15 UTC
+            ),
+            record(
+                id = "33".repeat(32),
+                sender = SELF,
+                direction = "sent",
+                plaintext = "Next day message renders cleanly.",
+                timelineAt = 1_700_092_800uL, // 2023-11-16 00:00 UTC
+                media = listOf(acceptedAttachment(fileName = "summary.txt", mediaType = "text/plain")),
+            ),
+        )
+
+    /** Tracks CommonMark blockquote and fenced code block state to return only top-level document lines. */
+    private fun topLevelMarkdownLines(markdown: String): List<String> {
+        val topLevel = mutableListOf<String>()
+        var openFenceChar: Char? = null
+        var openFenceLength = 0
+        for (line in markdown.lines()) {
+            val trimmedStart = line.trimStart(' ')
+            if (trimmedStart.startsWith(">")) continue
+            val fenceChar = trimmedStart.firstOrNull()?.takeIf { it == '`' || it == '~' }
+            val fenceLen = if (fenceChar != null) trimmedStart.takeWhile { it == fenceChar }.length else 0
+            val closesFence =
+                fenceChar == openFenceChar &&
+                    fenceLen >= openFenceLength &&
+                    trimmedStart.drop(fenceLen).isBlank()
+            if (openFenceChar == null) {
+                if (fenceChar != null && fenceLen >= 3) {
+                    openFenceChar = fenceChar
+                    openFenceLength = fenceLen
+                } else {
+                    topLevel.add(line)
+                }
+            } else if (closesFence) {
+                openFenceChar = null
+                openFenceLength = 0
+            }
+        }
+        return topLevel
+    }
 
     private fun pagedFixturePages(): ArrayDeque<TimelinePageFfi> =
         ArrayDeque(

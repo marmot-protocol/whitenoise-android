@@ -188,13 +188,78 @@ object ConversationMarkdownTranscript {
         if (body.isEmpty() && attachments.isEmpty()) return
         builder.append("\n**${escapeMarkdownInline(sender)}** ($time)\n")
         if (body.isNotEmpty()) {
-            builder.append(body).append('\n')
+            builder.append('\n')
+            appendIsolatedMessageBody(builder, body)
+            if (attachments.isNotEmpty()) builder.append('\n')
         }
         for (name in attachments) {
             builder.append("- Attachment: ${escapeMarkdownInline(name)}\n")
         }
     }
 }
+
+private data class CodeFenceLine(
+    val char: Char,
+    val length: Int,
+    val canOpen: Boolean,
+    val canClose: Boolean,
+)
+
+/**
+ * Isolates a message body inside a CommonMark blockquote and explicitly closes any unterminated
+ * code fence so later dates, sender headers, and attachments always render as top-level entries.
+ */
+private fun appendIsolatedMessageBody(
+    builder: StringBuilder,
+    body: String,
+) {
+    val normalized = body.replace("\r\n", "\n").replace('\r', '\n')
+    var openFenceChar: Char? = null
+    var openFenceLength = 0
+    for (line in normalized.split('\n')) {
+        if (line.isEmpty()) {
+            builder.append(">\n")
+        } else {
+            builder.append("> ").append(line).append('\n')
+        }
+        val fence = parseCodeFenceLine(line)
+        val closesOpen =
+            fence != null &&
+                fence.canClose &&
+                openFenceChar == fence.char &&
+                fence.length >= openFenceLength
+        if (openFenceChar == null) {
+            if (fence != null && fence.canOpen) {
+                openFenceChar = fence.char
+                openFenceLength = fence.length
+            }
+        } else if (closesOpen) {
+            openFenceChar = null
+            openFenceLength = 0
+        }
+    }
+    if (openFenceChar != null) {
+        builder.append("> ").append(openFenceChar.toString().repeat(openFenceLength)).append('\n')
+    }
+}
+
+private fun parseCodeFenceLine(line: String): CodeFenceLine? {
+    var index = 0
+    while (index < line.length && index < MAX_FENCE_INDENT && line[index] == ' ') index++
+    val marker = line.getOrNull(index)?.takeIf { it == '`' || it == '~' }
+    var count = 0
+    if (marker != null) {
+        while (index + count < line.length && line[index + count] == marker) count++
+    }
+    if (marker == null || count < MIN_FENCE_LENGTH) return null
+    val rest = line.substring(index + count)
+    val canOpen = marker == '~' || !rest.contains('`')
+    val canClose = rest.all { it == ' ' || it == '\t' }
+    return CodeFenceLine(char = marker, length = count, canOpen = canOpen, canClose = canClose)
+}
+
+private const val MAX_FENCE_INDENT = 3
+private const val MIN_FENCE_LENGTH = 3
 
 private fun resolveSenderLabel(
     record: TimelineMessageRecordFfi,
