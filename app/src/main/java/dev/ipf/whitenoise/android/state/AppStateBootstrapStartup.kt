@@ -59,6 +59,7 @@ internal suspend fun WhiteNoiseAppState.ensureNotificationRuntimeStartedImpl(): 
     }
 }
 
+/** Drains pending push-wake catch-up alongside native push registration sync and returns the catch-up result. */
 private suspend fun WhiteNoiseAppState.drainPushWakeCatchUpAlongsideSync(): Boolean =
     coroutineScope {
         val catchUp =

@@ -83,6 +83,7 @@ internal class NotificationUpdateReadScope(
         return page
     }
 
+    /** Runs [load] once per update; concurrent callers await the same deferred result. */
     private suspend fun <T> singleFlight(
         get: () -> Deferred<T>?,
         set: (Deferred<T>?) -> Unit,
