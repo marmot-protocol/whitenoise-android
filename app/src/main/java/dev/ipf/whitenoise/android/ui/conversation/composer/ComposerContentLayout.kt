@@ -7,25 +7,40 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isFinite
+import dev.ipf.whitenoise.android.ui.conversation.resolveAutomaticComposerCeiling
 
 internal const val COMPOSER_SUGGESTIONS_SLOT = "composer-suggestions"
 
+/** Editor ceiling inside [ComposerContentLayout] after subtracting vertical outer padding. */
+internal fun automaticEditorContentCeiling(
+    maximumComposerHeight: Dp,
+    editorLineHeight: Dp,
+): Dp =
+    (
+        resolveAutomaticComposerCeiling(
+            maximumComposerHeight,
+            measuredEditorLineHeight = editorLineHeight,
+        ) - ComposerOuterVerticalPadding * 2
+    ).coerceAtLeast(0.dp)
+
 /**
- * Keeps the final editor child usable before assigning spare height to suggestions.
- * Long drafts leave a one-row suggestion viewport where their minimum chrome fits.
- * Other children are required status chrome. They retain their ordinary column
- * order and spacing; only the optional suggestion slot is measured last. Manual
- * expansion still fills the editor's remaining height, as the weighted column did.
+ * Keeps the final editor child usable within its automatic ceiling while allowing the optional
+ * suggestions slot to use the remaining post-inset height above the active composer and IME (#5201).
+ * Long drafts still leave a one-row suggestion viewport where their minimum chrome fits, and manual
+ * expansion fills the editor's remaining height.
  */
 @Composable
 internal fun ComposerContentLayout(
     modifier: Modifier,
     fillEditorHeight: Boolean,
     minimumEditorHeight: Dp,
+    maximumEditorHeight: () -> Dp = { Dp.Infinity },
     content: @Composable () -> Unit,
 ) {
     Layout(content = content, modifier = modifier) { measurables, constraints ->
@@ -33,13 +48,14 @@ internal fun ComposerContentLayout(
         val suggestions = measurables.indexOfFirst { it.layoutId == COMPOSER_SUGGESTIONS_SLOT }
         val editor = measurables.lastIndex
         val placeables = arrayOfNulls<Placeable>(measurables.size)
+        val editorCeiling = resolveEditorCeilingPx(constraints.maxHeight, fillEditorHeight, maximumEditorHeight())
         var usedHeight = 0
         var visibleCount = 0
 
         // Required status chrome precedes the editor, with the same priority it had in Column.
         for (index in measurables.indices.filter { it != suggestions && it != editor }) {
             val gap = if (visibleCount > 0) spacing else 0
-            val available = (constraints.maxHeight - usedHeight - gap).coerceAtLeast(0)
+            val available = (editorCeiling - usedHeight - gap).coerceAtLeast(0)
             val placeable = measurables[index].measure(constraints.copy(minHeight = 0, maxHeight = available))
             placeables[index] = placeable
             if (placeable.height > 0) {
@@ -48,14 +64,15 @@ internal fun ComposerContentLayout(
             }
         }
         val editorGap = if (visibleCount > 0) spacing else 0
-        val availableEditorHeight = (constraints.maxHeight - usedHeight - editorGap).coerceAtLeast(0)
-        // 56dp list row plus the surface's 8dp padding. Short editors can leave
-        // more space; long drafts retain their measured line, controls and accessories.
+        val availableEditorHeight = (editorCeiling - usedHeight - editorGap).coerceAtLeast(0)
         val suggestionReserve =
             if (suggestions >= 0) {
-                minOf(
-                    64.dp.roundToPx() + spacing,
-                    (availableEditorHeight - minimumEditorHeight.roundToPx()).coerceAtLeast(0),
+                suggestionReservePx(
+                    maxHeightPx = constraints.maxHeight,
+                    editorCeilingPx = editorCeiling,
+                    availableEditorHeightPx = availableEditorHeight,
+                    minimumEditorHeight = minimumEditorHeight,
+                    spacingPx = spacing,
                 )
             } else {
                 0
@@ -84,6 +101,33 @@ internal fun ComposerContentLayout(
         }
     }
 }
+
+/**
+ * 56dp list row plus the surface's 8dp padding. Spare space above the editor ceiling satisfies this
+ * reserve first; shorter viewports still carve one row above [minimumEditorHeight].
+ */
+private fun Density.suggestionReservePx(
+    maxHeightPx: Int,
+    editorCeilingPx: Int,
+    availableEditorHeightPx: Int,
+    minimumEditorHeight: Dp,
+    spacingPx: Int,
+): Int {
+    val extraAboveCeiling = (maxHeightPx - editorCeilingPx).coerceAtLeast(0)
+    val needed = (64.dp.roundToPx() + spacingPx - extraAboveCeiling).coerceAtLeast(0)
+    return minOf(needed, (availableEditorHeightPx - minimumEditorHeight.roundToPx()).coerceAtLeast(0))
+}
+
+private fun Density.resolveEditorCeilingPx(
+    maxHeightPx: Int,
+    fillEditorHeight: Boolean,
+    maximumEditorHeight: Dp,
+): Int =
+    if (fillEditorHeight || !maximumEditorHeight.isFinite) {
+        maxHeightPx
+    } else {
+        minOf(maxHeightPx, maximumEditorHeight.roundToPx())
+    }
 
 /** Places only visible slots in their original order, without gaps for an empty suggestion viewport. */
 private fun Placeable.PlacementScope.placeComposerChildren(

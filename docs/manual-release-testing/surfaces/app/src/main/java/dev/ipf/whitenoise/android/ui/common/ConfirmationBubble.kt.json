@@ -30,6 +30,17 @@
           "AXY-001"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Shared confirmation bubble width sizing within safe pane margins",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/ConfirmationBubble.kt",
+        "anchor": "MaterialTheme.colorScheme.inverseSurface",
+        "test_ids": [
+          "CON-034",
+          "AXY-001"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

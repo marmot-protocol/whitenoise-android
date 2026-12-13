@@ -20,9 +20,25 @@
         ]
       },
       {
-        "surface": "FirstRunButtonLabel",
+        "surface": "FindPeopleOptions",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunFindPage.kt",
-        "anchor": "fun FirstRunButtonLabel(",
+        "anchor": "fun FindPeopleOptions(",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "ContactInput",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunFindPage.kt",
+        "anchor": "fun ContactInput(",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "ContactNotice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunFindPage.kt",
+        "anchor": "fun ContactNotice(",
         "test_ids": [
           "ONB-032"
         ]
@@ -54,9 +70,9 @@
         ]
       },
       {
-        "surface": "Find people page detail",
+        "surface": "Find people warning for sign-in details",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunFindPage.kt",
-        "anchor": "R.string.first_run_find_detail",
+        "anchor": "R.string.first_run_contact_blocked",
         "test_ids": [
           "ONB-032"
         ]
@@ -78,17 +94,25 @@
         ]
       },
       {
-        "surface": "Find people paste button",
+        "surface": "Find people Scan QR code",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunFindPage.kt",
-        "anchor": "R.string.paste",
+        "anchor": "R.string.scan_qr_code",
         "test_ids": [
           "ONB-032"
         ]
       },
       {
-        "surface": "Find people Scan QR code",
+        "surface": "R.string.chat_list_search_open_profile",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunFindPage.kt",
-        "anchor": "R.string.scan_qr_code",
+        "anchor": "R.string.chat_list_search_open_profile",
+        "test_ids": [
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "Contact key format hint",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunFindPage.kt",
+        "anchor": "R.string.first_run_contact_example",
         "test_ids": [
           "ONB-032"
         ]

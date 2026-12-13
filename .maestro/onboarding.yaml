@@ -12,11 +12,11 @@ name: First-run welcome, sign in, and return
     visible: "Share your contact"
     timeout: 30000
 - tapOn:
-    text: "Sign in with an existing account"
+    text: "Use an existing account"
     enabled: true
 - assertVisible: "Private key"
 - back
 - assertVisible: "Share your contact"
-- assertVisible: "Sign in with an existing account"
+- assertVisible: "Use an existing account"
 - assertNotVisible: "Private key"
 - takeScreenshot: first-run-chats-returned

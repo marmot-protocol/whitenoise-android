@@ -44,7 +44,7 @@ internal data class NostrHighlightContent(
 }
 
 /** Maps a verified kind 9802 event directly to its bounded, media-free card model. */
-internal fun NostrEvent.toHighlightCardModel(): NostrEventCardModel {
+internal fun NostrEvent.toHighlightCardModel(rawJson: String? = null): NostrEventCardModel {
     val highlight = highlightContent()
     return NostrEventCardModel(
         kind = NostrEventCardKind.Highlight,
@@ -58,6 +58,7 @@ internal fun NostrEvent.toHighlightCardModel(): NostrEventCardModel {
         readerBody = highlight.quote ?: highlight.context ?: highlight.comment,
         imageUrls = emptyList(),
         highlight = highlight,
+        rawEventData = toRawData(rawJson = rawJson ?: toJson()),
     )
 }
 

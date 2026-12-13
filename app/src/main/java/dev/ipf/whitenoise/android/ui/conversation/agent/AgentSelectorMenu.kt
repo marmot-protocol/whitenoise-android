@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -303,8 +304,8 @@ private fun PopupSurfaceMotion.closingTarget(
 }
 
 /**
- * Root popup content: for a single agent, shows its compact header, optional group target toggle, actionable quick
- * settings (max 2, no dead read-only rows) and Agent details; for several agents, shows a compact one-row-per-agent
+ * Root popup content: for a single agent, shows its compact header, optional group target toggle, every changeable
+ * setting (no dead read-only rows) and Agent details; for several agents, shows a compact one-row-per-agent
  * list that drills into any agent on tap, keeping multi-agent chats uncluttered.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -458,6 +459,7 @@ internal fun AgentSelectorOptionsContent(
     onChoose: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val notice = setting.choiceNotice
     val count = setting.options.size + 1
     DropdownMenuGroup(
         shapes = MenuDefaults.groupShapes(),
@@ -486,6 +488,14 @@ internal fun AgentSelectorOptionsContent(
                 shape = MenuDefaults.itemShape(0, count).shape,
                 colors = MenuDefaults.selectableItemColors(),
             )
+            if (notice != null) {
+                Text(
+                    text = stringResource(notice),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
             setting.options.forEachIndexed { index, option ->
                 DropdownMenuItem(
                     selected = option == setting.value,

@@ -10,7 +10,9 @@ import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -116,6 +118,53 @@ class ChatListFirstRunInviteTest {
             }
         } finally {
             fixture.close()
+        }
+    }
+
+    /** A cold retry opens the picker once, without requiring contacts or adding New Message to the back stack. */
+    @Test fun groupShortcutSurvivesRetryAndRelaunchAndReturnsToChats() {
+        val context = composeRule.activity.applicationContext
+        val preferences = context.getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
+        val created = UiOtherFixtures.account("first-run", "ab".repeat(32))
+        runBlocking {
+            val setup = FirstRunChats(preferences)
+            setup.prepare(freshInstall = true) { "Cedar Wren" }
+            setup.queue(WelcomeAction.CreateGroup.name)
+            assertFalse(setup.connect { error("Offline") })
+
+            val retry = FirstRunChats(preferences)
+            retry.prepare(freshInstall = false) { error("Expected the saved name") }
+            assertTrue(retry.failed)
+            assertEquals(WelcomeAction.CreateGroup.name, retry.pendingAction)
+            assertTrue(retry.connect { retry.recordCreated(created.label, it) })
+        }
+
+        NotificationBootstrapTestFixture(
+            context = context,
+            accounts = listOf(created),
+            emitStartupNotification = false,
+        ).use { fixture ->
+            runBlocking { fixture.bootstrap() }
+            val app = fixture.appState
+            val controller = ChatsController(app)
+            try {
+                app.attachChatsController(controller)
+                renderChats(app, controller) { true }
+                composeRule.onNodeWithTag("new_group.screen").assertIsDisplayed()
+                composeRule.onNodeWithTag("new_group.continue").assertIsEnabled()
+                composeRule.onNodeWithTag("new_message.screen").assertDoesNotExist()
+                composeRule.runOnIdle {
+                    assertNull(app.firstRunChats.pendingAction)
+                    assertNull(preferences.getString(FirstRunChats.PENDING_ACTION, null))
+                }
+                composeRule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
+                composeRule.onNodeWithTag("new_group.screen").assertDoesNotExist()
+                composeRule.onNodeWithTag("new_message.screen").assertDoesNotExist()
+                composeRule.onNodeWithTag("welcome.search").assertIsDisplayed()
+            } finally {
+                app.attachChatsController(null)
+                controller.onCleared()
+            }
         }
     }
 

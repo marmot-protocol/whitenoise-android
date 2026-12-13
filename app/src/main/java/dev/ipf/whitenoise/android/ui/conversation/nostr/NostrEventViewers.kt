@@ -2,13 +2,18 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.nostr
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -22,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -40,6 +46,7 @@ import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
 import dev.ipf.whitenoise.android.ui.conversation.media.AttachmentViewerChrome
 import dev.ipf.whitenoise.android.ui.conversation.media.AttachmentViewerChromeDefaults
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationEmbedActionIconSize
 import dev.ipf.whitenoise.android.ui.openMarkdownLink
 
 /** Parses a verified event body and presents it without starting another event-resolution layer. */
@@ -121,31 +128,47 @@ internal fun NostrEventReaderScreen(
     onViewImage: ((String) -> Unit)? = null,
     preparation: NostrReaderPreparation? = null,
 ) {
+    val rawEventData = card.rawEventData
+    val clipboard = rememberClipboardCopier()
+    val readerListState = remember(card.eventIdHex) { LazyListState() }
+    var showingEventData by remember(card.eventIdHex, rawEventData) { mutableStateOf(false) }
+    BackHandler(enabled = showingEventData) { showingEventData = false }
     Surface(
         modifier = modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
-        Column(Modifier.fillMaxSize().systemBarsPadding().nativePageBody()) {
-            NostrEventReaderHeader(
-                card = card,
-                onDismiss = onDismiss,
-                onCopyReference = onCopyReference,
-                onOpenExternal = onOpenExternal,
+        if (showingEventData && rawEventData != null) {
+            NostrEventRawDataView(
+                rawData = rawEventData,
+                onBack = { showingEventData = false },
+                onCopyJson = { clipboard.copy(rawEventData.rawJson, "Nostr event JSON") },
+                modifier = Modifier.systemBarsPadding().nativePageBody(),
             )
-            AppDivider()
-            NostrEventReaderBody(
-                card = card,
-                document = document,
-                parsing = parsing,
-                authorDisplayName = authorDisplayName,
-                mentionDisplayName = mentionDisplayName,
-                onNostrProfileTap = onNostrProfileTap,
-                onPlayVideo = onPlayVideo,
-                onPlayVideoMeasured = onPlayVideoMeasured,
-                preparation = preparation,
-                onViewImage = onViewImage,
-            )
+        } else {
+            Column(Modifier.fillMaxSize().systemBarsPadding().nativePageBody()) {
+                NostrEventReaderHeader(
+                    card = card,
+                    onDismiss = onDismiss,
+                    onCopyReference = onCopyReference,
+                    onOpenExternal = onOpenExternal,
+                    onViewEventData = rawEventData?.let { { showingEventData = true } },
+                )
+                AppDivider()
+                NostrEventReaderBody(
+                    card = card,
+                    document = document,
+                    listState = readerListState,
+                    parsing = parsing,
+                    authorDisplayName = authorDisplayName,
+                    mentionDisplayName = mentionDisplayName,
+                    onNostrProfileTap = onNostrProfileTap,
+                    onPlayVideo = onPlayVideo,
+                    onPlayVideoMeasured = onPlayVideoMeasured,
+                    preparation = preparation,
+                    onViewImage = onViewImage,
+                )
+            }
         }
     }
 }
@@ -160,6 +183,7 @@ private fun NostrEventReaderHeader(
     onDismiss: () -> Unit,
     onCopyReference: (() -> Unit)?,
     onOpenExternal: (() -> Unit)?,
+    onViewEventData: (() -> Unit)? = null,
 ) {
     AttachmentViewerChrome(
         title = card.kind.label(card.eventKind),
@@ -168,6 +192,19 @@ private fun NostrEventReaderHeader(
         // The parent pads the system bars; this adds only a side or top cutout it leaves uncovered.
         windowInsets = AttachmentViewerChromeDefaults.topInsets(),
         actions = {
+            if (onViewEventData != null) {
+                IconButton(
+                    onClick = onViewEventData,
+                    modifier = Modifier.size(48.dp).testTag(NOSTR_EVENT_VIEW_DATA_TAG),
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_data_object),
+                        contentDescription = stringResource(R.string.nostr_event_view_data),
+                        modifier = Modifier.size(ConversationEmbedActionIconSize),
+                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
+                    )
+                }
+            }
             if (onCopyReference != null && onOpenExternal != null) {
                 EventCardActions(
                     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -186,6 +223,7 @@ private fun NostrEventReaderHeader(
 private fun NostrEventReaderBody(
     card: NostrEventCardModel,
     document: MarkdownDocumentFfi?,
+    listState: LazyListState,
     parsing: Boolean,
     authorDisplayName: (String) -> String,
     mentionDisplayName: (String) -> String?,
@@ -217,6 +255,7 @@ private fun NostrEventReaderBody(
         }
     WhiteNoiseLazyColumn(
         modifier = Modifier.fillMaxSize().testTag(NOSTR_EVENT_READER_BODY_TAG),
+        state = listState,
         contentPadding =
             androidx.compose.foundation.layout
                 .PaddingValues(horizontal = 20.dp, vertical = 18.dp),

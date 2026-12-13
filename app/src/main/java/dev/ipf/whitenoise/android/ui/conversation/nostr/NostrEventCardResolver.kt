@@ -59,6 +59,8 @@ internal data class NostrEventCardModel(
      */
     val fileSizeBytes: Long? = null,
     val highlight: NostrHighlightContent? = null,
+    /** Complete verified event fields and accepted JSON carried into the reader for inspection (#5160). */
+    val rawEventData: NostrEventRawData? = null,
 )
 
 internal val NostrEventCardModel.literalReaderBody: Boolean

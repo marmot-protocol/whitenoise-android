@@ -2,23 +2,21 @@ package dev.ipf.whitenoise.android.notifications
 
 import android.content.Context
 import android.content.SharedPreferences
+import dev.ipf.whitenoise.android.state.normalizedLowerHex
+import dev.ipf.whitenoise.android.state.normalizedTrimmed
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.util.Locale
 
 /** A bounded set of portable notification vibration choices. */
 enum class ConversationVibrationPattern(
     internal val channelToken: String,
     internal val waveform: LongArray?,
 ) {
-    SYSTEM_DEFAULT(channelToken = "default", waveform = null),
-    SHORT(channelToken = "short", waveform = longArrayOf(VIBRATION_START_DELAY_MS, SHORT_PULSE_MS)),
-    DOUBLE(
-        channelToken = "double",
-        waveform = longArrayOf(VIBRATION_START_DELAY_MS, SHORT_PULSE_MS, BETWEEN_PULSES_DELAY_MS, SHORT_PULSE_MS),
-    ),
-    LONG(channelToken = "long", waveform = longArrayOf(VIBRATION_START_DELAY_MS, LONG_PULSE_MS)),
+    SYSTEM_DEFAULT("default", null),
+    SHORT("short", longArrayOf(VIBRATION_START_DELAY_MS, SHORT_PULSE_MS)),
+    DOUBLE("double", longArrayOf(VIBRATION_START_DELAY_MS, SHORT_PULSE_MS, BETWEEN_PULSES_DELAY_MS, SHORT_PULSE_MS)),
+    LONG("long", longArrayOf(VIBRATION_START_DELAY_MS, LONG_PULSE_MS)),
 }
 
 /** Device-local, per-account/per-conversation vibration selection. */
@@ -26,12 +24,9 @@ class ConversationVibrationPreferences(
     context: Context,
     providedPreferences: SharedPreferences? = null,
 ) {
-    // Opened on first use as well: opening a file starts its load, and app state is built before the first frame.
     private val preferences by lazy {
         providedPreferences ?: context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
     }
-
-    // Read on first use: app state is built on the main thread before the first frame, which never shows this.
     private val _state by lazy { MutableStateFlow(readSelections(preferences)) }
     val state: StateFlow<Map<String, ConversationVibrationPattern>> by lazy { _state.asStateFlow() }
 
@@ -40,10 +35,6 @@ class ConversationVibrationPreferences(
         groupIdHex: String,
     ): ConversationVibrationPattern {
         val key = compositeKeyOrNull(accountRef, groupIdHex) ?: return ConversationVibrationPattern.SYSTEM_DEFAULT
-        // Other notification entry points (workers and the long-lived local
-        // presenter) may own a different store instance. SharedPreferences is
-        // already memory-backed, so read it here to observe cross-instance UI
-        // changes without a process restart.
         return readSelections(preferences)[key] ?: ConversationVibrationPattern.SYSTEM_DEFAULT
     }
 
@@ -54,9 +45,6 @@ class ConversationVibrationPreferences(
     ) {
         val key = compositeKeyOrNull(accountRef, groupIdHex) ?: return
         synchronized(mutationLock) {
-            // Multiple process-lifetime entry points own store instances. Use
-            // the shared lock and latest persisted snapshot for this whole-set
-            // read-modify-write so one instance cannot erase another's update.
             val current = readSelections(preferences)
             val updated =
                 if (pattern == ConversationVibrationPattern.SYSTEM_DEFAULT) {
@@ -64,18 +52,15 @@ class ConversationVibrationPreferences(
                 } else {
                     current + (key to pattern)
                 }
-            if (updated == current) {
-                _state.value = current
-                return
-            }
             _state.value = updated
-            preferences.edit().putStringSet(KEY_SELECTIONS, updated.map(::encodeSelection).toSet()).apply()
+            if (updated != current) {
+                preferences.edit().putStringSet(KEY_SELECTIONS, encodeSelections(updated)).apply()
+            }
         }
     }
 
-    /** Returns every group id with a stored local vibration selection for [accountRef]. */
     fun groupIdsForAccount(accountRef: String): Set<String> {
-        val account = accountRef.trim().takeIf(String::isNotEmpty) ?: return emptySet()
+        val account = normalizedTrimmed(accountRef) ?: return emptySet()
         val prefix = "$account|"
         return readSelections(preferences)
             .keys
@@ -84,14 +69,12 @@ class ConversationVibrationPreferences(
             }.toSet()
     }
 
-    /** Drops the selections of every trimmed account label [removeAccount] accepts, publishing only once saved. */
     fun removeAccounts(removeAccount: (String) -> Boolean) {
         synchronized(mutationLock) {
             val current = readSelections(preferences)
             val updated = current.filterKeys { key -> !removeAccount(key.substringBeforeLast('|')) }
             if (updated.size != current.size) {
-                val encoded = updated.map(::encodeSelection).toSet()
-                val saved = preferences.edit().putStringSet(KEY_SELECTIONS, encoded).commit()
+                val saved = preferences.edit().putStringSet(KEY_SELECTIONS, encodeSelections(updated)).commit()
                 check(saved) { "vibration cleanup not saved" }
             }
             _state.value = updated
@@ -107,22 +90,14 @@ class ConversationVibrationPreferences(
         fun compositeKeyOrNull(
             accountRef: String?,
             groupIdHex: String?,
-        ): String? =
-            accountRef
-                ?.trim()
-                ?.takeIf(String::isNotEmpty)
-                ?.let { account ->
-                    groupIdHex
-                        ?.trim()
-                        ?.takeIf(String::isNotEmpty)
-                        ?.lowercase(Locale.ROOT)
-                        ?.let { group -> "$account|$group" }
-                }
-
-        private fun encodeSelection(entry: Map.Entry<String, ConversationVibrationPattern>): String {
-            val pattern = entry.value.name
-            return "$pattern$FIELD_SEPARATOR${entry.key}"
+        ): String? {
+            val account = normalizedTrimmed(accountRef)
+            val group = normalizedLowerHex(groupIdHex)
+            return if (account != null && group != null) "$account|$group" else null
         }
+
+        private fun encodeSelections(values: Map<String, ConversationVibrationPattern>): Set<String> =
+            values.mapTo(HashSet()) { (key, pattern) -> "${pattern.name}$FIELD_SEPARATOR$key" }
 
         private fun readSelections(preferences: SharedPreferences): Map<String, ConversationVibrationPattern> =
             preferences
@@ -131,8 +106,10 @@ class ConversationVibrationPreferences(
                 .mapNotNull { encoded ->
                     val fields = encoded.split(FIELD_SEPARATOR, limit = 2)
                     if (fields.size != 2) return@mapNotNull null
-                    val pattern = ConversationVibrationPattern.entries.firstOrNull { it.name == fields[0] }
-                    pattern?.takeUnless { it == ConversationVibrationPattern.SYSTEM_DEFAULT }?.let { fields[1] to it }
+                    ConversationVibrationPattern.entries
+                        .firstOrNull { it.name == fields[0] }
+                        ?.takeUnless { it == ConversationVibrationPattern.SYSTEM_DEFAULT }
+                        ?.let { fields[1] to it }
                 }.toMap()
     }
 }

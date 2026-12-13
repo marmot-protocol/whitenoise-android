@@ -74,11 +74,12 @@ internal fun chatsFabNeedsRelays(lists: AccountRelayListsFfi?): Boolean {
     return relayState == SupportRelayState.Missing
 }
 
-/** How New Message opens: its motion source, and whether its search field takes focus as it opens. */
+/** Motion source and starting destination for a new conversation. */
 internal data class NewMessageFlowLaunch(
     val origin: Rect?,
     val pen: MeasuredPenDialogMotion? = null,
     val focusSearch: Boolean = false,
+    val startInGroup: Boolean = false,
 ) {
     /** Focuses the search field once per launch, not again when the field is rebuilt after Back or scrolling. */
     val searchFocus = NewMessageSearchFocus(focusSearch)

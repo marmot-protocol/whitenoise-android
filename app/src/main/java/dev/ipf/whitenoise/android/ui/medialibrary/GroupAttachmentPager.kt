@@ -10,11 +10,6 @@ import dev.ipf.marmotkit.AttachmentHistoryVersion
 import dev.ipf.marmotkit.AttachmentPageFfi
 import dev.ipf.marmotkit.AttachmentPageReadFfi
 import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 
 /** The route reads MDK's local index, never the bounded conversation window or raw messages. */
@@ -42,58 +37,28 @@ internal data class GroupAttachmentState(
  */
 internal class GroupAttachmentPager(
     private val reader: GroupAttachmentReader,
-    private val isCurrent: () -> Boolean = { true },
-) : AutoCloseable {
+    isCurrent: () -> Boolean = { true },
+) : AttachmentHistoryPager<AttachmentHistoryCursor, AttachmentHistoryVersion, AttachmentEntryFfi, Pair<String, UInt>>(
+        isCurrent = isCurrent,
+        slotKey = AttachmentEntryFfi::slotKey,
+        changeSince = AttachmentHistoryVersion::changeSince,
+        readPage = { cursor ->
+            when (val read = reader.page(cursor)) {
+                is AttachmentPageReadFfi.Page ->
+                    read.page.let { AttachmentPageOutcome.Page(it.entries, it.version, it.nextCursor, it.hasMore) }
+                AttachmentPageReadFfi.RestartRequired -> AttachmentPageOutcome.RestartRequired
+                AttachmentPageReadFfi.CursorMismatch -> AttachmentPageOutcome.CursorMismatch
+                AttachmentPageReadFfi.InvalidLimit -> AttachmentPageOutcome.InvalidLimit
+            }
+        },
+        readVersion = reader::version,
+    ) {
     var state by mutableStateOf(GroupAttachmentState())
         private set
 
-    private val mutex = Mutex()
-    private var baseline: AttachmentHistoryVersion? = null
-    private var cursor: AttachmentHistoryCursor? = null
-    private var closed = false
-    private var busy = false
-    private var restoreThrough: Pair<String, UInt>? = null
-    private var restoreCount = 0
-    private var retryProbe = false
-
-    /** Probes even empty/exhausted collections, rebuilding the loaded range after native changes. */
-    suspend fun refresh() =
-        operation {
-            val previous = baseline
-            if (previous == null || !state.initialized) {
-                restoreRange()
-            } else {
-                retryProbe = true
-                val change = reader.version().use { it.changeSince(previous) }
-                checkCurrent()
-                retryProbe = false
-                if (change != AttachmentHistoryChangeFfi.UNCHANGED) {
-                    restoreThrough =
-                        if (change == AttachmentHistoryChangeFfi.ADDITIONS) {
-                            state.entries.lastOrNull()?.slotKey()
-                        } else {
-                            null
-                        }
-                    restoreCount = state.entries.size
-                    clearCollection(keepBaseline = change == AttachmentHistoryChangeFfi.ADDITIONS)
-                    restoreRange()
-                }
-            }
-        }
-
-    /** Reads one bounded page, or resumes a failed refresh of the previously visible range. */
-    suspend fun loadMore(): Unit =
-        if (retryProbe) {
-            refresh()
-        } else {
-            operation {
-                if (restoreThrough != null || restoreCount > 0) {
-                    restoreRange()
-                } else if (!state.initialized || state.hasMore) {
-                    readNext()
-                }
-            }
-        }
+    // Keep the baseline across an additions refresh so a racing deletion stops tail-seeking.
+    override val keepBaselineOnAdditions = true
+    override val holdDuringChange = false
 
     /**
      * Reads [slots] from MDK's attachment history with this owner's reader but none of its rows or cursor, which a
@@ -111,126 +76,15 @@ internal class GroupAttachmentPager(
         throw IOException("Attachment history changed during the slot read")
     }
 
-    /** Refreshes only as far as the previous tail, publishing every bounded page progressively. */
-    private suspend fun restoreRange() {
-        do {
-            readNext()
-            val target = restoreThrough
-            val restored =
-                if (target != null) state.entries.any { it.slotKey() == target } else state.entries.size >= restoreCount
-            if (restored || !state.hasMore) {
-                restoreThrough = null
-                restoreCount = 0
-            }
-        } while (restoreThrough != null || restoreCount > 0)
-    }
-
-    /** Applies native outcomes without retaining stale rows on a destructive generation change. */
-    private suspend fun readNext(restartAllowed: Boolean = true) {
-        val read = reader.page(cursor)
-        when (read) {
-            is AttachmentPageReadFfi.Page -> {
-                val page = read.page
-                var adopted = false
-                try {
-                    checkCurrent()
-                    val previous = baseline
-                    val destructive =
-                        previous != null &&
-                            page.version.changeSince(previous) == AttachmentHistoryChangeFfi.RESTART_REQUIRED
-                    if (destructive && state.initialized) {
-                        restart(restartAllowed)
-                    } else {
-                        check(page.hasMore == (page.nextCursor != null)) { "Invalid attachment page continuation" }
-                        cursor?.close()
-                        cursor = page.nextCursor
-                        adoptHeadVersion(page.version, destructive)
-                        adopted = true
-                        state =
-                            state.copy(
-                                entries = (state.entries + page.entries).distinctBy { it.slotKey() },
-                                initialized = true,
-                                hasMore = page.hasMore,
-                            )
-                    }
-                } finally {
-                    if (!adopted) page.nextCursor?.close()
-                    if (baseline !== page.version) page.version.close()
-                }
-            }
-            AttachmentPageReadFfi.RestartRequired -> restart(restartAllowed)
-            AttachmentPageReadFfi.CursorMismatch -> {
-                clearCollection()
-                throw IOException("Attachment cursor owner changed")
-            }
-            AttachmentPageReadFfi.InvalidLimit -> throw IOException("Attachment page limit rejected")
-        }
-    }
-
-    /** Replaces the head witness and stops searching for a tail deleted before the head arrived. */
-    private fun adoptHeadVersion(
-        version: AttachmentHistoryVersion,
-        destructive: Boolean,
-    ) {
-        if (state.initialized) return
-        if (destructive) restoreThrough = null
-        baseline?.close()
-        baseline = version
-    }
-
-    /** Bounds automatic retries when another destructive change races the replacement page. */
-    private suspend fun restart(allowed: Boolean) {
-        checkCurrent()
-        restoreThrough = null
-        restoreCount = 0
-        clearCollection()
-        if (!allowed) throw IOException("Attachment history changed during refresh")
-        readNext(restartAllowed = false)
-    }
-
-    /** Keeps cancellation distinct from retryable reads and releases handles on terminal disposal. */
-    @Suppress("TooGenericExceptionCaught")
-    private suspend fun operation(block: suspend () -> Unit) =
-        mutex.withLock {
-            if (closed || !isCurrent()) return@withLock
-            busy = true
-            state = state.copy(loading = true, failed = false)
-            try {
-                block()
-                checkCurrent()
-                state = state.copy(loading = false)
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (_: Exception) {
-                if (!closed && isCurrent()) state = state.copy(loading = false, failed = true)
-            } finally {
-                busy = false
-                if (closed) clearCollection()
-            }
-        }
-
-    /** Rejects completed native reads after cancellation, navigation, or an account/runtime switch. */
-    private suspend fun checkCurrent() {
-        currentCoroutineContext().ensureActive()
-        if (closed || !isCurrent()) throw CancellationException("Attachment library owner ended")
-    }
-
-    /** Drops rows/cursor, optionally retaining a version witness until the replacement head arrives. */
-    private fun clearCollection(keepBaseline: Boolean = false) {
-        cursor?.close()
-        cursor = null
-        if (!keepBaseline) {
-            baseline?.close()
-            baseline = null
-        }
-        state = GroupAttachmentState()
-    }
-
-    /** Releases all handles exactly once, after any in-flight borrower has returned. */
-    override fun close() {
-        closed = true
-        state = GroupAttachmentState()
-        if (!busy) clearCollection()
+    override fun publishState() {
+        state =
+            GroupAttachmentState(
+                entries = work.entries,
+                loading = work.loading,
+                failed = work.failure != null,
+                hasMore = work.hasMore,
+                initialized = work.initialized,
+            )
     }
 }
 
