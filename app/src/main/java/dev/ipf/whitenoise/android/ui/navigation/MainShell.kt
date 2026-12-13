@@ -275,10 +275,10 @@ internal fun MainShell(
     var chatListReturnHeadSnap by remember {
         mutableStateOf<ChatListReturnHeadSnapState>(ChatListReturnHeadSnapState.Unarmed)
     }
-    // Active chat-list folder filter (null = All). Owned here so opening a
-    // conversation does not dispose the selection when ChatsScreen leaves
-    // composition (issue #1897).
-    var selectedChatListFolderId by remember { mutableStateOf<String?>(null) }
+    // Keep the folder across conversation navigation (#1897). Reset it before the first
+    // destination composition because accounts share system folder IDs such as Archived.
+    var selectedChatListFolderId by
+        remember(appState.activeAccountRef, appState.runtimeGeneration) { mutableStateOf<String?>(null) }
     // Global chat-list search survives conversation navigation and rotation (#1941).
     val globalSearch =
         rememberMainShellGlobalSearchState(
@@ -886,7 +886,6 @@ internal fun MainShell(
             selectedChatJustCreated = false
             selectedChatOpenedAsDmHint = false
             chatListReturnHeadSnap = resetChatListReturnHeadSnap()
-            selectedChatListFolderId = null
             updateSettingsViewport(SettingsHomeViewportEvent.ChangeAccount)
         }
         // The navigator clears the open route, except the contract-1 landing above, which it keeps.
