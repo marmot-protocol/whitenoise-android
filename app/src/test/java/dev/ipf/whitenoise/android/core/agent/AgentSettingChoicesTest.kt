@@ -56,9 +56,10 @@ class AgentSettingChoicesTest {
     @Test
     fun fallbackEffortTracksTheSessionModelEvenWhenListedAfterEffort() {
         val model = setting("model").put("value", "gpt-6-luna")
-        assertFalse("ultra" in read("codex", setting("effort"), model).first().options)
+        fun efforts() = read("codex", setting("effort"), model).single { it.id == "effort" }.options
+        assertFalse("ultra" in efforts())
         model.put("value", "gpt-6.2-sol")
-        assertTrue("ultra" in read("codex", setting("effort"), model).first().options)
+        assertTrue("ultra" in efforts())
     }
 
     /**
@@ -68,7 +69,7 @@ class AgentSettingChoicesTest {
     @Test
     fun onlyOwnerRestrictedControlsRequireANamedSessionOwner() {
         val restricted = setting("activity").put("owner_only", true)
-        val ordinary = setting("model").put("owner_only", false)
+        val ordinary = setting("mode").put("owner_only", false)
         val body = JSONObject().put("settings", JSONArray().put(restricted).put(ordinary))
         val fields = JSONObject().put("type", "session").put("body", body)
 
