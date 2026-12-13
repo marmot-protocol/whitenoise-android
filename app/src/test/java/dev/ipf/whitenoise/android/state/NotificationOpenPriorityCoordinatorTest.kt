@@ -68,11 +68,30 @@ class NotificationOpenPriorityCoordinatorTest {
             testScheduler.runCurrent()
             assertEquals(0, runs)
 
-            coordinator.supersedeTap()
+            coordinator.supersedeTap(pendingRequestId = 2L)
             testScheduler.runCurrent()
 
             assertEquals("maintenance must not wait out the cap", 1, runs)
             assertNull(coordinator.consumeColdStartTarget())
+        }
+
+    /** A link after the shell acknowledged the tap keeps priority while that conversation is still loading. */
+    @Test
+    fun supersedingAnAcknowledgedTapKeepsItsGate() =
+        runTest {
+            val coordinator = NotificationOpenPriorityCoordinator(maxDeferMs = 1_500L)
+            val scope = TestScope(StandardTestDispatcher(testScheduler))
+            var runs = 0
+            coordinator.beginRoute(requestId = 1L, target = target, stageColdStart = false)
+            coordinator.runOrDeferForegroundMaintenance(scope, { true }) { runs += 1 }
+
+            coordinator.supersedeTap(pendingRequestId = null)
+            testScheduler.runCurrent()
+            assertEquals(0, runs)
+
+            coordinator.releaseRoute(requestId = 1L)
+            testScheduler.runCurrent()
+            assertEquals(1, runs)
         }
 
     /** Clearing the staged hint makes cold-start bootstrap fall back to normal account restoration. */
@@ -82,7 +101,7 @@ class NotificationOpenPriorityCoordinatorTest {
         coordinator.beginRoute(requestId = 1L, target = target, stageColdStart = true)
         assertTrue(coordinator.hasEligibleColdStartMessageTarget(false, false, false))
 
-        coordinator.supersedeTap()
+        coordinator.supersedeTap(pendingRequestId = null)
 
         assertFalse(coordinator.hasEligibleColdStartMessageTarget(false, false, false))
         assertNull(coordinator.consumeColdStartTarget())

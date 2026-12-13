@@ -80,12 +80,13 @@ internal class NotificationOpenPriorityCoordinator(
     }
 
     /**
-     * A share or link superseded the tapped notification: drop its cold-start hint and release its priority gate,
-     * so deferred maintenance does not wait out [maxDeferMs] for a first frame that will never commit.
+     * A newer route superseded the tapped notification: drop its cold-start hint and, when the shell had not yet
+     * acknowledged the tap, release [pendingRequestId]'s gate so deferred maintenance does not wait out [maxDeferMs]
+     * for a first frame that will never commit. An acknowledged tap keeps its gate while its conversation loads.
      */
-    fun supersedeTap() {
+    fun supersedeTap(pendingRequestId: Long?) {
         coldStartTarget = null
-        releaseRoute()
+        if (pendingRequestId != null) releaseRoute(pendingRequestId)
     }
 
     /** Consumes the one-shot cold-start notification target hint, if any. */

@@ -409,7 +409,7 @@ class MainActivity : AppCompatActivity() {
         // Retained state preserves an unresolved tap across recreation; clear the launch intent to avoid replay
         // after the gate has consumed or superseded it.
         if (pinTapGate.hold(intent)) {
-            notificationInboundState.supersede() // The held tap is the newest route, so an older pending link yields.
+            notificationInboundState.supersedeTap(appState.notificationOpenPriority)
             setIntent(Intent(this, MainActivity::class.java))
             return
         }
@@ -458,7 +458,7 @@ class MainActivity : AppCompatActivity() {
             appState.startNotificationRouteTrace(routing.notificationRequestId, lifecycleClass, target)
         }
         if (hasNewRoute) profileLinks.replace(routing.profilePayload)
-        if (hasNewRoute && target == null) appState.notificationOpenPriority.supersedeTap()
+        if (hasNewRoute && target == null) appState.notificationOpenPriority.supersedeTap(routing.supersededTap)
         inboundShareRequest = routing.shareRequest
     }
 
