@@ -339,10 +339,10 @@ class LocalNotificationPresenter(
             )
         val formatterReturnedContent = formattedContent != null
         val canPost = formatterReturnedContent && canPostNotifications()
-        // Channels are created during AppState bootstrap / runtime start
-        // (AppState.bootstrap() and ensureNotificationRuntimeStarted() both
-        // call ensureChannels()); we deliberately don't recreate them on
-        // every show() to avoid the per-notification Binder IPC into
+        // Channels are created during AppState bootstrap and network
+        // reconnect recovery (both call ensureChannels()); they persist until
+        // the process-killing data erase, so we deliberately don't recreate
+        // them on every show() to avoid the per-notification Binder IPC into
         // NotificationManagerService.
 
         val category = NotificationChannelSpec.forUpdate(update)

@@ -178,6 +178,16 @@ internal suspend fun WhiteNoiseAppState.loadNotificationReceiptEligibilityInputs
         )
     }
 
+/** Reads the exact receiver-owned presentation without waiting for a chat list to bind. */
+internal suspend fun WhiteNoiseAppState.presentedNotificationChatRow(update: NotificationUpdateFfi): PresentedChatRowFfi? {
+    val read: suspend () -> PresentedChatRowFfi? = {
+        runCatchingCancellable { marmotIo { presentedChatListRow(update.accountRef, update.groupIdHex) } }.getOrNull()
+    }
+    // A memoized null (cold row or caught failure) is the answer for this update; do not repeat the FFI read.
+    val scope = currentNotificationUpdateReadScope(update.accountRef, update.groupIdHex)
+    return if (scope != null) scope.memoizedPresentedRow(read) else read()
+}
+
 /**
  * Captures the notification-open dismissal boundary synchronously and retires existing cards off-main
  * so route commit opens the conversation immediately without waiting on NotificationManager IPC or retries.

@@ -80,17 +80,20 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
 
     private val appContext: Application = RuntimeEnvironment.getApplication()
 
+    /** Grants notification permission and clears posted notifications so each eval starts clean. */
     @Before
     fun setUp() {
         shadowOf(appContext).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         appContext.getSystemService(NotificationManager::class.java).cancelAll()
     }
 
+    /** Cancels every posted notification so no card leaks into the next eval. */
     @After
     fun tearDown() {
         appContext.getSystemService(NotificationManager::class.java).cancelAll()
     }
 
+    /** Receive-to-first-post reads the presented row and the 30-row timeline page once each before posting. */
     @Test
     fun evalReceiveToFirstPostMetrics() =
         runBlocking {
@@ -142,6 +145,7 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
             }
         }
 
+    /** Warm push-wake runtime start begins catch-up before push registration sync, and sync still completes. */
     @Test
     fun evalWarmPushWakeCatchUpLatency() =
         runBlocking {
@@ -188,6 +192,7 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
             }
         }
 
+    /** Notification tap-to-open never renders the full-screen or transcript loading spinner. */
     @Test
     fun evalTapToOpenHasZeroLoadingScreens() {
         val routeGate = NotificationRouteGate(exactPreloadBeforeBroadBind = true, holdRoster = true)
@@ -239,6 +244,7 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
         }
     }
 
+    /** Foreground maintenance waits for the matching route release, and App Lock blocks the cold-start target. */
     @Test
     fun evalForegroundMaintenanceDefersUntilFirstFrameAndRespectsAppLock() =
         runTest {
@@ -281,6 +287,7 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
             )
         }
 
+    /** Cold-start notification bootstrap activates the tapped account without preloading any chat list. */
     @Test
     fun evalColdStartNotificationActivatesTargetAccountDirectly() =
         runBlocking {
@@ -326,6 +333,7 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
             }
         }
 
+    /** Builds a two-message scripted timeline whose newest message is the notified one. */
     private fun evalScriptedTimeline() =
         ScriptedConversationLiveSubscriptions(
             timelineScripts =
@@ -340,6 +348,7 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
             group = conversationTimelineTestGroup(),
         )
 
+    /** Builds a running, locally signed account summary with the given label and id. */
     private fun evalAccount(
         label: String,
         id: String,
@@ -353,11 +362,13 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
         unlinked = false,
     )
 
+    /** Returns 1 when any node carries [tag] in the current frame, otherwise 0. */
     private fun countTag(tag: String): Int {
         val nodes = composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes()
         return if (nodes.isNotEmpty()) 1 else 0
     }
 
+    /** Builds a bootstrap fixture whose FFI reads are slowed and counted in [counters]. */
     private fun createReceiveFixture(
         counters: ReceiveEvalCounters,
         groupId: String,
@@ -402,6 +413,7 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
             notificationFirstPostTimingObserver = counters::recordEvent,
         )
 
+    /** Counts FFI reads on the receive path and snapshots them when the first post is written. */
     private class ReceiveEvalCounters {
         val presentedRows = AtomicInteger(0)
         val presentedRowsAtFirstPost = AtomicInteger(-1)
@@ -412,6 +424,7 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
         val displayNames = AtomicInteger(0)
         val events = CopyOnWriteArrayList<NotificationFirstPostTimingEvent>()
 
+        /** Records a timing event and snapshots read counts when the first post is written. */
         fun recordEvent(event: NotificationFirstPostTimingEvent) {
             events += event
             if (event.stage == NotificationFirstPostTimingStage.NotifyWritten) {
@@ -420,8 +433,10 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
             }
         }
 
+        /** Returns the first recorded event for stage [s], or null. */
         fun stage(s: NotificationFirstPostTimingStage) = events.firstOrNull { it.stage == s }
 
+        /** Clears all counters and events, for example after bootstrap reads. */
         fun reset() {
             presentedRows.set(0)
             presentedRowsAtFirstPost.set(-1)

@@ -4323,21 +4323,6 @@ class WhiteNoiseAppState private constructor(
         }
     }
 
-    /** Awaits off-main card cancellation before route commit, without claiming transcript suppression. */
-    internal suspend fun dismissNotificationRouteCards(
-        accountRef: String,
-        groupIdHex: String,
-    ) {
-        val target = conversationOpenDismissalTarget(accountRef, groupIdHex) ?: return
-        runCatchingCancellable {
-            localNotificationPresenter.dismissConversationMessages(
-                target.accountRef,
-                target.groupIdHex,
-                dispatcher = notificationCardCancellationDispatcher,
-            )
-        }.onFailure { appStateDebug { "notification route dismiss failed group=${target.groupIdHex.take(8)}" } }
-    }
-
     /** Publish Compose ownership immediately, then dismiss existing cards off main unless [dismissOpened] is false. */
     fun setActiveConversationFromUi(
         accountRef: String?,

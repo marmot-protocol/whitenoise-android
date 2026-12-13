@@ -34,10 +34,6 @@ internal class NotificationOpenPriorityCoordinator(
     @Volatile
     private var coldStartTarget: NotificationTarget? = null
 
-    /** True while a notification tap currently holds foreground maintenance priority. */
-    val isRouteActive: Boolean
-        get() = synchronized(lock) { activeGate != null }
-
     /** Arms priority for [requestId] and optionally stages [target] as a one-shot cold-start hint. */
     fun beginRoute(
         requestId: Long,
@@ -83,6 +79,11 @@ internal class NotificationOpenPriorityCoordinator(
         gate?.complete(Unit)
     }
 
+    /** Drops the staged cold-start hint when a share or link supersedes the tapped notification. */
+    fun clearColdStartTarget() {
+        coldStartTarget = null
+    }
+
     /** Consumes the one-shot cold-start notification target hint, if any. */
     fun consumeColdStartTarget(): NotificationTarget? {
         val target = coldStartTarget
@@ -122,7 +123,14 @@ internal class NotificationOpenPriorityCoordinator(
                 val prior = pendingMaintenanceJob
                 pendingMaintenanceJob =
                     scope.launch {
-                        withTimeoutOrNull(maxDeferMs) { gate.await() }
+                        // Follow a newer tap's gate under the original deadline instead of releasing early.
+                        withTimeoutOrNull(maxDeferMs) {
+                            var current: CompletableDeferred<Unit>? = gate
+                            while (current != null) {
+                                current.await()
+                                current = synchronized(lock) { activeGate }
+                            }
+                        }
                         if (isForeground()) maintenance()
                     }
                 prior

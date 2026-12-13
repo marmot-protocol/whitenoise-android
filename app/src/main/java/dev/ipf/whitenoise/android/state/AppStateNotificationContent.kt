@@ -602,12 +602,6 @@ private suspend fun WhiteNoiseAppState.storedConversationIdentity(update: Notifi
     return lateRowIdentity(account, item)
 }
 
-/** Reads the exact receiver-owned presentation without waiting for a chat list to bind. */
-internal suspend fun WhiteNoiseAppState.presentedNotificationChatRow(update: NotificationUpdateFfi) =
-    currentNotificationUpdateReadScope(update.accountRef, update.groupIdHex)?.memoizedPresentedRow {
-        runCatchingCancellable { marmotIo { presentedChatListRow(update.accountRef, update.groupIdHex) } }.getOrNull()
-    } ?: runCatchingCancellable { marmotIo { presentedChatListRow(update.accountRef, update.groupIdHex) } }.getOrNull()
-
 /**
  * #3635: [storedConversationIdentity] for a row already read. Once the loader decodes the row's stored picture, it
  * records that picture for the row's peer, so a cleared private choice shows it while no chat list holds the row.

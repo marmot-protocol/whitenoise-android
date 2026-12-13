@@ -45,7 +45,7 @@ class NotificationConversationOpenCoverageTest {
     }
 
     /** Route commit captures card dismissal synchronously and rechecks pin authority before publishing navigation. */
-    @Test fun routeCommitAwaitsDismissalBeforePublishingNavigationState() {
+    @Test fun routeCommitCapturesDismissalBeforePublishingNavigationState() {
         val commit = commitSource()
         val dismiss = commit.indexOf("appState.dismissNotificationRouteCardsAsync(")
         val recheck = commit.indexOf("if (rejectUnavailablePin(attempt)) return", dismiss)
