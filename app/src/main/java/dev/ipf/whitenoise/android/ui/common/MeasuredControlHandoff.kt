@@ -178,9 +178,7 @@ internal class MeasuredControlHandoff(
             originSurface = renderedSurface
             originRadius = renderedRadius
             originDecorationAlpha = renderedDecorationAlpha
-            // Leaving the chat already removed the closing editor, so a reopen reveals the remounted content from zero.
-            val reopening = separateContentFade && closeDestination != null && source == closeDestination
-            originContentAlpha = if (reopening && destination != source) 0f else renderedContentAlpha
+            originContentAlpha = if (reopensFromClose(source, destination)) 0f else renderedContentAlpha
         } else {
             val settled = surfaces[source]
             val sourceDecoration = settled?.decorationAlpha ?: 0f
@@ -204,6 +202,12 @@ internal class MeasuredControlHandoff(
         }
         return token
     }
+
+    /** Leaving the chat already removed the closing editor, so a reopen reveals the remounted content from zero. */
+    private fun reopensFromClose(
+        source: Any?,
+        destination: Any?,
+    ): Boolean = separateContentFade && closeDestination != null && source == closeDestination && destination != source
 
     /** A first appearance accepts only a finite current launcher, never a late registration. */
     private fun initialLauncherOrigin(

@@ -403,7 +403,12 @@ class MeasuredControlHandoffTest {
     fun reopeningMidCloseRevealsRemountedContentFromZero() =
         runTest {
             val state =
-                MeasuredControlHandoff("editor", morphSurface = true, closeDestination = "pen", separateContentFade = true)
+                MeasuredControlHandoff(
+                    "editor",
+                    morphSurface = true,
+                    closeDestination = "pen",
+                    separateContentFade = true,
+                )
             state.report("pen", Any(), Rect(280f, 600f, 336f, 656f))
             state.report("editor", Any(), Rect(12f, 550f, 348f, 656f))
             state.reportSurface("pen", ControlMorphSurface(Color.Black, Color.White, 16f, 1f, 1f))
