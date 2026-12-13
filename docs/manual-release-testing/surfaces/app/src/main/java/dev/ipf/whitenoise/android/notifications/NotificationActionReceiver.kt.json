@@ -40,7 +40,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationActionReceiver.kt",
         "anchor": "R.string.toast_send_failed",
         "test_ids": [],
-        "coverage_exception": "Shown only when WorkManager refuses the reply job, which a release build cannot trigger on demand. FreshSweepCoverageTest pins the enqueue-failure notice."
+        "coverage_exception": "Shown only when the reply cannot be queued: encrypting it for the job fails (for example a Keystore error) or WorkManager refuses the job. A release build cannot trigger either on demand. FreshSweepCoverageTest pins the enqueue-failure notice."
       }
     ]
   },
