@@ -295,8 +295,7 @@ internal class ComposerEditMotion {
                 .testTag(COMPOSER_EDIT_OVERLAY_TAG)
                 .editFlightTouchShield(active, active.scrimColor.alpha > 0f) {
                     editBackdropPresence(progress.value, chromeProgress.value) > 0f
-                }
-                .onGloballyPositioned { canvasCoordinates = it },
+                }.onGloballyPositioned { canvasCoordinates = it },
         ) {
             drawEditFlightFrame(
                 active = active,
