@@ -312,10 +312,7 @@ class MainActivity : AppCompatActivity() {
         amberSignerLauncher = registerGatedAmberLauncher(appState.appLock)
     }
 
-    /**
-     * Keeps the themed system splash until bootstrap hands off or an inbound share has a renderable local-first
-     * picker frame. Installed before `super.onCreate`, this predicate takes ownership once [appState] exists.
-     */
+    /** Keeps the system splash until bootstrap hands off or an inbound share picker has its first frame. */
     private fun holdSplashThroughBootstrap(
         splashScreen: androidx.core.splashscreen.SplashScreen,
         installedAtMs: Long,
@@ -354,7 +351,8 @@ class MainActivity : AppCompatActivity() {
                 shouldRetainSystemSplash(
                     phase = appState.phase,
                     elapsedMs = SystemClock.elapsedRealtime() - installedAtMs,
-                    firstUsefulFrameReady = firstUsefulFrameReady,
+                    firstUsefulFrameReady =
+                        firstUsefulFrameReady || (inboundNotificationTarget != null && !appState.appLock.screenVisible),
                     pendingShareFirstFrameReady = pendingShareFirstFrameReady,
                 )
             if (!retain) {
@@ -411,7 +409,7 @@ class MainActivity : AppCompatActivity() {
         // Retained state preserves an unresolved tap across recreation; clear the launch intent to avoid replay
         // after the gate has consumed or superseded it.
         if (pinTapGate.hold(intent)) {
-            notificationInboundState.supersede() // The held tap is the newest route, so an older pending link yields.
+            notificationInboundState.supersedeTap(appState.notificationOpenPriority)
             setIntent(Intent(this, MainActivity::class.java))
             return
         }
@@ -460,6 +458,7 @@ class MainActivity : AppCompatActivity() {
             appState.startNotificationRouteTrace(routing.notificationRequestId, lifecycleClass, target)
         }
         if (hasNewRoute) profileLinks.replace(routing.profilePayload)
+        if (hasNewRoute && target == null) appState.notificationOpenPriority.supersedeTap(routing.supersededTap)
         inboundShareRequest = routing.shareRequest
     }
 

@@ -17,7 +17,6 @@ import dev.ipf.whitenoise.android.core.ReplyMediaKind
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.MAX_NOTIFICATION_MESSAGE_BODY_CODE_POINTS
 import dev.ipf.whitenoise.android.notifications.notificationEmojiLabelFormatter
-import dev.ipf.whitenoise.android.notifications.prepareNotificationEmojiLabels
 import dev.ipf.whitenoise.android.ui.markdownDocumentProfileReferenceBech32s
 import dev.ipf.whitenoise.android.ui.markdownDocumentToPreviewText
 import kotlinx.coroutines.CancellationException
@@ -238,7 +237,7 @@ internal class NotificationGroupSystemTextResolver(
     /** Resolves structured group-system text, never the raw event payload. */
     suspend fun resolve(
         update: NotificationUpdateFfi,
-        senderName: String?,
+        senderName: suspend () -> String?,
         localOnly: Boolean,
     ): NotificationSystemText? =
         source
@@ -259,7 +258,7 @@ internal class NotificationGroupSystemTextResolver(
                             event = event,
                             resolvedActorName =
                                 GroupSystemEvents.preferredName(
-                                    actorName(update, actorHex, senderName, localOnly),
+                                    actorName(update, actorHex, senderName(), localOnly),
                                     event.actorDisplayName,
                                 ),
                             subjectIsSelf = subjectIsSelf,
@@ -429,11 +428,11 @@ internal fun notificationGroupTitleCopy(context: Context) =
 
 /** Builds one complete notification content projection under the caller's deadline. */
 internal class NotificationFirstPostResolver(
-    private val context: Context,
-    private val identity: NotificationIdentityResolver,
-    private val systemText: NotificationGroupSystemTextResolver,
-    private val conversationTitle: NotificationConversationTitleResolver,
-    private val source: NotificationContentSource,
+    internal val context: Context,
+    internal val identity: NotificationIdentityResolver,
+    internal val systemText: NotificationGroupSystemTextResolver,
+    internal val conversationTitle: NotificationConversationTitleResolver,
+    internal val source: NotificationContentSource,
 ) {
     /** Names the recipient when multiple accounts can receive invites or share this conversation. */
     suspend fun recipientAccountSubtext(
@@ -464,50 +463,11 @@ internal class NotificationFirstPostResolver(
         )
     }
 
-    /** Resolves all text/subtext fields without starting remote work when [localOnly]. */
+    /** Resolves all text/subtext fields concurrently without starting remote work when [localOnly]. */
     suspend fun resolve(
         update: NotificationUpdateFfi,
         localOnly: Boolean,
-    ): NotificationFirstPostContent {
-        val isDirectConversation =
-            update.isDm || (update.trigger == NotificationTriggerFfi.NEW_MESSAGE && source.isDirectConversation(update))
-        val senderName = identity.senderName(update)
-        val system = systemText.resolve(update, senderName, localOnly)
-        val title = system?.title ?: if (isDirectConversation) null else conversationTitle.resolve(update, localOnly)
-        val preview =
-            system?.body ?: if (LocalNotificationFormatter.needsPreviewTextResolution(update)) {
-                identity.previewText(update.previewText, requestMissingProfiles = !localOnly)
-            } else {
-                null
-            }
-        val reactedTo =
-            if (LocalNotificationFormatter.needsReactedToPreviewResolution(update)) {
-                identity.previewText(update.reactedToPreview, requestMissingProfiles = !localOnly)
-            } else {
-                null
-            }
-        val resolvedMediaKind =
-            if (
-                system == null &&
-                LocalNotificationFormatter.needsPreviewTextResolution(update) &&
-                preview.isNullOrBlank()
-            ) {
-                source.mediaKind(update)
-            } else {
-                ReplyMediaKind.None
-            }
-        val recipient = recipientAccountSubtext(update, localOnly)
-        context.prepareNotificationEmojiLabels(update, title, senderName, recipient)
-        return NotificationFirstPostContent(
-            conversationTitle = title,
-            senderName = senderName,
-            previewText = preview,
-            reactedToPreview = reactedTo,
-            mediaKind = resolvedMediaKind,
-            recipientAccountSubtext = recipient,
-            isDirectConversation = isDirectConversation,
-        )
-    }
+    ): NotificationFirstPostContent = resolveNotificationFirstPostConcurrently(update, localOnly)
 }
 
 /** Constructs projections around one owner adapter without allocating per-read callbacks. */

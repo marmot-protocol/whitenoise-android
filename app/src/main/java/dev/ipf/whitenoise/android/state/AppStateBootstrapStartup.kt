@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -30,6 +31,43 @@ internal suspend fun WhiteNoiseAppState.startBootstrapWithNotificationSetup(run:
         }
     }
 }
+
+/**
+ * Starts the notification runtime and prioritizes pending push-wake message catch-up ahead of
+ * non-urgent push-token sync and settings refreshes, while still completing both before returning.
+ */
+internal suspend fun WhiteNoiseAppState.ensureNotificationRuntimeStartedImpl(): Boolean {
+    if (!bootstrapCompleted) {
+        bootstrap()
+        val receiverReady = bootstrapCompleted && notificationReceiverActive.value
+        if (!receiverReady) throw receiverUnavailable()
+        return drainPushWakeCatchUpAlongsideSync()
+    }
+    refreshLocalNotificationPermission()
+    if (!awaitNotificationReceiverForStartupWithin(notificationReceiverTimeoutMillis())) throw receiverUnavailable()
+    if (accounts.isEmpty()) refreshAccounts()
+    return coroutineScope {
+        val catchUp =
+            async(start = CoroutineStart.UNDISPATCHED) { pushWakeRecovery.drainPendingPushWakeCatchUpIfNeeded() }
+        val settingsAndSync =
+            async {
+                refreshLocalNotificationSettings()
+                pushWakeRecovery.drainPendingNativePushRegistrationSyncIfNeeded()
+            }
+        settingsAndSync.await()
+        catchUp.await()
+    }
+}
+
+/** Drains pending push-wake catch-up alongside native push registration sync and returns the catch-up result. */
+private suspend fun WhiteNoiseAppState.drainPushWakeCatchUpAlongsideSync(): Boolean =
+    coroutineScope {
+        val catchUp =
+            async(start = CoroutineStart.UNDISPATCHED) { pushWakeRecovery.drainPendingPushWakeCatchUpIfNeeded() }
+        val sync = async { pushWakeRecovery.drainPendingNativePushRegistrationSyncIfNeeded() }
+        sync.await()
+        catchUp.await()
+    }
 
 /**
  * Runs local migrations, voice-draft eviction resume, draft editor reconciliation, and external
@@ -66,4 +104,38 @@ internal suspend fun WhiteNoiseAppState.runStartupPreActivationPhases(refreshedA
         draftReconciliation.await()
         externalSignerRegistration?.await()
     }
+}
+
+/** Startup account and preload policy selected for one cold bootstrap pass. */
+internal data class StartupActivationTarget(
+    val account: AccountSummaryFfi,
+    val preloadPolicy: AccountSwitchPreloadPolicy,
+)
+
+/**
+ * Selects the cold-start account to activate and its preload policy. When a plain message
+ * notification launched the app and App Lock is not active, activates the notification's target
+ * account directly with target-first preloading instead of hydrating the previous account's full
+ * chat list first (#5229).
+ */
+internal fun WhiteNoiseAppState.resolveStartupActivationTarget(): StartupActivationTarget? {
+    val coldTarget =
+        notificationOpenPriority.eligibleColdStartMessageTarget(
+            target = notificationOpenPriority.consumeColdStartTarget(),
+            appLockRequired = appLock.required,
+            appLockScreenVisible = appLock.screenVisible,
+            appLockEvaluationPending = appLock.evaluationPending,
+        )
+    val preferred =
+        coldTarget?.let { target ->
+            accounts.firstOrNull { it.label == target.accountRef && !it.signedOut }
+        }
+    val account = preferred ?: startupAccount() ?: return null
+    val preloadPolicy =
+        if (preferred != null) {
+            AccountSwitchPreloadPolicy.TARGET_CONVERSATION_FIRST
+        } else {
+            AccountSwitchPreloadPolicy.STARTUP_RESTORATION
+        }
+    return StartupActivationTarget(account = account, preloadPolicy = preloadPolicy)
 }
