@@ -223,6 +223,7 @@ internal class ComposerEditMotion {
     var lastRenderedGeometry: ComposerEditFlightGeometry? = null
         private set
 
+    /** Starts a flight for [source], resetting both clocks and the keyboard state; false when motion is off or bounds are empty. */
     fun start(source: ComposerEditSource): Boolean {
         if (!enabled || source.frameBoundsOnScreen.isEmpty || source.textBoundsOnScreen.isEmpty) return false
         lastRenderedGeometry = null
@@ -254,6 +255,7 @@ internal class ComposerEditMotion {
         if (flight != null) clear()
     }
 
+    /** Ends the flight and drops its clocks, keyboard state and chrome bounds so the native composer shows. */
     fun clear() {
         lastRenderedGeometry = null
         progressState = null
@@ -289,13 +291,13 @@ internal class ComposerEditMotion {
         val geometryObserver = LocalComposerEditGeometryObserver.current
         var canvasCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
         val targetCache = remember(active) { EditDestinationCache() }
+        val shielding = rememberEditFlightShielding(active, progress, chromeProgress)
         Canvas(
             Modifier
                 .fillMaxSize()
                 .testTag(COMPOSER_EDIT_OVERLAY_TAG)
-                .editFlightTouchShield(active, active.scrimColor.alpha > 0f) {
-                    editBackdropPresence(progress.value, chromeProgress.value) > 0f
-                }.onGloballyPositioned { canvasCoordinates = it },
+                .editFlightTouchShield(active, shielding)
+                .onGloballyPositioned { canvasCoordinates = it },
         ) {
             drawEditFlightFrame(
                 active = active,
