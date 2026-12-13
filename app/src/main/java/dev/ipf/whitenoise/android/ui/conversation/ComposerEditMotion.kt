@@ -2,7 +2,6 @@
 
 package dev.ipf.whitenoise.android.ui.conversation
 
-import android.content.res.Configuration
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.Canvas
@@ -41,7 +40,6 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextLayoutResult
@@ -325,7 +323,6 @@ internal class ComposerEditMotion {
         presentedImeBottom: (() -> Int)?,
     ): Pair<() -> EditImeMetrics, EditFlightImeState> {
         val density = LocalDensity.current
-        val configuration = LocalConfiguration.current
         val imeInsets = WindowInsets.ime
         val imeTargetInsets = WindowInsets.imeAnimationTarget
         val navInsets = WindowInsets.navigationBars
@@ -338,10 +335,10 @@ internal class ComposerEditMotion {
                     presentedImeBottomPx = presentedImeBottom?.invoke() ?: 0,
                 )
         }
-        val hardwareKeyboard = configuration.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
+        val keyboardWontRise = keyboardRiseNotExpected()
         val imeState =
             remember(active) {
-                val shouldCouple = waitForImeRise && !hardwareKeyboard && !readMetrics().alreadyOpen
+                val shouldCouple = waitForImeRise && !keyboardWontRise && !readMetrics().alreadyOpen
                 EditFlightImeState(imeCoupled = shouldCouple)
             }
         return readMetrics to imeState

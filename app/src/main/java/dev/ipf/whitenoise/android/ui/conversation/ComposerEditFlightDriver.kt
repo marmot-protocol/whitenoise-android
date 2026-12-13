@@ -1,10 +1,14 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import android.content.res.Configuration
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -30,6 +34,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.positionOnScreen
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
@@ -51,6 +56,12 @@ private const val EDIT_PROJECTION_RELEASE_MILLIS = 110
 private const val EDIT_MAX_SCALED_FLIGHT_MILLIS = 10_000L
 private const val EDIT_CHROME_INITIAL_SCALE = 0.94f
 private val EditChromePartingDistance = 10.dp
+
+/** True when no keyboard rise will follow: a hardware keyboard, or a shown IME, including a floating one with no bottom inset. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun keyboardRiseNotExpected(): Boolean =
+    LocalConfiguration.current.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO || WindowInsets.isImeVisible
 
 /** Live window-inset snapshot driving keyboard-coupled message-edit flight. */
 internal data class EditImeMetrics(

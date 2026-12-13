@@ -58,6 +58,8 @@ class ComposerEditStartCoverageTest {
         sendMotion.sourceFill = Color.DarkGray
         sendMotion.sourceTopRadius = 24f
         sendMotion.sourceBottomRadius = 24f
+        // The long-press menu hands its chrome layer over at these bounds.
+        motion.menuChromeBounds = Rect(40f, 220f, 320f, 280f)
 
         composeRule.runOnIdle {
             editingId.value = source.messageIdHex
@@ -79,6 +81,8 @@ class ComposerEditStartCoverageTest {
             abs(drawn.bounds.left - frame.left) > 1f,
         )
         assertTrue("Popup chrome starts dismissing within three frames", motion.chromeDismissProgress > 0f)
+        val menuChrome = checkNotNull(motion.menuChromeLayer)
+        assertTrue("Popup chrome draws fading within three frames, alpha ${menuChrome.alpha}", menuChrome.alpha < 1f)
         assertTrue("Scrim softens within three frames", drawn.scrimAlpha < EDIT_HANDOFF_SCRIM_ALPHA)
     }
 
