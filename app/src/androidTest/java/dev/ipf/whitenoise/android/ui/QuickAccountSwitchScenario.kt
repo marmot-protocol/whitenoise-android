@@ -52,7 +52,7 @@ internal class QuickAccountSwitchScenario(
     fun exerciseFirstTap(
         usePicker: Boolean,
         fromArchived: Boolean = false,
-    ) =
+    ) {
         runBlocking {
             val context = InstrumentationRegistry.getInstrumentation().targetContext
             MarmotAndroid.initialize(context)
@@ -97,6 +97,7 @@ internal class QuickAccountSwitchScenario(
                 }
             }
         }
+    }
 
     /** The emulator normally disables animation. Restore the exact previous scale even on failure. */
     private suspend fun withAnimations(
