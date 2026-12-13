@@ -1576,8 +1576,7 @@ class WhiteNoiseAppState private constructor(
 
         override suspend fun timelineRecord(update: NotificationUpdateFfi) = notificationTimelineRecord(update)
 
-        override suspend fun groupMembers(update: NotificationUpdateFfi): List<AppGroupMemberRecordFfi> =
-            readMemoizedNotificationGroupMembers(update)
+        override suspend fun groupMembers(update: NotificationUpdateFfi) = scopedMembers(update)
 
         /** Uses the receiver's chat row, reusing the per-update classification when already resolved. */
         override suspend fun isDirectConversation(update: NotificationUpdateFfi): Boolean =

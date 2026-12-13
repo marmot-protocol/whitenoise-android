@@ -140,9 +140,7 @@ internal suspend fun currentNotificationUpdateReadScope(
 }
 
 /** Reads group members at most once within one notification update's coroutine context. */
-internal suspend fun WhiteNoiseAppState.readMemoizedNotificationGroupMembers(
-    update: NotificationUpdateFfi,
-): List<AppGroupMemberRecordFfi> {
+internal suspend fun WhiteNoiseAppState.scopedMembers(update: NotificationUpdateFfi): List<AppGroupMemberRecordFfi> {
     val read: suspend () -> List<AppGroupMemberRecordFfi> = {
         runCatchingCancellable { marmotIo { groupMembers(update.accountRef, update.groupIdHex) } }
             .getOrNull()
@@ -158,7 +156,7 @@ internal data class NotificationReceiptEligibilityInputs(
     val directConversation: Boolean,
 )
 
-/** Overlaps mute settings, direct-chat classification, and member-mute readiness for one incoming update. */
+/** Overlaps mute settings, direct-chat classification, agent-sender probe, and member-mute readiness. */
 internal suspend fun WhiteNoiseAppState.loadNotificationReceiptEligibilityInputs(
     update: NotificationUpdateFfi,
     readEngineMuted: suspend () -> Boolean,
@@ -171,7 +169,9 @@ internal suspend fun WhiteNoiseAppState.loadNotificationReceiptEligibilityInputs
                 update.isDm || (update.trigger == NotificationTriggerFfi.NEW_MESSAGE && isStoredDirectChat(update))
             }
         val mutesReady = async(start = CoroutineStart.UNDISPATCHED) { awaitMemberMutesReady() }
+        val agentProbe = async(start = CoroutineStart.UNDISPATCHED) { rememberAgentSender(update) }
         mutesReady.await()
+        agentProbe.await()
         NotificationReceiptEligibilityInputs(
             engineMuted = muted.await(),
             directConversation = direct.await(),

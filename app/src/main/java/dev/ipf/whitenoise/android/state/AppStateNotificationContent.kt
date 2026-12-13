@@ -1138,7 +1138,7 @@ internal suspend fun WhiteNoiseAppState.runNotificationListenerLoop(marmot: Marm
 /** Posts and enriches one update under a foreground/app-lock eligibility epoch. */
 private suspend fun WhiteNoiseAppState.processNotificationUpdate(incoming: NotificationUpdateFfi) {
     val contentRemovalVersion = notificationContentInvalidations.removalVersion(incoming.accountRef)
-    val update = rememberAgentSender(withoutUnverifiableReactionQuote(incoming))
+    val update = withoutUnverifiableReactionQuote(incoming)
     PushWakeDiagnostics.event(PushWakeEvent.Candidate)
     val receivedAtElapsedMs = SystemClock.elapsedRealtime()
     recordNotificationFirstPostTiming(

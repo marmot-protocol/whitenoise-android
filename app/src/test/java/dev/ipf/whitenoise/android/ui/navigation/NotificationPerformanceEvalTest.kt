@@ -121,8 +121,8 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
                 println(
                     "EVAL_RECEIVE: firstPostPresentedRows=${counters.presentedRowsAtFirstPost.get()} " +
                         "totalPresentedRows=${counters.presentedRows.get()} " +
-                        "firstPostTimelines=${counters.timelinesAtFirstPost.get()} " +
-                        "totalTimelines=${counters.timelines.get()} chatRowCalls=${counters.chatRows.get()} " +
+                        "firstPostTimelinePages=${counters.timelinePagesAtFirstPost.get()} " +
+                        "agentProbeCalls=${counters.agentProbes.get()} chatRowCalls=${counters.chatRows.get()} " +
                         "displayNameCalls=${counters.displayNames.get()} " +
                         "markdownCalls=${fixture.markdownParseCalls.get()} contentOutcome=${content?.outcome} " +
                         "contentStageMs=${content?.stageElapsedMillis} gateStageMs=${gate?.stageElapsedMillis} " +
@@ -136,7 +136,7 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
                 assertEquals(
                     "candidate gate must reuse first-post timeline page before first post",
                     1,
-                    counters.timelinesAtFirstPost.get(),
+                    counters.timelinePagesAtFirstPost.get(),
                 )
                 assertEquals("resolved_before_deadline", content?.outcome)
             }
@@ -385,8 +385,12 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
                 Thread.sleep(15L)
                 row
             },
-            onTimelineQuery = { _, _ ->
-                counters.timelines.incrementAndGet()
+            onTimelineQuery = { _, query ->
+                if (query.sender != null) {
+                    counters.agentProbes.incrementAndGet()
+                } else {
+                    counters.timelinePages.incrementAndGet()
+                }
                 Thread.sleep(15L)
                 TimelinePageFfi(listOf(record), hasMoreBefore = false, hasMoreAfter = false)
             },
@@ -402,8 +406,9 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
         val presentedRows = AtomicInteger(0)
         val presentedRowsAtFirstPost = AtomicInteger(-1)
         val chatRows = AtomicInteger(0)
-        val timelines = AtomicInteger(0)
-        val timelinesAtFirstPost = AtomicInteger(-1)
+        val timelinePages = AtomicInteger(0)
+        val timelinePagesAtFirstPost = AtomicInteger(-1)
+        val agentProbes = AtomicInteger(0)
         val displayNames = AtomicInteger(0)
         val events = CopyOnWriteArrayList<NotificationFirstPostTimingEvent>()
 
@@ -411,20 +416,19 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
             events += event
             if (event.stage == NotificationFirstPostTimingStage.NotifyWritten) {
                 presentedRowsAtFirstPost.compareAndSet(-1, presentedRows.get())
-                timelinesAtFirstPost.compareAndSet(-1, timelines.get())
+                timelinePagesAtFirstPost.compareAndSet(-1, timelinePages.get())
             }
         }
 
-        fun stage(stage: NotificationFirstPostTimingStage): NotificationFirstPostTimingEvent? {
-            return events.firstOrNull { it.stage == stage }
-        }
+        fun stage(s: NotificationFirstPostTimingStage) = events.firstOrNull { it.stage == s }
 
         fun reset() {
             presentedRows.set(0)
             presentedRowsAtFirstPost.set(-1)
             chatRows.set(0)
-            timelines.set(0)
-            timelinesAtFirstPost.set(-1)
+            timelinePages.set(0)
+            timelinePagesAtFirstPost.set(-1)
+            agentProbes.set(0)
             displayNames.set(0)
             events.clear()
         }
