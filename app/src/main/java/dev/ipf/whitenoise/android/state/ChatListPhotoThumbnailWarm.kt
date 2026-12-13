@@ -122,6 +122,7 @@ internal suspend fun <T> WhiteNoiseAppState.readStoredWarmThumbnails(
     attachmentKeyOf: (T) -> String,
 ): List<Pair<T, StoredDisplayThumbnail>> {
     val decoded = ArrayList<Pair<T, StoredDisplayThumbnail>>(targets.size)
+    var handedOff = false
     try {
         withContext(Dispatchers.IO) {
             targets.forEach { target ->
@@ -130,12 +131,14 @@ internal suspend fun <T> WhiteNoiseAppState.readStoredWarmThumbnails(
                     ?.let { decoded += target to it }
             }
         }
-    } catch (failure: Throwable) {
-        decoded.forEach {
-            it.second.thumbnail.bitmap
-                .recycle()
+        handedOff = true
+    } finally {
+        if (!handedOff) {
+            decoded.forEach {
+                it.second.thumbnail.bitmap
+                    .recycle()
+            }
         }
-        throw failure
     }
     return decoded
 }
