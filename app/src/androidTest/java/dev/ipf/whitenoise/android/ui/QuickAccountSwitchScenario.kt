@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
@@ -139,12 +140,14 @@ internal class QuickAccountSwitchScenario(
             assertEquals(target, app.activeAccountRef)
             compose.onNodeWithText(SOURCE).assertDoesNotExist()
             compose.onNodeWithTag("quick-account-switch-cue").assertDoesNotExist()
+            if (usePicker) compose.onNodeWithTag("profile_switcher.profile.$target").assertDoesNotExist()
             compose.onNodeWithText(TARGET).assertIsDisplayed().performTouchInput { click() }
             compose.mainClock.autoAdvance = true
+            val title = hasText(TARGET) and hasAnyAncestor(hasTestTag(CONVERSATION_TOP_BAR_TAG))
             compose.waitUntil(10_000) {
-                compose.onAllNodes(hasTestTag(CONVERSATION_TOP_BAR_TAG)).fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodes(title, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
             }
-            compose.onNodeWithTag(CONVERSATION_TOP_BAR_TAG).assertIsDisplayed()
+            compose.onNode(title, useUnmergedTree = true).assertIsDisplayed()
         } finally {
             compose.mainClock.autoAdvance = true
             compose.runOnIdle { mounted = false }

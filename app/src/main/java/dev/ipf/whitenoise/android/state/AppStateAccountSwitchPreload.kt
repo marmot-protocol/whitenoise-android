@@ -7,9 +7,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.job
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.util.Locale
@@ -166,7 +168,11 @@ private fun WhiteNoiseAppState.startPickerRead(
         if (ids.isEmpty()) {
             CompletableDeferred(emptyList<AccountSwitchProfileSeed>())
         } else {
-            scope.async { loadSwitchProfileSeeds(ids) }
+            // The profile scope owns the blocking native call on the bounded Marmot I/O dispatcher.
+            // A cancelled, obsolete page may finish there, but cannot delay or publish into this switch.
+            profileScope.async(Dispatchers.Default) { loadSwitchProfileSeeds(ids) }.also { read ->
+                scope.coroutineContext.job.invokeOnCompletion { read.cancel() }
+            }
         }
     return PickerRead(ids, revisions, profiles)
 }

@@ -61,9 +61,15 @@ class ChatsScreenAccountSwitchStateTest {
     }
 
     /** Disjoint rows do not move in from the previous account. The first tap must already work. */
-    @Test fun firstDestinationLayoutAcceptsATapWithoutWaitingForRowPlacement() {
+    @Test fun firstDestinationLayoutAcceptsATapWithoutWaitingForRowPlacement() = assertFirstTap(overlapping = false)
+
+    /** Even a shared group belongs to a fresh list layout when the active account changes. */
+    @Test fun firstDestinationLayoutAcceptsATapWithASharedGroup() = assertFirstTap(overlapping = true)
+
+    /** Send one pointer sequence before a placement animation could finish. */
+    private fun assertFirstTap(overlapping: Boolean) {
         var opened: String? = null
-        val fixture = renderScrolledAccountA(overlapping = false) { opened = it }
+        val fixture = renderScrolledAccountA(overlapping = overlapping) { opened = it }
         composeRule.mainClock.autoAdvance = false
         try {
             fixture.switchToAccountB()
