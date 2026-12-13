@@ -32,6 +32,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,7 +47,11 @@ import dev.ipf.whitenoise.android.state.voicePlaybackSource
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.pressFeedbackInsideClip
+import dev.ipf.whitenoise.android.ui.conversation.media.TileTransfer
+import dev.ipf.whitenoise.android.ui.conversation.media.TileTransferGlyph
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeVoiceAttachment
+import dev.ipf.whitenoise.android.ui.conversation.media.rememberTileTransfer
+import dev.ipf.whitenoise.android.ui.conversation.media.tileTransferDescription
 import dev.ipf.whitenoise.android.ui.conversation.media.validatedAttachmentCacheFile
 import dev.ipf.whitenoise.android.ui.conversation.media.voicePlaybackKey
 import dev.ipf.whitenoise.android.ui.icons.Icons
@@ -93,9 +99,17 @@ private fun VoiceLibraryActionIcon(
     loading: Boolean,
     playable: Boolean,
     playing: Boolean,
+    transfer: TileTransfer? = null,
 ) {
     Box(contentAlignment = Alignment.Center) {
-        if (loading) {
+        if (transfer != null && transfer.visible && !playable) {
+            TileTransferGlyph(
+                transfer = transfer,
+                ringSize = 40.dp,
+                color = MaterialTheme.colorScheme.onSurface,
+                glyphSize = 20.dp,
+            )
+        } else if (loading) {
             CircularProgressIndicator(
                 modifier = Modifier.size(20.dp),
                 strokeWidth = 2.dp,
@@ -186,6 +200,18 @@ internal fun VoiceLibraryRow(
     val onDevice = rememberLibraryClipOnDevice(controller, row, pillKey)
     val playable = onDevice == true || localFile != null
     val actionReady = onDevice != null || localFile != null
+    val transfer =
+        rememberTileTransfer(
+            controller = controller,
+            messageIdHex = row.messageIdHex,
+            attachmentIndex = row.attachmentIndex,
+            reference = row.reference,
+            mine = row.mine,
+            suppressed = false,
+            observeNative = loading,
+        )
+    val transferCancelLabel = stringResource(R.string.media_cancel_download)
+    val transferDescription = if (transfer.visible && !playable) tileTransferDescription(transfer) else null
 
     val isPlayingThis by remember(pillKey) {
         VoicePlaybackController.state
@@ -207,65 +233,39 @@ internal fun VoiceLibraryRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // Play/pause control. Reuses the process-wide VoicePlaybackController so
-        // starting a clip here pauses any clip playing elsewhere (single
-        // playback). The tap target is isolated from the row's jump-to-message
-        // click so the two affordances don't collide.
-        val playPress = remember { MutableInteractionSource() }
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            shape = CircleShape,
-            modifier =
-                Modifier
-                    .size(48.dp)
-                    // The highlight is drawn inside the Surface's circle, not on the square around it.
-                    .clickable(interactionSource = playPress, indication = null, enabled = !loading && actionReady) {
-                        if (isPlayingThis) {
-                            VoicePlaybackController.pause()
-                            return@clickable
-                        }
-                        // A clip that is not on the device yet is only downloaded; the next tap plays it. A file the
-                        // cache evicted since it was loaded is checked again here, so it is downloaded, not played.
-                        val probedOnDevice = onDevice == true
-                        scope.launch {
-                            val (current, downloaded) = libraryClipAtTap(localFile, probedOnDevice)
-                            localFile = current
-                            val file =
-                                localFile ?: runCatching {
-                                    loading = true
-                                    materializeVoiceAttachment(
-                                        context = context,
-                                        controller = controller,
-                                        messageIdHex = row.messageIdHex,
-                                        attachmentIndex = row.attachmentIndex,
-                                        reference = row.reference,
-                                        mine = row.mine,
-                                    )
-                                }.onFailure { error ->
-                                    if (error is kotlinx.coroutines.CancellationException) throw error
-                                    appState.presentFailure(
-                                        R.string.shared_media_voice_failed,
-                                        "MEDIA_LIBRARY_VOICE_LOAD",
-                                        error,
-                                    )
-                                }.also { loading = false }
-                                    .getOrNull() ?: return@launch
-                            localFile = file
-                            if (!downloaded) return@launch
-                            val source =
-                                controller.voicePlaybackSource(
-                                    appState,
-                                    row.messageIdHex,
-                                    playbackTitleCopy,
-                                ) ?: return@launch
-                            VoicePlaybackController.play(pillKey, file, source = source)
-                        }
-                    },
-        ) {
-            Box(Modifier.pressFeedbackInsideClip(playPress), propagateMinConstraints = true) {
-                if (actionReady) VoiceLibraryActionIcon(loading = loading, playable = playable, playing = isPlayingThis)
-            }
-        }
+        VoiceLibraryActionButton(
+            actionReady = actionReady,
+            loading = loading,
+            playable = playable,
+            isPlayingThis = isPlayingThis,
+            transfer = transfer,
+            transferCancelLabel = transferCancelLabel,
+            transferDescription = transferDescription,
+            onClick = {
+                if (!playable && transfer.active) {
+                    transfer.onCancel()
+                } else if (isPlayingThis) {
+                    VoicePlaybackController.pause()
+                } else {
+                    val probedOnDevice = onDevice == true
+                    scope.launch {
+                        val nextFile =
+                            loadOrPlayVoiceLibraryClip(
+                                context = context,
+                                controller = controller,
+                                appState = appState,
+                                row = row,
+                                pillKey = pillKey,
+                                playbackTitleCopy = playbackTitleCopy,
+                                currentFile = localFile,
+                                probedOnDevice = probedOnDevice,
+                                onLoadingChanged = { loading = it },
+                            )
+                        if (nextFile != null) localFile = nextFile
+                    }
+                }
+            },
+        )
         SenderAvatar(sender = row.sender, appState = appState)
         Column(modifier = Modifier.weight(1f)) {
             EmojiLabel(
@@ -286,6 +286,103 @@ internal fun VoiceLibraryRow(
             )
         }
     }
+}
+
+@Composable
+@Suppress("LongParameterList")
+private fun VoiceLibraryActionButton(
+    actionReady: Boolean,
+    loading: Boolean,
+    playable: Boolean,
+    isPlayingThis: Boolean,
+    transfer: TileTransfer,
+    transferCancelLabel: String,
+    transferDescription: String?,
+    onClick: () -> Unit,
+) {
+    // Play/pause control. Reuses the process-wide VoicePlaybackController so
+    // starting a clip here pauses any clip playing elsewhere (single
+    // playback). The tap target is isolated from the row's jump-to-message
+    // click so the two affordances don't collide.
+    val playPress = remember { MutableInteractionSource() }
+    val semanticsModifier =
+        if (transferDescription != null) {
+            Modifier.semantics(mergeDescendants = true) { contentDescription = transferDescription }
+        } else {
+            Modifier
+        }
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = CircleShape,
+        modifier =
+            Modifier
+                .size(48.dp)
+                .then(semanticsModifier)
+                // The highlight is drawn inside the Surface's circle, not on the square around it.
+                .clickable(
+                    interactionSource = playPress,
+                    indication = null,
+                    enabled = actionReady && (!loading || transfer.active) && !transfer.cancelling,
+                    onClickLabel = transferCancelLabel.takeIf { !playable && transfer.active },
+                    onClick = onClick,
+                ),
+    ) {
+        Box(Modifier.pressFeedbackInsideClip(playPress), propagateMinConstraints = true) {
+            if (actionReady) {
+                VoiceLibraryActionIcon(
+                    loading = loading,
+                    playable = playable,
+                    playing = isPlayingThis,
+                    transfer = transfer,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Materializes a voice clip on first tap (never auto-playing) or plays an already-local clip on subsequent taps.
+ * Returns the latest validated local file, or null if loading failed or was cancelled.
+ */
+@Suppress("LongParameterList")
+private suspend fun loadOrPlayVoiceLibraryClip(
+    context: android.content.Context,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    row: SharedMediaRow,
+    pillKey: String,
+    playbackTitleCopy: dev.ipf.whitenoise.android.core.GroupTitleCopy,
+    currentFile: java.io.File?,
+    probedOnDevice: Boolean,
+    onLoadingChanged: (Boolean) -> Unit,
+): java.io.File? {
+    val (current, downloaded) = libraryClipAtTap(currentFile, probedOnDevice)
+    val file =
+        current ?: runCatching {
+            onLoadingChanged(true)
+            materializeVoiceAttachment(
+                context = context,
+                controller = controller,
+                messageIdHex = row.messageIdHex,
+                attachmentIndex = row.attachmentIndex,
+                reference = row.reference,
+                mine = row.mine,
+            )
+        }.onFailure { error ->
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            appState.presentFailure(
+                R.string.shared_media_voice_failed,
+                "MEDIA_LIBRARY_VOICE_LOAD",
+                error,
+            )
+        }.also { onLoadingChanged(false) }
+            .getOrNull()
+    if (file != null && downloaded) {
+        controller.voicePlaybackSource(appState, row.messageIdHex, playbackTitleCopy)?.let { source ->
+            VoicePlaybackController.play(pillKey, file, source = source)
+        }
+    }
+    return file
 }
 
 /** Displays a media sender through the active viewer's local contact-picture choice. */

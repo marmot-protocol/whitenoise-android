@@ -1,13 +1,21 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.AttachmentCancellationState
+import dev.ipf.whitenoise.android.state.AttachmentTransferState
+import dev.ipf.whitenoise.android.state.NativeAttachmentProgress
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -42,6 +50,40 @@ class VideoRetryCornerTapTest {
         }
         tapCorner(insetDp = 4f)
         assertEquals(1, retries)
+    }
+
+    @Test
+    fun videoViewerShowsDeterminateProgressAndCancelsOnTap() {
+        var cancelled = 0
+        val active =
+            TileTransfer(
+                state = AttachmentTransferState.Downloading,
+                progress =
+                    NativeAttachmentProgress(
+                        AttachmentTransferStateFfi.DOWNLOADING,
+                        1u,
+                        5_000_000uL,
+                        10_000_000uL,
+                        null,
+                        "body",
+                    ),
+                cancellation = AttachmentCancellationState.None,
+                suppressed = false,
+                onCancel = { cancelled++ },
+            )
+        composeRule.setThemed {
+            VideoViewerUnavailable(
+                cacheInvalidating = false,
+                playbackInvalidated = false,
+                loadFailed = false,
+                onPlaybackRetry = {},
+                onLoadRetry = {},
+                transfer = active,
+            )
+        }
+        composeRule.onAllNodes(hasProgressBarRangeInfo(ProgressBarRangeInfo(0.5f, 0f..1f))).assertCountEquals(1)
+        composeRule.onNodeWithContentDescription("5.0", substring = true).performClick()
+        assertEquals(1, cancelled)
     }
 
     private fun tapCorner(insetDp: Float) {

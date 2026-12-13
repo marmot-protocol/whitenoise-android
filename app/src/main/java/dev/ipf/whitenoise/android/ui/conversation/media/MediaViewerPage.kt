@@ -84,6 +84,17 @@ internal fun ViewerPage(
     }
     var animationRestartRequested by remember(pageKey) { mutableStateOf(false) }
     var viewerReloadToken by remember(pageKey) { mutableIntStateOf(0) }
+    val transfer =
+        rememberTileTransfer(
+            controller = controller,
+            messageIdHex = messageIdHex,
+            attachmentIndex = attachmentIndex,
+            reference = reference,
+            mine = mine,
+            suppressed = false,
+            observeNative = detailCurrent && presentation == null && latestImageBytes == null,
+            failedLocally = viewerFailed,
+        )
     ObserveViewerAnimationTermination(
         sourceKey = pageKey,
         drawable = (presentation as? DecodedAttachmentPresentation.Animated)?.drawable,
@@ -98,20 +109,7 @@ internal fun ViewerPage(
             }
         }
     }
-    val imageWidth =
-        originalInspection?.width
-            ?: when (val current = presentation) {
-                is DecodedAttachmentPresentation.Static -> current.bitmap.width
-                is DecodedAttachmentPresentation.Animated -> current.drawable.intrinsicWidth
-                null -> 0
-            }
-    val imageHeight =
-        originalInspection?.height
-            ?: when (val current = presentation) {
-                is DecodedAttachmentPresentation.Static -> current.bitmap.height
-                is DecodedAttachmentPresentation.Animated -> current.drawable.intrinsicHeight
-                null -> 0
-            }
+    val (imageWidth, imageHeight) = viewerImageDimensions(originalInspection, presentation)
     LaunchedEffect(pageKey, viewerReloadToken, detailCurrent, animateCurrent) {
         // Mirror the video page's gating: neighbour pages composed during a
         // swipe must not each run a viewer-resolution decode (with its ~4×
@@ -164,22 +162,7 @@ internal fun ViewerPage(
                     }
                     val decoded =
                         if (isVector && source != null) {
-                            dev.ipf.whitenoise.android.media.decodeOwnedMedia(
-                                decode = {
-                                    dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
-                                        .svgRegion(
-                                            data,
-                                            dev.ipf.whitenoise.android.media.sandbox.ViewerSvgRegion(
-                                                0.0,
-                                                0.0,
-                                                source.inspection.width.toDouble(),
-                                                source.inspection.height.toDouble(),
-                                            ),
-                                            VIEWER_DETAIL_EDGE,
-                                        )?.let { DecodedAttachmentPresentation.Static(it) }
-                                },
-                                discard = { it.releaseOwnedPresentation() },
-                            )
+                            decodeViewerVectorPresentation(data, source)
                         } else {
                             decodeMessageAttachmentImage(
                                 bytes = data,
@@ -271,6 +254,7 @@ internal fun ViewerPage(
                     displayName = MediaPipeline.safeDisplayName(reference.fileName),
                     failed = viewerFailed,
                     tooLarge = viewerTooLarge,
+                    transfer = transfer.takeIf { latestImageBytes == null },
                     onRetry = {
                         controller.retryAttachmentTransfer(
                             messageIdHex,
@@ -283,3 +267,45 @@ internal fun ViewerPage(
         }
     }
 }
+
+private fun viewerImageDimensions(
+    originalInspection: dev.ipf.whitenoise.android.media.sandbox.ImageInspection?,
+    presentation: DecodedAttachmentPresentation?,
+): Pair<Int, Int> {
+    val width =
+        originalInspection?.width
+            ?: when (presentation) {
+                is DecodedAttachmentPresentation.Static -> presentation.bitmap.width
+                is DecodedAttachmentPresentation.Animated -> presentation.drawable.intrinsicWidth
+                null -> 0
+            }
+    val height =
+        originalInspection?.height
+            ?: when (presentation) {
+                is DecodedAttachmentPresentation.Static -> presentation.bitmap.height
+                is DecodedAttachmentPresentation.Animated -> presentation.drawable.intrinsicHeight
+                null -> 0
+            }
+    return width to height
+}
+
+private suspend fun decodeViewerVectorPresentation(
+    data: ByteArray,
+    source: ViewerOriginalImage,
+): DecodedAttachmentPresentation? =
+    dev.ipf.whitenoise.android.media.decodeOwnedMedia(
+        decode = {
+            dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
+                .svgRegion(
+                    data,
+                    dev.ipf.whitenoise.android.media.sandbox.ViewerSvgRegion(
+                        0.0,
+                        0.0,
+                        source.inspection.width.toDouble(),
+                        source.inspection.height.toDouble(),
+                    ),
+                    VIEWER_DETAIL_EDGE,
+                )?.let { DecodedAttachmentPresentation.Static(it) }
+        },
+        discard = { it.releaseOwnedPresentation() },
+    )
