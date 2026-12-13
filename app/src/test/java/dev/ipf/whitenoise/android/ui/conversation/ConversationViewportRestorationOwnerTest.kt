@@ -45,7 +45,8 @@ class ConversationViewportRestorationOwnerTest {
     @Test
     fun recoveredCollectionSuppliesTheTailAndKeepsTheUnreadRowOffset() {
         val tail = requireNotNull(conversationViewportEntryPosition(rows(5), null, 2, hasPendingAttachments = true))
-        val empty = requireNotNull(conversationViewportEntryPosition(emptyList(), null, 2, hasPendingAttachments = true))
+        val empty =
+            requireNotNull(conversationViewportEntryPosition(emptyList(), null, 2, hasPendingAttachments = true))
         val unread =
             requireNotNull(conversationViewportEntryPosition(rows(5), "message-1", 2, hasPendingAttachments = true))
 
