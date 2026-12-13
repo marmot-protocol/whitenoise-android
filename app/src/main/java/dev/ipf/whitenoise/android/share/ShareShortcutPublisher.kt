@@ -26,6 +26,7 @@ import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup
 import dev.ipf.whitenoise.android.notifications.conversationShortcutAccountExtras
 import dev.ipf.whitenoise.android.notifications.conversationShortcutId
 import dev.ipf.whitenoise.android.notifications.conversationShortcutIsRich
+import dev.ipf.whitenoise.android.notifications.directShareConversationShortcutId
 import dev.ipf.whitenoise.android.notifications.emojiPlainText
 import dev.ipf.whitenoise.android.notifications.genericNotificationShortcut
 import dev.ipf.whitenoise.android.notifications.isConversationShortcutId
@@ -106,7 +107,7 @@ internal fun planShareShortcuts(
     val cards = cardBacked.distinctBy { it.id }.sortedBy { it.rank }
     for (count in candidates.size downTo 0) {
         val targets = candidates.take(count)
-        val targetIds = targets.mapNotNull { conversationShortcutId(it.accountRef, it.groupIdHex) }.toSet()
+        val targetIds = targets.mapNotNull { directShareConversationShortcutId(it.accountRef, it.groupIdHex) }.toSet()
         val retained = cards.filterNot { it.id in targetIds }
         if (targets.size + retained.size <= maxShortcuts) return ShareShortcutPlan(targets, retained)
     }
@@ -138,7 +139,7 @@ internal fun buildShareShortcut(
     rank: Int = 0,
     previewToken: NotificationPreviewToken? = null,
 ): ShortcutInfoCompat? {
-    val shortcutId = conversationShortcutId(target.accountRef, target.groupIdHex) ?: return null
+    val shortcutId = directShareConversationShortcutId(target.accountRef, target.groupIdHex) ?: return null
     val title = preferredConversationShortcutTitle(context.emojiPlainText(target.title), existingTitle)
     return ShortcutInfoCompat
         .Builder(context, shortcutId)
@@ -197,10 +198,14 @@ private fun retainCardBackedShortcut(
     existing: ShortcutInfoCompat,
     rank: Int,
     previewToken: NotificationPreviewToken,
+    candidate: ShareShortcutTarget? = null,
 ): PicturedShortcut =
     InFlightConversationShortcuts.retainedShortcut(existing.id)?.let { held -> PicturedShortcut(held, held) } ?: run {
-        InFlightConversationShortcuts.markIdentityLost(existing.id)
-        PicturedShortcut(rebuildCardBackedShortcut(context, existing, rank, previewToken), null)
+        val picture = candidate?.let { it.avatarBitmap ?: AvatarImageLoader.peekBitmap(it.avatarUrl) }
+        if (picture == null) {
+            InFlightConversationShortcuts.markIdentityLost(existing.id, ifPictured = candidate != null)
+        }
+        PicturedShortcut(rebuildCardBackedShortcut(context, existing, rank, previewToken, picture), picture)
     }
 
 /**
@@ -215,17 +220,18 @@ private fun rebuildCardBackedShortcut(
     existing: ShortcutInfoCompat,
     rank: Int,
     previewToken: NotificationPreviewToken,
+    avatarBitmap: Bitmap? = null,
 ): ShortcutInfoCompat {
     val label = existing.longLabel?.toString()
-    val extras = existing.extras?.let { PersistableBundle(it) }
-    if (extras != null && !extras.getBoolean(NotificationPreviewPreferences.EXTRA_HIDDEN)) {
+    val extras = existing.extras?.let { PersistableBundle(it) } ?: PersistableBundle()
+    if (!extras.getBoolean(NotificationPreviewPreferences.EXTRA_HIDDEN)) {
         stampShortcutPreview(previewToken, extras)
     }
     return rebuildShortcut(
         context = context,
         existing = existing,
         title = if (label.isNullOrBlank()) context.getString(R.string.app_name) else context.emojiPlainText(label),
-        avatarBitmap = null,
+        avatarBitmap = avatarBitmap,
         rank = rank,
         categories = existing.categories.orEmpty() - CONVERSATION_SHARE_TARGET_CATEGORY,
         extras = extras,
@@ -405,9 +411,7 @@ class ShareShortcutPublisher(
             val plan = planShareShortcuts(candidates, cardBackedShortcuts(dynamic), maxShortcuts)
             val targetShortcuts = targetShortcuts(accountRef, plan.targets, existingById, previewToken)
             val retainedShortcuts =
-                plan.retained.mapIndexed { index, shortcut ->
-                    retainCardBackedShortcut(context, shortcut, targetShortcuts.size + index, previewToken)
-                }
+                retainCardBackedShortcuts(accountRef, plan.retained, candidates, targetShortcuts.size, previewToken)
             val publication = currentPublicationShortcuts(accountRef, chats, targetShortcuts + retainedShortcuts)
             if (publishUnlessUnchanged(publication, dynamic)) {
                 inputReceipt.record(signature, writesSeen)
@@ -450,6 +454,30 @@ class ShareShortcutPublisher(
         return dynamic.value.filter { it.id in cards && isConversationShortcutId(it.id) }
     }
 
+    private fun retainCardBackedShortcuts(
+        accountRef: String,
+        retained: List<ShortcutInfoCompat>,
+        candidates: List<ShareShortcutTarget>,
+        rankOffset: Int,
+        previewToken: NotificationPreviewToken,
+    ): List<PicturedShortcut> {
+        val candidatesByConversationId =
+            buildMap(candidates.size) {
+                candidates.forEach { target ->
+                    conversationShortcutId(accountRef, target.groupIdHex)?.let { put(it, target) }
+                }
+            }
+        return retained.mapIndexed { index, shortcut ->
+            retainCardBackedShortcut(
+                context = context,
+                existing = shortcut,
+                rank = rankOffset + index,
+                previewToken = previewToken,
+                candidate = candidatesByConversationId[shortcut.id],
+            )
+        }
+    }
+
     /**
      * Builds the ranked recent-chat shortcuts, upgrading rich notification shortcuts instead of downgrading them. A
      * rich shortcut rebuilt with no picture is marked, so a card whose picture it drops gets it back at its next post.
@@ -462,7 +490,7 @@ class ShareShortcutPublisher(
     ): List<PicturedShortcut> =
         targets.mapIndexedNotNull { rank, target ->
             val shortcutId =
-                conversationShortcutId(accountRef, target.groupIdHex)
+                directShareConversationShortcutId(accountRef, target.groupIdHex)
                     ?: return@mapIndexedNotNull null
             val existing = existingById[shortcutId]
             if (existing != null && conversationShortcutIsRich(existing)) {
@@ -492,7 +520,8 @@ class ShareShortcutPublisher(
             if (shortcutPreviewAllowed(context, shortcut)) {
                 val item =
                     chats.firstOrNull {
-                        conversationShortcutId(accountRef, it.group.groupIdHex) == shortcut.id
+                        directShareConversationShortcutId(accountRef, it.group.groupIdHex) == shortcut.id ||
+                            conversationShortcutId(accountRef, it.group.groupIdHex) == shortcut.id
                     }
                 val peer =
                     item?.let {

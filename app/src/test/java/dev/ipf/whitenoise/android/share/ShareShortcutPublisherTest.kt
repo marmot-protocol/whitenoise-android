@@ -21,6 +21,7 @@ import dev.ipf.whitenoise.android.notifications.NotificationPreviewPreferences
 import dev.ipf.whitenoise.android.notifications.PinnedConversationTokens
 import dev.ipf.whitenoise.android.notifications.conversationShortcutAccountScope
 import dev.ipf.whitenoise.android.notifications.conversationShortcutId
+import dev.ipf.whitenoise.android.notifications.directShareConversationShortcutId
 import dev.ipf.whitenoise.android.notifications.setEnabled
 import dev.ipf.whitenoise.android.notifications.stampShortcutPreview
 import dev.ipf.whitenoise.android.state.ChatListItem
@@ -58,17 +59,8 @@ class ShareShortcutPublisherTest {
     @Test
     fun buildShareShortcut_usesConversationShortcutIdCategoryAndNoGroupIdExtra() {
         val context = RuntimeEnvironment.getApplication()
-        val shortcut =
-            buildShareShortcut(
-                context = context,
-                target =
-                    ShareShortcutTarget(
-                        accountRef = "acct",
-                        groupIdHex = "group-1",
-                        title = "Alice",
-                    ),
-            )
-        val expectedId = conversationShortcutId("acct", "group-1")
+        val shortcut = buildShareShortcut(context, ShareShortcutTarget("acct", "group-1", "Alice"))
+        val expectedId = directShareConversationShortcutId("acct", "group-1")
         assertEquals(expectedId, shortcut?.id)
         assertTrue(
             shortcut?.categories?.contains(
@@ -219,15 +211,15 @@ class ShareShortcutPublisherTest {
             displayTitle = { item -> item.group.name },
         )
         assertEquals(2, published.size)
-        assertEquals(conversationShortcutId("acct", "g1"), published[0].id)
-        assertEquals(conversationShortcutId("acct", "g2"), published[1].id)
+        assertEquals(directShareConversationShortcutId("acct", "g1"), published[0].id)
+        assertEquals(directShareConversationShortcutId("acct", "g2"), published[1].id)
         assertEquals(listOf(0, 1), published.map { it.rank })
     }
 
     @Test
     fun publish_rebuildsRichShortcutWithItsCurrentRecencyRank() {
         val context = RuntimeEnvironment.getApplication()
-        val shortcutId = checkNotNull(conversationShortcutId("acct", "g2"))
+        val shortcutId = checkNotNull(directShareConversationShortcutId("acct", "g2"))
         val person = Person.Builder().setName("Alice").build()
         val rich =
             ShortcutInfoCompat
@@ -281,7 +273,7 @@ class ShareShortcutPublisherTest {
         val readBack = ShortcutManagerCompat.getDynamicShortcuts(context).sortedBy { it.rank }
         assertEquals(listOf(0, 1, 2), readBack.map { it.rank })
         assertEquals(
-            listOf("g1", "g2", "g3").map { groupId -> conversationShortcutId("acct", groupId) },
+            listOf("g1", "g2", "g3").map { groupId -> directShareConversationShortcutId("acct", groupId) },
             readBack.map { it.id },
         )
     }
@@ -305,7 +297,7 @@ class ShareShortcutPublisherTest {
 
         publisher.publish("acct", listOf(chat("g1", pending = false))) { it.group.name }
 
-        assertEquals(listOf(conversationShortcutId("acct", "g1")), published)
+        assertEquals(listOf(directShareConversationShortcutId("acct", "g1")), published)
     }
 
     @Test
@@ -361,7 +353,7 @@ class ShareShortcutPublisherTest {
         publisherWithCards(maxShortcuts = 8, cards = listOf(card)) { published = it }
             .publish("acct", listOf(chat("g1", pending = false))) { it.group.name }
 
-        assertEquals(listOf(conversationShortcutId("acct", "g1"), card.id), published.map { it.id })
+        assertEquals(listOf(directShareConversationShortcutId("acct", "g1"), card.id), published.map { it.id })
         val kept = published.last()
         assertEquals("Pending title", kept.longLabel)
         assertEquals(1, kept.rank)
@@ -418,7 +410,7 @@ class ShareShortcutPublisherTest {
         InFlightConversationShortcuts.hold(held.id, rich)
 
         publisher.publish("acct", chats) { it.group.name }
-        assertEquals(listOf(conversationShortcutId("acct", "g1"), held.id), published.map { it.id })
+        assertEquals(listOf(directShareConversationShortcutId("acct", "g1"), held.id), published.map { it.id })
         val retained = published.single { it.id == held.id }
         assertSame("the published picture is kept", rich.icon, retained.icon)
         assertEquals("the published Person is kept", listOf("Invite sender"), personsOf(retained).map { it.name })
@@ -429,7 +421,7 @@ class ShareShortcutPublisherTest {
 
         InFlightConversationShortcuts.release(held.id)
         publisher.publish("acct", chats) { it.group.name }
-        assertEquals(listOf(conversationShortcutId("acct", "g1")), published.map { it.id })
+        assertEquals(listOf(directShareConversationShortcutId("acct", "g1")), published.map { it.id })
     }
 
     /** A live card's shortcut rebuilt from the icon-less readback is marked so the presenter publishes it again. */
@@ -472,7 +464,7 @@ class ShareShortcutPublisherTest {
             ) { it.group.name }
 
         assertEquals(
-            listOf(conversationShortcutId("acct", "g1"), cards[0].id, cards[1].id),
+            listOf(directShareConversationShortcutId("acct", "g1"), cards[0].id, cards[1].id),
             published.map { it.id },
         )
     }
@@ -487,7 +479,7 @@ class ShareShortcutPublisherTest {
             .publish("acct", listOf(chat("g1", pending = false), chat("g2", pending = false))) { it.group.name }
 
         assertEquals(
-            listOf(conversationShortcutId("acct", "g1"), conversationShortcutId("acct", "g2")),
+            listOf(directShareConversationShortcutId("acct", "g1"), directShareConversationShortcutId("acct", "g2")),
             published.map { it.id },
         )
         assertTrue(published.all { it.categories?.contains(CONVERSATION_SHARE_TARGET_CATEGORY) == true })
@@ -521,7 +513,7 @@ class ShareShortcutPublisherTest {
 
         publisher.publish("acct", listOf(chat("g1", pending = false))) { it.group.name }
 
-        assertEquals(listOf(conversationShortcutId("acct", "g1")), published.map { it.id })
+        assertEquals(listOf(directShareConversationShortcutId("acct", "g1")), published.map { it.id })
     }
 
     /** A card's own shortcut is unstamped, and it keeps its conversation title while previews are on. */

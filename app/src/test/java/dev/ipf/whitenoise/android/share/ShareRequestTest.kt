@@ -6,7 +6,7 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import dev.ipf.whitenoise.android.notifications.InboundIntentRouting
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import dev.ipf.whitenoise.android.notifications.NotificationTargetKind
-import dev.ipf.whitenoise.android.notifications.conversationShortcutId
+import dev.ipf.whitenoise.android.notifications.directShareConversationShortcutId
 import dev.ipf.whitenoise.android.notifications.routeInboundIntent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -79,7 +79,7 @@ class ShareRequestTest {
     fun resolveDirectShareGroupId_matchesShortcutWithinActiveChatsOnly() {
         val accountRef = "acct-a"
         val groupId = "group-1"
-        val shortcutId = conversationShortcutId(accountRef, groupId)!!
+        val shortcutId = directShareConversationShortcutId(accountRef, groupId)!!
         val request =
             ShareRequest(
                 payload = SharePayload(null, listOf(Uri.parse("content://x")), "image/*"),
@@ -95,7 +95,7 @@ class ShareRequestTest {
     @Test
     fun resolveDirectShareGroupId_ignoresForgeableGroupIdExtras() {
         val accountRef = "acct-a"
-        val shortcutId = conversationShortcutId(accountRef, "group-1")!!
+        val shortcutId = directShareConversationShortcutId(accountRef, "group-1")!!
         val intent =
             Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
