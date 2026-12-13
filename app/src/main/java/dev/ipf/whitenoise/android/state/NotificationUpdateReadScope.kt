@@ -179,7 +179,9 @@ internal suspend fun WhiteNoiseAppState.loadNotificationReceiptEligibilityInputs
     }
 
 /** Reads the exact receiver-owned presentation without waiting for a chat list to bind. */
-internal suspend fun WhiteNoiseAppState.presentedNotificationChatRow(update: NotificationUpdateFfi): PresentedChatRowFfi? {
+internal suspend fun WhiteNoiseAppState.presentedNotificationChatRow(
+    update: NotificationUpdateFfi,
+): PresentedChatRowFfi? {
     val read: suspend () -> PresentedChatRowFfi? = {
         runCatchingCancellable { marmotIo { presentedChatListRow(update.accountRef, update.groupIdHex) } }.getOrNull()
     }
