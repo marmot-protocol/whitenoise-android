@@ -94,8 +94,8 @@ class LoneCustomEmojiScreenshotTest : MessageBubbleFileAttachmentFixtures() {
     /** Refreshes both existing labels on edit and restores the public name on clear. */
     @Test
     fun changingAnEmojiNicknameUpdatesTheExistingSenderAndQuoteLabels() {
-        val incoming = message(5, "See you there")
-        val reply = message(6, "Sounds good", mine = true, hasReply = true)
+        val incoming = message(6, "See you there")
+        val reply = message(7, "Sounds good", mine = true, hasReply = true)
         val sender = incoming.record.sender
         appState.profiles.seedPresentationForTest(sender, ProfilePresentation("Dana", avatarUrl = null))
         composeRule.setContent {

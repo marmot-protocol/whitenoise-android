@@ -77,7 +77,8 @@ object ProfileSanitizer {
                 .split(whitespaceRun)
                 .filter { it.isNotBlank() }
                 .joinToString(" ")
-        return collapsed.takeIf { it.isNotEmpty() }?.let { takeDisplayName(it, maxLength) }
+        val displayText = normalizeExplicitTextEmoji(collapsed)
+        return displayText.takeIf { it.isNotEmpty() }?.let { takeDisplayName(it, maxLength) }
     }
 
     private fun multiline(
@@ -210,7 +211,9 @@ private val SUBDIVISION_FLAGS =
     )
 
 // Fully qualified emoji from the picker whose characters have compatibility mappings.
-private val compatibilityEmoji = Regex("[‼⁉™ℹⓂ㊗㊙🈂🈷]\uFE0F|[🈁🈚🈯🈲🈳🈴🈵🈶🈸🈹🈺🉐🉑](?!\uFE0E)")
+private const val COMPATIBILITY_DEFAULT_EMOJI = "[🈁🈚🈯🈲🈳🈴🈵🈶🈸🈹🈺🉐🉑]"
+private val compatibilityEmoji = Regex("[‼⁉™ℹⓂ㊗㊙🈂🈷]\uFE0F|$COMPATIBILITY_DEFAULT_EMOJI")
+private val explicitTextEmoji = Regex("$COMPATIBILITY_DEFAULT_EMOJI\uFE0E")
 
 /**
  * NFKC folds compatibility/fullwidth look-alikes to their canonical forms
@@ -235,6 +238,14 @@ private fun normalizeCompatibilityForms(value: String): String {
         append(Normalizer.normalize(value.substring(offset), Normalizer.Form.NFKC))
     }
 }
+
+/** Folds explicit text forms after filtering can expose an adjacent text selector. */
+private fun normalizeExplicitTextEmoji(value: String): String =
+    if ('\uFE0E' in value) {
+        explicitTextEmoji.replace(value) { Normalizer.normalize(it.value, Normalizer.Form.NFKC) }
+    } else {
+        value
+    }
 
 /** Keeps compatibility emoji whole and removes trailing space exposed by truncation. */
 private fun takeDisplayName(
