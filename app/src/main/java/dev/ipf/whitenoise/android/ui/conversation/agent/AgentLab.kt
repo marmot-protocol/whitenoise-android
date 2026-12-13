@@ -57,7 +57,7 @@ internal fun agentLabFor(
 /**
  * The mark after a session refresh, given the mark the agent showed before ([previous], when [hadPrevious]). A refresh
  * that names a model decides the mark, an unrecognised model included, so a real model change always shows. A refresh
- * that names no model keeps the earlier mark instead of the harness fallback, so the button never swaps marks while
+ * that names no model (no `model` row, or one with no value) keeps the earlier mark instead of the harness fallback, so the button never swaps marks while
  * session data arrives.
  */
 internal fun agentLabAfterRefresh(
@@ -66,7 +66,7 @@ internal fun agentLabAfterRefresh(
     previous: AgentLab?,
     hadPrevious: Boolean,
 ): AgentLab? =
-    if (hadPrevious && settings.none { it.id == AGENT_MODEL_SETTING_ID }) {
+    if (hadPrevious && settings.firstOrNull { it.id == AGENT_MODEL_SETTING_ID }?.value.isNullOrBlank()) {
         previous
     } else {
         agentLabFor(harness, settings)

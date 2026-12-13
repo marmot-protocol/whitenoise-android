@@ -95,7 +95,15 @@ class AgentLabTest {
             AgentLab.Google,
             agentLabAfterRefresh("antigravity", emptyList(), AgentLab.Google, hadPrevious = true),
         )
-        assertNull(agentLabAfterRefresh("opencode", emptyList(), previous = null, hadPrevious = true))
+        assertNull(agentLabAfterRefresh("antigravity", emptyList(), previous = null, hadPrevious = true))
+        listOf(null, "", "  ").forEach { value ->
+            val valueless = listOf(AgentSessionSetting("model", "Model", value))
+            assertEquals(
+                "model value $value",
+                AgentLab.Google,
+                agentLabAfterRefresh("antigravity", valueless, AgentLab.Google, hadPrevious = true),
+            )
+        }
     }
 
     /** The first refresh without a model falls back to the harness. */
@@ -110,6 +118,7 @@ class AgentLabTest {
     /** A refresh that names a model decides the mark, an unrecognised model or a model change included. */
     @Test
     fun refreshNamingAModelDecidesTheMark() {
+        /** Settings that name only [name] as the model. */
         fun model(name: String) = listOf(AgentSessionSetting("model", "Model", name))
         assertNull(agentLabAfterRefresh("opencode", model("llama-3.3-70b"), AgentLab.Google, hadPrevious = true))
         assertEquals(

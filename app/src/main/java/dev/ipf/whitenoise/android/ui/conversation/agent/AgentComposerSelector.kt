@@ -111,6 +111,10 @@ private fun AgentComposerSelector(
     )
 }
 
+/**
+ * The selector entries for this chat's agents and each loaded agent's request sender. Holds each agent's last mark for
+ * the life of the chat, so a session refresh that names no model keeps it.
+ */
 @Composable
 private fun rememberAgentSelectorEntries(
     appState: WhiteNoiseAppState,
@@ -134,6 +138,8 @@ private fun rememberAgentSelectorEntries(
             val allowRemoteAvatar = !controller.automaticMediaBlockedFor(hex)
             val overview = slot.agent?.overview
             if (overview == null) {
+                // A read that settles with no session ends the retained mark; a later session starts fresh.
+                if (!slot.loading) SideEffect { seenLabs.remove(hex) }
                 AgentSelectorEntry(
                     hex,
                     name,
