@@ -42,9 +42,9 @@ internal class BoundedTtlLruCache<K, V>(
         value: V,
         expectedGeneration: Long? = null,
     ) {
-        val now = nowMillis()
+        // Read the clock under the lock so a contended put cannot store an already-aged entry.
         synchronized(lock) {
-            if (expectedGeneration == null || expectedGeneration == generation) putLocked(key, value, now)
+            if (expectedGeneration == null || expectedGeneration == generation) putLocked(key, value, nowMillis())
         }
     }
 

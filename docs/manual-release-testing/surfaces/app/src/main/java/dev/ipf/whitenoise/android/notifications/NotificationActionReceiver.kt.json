@@ -27,23 +27,6 @@
           "SEC-002",
           "NTF-030"
         ]
-      },
-      {
-        "surface": "Notification reaction send failure feedback",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationActionReceiver.kt",
-        "anchor": "R.string.toast_reaction_failed",
-        "test_ids": [
-          "SEC-002"
-        ]
-      },
-      {
-        "surface": "Terminal quick-reply failure restores the card with the send-failed notice",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationActionReceiver.kt",
-        "anchor": "R.string.toast_send_failed",
-        "test_ids": [
-          "NTF-016",
-          "NTF-029"
-        ]
       }
     ]
   },
