@@ -19,6 +19,15 @@
         "test_ids": [
           "MSG-011"
         ]
+      },
+      {
+        "surface": "Forward missing source download through native explicit transfer",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateForwardTransport.kt",
+        "anchor": "private suspend fun WhiteNoiseAppState.downloadForwardSourcePlaintext(",
+        "test_ids": [
+          "MSG-010",
+          "MED-020"
+        ]
       }
     ]
   },
