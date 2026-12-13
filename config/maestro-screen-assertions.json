@@ -7898,6 +7898,25 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/WideGroupMessagesControls.kt",
+      "symbol": "WideGroupMessagesPickerDialog",
+      "bindings": [
+        {
+          "case": "groups-notifications-back",
+          "selector": {
+            "text": "On"
+          },
+          "scope": "Per-group Wide group messages picker opened from Chat settings, showing its choices and dismissed with Back without changing the override.",
+          "entry_assertion": {
+            "text": "Hide sender photos beside group messages for extra width."
+          },
+          "opened_by": {
+            "text": "Wide group messages"
+          }
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
       "symbol": "DmGroupsScreen",
       "bindings": [

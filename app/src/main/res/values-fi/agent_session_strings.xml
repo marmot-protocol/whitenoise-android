@@ -100,4 +100,7 @@
     <string name="agent_account_badge_description">Tekoälyagentti</string>
     <string name="agent_setting_suggestions">Ehdotuksia. Saatavuus riippuu agentista.</string>
     <string name="agent_setting_no_choices">Tämä agentti ei ole vielä jakanut vaihtoehtoja.</string>
+    <string name="agent_attachment_cant_read_one">%1$s ei voi lukea tätä tiedostoa</string>
+    <string name="agent_attachment_cant_read_all">%1$s ei voi lukea kaikkia näitä tiedostoja</string>
+    <string name="agent_attachment_some_agents_cant_read">Jotkin agentit eivät voi lukea kaikkia näitä tiedostoja</string>
 </resources>

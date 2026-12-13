@@ -50,6 +50,14 @@
         "test_ids": [
           "DIC-008"
         ]
+      },
+      {
+        "surface": "Attachment captions addressed to the chosen agent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationStagedAttachments.kt",
+        "anchor": "sendAgentAddressedCaption(",
+        "test_ids": [
+          "CON-100"
+        ]
       }
     ],
     "source_coverage": [

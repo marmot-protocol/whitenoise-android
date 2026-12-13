@@ -1,19 +1,17 @@
 package dev.ipf.whitenoise.android.notifications
 
-import android.content.SharedPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.util.Collections
 import java.util.concurrent.CountDownLatch
 
 class PushTokenStoreTest {
     /** A failed durable marker commit must be visible to dispatch even if preferences updated memory. */
     @Test
     fun wakeMarkerReportsCommitFailure() {
-        val preferences = FakeSharedPreferences(ArrayDeque(listOf(false, true)))
+        val preferences = InMemorySharedPreferences(false, true)
         val store = PushTokenStore(preferences)
         assertFalse(store.recordPendingPushWakeCatchUp())
         assertTrue(store.recordPendingPushWakeCatchUp())
@@ -23,7 +21,7 @@ class PushTokenStoreTest {
     /** Failed removal acknowledgement must be retried even when the old obligation disappeared from memory. */
     @Test
     fun pendingDisableClearRecommitsAfterFailedDiskAcknowledgement() {
-        val preferences = FakeSharedPreferences(ArrayDeque(listOf(true, true, false, true, true)))
+        val preferences = InMemorySharedPreferences(true, true, false, true, true)
         val store = PushTokenStore(preferences)
         assertTrue(store.recordPendingDisable("account-a"))
         assertTrue(store.recordPendingDisable("account-b"))
@@ -37,7 +35,7 @@ class PushTokenStoreTest {
     /** A failed rollback acknowledgement keeps the obligation, so a later Push choice still recommits its removal. */
     @Test
     fun pendingRestoreClearRecommitsAfterFailedDiskAcknowledgement() {
-        val preferences = FakeSharedPreferences(ArrayDeque(listOf(true, true, false, true, true)))
+        val preferences = InMemorySharedPreferences(true, true, false, true, true)
         val store = PushTokenStore(preferences)
         assertTrue(store.recordPendingRestore("account-a"))
         assertTrue(store.recordPendingRestore("account-b"))
@@ -51,7 +49,7 @@ class PushTokenStoreTest {
     /** A queued rollback and its registration clear land in one commit, retried when the first write fails. */
     @Test
     fun pendingRestoreAndItsClearCommitTogetherWithRetry() {
-        val preferences = FakeSharedPreferences(ArrayDeque(listOf(false, true)))
+        val preferences = InMemorySharedPreferences(false, true)
         val store = PushTokenStore(preferences)
         assertTrue(store.recordPendingRestore("account-a"))
         assertEquals(2, preferences.commitCalls)
@@ -62,7 +60,7 @@ class PushTokenStoreTest {
     /** A new generation and its eligible exhausted-budget reset must share one commit. */
     @Test
     fun wakeRecordAndEpisodeAdmissionCommitAtomically() {
-        val preferences = FakeSharedPreferences()
+        val preferences = InMemorySharedPreferences()
         val store = PushTokenStore(preferences)
         assertTrue(store.recordPendingPushWakeCatchUp())
         repeat(PUSH_WAKE_MAX_ATTEMPTS) {
@@ -82,10 +80,7 @@ class PushTokenStoreTest {
     /** A failed combined commit cannot report a recorded wake while leaving the exhausted budget durable. */
     @Test
     fun wakeRecordAndEpisodeAdmissionShareTheSameFailureResult() {
-        val commitResults = ArrayDeque<Boolean>()
-        repeat(1 + PUSH_WAKE_MAX_ATTEMPTS) { commitResults += true }
-        commitResults += false
-        val preferences = FakeSharedPreferences(commitResults)
+        val preferences = InMemorySharedPreferences(List(1 + PUSH_WAKE_MAX_ATTEMPTS) { true } + false)
         val store = PushTokenStore(preferences)
         assertTrue(store.recordPendingPushWakeCatchUp())
         repeat(PUSH_WAKE_MAX_ATTEMPTS) {
@@ -100,7 +95,7 @@ class PushTokenStoreTest {
     /** Native work must not run when reserving its finite budget fails on disk. */
     @Test
     fun wakeBudgetReportsCommitFailure() {
-        val preferences = FakeSharedPreferences(ArrayDeque(listOf(true, false)))
+        val preferences = InMemorySharedPreferences(true, false)
         val store = PushTokenStore(preferences)
         assertTrue(store.recordPendingPushWakeCatchUp())
         assertEquals(
@@ -121,7 +116,7 @@ class PushTokenStoreTest {
     /** Losing acknowledgement can cause another fetch after restart but cannot report durable success. */
     @Test
     fun wakeAcknowledgementReportsCommitFailure() {
-        val preferences = FakeSharedPreferences(ArrayDeque(listOf(true, false)))
+        val preferences = InMemorySharedPreferences(true, false)
         val store = PushTokenStore(preferences)
         store.recordPendingPushWakeCatchUp()
         assertFalse(store.clearPendingPushWakeCatchUp(store.pendingPushWakeCatchUpGeneration()))
@@ -255,7 +250,7 @@ class PushTokenStoreTest {
 
     @Test
     fun legacyPushWakeBooleanActsAsAnObservedGeneration() {
-        val legacy = FakeSharedPreferences()
+        val legacy = InMemorySharedPreferences()
         legacy.edit().putBoolean("pending_push_wake_catch_up", true).commit()
 
         val store = PushTokenStore(legacy)
@@ -292,7 +287,7 @@ class PushTokenStoreTest {
     /** A failed disk commit is retried even though SharedPreferences already exposes the in-memory marker. */
     @Test
     fun recordPendingClearRecommitsAnInMemoryMarkerAfterCommitFailure() {
-        val preferences = FakeSharedPreferences(ArrayDeque(listOf(false, true)))
+        val preferences = InMemorySharedPreferences(false, true)
         val store = PushTokenStore(preferences)
 
         assertFalse(store.recordPendingClear("npub-a"))
@@ -419,7 +414,7 @@ class PushTokenStoreTest {
 
     @Test
     fun concurrentRecordPendingClearKeepsEveryUpdate() {
-        val prefs = FakeSharedPreferences()
+        val prefs = InMemorySharedPreferences()
         val threads = 16
         val perThread = 64
         val start = CountDownLatch(1)
@@ -440,7 +435,7 @@ class PushTokenStoreTest {
 
     @Test
     fun concurrentClearPendingRemovesEveryRef() {
-        val prefs = FakeSharedPreferences()
+        val prefs = InMemorySharedPreferences()
         val refs = (0 until 512).map { "acct-$it" }
         val seed = PushTokenStore(prefs)
         refs.forEach { seed.recordPendingClear(it) }
@@ -462,7 +457,7 @@ class PushTokenStoreTest {
 
     @Test
     fun concurrentRecordsToClearsAndDisablesDoNotCrossContaminate() {
-        val prefs = FakeSharedPreferences()
+        val prefs = InMemorySharedPreferences()
         val n = 256
         val start = CountDownLatch(1)
 
@@ -489,146 +484,5 @@ class PushTokenStoreTest {
         assertTrue(store.pendingDisables().none { it.startsWith("clear-") })
     }
 
-    private fun store() = PushTokenStore(FakeSharedPreferences())
-
-    /**
-     * In-memory [SharedPreferences] for JVM unit tests — no Robolectric. Only the
-     * surface [PushTokenStore] touches (getString / getStringSet / edit with
-     * putString, putStringSet, remove, apply) carries real behavior; the rest
-     * are inert. Backed by a synchronized map so the only race left for the
-     * concurrency tests to expose is PushTokenStore's own read-modify-write, not
-     * corruption inside the fake. [getStringSet] returns the live backing set
-     * (the documented Android sharing hazard) on purpose, so the defensive-copy
-     * tests genuinely exercise pendingClears()/pendingDisables().
-     */
-    private class FakeSharedPreferences(
-        private val commitResults: ArrayDeque<Boolean> = ArrayDeque(),
-    ) : SharedPreferences {
-        private val values: MutableMap<String, Any?> = Collections.synchronizedMap(HashMap())
-        var commitCalls = 0
-            private set
-
-        override fun getString(
-            key: String?,
-            defValue: String?,
-        ): String? = (values[key] as? String) ?: defValue
-
-        @Suppress("UNCHECKED_CAST")
-        override fun getStringSet(
-            key: String?,
-            defValues: MutableSet<String>?,
-        ): MutableSet<String>? = (values[key] as? MutableSet<String>) ?: defValues
-
-        override fun edit(): SharedPreferences.Editor = FakeEditor()
-
-        override fun getAll(): MutableMap<String, *> = values
-
-        override fun getInt(
-            key: String?,
-            defValue: Int,
-        ): Int = (values[key] as? Int) ?: defValue
-
-        override fun getLong(
-            key: String?,
-            defValue: Long,
-        ): Long = (values[key] as? Long) ?: defValue
-
-        override fun getFloat(
-            key: String?,
-            defValue: Float,
-        ): Float = defValue
-
-        override fun getBoolean(
-            key: String?,
-            defValue: Boolean,
-        ): Boolean = (values[key] as? Boolean) ?: defValue
-
-        override fun contains(key: String?): Boolean = values.containsKey(key)
-
-        override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
-
-        override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
-
-        private inner class FakeEditor : SharedPreferences.Editor {
-            private val puts: MutableMap<String, Any?> = HashMap()
-            private val removals: MutableSet<String> = HashSet()
-
-            override fun putString(
-                key: String,
-                value: String?,
-            ): SharedPreferences.Editor {
-                puts[key] = value
-                return this
-            }
-
-            override fun putStringSet(
-                key: String,
-                values: MutableSet<String>?,
-            ): SharedPreferences.Editor {
-                // Store an independent copy so the editor input can't alias the
-                // backing set; the store owns its own instance thereafter.
-                puts[key] = values?.let { LinkedHashSet(it) }
-                return this
-            }
-
-            override fun putInt(
-                key: String,
-                value: Int,
-            ): SharedPreferences.Editor {
-                puts[key] = value
-                return this
-            }
-
-            override fun putLong(
-                key: String,
-                value: Long,
-            ): SharedPreferences.Editor {
-                puts[key] = value
-                return this
-            }
-
-            override fun putFloat(
-                key: String,
-                value: Float,
-            ): SharedPreferences.Editor {
-                puts[key] = value
-                return this
-            }
-
-            override fun putBoolean(
-                key: String,
-                value: Boolean,
-            ): SharedPreferences.Editor {
-                puts[key] = value
-                return this
-            }
-
-            override fun remove(key: String): SharedPreferences.Editor {
-                removals += key
-                return this
-            }
-
-            override fun clear(): SharedPreferences.Editor {
-                synchronized(values) { values.clear() }
-                return this
-            }
-
-            override fun commit(): Boolean {
-                commitCalls += 1
-                flush()
-                return commitResults.removeFirstOrNull() ?: true
-            }
-
-            override fun apply() = flush()
-
-            private fun flush() {
-                synchronized(values) {
-                    removals.forEach { values.remove(it) }
-                    values.putAll(puts)
-                }
-                puts.clear()
-                removals.clear()
-            }
-        }
-    }
+    private fun store() = PushTokenStore(InMemorySharedPreferences())
 }

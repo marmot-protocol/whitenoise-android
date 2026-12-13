@@ -707,7 +707,7 @@
       "family": "conversation/composer",
       "policy": "ordinary",
       "test_ids": [
-        "CON-104",
+        "CON-106",
         "SCR-001",
         "SCR-002",
         "SCR-003",

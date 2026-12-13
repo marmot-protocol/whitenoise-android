@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
@@ -165,10 +166,5 @@ class GroupDetailsDeleteTest {
         }
     }
 
-    private fun groupDetailsSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing GroupDetailsScreen.kt source file")
+    private fun groupDetailsSource(): File = mainSourceFile("ui/group/GroupDetailsScreen.kt")
 }

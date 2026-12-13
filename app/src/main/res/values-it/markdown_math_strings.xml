@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="markdown_math_copy_source">Copia espressione TeX</string>
+    <string name="markdown_math_accessibility_format">Equazione: %1$s</string>
+</resources>

@@ -59,7 +59,7 @@
         "anchor": "fun composerAttachmentMenuItems(",
         "test_ids": [
           "MED-001",
-          "CON-104"
+          "CON-106"
         ]
       },
       {
@@ -67,7 +67,7 @@
         "surface": "Insert date and time composer action",
         "anchor": "fun composerDateTimeItem(",
         "test_ids": [
-          "CON-104"
+          "CON-106"
         ]
       },
       {
@@ -76,7 +76,7 @@
         "anchor": "fun rememberComposerBarAttachmentMenu(",
         "test_ids": [
           "MED-001",
-          "CON-104"
+          "CON-106"
         ]
       }
     ],
@@ -175,7 +175,7 @@
         "surface": "string:composer_insert_date_time",
         "anchor": "R.string.composer_insert_date_time",
         "test_ids": [
-          "CON-104"
+          "CON-106"
         ]
       },
       {
@@ -184,7 +184,7 @@
         "anchor": "R.string.explanation_composer_insert_date_time",
         "test_ids": [
           "CON-048",
-          "CON-104"
+          "CON-106"
         ]
       }
     ],

@@ -30,6 +30,7 @@ import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import dev.ipf.whitenoise.android.audio.VoiceDraftStore
 import dev.ipf.whitenoise.android.audio.VoiceNoteKey
+import dev.ipf.whitenoise.android.audio.minimalCleanM4aBytes
 import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
 import dev.ipf.whitenoise.android.media.editor.EditorStringStore
 import dev.ipf.whitenoise.android.media.editor.MessageDraftGateway
@@ -123,7 +124,8 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val store = VoiceDraftStore(context.noBackupFilesDir.resolve("voice-drafts"))
         val key = VoiceNoteKey(account, groupIdHex)
-        val capture = store.recordingDirectory(key).resolve("voice-fixture.m4a").apply { writeText("audio") }
+        val capture =
+            store.recordingDirectory(key).resolve("voice-fixture.m4a").apply { writeBytes(minimalCleanM4aBytes()) }
         return checkNotNull(store.commit(key, capture, 2_000L, stopReason = null)).file
     }
 

@@ -2,22 +2,22 @@ package dev.ipf.whitenoise.android.diagnostics
 
 import dev.ipf.whitenoise.android.chatsControllerSource
 import dev.ipf.whitenoise.android.conversationControllerSource
+import dev.ipf.whitenoise.android.mainKotlinFiles
+import dev.ipf.whitenoise.android.mainSource
+import dev.ipf.whitenoise.android.mainSourceFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class PerformanceLogReleaseSafetyTest {
     @Test
     fun onlyTypedEmitterOwnsTheWNPerfTag() {
-        val sourceRoot = sourceDirectory()
+        val sourceRoot = mainSourceFile()
         val owners =
-            sourceRoot
-                .walkTopDown()
-                .filter { it.isFile && it.extension == "kt" && it.readText().contains("\"WNPerf\"") }
+            mainKotlinFiles()
+                .filter { it.readText().contains("\"WNPerf\"") }
                 .map { it.relativeTo(sourceRoot).invariantSeparatorsPath }
-                .toList()
 
         assertEquals(listOf("diagnostics/PerformanceDiagnostics.kt"), owners)
     }
@@ -81,11 +81,5 @@ class PerformanceLogReleaseSafetyTest {
         }
     }
 
-    private fun source(relativePath: String): String = File(sourceDirectory(), relativePath).readText()
-
-    private fun sourceDirectory(): File =
-        sequenceOf(
-            File("src/main/java/dev/ipf/whitenoise/android"),
-            File("app/src/main/java/dev/ipf/whitenoise/android"),
-        ).firstOrNull(File::isDirectory) ?: error("Missing Android source directory")
+    private fun source(relativePath: String): String = mainSource(relativePath)
 }

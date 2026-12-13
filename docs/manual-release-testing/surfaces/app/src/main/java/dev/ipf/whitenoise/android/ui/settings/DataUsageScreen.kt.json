@@ -36,6 +36,24 @@
         ]
       },
       {
+        "surface": "Data usage consent saves: class ConsentSaves",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+        "anchor": "class ConsentSaves(",
+        "test_ids": [
+          "MED-038",
+          "MED-057"
+        ]
+      },
+      {
+        "surface": "Data usage app-lived consent save scope: rememberConsentSaves(appState.mutationsScope)",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+        "anchor": "rememberConsentSaves(appState.mutationsScope)",
+        "test_ids": [
+          "MED-038",
+          "MED-057"
+        ]
+      },
+      {
         "surface": "DownloadNetworkOptions",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
         "anchor": "fun DownloadNetworkOptions(",

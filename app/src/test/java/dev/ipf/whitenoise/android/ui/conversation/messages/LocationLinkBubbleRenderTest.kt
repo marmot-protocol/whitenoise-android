@@ -39,7 +39,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h730dp-mdpi")
 @OptIn(ExperimentalCoroutinesApi::class)
-class LocationLinkBubbleRenderTest : MessageBubbleFileAttachmentFixtures() {
+class LocationLinkBubbleRenderTest : MessageBubbleScreenshotFixtures() {
     @get:Rule val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
 
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()

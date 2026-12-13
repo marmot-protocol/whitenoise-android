@@ -36,16 +36,19 @@ operations and recovery. Follow [MDK's host boundary](https://github.com/marmot-
 
 - Follow [CI request policy](docs/ci-request-policy.md): batch related fixups into
   one candidate push, reuse exact-head results and request previews only for an
-  actual debugging/human-test candidate. All CI-covered compilation, tests,
-  lint and preview builds run on GitHub; do not duplicate them locally. Required
-  scoped screenshot baseline regeneration remains local where CI cannot produce it.
+  actual debugging/human-test candidate. Before a `develop` PR is ready for review,
+  run `just precommit` and the tests affected by the change. Record the commands
+  and results in the PR. Use `ci:full` and verify the exact-head run when the
+  relevant tests require the full core matrix. Device and release qualification
+  use their existing workflows. Regenerate scoped screenshot baselines locally
+  when CI cannot produce them.
 - Preserve unrelated changes and active owners. Check live ownership with
   [issue intake](.agents/skills/issue-intake/SKILL.md) before implementing an issue.
   Follow repository signing, review and publication requirements.
 - Follow existing Kotlin/Compose patterns; close subscriptions, cancel screen jobs,
   and reject late results after account/chat changes.
 - Follow [change validation](.agents/skills/change-validation/SKILL.md) for
-  non-compiling preflight and exact-head CI, including docs-only changes.
+  local preflight and exact-head CI, including docs-only changes.
   State-wiping connected tests require explicit authorization.
 - Before sending any preview for human testing, record two successful smoke tests
   on its exact signed APK: an in-place upgrade over a populated install using the

@@ -7,10 +7,11 @@ description: Choose and report White Noise Android verification for a specific c
 
 Identify the changed behavior, real entry point, current base and candidate commit. Read the
 [CI request policy](../../../docs/ci-request-policy.md) for exact-head checks, test selection, retries and previews.
-Run applicable non-compiling preflight such as patch whitespace and checked links. Hosted CI runs compilation,
-tests, lint and APK builds. Record the actual classifier result, applicable tooling and documentation validators,
-and required aggregate even for docs-only changes. Regular allowlisted guidance can qualify as docs-only. Skill
-files, symlink adapters and workflows use the classifier's conservative path.
+Before a `develop` PR is ready for review, run `just precommit` and the tests affected by the change. Record commands
+and results in the PR, and use exact-head hosted CI for tests that require it. Keep the existing device and
+release qualification gates. Record the actual classifier result, applicable tooling and documentation
+validators, and required aggregate even for docs-only changes. Regular allowlisted guidance can qualify as
+docs-only. Skill files, symlink adapters and workflows use the classifier's conservative path.
 
 Load the policy for the part of the change that needs it.
 

@@ -7,7 +7,6 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.settings.AboutContent
 import dev.ipf.whitenoise.android.ui.settings.BugReportContent
 import dev.ipf.whitenoise.android.ui.settings.HelpScreen
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -15,11 +14,7 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class HelpAboutScreenshotTest : ShotsComposeTest() {
     @Test fun helpLight() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                HelpScreen(onBack = {}, onOpenBugReport = {}, onOpenAbout = {})
-            }
-        }
+        composeRule.setThemedContent { HelpScreen(onBack = {}, onOpenBugReport = {}, onOpenAbout = {}) }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/help_light.png")
     }
 
@@ -44,7 +39,7 @@ class HelpAboutScreenshotTest : ShotsComposeTest() {
 
     /** Build facts and legal links at 200% font scale with mirrored navigation. */
     @Test fun aboutLargeRtl() {
-        renderAbout(dark = true, amoled = true, fontScale = 2f, rtl = true)
+        renderAbout(look = ShotsLook.AmoledLargeRtl)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/about_licenses_amoled_large_rtl.png")
     }
 
@@ -55,32 +50,23 @@ class HelpAboutScreenshotTest : ShotsComposeTest() {
     }
 
     private fun renderBugReport(accepted: Boolean) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                BugReportContent(onBack = {}, onOpenReport = { accepted })
-            }
-        }
+        composeRule.setThemedContent { BugReportContent(onBack = {}, onOpenReport = { accepted }) }
     }
 
     private fun renderAbout(
         developerMode: Boolean = false,
-        dark: Boolean = false,
-        amoled: Boolean = false,
-        fontScale: Float = 1f,
-        rtl: Boolean = false,
+        look: ShotsLook = ShotsLook.Light,
     ) {
-        composeRule.setContent {
-            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = fontScale, rtl = rtl) {
-                AboutContent(
-                    developerMode = developerMode,
-                    versionName = "1.4.0",
-                    buildNumber = "140",
-                    mdkShortSha = "0a5ab20",
-                    onBack = {},
-                    onOpenLicenses = { true },
-                    onOpenPrivacy = { true },
-                )
-            }
+        composeRule.setThemedContent(look) {
+            AboutContent(
+                developerMode = developerMode,
+                versionName = "1.4.0",
+                buildNumber = "140",
+                mdkShortSha = "0a5ab20",
+                onBack = {},
+                onOpenLicenses = { true },
+                onOpenPrivacy = { true },
+            )
         }
     }
 }

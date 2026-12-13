@@ -12,9 +12,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -94,8 +94,7 @@ internal fun DataUsageScreen(
     var qualityPicker by rememberSaveable { mutableStateOf(false) }
     var stopConfirmation by rememberSaveable { mutableStateOf(false) }
     val eraseAll = remember { EraseAllAppDataUiState() }
-    // Owned by the screen, not the lazy row, so scrolling a consent row away never cancels its save.
-    val consentSaveScope = rememberCoroutineScope()
+    val consentSaves = rememberConsentSaves(appState.mutationsScope)
     val matrix = appState.mediaAutoDownloadMatrix
     val lowDataMode = appState.lowDataMode
     val paused = appState.automaticAttachmentDownloadsPaused()
@@ -196,7 +195,7 @@ internal fun DataUsageScreen(
                 }
             }
             item(key = "search.DataUsage.9") {
-                DataUsageRemoteMediaPreviewsGroup(appState = appState, scope = consentSaveScope)
+                DataUsageRemoteMediaPreviewsGroup(appState = appState, saves = consentSaves)
             }
             item(key = "search.DataUsage.12") {
                 DataUsageLowDataModeGroup(lowDataMode = lowDataMode, onToggle = appState::updateLowDataMode)
@@ -403,12 +402,14 @@ private fun DataUsageQualityRow(
 @Composable
 private fun DataUsageRemoteMediaPreviewsGroup(
     appState: WhiteNoiseAppState,
-    scope: CoroutineScope,
+    saves: ConsentSaves,
 ) {
     val previewPreferences = appState.publicJpegPreviewPreferences
     val previewChoices by previewPreferences.state.collectAsStateWithLifecycle()
+    val previewSaving by previewPreferences.savingAccounts.collectAsStateWithLifecycle()
     val remoteGiphyPreferences = appState.remoteGiphyAutoLoadPreferences
     val remoteGiphyChoices by remoteGiphyPreferences.state.collectAsStateWithLifecycle()
+    val remoteGiphySaving by remoteGiphyPreferences.savingAccounts.collectAsStateWithLifecycle()
     val previewAccount = appState.activeAccountRef
     val previewAccountId = appState.accounts.firstOrNull { it.label == previewAccount }?.accountIdHex
     SettingsGroup {
@@ -416,7 +417,7 @@ private fun DataUsageRemoteMediaPreviewsGroup(
             DataUsageRemoteToggleRow(
                 context = context,
                 appState = appState,
-                scope = scope,
+                saves = saves,
                 accountRef = previewAccount,
                 accountId = previewAccountId,
                 title = stringResource(R.string.public_jpeg_previews_title),
@@ -425,6 +426,8 @@ private fun DataUsageRemoteMediaPreviewsGroup(
                 iconRes = R.drawable.ic_imagesmode,
                 testTag = "data_usage.public_jpeg_previews",
                 checked = previewChoices[previewAccountId] == true,
+                savingFromStore = previewAccountId != null && previewAccountId in previewSaving,
+                isStoreSaving = { it in previewPreferences.savingAccounts.value },
                 onBeforeDisable = { accountId ->
                     previewPreferences.revoke(accountId)
                     appState.publicJpegPreviewLoader.clearPixels(accountId)
@@ -436,7 +439,7 @@ private fun DataUsageRemoteMediaPreviewsGroup(
             DataUsageRemoteToggleRow(
                 context = context,
                 appState = appState,
-                scope = scope,
+                saves = saves,
                 accountRef = previewAccount,
                 accountId = previewAccountId,
                 title = stringResource(R.string.remote_giphy_auto_load_title),
@@ -445,6 +448,8 @@ private fun DataUsageRemoteMediaPreviewsGroup(
                 iconRes = R.drawable.ic_gif,
                 testTag = "data_usage.remote_giphy_auto_load",
                 checked = remoteGiphyChoices[previewAccountId] == true,
+                savingFromStore = previewAccountId != null && previewAccountId in remoteGiphySaving,
+                isStoreSaving = { it in remoteGiphyPreferences.savingAccounts.value },
                 onBeforeDisable = remoteGiphyPreferences::revoke,
                 onSave = remoteGiphyPreferences::setEnabled,
             )
@@ -452,16 +457,30 @@ private fun DataUsageRemoteMediaPreviewsGroup(
     }
 }
 
+/** App-lived save scope plus the in-flight consent saves, keyed by row and account, that keep a row locked. */
+private class ConsentSaves(
+    val scope: CoroutineScope,
+) {
+    val pending = mutableStateMapOf<String, Boolean>()
+}
+
+/**
+ * Remembers [ConsentSaves] at screen level, above the lazy list, bound to an app-lived [scope] so scrolling a consent
+ * row away or leaving Data usage neither cancels an in-flight save nor unlocks the row while the save is still pending.
+ */
+@Composable
+private fun rememberConsentSaves(scope: CoroutineScope): ConsentSaves = remember(scope) { ConsentSaves(scope) }
+
 /**
  * Switch row for a per-account remote-media consent: disabling calls [onBeforeDisable] first so it takes effect
- * immediately, then [onSave] persists in the screen-owned [scope] and a false result shows a save-failed notice.
+ * immediately, then [onSave] persists in the app-lived [saves] scope and a false result shows a save-failed notice.
  */
 @Composable
 @Suppress("LongParameterList")
 private fun DataUsageRemoteToggleRow(
     context: SettingsRowContext,
     appState: WhiteNoiseAppState,
-    scope: CoroutineScope,
+    saves: ConsentSaves,
     accountRef: String?,
     accountId: String?,
     title: String,
@@ -470,10 +489,13 @@ private fun DataUsageRemoteToggleRow(
     @DrawableRes iconRes: Int,
     testTag: String,
     checked: Boolean,
+    savingFromStore: Boolean,
+    isStoreSaving: (String) -> Boolean,
     onBeforeDisable: (String) -> Unit,
     onSave: suspend (String, Boolean) -> Boolean,
 ) {
-    var saving by remember(accountRef) { mutableStateOf(false) }
+    val saveKey = accountId?.let { "$testTag/$it" }
+    val saving = savingFromStore || (saveKey != null && saves.pending[saveKey] == true)
     SettingsSwitch(
         context = context,
         title = title,
@@ -483,17 +505,26 @@ private fun DataUsageRemoteToggleRow(
         modifier = Modifier.testTag(testTag),
         explanation = explanation,
         onCheckedChange = { enabled ->
-            if (accountId != null && !saving) {
-                if (!enabled) onBeforeDisable(accountId)
-                saving = true
-                scope.launch {
-                    try {
-                        val saved = onSave(accountId, enabled)
-                        if (!saved && appState.activeAccountRef == accountRef) {
-                            appState.present(R.string.public_jpeg_preview_save_failed)
+            val currentSaveKey = saveKey
+            if (accountId != null && currentSaveKey != null) {
+                val alreadySaving = saves.pending[currentSaveKey] == true || isStoreSaving(accountId)
+                if (!alreadySaving) {
+                    if (!enabled) onBeforeDisable(accountId)
+                    saves.pending[currentSaveKey] = true
+                    val launchGeneration = appState.runtimeGeneration
+                    saves.scope.launch {
+                        try {
+                            val saved = onSave(accountId, enabled)
+                            if (
+                                !saved &&
+                                appState.activeAccountRef == accountRef &&
+                                appState.runtimeGeneration == launchGeneration
+                            ) {
+                                appState.present(R.string.public_jpeg_preview_save_failed)
+                            }
+                        } finally {
+                            saves.pending.remove(currentSaveKey)
                         }
-                    } finally {
-                        saving = false
                     }
                 }
             }

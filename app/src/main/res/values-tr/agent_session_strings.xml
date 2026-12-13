@@ -100,4 +100,7 @@
     <string name="agent_account_badge_description">Yapay zekâ ajanı</string>
     <string name="agent_setting_suggestions">Öneriler. Kullanılabilirlik aracıya bağlıdır.</string>
     <string name="agent_setting_no_choices">Bu aracı henüz seçenek paylaşmadı.</string>
+    <string name="agent_attachment_cant_read_one">%1$s bu dosyayı okuyamıyor</string>
+    <string name="agent_attachment_cant_read_all">%1$s bu dosyaların tümünü okuyamıyor</string>
+    <string name="agent_attachment_some_agents_cant_read">Bazı ajanlar bu dosyaların tümünü okuyamıyor</string>
 </resources>

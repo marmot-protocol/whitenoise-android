@@ -302,7 +302,7 @@ def lookup(api, repo, event, action, ci_mode, tree, head_sha, blobs, base_ref, b
             and SHA_PATTERN.fullmatch(base_sha) and SHA_PATTERN.fullmatch(tree)):
         run_id, note = attested_run(api, repo, tree, accepted_lanes(ci_mode), blobs, base_sha)
         return ('tree', run_id, '') if run_id else (NONE, '', note)
-    if event == 'push' and SHA_PATTERN.fullmatch(head_sha):
+    if event == 'push' and base_ref == PUSH_BRANCH and SHA_PATTERN.fullmatch(head_sha):
         run_id = queue_run(api, repo, head_sha)
         return ('push', run_id, '') if run_id else (NONE, '', '')
     return NONE, '', ''
@@ -360,7 +360,7 @@ def main():
     parser.add_argument('--mode', required=True, help='Lane selected by check_ci_changes.py')
     parser.add_argument('--docs-only', default='false')
     parser.add_argument('--head-sha', default='')
-    parser.add_argument('--base-ref', default='')
+    parser.add_argument('--base-ref', default='', help='PR target branch or pushed branch')
     parser.add_argument('--base-sha', default='', help='Verified PR base from classification')
     parser.add_argument('--before', default='', help='Commit the pushed branch pointed at before the push')
     parser.add_argument('--setting', default='', help='Repository variable ANDROID_CI_REUSE')

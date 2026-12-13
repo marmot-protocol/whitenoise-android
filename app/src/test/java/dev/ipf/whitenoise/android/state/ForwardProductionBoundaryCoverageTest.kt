@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSourceFile
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -181,34 +182,14 @@ class ForwardProductionBoundaryCoverageTest {
     }
 
     /** Locates the production forward diagnostics source in root- and module-scoped test layouts. */
-    private fun forwardDiagnosticsSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/ForwardDiagnostics.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/ForwardDiagnostics.kt"),
-        ).firstOrNull(File::exists) ?: error("Missing ForwardDiagnostics.kt source file")
+    private fun forwardDiagnosticsSource(): File = mainSourceFile("state/ForwardDiagnostics.kt")
 
-    private fun appStateSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
-        ).firstOrNull(File::exists) ?: error("Missing AppState.kt source file")
+    private fun appStateSource(): File = mainSourceFile("state/AppState.kt")
 
-    private fun appForwardingSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/AppForwarding.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/AppForwarding.kt"),
-        ).firstOrNull(File::exists) ?: error("Missing AppForwarding.kt source file")
+    private fun appForwardingSource(): File = mainSourceFile("state/AppForwarding.kt")
 
     /** Locates the extracted production transport in root- and module-scoped test layouts. */
-    private fun transportSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/AppStateForwardTransport.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/AppStateForwardTransport.kt"),
-        ).firstOrNull(File::exists) ?: error("Missing AppStateForwardTransport.kt source file")
+    private fun transportSource(): File = mainSourceFile("state/AppStateForwardTransport.kt")
 
-    private fun messageForwardingSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/MessageForwarding.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/MessageForwarding.kt"),
-        ).firstOrNull(File::exists) ?: error("Missing MessageForwarding.kt source file")
+    private fun messageForwardingSource(): File = mainSourceFile("state/MessageForwarding.kt")
 }

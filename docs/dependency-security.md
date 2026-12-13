@@ -265,6 +265,10 @@ merge. This adds a required maintainer review step to Gradle updates.
    Never repair an unknown download with broad trust, a global exclusion or an
    unlocked classpath. Keep any failed candidate's evidence for diagnosis.
 
+For Kotlin compiler updates, also dispatch `codeql.yml` on the candidate branch.
+Confirm both Play and Zapstore compile and analyze successfully and that code
+scanning reports both analysis categories for that commit before merging.
+
 Land Gradle dependency updates one at a time. Each assembly rewrites
 `reviewed_from` and the retained `gradle/dependency-evidence/` files, so two update
 branches always conflict; rebase the next one onto the merged update and capture

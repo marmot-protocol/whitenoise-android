@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSourceFile
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -212,10 +213,5 @@ class IdentityCreationFlowTest {
         running: Boolean = true,
     ) = stateBAccount(label, accountIdHex).copy(running = running)
 
-    private fun appStateSource(name: String = "AppState.kt"): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/$name"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/$name"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing $name source file")
+    private fun appStateSource(name: String = "AppState.kt"): File = mainSourceFile("state/$name")
 }

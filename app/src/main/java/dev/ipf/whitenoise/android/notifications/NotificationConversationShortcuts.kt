@@ -213,7 +213,9 @@ internal class NotificationConversationShortcuts(
                 reuseCachedShortcut(shortcutId, snapshot, isPublishAllowed, holdForPost)?.let { return it }
             }
             val intent = interactions.conversationShortcutOpenIntent(update, content)
-            val build = { shareEligible: Boolean ->
+            // Notification shortcuts preserve the unkeyed channel identity, so Direct Share is published
+            // exclusively under separate install-keyed IDs in ShareShortcutPublisher (#5135).
+            val shortcut =
                 conversationShortcutInfo(
                     shortcutId = shortcutId,
                     snapshot = snapshot,
@@ -221,13 +223,9 @@ internal class NotificationConversationShortcuts(
                     locusId = locusId,
                     sender = notificationShortcutSender(content, ownedSender),
                     conversationAvatarBitmap = ownedConversationAvatar,
-                    directShareEligible = shareEligible,
                     content = content,
                 )
-            }
-            val shortcut = build(directShareEligible)
-            // A refresh that retains this shortcut for its card keeps a twin that is never a share target (#3322).
-            val retainable = if (directShareEligible) build(false) else shortcut
+            val retainable = shortcut
             synchronized(UserEventNotificationGroup.mutationLock) {
                 // A cap filled by protected shortcuts skips the publication, and the card keeps the existing fallback.
                 if (isPublishAllowed() && pruneConversationShortcutsBeforePublish(shortcutId)) {
@@ -307,7 +305,6 @@ internal class NotificationConversationShortcuts(
         locusId: LocusIdCompat,
         sender: Person,
         conversationAvatarBitmap: android.graphics.Bitmap?,
-        directShareEligible: Boolean,
         content: LocalNotificationContent,
     ): ShortcutInfoCompat {
         val builder =
@@ -324,9 +321,6 @@ internal class NotificationConversationShortcuts(
             builder.setIcon(
                 notificationConversationIcon(snapshot.longLabel, snapshot.shortcutId, conversationAvatarBitmap),
             )
-        }
-        if (directShareEligible) {
-            builder.setCategories(setOf(CONVERSATION_SHARE_TARGET_CATEGORY))
         }
         return builder.build()
     }

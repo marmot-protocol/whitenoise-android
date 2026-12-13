@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.group
 
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.media.ImageUploadPreparationException
 import dev.ipf.whitenoise.android.state.AppText
 import org.junit.Assert.assertEquals
@@ -157,9 +158,5 @@ class GroupImageFailureDetailTest {
         )
     }
 
-    private fun source(relativePath: String): File =
-        listOf(
-            File("app/src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-            File("src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-        ).firstOrNull(File::isFile) ?: error("Missing source: $relativePath")
+    private fun source(relativePath: String): File = mainSourceFile(relativePath)
 }

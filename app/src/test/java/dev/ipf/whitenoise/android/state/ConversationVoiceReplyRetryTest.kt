@@ -9,6 +9,7 @@ import dev.ipf.marmotkit.MediaUploadRequestFfi
 import dev.ipf.marmotkit.MediaUploadResultFfi
 import dev.ipf.marmotkit.MediaUploadSubmissionFfi
 import dev.ipf.marmotkit.ProductRecordResultFfi
+import dev.ipf.whitenoise.android.audio.minimalCleanM4aBytes
 import dev.ipf.whitenoise.android.core.TimelineProjector
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.mediaReference
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.projectedMediaMessage
@@ -59,7 +60,7 @@ class ConversationVoiceReplyRetryTest {
             val recording =
                 java.io.File
                     .createTempFile("voice-reply", ".m4a")
-                    .apply { writeBytes(byteArrayOf(1, 2, 3)) }
+                    .apply { writeBytes(minimalCleanM4aBytes()) }
             try {
                 controller.retryMembers()
                 assertTrue("The fixture must admit media before testing upload Retry", controller.canSendMessages)

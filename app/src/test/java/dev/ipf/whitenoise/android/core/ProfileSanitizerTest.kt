@@ -24,6 +24,47 @@ class ProfileSanitizerTest {
         assertEquals("finance", ProfileSanitizer.displayName("ﬁnance")) // ﬁ ligature
     }
 
+    /** Keeps picker emoji intact while folding the surrounding text and explicit text forms. */
+    @Test
+    fun displayNamesPreserveEmojiThatHaveCompatibilityMappings() {
+        val emoji = "‼️ ⁉️ ™️ ℹ️ Ⓜ️ ㊗️ ㊙️ 🈂️ 🈷️ 🈁 🈚 🈯 🈲 🈳 🈴 🈵 🈶 🈸 🈹 🈺 🉐 🉑"
+        for (glyph in emoji.split(' ')) {
+            assertEquals(glyph, ProfileSanitizer.displayName(glyph))
+            assertEquals("Alex $glyph Office", ProfileSanitizer.displayName("Ａlex $glyph Ｏﬃce"))
+        }
+        assertEquals("Ⓜ️🉐", ProfileSanitizer.displayName(" \u202EⓂ️🉐\u200B "))
+        assertEquals("TM M i", ProfileSanitizer.displayName("™ Ⓜ ℹ"))
+    }
+
+    /** Keeps save and read consistent when filtering exposes an explicit text selector. */
+    @Test
+    fun displayNamesFoldTextPresentationAfterFiltering() {
+        for (raw in listOf("🈚\uFE0E", "🈚\u200B\uFE0E", "🈚\u2800\uFE0E")) {
+            val saved = ProfileSanitizer.displayName(raw)
+            assertEquals("無\uFE0E", saved)
+            assertEquals(saved, ProfileSanitizer.displayName(saved))
+        }
+    }
+
+    /** Truncates without splitting an emoji or leaving a trailing space that the next read will remove. */
+    @Test
+    fun displayNameLimitKeepsCompatibilityEmojiWhole() {
+        val prefix = "A".repeat(79)
+        assertEquals(prefix, ProfileSanitizer.displayName(prefix + "Ⓜ️"))
+        assertEquals(prefix, ProfileSanitizer.displayName(prefix + "🈂️"))
+        assertEquals(prefix + "🉐", ProfileSanitizer.displayName(prefix + "🉐"))
+
+        val separatedPrefix = "A".repeat(78)
+        for (glyph in listOf("Ⓜ️", "🈂️")) {
+            val saved = ProfileSanitizer.displayName("$separatedPrefix $glyph")
+            assertEquals(separatedPrefix, saved)
+            assertEquals(saved, ProfileSanitizer.displayName(saved))
+        }
+        val savedAtSpace = ProfileSanitizer.displayName("$separatedPrefix🈁 X")
+        assertEquals("$separatedPrefix🈁", savedAtSpace)
+        assertEquals(savedAtSpace, ProfileSanitizer.displayName(savedAtSpace))
+    }
+
     @Test
     fun displayNamesStripExtraInvisibleFormatCharsButKeepEmojiJoiners() {
         // Soft hyphen / word joiner / invisible operators are spoofing noise.

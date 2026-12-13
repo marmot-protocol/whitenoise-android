@@ -72,7 +72,7 @@ class GiphySearchSheetScreenshotTest : ShotsComposeTest() {
         composeRule.runOnIdle { assertEquals(true, retried) }
     }
 
-    /** Idle offers an opt-in Browse trending GIFs button and fetches nothing until it is tapped. */
+    /** Idle shows the opt-in Browse trending GIFs button, and tapping it invokes the trending callback. */
     @Test fun idleOffersOptInBrowseTrending() {
         var browsedTrending = false
         val field = TextFieldState("")

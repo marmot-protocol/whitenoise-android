@@ -102,4 +102,7 @@
     <string name="agent_account_badge_description">Agente IA</string>
     <string name="agent_setting_suggestions">Suggerimenti. La disponibilità dipende dall’agente.</string>
     <string name="agent_setting_no_choices">Questo agente non ha ancora condiviso opzioni.</string>
+    <string name="agent_attachment_cant_read_one">%1$s non può leggere questo file</string>
+    <string name="agent_attachment_cant_read_all">%1$s non può leggere tutti questi file</string>
+    <string name="agent_attachment_some_agents_cant_read">Alcuni agenti non possono leggere tutti questi file</string>
 </resources>

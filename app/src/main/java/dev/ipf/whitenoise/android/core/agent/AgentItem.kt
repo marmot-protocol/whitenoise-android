@@ -148,12 +148,32 @@ sealed interface AgentItemBody {
         val rights: AgentSessionRights? = null,
         /** The owner's optional name for this install, such as "laptop", to tell two installs of one harness apart. */
         val label: String? = null,
+        val filesIn: AgentFilesIn? = null,
     ) : AgentItemBody
 
     /** A type this app does not know yet. The row falls back to the plain rendering. */
     data class Unknown(
         val type: String,
     ) : AgentItemBody
+}
+
+/** What the current session says the agent can read. A missing or unknown value stays unknown. */
+enum class AgentFilesIn {
+    None,
+    Images,
+    Any,
+    ;
+
+    companion object {
+        /** Maps the wire `files_in` value to its entry, or null when missing or unknown. */
+        internal fun parse(value: String?): AgentFilesIn? =
+            when (value) {
+                "none" -> None
+                "images" -> Images
+                "any" -> Any
+                else -> null
+            }
+    }
 }
 
 enum class AgentToolKind {

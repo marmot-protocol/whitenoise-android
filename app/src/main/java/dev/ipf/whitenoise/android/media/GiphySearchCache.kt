@@ -12,11 +12,6 @@ private data class GiphyCacheKey(
     val offset: Int,
 )
 
-private data class GiphyCacheEntry(
-    val page: GiphySearchPage,
-    val expiresAtMillis: Long,
-)
-
 /** Normalizes [query], [language], and [offset] into a search key, or returns null for invalid inputs. */
 private fun giphySearchCacheKey(
     query: String,
@@ -39,42 +34,27 @@ private fun giphyTrendingCacheKey(offset: Int): GiphyCacheKey? =
         else -> GiphyCacheKey(GiphyCacheMode.Trending, "", "", offset)
     }
 
-/** Drops expired entries from [entries] while the caller holds the cache lock. */
-private fun pruneExpiredGiphyEntries(
-    entries: LinkedHashMap<GiphyCacheKey, GiphyCacheEntry>,
-    nowMillis: Long,
-) {
-    val iterator = entries.entries.iterator()
-    while (iterator.hasNext()) {
-        if (iterator.next().value.expiresAtMillis <= nowMillis) {
-            iterator.remove()
-        }
-    }
-}
-
 /**
  * Bounded in-memory LRU + TTL cache for GIPHY search and trending pages keyed by
  * `(mode, language, normalized query, offset)`. Reopening the picker or revisiting a recent page
  * avoids repeating the JSON request.
  */
 internal class GiphySearchCache(
-    private val ttlMillis: Long = DEFAULT_TTL_MILLIS,
-    private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
-    private val nowMillis: () -> Long = SystemClock::elapsedRealtime,
+    ttlMillis: Long = DEFAULT_TTL_MILLIS,
+    maxEntries: Int = DEFAULT_MAX_ENTRIES,
+    nowMillis: () -> Long = SystemClock::elapsedRealtime,
 ) {
-    private val lock = Any()
-    private val entries = LinkedHashMap<GiphyCacheKey, GiphyCacheEntry>(INITIAL_CAPACITY, LOAD_FACTOR, true)
-    private var generation = 0L
+    private val store = BoundedTtlLruCache<GiphyCacheKey, GiphySearchPage>(ttlMillis, maxEntries, nowMillis)
 
     /** Captures the current clear generation so in-flight requests cannot repopulate after [clear]. */
-    fun currentGeneration(): Long = synchronized(lock) { generation }
+    fun currentGeneration(): Long = store.currentGeneration()
 
     /** Returns an unexpired cached search page for ([query], [language], [offset]), or null on miss. */
     fun getSearchPage(
         query: String,
         language: String,
         offset: Int = 0,
-    ): GiphySearchPage? = getKey(giphySearchCacheKey(query, language, offset))
+    ): GiphySearchPage? = giphySearchCacheKey(query, language, offset)?.let(store::get)
 
     /** Stores a cached search [page] if [expectedGeneration] still matches, trimming LRU entries. */
     fun putSearchPage(
@@ -84,11 +64,11 @@ internal class GiphySearchCache(
         page: GiphySearchPage,
         expectedGeneration: Long? = null,
     ) {
-        putKey(giphySearchCacheKey(query, language, offset), page, expectedGeneration)
+        giphySearchCacheKey(query, language, offset)?.let { store.put(it, page, expectedGeneration) }
     }
 
     /** Returns an unexpired cached trending page for [offset], or null on miss. */
-    fun getTrendingPage(offset: Int = 0): GiphySearchPage? = getKey(giphyTrendingCacheKey(offset))
+    fun getTrendingPage(offset: Int = 0): GiphySearchPage? = giphyTrendingCacheKey(offset)?.let(store::get)
 
     /** Stores a cached trending [page] for [offset] if [expectedGeneration] still matches. */
     fun putTrendingPage(
@@ -96,56 +76,14 @@ internal class GiphySearchCache(
         page: GiphySearchPage,
         expectedGeneration: Long? = null,
     ) {
-        putKey(giphyTrendingCacheKey(offset), page, expectedGeneration)
+        giphyTrendingCacheKey(offset)?.let { store.put(it, page, expectedGeneration) }
     }
 
     /** Evicts all cached search and trending responses and advances the generation fence. */
-    fun clear() {
-        synchronized(lock) {
-            generation += 1L
-            entries.clear()
-        }
-    }
-
-    /** Returns the unexpired page stored under [key], pruning expired entries; null for a miss or an invalid key. */
-    private fun getKey(key: GiphyCacheKey?): GiphySearchPage? {
-        if (key == null) return null
-        val now = nowMillis()
-        return synchronized(lock) {
-            pruneExpiredGiphyEntries(entries, now)
-            entries[key]?.takeIf { now < it.expiresAtMillis }?.page
-        }
-    }
-
-    /**
-     * Stores [page] under [key] with a fresh TTL and trims least-recently-used entries, unless [expectedGeneration] no
-     * longer matches.
-     */
-    private fun putKey(
-        key: GiphyCacheKey?,
-        page: GiphySearchPage,
-        expectedGeneration: Long?,
-    ) {
-        if (key == null) return
-        val now = nowMillis()
-        synchronized(lock) {
-            if (expectedGeneration == null || expectedGeneration == generation) {
-                pruneExpiredGiphyEntries(entries, now)
-                entries[key] = GiphyCacheEntry(page, now + ttlMillis)
-                val iterator = entries.entries.iterator()
-                while (entries.size > maxEntries && iterator.hasNext()) {
-                    iterator.next()
-                    iterator.remove()
-                }
-            }
-        }
-    }
+    fun clear() = store.clear()
 
     companion object {
         val shared = GiphySearchCache()
-
-        private const val INITIAL_CAPACITY = 16
-        private const val LOAD_FACTOR = 0.75f
         const val DEFAULT_TTL_MILLIS = 5L * 60L * 1_000L
         const val DEFAULT_MAX_ENTRIES = 24
     }

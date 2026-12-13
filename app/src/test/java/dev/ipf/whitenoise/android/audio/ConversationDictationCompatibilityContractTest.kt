@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.media.AudioFormat
 import android.os.ParcelFileDescriptor
 import android.speech.RecognizerIntent
+import dev.ipf.whitenoise.android.repositoryFile
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -192,7 +193,5 @@ class ConversationDictationCompatibilityContractTest {
         assertEquals(0f, conversationDictationPeak(shortArrayOf(0, Short.MAX_VALUE), 1), 0f)
     }
 
-    private fun projectFile(relative: String): File =
-        listOf(File(relative), File("../$relative")).firstOrNull(File::exists)
-            ?: error("Missing $relative")
+    private fun projectFile(relative: String): File = repositoryFile(relative)
 }

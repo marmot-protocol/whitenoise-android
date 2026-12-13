@@ -12,6 +12,7 @@ cp "$RELEASE_SCRIPT_UNDER_TEST" "$FIXTURE_DIR/repo/scripts/release.sh"
 cp "$REPO_DIR/scripts/check_marmotkit_release_channel.py" \
   "$REPO_DIR/scripts/check_marmotkit_stable_promotion.py" \
   "$REPO_DIR/scripts/prepare_marmotkit_artifact.py" \
+  "$REPO_DIR/scripts/require_green_android_ci.py" \
   "$REPO_DIR/scripts/sync_marmotkit_rc.py" "$FIXTURE_DIR/repo/scripts/"
 chmod +x "$FIXTURE_DIR/repo/scripts/release.sh"
 

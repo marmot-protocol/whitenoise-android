@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wide_group_messages">Messaggi di gruppo larghi</string>
+    <string name="wide_group_messages_subtitle">Nascondi le foto del mittente accanto ai messaggi di gruppo per più larghezza.</string>
+    <string name="wide_group_messages_explanation">Nasconde le foto profilo accanto ai messaggi di gruppo ricevuti così i fumetti si allineano al bordo con più larghezza. Il nome del mittente resta nel messaggio.</string>
+    <string name="wide_group_messages_use_default_off">Usa predefinito (Disattivato)</string>
+    <string name="wide_group_messages_use_default_on">Usa predefinito (Attivato)</string>
+    <string name="wide_group_messages_on">Attivato</string>
+    <string name="wide_group_messages_off">Disattivato</string>
+    <string name="settings_search_alias_wide_group_messages">vista larga larghezza intera fumetto avatar foto gruppo layout</string>
+</resources>
