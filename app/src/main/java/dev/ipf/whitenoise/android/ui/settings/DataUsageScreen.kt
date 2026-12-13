@@ -15,7 +15,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -95,7 +94,7 @@ internal fun DataUsageScreen(
     var qualityPicker by rememberSaveable { mutableStateOf(false) }
     var stopConfirmation by rememberSaveable { mutableStateOf(false) }
     val eraseAll = remember { EraseAllAppDataUiState() }
-    val consentSaves = rememberConsentSaves()
+    val consentSaves = rememberConsentSaves(appState.mutationsScope)
     val matrix = appState.mediaAutoDownloadMatrix
     val lowDataMode = appState.lowDataMode
     val paused = appState.automaticAttachmentDownloadsPaused()
@@ -407,8 +406,10 @@ private fun DataUsageRemoteMediaPreviewsGroup(
 ) {
     val previewPreferences = appState.publicJpegPreviewPreferences
     val previewChoices by previewPreferences.state.collectAsStateWithLifecycle()
+    val previewSaving by previewPreferences.savingAccounts.collectAsStateWithLifecycle()
     val remoteGiphyPreferences = appState.remoteGiphyAutoLoadPreferences
     val remoteGiphyChoices by remoteGiphyPreferences.state.collectAsStateWithLifecycle()
+    val remoteGiphySaving by remoteGiphyPreferences.savingAccounts.collectAsStateWithLifecycle()
     val previewAccount = appState.activeAccountRef
     val previewAccountId = appState.accounts.firstOrNull { it.label == previewAccount }?.accountIdHex
     SettingsGroup {
@@ -425,6 +426,8 @@ private fun DataUsageRemoteMediaPreviewsGroup(
                 iconRes = R.drawable.ic_imagesmode,
                 testTag = "data_usage.public_jpeg_previews",
                 checked = previewChoices[previewAccountId] == true,
+                savingFromStore = previewAccountId != null && previewAccountId in previewSaving,
+                isStoreSaving = { it in previewPreferences.savingAccounts.value },
                 onBeforeDisable = { accountId ->
                     previewPreferences.revoke(accountId)
                     appState.publicJpegPreviewLoader.clearPixels(accountId)
@@ -445,6 +448,8 @@ private fun DataUsageRemoteMediaPreviewsGroup(
                 iconRes = R.drawable.ic_gif,
                 testTag = "data_usage.remote_giphy_auto_load",
                 checked = remoteGiphyChoices[previewAccountId] == true,
+                savingFromStore = previewAccountId != null && previewAccountId in remoteGiphySaving,
+                isStoreSaving = { it in remoteGiphyPreferences.savingAccounts.value },
                 onBeforeDisable = remoteGiphyPreferences::revoke,
                 onSave = remoteGiphyPreferences::setEnabled,
             )
@@ -452,7 +457,7 @@ private fun DataUsageRemoteMediaPreviewsGroup(
     }
 }
 
-/** Screen-owned save scope plus the in-flight consent saves, keyed by row and account, that keep a row locked. */
+/** App-lived save scope plus the in-flight consent saves, keyed by row and account, that keep a row locked. */
 private class ConsentSaves(
     val scope: CoroutineScope,
 ) {
@@ -460,18 +465,15 @@ private class ConsentSaves(
 }
 
 /**
- * Remembers [ConsentSaves] at screen level, above the lazy list, so scrolling a consent row away neither cancels its
- * save nor unlocks the row while the save is still pending.
+ * Remembers [ConsentSaves] at screen level, above the lazy list, bound to an app-lived [scope] so scrolling a consent
+ * row away or leaving Data usage neither cancels an in-flight save nor unlocks the row while the save is still pending.
  */
 @Composable
-private fun rememberConsentSaves(): ConsentSaves {
-    val scope = rememberCoroutineScope()
-    return remember(scope) { ConsentSaves(scope) }
-}
+private fun rememberConsentSaves(scope: CoroutineScope): ConsentSaves = remember(scope) { ConsentSaves(scope) }
 
 /**
  * Switch row for a per-account remote-media consent: disabling calls [onBeforeDisable] first so it takes effect
- * immediately, then [onSave] persists in the screen-owned [saves] and a false result shows a save-failed notice.
+ * immediately, then [onSave] persists in the app-lived [saves] scope and a false result shows a save-failed notice.
  */
 @Composable
 @Suppress("LongParameterList")
@@ -487,11 +489,13 @@ private fun DataUsageRemoteToggleRow(
     @DrawableRes iconRes: Int,
     testTag: String,
     checked: Boolean,
+    savingFromStore: Boolean,
+    isStoreSaving: (String) -> Boolean,
     onBeforeDisable: (String) -> Unit,
     onSave: suspend (String, Boolean) -> Boolean,
 ) {
     val saveKey = accountId?.let { "$testTag/$it" }
-    val saving = saveKey != null && saves.pending[saveKey] == true
+    val saving = savingFromStore || (saveKey != null && saves.pending[saveKey] == true)
     SettingsSwitch(
         context = context,
         title = title,
@@ -501,17 +505,26 @@ private fun DataUsageRemoteToggleRow(
         modifier = Modifier.testTag(testTag),
         explanation = explanation,
         onCheckedChange = { enabled ->
-            if (accountId != null && saveKey != null && saves.pending[saveKey] != true) {
-                if (!enabled) onBeforeDisable(accountId)
-                saves.pending[saveKey] = true
-                saves.scope.launch {
-                    try {
-                        val saved = onSave(accountId, enabled)
-                        if (!saved && appState.activeAccountRef == accountRef) {
-                            appState.present(R.string.public_jpeg_preview_save_failed)
+            val currentSaveKey = saveKey
+            if (accountId != null && currentSaveKey != null) {
+                val alreadySaving = saves.pending[currentSaveKey] == true || isStoreSaving(accountId)
+                if (!alreadySaving) {
+                    if (!enabled) onBeforeDisable(accountId)
+                    saves.pending[currentSaveKey] = true
+                    val launchGeneration = appState.runtimeGeneration
+                    saves.scope.launch {
+                        try {
+                            val saved = onSave(accountId, enabled)
+                            if (
+                                !saved &&
+                                appState.activeAccountRef == accountRef &&
+                                appState.runtimeGeneration == launchGeneration
+                            ) {
+                                appState.present(R.string.public_jpeg_preview_save_failed)
+                            }
+                        } finally {
+                            saves.pending.remove(currentSaveKey)
                         }
-                    } finally {
-                        saves.pending.remove(saveKey)
                     }
                 }
             }

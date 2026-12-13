@@ -2,7 +2,9 @@ package dev.ipf.whitenoise.android.media
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 
@@ -29,6 +31,11 @@ internal class PerAccountConsentPreferences(
     }
     val state by lazy { choices.asStateFlow() }
     private val consentRevisions = mutableMapOf<String, Long>()
+    private val pendingCounts = mutableMapOf<String, Int>()
+    private val pendingAccounts = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Accounts with an in-flight [setEnabled] save so reopened settings screens keep their row locked. */
+    val savingAccounts: StateFlow<Set<String>> = pendingAccounts.asStateFlow()
 
     /** True only when [accountId] has explicitly opted in. */
     fun enabled(accountId: String): Boolean = choices.value[accountId] == true
@@ -64,27 +71,54 @@ internal class PerAccountConsentPreferences(
     }
 
     /**
-     * Persists [enabled] for [accountId] on the IO dispatcher. Returns false when a newer change or
-     * removal superseded this call, the account is gone, or the commit failed (the previous value is
+     * Persists [enabled] for [accountId] on the IO dispatcher. Once started, the revision-checked commit runs under
+     * [NonCancellable] so leaving the settings screen cannot silently drop an opt-in (#5264). Returns false when a
+     * newer change or removal superseded this call, the account is gone, or the commit failed (the previous value is
      * restored); disabling is applied to the in-memory state before the write so it is never delayed.
      */
     suspend fun setEnabled(
         accountId: String,
         enabled: Boolean,
     ): Boolean {
-        val revision = synchronized(this) { bumpRevisionLocked(accountId) }
-        return withContext(Dispatchers.IO) {
-            synchronized(this@PerAccountConsentPreferences) {
-                if (!accountPresent(accountId) || consentRevisions[accountId] != revision) return@synchronized false
-                val previous = enabled(accountId)
-                if (!enabled) choices.value = choices.value + (accountId to false)
-                val saved = preferences.edit().putBoolean(accountId, enabled).commit()
-                val committedValue = if (saved) enabled else previous
-                if (!saved) preferences.edit().putBoolean(accountId, previous).apply()
-                choices.value = choices.value + (accountId to committedValue)
-                saved
+        val revision =
+            synchronized(this) {
+                val next = bumpRevisionLocked(accountId)
+                pendingCounts[accountId] = (pendingCounts[accountId] ?: 0) + 1
+                pendingAccounts.value = pendingCounts.keys.toSet()
+                next
+            }
+        var released = false
+        return try {
+            withContext(NonCancellable + Dispatchers.IO) {
+                synchronized(this@PerAccountConsentPreferences) {
+                    try {
+                        if (!accountPresent(accountId) || consentRevisions[accountId] != revision) {
+                            return@synchronized false
+                        }
+                        val previous = enabled(accountId)
+                        if (!enabled) choices.value = choices.value + (accountId to false)
+                        val saved = preferences.edit().putBoolean(accountId, enabled).commit()
+                        val committedValue = if (saved) enabled else previous
+                        if (!saved) preferences.edit().putBoolean(accountId, previous).apply()
+                        choices.value = choices.value + (accountId to committedValue)
+                        saved
+                    } finally {
+                        releasePendingLocked(accountId)
+                        released = true
+                    }
+                }
+            }
+        } finally {
+            if (!released) {
+                synchronized(this) { releasePendingLocked(accountId) }
             }
         }
+    }
+
+    private fun releasePendingLocked(accountId: String) {
+        val remaining = (pendingCounts[accountId] ?: 1) - 1
+        if (remaining <= 0) pendingCounts.remove(accountId) else pendingCounts[accountId] = remaining
+        pendingAccounts.value = pendingCounts.keys.toSet()
     }
 
     private fun bumpRevisionLocked(accountId: String): Long {
