@@ -1423,7 +1423,6 @@
     <string name="actions_for">Aktionen für %1$s</string>
     <string name="chat_folder_name">Ordnername</string>
     <string name="folder_manual_hint">Hier hinzugefügte Chats bleiben, auch wenn sie nicht zu den Regeln passen.</string>
-    <string name="folder_rules">Automatische Regeln</string>
     <string name="folder_keyword_hint">Passt auf Chat-Titel oder Gruppenbeschreibungen sowie auf Chats mit einer ausgewählten Person.</string>
     <string name="folder_rule_hint">Ein Chat muss zu einer Person oder einem Stichwort passen, dann zu allen gewählten Kategorien. Ohne Personen oder Stichwörter gelten nur die Kategorien. Entfernte Chats kommen zurück, wenn sie noch passen.</string>
     <string name="folder_preview">Vorschau</string>

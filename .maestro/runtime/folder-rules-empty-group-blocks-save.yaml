@@ -5,7 +5,8 @@ name: folder-rules-empty-group-blocks-save
 - scrollUntilVisible:
     element:
       id: folder.options.
-    direction: DOWN
+    direction: UP
+    centerElement: true
 - tapOn:
     id: folder.options.
 - scrollUntilVisible:
@@ -15,15 +16,24 @@ name: folder-rules-empty-group-blocks-save
 - tapOn: Add group
 - scrollUntilVisible:
     element:
-      id: folder.group.3
+      id: folder.subgroup.3
     direction: DOWN
+    centerElement: true
 - assertVisible:
     id: folder.group.3
 - assertVisible:
     id: folder.save
     enabled: false
-- tapOn: Match all · 0 items
+- assertNotVisible:
+    id: folder.add.3
+- assertVisible: Match all · 0 items
+- tapOn:
+    id: folder.subgroup.3
 - assertVisible: Add a condition or remove this empty group before saving.
+- scrollUntilVisible:
+    element:
+      text: ^Remove group$
+    direction: DOWN
 - tapOn: Remove group
 - assertNotVisible:
     id: folder.group.3
@@ -31,14 +41,13 @@ name: folder-rules-empty-group-blocks-save
     id: folder.save
     enabled: true
 - runFlow: ../fixtures/save-and-reopen-smart-folder.yaml
-- runFlow: ../fixtures/show-folder-rule-tree.yaml
 - scrollUntilVisible:
     element:
       id: folder.condition.2
     direction: DOWN
 - assertVisible:
     id: folder.condition.2
-- assertVisible: '^Read status: No unread messages$'
+- assertVisible: '^No unread messages$'
 - back
 - assertVisible:
     id: chat-folders-content

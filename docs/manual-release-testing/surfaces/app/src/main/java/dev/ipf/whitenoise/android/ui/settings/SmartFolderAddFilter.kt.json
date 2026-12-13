@@ -135,6 +135,15 @@
         "test_ids": [
           "SET-057"
         ]
+      },
+      {
+        "surface": "folder_first_filter_hint",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderAddFilter.kt",
+        "anchor": "R.string.folder_first_filter_hint",
+        "test_ids": [
+          "FLD-004",
+          "FLD-017"
+        ]
       }
     ]
   },

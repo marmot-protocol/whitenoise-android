@@ -9,23 +9,8 @@
         "anchor": "private fun SmartFolderPresetMenu(",
         "test_ids": [
           "FLD-004",
-          "FLD-013"
-        ]
-      },
-      {
-        "surface": "smart_folder_add",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderRulePanel.kt",
-        "anchor": "FolderAddFilterButton(",
-        "test_ids": [
-          "FLD-004"
-        ]
-      },
-      {
-        "surface": "smart_folder_filters",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderRulePanel.kt",
-        "anchor": "R.string.smart_folder_filters",
-        "test_ids": [
-          "FLD-004"
+          "FLD-013",
+          "FLD-018"
         ]
       },
       {
@@ -43,18 +28,20 @@
         "test_ids": [
           "FLD-004"
         ]
+      },
+      {
+        "surface": "SavedFilterDisclosure",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderRulePanel.kt",
+        "anchor": "fun SavedFilterDisclosure(",
+        "test_ids": [
+          "FLD-003",
+          "FLD-017",
+          "SET-009",
+          "SET-057"
+        ]
       }
     ],
     "source_coverage": [
-      {
-        "surface": "Explicit legacy rule editor",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderRulePanel.kt",
-        "anchor": "R.string.smart_folder_edit_legacy",
-        "test_ids": [
-          "FLD-003",
-          "FLD-004"
-        ]
-      },
       {
         "surface": "smart_folder_invalid",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderRulePanel.kt",
@@ -96,6 +83,14 @@
         ]
       },
       {
+        "surface": "smart_folder_clear",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderRulePanel.kt",
+        "anchor": "R.string.smart_folder_clear",
+        "test_ids": [
+          "FLD-004"
+        ]
+      },
+      {
         "surface": "smart_folder_replace",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderRulePanel.kt",
         "anchor": "R.string.smart_folder_replace",
@@ -124,22 +119,6 @@
         ]
       },
       {
-        "surface": "Quick filter entry and advanced disclosure",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderRulePanel.kt",
-        "anchor": "R.string.smart_folder_quick_start",
-        "test_ids": [
-          "FLD-004"
-        ]
-      },
-      {
-        "surface": "advanced",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderRulePanel.kt",
-        "anchor": "R.string.advanced",
-        "test_ids": [
-          "FLD-004"
-        ]
-      },
-      {
         "surface": "smart_folder_quick_collapsed",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderRulePanel.kt",
         "anchor": "R.string.smart_folder_quick_collapsed",
@@ -153,14 +132,6 @@
         "anchor": "R.string.smart_folder_quick_expanded",
         "test_ids": [
           "FLD-004"
-        ]
-      },
-      {
-        "surface": "R.string.explanation_organize_legacy_edit",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderRulePanel.kt",
-        "anchor": "R.string.explanation_organize_legacy_edit",
-        "test_ids": [
-          "SET-057"
         ]
       },
       {
@@ -188,26 +159,19 @@
         ]
       },
       {
-        "surface": "R.string.explanation_organize_quick_advanced",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderRulePanel.kt",
-        "anchor": "R.string.explanation_organize_quick_advanced",
-        "test_ids": [
-          "SET-057"
-        ]
-      },
-      {
-        "surface": "R.string.explanation_organize_quick_start",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderRulePanel.kt",
-        "anchor": "R.string.explanation_organize_quick_start",
-        "test_ids": [
-          "SET-057"
-        ]
-      },
-      {
         "surface": "R.string.explanation_organize_replace_rules",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderRulePanel.kt",
         "anchor": "R.string.explanation_organize_replace_rules",
         "test_ids": [
+          "SET-057"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_organize_quick_reset",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderRulePanel.kt",
+        "anchor": "R.string.explanation_organize_quick_reset",
+        "test_ids": [
+          "FLD-004",
           "SET-057"
         ]
       },
@@ -217,6 +181,73 @@
         "anchor": "R.string.explanation_organize_reset_filters",
         "test_ids": [
           "SET-057"
+        ]
+      },
+      {
+        "surface": "explanation_organize_filter_pending",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderRulePanel.kt",
+        "anchor": "R.string.explanation_organize_filter_pending",
+        "test_ids": [
+          "SET-057"
+        ]
+      },
+      {
+        "surface": "smart_folder_pending",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderRulePanel.kt",
+        "anchor": "R.string.smart_folder_pending",
+        "test_ids": [
+          "FLD-018"
+        ]
+      },
+      {
+        "surface": "smart_folder_pending_hint",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderRulePanel.kt",
+        "anchor": "R.string.smart_folder_pending_hint",
+        "test_ids": [
+          "FLD-018"
+        ]
+      },
+      {
+        "surface": "Manual folder preset availability",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderRulePanel.kt",
+        "anchor": "onIncludeAll?.takeUnless",
+        "test_ids": [
+          "FLD-003",
+          "FLD-017"
+        ]
+      },
+      {
+        "surface": "explanation_organize_folder_include_all",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderRulePanel.kt",
+        "anchor": "R.string.explanation_organize_folder_include_all",
+        "test_ids": [
+          "SET-057"
+        ]
+      },
+      {
+        "surface": "explanation_organize_legacy_edit",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderRulePanel.kt",
+        "anchor": "R.string.explanation_organize_legacy_edit",
+        "test_ids": [
+          "SET-057"
+        ]
+      },
+      {
+        "surface": "folder_all_active",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderRulePanel.kt",
+        "anchor": "R.string.folder_all_active",
+        "test_ids": [
+          "FLD-003",
+          "FLD-017"
+        ]
+      },
+      {
+        "surface": "smart_folder_edit_legacy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderRulePanel.kt",
+        "anchor": "R.string.smart_folder_edit_legacy",
+        "test_ids": [
+          "FLD-003",
+          "FLD-017"
         ]
       }
     ]

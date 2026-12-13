@@ -40,6 +40,7 @@ internal fun SmartFolderAddFilter(
     resolveKey: suspend (String) -> String?,
     onDismiss: () -> Unit,
     onDone: (SmartFolderFilter.Condition) -> Unit,
+    firstFilter: Boolean = false,
 ) {
     var field by rememberSaveable { mutableStateOf<FolderField?>(null) }
     val selected = field
@@ -61,6 +62,7 @@ internal fun SmartFolderAddFilter(
                     .padding(horizontal = 12.dp, vertical = 8.dp)
                     .testTag("folder.filterChoices"),
             ) {
+                if (firstFilter) SettingsExplainer(stringResource(R.string.folder_first_filter_hint))
                 choices.forEach { choice -> FilterChoice(choice) { terminal.close(choice) { field = it } } }
             }
         }

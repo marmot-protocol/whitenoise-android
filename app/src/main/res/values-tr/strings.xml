@@ -1412,7 +1412,6 @@
     <string name="actions_for">%1$s için eylemler</string>
     <string name="chat_folder_name">Klasör adı</string>
     <string name="folder_manual_hint">Buraya eklenen sohbetler, kurallarla eşleşmese bile kalır.</string>
-    <string name="folder_rules">Otomatik kurallar</string>
     <string name="folder_keyword_hint">Sohbet başlıklarıyla veya grup açıklamalarıyla eşleşir; seçilen kişilerle sohbetler de dahildir.</string>
     <string name="folder_rule_hint">Sohbet, herhangi bir kişi veya anahtar sözcükle, ardından seçilen tüm kategorilerle eşleşmelidir. Kişi veya anahtar sözcük yoksa yalnızca kategoriler geçerlidir. Kaldırılan sohbetler hâlâ eşleşiyorsa geri döner.</string>
     <string name="folder_preview">Önizleme</string>

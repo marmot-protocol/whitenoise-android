@@ -129,7 +129,6 @@ internal fun ExcludedChatsGroup(
 @Suppress("FunctionNaming")
 internal fun FolderChatsGroups(
     state: ChatFolderEditFormState,
-    smart: Boolean,
     onOpenManualChats: () -> Unit,
     onOpenExcluded: () -> Unit,
 ) {
@@ -137,10 +136,7 @@ internal fun FolderChatsGroups(
         row("chats") { context ->
             SettingsLink(
                 context = context,
-                title =
-                    stringResource(
-                        if (smart) R.string.smart_folder_always_include else R.string.folder_included_chats,
-                    ),
+                title = stringResource(R.string.smart_folder_always_include),
                 onClick = onOpenManualChats,
                 value = state.manualChatCount.toString(),
                 modifier = Modifier.testTag("folder.includedChats"),

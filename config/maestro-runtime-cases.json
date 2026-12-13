@@ -1746,7 +1746,7 @@
         "FLD-004",
         "NAV-009"
       ],
-      "assertions": "The proven open Unread condition either remains valid and is cancelled, or dismisses safely on handled rotation. Both paths require the unchanged empty outer form, no applied advanced rules and no persisted custom folder.",
+      "assertions": "The proven open Unread condition either remains valid and is cancelled, or dismisses safely on handled rotation. Both paths require the unchanged empty outer form, no applied filters and no persisted custom folder.",
       "postcondition": "folder-absent"
     },
     "smart-folders-title-empty": {
@@ -2481,7 +2481,7 @@
       "manual_ids": [
         "FLD-004"
       ],
-      "assertions": "Save and reopen the All read preset with exact name, description and Read status. Native verification requires its complete rule tree and unchanged other accounts. This qualifies builder/storage behavior, not every matching source state.",
+      "assertions": "Save and reopen All read with the exact name, description and three active rows for Not archived, Accepted chats and No unread messages. Native verification requires its complete rule tree and unchanged other accounts. This qualifies builder/storage behavior, not every matching source state.",
       "postcondition": "smart-rule-read"
     },
     "folder-rules-mentions-reopen": {
@@ -2529,7 +2529,7 @@
       "manual_ids": [
         "FLD-004"
       ],
-      "assertions": "An empty nested group disables the real Save action. Expand and remove it, then save/reopen the unchanged valid preset; no empty nested group may persist. This qualifies builder/storage behavior, not every matching source state.",
+      "assertions": "An empty nested group starts collapsed and disables Save. Expand and remove it, then save/reopen the unchanged valid preset; no empty nested group may persist. This qualifies builder/storage behavior, not every matching source state.",
       "postcondition": "smart-rule-read"
     },
     "folder-rules-replace-saved-cancel": {
@@ -2551,9 +2551,10 @@
     "folder-rules-discard-new-preset": {
       "suite": "folder-rules",
       "manual_ids": [
-        "FLD-004"
+        "FLD-004",
+        "FLD-017"
       ],
-      "assertions": "Discard a named unsaved preset through the actual confirmation. Native whole-store and fresh-reader checks require every account to match its original state. This qualifies builder/storage behavior, not every matching source state.",
+      "assertions": "Choose Include all active chats, clear its switch under Edit saved filters, then choose All read and discard the named draft through the actual confirmation. Native whole-store and fresh-reader checks require every account to match its original state. This qualifies builder/storage behavior, not every matching source state.",
       "postcondition": "smart-rule-absent"
     },
     "folder-rules-title-save-reopen": {
@@ -3810,7 +3811,7 @@
     "presentation-extra-native-viewer-malformed":{"suite":"presentation","manual_ids":["GRP-003","MED-001","MED-007","MED-015","MED-016","MED-017"],"assertions":"Actual conversation/full-screen viewer decodes generated PNG bytes or displays a malformed decode failure, verifies selected page requests and dismissal using the generated native message identity. No encryption, native attachment retrieval, export or forwarding is certified.","postcondition":"presentation-checked","presentation":"extra-native-viewer-malformed","presentation_actions":["dismiss"],"layer":"production-presentation-ui"},
     "navigation-kept-cancel":{"suite":"navigation","manual_ids":["MSG-001","MSG-037","SCR-001","SCR-002","SCR-003","SCR-004"],"assertions":"Real generated-account conversation keeps its native message on screen, opens the production kept-message menu, and verifies popup cancellation or clearing the local overlay without deleting a native message.","postcondition":"none"},
     "navigation-kept-clear":{"suite":"navigation","manual_ids":["MSG-001","MSG-037","SCR-001","SCR-002","SCR-003","SCR-004"],"assertions":"Real generated-account conversation keeps its native message on screen, opens the production kept-message menu, and verifies popup cancellation or clearing the local overlay without deleting a native message.","postcondition":"none"},
-    "navigation-folder-presets-cancel":{"suite":"navigation","manual_ids":["FLD-003","FLD-004","SCR-001","SCR-002","SCR-003","SCR-004"],"assertions":"Actual unsaved smart-folder editor opens its preset popup and cancels without persisting the draft.","postcondition":"none"},
+    "navigation-folder-presets-cancel":{"suite":"navigation","manual_ids":["FLD-003","FLD-004","SCR-001","SCR-002","SCR-003","SCR-004"],"assertions":"Opening and closing the presets menu leaves the unsaved All read condition visible.","postcondition":"none"},
     "navigation-group-developer-info":{"suite":"navigation","manual_ids":["ACC-008","GRP-001","GRP-004","GRP-005","GRP-006","GRP-007","GRP-008","GRP-009","GRP-010","GRP-015","GRP-017","GRP-027","MSG-037","SCR-001","SCR-002","SCR-003","SCR-004","SYS-007"],"assertions":"Actual unlocked developer group details mounts its MLS technical information panel for the generated native group; Back returns to the conversation. No protocol mutation is performed.","postcondition":"none"},
     "presentation-setup-relays-edit-cancel":{"suite":"presentation","manual_ids":["ONB-006"],"assertions":"Production setup controller loads a typed revision-bound relay preview, preserves its exact endpoint, guards unchanged or empty review, cancels its preview, validates an edited request or retains load-error state. Presentation-only native port: no relay publication or MDK onboarding qualification.","postcondition":"presentation-checked","presentation":"setup-relays-edit-cancel","presentation_actions":["preview-loaded","preview-cancelled","dismiss"],"layer":"production-presentation-ui"},
     "presentation-setup-relays-edit-unchanged":{"suite":"presentation","manual_ids":["ONB-006"],"assertions":"Production setup controller loads a typed revision-bound relay preview, preserves its exact endpoint, guards unchanged or empty review, cancels its preview, validates an edited request or retains load-error state. Presentation-only native port: no relay publication or MDK onboarding qualification.","postcondition":"presentation-checked","presentation":"setup-relays-edit-unchanged","presentation_actions":["preview-loaded","preview-cancelled","dismiss"],"layer":"production-presentation-ui"},
@@ -3854,7 +3855,7 @@
     "preferences-bubble-colors-invalid-reset":{"suite":"preferences","manual_ids":["SET-005"],"assertions":"Invalidate both actual bubble fields, Reset through the overflow and verify both default payloads. Change only mine to valid: enabled Save proves both stale invalid flags cleared. Back/reopen retains both defaults. Actual UI reopening only; no process-death or cross-account proof. Generation-private preference cleanup remains required.","postcondition":"none"},
     "folders-description-reveal-discard":{"suite":"folders","manual_ids":["SET-009","FLD-004"],"assertions":"Reveal the optional description, enter a draft with no name, require Save disabled and discard without changing any account folder store.","postcondition":"folder-details-absent"},
     "folders-description-keep-editing":{"suite":"folders","manual_ids":["SET-009","FLD-004"],"assertions":"Keep Editing retains the entered optional description; final discard restores all original folder stores.","postcondition":"folder-details-absent"},
-    "folders-details-save-reopen":{"suite":"folders","manual_ids":["SET-009","FLD-004"],"assertions":"Save and reopen exact description, Show when empty and Name sort; a fresh production reader must match the complete owner store and unchanged other accounts.","postcondition":"folder-details-saved"},
+    "folders-details-save-reopen":{"suite":"folders","manual_ids":["SET-009","FLD-004"],"assertions":"Save and reopen exact description, Show when empty and Name sort. Inspect Filters and go back. A fresh reader must confirm the unchanged manual rule and complete store for every account.","postcondition":"folder-details-saved"},
     "folders-details-clear-reopen":{"suite":"folders","manual_ids":["SET-009","FLD-004"],"assertions":"Clear a committed description and restore visibility/sort defaults, then reopen; exact empty/false/Recent properties and whole-store account isolation are independently required.","postcondition":"folder-details-cleared"},
     "folders-sort-unread-reopen":{"suite":"folders","manual_ids":["SET-009","FLD-004"],"assertions":"Select Unread first, save and reopen its real editor; independently require exact Unread sort and unchanged default description/visibility and other accounts.","postcondition":"folder-details-unread"},
     "folders-show-empty-discard":{"suite":"folders","manual_ids":["SET-009","FLD-004"],"assertions":"Toggle Show when empty in an unsaved folder and discard; all original persisted folder/account projections must remain unchanged.","postcondition":"folder-details-absent"},

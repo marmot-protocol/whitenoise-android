@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="smart_folder_start">Nollaa suodattimet</string>
+    <string name="smart_folder_clear">Tyhjennä suodattimet</string>
     <string name="smart_folder_all">Kaikki ehdot</string>
     <string name="smart_folder_any">Mikä tahansa ehto</string>
     <string name="smart_folder_condition_summary">%1$s: %2$s</string>
@@ -9,7 +10,6 @@
     <string name="smart_folder_not_hint">Jätä pois keskustelut, jotka vastaavat tätä ryhmää</string>
     <string name="smart_folder_add">Lisää suodatin</string>
     <string name="smart_folder_group">Lisää ryhmä</string>
-    <string name="smart_folder_empty">Ei automaattisia osumia. Lisää ehto tai sisällytä keskusteluja käsin.</string>
     <string name="smart_folder_remove_group">Poista ryhmä</string>
     <string name="smart_folder_ignore">Poista suodatin</string>
     <string name="smart_folder_present">Olemassa</string>
@@ -68,17 +68,14 @@
     <string name="smart_folder_always_include">Sisällytä keskustelut aina</string>
     <string name="smart_folder_read_help">”Kaikki luettu” ei tarkoita, että agentti on valmis.</string>
     <string name="folder_show_when_empty">Näytä tyhjänä</string>
-    <string name="smart_folder_quick_start">Käytä pikasuodattimia</string>
-    <string name="smart_folder_quick_hint">Rajaa keskusteluja valitsemalla jompikumpi puoli. Poista rajaus napauttamalla sitä uudelleen. Tallenna ottaa muutokset käyttöön.</string>
-    <string name="smart_folder_quick_accepted">Vain hyväksytyt keskustelut. Nollaus säilyttää tämän rajauksen; muokkaa sitä kohdassa Lisäasetukset.</string>
-    <string name="smart_folder_quick_not_accepted">Hyväksytyt keskustelut: Ei. Nollaus säilyttää tämän rajauksen; muokkaa sitä kohdassa Lisäasetukset.</string>
-    <string name="smart_folder_quick_reset">Nollaa pikasuodattimet</string>
+    <string name="folder_loaded_preview">Ladattujen keskustelujen esikatselu</string>
+    <string name="folder_manual_only">Vain valitsemasi keskustelut</string>
+    <string name="folder_filters_help">Valitse automaattisesti lisättävät keskustelut.</string>
+    <string name="folder_first_filter_hint">Aluksi mukana ovat hyväksytyt keskustelut arkiston ulkopuolelta. Voit muuttaa suodattimia.</string>
     <string name="smart_folder_quick_unread">Lukemattomat</string>
     <string name="smart_folder_quick_not_muted">Ei mykistetty</string>
     <string name="smart_folder_quick_not_pinned">Ei kiinnitetty</string>
     <string name="smart_folder_quick_not_archived">Ei arkistoitu</string>
-    <string name="smart_folder_quick_neutral">Ei valintaa</string>
-    <string name="smart_folder_quick_state">%1$s: %2$s</string>
     <string name="smart_folder_quick_expanded">Laajennettu</string>
     <string name="smart_folder_quick_collapsed">Tiivistetty</string>
 </resources>

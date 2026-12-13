@@ -5208,7 +5208,7 @@
           "selector": {
             "text": "Unread mentions"
           },
-          "scope": "unsaved smart-folder editor opens its preset popup and cancels without persisting draft.",
+          "scope": "Closing the presets menu leaves the unsaved All read condition visible.",
           "entry_assertion": {
             "text": "Unread mentions"
           },
@@ -5227,12 +5227,12 @@
           "selector": {
             "id": "folder.condition.2"
           },
-          "scope": "structured rules panel persists and reloads its read-status condition.",
+          "scope": "Filters opens directly to the saved archive, acceptance and read-status conditions.",
           "entry_assertion": {
-            "id": "folder.presetRead"
+            "id": "folder.add."
           },
           "opened_by": {
-            "text": "New folder"
+            "id": "folder.filters"
           }
         }
       ]

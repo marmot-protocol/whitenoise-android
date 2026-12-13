@@ -1,5 +1,6 @@
 <resources>
     <string name="smart_folder_start">Filtreleri sıfırla</string>
+    <string name="smart_folder_clear">Filtreleri temizle</string>
     <string name="smart_folder_all">Tümünü eşleştir</string>
     <string name="smart_folder_any">Herhangi birini eşleştir</string>
     <string name="smart_folder_condition_summary">%1$s: %2$s</string>
@@ -8,7 +9,6 @@
     <string name="smart_folder_not_hint">Bu grupla eşleşen sohbetleri hariç tut</string>
     <string name="smart_folder_add">Filtre ekle</string>
     <string name="smart_folder_group">Grup ekle</string>
-    <string name="smart_folder_empty">Otomatik eşleşme yok. Koşul ekleyin veya sohbetleri elle dahil edin.</string>
     <string name="smart_folder_remove_group">Grubu kaldır</string>
     <string name="smart_folder_ignore">Filtreyi kaldır</string>
     <string name="smart_folder_present">Var</string>
@@ -67,17 +67,14 @@
     <string name="smart_folder_always_include">Sohbetleri her zaman dahil et</string>
     <string name="smart_folder_read_help">Tümü okundu, ajanın işini bitirdiği anlamına gelmez.</string>
   <string name="folder_show_when_empty">Boşken göster</string>
-  <string name="smart_folder_quick_start">Hızlı filtreleri kullan</string>
-  <string name="smart_folder_quick_hint">Sohbetleri sınırlamak için iki seçenekten birini seçin. Bu kısıtlamayı kaldırmak için aynı seçeneğe tekrar dokunun. Kaydet, değişikliklerinizi uygular.</string>
-  <string name="smart_folder_quick_accepted">Yalnızca kabul edilen sohbetler. Sıfırlama bu kapsamı korur; Gelişmiş bölümünde düzenleyebilirsiniz.</string>
-  <string name="smart_folder_quick_not_accepted">Kabul edilen sohbetler: Hayır. Sıfırlama bu kapsamı korur; Gelişmiş bölümünde düzenleyebilirsiniz.</string>
-  <string name="smart_folder_quick_reset">Hızlı filtreleri sıfırla</string>
+  <string name="folder_loaded_preview">Yüklenen sohbetlerin önizlemesi</string>
+  <string name="folder_manual_only">Yalnızca seçtiğiniz sohbetler</string>
+  <string name="folder_filters_help">Otomatik olarak eklenecek sohbetleri seçin.</string>
+  <string name="folder_first_filter_hint">Başlangıçta arşiv dışındaki kabul edilmiş sohbetler kullanılır. Bu filtreleri değiştirebilirsiniz.</string>
   <string name="smart_folder_quick_unread">Okunmamış</string>
   <string name="smart_folder_quick_not_muted">Sessize alınmamış</string>
   <string name="smart_folder_quick_not_pinned">Sabitlenmemiş</string>
   <string name="smart_folder_quick_not_archived">Arşivlenmemiş</string>
-  <string name="smart_folder_quick_neutral">Hiçbiri seçili değil</string>
-  <string name="smart_folder_quick_state">%1$s: %2$s</string>
   <string name="smart_folder_quick_expanded">Genişletilmiş</string>
   <string name="smart_folder_quick_collapsed">Daraltılmış</string>
 </resources>

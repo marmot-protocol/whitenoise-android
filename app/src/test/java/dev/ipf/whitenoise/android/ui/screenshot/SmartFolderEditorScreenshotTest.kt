@@ -20,20 +20,24 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerItem
 import dev.ipf.whitenoise.android.ui.settings.CHAT_FOLDER_EDIT_CONTENT_TAG
 import dev.ipf.whitenoise.android.ui.settings.ChatFolderEditContent
 import dev.ipf.whitenoise.android.ui.settings.ChatFolderEditFormState
-import dev.ipf.whitenoise.android.ui.settings.LegacyFolderRuleControls
-import dev.ipf.whitenoise.android.ui.settings.SmartFolderPanelState
-import dev.ipf.whitenoise.android.ui.settings.SmartFolderRulePanel
 import dev.ipf.whitenoise.android.ui.settings.defaultSmartFolder
+import dev.ipf.whitenoise.android.ui.settings.firstFolderRule
 import dev.ipf.whitenoise.android.ui.settings.resetQuickFilters
 import org.junit.Test
 import org.robolectric.annotation.Config
 
 @Config(qualifiers = "en-w360dp-h1100dp-mdpi")
 class SmartFolderEditorScreenshotTest : ShotsComposeTest() {
-    /** Quick controls with mixed selections in the light theme. */
+    /** A saved combination of active conditions in the light theme. */
     @Test fun quickMixedLight() = capture("smart_folder_quick_mixed_light", quick = true, mixed = true)
 
+    /** Checks the seams between active condition rows on pure black. */
+    @Test fun quickAmoled() = capture("smart_folder_quick_amoled", quick = true, mixed = true)
+
     @Test fun light() = capture("smart_folder_light")
+
+    /** Shows an unmuted chat rule with a nested choice of unread messages or a draft. */
+    @Test fun expandedGroup() = capture("smart_folder_active_group_amoled")
 
     @Test fun nested() = capture("smart_folder_nested", nested = true)
 
@@ -44,6 +48,12 @@ class SmartFolderEditorScreenshotTest : ShotsComposeTest() {
     @Test fun presetReplacement() = capture("smart_folder_replace", replace = true)
 
     @Test fun manualFolder() = capture("smart_folder_manual")
+
+    /** Checks that a manual folder starts with the add action and no conditions. */
+    @Test fun manualChoices() = capture("smart_folder_first_filter_light")
+
+    /** Keeps the delivery limitation visible beside the pending preset. */
+    @Test fun pendingMessages() = capture("smart_folder_pending_amoled")
 
     @Test fun singleMatch() = capture("smart_folder_single_match")
 
@@ -73,6 +83,7 @@ class SmartFolderEditorScreenshotTest : ShotsComposeTest() {
     @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h1100dp-mdpi")
     fun rtlLarge() = capture("smart_folder_rtl_large", rtl = true)
 
+    /** Renders the requested editor state and records the relevant screen, dialog or sheet. */
     @Suppress("LongMethod") // Render one fixed full form consistently across visual configurations.
     private fun capture(
         name: String,
@@ -91,20 +102,18 @@ class SmartFolderEditorScreenshotTest : ShotsComposeTest() {
     ) {
         var mentionLabel = ""
         val simpleExpanded = name.startsWith("smart_folder_simple_")
-        val manual = name == "smart_folder_manual" || simpleExpanded
-        val root = screenshotRules(quick, mixed, empty, nested)
+        val form = screenshotForm(name, quick, mixed, empty, nested)
         composeRule.setContent {
             val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
             ShotsTheme(
-                darkTheme = false,
-                amoled = false,
+                darkTheme = name.endsWith("_amoled"),
+                amoled = name.endsWith("_amoled"),
                 fontScale = if (rtl || largeText) 2f else 1f,
                 rtl = direction == LayoutDirection.Rtl,
             ) {
                 mentionLabel = stringResource(R.string.smart_folder_preset_mentions)
                 ChatFolderEditContent(
-                    state =
-                        formState(manual, root.children.isEmpty(), name == "smart_folder_single_match"),
+                    state = form,
                     onUnreadOnlyChange = {},
                     onIncludeMutedChange = {},
                     onGroupsOnlyChange = {},
@@ -118,46 +127,21 @@ class SmartFolderEditorScreenshotTest : ShotsComposeTest() {
                     onSave = {},
                     onDelete = {},
                     onBack = {},
-                    rulesContent = {
-                        SmartFolderRulePanel(
-                            SmartFolderPanelState(
-                                !manual,
-                                root,
-                                confirmSimpleReplacement = simpleExpanded,
-                            ),
-                            listOf(WhiteNoisePickerItem("a".repeat(64), "Agent", "agent")),
-                            resolveKey = {
-                                null
-                            },
-                            onChange = {},
-                            legacyControls = {
-                                LegacyFolderRuleControls(
-                                    keyword = TextFieldState(),
-                                    unread = false,
-                                    muted = true,
-                                    groups = false,
-                                    archived = false,
-                                    mentions = false,
-                                    direct = false,
-                                    pinned = false,
-                                    peopleCount = 0,
-                                    onUnread = {},
-                                    onMuted = {},
-                                    onGroups = {},
-                                    onArchived = {},
-                                    onMentions = {},
-                                    onDirect = {},
-                                    onPinned = {},
-                                    onPeople = {},
-                                )
-                            },
-                        )
-                    },
+                    people = listOf(WhiteNoisePickerItem("a".repeat(64), "Agent", "agent")),
+                    resolveKey = { null },
+                    onRulesChange = {},
                 )
             }
         }
+        if (name != "smart_folder_manual" && name != "smart_folder_single_match") {
+            composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasTestTag("folder.filters"))
+            composeRule.onNodeWithTag("folder.filters").performClick()
+        }
+        if (name == "smart_folder_active_group_amoled") {
+            composeRule.onNodeWithTag("folder.subgroup.1").performClick()
+        }
         if (quick) {
-            val target = "folder.quick.UNREAD.PRESENT"
+            val target = "folder.condition.2"
             composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasTestTag(target))
         }
         prepareCapture(
@@ -173,6 +157,48 @@ class SmartFolderEditorScreenshotTest : ShotsComposeTest() {
         if (record) target.captureRoboImage("src/test/snapshots/$name.png")
     }
 
+    /** Builds a draft for one capture without changing it as the test opens the editor. */
+    private fun screenshotForm(
+        name: String,
+        quick: Boolean,
+        mixed: Boolean,
+        empty: Boolean,
+        nested: Boolean,
+    ): ChatFolderEditFormState {
+        val simpleExpanded = name.startsWith("smart_folder_simple_")
+        val manual =
+            simpleExpanded ||
+                name in setOf("smart_folder_manual", "smart_folder_first_filter_light", "smart_folder_add_filter")
+        val pending = name == "smart_folder_pending_amoled"
+        val root =
+            when {
+                pending -> firstFolderRule(SmartFolderFilter.Condition(FolderField.PENDING_SEND))
+                name == "smart_folder_active_group_amoled" -> groupedRules()
+                else -> screenshotRules(quick, mixed, empty, nested)
+            }
+        return formState(manual, root.children.isEmpty(), name == "smart_folder_single_match", pending).copy(
+            smartRoot = root.takeUnless { manual },
+            includeMuted = simpleExpanded,
+        )
+    }
+
+    /** Combines an outer mute restriction with an inner alternative. */
+    private fun groupedRules(): SmartFolderFilter.Group {
+        val either =
+            SmartFolderFilter.Group(
+                all = false,
+                children =
+                    listOf(
+                        SmartFolderFilter.Condition(FolderField.UNREAD),
+                        SmartFolderFilter.Condition(FolderField.DRAFT),
+                    ),
+            )
+        return SmartFolderFilter.Group(
+            children = listOf(SmartFolderFilter.Condition(FolderField.MUTED, FolderMode.NONE), either),
+        )
+    }
+
+    /** Supplies flat, nested and empty rules in a predictable order. */
     private fun screenshotRules(
         quick: Boolean,
         mixed: Boolean,
@@ -220,6 +246,7 @@ class SmartFolderEditorScreenshotTest : ShotsComposeTest() {
         }
     }
 
+    /** Opens the requested control before recording its visible state. */
     private fun prepareCapture(
         actions: CaptureActions,
         mentionLabel: String,
@@ -237,6 +264,7 @@ class SmartFolderEditorScreenshotTest : ShotsComposeTest() {
         }
         if (actions.options) composeRule.onNodeWithTag("folder.options.").performClick()
         if (actions.replace) {
+            composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasTestTag("folder.presets"))
             composeRule.onNodeWithTag("folder.presets").performClick()
             composeRule.onNodeWithText(mentionLabel).performClick()
             composeRule.mainClock.advanceTimeBy(PRESET_MENU_SETTLE_MILLIS)
@@ -250,22 +278,31 @@ class SmartFolderEditorScreenshotTest : ShotsComposeTest() {
         composeRule.waitForIdle()
     }
 
+    /** Supplies deterministic preview counts without accessing an account. */
     private fun formState(
         manual: Boolean,
         empty: Boolean,
         single: Boolean,
+        pending: Boolean,
     ): ChatFolderEditFormState =
         ChatFolderEditFormState(
             isNew = true,
-            name = TextFieldState(if (manual) "Personal" else "Agent chats"),
-            description = TextFieldState(if (manual) "" else "All read"),
+            name =
+                TextFieldState(
+                    when {
+                        manual -> "Personal"
+                        pending -> "Outbox"
+                        else -> "Work"
+                    },
+                ),
+            description = TextFieldState(),
             keyword = TextFieldState(),
             unreadOnly = false,
-            includeMuted = true,
+            includeMuted = false,
             groupsOnly = false,
             archivedOnly = false,
             manualChatCount = 0,
-            peopleCount = if (manual) 0 else 1,
+            peopleCount = 0,
             previewCount =
                 if (empty || manual) {
                     0
@@ -278,11 +315,12 @@ class SmartFolderEditorScreenshotTest : ShotsComposeTest() {
             canSave = true,
         )
 
+    /** Reveals saved switches and scrolls the target into view for capture. */
     private fun expandSimple(rtl: Boolean) {
+        composeRule.onNodeWithTag("folder.legacy").performClick()
         val content = composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG)
-        content.performScrollToNode(hasTestTag("folder.legacyEdit"))
-        composeRule.onNodeWithTag("folder.legacyEdit").performClick()
-        if (rtl) content.performScrollToNode(hasTestTag("folder.keyword"))
+        content.performScrollToNode(hasTestTag("folder.keyword"))
+        if (rtl) content.performScrollToNode(hasTestTag("folder.includeAll"))
     }
 }
 

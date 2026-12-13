@@ -2,6 +2,8 @@
 
 package dev.ipf.whitenoise.android.ui.settings
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
@@ -11,6 +13,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /** Existing behavior remains editable without migrating the folder. */
 @Composable
@@ -36,7 +39,7 @@ internal fun LegacyFolderRuleControls(
 ) {
     WhiteNoiseTextField(
         state = keyword,
-        modifier = Modifier.testTag("folder.keyword"),
+        modifier = folderKeywordModifier(),
         supportingText = { Text(stringResource(R.string.folder_keyword_hint)) },
         label = {
             Text(stringResource(R.string.chat_folder_keyword_label))
@@ -127,3 +130,10 @@ internal fun LegacyFolderRuleControls(
     }
     SettingsExplainer(stringResource(R.string.folder_rule_hint))
 }
+
+/** Aligns the saved keyword field with the other settings rows. */
+private fun folderKeywordModifier(): Modifier =
+    Modifier
+        .fillMaxWidth()
+        .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
+        .testTag("folder.keyword")
