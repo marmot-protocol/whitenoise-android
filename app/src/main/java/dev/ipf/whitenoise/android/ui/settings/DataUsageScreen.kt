@@ -95,9 +95,7 @@ internal fun DataUsageScreen(
     var qualityPicker by rememberSaveable { mutableStateOf(false) }
     var stopConfirmation by rememberSaveable { mutableStateOf(false) }
     val eraseAll = remember { EraseAllAppDataUiState() }
-    // Owned by the screen, not the lazy row, so scrolling a consent row away neither cancels its save nor unlocks it.
-    val consentSaveScope = rememberCoroutineScope()
-    val consentSaves = remember(consentSaveScope) { ConsentSaves(consentSaveScope) }
+    val consentSaves = rememberConsentSaves()
     val matrix = appState.mediaAutoDownloadMatrix
     val lowDataMode = appState.lowDataMode
     val paused = appState.automaticAttachmentDownloadsPaused()
@@ -459,6 +457,16 @@ private class ConsentSaves(
     val scope: CoroutineScope,
 ) {
     val pending = mutableStateMapOf<String, Boolean>()
+}
+
+/**
+ * Remembers [ConsentSaves] at screen level, above the lazy list, so scrolling a consent row away neither cancels its
+ * save nor unlocks the row while the save is still pending.
+ */
+@Composable
+private fun rememberConsentSaves(): ConsentSaves {
+    val scope = rememberCoroutineScope()
+    return remember(scope) { ConsentSaves(scope) }
 }
 
 /**
