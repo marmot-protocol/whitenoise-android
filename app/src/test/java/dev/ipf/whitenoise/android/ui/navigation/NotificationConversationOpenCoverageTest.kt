@@ -44,14 +44,14 @@ class NotificationConversationOpenCoverageTest {
         assertTrue("a locked pin is consumed", "shell.targetHandled(attempt.target, attempt.requestId)" in block)
     }
 
-    /** Route commit captures card dismissal synchronously and publishes navigation without suspending. */
+    /** Route commit captures card dismissal synchronously and rechecks pin authority before publishing navigation. */
     @Test fun routeCommitAwaitsDismissalBeforePublishingNavigationState() {
         val commit = commitSource()
-        val pinCheck = commit.indexOf("if (rejectUnavailablePin(attempt)) return")
         val dismiss = commit.indexOf("appState.dismissNotificationRouteCardsAsync(")
+        val recheck = commit.indexOf("if (rejectUnavailablePin(attempt)) return", dismiss)
         val navigation = commit.indexOf("shell.openRoutedConversation(")
-        assertTrue("pin authority is checked before dismissal and navigation", pinCheck in 0 until dismiss)
         assertTrue("dismissal boundary capture must precede route-state publication", dismiss >= 0 && navigation > dismiss)
+        assertTrue("pin authority is rechecked before opening", recheck in dismiss until navigation)
         val shellOpen = mainShellSource().between("override fun openRoutedConversation(", "override fun targetHandled")
         // The route owner commits the section and the selected chat together, in one event, re-lands included.
         val commitEvent = "shellNav(ShellNavEvent.CommitNotificationRoute(routeOf(item, openContext)))"
@@ -285,7 +285,7 @@ class NotificationConversationOpenCoverageTest {
         val directFallback = load.substringAfter("null ->")
         val directRelease = "AwaitChatList -> completion.releaseInconclusive(attempt)"
         assertTrue("a direct-load fallback must release deferred work", directRelease in directFallback)
-        val inconclusive = commitSource(whole = true).between("fun releaseInconclusive(", "fun openListed")
+        val inconclusive = commitSource(whole = true).between("fun releaseInconclusive(", "suspend fun openListed")
         assertTrue(
             "the inconclusive fallback releases the window before it lowers the overlay",
             inconclusive.indexOf("owners.firstFrame.release(attempt.requestId)") in
@@ -446,7 +446,7 @@ class NotificationConversationOpenCoverageTest {
     /** The completion's commit, or the whole completion class with [whole]. */
     private fun commitSource(whole: Boolean = false): String {
         val completion = routerSource().substringAfter("internal class NotificationOpenCompletion(")
-        val commit = completion.between("fun commit(", "private fun beginConversationPhases")
+        val commit = completion.between("suspend fun commit(", "private fun beginConversationPhases")
         return if (whole) completion else commit
     }
 

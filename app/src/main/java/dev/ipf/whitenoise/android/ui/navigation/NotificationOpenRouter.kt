@@ -272,7 +272,7 @@ internal class NotificationOpenCompletion(
     }
 
     /** Opens the listed row, or consumes a tap whose row vanished between resolution and lookup. */
-    fun openListed(
+    suspend fun openListed(
         attempt: NotificationOpenAttempt,
         item: ChatListItem?,
     ) {
@@ -285,8 +285,8 @@ internal class NotificationOpenCompletion(
         }
     }
 
-    /** Captures card dismissal and commits the conversation atomically without suspending on platform IPC. */
-    fun commit(
+    /** Captures card dismissal synchronously before committing the conversation without awaiting platform IPC. */
+    suspend fun commit(
         attempt: NotificationOpenAttempt,
         chatItem: ChatListItem,
     ) {
@@ -300,6 +300,7 @@ internal class NotificationOpenCompletion(
         NotificationRouteTrace.tracePhase(requestId, NotificationRouteTraceSection.COMMIT_DISMISS) {
             appState.dismissNotificationRouteCardsAsync(target.accountRef, target.groupIdHex)
         }
+        if (rejectUnavailablePin(attempt)) return
         // Keep ownership pinned for every open produced by this account-switch
         // request. The active ref can land a frame before this commit while the
         // shell still remembers the source account, and dropping the pin in that

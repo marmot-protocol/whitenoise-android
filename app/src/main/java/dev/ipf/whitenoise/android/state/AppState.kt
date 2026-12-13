@@ -1705,7 +1705,7 @@ class WhiteNoiseAppState private constructor(
 
     @Volatile
     internal var networkNotificationRecoverySuppressed = false
-    private val notificationReceiverActive = MutableStateFlow(false)
+    internal val notificationReceiverActive = MutableStateFlow(false)
     internal val notificationReceiverRetryWake = MutableStateFlow(0L)
 
     // staleness-exempt: ordered notification-drain watermark emitted as data to a SharedFlow.
