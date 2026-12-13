@@ -18,6 +18,14 @@
         "test_ids": [
           "MSG-007"
         ]
+      },
+      {
+        "surface": "Immediate edit flight tracking live composer bounds",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ComposerEditMotion.kt",
+        "anchor": "runUnifiedEditFlight(progress, chromeProgress, imeState, readMetrics)",
+        "test_ids": [
+          "MSG-007"
+        ]
       }
     ]
   },

@@ -38,6 +38,7 @@ import dev.ipf.whitenoise.android.ui.common.drawNativePage
 import dev.ipf.whitenoise.android.ui.common.measuredPageBounds
 import dev.ipf.whitenoise.android.ui.common.motionBoundsOnScreen
 import dev.ipf.whitenoise.android.ui.common.nativePageBodyPresence
+import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -119,10 +120,11 @@ internal fun <T> rememberConversationRouteTransition(
 ): ConversationRouteTransition<T> {
     val target = rememberUpdatedState(targetState)
     val latestKey = rememberUpdatedState(contentKey)
+    val effectiveSuppress = suppressMotion || !rememberSystemAnimationsEnabled()
     val transition = remember(ownerKey) { RetainedConversationRoute(targetState, target) { latestKey.value(it) } }
     SideEffect { transition.retainLatestPayload() }
-    LaunchedEffect(transition, contentKey(targetState), suppressMotion) {
-        transition.moveTo(targetState, suppressMotion)
+    LaunchedEffect(transition, contentKey(targetState), effectiveSuppress) {
+        transition.moveTo(targetState, effectiveSuppress)
     }
     return transition
 }

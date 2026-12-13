@@ -439,21 +439,8 @@ internal fun ComposerBar(
     // baseline.
     var preEditFieldValue by textState.preEditState
     var composerTextEditOwnerId by remember(draftKey) { mutableStateOf<String?>(null) }
-    // Claim focus on edit-entry so the IME opens with the caret at the end
-    // of the prefill, without making the user tap the field a second time.
-    // `composerFocus` is now hoisted in via a parameter (#589) so the
-    // conversation screen's resume observer can drive focus too.
-    // Keyed on editingMessageId only: prefill once when an edit session starts,
-    // not on every reprojection of editingInitialText — otherwise a background
-    // timeline update would overwrite the user's in-progress edit.
     LaunchedEffect(editingMessageId) {
         if (editingMessageId != null) {
-            // Save the in-flight composer once per edit session, then push
-            // the message's current text into the input so the user edits
-            // from where it stands today (which is the latest applied edit
-            // if there's already an edit chain). Selection at `length` lands
-            // the caret past the last character — same caret model as a
-            // long-press-to-edit on every other modern chat composer.
             if (preEditFieldValue == null) preEditFieldValue = textFieldValue
             val prefill = editingInitialText.orEmpty()
             textState.updateValue(TextFieldValue(text = prefill, selection = TextRange(prefill.length)))
@@ -461,13 +448,10 @@ internal fun ComposerBar(
             onBottomInputChanged()
             runCatching { composerFocus.requestFocus() }
             softwareKeyboardController?.show()
-        } else if (preEditFieldValue != null) {
-            // Edit cancelled or submitted: restore the draft the user had
-            // been composing before they tapped Edit (text + original caret).
-            textState.updateValue(preEditFieldValue ?: TextFieldValue(""))
-            preEditFieldValue = null
-            composerTextEditOwnerId = null
         } else {
+            // Edit cancelled or submitted: restore the draft the user had before tapping Edit.
+            preEditFieldValue?.let(textState::updateValue)
+            preEditFieldValue = null
             composerTextEditOwnerId = null
         }
     }
