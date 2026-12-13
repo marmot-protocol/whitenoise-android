@@ -61,6 +61,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.resolveAttachmentPresent
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
+import dev.ipf.whitenoise.android.ui.theme.Radii
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
@@ -402,7 +403,7 @@ open class MessageBubbleScreenshotFixtures {
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(16.dp)) {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(Radii.md),
                     modifier = Modifier.fillMaxWidth().then(cardModifier),
                 ) {
                     MediaFileBubbleContent(

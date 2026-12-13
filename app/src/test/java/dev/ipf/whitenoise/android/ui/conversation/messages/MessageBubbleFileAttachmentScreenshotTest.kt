@@ -623,12 +623,6 @@ class MessageBubbleFileAttachmentScreenshotTest : MessageBubbleScreenshotFixture
     ) = InertMessageBubble(item, controller, appState, showSenderAvatar = showSenderAvatar, selected = selected)
 }
 
-private const val ONE_AM_UTC_EPOCH_SECONDS = 3_600
-private const val ACCOUNT_REF = "personal"
-private const val ACCOUNT_ID = "0100000000000000000000000000000000000000000000000000000000000000"
-private const val SENDER_ID = "0200000000000000000000000000000000000000000000000000000000000000"
-private const val GROUP_ID = "0400000000000000000000000000000000000000000000000000000000000000"
-private const val PARENT_MESSAGE_ID = "0600000000000000000000000000000000000000000000000000000000000000"
 private const val INCOMING_FILE = "incoming-release.apk"
 private const val DOWNLOADED_APK_FILE = "downloaded-master-build.apk"
 private const val OUTGOING_FILE = "outgoing-build.pdf"
@@ -637,7 +631,6 @@ private const val LARGE_FONT_FILE = "large-font-accessibility-report.pdf"
 private const val CONSTRAINED_FILE = "constrained-width-file.pdf"
 private const val MULTI_FIRST_FILE = "multiple-first.pdf"
 private const val MULTI_SECOND_FILE = "multiple-second.pdf"
-private const val PENDING_GENERIC_FILE = "pending-generic-archive.zip"
 private const val PENDING_FAILED_FILE = "failed-generic-archive.zip"
 private const val PERSISTED_FAILURE_FILE = "persisted-failure.pdf"
 private const val PERSISTED_FAILURE_STATUS = "FutureEngineFailure"

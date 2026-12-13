@@ -431,17 +431,22 @@ class GroupMembersReviewScreenshotTest : ShotsComposeV2Test() {
     /** Unrelated work can disable confirmation without trapping the user or showing false progress. */
     @Test fun unrelatedWorkStillAllowsCancellingRoleReview() {
         var dismisses = 0
-        setReviewDialog(
-            members = listOf(RecipientSearch.Candidate(UNNAMED_MEMBER_HEX, "", UNNAMED_MEMBER_NPUB)),
-            busy = true,
-            dismissEnabled = true,
-            showProgress = false,
-            invitation = false,
-            description = null,
-            title = "Make admin",
-            confirmLabel = "Make admin",
-            onDismiss = { dismisses += 1 },
-        )
+        composeRule.setFeatureShotContent {
+            GroupMembersReviewDialog(
+                appState = ownerState(),
+                groups = listOf(GARDEN_GROUP),
+                members = listOf(RecipientSearch.Candidate(UNNAMED_MEMBER_HEX, "", UNNAMED_MEMBER_NPUB)),
+                busy = true,
+                onDismiss = { dismisses += 1 },
+                onConfirm = {},
+                confirmLabel = "Make admin",
+                title = "Make admin",
+                description = null,
+                invitation = false,
+                dismissEnabled = true,
+                showProgress = false,
+            )
+        }
         composeRule.onNode(hasTestTag(SELECTED_MEMBERS_CONFIRM_TAG) and hasText("Make admin")).assertIsNotEnabled()
         composeRule.onNodeWithText("Cancel").performClick()
         completeTerminalExit()
@@ -543,11 +548,8 @@ class GroupMembersReviewScreenshotTest : ShotsComposeV2Test() {
         searchProfile = featureUserProfile(displayName = null, name = publicName),
     )
 
-    /**
-     * Shows the review dialog. [title], [dismissEnabled] and [showProgress] are forwarded only when set, so callers
-     * that omit them exercise the production defaults; the last two must be overridden together.
-     */
-    @Suppress("LongParameterList", "LongMethod")
+    /** Shows the review dialog. [title] is forwarded only when set, so omitting it exercises the production default. */
+    @Suppress("LongParameterList")
     private fun setReviewDialog(
         members: List<RecipientSearch.Candidate>,
         state: WhiteNoiseAppState = ownerState(),
@@ -560,80 +562,41 @@ class GroupMembersReviewScreenshotTest : ShotsComposeV2Test() {
         title: String? = null,
         description: String? = null,
         invitation: Boolean = true,
-        dismissEnabled: Boolean? = null,
-        showProgress: Boolean? = null,
         initialAdminIds: Set<String> = emptySet(),
         onInitialAdminChange: ((RecipientSearch.Candidate, Boolean) -> Unit)? = null,
         onDismiss: () -> Unit = {},
         onConfirm: () -> Unit = {},
     ) {
-        require((dismissEnabled == null) == (showProgress == null)) {
-            "override dismissEnabled and showProgress together"
-        }
         composeRule.setFeatureShotContent(darkTheme = darkTheme, fontScale = fontScale, rtl = rtl) {
-            when {
-                title == null && dismissEnabled == null ->
-                    GroupMembersReviewDialog(
-                        appState = state,
-                        groups = groups,
-                        members = members,
-                        busy = busy,
-                        onDismiss = onDismiss,
-                        onConfirm = onConfirm,
-                        confirmLabel = confirmLabel,
-                        description = description,
-                        invitation = invitation,
-                        initialAdminIds = initialAdminIds,
-                        onInitialAdminChange = onInitialAdminChange,
-                    )
-                title != null && dismissEnabled == null ->
-                    GroupMembersReviewDialog(
-                        appState = state,
-                        groups = groups,
-                        members = members,
-                        busy = busy,
-                        onDismiss = onDismiss,
-                        onConfirm = onConfirm,
-                        confirmLabel = confirmLabel,
-                        title = title,
-                        description = description,
-                        invitation = invitation,
-                        initialAdminIds = initialAdminIds,
-                        onInitialAdminChange = onInitialAdminChange,
-                    )
-                title == null ->
-                    GroupMembersReviewDialog(
-                        appState = state,
-                        groups = groups,
-                        members = members,
-                        busy = busy,
-                        onDismiss = onDismiss,
-                        onConfirm = onConfirm,
-                        confirmLabel = confirmLabel,
-                        description = description,
-                        invitation = invitation,
-                        dismissEnabled = requireNotNull(dismissEnabled),
-                        showProgress = requireNotNull(showProgress),
-                        initialAdminIds = initialAdminIds,
-                        onInitialAdminChange = onInitialAdminChange,
-                    )
-                else ->
-                    GroupMembersReviewDialog(
-                        appState = state,
-                        groups = groups,
-                        members = members,
-                        busy = busy,
-                        onDismiss = onDismiss,
-                        onConfirm = onConfirm,
-                        confirmLabel = confirmLabel,
-                        title = title,
-                        description = description,
-                        invitation = invitation,
-                        dismissEnabled = requireNotNull(dismissEnabled),
-                        showProgress = requireNotNull(showProgress),
-                        initialAdminIds = initialAdminIds,
-                        onInitialAdminChange = onInitialAdminChange,
-                    )
+            if (title == null) {
+                GroupMembersReviewDialog(
+                    appState = state,
+                    groups = groups,
+                    members = members,
+                    busy = busy,
+                    onDismiss = onDismiss,
+                    onConfirm = onConfirm,
+                    confirmLabel = confirmLabel,
+                    description = description,
+                    invitation = invitation,
+                    initialAdminIds = initialAdminIds,
+                    onInitialAdminChange = onInitialAdminChange,
+                )
+            } else {
+                GroupMembersReviewDialog(
+                    appState = state,
+                    groups = groups,
+                    members = members,
+                    busy = busy,
+                    onDismiss = onDismiss,
+                    onConfirm = onConfirm,
+                    confirmLabel = confirmLabel,
+                    title = title,
+                    description = description,
+                    invitation = invitation,
+                    initialAdminIds = initialAdminIds,
+                    onInitialAdminChange = onInitialAdminChange,
+                )
             }
         }
     }
