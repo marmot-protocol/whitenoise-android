@@ -177,7 +177,7 @@ class MediaDisplayThumbnailPersistenceTest {
         assertEquals(1, opened.get())
     }
 
-    /** A pending outgoing album tile with a seed-shaped reference still decodes its local bytes and opens. */
+    /** Every pending outgoing album tile with a seed-shaped reference still decodes its local bytes and opens. */
     @Test
     fun pendingOutgoingAlbumTileWithSeedShapedReferenceDecodesItsLocalBytesAndOpensTheViewer() {
         val pending = queuePendingPhoto(listOf(SEED_SHAPED_FILE_NAME, SECOND_SEED_SHAPED_FILE_NAME))
@@ -199,10 +199,12 @@ class MediaDisplayThumbnailPersistenceTest {
                 )
             }
         }
-        awaitDisplayed(SEED_SHAPED_FILE_NAME)
-        composeRule.onNodeWithContentDescription(SEED_SHAPED_FILE_NAME).performClick()
-        composeRule.waitForIdle()
-        assertEquals(1, opened.get())
+        listOf(SEED_SHAPED_FILE_NAME, SECOND_SEED_SHAPED_FILE_NAME).forEachIndexed { index, fileName ->
+            awaitDisplayed(fileName)
+            composeRule.onNodeWithContentDescription(fileName).performClick()
+            composeRule.waitForIdle()
+            assertEquals(index + 1, opened.get())
+        }
     }
 
     /** Disposing a visible image cancels its queued persistence before the encoder is released. */
