@@ -427,6 +427,7 @@ private fun DataUsageRemoteMediaPreviewsGroup(
                 testTag = "data_usage.public_jpeg_previews",
                 checked = previewChoices[previewAccountId] == true,
                 savingFromStore = previewAccountId != null && previewAccountId in previewSaving,
+                isStoreSaving = { it in previewPreferences.savingAccounts.value },
                 onBeforeDisable = { accountId ->
                     previewPreferences.revoke(accountId)
                     appState.publicJpegPreviewLoader.clearPixels(accountId)
@@ -448,6 +449,7 @@ private fun DataUsageRemoteMediaPreviewsGroup(
                 testTag = "data_usage.remote_giphy_auto_load",
                 checked = remoteGiphyChoices[previewAccountId] == true,
                 savingFromStore = previewAccountId != null && previewAccountId in remoteGiphySaving,
+                isStoreSaving = { it in remoteGiphyPreferences.savingAccounts.value },
                 onBeforeDisable = remoteGiphyPreferences::revoke,
                 onSave = remoteGiphyPreferences::setEnabled,
             )
@@ -488,6 +490,7 @@ private fun DataUsageRemoteToggleRow(
     testTag: String,
     checked: Boolean,
     savingFromStore: Boolean,
+    isStoreSaving: (String) -> Boolean,
     onBeforeDisable: (String) -> Unit,
     onSave: suspend (String, Boolean) -> Boolean,
 ) {
@@ -502,22 +505,26 @@ private fun DataUsageRemoteToggleRow(
         modifier = Modifier.testTag(testTag),
         explanation = explanation,
         onCheckedChange = { enabled ->
-            if (accountId != null && saveKey != null && !saving) {
-                if (!enabled) onBeforeDisable(accountId)
-                saves.pending[saveKey] = true
-                val launchGeneration = appState.runtimeGeneration
-                saves.scope.launch {
-                    try {
-                        val saved = onSave(accountId, enabled)
-                        if (
-                            !saved &&
-                            appState.activeAccountRef == accountRef &&
-                            appState.runtimeGeneration == launchGeneration
-                        ) {
-                            appState.present(R.string.public_jpeg_preview_save_failed)
+            val currentSaveKey = saveKey
+            if (accountId != null && currentSaveKey != null) {
+                val alreadySaving = saves.pending[currentSaveKey] == true || isStoreSaving(accountId)
+                if (!alreadySaving) {
+                    if (!enabled) onBeforeDisable(accountId)
+                    saves.pending[currentSaveKey] = true
+                    val launchGeneration = appState.runtimeGeneration
+                    saves.scope.launch {
+                        try {
+                            val saved = onSave(accountId, enabled)
+                            if (
+                                !saved &&
+                                appState.activeAccountRef == accountRef &&
+                                appState.runtimeGeneration == launchGeneration
+                            ) {
+                                appState.present(R.string.public_jpeg_preview_save_failed)
+                            }
+                        } finally {
+                            saves.pending.remove(currentSaveKey)
                         }
-                    } finally {
-                        saves.pending.remove(saveKey)
                     }
                 }
             }
