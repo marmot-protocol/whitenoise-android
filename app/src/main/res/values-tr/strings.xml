@@ -659,7 +659,6 @@
     <string name="notification_categories_loading">Bildirim kategorileri yükleniyor…</string>
     <string name="toast_notification_scope_update_failed">Bu bildirim ayarı güncellenemedi</string>
     <string name="toast_notification_settings_unavailable">Bildirim ayarları açılamadı</string>
-    <string name="switching_to_account">%1$s profiline geçiliyor</string>
     <string name="read_only">Özel anahtar harici bir imzalayıcıda saklanıyor</string>
     <string name="active">Aktif</string>
     <string name="copied">Kopyalandı</string>

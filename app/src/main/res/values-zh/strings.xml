@@ -642,7 +642,6 @@
     <string name="notification_categories_loading">正在加载通知类别…</string>
     <string name="toast_notification_scope_update_failed">无法更新此通知设置</string>
     <string name="toast_notification_settings_unavailable">无法打开通知设置</string>
-    <string name="switching_to_account">正在切换到%1$s</string>
     <string name="read_only">私钥存储在外部签名器中</string>
     <string name="active">活跃</string>
     <string name="copied">已复制</string>

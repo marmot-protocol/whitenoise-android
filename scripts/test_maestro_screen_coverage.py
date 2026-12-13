@@ -337,7 +337,7 @@ class ScreenProofTest(unittest.TestCase):
         cases = json.loads((root / 'config/maestro-runtime-cases.json').read_text())['cases']
         host = (root / 'app/src/androidTest/java/dev/ipf/whitenoise/android/maestro/MaestroPresentationFixture.kt').read_text()
         self.assertNotIn('BackHandler', host)
-        for name in ('startup-loading', 'startup-destination-loading', 'tts-return', 'selection-quick-cue',
+        for name in ('startup-loading', 'startup-destination-loading', 'tts-return',
                      'extra-message-pending-loading', 'extra-message-footer', 'startup-terminal',
                      'startup-projection-loading', 'startup-projection-terminal', 'selection-conversation-loading',
                      'surface-onboarding-welcome', 'surface-onboarding-signin', 'surface-onboarding-signup',

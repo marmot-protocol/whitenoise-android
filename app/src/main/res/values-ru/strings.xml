@@ -701,7 +701,6 @@
     <string name="notification_categories_loading">Загрузка категорий уведомлений…</string>
     <string name="toast_notification_scope_update_failed">Не удалось обновить эту настройку уведомлений</string>
     <string name="toast_notification_settings_unavailable">Не удалось открыть настройки уведомлений</string>
-    <string name="switching_to_account">Переключение на %1$s</string>
     <string name="read_only">Закрытый ключ хранится во внешнем приложении</string>
     <string name="active">Активный</string>
     <string name="copied">Скопировано</string>

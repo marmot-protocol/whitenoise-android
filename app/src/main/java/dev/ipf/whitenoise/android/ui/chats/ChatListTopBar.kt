@@ -111,6 +111,15 @@ internal class ChatListAccountSheets {
     var addIdentitySignsIn by mutableStateOf(false)
 
     val isOpen: Boolean get() = selectorOpen || addIdentityOpen
+
+    /** Set by Chats: runs once an account chosen in the selector has been activated. */
+    var onAccountActivated: () -> Unit = {}
+
+    /** Closes the selector after an account switch and reports the activation. */
+    fun closeAfterSwitch() {
+        selectorOpen = false
+        onAccountActivated()
+    }
 }
 
 /** Chat list header: the account avatars and quick switch, or the search field with its filter action. */
@@ -365,7 +374,7 @@ internal fun ChatListTopBar(
                 accountSheets.addIdentitySignsIn = false
                 accountSheets.addIdentityOpen = true
             },
-            onAccountSwitched = { accountSheets.selectorOpen = false },
+            onAccountSwitched = accountSheets::closeAfterSwitch,
             onSettings = {
                 accountSheets.selectorOpen = false
                 onOpenSettings()

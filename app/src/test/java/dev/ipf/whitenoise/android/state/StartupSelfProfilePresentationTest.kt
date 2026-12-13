@@ -153,6 +153,69 @@ class StartupSelfProfilePresentationTest {
             }
         }
 
+    /** A picker read started beside the chat rows must not resurrect an earlier profile picture. */
+    @Test
+    fun newerProfileUpdateWinsWhileInteractiveRowsArePending() {
+        val snapshot =
+            switchWhileRowsPending { app ->
+                app.applyAccountSwitchProfileSeed(
+                    accountSwitchProfileSeed(SELF, profile(SELF).copy(displayName = "Updated", picture = null), null),
+                )
+            }
+        val seed = snapshot.profiles.single { it.accountIdHex == SELF }
+        assertEquals("Updated", seed.displayName)
+        assertNull(seed.avatarUrl)
+    }
+
+    /** A save invalidates the old projection even if the new metadata is still unavailable. */
+    @Test
+    fun invalidatedProfileIsNotRepublishedWhileInteractiveRowsArePending() {
+        val snapshot = switchWhileRowsPending { app -> app.profiles.notifyProfilesChanged() }
+        assertTrue(snapshot.profiles.none { it.accountIdHex == SELF })
+    }
+
+    /** Hold the destination rows until both local reads start, then mutate the source profile before publication. */
+    private fun switchWhileRowsPending(changeProfile: (WhiteNoiseAppState) -> Unit): AccountSwitchLocalSnapshot =
+        runBlocking {
+            val hold = AtomicBoolean(false)
+            val rows = CountDownLatch(1)
+            val picker = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val fixture =
+                fixture(
+                    onRowsRead = {
+                        if (hold.get()) {
+                            rows.countDown()
+                            check(release.await(5, TimeUnit.SECONDS))
+                        }
+                    },
+                ) { id ->
+                    if (hold.get() && id == SELF) picker.countDown()
+                    profile(id)
+                }
+            try {
+                fixture.bootstrap()
+                hold.set(true)
+                val pending =
+                    async {
+                        fixture.appState.setActiveAccount(
+                            "other",
+                            preloadPolicy = AccountSwitchPreloadPolicy.INTERACTIVE_LOCAL_ROWS,
+                        )
+                    }
+                withTimeout(3_000) { while (rows.count > 0 || picker.count > 0) yield() }
+                changeProfile(fixture.appState)
+                release.countDown()
+                assertTrue(pending.await())
+                val snapshot = checkNotNull(fixture.appState.consumeAccountSwitchLocalSnapshot("other"))
+                assertNull(fixture.appState.avatarUrl(SELF))
+                snapshot
+            } finally {
+                release.countDown()
+                fixture.close()
+            }
+        }
+
     /** Unknown local metadata yields an immediately usable fallback without roster enrichment. */
     @Test
     fun genuineLocalMissStillReachesReady() =
@@ -288,6 +351,69 @@ class StartupSelfProfilePresentationTest {
             } finally {
                 release.countDown()
                 fixture.close()
+            }
+        }
+
+    /** A sign-out during the row read revokes the target before its snapshot can be staged. */
+    @Test
+    fun signOutWhileInteractiveRowsArePendingRejectsActivation() =
+        runBlocking {
+            val accounts = mutableListOf(account("self", SELF), account("other", OTHER))
+            val entered = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val completed = AtomicBoolean(false)
+            val fixture =
+                NotificationBootstrapTestFixture(
+                    context = context,
+                    accounts = accounts,
+                    initialActiveAccountRef = "self",
+                    emitStartupNotification = false,
+                    onUserProfile = ::profile,
+                    onPresentedChatList = { label ->
+                        if (label == "other") {
+                            entered.countDown()
+                            completed.set(release.await(5, TimeUnit.SECONDS))
+                        }
+                        emptyList()
+                    },
+                )
+            try {
+                fixture.bootstrap()
+                val pending =
+                    async {
+                        fixture.appState.setActiveAccount(
+                            "other",
+                            preloadPolicy = AccountSwitchPreloadPolicy.INTERACTIVE_LOCAL_ROWS,
+                        )
+                    }
+                withTimeout(3_000) { while (entered.count > 0) yield() }
+                accounts[1] = accounts[1].copy(signedOut = true)
+                fixture.appState.refreshAccounts()
+                release.countDown()
+                assertFalse(pending.await())
+                assertTrue("the destination row read timed out", completed.get())
+                assertEquals("self", fixture.appState.activeAccountRef)
+                assertNull(fixture.appState.consumeAccountSwitchLocalSnapshot("other"))
+            } finally {
+                release.countDown()
+                fixture.close()
+            }
+        }
+
+    /** The target can load normally if its projection fails, without adopting the source snapshot. */
+    @Test
+    fun failedInteractiveProjectionPublishesWithoutASeed() =
+        runBlocking {
+            fixture(failRows = true) { profile(it) }.use { fixture ->
+                fixture.bootstrap()
+                val activated =
+                    fixture.appState.setActiveAccount(
+                        "other",
+                        preloadPolicy = AccountSwitchPreloadPolicy.INTERACTIVE_LOCAL_ROWS,
+                    )
+                assertTrue(activated)
+                assertEquals("other", fixture.appState.activeAccountRef)
+                assertNull(fixture.appState.consumeAccountSwitchLocalSnapshot("other"))
             }
         }
 

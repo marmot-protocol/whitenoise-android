@@ -1230,7 +1230,7 @@ class RuntimeEvidenceTest(unittest.TestCase):
         result = inventory()
         by_name = {screen['symbol']: screen for screen in result['screen_catalog']}
         for name in ('TextAttachmentReaderScreen', 'AvatarFullScreenViewer', 'GlobalSearchDatePicker',
-                     'QuickAccountSwitchTransitionOverlay', 'ComposerEmojiPickerPane'):
+                     'ConversationInitialLoadingOverlay', 'ComposerEmojiPickerPane'):
             with self.subTest(surface=name):
                 self.assertIn(name, by_name)
                 self.assertTrue(by_name[name]['manual_ids'])

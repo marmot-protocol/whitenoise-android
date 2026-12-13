@@ -29,7 +29,7 @@ DICTATION_STATUS_SCENARIOS = frozenset('dictation-status-' + phase for phase in 
 OBSERVATION_SCENARIOS = frozenset({"extra-wait-signout", "extra-wait-wipe", "modal-widget-removed", "nostr-image-failure",
     "surface-onboarding-first-run-chats",
     "selection-conversation-loading", "surface-onboarding-welcome", "surface-onboarding-signin", "surface-onboarding-signup", "extra-message-pending-failed",
-    "startup-loading", "startup-destination-loading", "tts-return", "selection-quick-cue", "extra-message-pending-loading", "extra-message-footer", "startup-terminal", "startup-projection-loading", "startup-projection-terminal",
+    "startup-loading", "startup-destination-loading", "tts-return", "extra-message-pending-loading", "extra-message-footer", "startup-terminal", "startup-projection-loading", "startup-projection-terminal",
     "surface-rejoin-cancel", "extra-message-mention-cancel", "extra-notification-scope-cancel", "extra-native-library-menu",
     "update-reminder-idle", "update-reminder-disabled"}) | DICTATION_STATUS_SCENARIOS
 

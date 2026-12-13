@@ -1,14 +1,8 @@
 package dev.ipf.whitenoise.android.ui.navigation
 
-import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -27,23 +21,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.AvatarImageLoader
-import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.AppMotionOpenEasing
-import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.LocalControlHandoffEndpointCurrent
 import dev.ipf.whitenoise.android.ui.common.NativePageBody
 import dev.ipf.whitenoise.android.ui.common.SurfaceMotion
@@ -369,17 +355,6 @@ internal fun conversationRouteLayerTranslation(
     return if (conversationRoute) 1f - boundedProgress else -boundedProgress
 }
 
-internal enum class QuickAccountSwitchMotion {
-    Animated,
-    Reduced,
-}
-
-internal enum class QuickAccountSwitchPhase {
-    AwaitingTarget,
-    RevealingTarget,
-    RevealComplete,
-}
-
 internal enum class QuickAccountSwitchRequestDisposition {
     Start,
     CancelPendingToCurrent,
@@ -390,11 +365,6 @@ internal data class QuickAccountSwitchTransition(
     val requestId: Long,
     val sourceAccountRef: String,
     val targetAccountRef: String,
-    val targetTitle: String,
-    val targetSeed: String,
-    val targetPictureUrl: String?,
-    val motion: QuickAccountSwitchMotion,
-    val phase: QuickAccountSwitchPhase = QuickAccountSwitchPhase.AwaitingTarget,
 )
 
 /** Returns whether an activation callback still belongs to the latest quick-switch request. */
@@ -439,110 +409,4 @@ internal fun quickAccountSwitchTargetLocallyReady(
     controllerAccountRef == activeAccountRef &&
         hasLoadedLocalSnapshot
 
-/** Shows the decorative cue only while a populated, ready target waits to reveal. */
-internal fun quickAccountSwitchShouldShowCue(
-    transition: QuickAccountSwitchTransition?,
-    activeAccountRef: String?,
-    targetLocallyReady: Boolean,
-    targetHasAnyChats: Boolean,
-): Boolean =
-    quickAccountSwitchOwnsTargetFrame(transition, activeAccountRef, targetLocallyReady) &&
-        targetHasAnyChats &&
-        transition?.motion == QuickAccountSwitchMotion.Animated &&
-        transition.phase == QuickAccountSwitchPhase.AwaitingTarget
-
-/** A branded identity frame above the already-composed target account. */
-@Composable
-@Suppress("FunctionNaming")
-internal fun QuickAccountSwitchTransitionOverlay(
-    transition: QuickAccountSwitchTransition?,
-    visible: Boolean,
-    onFinished: (Long) -> Unit,
-) {
-    key(transition?.requestId) {
-        val visibility = androidx.compose.runtime.remember { MutableTransitionState(visible) }
-        SideEffect { visibility.targetState = visible }
-        androidx.compose.animation.AnimatedVisibility(
-            visibleState = visibility,
-            enter = EnterTransition.None,
-            exit = fadeOut(tween(QUICK_ACCOUNT_SWITCH_TRANSITION_MILLIS)),
-        ) {
-            val cue = transition ?: return@AnimatedVisibility
-            QuickAccountSwitchCue(cue, blocksInput = visible)
-        }
-
-        LaunchedEffect(
-            transition?.requestId,
-            transition?.phase,
-            transition?.motion,
-            visibility.currentState,
-            visibility.targetState,
-            visibility.isIdle,
-        ) {
-            val request = transition ?: return@LaunchedEffect
-            val fadeHidden =
-                visibility.isIdle &&
-                    !visibility.currentState &&
-                    !visibility.targetState
-            val revealFinished =
-                request.motion == QuickAccountSwitchMotion.Animated &&
-                    request.phase == QuickAccountSwitchPhase.RevealingTarget &&
-                    fadeHidden
-            if (revealFinished) {
-                onFinished(request.requestId)
-            }
-        }
-    }
-}
-
-/**
- * Draws the full-surface target identity used during the bounded reveal. While [blocksInput], the cue swallows
- * touches, so none reach the frame beneath before the target is ready. Once the reveal starts the target below is
- * already safe, and touches pass through the fading cue to it: the fade never gates input (#3496).
- */
-@Composable
-@Suppress("FunctionNaming")
-private fun QuickAccountSwitchCue(
-    cue: QuickAccountSwitchTransition,
-    blocksInput: Boolean,
-) {
-    Box(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                // Preserve the cue's internal contrast while the whole frame
-                // crossfades over an AMOLED-black destination.
-                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                .background(MaterialTheme.colorScheme.background)
-                .then(if (blocksInput) Modifier.pointerInput(Unit) {} else Modifier)
-                .testTag(QUICK_ACCOUNT_SWITCH_CUE_TAG),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Avatar(
-                title = cue.targetTitle,
-                seed = cue.targetSeed,
-                pictureUrl = cue.targetPictureUrl,
-                size = 72.dp,
-                pictureDomain = AvatarImageLoader.publicProfiles(),
-            )
-            EmojiLabel(
-                text = stringResource(R.string.switching_to_account, cue.targetTitle),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
-}
-
-// Leave three 60 Hz presentation frames inside the issue's 180 ms end-to-end
-// budget: one to commit the reveal target, one to settle the fade, and one to
-// dispose the cue and deliver its completion effect.
-internal const val QUICK_ACCOUNT_SWITCH_TRANSITION_MILLIS = 128
-internal const val QUICK_ACCOUNT_SWITCH_MAX_PRESENTATION_MILLIS = 180
-internal const val QUICK_ACCOUNT_SWITCH_CUE_TAG = "quick-account-switch-cue"
 internal val CONVERSATION_ROUTE_LAYER_TRAVEL = 48.dp

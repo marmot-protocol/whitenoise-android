@@ -14,9 +14,6 @@ import dev.ipf.whitenoise.android.ui.conversation.share.ContactPreviewScreen
 import dev.ipf.whitenoise.android.ui.conversation.share.SharedContact
 import dev.ipf.whitenoise.android.ui.group.GroupDisbandConfirmDialog
 import dev.ipf.whitenoise.android.ui.group.TtsAutoReadPickerDialog
-import dev.ipf.whitenoise.android.ui.navigation.QuickAccountSwitchMotion
-import dev.ipf.whitenoise.android.ui.navigation.QuickAccountSwitchTransition
-import dev.ipf.whitenoise.android.ui.navigation.QuickAccountSwitchTransitionOverlay
 import dev.ipf.whitenoise.android.ui.onboarding.OnboardingSavedAccountUi
 import dev.ipf.whitenoise.android.ui.onboarding.RetainedProfilesSheet
 
@@ -51,21 +48,6 @@ internal fun MaestroSelectionPresentation(fixture: MaestroPresentationFixture) {
         fixture.scenario.startsWith("selection-photo-") -> PhotoSelection(fixture)
         fixture.scenario == "selection-transport-rate" -> TransportSelection(fixture)
         fixture.scenario == "selection-conversation-loading" -> ConversationInitialLoadingOverlay(visible = true)
-        fixture.scenario == "selection-quick-cue" ->
-            QuickAccountSwitchTransitionOverlay(
-                transition =
-                    QuickAccountSwitchTransition(
-                        requestId = 1,
-                        sourceAccountRef = "synthetic-source",
-                        targetAccountRef = "synthetic-target",
-                        targetTitle = "Fixture Target",
-                        targetSeed = "synthetic-target",
-                        targetPictureUrl = null,
-                        motion = QuickAccountSwitchMotion.Animated,
-                    ),
-                visible = true,
-                onFinished = { error("Awaiting-target cue cannot complete activation") },
-            )
         else -> error("Unknown selection presentation")
     }
 }

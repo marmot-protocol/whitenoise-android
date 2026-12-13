@@ -2,7 +2,6 @@
 
 package dev.ipf.whitenoise.android.ui.navigation
 
-import android.animation.ValueAnimator
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
@@ -163,6 +162,17 @@ internal fun MainShell(
         }
     }
 
+    /** Claim only a chat-list switch. Settings, notifications and sign-out keep the normal navigation reset. */
+    fun beginChatListHandoff(
+        source: String,
+        target: String,
+    ): Long {
+        nextQuickAccountSwitchRequestId += 1L
+        val id = nextQuickAccountSwitchRequestId
+        quickAccountSwitchTransition = QuickAccountSwitchTransition(id, source, target)
+        return id
+    }
+
     /** Starts a generation-owned home-screen quick switch without delaying account activation. */
     fun requestQuickAccountSwitch(
         targetAccountRef: String,
@@ -183,24 +193,8 @@ internal fun MainShell(
             }
             QuickAccountSwitchRequestDisposition.Start -> Unit
         }
-        val target = appState.accounts.firstOrNull { it.label == targetAccountRef } ?: return
-        nextQuickAccountSwitchRequestId += 1L
-        val requestId = nextQuickAccountSwitchRequestId
-        quickAccountSwitchTransition =
-            QuickAccountSwitchTransition(
-                requestId = requestId,
-                sourceAccountRef = sourceAccountRef,
-                targetAccountRef = targetAccountRef,
-                targetTitle = appState.accountDisplayNameCached(target.accountIdHex),
-                targetSeed = target.accountIdHex,
-                targetPictureUrl = appState.avatarUrl(target.accountIdHex),
-                motion =
-                    if (ValueAnimator.areAnimatorsEnabled()) {
-                        QuickAccountSwitchMotion.Animated
-                    } else {
-                        QuickAccountSwitchMotion.Reduced
-                    },
-            )
+        if (appState.accounts.none { it.label == targetAccountRef }) return
+        val requestId = beginChatListHandoff(sourceAccountRef, targetAccountRef)
         appState.launchMutation {
             val activated =
                 appState.setActiveAccount(
@@ -281,10 +275,10 @@ internal fun MainShell(
     var chatListReturnHeadSnap by remember {
         mutableStateOf<ChatListReturnHeadSnapState>(ChatListReturnHeadSnapState.Unarmed)
     }
-    // Active chat-list folder filter (null = All). Owned here so opening a
-    // conversation does not dispose the selection when ChatsScreen leaves
-    // composition (issue #1897).
-    var selectedChatListFolderId by remember { mutableStateOf<String?>(null) }
+    // Keep the folder across conversation navigation (#1897). Reset it before the first
+    // destination composition because accounts share system folder IDs such as Archived.
+    var selectedChatListFolderId by
+        remember(appState.activeAccountRef, appState.runtimeGeneration) { mutableStateOf<String?>(null) }
     // Global chat-list search survives conversation navigation and rotation (#1941).
     val globalSearch =
         rememberMainShellGlobalSearchState(
@@ -892,7 +886,6 @@ internal fun MainShell(
             selectedChatJustCreated = false
             selectedChatOpenedAsDmHint = false
             chatListReturnHeadSnap = resetChatListReturnHeadSnap()
-            selectedChatListFolderId = null
             updateSettingsViewport(SettingsHomeViewportEvent.ChangeAccount)
         }
         // The navigator clears the open route, except the contract-1 landing above, which it keeps.
@@ -1161,8 +1154,6 @@ internal fun MainShell(
             activeAccountRef = appState.activeAccountRef,
             hasLoadedLocalSnapshot = chatsController.hasLoadedLocalSnapshot,
         )
-    val quickSwitchTargetHasAnyChats =
-        chatsController.items.isNotEmpty() || chatsController.archivedItems.isNotEmpty()
     val quickSwitchOwnsTargetFrame =
         quickAccountSwitchOwnsTargetFrame(
             transition = quickAccountSwitchTransition,
@@ -1173,41 +1164,14 @@ internal fun MainShell(
         quickAccountSwitchTransition?.requestId,
         appState.activeAccountRef,
         quickSwitchTargetLocallyReady,
-        quickSwitchTargetHasAnyChats,
         navAccountStable,
     ) {
         val request = quickAccountSwitchTransition ?: return@LaunchedEffect
-        when {
-            appState.activeAccountRef == request.targetAccountRef && !quickSwitchTargetLocallyReady ->
-                // A missing local snapshot owns the existing truthful
-                // loading/error surface, never the decorative cue.
-                quickAccountSwitchTransition = null
-            appState.activeAccountRef == request.targetAccountRef && !quickSwitchTargetHasAnyChats ->
-                // The authoritative destination-owned empty state is already
-                // the useful first frame; do not insert or later resurrect an
-                // account-identity interstitial over it.
-                quickAccountSwitchTransition = null
-            appState.activeAccountRef == request.targetAccountRef &&
-                request.motion == QuickAccountSwitchMotion.Animated &&
-                request.phase == QuickAccountSwitchPhase.AwaitingTarget -> {
-                // Commit one complete target-identity frame, then reveal the
-                // already-composed local target beneath the bounded fade.
-                withFrameNanos { }
-                if (quickAccountSwitchTransition?.requestId == request.requestId) {
-                    quickAccountSwitchTransition = request.copy(phase = QuickAccountSwitchPhase.RevealingTarget)
-                }
-            }
-            appState.activeAccountRef == request.targetAccountRef &&
-                request.motion == QuickAccountSwitchMotion.Reduced &&
-                navAccountStable ->
-                quickAccountSwitchTransition = null
-            appState.activeAccountRef == request.targetAccountRef &&
-                request.phase == QuickAccountSwitchPhase.RevealComplete &&
-                navAccountStable ->
-                quickAccountSwitchTransition = null
-            appState.activeAccountRef != request.sourceAccountRef &&
-                appState.activeAccountRef != request.targetAccountRef ->
-                quickAccountSwitchTransition = null
+        // A seeded list owns the first frame while the shell catches up to the new account.
+        // Keep the request alive until navigation takes ownership or another activation wins.
+        val active = appState.activeAccountRef
+        if (active != request.sourceAccountRef && (!quickSwitchOwnsTargetFrame || navAccountStable)) {
+            quickAccountSwitchTransition = null
         }
     }
     // Activity recreation reads the live selection synchronously from the
@@ -1672,6 +1636,16 @@ internal fun MainShell(
                                     onTtsTransportBodyClick = guardedPlaybackSourceOpen,
                                     showPlaybackTransport = playbackInChatList && !conversationBesideList,
                                     onQuickSwitchAccount = { requestQuickAccountSwitch(it) },
+                                    onPickerAccountActivated = {
+                                        // The sheet owns cancellation through publication. Only its accepted
+                                        // activation can claim the first target frame, before recomposition.
+                                        val source = previousActiveAccountRef
+                                        val target = appState.activeAccountRef
+                                        val fromChats = source != target && selectedChat == null
+                                        if (fromChats && source != null && target != null) {
+                                            beginChatListHandoff(source, target)
+                                        }
+                                    },
                                     onQuickSwitchToAccount = { targetLabel ->
                                         appState.requestQuickAccountSwitchTo(targetLabel) { target ->
                                             requestQuickAccountSwitch(target)
@@ -2014,30 +1988,6 @@ internal fun MainShell(
                     )
                 }
             }
-            val showQuickAccountSwitchCue =
-                quickAccountSwitchShouldShowCue(
-                    transition = quickAccountSwitchTransition,
-                    activeAccountRef = appState.activeAccountRef,
-                    targetLocallyReady = quickSwitchTargetLocallyReady,
-                    targetHasAnyChats = quickSwitchTargetHasAnyChats,
-                )
-            QuickAccountSwitchTransitionOverlay(
-                transition =
-                    quickAccountSwitchTransition.takeIf {
-                        quickSwitchOwnsTargetFrame && quickSwitchTargetHasAnyChats
-                    },
-                visible = showQuickAccountSwitchCue,
-                onFinished = { requestId ->
-                    quickAccountSwitchTransition?.takeIf { it.requestId == requestId }?.let { request ->
-                        quickAccountSwitchTransition =
-                            if (navAccountStable) {
-                                null
-                            } else {
-                                request.copy(phase = QuickAccountSwitchPhase.RevealComplete)
-                            }
-                    }
-                },
-            )
             // The share dialog preserves the route and owns input above all shell surfaces (#1721).
             if (shouldPresentInboundShare(appState.phase, appState.appLock.screenVisible)) {
                 dev.ipf.whitenoise.android.ui.share.ShareImportStatus(
