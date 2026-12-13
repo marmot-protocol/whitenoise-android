@@ -3258,7 +3258,7 @@ class WhiteNoiseAppState private constructor(
                 clearCrossAccountCaches()
                 notificationDelivery.localNotificationSettings = null
             }
-            stageAccountSwitchLocalSnapshot(label, switchingAccounts, generation, latestPickerSnapshot(prepared))
+            stageAccountSwitchLocalSnapshot(label, switchingAccounts, generation, pickerSnapshot(prepared))
             currentStartupProfiles.forEach(::applyAccountSwitchProfileSeed)
             activeAccountRef = label
             firstRunChats.complete(label)
