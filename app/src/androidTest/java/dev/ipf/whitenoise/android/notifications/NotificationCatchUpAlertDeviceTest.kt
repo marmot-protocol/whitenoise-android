@@ -1,15 +1,7 @@
 package dev.ipf.whitenoise.android.notifications
 
-import android.Manifest
-import android.app.NotificationManager
-import android.content.ComponentName
-import android.content.pm.PackageManager
-import android.os.Build
-import android.os.ParcelFileDescriptor
 import android.os.SystemClock
-import android.service.notification.NotificationListenerService
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.marmotkit.NotificationTrafficClassFfi
@@ -17,7 +9,6 @@ import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.NotificationUserFfi
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
-import dev.ipf.whitenoise.android.waitUntil
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -39,53 +30,21 @@ import org.junit.runner.RunWith
 class NotificationCatchUpAlertDeviceTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
-    private val listener = ComponentName(context, NotificationTimingListenerService::class.java)
-    private var listenerProvisioned = false
+    private val listenerProvisioner = NotificationTimingListenerProvisioner(instrumentation)
     private val catchUpWindow = NotificationCatchUpWindow(tailMs = CATCH_UP_TAIL_MS)
     private val target = LocalNotificationFormatter.conversationDismissalKey(ACCOUNT_REF, GROUP_ID_HEX)
 
     /** Provisions emulator notification access while preserving permission state on physical devices. */
     @Before
     fun provisionNotificationAccess() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (
-                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-                PackageManager.PERMISSION_GRANTED &&
-                shell("getprop ro.kernel.qemu").trim() == "1"
-            ) {
-                instrumentation.uiAutomation.grantRuntimePermission(
-                    context.packageName,
-                    Manifest.permission.POST_NOTIFICATIONS,
-                )
-            }
-            assertEquals(
-                "Grant notification permission on the selected test device before running; the test preserves it",
-                PackageManager.PERMISSION_GRANTED,
-                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS),
-            )
-        }
-        val notificationManager = context.getSystemService(NotificationManager::class.java)
-        if (!notificationManager.isNotificationListenerAccessGranted(listener)) {
-            NotificationTimingDeviceEvents.listenerConnected = false
-            listenerProvisioned = true
-            shell("cmd notification allow_listener ${listener.flattenToString()}")
-        }
-        NotificationListenerService.requestRebind(listener)
-        assertTrue(
-            "Debug notification listener did not connect; verify notification-listener access on the device",
-            waitUntil(LISTENER_CONNECT_TIMEOUT_MS) { NotificationTimingDeviceEvents.listenerConnected },
-        )
+        listenerProvisioner.provisionWithEmulatorPermission(LISTENER_CONNECT_TIMEOUT_MS)
     }
 
     /** Removes the fixture's card and only the listener grant this fixture added. */
     @After
     fun cleanUp() {
         NotificationManagerCompat.from(context).cancel(target.tag, target.id)
-        NotificationTimingDeviceEvents.clear()
-        if (listenerProvisioned) {
-            shell("cmd notification disallow_listener ${listener.flattenToString()}")
-            listenerProvisioned = false
-        }
+        listenerProvisioner.release()
     }
 
     /** Three backlog cards then one live card: the listener sees alert-once on exactly the cohort's followers. */
@@ -156,12 +115,6 @@ class NotificationCatchUpAlertDeviceTest {
             isFromSelf = false,
             sticker = null,
         )
-
-    /** Runs a bounded fixture shell command and returns its UTF-8 output. */
-    private fun shell(command: String): String =
-        ParcelFileDescriptor
-            .AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
-            .use { output -> output.readBytes().toString(Charsets.UTF_8) }
 
     private companion object {
         const val ACCOUNT_REF = "catch-up-account"

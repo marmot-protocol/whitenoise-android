@@ -1,10 +1,9 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import dev.ipf.whitenoise.android.motionOwnerSource
+import dev.ipf.whitenoise.android.mainMotionSource
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class MessageBatchSelectionComposerGateCoverageTest {
     @Test
@@ -35,9 +34,5 @@ class MessageBatchSelectionComposerGateCoverageTest {
         )
     }
 
-    private fun conversationScreenSource(): String =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt"),
-        ).first(File::exists).motionOwnerSource()
+    private fun conversationScreenSource(): String = mainMotionSource("ui/conversation/ConversationScreen.kt")
 }

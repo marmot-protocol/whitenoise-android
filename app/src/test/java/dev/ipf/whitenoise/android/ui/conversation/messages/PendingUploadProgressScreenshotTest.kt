@@ -1,5 +1,3 @@
-@file:Suppress("FunctionNaming")
-
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import androidx.compose.foundation.background
@@ -15,16 +13,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasProgressBarRangeInfo
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -32,9 +28,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.state.FileUploadProgress
@@ -55,48 +49,32 @@ import dev.ipf.whitenoise.android.ui.conversation.media.VideoViewerFileResolver
 import dev.ipf.whitenoise.android.ui.conversation.media.readStagedDocument
 import dev.ipf.whitenoise.android.ui.conversation.media.ringFraction
 import dev.ipf.whitenoise.android.ui.conversation.media.videoAttachmentOpenTestTag
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 
 private const val MB = 1_000_000L
 private const val FILE_BYTES = 8 * MB
+private const val HALF_UPLOADED_BYTES = 2 * (FILE_BYTES + 16) + 4 * MB
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w320dp-h1100dp-mdpi")
-@OptIn(ExperimentalCoroutinesApi::class)
-class PendingUploadProgressScreenshotTest : MessageBubbleFileAttachmentFixtures() {
-    @get:Rule val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
-
+@Config(qualifiers = "en-rUS-w320dp-h1100dp-mdpi")
+class PendingUploadProgressScreenshotTest : MessageBubbleV2ControllerScreenshotTest() {
     @get:Rule val temporary = TemporaryFolder()
-
-    private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-    private val appState = fileFooterAppState(context)
-    private val controller = fixtureController(appState)
 
     private val stagedSources = mutableListOf<StagedUploadSource>()
 
-    /** Releases the controller's work and any staged video after each case. */
-    @After fun tearDownController() {
-        controller.onCleared()
-        stagedSources.forEach { it.close() }
-    }
+    /** Releases any staged upload files after the controller is cleared. */
+    override fun onTearDown() = stagedSources.forEach(StagedUploadSource::close)
 
     /** Each upload step names its bytes on a light card, and a failed card drops them for Retry. */
     @Test fun uploadStepsLight() = captureSteps("light")
@@ -115,16 +93,11 @@ class PendingUploadProgressScreenshotTest : MessageBubbleFileAttachmentFixtures(
      * upload reports, and a failed send shows Retry without them.
      */
     @Test fun realBubbleFollowsTheRetainedUploadUntilItFails() {
-        val content = ByteArray(FILE_BYTES.toInt())
-        val read = readStagedDocument(temporary.root, FILE_BYTES) { ByteArrayInputStream(content) }
-        val source = (read as StagedDocumentRead.Success).source
-        val attachment = PendingAttachment(ByteArray(0), "application/pdf", "report.pdf", sourceFile = source)
-        val pending = queueFileBacked(attachment)
-        val retained =
-            requireNotNull(appState.retainedMediaUploads(appState.activeAccountRef, group().groupIdHex).get(pending.id))
-        retained.reportTransferProgress(2 * (FILE_BYTES + 16) + 4 * MB)
-        val bubble = androidx.compose.runtime.mutableStateOf(pending)
-        composeRule.setContent { WhiteNoiseTheme { Box(Modifier.fillMaxSize()) { FileMessage(bubble.value) } } }
+        val pending = queueFileBacked(stagedFile("application/pdf", "report.pdf", dim = null))
+        val retained = retainedUpload(pending)
+        retained.reportTransferProgress(HALF_UPLOADED_BYTES)
+        val bubble = mutableStateOf(pending)
+        composeRule.setContent { WhiteNoiseTheme { Box(Modifier.fillMaxSize()) { Bubble(bubble.value) } } }
         composeRule.onNodeWithText("\u20684.0 MB\u2069 of \u20688.0 MB\u2069").assertExists()
         composeRule.onNodeWithContentDescription("Uploading \u20684.0 MB\u2069 of \u20688.0 MB\u2069").assertExists()
         composeRule.runOnIdle {
@@ -133,22 +106,14 @@ class PendingUploadProgressScreenshotTest : MessageBubbleFileAttachmentFixtures(
         }
         composeRule.onAllNodesWithText("\u20684.0 MB\u2069 of \u20688.0 MB\u2069").assertCountEquals(0)
         composeRule.onNodeWithContentDescription("Tap to retry").assertExists()
-        source.close()
     }
 
     /** Through the real bubble, a pending single large video's play ring speaks the bytes its upload reports. */
     @Test fun realVideoBubbleFollowsTheRetainedUpload() {
-        val content = ByteArray(FILE_BYTES.toInt())
-        val read = readStagedDocument(temporary.root, FILE_BYTES) { ByteArrayInputStream(content) }
-        val source = (read as StagedDocumentRead.Success).source
-        val video = PendingAttachment(ByteArray(0), "video/mp4", "clip.mp4", "1280x720", sourceFile = source)
-        val pending = queueFileBacked(video)
-        val retained =
-            requireNotNull(appState.retainedMediaUploads(appState.activeAccountRef, group().groupIdHex).get(pending.id))
-        retained.reportTransferProgress(2 * (FILE_BYTES + 16) + 4 * MB)
-        composeRule.setContent { WhiteNoiseTheme { Box(Modifier.fillMaxSize()) { FileMessage(pending) } } }
+        val pending = queueFileBacked(stagedFile("video/mp4", "clip.mp4", dim = "1280x720"))
+        retainedUpload(pending).reportTransferProgress(HALF_UPLOADED_BYTES)
+        composeRule.setContent { WhiteNoiseTheme { Box(Modifier.fillMaxSize()) { Bubble(pending) } } }
         composeRule.onNodeWithContentDescription("Uploading \u20684.0 MB\u2069 of \u20688.0 MB\u2069").assertExists()
-        source.close()
     }
 
     /**
@@ -162,17 +127,7 @@ class PendingUploadProgressScreenshotTest : MessageBubbleFileAttachmentFixtures(
         val opened = AtomicInteger()
         composeRule.setContent {
             WhiteNoiseTheme {
-                MediaVideoBubble(
-                    item = pending,
-                    attachmentIndex = entry.index,
-                    reference = entry.value,
-                    controller = controller,
-                    appState = appState,
-                    onOpenConversationMedia = { opened.incrementAndGet() },
-                    mine = true,
-                    videoFileResolver = countingResolver(resolved),
-                    uploading = true,
-                )
+                VideoBubble(pending, entry, countingResolver(resolved), uploading = true) { opened.incrementAndGet() }
             }
         }
         composeRule
@@ -191,19 +146,7 @@ class PendingUploadProgressScreenshotTest : MessageBubbleFileAttachmentFixtures(
         val entry = pendingVisual(pending)
         val resolved = AtomicInteger()
         composeRule.setContent {
-            WhiteNoiseTheme {
-                MediaVideoBubble(
-                    item = pending,
-                    attachmentIndex = entry.index,
-                    reference = entry.value,
-                    controller = controller,
-                    appState = appState,
-                    onOpenConversationMedia = {},
-                    mine = true,
-                    videoFileResolver = countingResolver(resolved),
-                    uploading = true,
-                )
-            }
+            WhiteNoiseTheme { VideoBubble(pending, entry, countingResolver(resolved), uploading = true) }
         }
         composeRule.waitForIdle()
         assertTrue(resolved.get() > 0)
@@ -218,7 +161,7 @@ class PendingUploadProgressScreenshotTest : MessageBubbleFileAttachmentFixtures(
         val entry = pendingVisual(pending)
         val resolved = AtomicInteger()
         val taps = AtomicInteger()
-        composeRule.setContent { WhiteNoiseTheme { AlbumTile(pending, entry, resolved, taps) } }
+        composeRule.setContent { WhiteNoiseTheme { AlbumTile(pending, entry, countingResolver(resolved), taps) } }
         composeRule.onNodeWithTag(videoAttachmentOpenTestTag(pending.record.messageIdHex, entry.index)).performClick()
         composeRule.waitForIdle()
         assertEquals(0, resolved.get())
@@ -268,10 +211,8 @@ class PendingUploadProgressScreenshotTest : MessageBubbleFileAttachmentFixtures(
      */
     @Test fun stagedFileAudioShowsTheFileCardWithItsBytes() {
         val pending = queueFileBacked(stagedFile("audio/mpeg", "song.mp3", dim = null))
-        val retained =
-            requireNotNull(appState.retainedMediaUploads(appState.activeAccountRef, group().groupIdHex).get(pending.id))
-        retained.reportTransferProgress(2 * (FILE_BYTES + 16) + 4 * MB)
-        composeRule.setContent { WhiteNoiseTheme { Box(Modifier.fillMaxSize()) { FileMessage(pending) } } }
+        retainedUpload(pending).reportTransferProgress(HALF_UPLOADED_BYTES)
+        composeRule.setContent { WhiteNoiseTheme { Box(Modifier.fillMaxSize()) { Bubble(pending) } } }
         composeRule.onNodeWithText("\u20684.0 MB\u2069 of \u20688.0 MB\u2069").assertExists()
     }
 
@@ -280,7 +221,9 @@ class PendingUploadProgressScreenshotTest : MessageBubbleFileAttachmentFixtures(
         val pending = queueFileBacked(stagedVideo(), smallVideo())
         val entry = pendingVisual(pending, position = 1)
         val resolved = AtomicInteger()
-        composeRule.setContent { WhiteNoiseTheme { AlbumTile(pending, entry, resolved, AtomicInteger()) } }
+        composeRule.setContent {
+            WhiteNoiseTheme { AlbumTile(pending, entry, countingResolver(resolved), AtomicInteger()) }
+        }
         composeRule.waitForIdle()
         assertTrue(resolved.get() > 0)
     }
@@ -304,17 +247,10 @@ class PendingUploadProgressScreenshotTest : MessageBubbleFileAttachmentFixtures(
         val opened = mutableListOf<ConversationMediaViewerOpenRequest>()
         composeRule.setContent {
             WhiteNoiseTheme {
-                MediaVideoBubble(
-                    item = pending,
-                    attachmentIndex = 0,
-                    reference = pendingVisual(pending).value,
-                    controller = controller,
-                    appState = appState,
-                    onOpenConversationMedia = { opened += it },
-                    mine = true,
-                    // The local file never arrives, so only the bytes held in memory can make the clip openable.
-                    videoFileResolver = { _, _, _, _, _, _, _ -> awaitCancellation() },
-                )
+                // The local file never arrives, so only the bytes held in memory can make the clip openable.
+                VideoBubble(pending, pendingVisual(pending), { _, _, _, _, _, _, _ -> awaitCancellation() }) {
+                    opened += it
+                }
             }
         }
         composeRule.onNodeWithTag(videoAttachmentOpenTestTag(pending.record.messageIdHex, 0)).performClick()
@@ -332,20 +268,8 @@ class PendingUploadProgressScreenshotTest : MessageBubbleFileAttachmentFixtures(
         val taps = AtomicInteger()
         composeRule.setContent {
             WhiteNoiseTheme {
-                MediaVideoGridTile(
-                    messageIdHex = pending.record.messageIdHex,
-                    attachmentIndex = entry.index,
-                    reference = entry.value,
-                    controller = controller,
-                    appState = appState,
-                    mine = true,
-                    onTap = { taps.incrementAndGet() },
-                    overflowCount = 0,
-                    modifier = Modifier.size(160.dp),
-                    uploading = true,
-                    // The local file never arrives, so only the bytes held in memory can make the clip openable.
-                    videoFileResolver = { _, _, _, _, _, _, _ -> awaitCancellation() },
-                )
+                // The local file never arrives, so only the bytes held in memory can make the clip openable.
+                AlbumTile(pending, entry, { _, _, _, _, _, _, _ -> awaitCancellation() }, taps)
             }
         }
         composeRule.onNodeWithTag(videoAttachmentOpenTestTag(pending.record.messageIdHex, entry.index)).performClick()
@@ -376,10 +300,7 @@ class PendingUploadProgressScreenshotTest : MessageBubbleFileAttachmentFixtures(
         fontScale: Float = 1f,
     ) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, fontScale = fontScale) {
-                val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-                CompositionLocalProvider(LocalLayoutDirection provides direction) { StepGallery() }
-            }
+            ShotsTheme(darkTheme = dark, fontScale = fontScale, rtl = rtl) { StepGallery() }
         }
         composeRule.onNodeWithText("Preparing").assertExists()
         composeRule.onNodeWithContentDescription("Preparing \u20682.0 MB\u2069 of \u20688.0 MB\u2069").assertExists()
@@ -392,7 +313,7 @@ class PendingUploadProgressScreenshotTest : MessageBubbleFileAttachmentFixtures(
         composeRule.onNodeWithText("Sending").assertExists()
         composeRule.onAllNodesWithText("Uploading…").assertCountEquals(0)
         composeRule.onNodeWithText("Upload failed").assertExists()
-        val uploading = requireNotNull(progressAt(2 * (FILE_BYTES + 16) + 4 * MB).ringFraction)
+        val uploading = requireNotNull(progressAt(HALF_UPLOADED_BYTES).ringFraction)
         composeRule
             .onAllNodes(hasProgressBarRangeInfo(ProgressBarRangeInfo(uploading, 0f..1f)))
             .assertCountEquals(2)
@@ -407,7 +328,7 @@ class PendingUploadProgressScreenshotTest : MessageBubbleFileAttachmentFixtures(
             verticalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(8.dp),
         ) {
-            listOf(2 * MB, FILE_BYTES + 6 * MB, 2 * (FILE_BYTES + 16) + 4 * MB, 3 * (FILE_BYTES + 16))
+            listOf(2 * MB, FILE_BYTES + 6 * MB, HALF_UPLOADED_BYTES, 3 * (FILE_BYTES + 16))
                 .forEachIndexed { index, processed ->
                     PendingFilePill(
                         fileName = "report-$index.pdf",
@@ -428,7 +349,7 @@ class PendingUploadProgressScreenshotTest : MessageBubbleFileAttachmentFixtures(
                 uploadProgress = progressAt(4 * MB),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                VideoDisc(progressAt(2 * (FILE_BYTES + 16) + 4 * MB))
+                VideoDisc(progressAt(HALF_UPLOADED_BYTES))
                 VideoDisc(progressAt(3 * (FILE_BYTES + 16)))
             }
         }
@@ -443,17 +364,15 @@ class PendingUploadProgressScreenshotTest : MessageBubbleFileAttachmentFixtures(
             shape = CircleShape,
             modifier = Modifier.size(48.dp),
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                VideoUploadIndicator { progress }
-            }
+            Box(contentAlignment = Alignment.Center) { VideoUploadIndicator { progress } }
         }
     }
 
     /** MDK's counter at [processed] for an 8 MiB file. */
-    private fun progressAt(processed: Long): FileUploadProgress {
-        val progress = fileUploadProgress(processed, FILE_BYTES)
-        return requireNotNull(progress)
-    }
+    private fun progressAt(processed: Long) = requireNotNull(fileUploadProgress(processed, FILE_BYTES))
+
+    private fun retainedUpload(pending: TimelineMessage) =
+        requireNotNull(appState.retainedMediaUploads(appState.activeAccountRef, group().groupIdHex).get(pending.id))
 
     private fun stagedVideo(): PendingAttachment = stagedFile("video/mp4", "large.mp4", dim = "1280x720")
 
@@ -470,10 +389,7 @@ class PendingUploadProgressScreenshotTest : MessageBubbleFileAttachmentFixtures(
         return PendingAttachment(ByteArray(0), mediaType, name, dim, sourceFile = source)
     }
 
-    private fun smallVideo(): PendingAttachment {
-        val bytes = ByteArray(16) { 1 }
-        return PendingAttachment(bytes, "video/mp4", "small.mp4", "1280x720")
-    }
+    private fun smallVideo() = PendingAttachment(ByteArray(16) { 1 }, "video/mp4", "small.mp4", "1280x720")
 
     /** The pending visual of [message] at [position] among its bubble's visuals. */
     private fun pendingVisual(
@@ -491,28 +407,45 @@ class PendingUploadProgressScreenshotTest : MessageBubbleFileAttachmentFixtures(
             throw IOException("not published")
         }
 
-    /** Composes the album tile of [entry] in [message], counting resolver calls in [resolved] and taps in [taps]. */
+    @Composable
+    private fun VideoBubble(
+        message: TimelineMessage,
+        entry: IndexedValue<MediaAttachmentReferenceFfi>,
+        videoFileResolver: VideoViewerFileResolver,
+        uploading: Boolean = false,
+        onOpen: (ConversationMediaViewerOpenRequest) -> Unit = {},
+    ) = MediaVideoBubble(
+        item = message,
+        attachmentIndex = entry.index,
+        reference = entry.value,
+        controller = controller,
+        appState = appState,
+        onOpenConversationMedia = onOpen,
+        mine = true,
+        videoFileResolver = videoFileResolver,
+        uploading = uploading,
+    )
+
+    /** Composes the album tile of [entry] in [message] with [videoFileResolver], counting taps in [taps]. */
     @Composable
     private fun AlbumTile(
         message: TimelineMessage,
         entry: IndexedValue<MediaAttachmentReferenceFfi>,
-        resolved: AtomicInteger,
+        videoFileResolver: VideoViewerFileResolver,
         taps: AtomicInteger,
-    ) {
-        MediaVideoGridTile(
-            messageIdHex = message.record.messageIdHex,
-            attachmentIndex = entry.index,
-            reference = entry.value,
-            controller = controller,
-            appState = appState,
-            mine = true,
-            onTap = { taps.incrementAndGet() },
-            overflowCount = 0,
-            modifier = Modifier.size(160.dp),
-            uploading = true,
-            videoFileResolver = countingResolver(resolved),
-        )
-    }
+    ) = MediaVideoGridTile(
+        messageIdHex = message.record.messageIdHex,
+        attachmentIndex = entry.index,
+        reference = entry.value,
+        controller = controller,
+        appState = appState,
+        mine = true,
+        onTap = { taps.incrementAndGet() },
+        overflowCount = 0,
+        modifier = Modifier.size(160.dp),
+        uploading = true,
+        videoFileResolver = videoFileResolver,
+    )
 
     /** Queues [attachments] as one optimistic pending send through the real controller. */
     private fun queueFileBacked(vararg attachments: PendingAttachment): TimelineMessage =
@@ -526,8 +459,4 @@ class PendingUploadProgressScreenshotTest : MessageBubbleFileAttachmentFixtures(
                 timelineOrder = queued.optimisticOrder,
             )
         }
-
-    /** Composes the real message bubble for [item]. */
-    @Composable
-    private fun FileMessage(item: TimelineMessage) = InertMessageBubble(item, controller, appState)
 }

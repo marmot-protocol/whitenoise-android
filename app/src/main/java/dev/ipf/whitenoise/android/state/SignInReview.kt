@@ -9,8 +9,6 @@ import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.SignInResponseFfi
 import dev.ipf.marmotkit.UnrecognizedSignInFfi
 import dev.ipf.marmotkit.UnrecognizedSignInStateFfi
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /** MDK's sign-in review reads and answers for one runtime, so tests can stand in for the native library. */
@@ -71,15 +69,15 @@ internal data class SignInReviewFailure(
  * answers stay separate calls with separate meanings: Not now keeps the sign-in listed, Reject records it as not the
  * user's on every device, Dismiss only ends a prompt another device already answered, and Mine, don't link sets it
  * aside and has [keepMine] remember it on this device. Dismissing the warning marks it seen here and changes nothing
- * else.
+ * else. Late results after [retire] or an ownership change are dropped.
  */
 @Stable
 internal class SignInReviewController(
-    val accountRef: String,
+    accountRef: String,
     private val native: SignInReviewNative,
-    private val owns: () -> Boolean = { true },
+    owns: () -> Boolean = { true },
     private val keepMine: (slotIdHex: String) -> Unit = {},
-) {
+) : RetirableAccountOwner<SignInReviewAction, SignInReviewFailure>(accountRef, owns) {
     var list by mutableStateOf(SignInListState())
         private set
 
@@ -89,39 +87,19 @@ internal class SignInReviewController(
     var startedFresh by mutableStateOf(false)
         private set
 
-    var running by mutableStateOf<SignInReviewAction?>(null)
-        private set
-
-    var failure by mutableStateOf<SignInReviewFailure?>(null)
-        private set
-
-    private val actions = Mutex()
-    private val reads = Mutex()
-
     /** How many relay checks have published a list, so a local read begun before one can tell it is stale. */
     private var checks = 0L
 
-    @Volatile
-    private var retired = false
-
-    private val current: Boolean
-        get() = !retired && owns()
-
-    /** Stops publishing for good. */
-    fun retire() {
-        retired = true
-    }
-
-    /** Forgets the failure once the screen has shown it. */
-    fun failureShown() {
-        failure = null
-    }
+    override fun mapFailure(
+        action: SignInReviewAction,
+        error: Throwable,
+    ): SignInReviewFailure = SignInReviewFailure(action, error)
 
     /**
      * Re-reads the list, the warning and the started-fresh flag locally; a failed read keeps what is shown. A list
      * read before a relay check finished is older than the check's result, so it is not published over it.
      */
-    suspend fun refresh() {
+    override suspend fun refresh() {
         reads.withLock {
             val checksBefore = checks
             val signIns = read { native.unrecognizedSignIns(accountRef) }
@@ -150,31 +128,19 @@ internal class SignInReviewController(
      * Checks the relays now. A check that reached no relay keeps the list and sets [SignInListState.checkFailed]; it
      * is never shown as "no sign-ins".
      */
-    @Suppress("TooGenericExceptionCaught") // A failed relay check is a state of the list, not a crash.
     suspend fun check() {
-        if (!current || !actions.tryLock()) return
-        try {
-            running = SignInReviewAction.Check
+        runExclusive(SignInReviewAction.Check) {
             list = list.copy(checking = true)
-            val checked =
-                try {
-                    native.checkSignIns(accountRef)
-                } catch (cancel: CancellationException) {
-                    throw cancel
-                } catch (_: Throwable) {
-                    null
-                }
-            if (!current) return
-            list =
-                if (checked == null) {
-                    list.copy(checking = false, checkFailed = true)
-                } else {
-                    checks++
-                    SignInListState(signIns = checked, loaded = true)
-                }
-        } finally {
-            running = null
-            actions.unlock()
+            val checked = read { native.checkSignIns(accountRef) }
+            if (current) {
+                list =
+                    if (checked == null) {
+                        list.copy(checking = false, checkFailed = true)
+                    } else {
+                        checks++
+                        SignInListState(signIns = checked, loaded = true)
+                    }
+            }
         }
     }
 
@@ -204,35 +170,4 @@ internal class SignInReviewController(
 
     /** Starts this device without the devices signed in before it. MDK rejects none of them. */
     suspend fun startFresh() = act(SignInReviewAction.StartFresh) { native.startFresh(accountRef) }
-
-    /** Runs one action, then re-reads the state it may have changed. */
-    @Suppress("TooGenericExceptionCaught") // Every non-cancellation native failure is shown to the user once.
-    private suspend fun act(
-        action: SignInReviewAction,
-        run: suspend () -> Unit,
-    ) {
-        if (!current || !actions.tryLock()) return
-        try {
-            running = action
-            run()
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (error: Throwable) {
-            if (current) failure = SignInReviewFailure(action, error)
-        } finally {
-            running = null
-            actions.unlock()
-        }
-        refresh()
-    }
-
-    @Suppress("TooGenericExceptionCaught") // Every non-cancellation native failure keeps the prior value.
-    private suspend fun <T> read(call: suspend () -> T): T? =
-        try {
-            call()
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (_: Throwable) {
-            null
-        }
 }

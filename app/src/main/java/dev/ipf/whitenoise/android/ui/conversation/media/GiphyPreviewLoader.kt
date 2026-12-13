@@ -39,9 +39,11 @@ internal class GiphyPreview(
     }
 }
 
-/** Clears shared GIPHY search and picker-preview caches on sign-out or account wipe. */
+/** Clears shared GIPHY search, picker-preview, and session load approvals on sign-out or account wipe. */
 internal fun clearRemoteGiphyPickerCaches() {
     dev.ipf.whitenoise.android.media.GiphySearchCache.shared
+        .clear()
+    dev.ipf.whitenoise.android.media.RemoteGiphyAutoLoadSession
         .clear()
     GiphyPreviewLoader.clearSharedCache()
 }

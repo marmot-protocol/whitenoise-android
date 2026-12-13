@@ -1,18 +1,10 @@
 package dev.ipf.whitenoise.android.notifications
 
-import android.Manifest
 import android.app.Notification
-import android.app.NotificationManager
-import android.content.ComponentName
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
-import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.os.Trace
-import android.service.notification.NotificationListenerService
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.marmotkit.AccountSummaryFfi
@@ -37,7 +29,6 @@ import dev.ipf.whitenoise.android.state.NotificationFirstPostTimingEvent
 import dev.ipf.whitenoise.android.state.NotificationFirstPostTimingStage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.processNotificationUpdateForTest
-import dev.ipf.whitenoise.android.waitUntil
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -69,52 +60,18 @@ import java.util.concurrent.atomic.AtomicInteger
 class NotificationHapticVisualTimingDeviceTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
-    private val listener = ComponentName(context, NotificationTimingListenerService::class.java)
-    private var listenerProvisioned = false
+    private val listenerProvisioner = NotificationTimingListenerProvisioner(instrumentation)
 
     /** Provisions emulator notification access while preserving permission state on physical devices. */
     @Before
     fun provisionNotificationAccess() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (
-                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-                PackageManager.PERMISSION_GRANTED &&
-                shell("getprop ro.kernel.qemu").trim() == "1"
-            ) {
-                instrumentation.uiAutomation.grantRuntimePermission(
-                    context.packageName,
-                    Manifest.permission.POST_NOTIFICATIONS,
-                )
-            }
-            assertEquals(
-                "Grant notification permission on the selected test device before running; the test preserves it",
-                PackageManager.PERMISSION_GRANTED,
-                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS),
-            )
-        }
-        val notificationManager = context.getSystemService(NotificationManager::class.java)
-        // A pre-granted listener may stay bound across methods. Its callbacks own this flag;
-        // requestRebind does not guarantee a new onListenerConnected callback for an existing binding.
-        if (!notificationManager.isNotificationListenerAccessGranted(listener)) {
-            NotificationTimingDeviceEvents.listenerConnected = false
-            listenerProvisioned = true
-            shell("cmd notification allow_listener ${listener.flattenToString()}")
-        }
-        NotificationListenerService.requestRebind(listener)
-        assertTrue(
-            "Debug notification listener did not connect; verify notification-listener access on the device",
-            waitUntil(LISTENER_CONNECT_TIMEOUT_MS) { NotificationTimingDeviceEvents.listenerConnected },
-        )
+        listenerProvisioner.provisionWithEmulatorPermission(LISTENER_CONNECT_TIMEOUT_MS)
     }
 
     /** Preserves pre-existing listener access and removes only this fixture's grant. */
     @After
     fun revokeNotificationAccess() {
-        NotificationTimingDeviceEvents.clear()
-        if (listenerProvisioned) {
-            shell("cmd notification disallow_listener ${listener.flattenToString()}")
-            listenerProvisioned = false
-        }
+        listenerProvisioner.release()
     }
 
     /** Measures the framework notify-to-listener boundary for external trace correlation. */
@@ -639,15 +596,6 @@ class NotificationHapticVisualTimingDeviceTest {
             displayName = displayName,
             pictureUrl = null,
         )
-
-    /** Runs a bounded fixture shell command and returns its UTF-8 output. */
-    private fun shell(command: String): String =
-        ParcelFileDescriptor
-            .AutoCloseInputStream(
-                instrumentation.uiAutomation.executeShellCommand(command),
-            ).use { output ->
-                output.readBytes().toString(Charsets.UTF_8)
-            }
 
     private companion object {
         // Instrumentation can kill an already-bound process; allow Android's 10-second rebind delay.

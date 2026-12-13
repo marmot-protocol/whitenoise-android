@@ -1,10 +1,12 @@
 package dev.ipf.whitenoise.android.state
 
 import android.util.AtomicFile
+import dev.ipf.whitenoise.android.core.nostr.sha256
+import dev.ipf.whitenoise.android.core.nostr.toHex
+import dev.ipf.whitenoise.android.media.writeAtomically
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.security.MessageDigest
 
 /** Android-owned data to clear only after MDK proves a local group wipe committed. */
 internal data class PendingLocalGroupDeleteCleanup(
@@ -25,34 +27,27 @@ internal class LocalGroupDeleteCleanupJournal(
 ) {
     @Volatile private var pendingKnown: Boolean? = null
 
-    fun hasPending(): Boolean = pendingKnown ?: (directory.listFiles()?.isNotEmpty() == true).also { pendingKnown = it }
+    fun hasPending(): Boolean =
+        pendingKnown
+            ?: (directory.listFiles()?.isNotEmpty() == true).also { pendingKnown = it }
 
-    @Suppress("TooGenericExceptionCaught") // Preserve AtomicFile's previous version on every write failure.
     fun stage(pending: PendingLocalGroupDeleteCleanup) {
         require(pending.account.isNotBlank() && pending.groupIdHex.isNotBlank())
         check(directory.isDirectory || directory.mkdirs()) { "local delete journal directory unavailable" }
         val file = atomicFile(pending.account, pending.groupIdHex)
-        val output = file.startWrite()
-        try {
-            output.write(encode(pending).toByteArray(Charsets.UTF_8))
-            // AtomicFile logs sync/rename errors instead of throwing; do not admit a delete on that basis.
-            output.fd.sync()
-            file.finishWrite(output)
+        // AtomicFile logs sync/rename errors instead of throwing; do not admit a delete on that basis.
+        file.writeAtomically(encode(pending).toByteArray(Charsets.UTF_8), sync = true) {
             pendingKnown = true
             check(decode(String(file.readFully(), Charsets.UTF_8)) == pending) {
                 "local delete journal commit could not be verified"
             }
-        } catch (failure: Throwable) {
-            file.failWrite(output)
-            throw failure
         }
     }
 
     /** Every readable intent; an unreadable entry is logged and skipped so replay can still finish the rest. */
-    fun pending(): List<PendingLocalGroupDeleteCleanup> {
-        val files = directory.listFiles().orEmpty()
-        return readEntries(files).mapNotNull { it.getOrNull() }
-    }
+    fun pending(): List<PendingLocalGroupDeleteCleanup> =
+        readEntries(directory.listFiles().orEmpty())
+            .mapNotNull { it.getOrNull() }
 
     /**
      * Group ids [account] still has pending cleanup for, so sign-out can delete them before replay is lost. Throws
@@ -123,12 +118,7 @@ internal class LocalGroupDeleteCleanupJournal(
     private fun fileName(
         account: String,
         groupIdHex: String,
-    ): String {
-        val identity = "$account\u0000$groupIdHex".toByteArray(Charsets.UTF_8)
-        val digestBytes = MessageDigest.getInstance("SHA-256").digest(identity)
-        val digest = digestBytes.joinToString("") { "%02x".format(it) }
-        return "$digest$FILE_SUFFIX"
-    }
+    ): String = sha256("$account\u0000$groupIdHex".toByteArray(Charsets.UTF_8)).toHex() + FILE_SUFFIX
 
     private fun encode(pending: PendingLocalGroupDeleteCleanup): String =
         JSONObject()
@@ -142,20 +132,14 @@ internal class LocalGroupDeleteCleanupJournal(
     private fun decode(json: String): PendingLocalGroupDeleteCleanup {
         val value = JSONObject(json)
         require(value.getInt("version") == 1) { "unsupported local delete journal version" }
-
-        fun strings(name: String): List<String> =
-            value.getJSONArray(name).let { array ->
-                (0 until array.length()).map(array::getString)
-            }
         val account = value.getString("account")
         val groupIdHex = value.getString("groupIdHex")
         require(account.isNotBlank() && groupIdHex.isNotBlank()) { "local delete journal identity missing" }
-        return PendingLocalGroupDeleteCleanup(
-            account = account,
-            groupIdHex = groupIdHex,
-            mediaCacheKeys = strings("mediaCacheKeys"),
-            ciphertextTags = strings("ciphertextTags").toSet(),
-        )
+        val mediaKeys =
+            value.getJSONArray("mediaCacheKeys").let { arr -> (0 until arr.length()).map(arr::getString) }
+        val tags =
+            value.getJSONArray("ciphertextTags").let { arr -> (0 until arr.length()).map(arr::getString).toSet() }
+        return PendingLocalGroupDeleteCleanup(account, groupIdHex, mediaKeys, tags)
     }
 
     private companion object {
@@ -174,8 +158,7 @@ internal suspend fun reconcilePendingLocalGroupDeleteCleanup(
 ): Boolean {
     if (!accountReady()) return false
     val present = runCatchingCancellable { isGroupPresent() }.getOrElse { return false }
-    if (!accountReady()) return false
-    if (present) return false
+    if (!accountReady() || present) return false
     if (!cleanup(pending)) return false
     finish(pending)
     return true

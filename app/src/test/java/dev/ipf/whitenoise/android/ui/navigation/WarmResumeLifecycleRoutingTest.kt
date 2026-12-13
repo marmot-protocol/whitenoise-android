@@ -1,13 +1,13 @@
 package dev.ipf.whitenoise.android.ui.navigation
 
 import dev.ipf.whitenoise.android.MAX_RETAINED_SYSTEM_SPLASH_MILLIS
+import dev.ipf.whitenoise.android.mainSource
 import dev.ipf.whitenoise.android.shouldRetainSystemSplash
 import dev.ipf.whitenoise.android.state.AppPhase
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class WarmResumeLifecycleRoutingTest {
     @Test fun lifecycleEvidenceDistinguishesEveryRestorationOwner() {
@@ -114,9 +114,5 @@ class WarmResumeLifecycleRoutingTest {
         assertFalse(lockedBranch.contains("WipeOutcomeSheet("))
     }
 
-    private fun whiteNoiseAppSource(): String =
-        sequenceOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/WhiteNoiseApp.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/WhiteNoiseApp.kt"),
-        ).firstOrNull(File::isFile)?.readText() ?: error("Missing WhiteNoiseApp.kt")
+    private fun whiteNoiseAppSource(): String = mainSource("ui/WhiteNoiseApp.kt")
 }

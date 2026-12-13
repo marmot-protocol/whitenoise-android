@@ -40,37 +40,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
-import dev.ipf.marmotkit.GroupMemberDetailsFfi
-import dev.ipf.marmotkit.GroupRosterFfi
-import dev.ipf.marmotkit.MarkdownBlockFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.MarkdownInlineFfi
-import dev.ipf.marmotkit.MarmotInterface
-import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
-import dev.ipf.marmotkit.MediaLocatorFfi
-import dev.ipf.marmotkit.MessageTagFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
-import dev.ipf.marmotkit.StickerRefFfi
-import dev.ipf.marmotkit.TimelineMessageRecordFfi
-import dev.ipf.marmotkit.TimelineReactionSummaryFfi
-import dev.ipf.marmotkit.TimelineReplyPreviewFfi
-import dev.ipf.whitenoise.android.core.MessageAttachments
-import dev.ipf.whitenoise.android.core.TimelineProjector
-import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AttachmentTransferState
-import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
-import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.MessageStatus
-import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.TimelineMessage
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.mediaCacheKey
 import dev.ipf.whitenoise.android.ui.common.formatFileSize
 import dev.ipf.whitenoise.android.ui.conversation.media.ANDROID_PACKAGE_MIME
@@ -80,10 +52,8 @@ import dev.ipf.whitenoise.android.ui.conversation.media.fileAttachmentCardTestTa
 import dev.ipf.whitenoise.android.ui.conversation.media.fileAttachmentFirstFrameVisibility
 import dev.ipf.whitenoise.android.ui.conversation.media.resolveAttachmentPresentation
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
-import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -99,7 +69,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h1100dp-mdpi")
 @OptIn(ExperimentalCoroutinesApi::class)
-class MessageBubbleFileAttachmentScreenshotTest : MessageBubbleFileAttachmentFixtures() {
+class MessageBubbleFileAttachmentScreenshotTest : MessageBubbleScreenshotFixtures() {
     @get:Rule val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
 
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -645,16 +615,6 @@ class MessageBubbleFileAttachmentScreenshotTest : MessageBubbleFileAttachmentFix
         assertBoundsInside(cardBounds, nodeBounds)
     }
 
-    private fun assertBoundsInside(
-        outer: androidx.compose.ui.unit.DpRect,
-        inner: androidx.compose.ui.unit.DpRect,
-    ) {
-        assertTrue(inner.left >= outer.left)
-        assertTrue(inner.top >= outer.top)
-        assertTrue(inner.right <= outer.right)
-        assertTrue(inner.bottom <= outer.bottom)
-    }
-
     @Composable
     private fun FileMessage(
         item: TimelineMessage,
@@ -663,316 +623,6 @@ class MessageBubbleFileAttachmentScreenshotTest : MessageBubbleFileAttachmentFix
     ) = InertMessageBubble(item, controller, appState, showSenderAvatar = showSenderAvatar, selected = selected)
 }
 
-/** Owns deterministic message, account, roster, and media fixtures shared by the screenshot cases. */
-open class MessageBubbleFileAttachmentFixtures {
-    protected fun fixtureController(appState: WhiteNoiseAppState) =
-        ConversationController(
-            appState = appState,
-            initialGroup = group(),
-            initialMemberSnapshot = memberSnapshot(),
-            groupRosterReader = { _, _ -> authoritativeRoster() },
-        )
-
-    /** The production bubble for [item] with every row interaction inert; [selected] also enters selection mode. */
-    @Composable
-    protected fun InertMessageBubble(
-        item: TimelineMessage,
-        controller: ConversationController,
-        appState: WhiteNoiseAppState,
-        showSenderAvatar: Boolean = false,
-        selected: Boolean = false,
-    ) = MessageBubble(
-        item = item,
-        controller = controller,
-        appState = appState,
-        highlighted = false,
-        selectionMode = selected,
-        textSelectionMode = false,
-        onTextSelectionModeChange = {},
-        onTextSelectionBoundsChange = {},
-        batchSelectable = true,
-        selected = selected,
-        onToggleSelection = {},
-        rangeDragActive = false,
-        onDragSelectionStart = {},
-        onDragSelection = { false },
-        onDragSelectionEnd = {},
-        onDragSelectionCancel = {},
-        quickReactionEmojis = emptyList(),
-        recentEmojis = emptyList(),
-        onEmojiUsed = {},
-        isActionMenuOpen = false,
-        onActionMenuOpenChange = {},
-        onQuickReactionsSave = {},
-        onReplyPreviewClick = {},
-        showSenderAvatar = showSenderAvatar,
-        parseMarkdown = ::markdown,
-    )
-
-    /** Creates a single-account app state without persistent draft side effects. */
-    protected fun fileFooterAppState(
-        context: android.content.Context,
-        marmot: MarmotInterface? = null,
-    ) = WhiteNoiseAppState(
-        context = context,
-        draftStore = DraftStore(EmptyDraftPersistence()),
-        accountIdHexResolver = { null },
-        initialMarmotRuntime = marmot?.let { AppMarmotRuntime(context.cacheDir.resolve("file-footer").path, it) },
-        accounts =
-            listOf(ShotsFixtures.account(ACCOUNT_REF, ACCOUNT_ID)),
-        activeAccountRef = ACCOUNT_REF,
-    ).also { state ->
-        state.runtimeMirrors.blocks.install(
-            dev.ipf.marmotkit.BlockListSnapshotFfi(0uL, emptyList()),
-            accountRef = ACCOUNT_REF,
-        )
-    }
-
-    /** Builds a deterministic confirmed-message fixture with a canonical protocol id. */
-    @Suppress("LongMethod") // One fixture spells out every field of the authoritative record.
-    protected fun fileTimelineMessage(
-        index: Int,
-        fileName: String,
-        mine: Boolean = false,
-        caption: String = "",
-        hasReply: Boolean = false,
-        fileNames: List<String> = listOf(fileName),
-        mediaType: String = "application/pdf",
-        attachments: List<Pair<String, String>> = fileNames.map { it to mediaType },
-        invalidationStatus: String? = null,
-        status: MessageStatus = if (mine) MessageStatus.Sent else MessageStatus.Received,
-        retentionSeconds: ULong? = null,
-        retentionExpiresAt: ULong? = null,
-        // MarmotKit 0.10 projects attachments as outcomes and echoes no imeta tags; false builds that shape
-        // and derives the app record the way the controller does, through TimelineProjector.
-        engineEchoesTags: Boolean = true,
-        sticker: StickerRefFfi? = null,
-    ): TimelineMessage {
-        val messageId = index.toString(16).padStart(2, '0') + "00".repeat(31)
-        val (sender, direction) = if (mine) ACCOUNT_ID to "sent" else SENDER_ID to "received"
-        val mediaTags =
-            attachments.map { (name, attachmentMediaType) ->
-                MessageTagFfi(listOf("imeta", "m $attachmentMediaType", "filename $name"))
-            }
-        val record =
-            AppMessageRecordFfi(
-                invalidated = false,
-                messageIdHex = messageId,
-                direction = direction,
-                groupIdHex = GROUP_ID,
-                sender = sender,
-                plaintext = caption,
-                contentTokens = markdown(caption),
-                kind = 9uL,
-                tags = mediaTags,
-                sourceEpoch = 1uL,
-                retentionSeconds = retentionSeconds,
-                retentionExpiresAt = retentionExpiresAt,
-                recordedAt = (ONE_AM_UTC_EPOCH_SECONDS + index).toULong(),
-                receivedAt = (ONE_AM_UTC_EPOCH_SECONDS + index).toULong(),
-                sticker = sticker,
-            )
-        val projected =
-            TimelineMessageRecordFfi(
-                agentItem = null,
-                agentItemFirstEventMissing = false,
-                clientToken = null,
-                messageIdHex = messageId,
-                sourceMessageIdHex = messageId,
-                direction = direction,
-                groupIdHex = GROUP_ID,
-                sender = sender,
-                plaintext = caption,
-                contentTokens = markdown(caption),
-                kind = 9uL,
-                tags = if (engineEchoesTags) mediaTags else emptyList(),
-                timelineAt = (ONE_AM_UTC_EPOCH_SECONDS + index).toULong(),
-                receivedAt = (ONE_AM_UTC_EPOCH_SECONDS + index).toULong(),
-                replyToMessageIdHex = PARENT_MESSAGE_ID.takeIf { hasReply },
-                replyPreview = replyPreview().takeIf { hasReply },
-                mediaJson = null,
-                media =
-                    MessageAttachments.acceptedOutcomes(
-                        attachments.map { (name, attachmentMediaType) -> fileReference(name, attachmentMediaType) },
-                    ),
-                thread = null,
-                poll = null,
-                groupSystem = null,
-                hasReports = false,
-                edit = null,
-                reactions = TimelineReactionSummaryFfi(byEmoji = emptyList(), userReactions = emptyList()),
-                deleted = false,
-                deletionSource = DeletionSourceFfi.UNKNOWN,
-                deletedByMessageIdHex = null,
-                invalidationStatus = invalidationStatus,
-                sourceEpoch = 1uL,
-                retentionSeconds = retentionSeconds,
-                retentionExpiresAt = retentionExpiresAt,
-                sticker = sticker,
-                importedFrom = null,
-                recipientConfirmed = false,
-                historyImportProvenance = null,
-            )
-        return TimelineMessage(
-            id = "msg:$messageId",
-            record = if (engineEchoesTags) record else TimelineProjector.toAppMessageRecord(projected),
-            status = status,
-            projected = projected,
-        )
-    }
-
-    /** Queues a real optimistic attachment and normalizes only its clock for stable assertions. */
-    protected fun ConversationController.pendingFileTimelineMessage(
-        index: Int,
-        fileName: String = PENDING_GENERIC_FILE,
-        failed: Boolean = false,
-    ): TimelineMessage =
-        runBlocking {
-            retryMembers()
-            val queued =
-                requireNotNull(
-                    queueAttachments(
-                        attachments =
-                            listOf(
-                                PendingAttachment(
-                                    plaintextBytes = byteArrayOf(1, 2, 3, 4),
-                                    mediaType = "application/zip",
-                                    fileName = fileName,
-                                ),
-                            ),
-                        caption = null,
-                    ),
-                )
-            val deterministicTimestamp = (ONE_AM_UTC_EPOCH_SECONDS + index).toULong()
-            TimelineMessage(
-                id = queued.key,
-                record =
-                    queued.optimistic.copy(
-                        recordedAt = deterministicTimestamp,
-                        receivedAt = deterministicTimestamp,
-                    ),
-                status = if (failed) MessageStatus.Failed else MessageStatus.Pending,
-                timelineOrder = queued.optimisticOrder,
-            )
-        }
-
-    /** Creates a canonical encrypted-media reference without network access. */
-    protected fun fileReference(
-        fileName: String,
-        mediaType: String,
-    ) = MediaAttachmentReferenceFfi(
-        locators = listOf(MediaLocatorFfi("blossom-v1", "https://media.example/$fileName")),
-        ciphertextSha256 = "a".repeat(64),
-        plaintextSha256 = "b".repeat(64),
-        nonceHex = "c".repeat(24),
-        fileName = fileName,
-        mediaType = mediaType,
-        version = EncryptedMediaVersionFfi.V1,
-        sourceEpoch = 1uL,
-        dim = null,
-        thumbhash = null,
-    )
-
-    /** Provides a deterministic parent projection for the captioned reply case. */
-    protected fun replyPreview() =
-        TimelineReplyPreviewFfi(
-            retentionSeconds = null,
-            retentionExpiresAt = null,
-            messageIdHex = PARENT_MESSAGE_ID,
-            sender = SENDER_ID,
-            plaintext = "Parent message",
-            contentTokens = markdown("Parent message"),
-            kind = 9uL,
-            mediaJson = null,
-            media = emptyList(),
-            replyToMessageIdHex = null,
-            thread = null,
-            deleted = false,
-            deletionSource = DeletionSourceFfi.UNKNOWN,
-            invalidationStatus = null,
-            sticker = null,
-        )
-
-    /** Seeds the matching local member used before authoritative roster hydration. */
-    protected fun memberSnapshot() =
-        GroupMemberSnapshot(
-            listOf(
-                AppGroupMemberRecordFfi(
-                    memberIdHex = ACCOUNT_ID,
-                    account = ACCOUNT_REF,
-                    local = true,
-                ),
-            ),
-        )
-
-    /** Returns the stable authoritative self roster required by optimistic attachment queuing. */
-    protected fun authoritativeRoster() =
-        GroupRosterFfi(
-            groupIdHex = GROUP_ID,
-            members =
-                listOf(
-                    GroupMemberDetailsFfi(
-                        memberIdHex = ACCOUNT_ID,
-                        account = ACCOUNT_REF,
-                        local = true,
-                        isAdmin = true,
-                        isSelf = true,
-                        npub = "npub-$ACCOUNT_ID",
-                        displayName = null,
-                    ),
-                ),
-            epoch = 1uL,
-            rosterRevision = 1uL,
-            selfMembership = SelfMembershipFfi.MEMBER,
-            memberCount = 1u,
-            lifecycleState = GroupLifecycleStateFfi.STABLE,
-        )
-
-    /** Builds the deterministic encrypted-media group shared across renderer cases. */
-    protected fun group() =
-        ShotsFixtures
-            .group(
-                groupIdHex = GROUP_ID,
-                name = "File width group",
-                admins = listOf(ACCOUNT_ID),
-                nostrGroupIdHex = "03".repeat(32),
-            ).copy(
-                profilePresent = true,
-            )
-
-    /** Projects fixture captions through the same Markdown document shape consumed by the bubble. */
-    protected fun markdown(text: String) =
-        MarkdownDocumentFfi(
-            truncated = false,
-            blocks =
-                text
-                    .takeIf(String::isNotBlank)
-                    ?.let { content ->
-                        listOf(
-                            MarkdownBlockFfi.Paragraph(
-                                inlines = listOf(MarkdownInlineFfi.Text(content)),
-                            ),
-                        )
-                    }.orEmpty(),
-            blankLinesBefore = byteArrayOf(),
-        )
-
-    private class EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
-}
-
-private const val ONE_AM_UTC_EPOCH_SECONDS = 3_600
-private const val ACCOUNT_REF = "personal"
-private const val ACCOUNT_ID = "0100000000000000000000000000000000000000000000000000000000000000"
-private const val SENDER_ID = "0200000000000000000000000000000000000000000000000000000000000000"
-private const val GROUP_ID = "0400000000000000000000000000000000000000000000000000000000000000"
-private const val PARENT_MESSAGE_ID = "0600000000000000000000000000000000000000000000000000000000000000"
 private const val INCOMING_FILE = "incoming-release.apk"
 private const val DOWNLOADED_APK_FILE = "downloaded-master-build.apk"
 private const val OUTGOING_FILE = "outgoing-build.pdf"
@@ -981,7 +631,6 @@ private const val LARGE_FONT_FILE = "large-font-accessibility-report.pdf"
 private const val CONSTRAINED_FILE = "constrained-width-file.pdf"
 private const val MULTI_FIRST_FILE = "multiple-first.pdf"
 private const val MULTI_SECOND_FILE = "multiple-second.pdf"
-private const val PENDING_GENERIC_FILE = "pending-generic-archive.zip"
 private const val PENDING_FAILED_FILE = "failed-generic-archive.zip"
 private const val PERSISTED_FAILURE_FILE = "persisted-failure.pdf"
 private const val PERSISTED_FAILURE_STATUS = "FutureEngineFailure"

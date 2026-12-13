@@ -39,7 +39,7 @@ class DebugStrictModePolicyTest {
     @Test
     fun debugSourceOwnsTheCompleteLogOnlyPolicyAndReleaseSourcesReferenceNoStrictMode() {
         val debugSource = source("src/debug/java/dev/ipf/whitenoise/android/DebugWhiteNoiseApplication.kt").readText()
-        val mainKotlin = source("src/main/java").walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+        val mainKotlin = appMainKotlinFiles()
 
         listOf(
             "detectDiskReads()",
@@ -72,7 +72,5 @@ class DebugStrictModePolicyTest {
         assertTrue("android:name=\".DebugWhiteNoiseApplication\"" in debugManifest)
     }
 
-    private fun source(relative: String): File =
-        listOf(File(relative), File("app/$relative")).firstOrNull(File::exists)
-            ?: error("Missing $relative")
+    private fun source(relative: String): File = appModuleFile(relative)
 }

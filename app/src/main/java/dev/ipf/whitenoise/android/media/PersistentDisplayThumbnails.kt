@@ -10,8 +10,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
-import java.lang.ref.WeakReference
-import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /** Source identity authenticated inside each derivative, independently of its recyclable storage slot. */
@@ -20,6 +19,19 @@ internal data class DisplayThumbnailSource(
     val sourceEpoch: ULong,
     val ciphertextTag: String,
     val sourceMessageIdHex: String? = null,
+) {
+    /** True when [other] is the same authenticated source, ignoring only the optional source message id. */
+    fun matchesIgnoringMessageId(other: DisplayThumbnailSource): Boolean {
+        val normalized = copy(sourceMessageIdHex = other.sourceMessageIdHex)
+        return normalized == other
+    }
+}
+
+/** Decoded derivative together with its authenticated envelope provenance and generation token. */
+internal data class StoredDisplayThumbnail(
+    val source: DisplayThumbnailSource,
+    val thumbnail: MediaThumbnail,
+    val token: DisplayThumbnailToken,
 )
 
 /** A source-scoped publication fence retained only while a reader or encoder owns it. */
@@ -34,13 +46,6 @@ internal class DisplayThumbnailToken internal constructor(
     internal fun sourceCurrent(): Boolean = revision.get() == capturedRevision
 }
 
-/** Decoded derivative together with its authenticated envelope provenance and generation token. */
-internal data class StoredDisplayThumbnail(
-    val source: DisplayThumbnailSource,
-    val thumbnail: MediaThumbnail,
-    val token: DisplayThumbnailToken,
-)
-
 /**
  * Bounded encrypted derivatives of verified static pixels, never a source of original attachment availability.
  * Slots are account/chat/message/attachment/size scoped through [DisplayThumbnailSource.attachmentKey]. Their
@@ -54,11 +59,13 @@ internal class PersistentDisplayThumbnails(
     },
 ) {
     private val removalsCompleted = MutableStateFlow(0L)
-    private val generation = AtomicLong()
-    private val invalidations = AtomicInteger()
+
+    // Revision cells are weak so removed sources cannot accumulate as permanent generation tombstones.
+    private val fence = WeakSourceRevisionFence<DisplayThumbnailSource>()
     private val requestLock = Any()
     private val publicationLock = Any()
-    private val sourceRevisions = mutableMapOf<DisplayThumbnailSource, WeakReference<AtomicLong>>()
+
+    // Overlapping removals retain the admission fence until their final owner finishes.
     private val removingKeys = mutableMapOf<String, Int>()
     private val removingTags = mutableMapOf<String, Int>()
     private val removingMessages = mutableMapOf<String, Int>()
@@ -69,9 +76,7 @@ internal class PersistentDisplayThumbnails(
     private val sourceIndex = mutableMapOf<String, DisplayThumbnailSource>()
     private val indexScanLock = Any()
     private var indexed = false
-    private val messageSweepRunning =
-        java.util.concurrent.atomic
-            .AtomicBoolean()
+    private val messageSweepRunning = AtomicBoolean()
 
     /** Elapsed-realtime instant of the last complete native reconciliation in this process, if any. */
     @Volatile
@@ -80,20 +85,17 @@ internal class PersistentDisplayThumbnails(
     /** Captures before an original read; weak revision cells disappear after their last request is released. */
     fun captureGeneration(source: DisplayThumbnailSource): DisplayThumbnailToken =
         synchronized(requestLock) {
-            sourceRevisions.entries.removeAll { it.value.get() == null }
-            val revision =
-                sourceRevisions[source]?.get() ?: AtomicLong().also {
-                    sourceRevisions[source] = WeakReference(it)
-                }
+            val revision = fence.revisionFor(source)
             DisplayThumbnailToken(
-                source,
-                generation.get(),
-                revision,
-                revision.get(),
-                invalidations.get() == 0 &&
-                    source.attachmentKey !in removingKeys &&
-                    removingMessages.keys.none { source.attachmentKey.startsWith(it, ignoreCase = true) } &&
-                    source.ciphertextTag !in removingTags,
+                source = source,
+                lifetime = fence.currentGeneration(),
+                revision = revision,
+                capturedRevision = revision.get(),
+                admitted =
+                    fence.isGlobalActive() &&
+                        source.attachmentKey !in removingKeys &&
+                        removingMessages.keys.none { source.attachmentKey.startsWith(it, ignoreCase = true) } &&
+                        source.ciphertextTag !in removingTags,
             )
         }
 
@@ -101,9 +103,9 @@ internal class PersistentDisplayThumbnails(
     fun retirePending(attachmentKey: String? = null) {
         synchronized(requestLock) {
             if (attachmentKey == null) {
-                generation.incrementAndGet()
+                fence.incrementGeneration()
             } else {
-                retireSources { it.attachmentKey == attachmentKey }
+                fence.retireMatching { it.attachmentKey == attachmentKey }
             }
         }
     }
@@ -111,13 +113,13 @@ internal class PersistentDisplayThumbnails(
     /** Retires every pending producer before a deleted message's asynchronous disk cleanup is dispatched. */
     fun retireMessagePending(attachmentKeyPrefix: String) {
         synchronized(requestLock) {
-            retireSources { it.attachmentKey.startsWith(attachmentKeyPrefix, ignoreCase = true) }
+            fence.retireMatching { it.attachmentKey.startsWith(attachmentKeyPrefix, ignoreCase = true) }
         }
     }
 
     /** Matching removals and session teardown fence a reader or encoder; unrelated removals preserve it. */
     fun isCurrent(token: DisplayThumbnailToken): Boolean =
-        token.admitted && invalidations.get() == 0 && token.lifetime == generation.get() && token.sourceCurrent()
+        token.admitted && fence.isGlobalActive() && token.lifetime == fence.currentGeneration() && token.sourceCurrent()
 
     /** Suspends a retired loader until matching cleanup permits a new request, without polling native state. */
     suspend fun awaitRemovals(source: DisplayThumbnailSource) {
@@ -144,11 +146,11 @@ internal class PersistentDisplayThumbnails(
             if (indexed) return@synchronized
             val scanned = mutableMapOf<String, DisplayThumbnailSource>()
             disk.forEachStoredEntry { stored, bytes ->
-                val header = runCatching { header(bytes) }.getOrNull()
-                if (header == null) {
+                val parsed = parseHeader(bytes)
+                if (parsed == null) {
                     disk.discardStoredEntryIfMatches(stored, bytes)
                 } else {
-                    scanned[slot(header.source, header.edge)] = header.source
+                    scanned[slot(parsed.source.attachmentKey, parsed.edge)] = parsed.source
                 }
             }
             // A write that landed during the scan already recorded its newer source.
@@ -173,7 +175,11 @@ internal class PersistentDisplayThumbnails(
         while (messageSweepRunning.compareAndSet(false, true)) {
             try {
                 while (true) {
-                    val prefixes = takeQueuedMessages()
+                    // Take every queued prefix at once, so concurrent deletes share one sweep.
+                    val prefixes =
+                        synchronized(queuedMessagePrefixes) {
+                            queuedMessagePrefixes.toSet().also { queuedMessagePrefixes.clear() }
+                        }
                     if (prefixes.isEmpty()) break
                     removeMessageBatch(prefixes)
                 }
@@ -188,24 +194,19 @@ internal class PersistentDisplayThumbnails(
     private fun removeMessageBatch(prefixes: Set<String>) {
         var removed = false
         try {
-            invalidate(messagePrefixes = prefixes) { removeMessageSlots(prefixes) }
+            invalidate(messagePrefixes = prefixes) {
+                // Removes every stored size of each source under the prefixes; an index lookup, not a scan.
+                storedSources()
+                    .filter { source -> prefixes.any { source.attachmentKey.startsWith(it, ignoreCase = true) } }
+                    .forEach { source ->
+                        thumbnailDecodeBuckets.forEach { disk.remove(slot(source.attachmentKey, it)) }
+                    }
+            }
             removed = true
         } finally {
             if (!removed) synchronized(queuedMessagePrefixes) { queuedMessagePrefixes += prefixes }
         }
     }
-
-    /** Removes every stored size of each source under [prefixes]; a lookup in the source index, not a scan. */
-    private fun removeMessageSlots(prefixes: Set<String>) =
-        storedSources()
-            .filter { source -> prefixes.any { source.attachmentKey.startsWith(it, ignoreCase = true) } }
-            .forEach { source -> thumbnailDecodeBuckets.forEach { disk.remove(slot(source, it)) } }
-
-    /** Takes every queued deleted-message prefix at once, so concurrent deletes share one sweep. */
-    private fun takeQueuedMessages(): Set<String> =
-        synchronized(queuedMessagePrefixes) {
-            queuedMessagePrefixes.toSet().also { queuedMessagePrefixes.clear() }
-        }
 
     /** Authenticates source and bounds without allocating another decoded bitmap. */
     fun hasMatching(
@@ -215,19 +216,15 @@ internal class PersistentDisplayThumbnails(
     ): Boolean {
         if (token.source != source || !isCurrent(token)) return false
         return thumbnailDecodeBuckets.filter { it >= requestedEdge }.any { edge ->
-            val key = slot(source, edge)
-            val indexed =
-                synchronized(sourceIndex) {
-                    sourceIndex[key]?.copy(sourceMessageIdHex = source.sourceMessageIdHex) == source
-                }
-            val indexedMatch = indexed && disk.containsAfterHydration(key)
-            if (indexedMatch) {
+            val key = slot(source.attachmentKey, edge)
+            val indexed = synchronized(sourceIndex) { sourceIndex[key]?.matchesIgnoringMessageId(source) == true }
+            if (indexed && disk.containsAfterHydration(key)) {
                 isCurrent(token)
             } else {
-                val header = disk.get(key)?.let { runCatching { header(it) }.getOrNull() }
-                header != null &&
-                    header.source.copy(sourceMessageIdHex = source.sourceMessageIdHex) == source &&
-                    header.edge == edge &&
+                val parsed = disk.get(key)?.let(::parseHeader)
+                parsed != null &&
+                    parsed.source.matchesIgnoringMessageId(source) &&
+                    parsed.edge == edge &&
                     isCurrent(token)
             }
         }
@@ -253,25 +250,35 @@ internal class PersistentDisplayThumbnails(
                 thumbnailDecodeBuckets.filter { it >= requestedEdge }
             }
         for (edge in buckets) {
-            val key = slot(source, edge)
-            val bytes = disk.get(key)
-            if (bytes != null) {
-                val header = runCatching { header(bytes) }.getOrNull()
-                val matchesSource = header?.source?.copy(sourceMessageIdHex = source.sourceMessageIdHex) == source
-                if (header != null && (!matchesSource || header.edge != edge)) {
-                    continue
-                }
-                val entry = header?.let { runCatching { decode(bytes, it) }.getOrNull() }
-                if (entry == null) {
-                    synchronized(publicationLock) { disk.discardIfMatches(key, bytes) }
+            val entry = decodeBucketIfValid(source, edge) ?: continue
+            if (isCurrent(token)) return entry
+            entry.bitmap.recycle()
+            return null
+        }
+        return null
+    }
+
+    /** Allocates pixels only after authenticating source identity and the requested decode ceiling. */
+    private fun decodeBucketIfValid(
+        source: DisplayThumbnailSource,
+        edge: Int,
+    ): MediaThumbnail? {
+        val key = slot(source.attachmentKey, edge)
+        val bytes = disk.get(key) ?: return null
+        val parsed = parseHeader(bytes)
+        val headerMismatch = parsed != null && (!parsed.source.matchesIgnoringMessageId(source) || parsed.edge != edge)
+        return when {
+            headerMismatch -> null
+            else -> {
+                val bitmap = parsed?.let { runCatching { decodePixels(bytes, it.offset, it.length) }.getOrNull() }
+                if (parsed != null && bitmap != null) {
+                    MediaThumbnail(bitmap, parsed.edge)
                 } else {
-                    if (isCurrent(token)) return entry
-                    entry.bitmap.recycle()
-                    return null
+                    synchronized(publicationLock) { disk.discardIfMatches(key, bytes) }
+                    null
                 }
             }
         }
-        return null
     }
 
     /**
@@ -280,7 +287,7 @@ internal class PersistentDisplayThumbnails(
      * and [isCurrent] before publishing into memory.
      */
     fun readStoredByAttachmentKey(attachmentKey: String): StoredDisplayThumbnail? {
-        if (attachmentKey.isBlank() || invalidations.get() != 0) return null
+        if (attachmentKey.isBlank()) return null
         // Sharpest edge first; a miss moves on to the next edge, while a hit or a stale read ends the search.
         val outcome =
             thumbnailDecodeBuckets
@@ -299,7 +306,7 @@ internal class PersistentDisplayThumbnails(
     ): StoredEdgeRead {
         val key = slot(attachmentKey, edge)
         val bytes = disk.get(key) ?: return StoredEdgeRead.Miss
-        val header = runCatching { header(bytes) }.getOrNull()
+        val header = parseHeader(bytes)
         if (header == null) {
             synchronized(publicationLock) { disk.discardIfMatches(key, bytes) }
             return StoredEdgeRead.Miss
@@ -309,13 +316,15 @@ internal class PersistentDisplayThumbnails(
         // The token is captured after the read, so a removal that finished in between must still be caught:
         // removal deletes every slot before it completes, so a slot that is gone now means these bytes are stale.
         if (!isCurrent(token) || !disk.containsAfterHydration(key)) return StoredEdgeRead.Stale
-        val entry = runCatching { decode(bytes, header) }.getOrNull()
-        if (entry == null) {
+        val bitmap = runCatching { decodePixels(bytes, header.offset, header.length) }.getOrNull()
+        if (bitmap == null) {
             synchronized(publicationLock) { disk.discardIfMatches(key, bytes) }
             return StoredEdgeRead.Miss
         }
-        if (isCurrent(token)) return StoredEdgeRead.Hit(StoredDisplayThumbnail(header.source, entry, token))
-        entry.bitmap.recycle()
+        if (isCurrent(token)) {
+            return StoredEdgeRead.Hit(StoredDisplayThumbnail(header.source, MediaThumbnail(bitmap, header.edge), token))
+        }
+        bitmap.recycle()
         return StoredEdgeRead.Stale
     }
 
@@ -324,7 +333,7 @@ internal class PersistentDisplayThumbnails(
      * queuing retained bitmaps. Invalidation and publication share the lock, so even an absent slot cannot be
      * resurrected by a decode that started before removal. Displayed/shared bitmaps are never recycled here.
      */
-    @Suppress("ReturnCount", "LongParameterList") // Source descriptor and independent publication lifetime fences.
+    @Suppress("ReturnCount", "LongParameterList")
     fun write(
         source: DisplayThumbnailSource,
         entry: MediaThumbnail,
@@ -334,16 +343,15 @@ internal class PersistentDisplayThumbnails(
     ) {
         if (token.source != source || !isCurrent(token) || source.ciphertextTag.isBlank()) return
         val bitmap = entry.bitmap
-        if (entry.maxEdgePx !in thumbnailDecodeBuckets ||
-            bitmap.width !in 1..entry.maxEdgePx ||
-            bitmap.height !in 1..entry.maxEdgePx
-        ) {
-            return
-        }
+        val validBounds =
+            entry.maxEdgePx in thumbnailDecodeBuckets &&
+                bitmap.width in 1..entry.maxEdgePx &&
+                bitmap.height in 1..entry.maxEdgePx
+        if (!validBounds) return
         val bytes = encode(source, entry, sourceMessageIdHex) ?: return
         synchronized(publicationLock) {
             if (isCurrent(token) && canPublish()) {
-                val key = slot(source, entry.maxEdgePx)
+                val key = slot(source.attachmentKey, entry.maxEdgePx)
                 disk.put(key, bytes, disk.capturePublicationToken(), source.ciphertextTag)
                 // Index the resolved source the header carries, so the slot maps to one id before and after restart.
                 synchronized(sourceIndex) { sourceIndex[key] = source.copy(sourceMessageIdHex = sourceMessageIdHex) }
@@ -385,13 +393,12 @@ internal class PersistentDisplayThumbnails(
         }
         synchronized(requestLock) {
             if (global) {
-                invalidations.incrementAndGet()
-                generation.incrementAndGet()
+                fence.beginGlobalInvalidation()
             } else {
-                attachmentKey?.let { removingKeys[it] = removingKeys.getOrDefault(it, 0) + 1 }
-                messagePrefixes.forEach { removingMessages[it] = removingMessages.getOrDefault(it, 0) + 1 }
-                tags.forEach { removingTags[it] = removingTags.getOrDefault(it, 0) + 1 }
-                retireSources(matches)
+                attachmentKey?.let(removingKeys::incrementFence)
+                messagePrefixes.forEach(removingMessages::incrementFence)
+                tags.forEach(removingTags::incrementFence)
+                fence.retireMatching(matches)
             }
         }
         try {
@@ -399,44 +406,19 @@ internal class PersistentDisplayThumbnails(
         } finally {
             synchronized(requestLock) {
                 if (global) {
-                    generation.incrementAndGet()
-                    invalidations.decrementAndGet()
+                    fence.endGlobalInvalidation()
                 } else {
-                    retireSources(matches)
-                    attachmentKey?.let { endRemoval(removingKeys, it) }
-                    messagePrefixes.forEach { endRemoval(removingMessages, it) }
-                    tags.forEach { endRemoval(removingTags, it) }
+                    fence.retireMatching(matches)
+                    attachmentKey?.let(removingKeys::decrementFence)
+                    messagePrefixes.forEach(removingMessages::decrementFence)
+                    tags.forEach(removingTags::decrementFence)
                 }
                 removalsCompleted.value += 1L
             }
         }
     }
 
-    /** Revision cells are weak so removed sources cannot accumulate as permanent generation tombstones. */
-    private fun retireSources(matches: (DisplayThumbnailSource) -> Boolean) {
-        sourceRevisions.entries.removeAll { (source, reference) ->
-            val revision = reference.get()
-            if (matches(source)) revision?.incrementAndGet()
-            revision == null
-        }
-    }
-
-    /** Overlapping removals retain the admission fence until their final owner finishes. */
-    private fun endRemoval(
-        removals: MutableMap<String, Int>,
-        key: String,
-    ) {
-        val count = removals.getValue(key) - 1
-        if (count == 0) removals.remove(key) else removals[key] = count
-    }
-
-    /** A schema-specific slot prevents ordinary original-cache envelopes from entering this decoder. */
-    private fun slot(
-        source: DisplayThumbnailSource,
-        edge: Int,
-    ): String = slot(source.attachmentKey, edge)
-
-    /** Keeps all physical size slots enumerable without persisting a parallel identity index. */
+    /** A schema-specific slot keeps all physical size slots enumerable without a parallel persisted identity index. */
     private fun slot(
         key: String,
         edge: Int,
@@ -449,21 +431,23 @@ internal class PersistentDisplayThumbnails(
         sourceMessageIdHex: String?,
     ): ByteArray? {
         val output = ByteArrayOutputStream()
-        DataOutputStream(output).apply {
-            writeInt(MAGIC)
-            writeUTF(source.attachmentKey)
-            writeUTF(sourceMessageIdHex.orEmpty())
-            writeLong(source.sourceEpoch.toLong())
-            writeUTF(source.ciphertextTag)
-            writeInt(entry.maxEdgePx)
-            writeInt(entry.bitmap.width)
-            writeInt(entry.bitmap.height)
+        DataOutputStream(output).use { fields ->
+            fields.writeInt(MAGIC)
+            fields.writeUTF(source.attachmentKey)
+            fields.writeUTF(sourceMessageIdHex.orEmpty())
+            fields.writeLong(source.sourceEpoch.toLong())
+            fields.writeUTF(source.ciphertextTag)
+            fields.writeInt(entry.maxEdgePx)
+            fields.writeInt(entry.bitmap.width)
+            fields.writeInt(entry.bitmap.height)
+            fields.flush()
+            val format = displayThumbnailEncodingFormat(entry.bitmap)
+            if (!entry.bitmap.compress(format, QUALITY, output)) return null
         }
-        val format = displayThumbnailEncodingFormat(entry.bitmap)
-        if (!entry.bitmap.compress(format, QUALITY, output)) return null
         return output.toByteArray().takeIf { it.size <= MAX_ENTRY_BYTES }
     }
 
+    /** Authenticated provenance and verified codec dimensions of a stored derivative, plus its pixel payload span. */
     private data class Header(
         val source: DisplayThumbnailSource,
         val edge: Int,
@@ -471,42 +455,54 @@ internal class PersistentDisplayThumbnails(
         val length: Int,
     )
 
+    /** Returns the parsed [Header], or null for any malformed, legacy or truncated bytes. */
+    private fun parseHeader(bytes: ByteArray): Header? = runCatching { header(bytes) }.getOrNull()
+
     /** Parses authenticated provenance and verified codec dimensions without allocating pixel storage. */
     @Suppress("ReturnCount")
     private fun header(bytes: ByteArray): Header? {
         val input = ByteArrayInputStream(bytes)
-        val fields = DataInputStream(input)
-        if (fields.readInt() != MAGIC) return null
-        val key = fields.readUTF()
-        val sourceId = fields.readUTF().ifEmpty { null }
-        val source = DisplayThumbnailSource(key, fields.readLong().toULong(), fields.readUTF(), sourceId)
-        val edge = fields.readInt()
-        val width = fields.readInt()
-        val height = fields.readInt()
-        if (edge !in thumbnailDecodeBuckets || width !in 1..edge || height !in 1..edge) return null
-        val offset = bytes.size - input.available()
-        val length = input.available()
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, offset, length, bounds)
-        if (bounds.outWidth != width || bounds.outHeight != height) return null
-        return Header(source, edge, offset, length)
-    }
-
-    /** Allocates pixels only after authenticating source identity and the requested decode ceiling. */
-    private fun decode(
-        bytes: ByteArray,
-        header: Header,
-    ): MediaThumbnail? {
-        val bitmap = decodePixels(bytes, header.offset, header.length) ?: return null
-        return MediaThumbnail(bitmap, header.edge)
+        return DataInputStream(input).use { fields ->
+            if (fields.readInt() != MAGIC) return null
+            val key = fields.readUTF()
+            val sourceId = fields.readUTF().ifEmpty { null }
+            val source = DisplayThumbnailSource(key, fields.readLong().toULong(), fields.readUTF(), sourceId)
+            val edge = fields.readInt()
+            val width = fields.readInt()
+            val height = fields.readInt()
+            if (edge !in thumbnailDecodeBuckets || width !in 1..edge || height !in 1..edge) return null
+            val offset = bytes.size - input.available()
+            val length = input.available()
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, offset, length, bounds)
+            if (bounds.outWidth != width || bounds.outHeight != height) return null
+            Header(source, edge, offset, length)
+        }
     }
 
     companion object {
+        /** Disk budget for all stored thumbnail envelopes. */
         const val MAX_BYTES = 32L * 1024 * 1024
+
+        /** Largest encoded derivative that may be stored. */
         const val MAX_ENTRY_BYTES = 8 * 1024 * 1024
         private const val MAGIC = 0x574e5402
         private const val QUALITY = 85
     }
+}
+
+/** Outcome of reading one edge's slot: keep searching, stop because the slot is stale, or a verified hit. */
+private sealed interface StoredEdgeRead {
+    /** No usable slot at this edge. */
+    data object Miss : StoredEdgeRead
+
+    /** The slot was removed or invalidated underneath the read, so no sharper or softer edge may be trusted. */
+    data object Stale : StoredEdgeRead
+
+    /** A decoded, current derivative. */
+    class Hit(
+        val stored: StoredDisplayThumbnail,
+    ) : StoredEdgeRead
 }
 
 /**
@@ -522,20 +518,6 @@ internal fun displayThumbnailEncodingFormat(bitmap: Bitmap): Bitmap.CompressForm
         if (row.any { it ushr DISPLAY_ALPHA_SHIFT != DISPLAY_OPAQUE_ALPHA }) return Bitmap.CompressFormat.WEBP_LOSSLESS
     }
     return Bitmap.CompressFormat.JPEG
-}
-
-/** Outcome of reading one edge's slot: keep searching, stop because the slot is stale, or a verified hit. */
-private sealed interface StoredEdgeRead {
-    /** No usable slot at this edge. */
-    data object Miss : StoredEdgeRead
-
-    /** The slot was removed or invalidated underneath the read, so no sharper or softer edge may be trusted. */
-    data object Stale : StoredEdgeRead
-
-    /** A decoded, current derivative. */
-    class Hit(
-        val stored: StoredDisplayThumbnail,
-    ) : StoredEdgeRead
 }
 
 private const val DISPLAY_ALPHA_SHIFT = 24

@@ -59,6 +59,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ComposerShortcutSide
@@ -86,6 +87,7 @@ internal fun ComposerToolbarEditor(
     modifier: Modifier = Modifier,
     overlayBackRegistrar: ComposerOverlayBackRegistrar? = null,
     saveFailed: Boolean = false,
+    gifSearchAvailable: Boolean = BuildConfig.WHITENOISE_GIPHY_API_KEY.isNotBlank(),
 ) {
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -166,9 +168,9 @@ internal fun ComposerToolbarEditor(
                         .then(bodyModifier)
                         .padding(horizontal = EditorContentInset),
                 ) {
-                    ComposerToolbarPreview(state.draft, state, false)
+                    ComposerToolbarPreview(state.draft, state, false, gifSearchAvailable = gifSearchAvailable)
                     ComposerToolbarLayoutChoices(state, false)
-                    ComposerToolbarPalette(state, false)
+                    ComposerToolbarPalette(state, false, gifSearchAvailable = gifSearchAvailable)
                 }
             }
         }
@@ -180,6 +182,7 @@ internal fun ComposerToolbarEditor(
 private fun ComposerToolbarPalette(
     state: ComposerToolbarEditState,
     saving: Boolean,
+    gifSearchAvailable: Boolean = BuildConfig.WHITENOISE_GIPHY_API_KEY.isNotBlank(),
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // App text size scales typography directly, independently of platform density.fontScale.
@@ -197,6 +200,7 @@ private fun ComposerToolbarPalette(
         val stackSideChoices = inlineLabelRoom < minimumLabelWidth
         Column {
             ComposerShortcut.entries.forEach { shortcut ->
+                if (shortcut == ComposerShortcut.Gif && !gifSearchAvailable) return@forEach
                 key(shortcut) {
                     if (shortcut == ComposerShortcut.VoiceNote) {
                         ComposerVoicePlacementRow(state, saving)

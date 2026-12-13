@@ -48,23 +48,45 @@ import org.robolectric.annotation.Config
 class TopNoticePlacementScreenshotTest : ShotsComposeV2Test() {
     @Test fun light() = capture("light", dark = false)
 
+    /** Local chat deletion at 1.5x text scale exceeds the old 300dp cap yet fits on one line within 360dp (#5228). */
+    @Test fun localDeleteSingleLine() =
+        capture(
+            suffix = "local_delete_single_line",
+            dark = false,
+            titleRes = R.string.toast_chat_deleted_local,
+            fontScale = 1.5f,
+        )
+
+    /** Local chat deletion at 2x RTL text wraps cleanly inside the pane's safe horizontal margins (#5228). */
+    @Test fun localDeleteLargeRtl() =
+        capture(
+            suffix = "local_delete_large_rtl",
+            dark = false,
+            largeRtl = true,
+            titleRes = R.string.toast_chat_deleted_local,
+            fontScale = 2f,
+        )
+
     /** Doubled text in a right-to-left locale, where the region stays bounded. */
     @Test fun largeRtl() = capture("large_rtl", dark = false, largeRtl = true)
 
     @Test
     fun withActionableErrorAndPartialResult() = capture("with_actionable_feedback", dark = true, withFeedback = true)
 
+    @Suppress("LongParameterList")
     private fun capture(
         suffix: String,
         dark: Boolean,
         largeRtl: Boolean = false,
         withFeedback: Boolean = false,
+        titleRes: Int = R.string.toast_invite_accepted,
+        fontScale: Float = if (largeRtl) 2f else 1f,
     ) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val notice =
             TransientNotice(
                 id = 1L,
-                title = AppText.Resource(R.string.toast_invite_accepted),
+                title = AppText.Resource(titleRes),
                 conversation = ConversationNoticeDestination(ACCOUNT, GROUP),
                 kind = TransientNoticeKind.Confirmation,
             )
@@ -93,7 +115,7 @@ class TopNoticePlacementScreenshotTest : ShotsComposeV2Test() {
                 LocalTopNoticeHost provides host,
                 LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark, fontScale = if (largeRtl) 2f else 1f) {
+                WhiteNoiseTheme(darkTheme = dark, fontScale = fontScale) {
                     Surface(Modifier.fillMaxSize()) {
                         ShellTransientNoticeLayout(notice = notice) { HostedConversation(notice) }
                     }
@@ -104,7 +126,7 @@ class TopNoticePlacementScreenshotTest : ShotsComposeV2Test() {
             composeRule.onNodeWithContentDescription(context.getString(R.string.copy)).assertExists()
             composeRule.onNodeWithText("One member still needs an invite").assertIsDisplayed()
         }
-        composeRule.onNodeWithText(context.getString(R.string.toast_invite_accepted)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(titleRes)).assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/top_notice_placement_$suffix.png")
     }
 

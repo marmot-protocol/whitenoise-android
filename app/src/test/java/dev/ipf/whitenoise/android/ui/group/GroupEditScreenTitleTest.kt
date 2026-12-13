@@ -6,7 +6,9 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -22,17 +24,11 @@ import java.io.File
 class GroupEditScreenTitleTest {
     @get:Rule
     val composeRule = createComposeRule()
-    private val resDir =
-        listOf(File("app/src/main/res"), File("src/main/res"))
-            .firstOrNull(File::isDirectory) ?: error("Missing Android resources")
+    private val resDir = appModuleFile("src/main/res")
 
     private fun stringsFile(dirName: String): File = File(resDir, "$dirName/strings.xml")
 
-    private val sourceFile =
-        listOf(
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt"),
-            File("src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt"),
-        ).firstOrNull(File::isFile) ?: error("Missing GroupEditScreen source")
+    private val sourceFile = mainSourceFile("ui/group/GroupEditScreen.kt")
 
     private fun stringValue(
         file: File,

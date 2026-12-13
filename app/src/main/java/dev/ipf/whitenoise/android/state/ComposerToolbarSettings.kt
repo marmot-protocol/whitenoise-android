@@ -32,6 +32,7 @@ internal enum class ComposerShortcut(
     Contact("contact"),
     Poll("poll"),
     Sticker("sticker"),
+    Gif("gif"),
     JumpTop("jump_top"),
     JumpBottom("jump_bottom"),
 

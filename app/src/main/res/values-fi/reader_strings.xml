@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="text_attachment_reader_title">Tiedosto</string>
+    <string name="nostr_event_view_data">Näytä tapahtuman tiedot</string>
+    <string name="nostr_event_data_title">Tapahtuman tiedot</string>
+    <string name="nostr_event_copy_json">Kopioi JSON</string>
+    <string name="nostr_event_data_id">Tapahtuman tunniste</string>
+    <string name="nostr_event_data_author">Tekijän avain</string>
+    <string name="nostr_event_data_kind">Laji</string>
+    <string name="nostr_event_data_created">Luotu</string>
+    <string name="nostr_event_data_signature">Allekirjoitus</string>
+    <string name="nostr_event_data_content">Sisältö</string>
+    <string name="nostr_event_data_tags">Tunnisteet (%1$d)</string>
+    <string name="nostr_event_data_empty">Ei mitään</string>
 </resources>

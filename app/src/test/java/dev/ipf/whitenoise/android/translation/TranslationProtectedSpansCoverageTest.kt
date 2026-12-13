@@ -1,8 +1,8 @@
 package dev.ipf.whitenoise.android.translation
 
-import dev.ipf.whitenoise.android.appModuleFile
-import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainKotlinFiles
+import dev.ipf.whitenoise.android.mainSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -10,13 +10,11 @@ import org.junit.Test
 class TranslationProtectedSpansCoverageTest {
     @Test
     fun everyEngineRequestRunsThroughTheProtectedSpanGate() {
-        val gate = appModuleSource("src/main/java/dev/ipf/whitenoise/android/translation/TranslationEngine.kt")
+        val gate = mainSource("translation/TranslationEngine.kt")
         assertTrue(gate.functionBody("translateWithPrivacyGate").contains("translateKeepingProtectedSpans"))
 
         val callers =
-            appModuleFile("src/main/java/dev/ipf/whitenoise/android/translation")
-                .walkTopDown()
-                .filter { it.isFile && it.extension == "kt" }
+            mainKotlinFiles("translation")
                 .filter { Regex("""\bengine(?:\(\))?\.translate\(""").containsMatchIn(it.readText()) }
                 .map { it.name }
                 .toSet()

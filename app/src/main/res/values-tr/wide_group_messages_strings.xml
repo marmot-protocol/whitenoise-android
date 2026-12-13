@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wide_group_messages">Geniş grup mesajları</string>
+    <string name="wide_group_messages_subtitle">Daha fazla genişlik için grup mesajlarının yanındaki gönderen fotoğraflarını gizle.</string>
+    <string name="wide_group_messages_explanation">Gelen grup mesajlarının yanındaki profil fotoğraflarını gizler; balonlar kenara yaslanır ve daha geniş görünür. Gönderen adları mesajın içinde kalır.</string>
+    <string name="wide_group_messages_use_default_off">Varsayılanı kullan (Kapalı)</string>
+    <string name="wide_group_messages_use_default_on">Varsayılanı kullan (Açık)</string>
+    <string name="wide_group_messages_on">Açık</string>
+    <string name="wide_group_messages_off">Kapalı</string>
+    <string name="settings_search_alias_wide_group_messages">geniş görünüm tam genişlik balon avatar fotoğraf grup düzeni</string>
+</resources>

@@ -39,7 +39,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h730dp-mdpi")
 @OptIn(ExperimentalCoroutinesApi::class)
-class LocationLinkBubbleRenderTest : MessageBubbleFileAttachmentFixtures() {
+class LocationLinkBubbleRenderTest : MessageBubbleScreenshotFixtures() {
     @get:Rule val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
 
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -99,6 +99,6 @@ class LocationLinkBubbleRenderTest : MessageBubbleFileAttachmentFixtures() {
         composeRule.onNodeWithText("37.334600, -122.009000", useUnmergedTree = true).performClick()
         val intent = requireNotNull(shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity)
         assertEquals(Intent.ACTION_VIEW, intent.action)
-        assertEquals("https://maps.google.com/maps?q=37.334600,-122.009000", intent.dataString)
+        assertEquals("geo:37.334600,-122.009000?q=37.334600,-122.009000", intent.dataString)
     }
 }

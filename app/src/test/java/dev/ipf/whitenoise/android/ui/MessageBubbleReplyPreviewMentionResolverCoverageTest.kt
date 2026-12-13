@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui
 
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSourceFile
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -25,10 +26,5 @@ class MessageBubbleReplyPreviewMentionResolverCoverageTest {
         )
     }
 
-    private fun messageBubbleSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubble.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubble.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing MessageBubble.kt source file")
+    private fun messageBubbleSource(): File = mainSourceFile("ui/conversation/messages/MessageBubble.kt")
 }

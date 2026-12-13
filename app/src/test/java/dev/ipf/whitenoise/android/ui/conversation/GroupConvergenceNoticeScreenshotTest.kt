@@ -10,11 +10,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.GroupRecoveryStatusFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.FeatureShotTheme
+import dev.ipf.whitenoise.android.ui.featureRecoveryStatus
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
-import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setFeatureShotContent
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -26,96 +26,86 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class GroupConvergenceNoticeScreenshotTest : ShotsComposeTest() {
     /** A parked chat explains that sends wait and offers Retry in the light theme. */
-    @Test fun parkedLight() = capture(State.PARKED, Theme.LIGHT)
+    @Test fun parkedLight() = capture(State.PARKED, FeatureShotTheme.LIGHT)
 
     /** The parked notice and Retry stay legible on the dark recovery surface. */
-    @Test fun parkedDark() = capture(State.PARKED, Theme.DARK)
+    @Test fun parkedDark() = capture(State.PARKED, FeatureShotTheme.DARK)
 
     /** AMOLED keeps the notice outline and an outlined Retry. */
-    @Test fun parkedAmoled() = capture(State.PARKED, Theme.AMOLED)
+    @Test fun parkedAmoled() = capture(State.PARKED, FeatureShotTheme.AMOLED)
 
     /** At 200% RTL text the parked notice wraps and Retry stays reachable. */
     @Test
     @Config(qualifiers = "en-w600dp-h900dp-mdpi")
-    fun parkedLargeRtl() = capture(State.PARKED, Theme.LARGE_RTL)
+    fun parkedLargeRtl() = capture(State.PARKED, FeatureShotTheme.LARGE_RTL)
 
     /** A running retry shows progress in place of the Retry label, light theme. */
-    @Test fun retryingLight() = capture(State.RETRYING, Theme.LIGHT)
+    @Test fun retryingLight() = capture(State.RETRYING, FeatureShotTheme.LIGHT)
 
     /** A running retry keeps its progress label visible on the dark surface. */
-    @Test fun retryingDark() = capture(State.RETRYING, Theme.DARK)
+    @Test fun retryingDark() = capture(State.RETRYING, FeatureShotTheme.DARK)
 
     /** A running retry keeps its progress label visible on AMOLED. */
-    @Test fun retryingAmoled() = capture(State.RETRYING, Theme.AMOLED)
+    @Test fun retryingAmoled() = capture(State.RETRYING, FeatureShotTheme.AMOLED)
 
     /** A running retry fits its progress label at 200% RTL text. */
     @Test
     @Config(qualifiers = "en-w600dp-h900dp-mdpi")
-    fun retryingLargeRtl() = capture(State.RETRYING, Theme.LARGE_RTL)
+    fun retryingLargeRtl() = capture(State.RETRYING, FeatureShotTheme.LARGE_RTL)
 
     /** A retry that left the chat parked says why above a fresh Retry, light theme. */
-    @Test fun failedLight() = capture(State.FAILED, Theme.LIGHT)
+    @Test fun failedLight() = capture(State.FAILED, FeatureShotTheme.LIGHT)
 
     /** The failure reason uses the error colour legibly on the dark surface. */
-    @Test fun failedDark() = capture(State.FAILED, Theme.DARK)
+    @Test fun failedDark() = capture(State.FAILED, FeatureShotTheme.DARK)
 
     /** The failure reason stays legible on AMOLED black. */
-    @Test fun failedAmoled() = capture(State.FAILED, Theme.AMOLED)
+    @Test fun failedAmoled() = capture(State.FAILED, FeatureShotTheme.AMOLED)
 
     /** The failure reason and Retry both wrap and stay reachable at 200% RTL text. */
     @Test
     @Config(qualifiers = "en-w600dp-h900dp-mdpi")
-    fun failedLargeRtl() = capture(State.FAILED, Theme.LARGE_RTL)
+    fun failedLargeRtl() = capture(State.FAILED, FeatureShotTheme.LARGE_RTL)
 
     /** A chat that is not parked, with a healthy status, shows no card and no Retry. */
     @Test fun aMovingChatShowsNoNotice() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                GroupRecoveryCard(
-                    status = healthyStatus(),
-                    busy = false,
-                    inviterName = { it },
-                    inviterIdentity = { it },
-                    onConfirm = {},
-                    onDecline = {},
-                    convergence = GroupConvergenceNotice(parked = false),
-                    modifier = Modifier.testTag(CARD_TAG),
-                )
-            }
+        composeRule.setFeatureShotContent {
+            GroupRecoveryCard(
+                status = featureRecoveryStatus(),
+                busy = false,
+                inviterName = { it },
+                inviterIdentity = { it },
+                onConfirm = {},
+                onDecline = {},
+                convergence = GroupConvergenceNotice(parked = false),
+                modifier = Modifier.testTag(CARD_TAG),
+            )
         }
         composeRule.onNodeWithTag(CARD_TAG).assertDoesNotExist()
     }
 
     private fun capture(
         state: State,
-        theme: Theme,
+        theme: FeatureShotTheme,
     ) {
         var retries = 0
-        val largeRtl = theme == Theme.LARGE_RTL
-        composeRule.setContent {
-            ShotsTheme(
-                darkTheme = theme != Theme.LIGHT,
-                amoled = theme == Theme.AMOLED,
-                fontScale = if (largeRtl) 2f else 1f,
-                rtl = largeRtl,
-            ) {
-                GroupRecoveryCard(
-                    status = healthyStatus(),
-                    busy = state == State.RETRYING,
-                    inviterName = { it },
-                    inviterIdentity = { it },
-                    onConfirm = {},
-                    onDecline = {},
-                    convergence =
-                        GroupConvergenceNotice(
-                            parked = true,
-                            retrying = state == State.RETRYING,
-                            retryFailure = R.string.toast_send_connection_failed.takeIf { state == State.FAILED },
-                        ),
-                    onRetryConvergence = { retries++ },
-                    modifier = Modifier.width(if (largeRtl) 600.dp else 360.dp).testTag(CARD_TAG),
-                )
-            }
+        composeRule.setFeatureShotContent(theme.darkTheme, theme.amoled, theme.fontScale, theme.rtl) {
+            GroupRecoveryCard(
+                status = featureRecoveryStatus(),
+                busy = state == State.RETRYING,
+                inviterName = { it },
+                inviterIdentity = { it },
+                onConfirm = {},
+                onDecline = {},
+                convergence =
+                    GroupConvergenceNotice(
+                        parked = true,
+                        retrying = state == State.RETRYING,
+                        retryFailure = R.string.toast_send_connection_failed.takeIf { state == State.FAILED },
+                    ),
+                onRetryConvergence = { retries++ },
+                modifier = Modifier.width(if (theme.rtl) 600.dp else 360.dp).testTag(CARD_TAG),
+            )
         }
         composeRule.onNodeWithText(PARKED_TEXT).assertIsDisplayed()
         when (state) {
@@ -134,31 +124,12 @@ class GroupConvergenceNoticeScreenshotTest : ShotsComposeTest() {
         }
     }
 
-    /** A recovery status with nothing to show, so only the parked flag can raise the card. */
-    private fun healthyStatus() =
-        GroupRecoveryStatusFfi(
-            groupIdHex = "group",
-            automaticRecoveryFailed = false,
-            pendingReinvites = 0u,
-            failedReinvites = 0u,
-            rejoinInvitations = emptyList(),
-        )
-
     private enum class State(
         val slug: String,
     ) {
         PARKED("parked"),
         RETRYING("retrying"),
         FAILED("failed"),
-    }
-
-    private enum class Theme(
-        val slug: String,
-    ) {
-        LIGHT("light"),
-        DARK("dark"),
-        AMOLED("amoled"),
-        LARGE_RTL("large_rtl"),
     }
 
     private companion object {

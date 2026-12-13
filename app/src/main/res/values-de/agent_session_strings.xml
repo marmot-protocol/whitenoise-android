@@ -98,4 +98,6 @@
     <string name="agent_overview_no_session_message">Für diesen Agenten sind noch keine Sitzungssteuerungen verfügbar. Öffne unten „Aktivität“, um den Chatverlauf anzuzeigen.</string>
     <string name="agent_account_badge_label">Agent</string>
     <string name="agent_account_badge_description">KI-Agent</string>
+    <string name="agent_setting_suggestions">Vorschläge. Die Verfügbarkeit hängt vom Agenten ab.</string>
+    <string name="agent_setting_no_choices">Dieser Agent hat noch keine Auswahl bereitgestellt.</string>
 </resources>

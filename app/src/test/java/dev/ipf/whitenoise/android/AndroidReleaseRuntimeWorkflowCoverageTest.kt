@@ -260,28 +260,14 @@ class AndroidReleaseRuntimeWorkflowCoverageTest {
         return substring(contentStart, nextJob)
     }
 
-    private fun workflowSource(): String =
-        listOf(
-            File("../.github/workflows/android-release-runtime.yml"),
-            File(".github/workflows/android-release-runtime.yml"),
-        ).firstOrNull(File::exists)?.readText()
-            ?: error("Missing Android release runtime workflow")
+    private fun workflowSource(): String = repositorySource(".github/workflows/android-release-runtime.yml")
 
-    private fun verifierSource(): String =
-        listOf(
-            File("../scripts/verify-release-runtime.sh"),
-            File("scripts/verify-release-runtime.sh"),
-        ).firstOrNull(File::exists)?.readText()
-            ?: error("Missing release runtime verifier script")
+    private fun verifierSource(): String = repositorySource("scripts/verify-release-runtime.sh")
 
-    private fun appBuildScriptSource(): String =
-        listOf(
-            File("../app/build.gradle.kts"),
-            File("app/build.gradle.kts"),
-        ).firstOrNull(File::exists)?.readText()
-            ?: error("Missing app Gradle build script")
+    private fun appBuildScriptSource(): String = repositorySource("app/build.gradle.kts")
 
-    private fun executableScriptExists(name: String): Boolean =
-        listOf(File("../scripts/$name"), File("scripts/$name"))
-            .any { it.isFile && it.canExecute() }
+    private fun executableScriptExists(name: String): Boolean {
+        val script = File(invariantGateRepositoryRoot(), "scripts/$name")
+        return script.isFile && script.canExecute()
+    }
 }

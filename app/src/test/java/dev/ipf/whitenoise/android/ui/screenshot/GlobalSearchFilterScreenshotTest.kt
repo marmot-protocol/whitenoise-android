@@ -3,15 +3,9 @@ package dev.ipf.whitenoise.android.ui.screenshot
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.search.GlobalSearchContentFilterSelection
@@ -29,7 +23,6 @@ import dev.ipf.whitenoise.android.ui.search.GlobalSearchContentFilterChips
 import dev.ipf.whitenoise.android.ui.search.GlobalSearchDateCustomStage
 import dev.ipf.whitenoise.android.ui.search.GlobalSearchDateFilterDialog
 import dev.ipf.whitenoise.android.ui.search.globalSearchContentChipTag
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Test
 import org.robolectric.annotation.Config
 import java.time.LocalDate
@@ -62,13 +55,8 @@ class GlobalSearchFilterScreenshotTest : ShotsComposeV2Test() {
     @Config(sdk = [36], qualifiers = "w320dp-h780dp-mdpi")
     fun contentFilterChipsRtlLargeFontLight() {
         renderContentChips(
-            selection =
-                GlobalSearchContentFilterSelection(
-                    selectedKinds = GlobalSearchContentKind.entries.toSet(),
-                ),
-            rtl = true,
-            fontScale = 2f,
-            darkTheme = false,
+            selection = GlobalSearchContentFilterSelection(selectedKinds = GlobalSearchContentKind.entries.toSet()),
+            look = ShotsLook.LargeRtl,
         )
         composeRule
             .onNodeWithTag(globalSearchContentChipTag(GlobalSearchContentKind.ANY_ATTACHMENT))
@@ -115,7 +103,7 @@ class GlobalSearchFilterScreenshotTest : ShotsComposeV2Test() {
                             GlobalSearchFolderOption("work", "Work"),
                         ),
                 ),
-            darkTheme = false,
+            look = ShotsLook.Light,
         )
         composeRule
             .onNodeWithTag(CHAT_LIST_SEARCH_FILTER_DIALOG_TAG)
@@ -143,26 +131,17 @@ class GlobalSearchFilterScreenshotTest : ShotsComposeV2Test() {
         selection: GlobalSearchDateFilterSelection = GlobalSearchDateFilterSelection.AnyTime,
         customStage: GlobalSearchDateCustomStage? = null,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
-                Surface {
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                    ) {
-                        GlobalSearchDateFilterDialog(
-                            selection = selection,
-                            customStage = customStage,
-                            onDismiss = {},
-                            onApply = {},
-                            onCustomStageChange = {},
-                            nowMillis = { FIXED_NOW_MILLIS },
-                            zoneId = { ZoneId.of("America/New_York") },
-                        )
-                    }
-                }
+        composeRule.setThemedSurface(ShotsLook.Dark) {
+            Box(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                GlobalSearchDateFilterDialog(
+                    selection = selection,
+                    customStage = customStage,
+                    onDismiss = {},
+                    onApply = {},
+                    onCustomStageChange = {},
+                    nowMillis = { FIXED_NOW_MILLIS },
+                    zoneId = { ZoneId.of("America/New_York") },
+                )
             }
         }
     }
@@ -170,46 +149,28 @@ class GlobalSearchFilterScreenshotTest : ShotsComposeV2Test() {
     private fun renderFilterPicker(
         state: GlobalSearchState,
         options: GlobalSearchFilterOptions = GlobalSearchFilterOptions(),
-        darkTheme: Boolean = true,
+        look: ShotsLook = ShotsLook.Dark,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme) {
-                Surface {
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        GlobalSearchFilterPicker(
-                            state = state,
-                            options = options,
-                            onStateChange = { _ -> },
-                            nowMillis = { FIXED_NOW_MILLIS },
-                            zoneId = { ZoneId.of("America/New_York") },
-                        )
-                    }
-                }
+        composeRule.setThemedSurface(look) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                GlobalSearchFilterPicker(
+                    state = state,
+                    options = options,
+                    onStateChange = { _ -> },
+                    nowMillis = { FIXED_NOW_MILLIS },
+                    zoneId = { ZoneId.of("America/New_York") },
+                )
             }
         }
     }
 
     private fun renderContentChips(
         selection: GlobalSearchContentFilterSelection,
-        rtl: Boolean = false,
-        fontScale: Float = 1f,
-        darkTheme: Boolean = true,
+        look: ShotsLook = ShotsLook.Dark,
     ) {
-        composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                LocalDensity provides Density(density = 1f, fontScale = fontScale),
-            ) {
-                WhiteNoiseTheme(darkTheme = darkTheme) {
-                    Surface {
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            GlobalSearchContentFilterChips(
-                                selection = selection,
-                                onSelectionChange = {},
-                            )
-                        }
-                    }
-                }
+        composeRule.setScaledSurface(look) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                GlobalSearchContentFilterChips(selection = selection, onSelectionChange = {})
             }
         }
     }

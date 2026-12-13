@@ -7,7 +7,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -26,8 +25,8 @@ import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.cacheKey
 import dev.ipf.whitenoise.android.state.durableAvatar
 import dev.ipf.whitenoise.android.ui.chats.CHAT_LIST_HEAD_INPUT_GATE_MILLIS
-import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.setFeatureShotContent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
@@ -36,7 +35,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -47,9 +45,7 @@ import kotlin.math.abs
 
 /** Exercises the production list/conversation/Back route after capacity eviction, with local reads held. */
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
-class ChatListAvatarReturnScreenshotTest : ShotsRobolectricTest() {
-    @get:Rule val rule = createComposeRule()
-
+class ChatListAvatarReturnScreenshotTest : ShotsComposeV2Test() {
     /** Releases only synthetic process pixels and counters. */
     @After fun clearPixels() {
         AvatarCacheDiagnostics.stop()
@@ -81,21 +77,12 @@ class ChatListAvatarReturnScreenshotTest : ShotsRobolectricTest() {
         val controller = holder.chatsController(ACCOUNT, fixture.appState.runtimeGeneration)
         val mounted = mutableStateOf(true)
         fixture.appState.setAppInForeground(true)
-        rule.setContent {
-            if (mounted.value) WhiteNoiseTheme(darkTheme = false) { MainShell(fixture.appState, holder) }
-        }
+        composeRule.setFeatureShotContent { if (mounted.value) MainShell(fixture.appState, holder) }
         try {
-            rule.waitUntil(10_000) {
-                rule.waitForIdle()
-                controller.items.size == fixture.rows.size && !controller.isLoading
-            }
-            val list = rule.onNodeWithTag("chats.list")
+            waitForIdleCondition { controller.items.size == fixture.rows.size && !controller.isLoading }
+            val list = composeRule.onNodeWithTag("chats.list")
             list.performScrollToKey(group)
-            rule.waitUntil(10_000) {
-                listOf(group, peer).all {
-                    AvatarImageLoader.cachedImage(checkNotNull(asset(it).cacheKey(ACCOUNT))) != null
-                }
-            }
+            awaitCached(listOf(group, peer))
             assertAvatarPixels(group)
             assertAvatarPixels(peer)
             assertEquals(
@@ -103,7 +90,7 @@ class ChatListAvatarReturnScreenshotTest : ShotsRobolectricTest() {
                 controller.currentGroupAvatarItem(peer)?.selectedPresentation?.avatarSource,
             )
             list.performScrollToKey(fixture.rows[52].groupIdHex)
-            rule.onNodeWithTag("chat.row.$group").assertDoesNotExist()
+            composeRule.onNodeWithTag("chat.row.$group").assertDoesNotExist()
             holdReads.set(true)
             evictQuiescentWorkingSet(fixture)
             assertNull(controller.items.first { it.group.groupIdHex == group }.firstFrameAvatar)
@@ -113,11 +100,7 @@ class ChatListAvatarReturnScreenshotTest : ShotsRobolectricTest() {
             assertEquals("READY local assets need no acquisition", 0, fixture.avatarRequests.get())
         } finally {
             releaseReads.complete(Unit)
-            rule.runOnIdle {
-                mounted.value = false
-                holder.release()
-            }
-            rule.waitForIdle()
+            disposeShell(mounted, holder)
         }
     }
 
@@ -128,10 +111,10 @@ class ChatListAvatarReturnScreenshotTest : ShotsRobolectricTest() {
     ) {
         assertAvatarPixels(group)
         assertAvatarPixels(peer)
-        rule
+        composeRule
             .onNodeWithTag("chat.row.$group")
             .captureRoboImage("src/test/snapshots/chat_list_avatar_reversal_group.png")
-        rule
+        composeRule
             .onNodeWithTag("chat.row.$peer")
             .captureRoboImage("src/test/snapshots/chat_list_avatar_reversal_peer.png")
     }
@@ -166,44 +149,34 @@ class ChatListAvatarReturnScreenshotTest : ShotsRobolectricTest() {
         if (!late) warmRows(fixture)
         val mounted = mutableStateOf(true)
         val holder = MainShellStateHolder(fixture.appState, SavedStateHandle())
-        val controller =
-            holder.chatsController(ConversationTimelineTestIds.ACCOUNT_REF, fixture.appState.runtimeGeneration)
+        val controller = holder.chatsController(ACCOUNT, fixture.appState.runtimeGeneration)
         fixture.appState.setAppInForeground(true)
-        rule.setContent {
-            if (mounted.value) WhiteNoiseTheme(darkTheme = dark) { MainShell(fixture.appState, holder) }
-        }
+        composeRule.setFeatureShotContent(darkTheme = dark) { if (mounted.value) MainShell(fixture.appState, holder) }
         try {
-            rule.waitUntil(10_000) {
-                rule.waitForIdle()
-                controller.items.size == fixture.rows.size && !controller.isLoading
-            }
+            waitForIdleCondition { controller.items.size == fixture.rows.size && !controller.isLoading }
             if (late) releaseLateReads(fixture, firstReads)
-            rule.mainClock.advanceTimeBy(CHAT_LIST_HEAD_INPUT_GATE_MILLIS + 500L)
+            composeRule.mainClock.advanceTimeBy(CHAT_LIST_HEAD_INPUT_GATE_MILLIS + 500L)
             assertAvatarPixels(fixture.rows.first().groupIdHex)
-            rule.onNodeWithTag("chat.row.${fixture.target.groupIdHex}").performClick()
-            rule.waitUntil(10_000) {
-                rule.waitForIdle()
-                holder.selectedChat.value?.id == fixture.target.groupIdHex
-            }
-            rule.mainClock.advanceTimeBy(1_000)
-            rule.onNodeWithTag("chat.row.${fixture.rows.first().groupIdHex}").assertDoesNotExist()
+            composeRule.onNodeWithTag("chat.row.${fixture.target.groupIdHex}").performClick()
+            waitForIdleCondition { holder.selectedChat.value?.id == fixture.target.groupIdHex }
+            composeRule.mainClock.advanceTimeBy(1_000)
+            composeRule.onNodeWithTag("chat.row.${fixture.rows.first().groupIdHex}").assertDoesNotExist()
             holdReads.set(true)
             val readsBeforeReturn = evictQuiescentWorkingSet(fixture)
             val requestsBeforeReturn = fixture.avatarRequests.get()
             if (refresh) {
                 revision.set(2)
                 fixture.activeWindow.replaceRows(fixture.rows)
-                rule.waitUntil(10_000) {
-                    rule.waitForIdle()
+                waitForIdleCondition {
                     fixture.rows.all {
                         controller.currentGroupAvatarItem(it.groupIdHex)?.selectedAvatarAsset?.contentRevision == 2uL
                     }
                 }
             }
-            rule.mainClock.autoAdvance = false
-            rule.onNodeWithContentDescription("Back").performClick()
-            rule.mainClock.advanceTimeBy(1_000)
-            rule.waitForIdle()
+            composeRule.mainClock.autoAdvance = false
+            composeRule.onNodeWithContentDescription("Back").performClick()
+            composeRule.mainClock.advanceTimeBy(1_000)
+            composeRule.waitForIdle()
             captureRetainedReturn(fixture, snapshotName(dark, late, refresh, stale), stale)
             if (!refresh && !stale) {
                 assertEquals("retained pixels need no repeat local read", readsBeforeReturn, fixture.avatarReads.get())
@@ -213,13 +186,36 @@ class ChatListAvatarReturnScreenshotTest : ShotsRobolectricTest() {
         } finally {
             firstReads.complete(Unit)
             releaseReads.complete(Unit)
-            rule.mainClock.autoAdvance = true
-            rule.runOnIdle {
-                mounted.value = false
-                holder.release()
-            }
-            rule.waitForIdle()
+            composeRule.mainClock.autoAdvance = true
+            disposeShell(mounted, holder)
         }
+    }
+
+    private fun waitForIdleCondition(condition: () -> Boolean) =
+        composeRule.waitUntil(10_000) {
+            composeRule.waitForIdle()
+            condition()
+        }
+
+    private fun awaitCached(
+        groupIds: List<String>,
+        revision: ULong = 1uL,
+    ) = composeRule.waitUntil(10_000) {
+        groupIds.all {
+            AvatarImageLoader.cachedImage(checkNotNull(asset(it).copy(contentRevision = revision).cacheKey(ACCOUNT))) !=
+                null
+        }
+    }
+
+    private fun disposeShell(
+        mounted: androidx.compose.runtime.MutableState<Boolean>,
+        holder: MainShellStateHolder,
+    ) {
+        composeRule.runOnIdle {
+            mounted.value = false
+            holder.release()
+        }
+        composeRule.waitForIdle()
     }
 
     private fun avatarFixture(
@@ -241,10 +237,7 @@ class ChatListAvatarReturnScreenshotTest : ShotsRobolectricTest() {
                 val currentRevision = revision.get()
                 val availability =
                     if (stale && currentRevision == 1L) AvatarAvailabilityFfi.STALE else AvatarAvailabilityFfi.READY
-                asset(it.groupIdHex).copy(
-                    contentRevision = currentRevision.toULong(),
-                    availability = availability,
-                )
+                asset(it.groupIdHex).copy(contentRevision = currentRevision.toULong(), availability = availability)
             },
             readAvatars = { references ->
                 firstReads.await()
@@ -284,8 +277,8 @@ class ChatListAvatarReturnScreenshotTest : ShotsRobolectricTest() {
     private fun evictQuiescentWorkingSet(fixture: ReturnFixture): Int {
         val mutations = checkNotNull(fixture.appState.mutationsScope.coroutineContext[Job])
         var reads: Int? = null
-        rule.waitUntil(10_000) {
-            rule.waitForIdle()
+        composeRule.waitUntil(10_000) {
+            composeRule.waitForIdle()
             shadowOf(Looper.getMainLooper()).idle()
             if (mutations.children.none()) {
                 reads = fixture.avatarReads.get()
@@ -329,7 +322,7 @@ class ChatListAvatarReturnScreenshotTest : ShotsRobolectricTest() {
         stale: Boolean,
     ) {
         fixture.rows.forEach { assertAvatarPixels(it.groupIdHex) }
-        rule.onNodeWithTag("chat.row.${fixture.rows.first().groupIdHex}").captureRoboImage(path)
+        composeRule.onNodeWithTag("chat.row.${fixture.rows.first().groupIdHex}").captureRoboImage(path)
         if (!stale) assertEquals("READY local assets need no acquisition", 0, fixture.avatarRequests.get())
         assertEquals(
             "held reads cannot hide a repeat decode",
@@ -345,8 +338,8 @@ class ChatListAvatarReturnScreenshotTest : ShotsRobolectricTest() {
         revision: AtomicLong,
         requestsBeforeReturn: Int,
     ) {
-        rule.mainClock.autoAdvance = true
-        rule.waitUntil(10_000) { fixture.avatarRequests.get() > requestsBeforeReturn }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitUntil(10_000) { fixture.avatarRequests.get() > requestsBeforeReturn }
         revision.set(2)
         fixture.activeWindow.replaceRows(fixture.rows)
         assertRefreshedPixels(fixture, releaseReads, capture = false)
@@ -361,18 +354,14 @@ class ChatListAvatarReturnScreenshotTest : ShotsRobolectricTest() {
         fixture: ReturnFixture,
         firstReads: CompletableDeferred<Unit>,
     ) {
-        rule.waitUntil(10_000) { fixture.avatarReads.get() > 0 }
+        composeRule.waitUntil(10_000) { fixture.avatarReads.get() > 0 }
         // Expire preparation in both the Compose clock and wall-clock dispatcher before releasing IO.
-        rule.mainClock.advanceTimeBy(2_000)
+        composeRule.mainClock.advanceTimeBy(2_000)
         val deadline = System.nanoTime() + 1_500_000_000L
-        rule.waitUntil(5_000) { System.nanoTime() >= deadline }
-        rule.waitForIdle()
+        composeRule.waitUntil(5_000) { System.nanoTime() >= deadline }
+        composeRule.waitForIdle()
         firstReads.complete(Unit)
-        rule.waitUntil(10_000) {
-            fixture.rows.all {
-                AvatarImageLoader.cachedImage(checkNotNull(asset(it.groupIdHex).cacheKey(ACCOUNT))) != null
-            }
-        }
+        awaitCached(fixture.rows.map { it.groupIdHex })
     }
 
     /** Verifies genuine changed bytes replace the fallback, rather than falsely caching old pixels as new. */
@@ -382,17 +371,12 @@ class ChatListAvatarReturnScreenshotTest : ShotsRobolectricTest() {
         capture: Boolean,
     ) {
         releaseReads.complete(Unit)
-        rule.mainClock.autoAdvance = true
-        rule.waitUntil(10_000) {
-            fixture.rows.all {
-                val refreshed = asset(it.groupIdHex).copy(contentRevision = 2uL)
-                AvatarImageLoader.cachedImage(checkNotNull(refreshed.cacheKey(ACCOUNT))) != null
-            }
-        }
-        rule.waitForIdle()
+        composeRule.mainClock.autoAdvance = true
+        awaitCached(fixture.rows.map { it.groupIdHex }, revision = 2uL)
+        composeRule.waitForIdle()
         fixture.rows.forEach { assertAvatarPixels(it.groupIdHex, REPLACEMENT_COLOR) }
         if (capture) {
-            rule
+            composeRule
                 .onNodeWithTag("chat.row.${fixture.rows.first().groupIdHex}")
                 .captureRoboImage("src/test/snapshots/chat_list_avatar_return_light_refresh_loaded.png")
         }
@@ -403,7 +387,7 @@ class ChatListAvatarReturnScreenshotTest : ShotsRobolectricTest() {
         groupId: String,
         color: Int = AVATAR_COLOR,
     ) {
-        val pixels = rule.onNodeWithTag("chat.row.$groupId").captureToImage().toPixelMap()
+        val pixels = composeRule.onNodeWithTag("chat.row.$groupId").captureToImage().toPixelMap()
         var matching = 0
         for (y in 0 until pixels.height step 2) {
             for (x in 0 until pixels.width step 2) {
@@ -423,9 +407,7 @@ class ChatListAvatarReturnScreenshotTest : ShotsRobolectricTest() {
     /** Exceeds the existing 16 MiB LRU without calling the explicit cache-clear invalidation boundary. */
     private fun evictWorkingSet() {
         val image = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888).asImageBitmap()
-        repeat(20) { index ->
-            AvatarImageLoader.putCached("marmot-avatar:churn:$index@1", image)
-        }
+        repeat(20) { index -> AvatarImageLoader.putCached("marmot-avatar:churn:$index@1", image) }
     }
 
     private fun asset(groupId: String) =

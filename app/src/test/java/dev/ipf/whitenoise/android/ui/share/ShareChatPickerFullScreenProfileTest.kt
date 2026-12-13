@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
@@ -431,6 +432,7 @@ class ShareChatPickerFullScreenProfileTest {
                 profileDisplayNameReader = profileDisplayName,
                 profileRefreshRequest = profileRefresh,
             )
+        appState.runtimeMirrors.blocks.install(BlockListSnapshotFfi(revision = 0uL, users = emptyList()), ACCOUNT_REF)
         seedTestNpub(appState, PEER_A, NPUB_PEER_A)
         seedTestNpub(appState, PEER_B, NPUB_PEER_B)
         return appState

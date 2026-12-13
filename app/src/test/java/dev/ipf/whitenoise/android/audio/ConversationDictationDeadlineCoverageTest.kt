@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.audio
 
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.whitenoise.android.mainSource
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -11,7 +12,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
 
 /** Keeps every generation timer behind the same drain-aware production policy. */
 @RunWith(RobolectricTestRunner::class)
@@ -106,11 +106,5 @@ class ConversationDictationDeadlineCoverageTest : ConversationDictationControlle
     }
 
     /** Loads the production audio source from either supported test working directory. */
-    private fun source(name: String): String =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/audio/$name"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/audio/$name"),
-        ).firstOrNull { it.exists() }
-            ?.readText()
-            ?: error("Missing source file: $name")
+    private fun source(name: String): String = mainSource("audio/$name")
 }

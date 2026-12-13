@@ -1,5 +1,3 @@
-@file:Suppress("FunctionNaming")
-
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import androidx.compose.foundation.background
@@ -8,20 +6,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.hasProgressBarRangeInfo
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
@@ -31,23 +25,13 @@ import dev.ipf.whitenoise.android.state.NativeAttachmentProgress
 import dev.ipf.whitenoise.android.state.attachmentFilePresentationState
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaFileBubbleContent
 import dev.ipf.whitenoise.android.ui.conversation.media.resolveAttachmentPresentation
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w320dp-h1400dp-mdpi")
-@OptIn(ExperimentalCoroutinesApi::class)
-class AttachmentProgressScreenshotTest : MessageBubbleFileAttachmentFixtures() {
-    @get:Rule val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
-
+@Config(qualifiers = "en-rUS-w320dp-h1400dp-mdpi")
+class AttachmentProgressScreenshotTest : MessageBubbleV2ScreenshotTest() {
     /** Checks real bytes, phase semantics and unconfirmed cancellation on narrow light-theme cards. */
     @Test fun progressLight() = captureProgress("light")
 
@@ -92,10 +76,7 @@ class AttachmentProgressScreenshotTest : MessageBubbleFileAttachmentFixtures() {
         fontScale: Float = 1f,
     ) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, fontScale = fontScale) {
-                val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-                CompositionLocalProvider(LocalLayoutDirection provides direction) { ProgressGallery() }
-            }
+            ShotsTheme(darkTheme = dark, fontScale = fontScale, rtl = rtl) { ProgressGallery() }
         }
         composeRule.onAllNodes(hasProgressBarRangeInfo(ProgressBarRangeInfo(0.5f, 0f..1f))).assertCountEquals(1)
         composeRule.onAllNodes(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertCountEquals(5)
@@ -175,20 +156,14 @@ class AttachmentProgressScreenshotTest : MessageBubbleFileAttachmentFixtures() {
     @Composable
     private fun CancellationGallery() {
         listOf(
-            AttachmentCancellationState.Pending,
-            AttachmentCancellationState.Unconfirmed,
-        ).forEach { cancellation ->
+            AttachmentCancellationState.Pending to AttachmentTransferState.Downloading,
+            AttachmentCancellationState.Unconfirmed to AttachmentTransferState.Failed,
+        ).forEach { (cancellation, transfer) ->
             val reference = fileReference("cancel.pdf", "application/pdf")
             MediaFileBubbleContent(
                 reference,
                 resolveAttachmentPresentation(reference.mediaType, reference.fileName),
-                if (cancellation ==
-                    AttachmentCancellationState.Pending
-                ) {
-                    AttachmentTransferState.Downloading
-                } else {
-                    AttachmentTransferState.Failed
-                },
+                transfer,
                 cancellationState = cancellation,
                 onCancelTransfer = {},
             )

@@ -1239,11 +1239,9 @@ internal fun ConversationScreen(
             mutableStateOf<Rect?>(null)
         }
     var attachmentRouteOrigin by attachmentRouteOriginState
-    val attachmentRouteStates = remember(attachmentOrigin) { ConversationAttachmentRouteStates() }
+    val attachmentRouteStates = rememberAttachmentRouteStates(attachmentOrigin, composerGate)
     var locationPickerOpen by attachmentRouteStates.locationPickerOpen
-    // "Share user" (npub) — the identity-native counterpart to a phone contact.
-    // Reuses the recipient picker; the selection sends a `nostr:npub…` reference
-    // the recipient can tap to open that profile.
+    // "Share user" (npub) reuses the recipient picker and sends a `nostr:npub…` reference.
     var shareUserPickerOpen by attachmentRouteStates.shareUserPickerOpen
     var pollCreateOpen by attachmentRouteStates.pollCreateOpen
     var stickerSheetOpen by attachmentRouteStates.stickerSheetOpen
@@ -2715,7 +2713,7 @@ internal fun ConversationScreen(
             )
         }
 
-        if (pollCreateOpen) {
+        if (composerGate == ComposerGate.COMPOSER && pollCreateOpen) {
             PollCreateDialog(
                 onDismiss = { pollCreateOpen = false },
                 onSubmit = { question, options, type, deadlineDurationSeconds, onResult ->
@@ -2733,7 +2731,7 @@ internal fun ConversationScreen(
             )
         }
 
-        if (stickerSheetOpen) {
+        if (composerGate == ComposerGate.COMPOSER && stickerSheetOpen) {
             StickerSheet(
                 controller = controller,
                 appState = appState,
@@ -2758,7 +2756,7 @@ internal fun ConversationScreen(
             onPagesChange = { emojiLibraryPages = it },
         )
 
-        if (shareUserPickerOpen) {
+        if (composerGate == ComposerGate.COMPOSER && shareUserPickerOpen) {
             ContactPickerScreen(
                 appState = appState,
                 title = stringResource(R.string.share_user_title),
@@ -2781,7 +2779,7 @@ internal fun ConversationScreen(
             )
         }
 
-        if (locationPickerOpen) {
+        if (composerGate == ComposerGate.COMPOSER && locationPickerOpen) {
             LocationPickerScreen(
                 origin = attachmentRouteOrigin,
                 hasFineGrant = hasLocationGrant(Manifest.permission.ACCESS_FINE_LOCATION),
