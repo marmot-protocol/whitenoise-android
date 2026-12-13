@@ -1545,6 +1545,7 @@ class WhiteNoiseAppState private constructor(
             localNotificationPresenter,
         )
     }
+    internal val notificationOpenPriority = NotificationOpenPriorityCoordinator()
 
     /** Delegates live notification reads without creating a callback class for each dependency. */
     @Suppress("TooManyFunctions")
@@ -2638,11 +2639,11 @@ class WhiteNoiseAppState private constructor(
                 "accounts loaded count=${accounts.size} active=$activeAccountRef labels=$labels"
             }
             runStartupPreActivationPhases(refreshedAccounts)
-            val targetAccount = startupAccount()
-            if (targetAccount == null) {
+            val activationTarget = resolveStartupActivationTarget()
+            if (activationTarget == null) {
                 completeStartupWithoutAccount()
             } else {
-                val target = targetAccount.label
+                val target = activationTarget.account.label
                 firstRunChats.complete(target)
                 val activated =
                     startupPerformance.stage(PerformancePhase.ACCOUNT_ACTIVATION) {
@@ -2650,7 +2651,7 @@ class WhiteNoiseAppState private constructor(
                         setActiveAccount(
                             label = target,
                             deferUnreadRefresh = true,
-                            preloadPolicy = AccountSwitchPreloadPolicy.STARTUP_RESTORATION,
+                            preloadPolicy = activationTarget.preloadPolicy,
                             awaitPostActivationWork = { completeReceiverGatedStartup() },
                             onActivated = { phase = AppPhase.Ready },
                         )
@@ -2707,7 +2708,7 @@ class WhiteNoiseAppState private constructor(
         }
 
     /** Restores only a native signed-in profile; retained signed-out identities require an explicit selection. */
-    private fun startupAccount(): AccountSummaryFfi? =
+    internal fun startupAccount(): AccountSummaryFfi? =
         accounts.firstOrNull { it.label == activeAccountRef && !it.signedOut }
             ?: accounts.firstOrNull { !it.signedOut }
 
@@ -4230,12 +4231,25 @@ class WhiteNoiseAppState private constructor(
         if (foreground) {
             // Resolve app lock before any automatic microphone recovery can start capture.
             appLock.onAppForegrounded()
+            if (appLock.screenVisible) notificationOpenPriority.releaseRoute()
             dictationDiagnosticLifecycle.foreground { conversationDictation }
             NotificationStreamForegroundService.onAppForegrounded(initializedConversationDictation())
             if (dismissRetainedVisibleConversation) {
                 dismissVisibleConversationNotifications()
             }
+            notificationOpenPriority.runOrDeferForegroundMaintenance(mutationsScope, { appInForeground }) {
+                refreshLocalNotificationPermission()
+                localNotificationPresenter.reconcileNotificationGroup()
+                notificationDelivery.refreshNotificationBatteryPolicyInBackground()
+                refillForegroundDisplayAvatars()
+                notificationScope.launch { catchUpAfterForegroundActivation() }
+                scheduleForegroundDisplayThumbnailReconciliation()
+                notificationScope.launch { notificationDelivery.reconcileNotificationDeliveryMode() }
+                notificationScope.launch { refreshAppUpdateIfStale(notifyIfNewer = false) }
+                refreshAppSelfUpdateInstallPermission()
+            }
         } else {
+            notificationOpenPriority.onBackgrounded()
             receivedVoiceTranscripts.clear()
             appLock.onAppBackgrounded()
             conversationDictation.onAppBackgrounded()
@@ -4243,21 +4257,10 @@ class WhiteNoiseAppState private constructor(
             scheduleBackgroundDraftFlushAndSharedMediaSweep()
             appLock.scheduleTtsStopAtLockBoundary()
         }
-        if (foreground) {
-            refreshLocalNotificationPermission()
-            localNotificationPresenter.reconcileNotificationGroup()
-            notificationDelivery.refreshNotificationBatteryPolicyInBackground()
-            refillForegroundDisplayAvatars()
-            notificationScope.launch { catchUpAfterForegroundActivation() }
-            scheduleForegroundDisplayThumbnailReconciliation()
-        }
         if (shouldStartBackgroundConnectionForForeground(foreground)) {
             notificationDelivery.resumeBackgroundConnectionService()
         }
-        if (foreground) notificationScope.launch { notificationDelivery.reconcileNotificationDeliveryMode() }
         if (!foreground) notificationScope.launch { refreshAppUpdateIfStale(notifyIfNewer = true) }
-        if (foreground) notificationScope.launch { refreshAppUpdateIfStale(notifyIfNewer = false) }
-        if (foreground) refreshAppSelfUpdateInstallPermission()
     }
 
     /** Restarts a retained persistent mode only while the app can render its notifications. */

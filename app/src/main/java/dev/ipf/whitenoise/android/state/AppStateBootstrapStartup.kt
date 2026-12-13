@@ -104,3 +104,34 @@ internal suspend fun WhiteNoiseAppState.runStartupPreActivationPhases(refreshedA
         externalSignerRegistration?.await()
     }
 }
+
+/** Startup account and preload policy selected for one cold bootstrap pass. */
+internal data class StartupActivationTarget(
+    val account: AccountSummaryFfi,
+    val preloadPolicy: AccountSwitchPreloadPolicy,
+)
+
+/**
+ * Selects the cold-start account to activate and its preload policy. When a plain message
+ * notification launched the app and App Lock is not active, activates the notification's target
+ * account directly with target-first preloading instead of hydrating the previous account's full
+ * chat list first (#5229).
+ */
+internal fun WhiteNoiseAppState.resolveStartupActivationTarget(): StartupActivationTarget? {
+    val coldTarget =
+        notificationOpenPriority.eligibleColdStartMessageTarget(
+            target = notificationOpenPriority.consumeColdStartTarget(),
+            appLockRequired = appLock.required,
+            appLockScreenVisible = appLock.screenVisible,
+            appLockEvaluationPending = appLock.evaluationPending,
+        )
+    val preferred = coldTarget?.let { target -> accounts.firstOrNull { it.label == target.accountRef && !it.signedOut } }
+    val account = preferred ?: startupAccount() ?: return null
+    val preloadPolicy =
+        if (preferred != null) {
+            AccountSwitchPreloadPolicy.TARGET_CONVERSATION_FIRST
+        } else {
+            AccountSwitchPreloadPolicy.STARTUP_RESTORATION
+        }
+    return StartupActivationTarget(account = account, preloadPolicy = preloadPolicy)
+}

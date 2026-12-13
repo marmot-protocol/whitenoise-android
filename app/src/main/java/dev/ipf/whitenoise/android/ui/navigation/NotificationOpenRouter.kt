@@ -279,6 +279,7 @@ internal class NotificationOpenCompletion(
         if (item != null) {
             commit(attempt, item)
         } else {
+            owners.firstFrame.release(attempt.requestId)
             state.routing = false
             shell.targetHandled(attempt.target, attempt.requestId)
         }

@@ -40,7 +40,11 @@ internal class MainShellProcessState(
     val conversationScrollSnapshots = ConversationScrollSnapshots()
 
     /** First-frame priority of the notification-routed conversation, which must outlive any shell unmount (#586). */
-    val notificationFirstFrame = NotificationFirstFramePriority { appState.runtimeGeneration }
+    val notificationFirstFrame =
+        NotificationFirstFramePriority(
+            runtimeGeneration = { appState.runtimeGeneration },
+            onReleased = appState.notificationOpenPriority::releaseRoute,
+        )
 
     private var chatsEntry by mutableStateOf<RetainedChatsController?>(null)
     private var initialConnectionPresentationAvailable = true
