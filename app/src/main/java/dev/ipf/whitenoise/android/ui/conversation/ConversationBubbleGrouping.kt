@@ -52,7 +52,7 @@ private fun timelineItemRendersAsConversationBubble(
     streamingDebugEnabled: Boolean,
     deletedMessageIds: Set<String>,
 ): Boolean =
-    when (timelineRowKind(item.record, streamingDebugEnabled)) {
+    when (timelineRowKind(item.record, streamingDebugEnabled, inThread = item.projected?.thread != null)) {
         TimelineRowKind.Bubble -> true
         TimelineRowKind.AgentOperation ->
             !shouldRenderDedicatedAgentOperationRow(
@@ -65,6 +65,7 @@ private fun timelineItemRendersAsConversationBubble(
         TimelineRowKind.AgentItem -> item.projected?.agentItem?.itemType != AGENT_SESSION_ITEM_TYPE
         TimelineRowKind.GroupSystem,
         TimelineRowKind.DebugRow,
+        TimelineRowKind.UnsupportedEvent,
         -> false
     }
 

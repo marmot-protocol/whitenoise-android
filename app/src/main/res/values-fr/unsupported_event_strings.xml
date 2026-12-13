@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="unsupported_event_title">Événement non pris en charge</string>
+    <string name="unsupported_event_kind">Type %1$d</string>
+    <string name="unsupported_event_view_details">Voir les détails</string>
+    <string name="unsupported_event_details_title">Détails de l’événement</string>
+    <string name="unsupported_event_details_description">Cette version de White Noise ne peut pas afficher directement ce type d’événement.</string>
+    <string name="unsupported_event_field_kind">Type d’événement</string>
+    <string name="unsupported_event_field_sender">Expéditeur</string>
+    <string name="unsupported_event_field_id">Identifiant de l’événement</string>
+    <string name="unsupported_event_field_content">Contenu</string>
+    <string name="unsupported_event_field_tags">Balises</string>
+    <string name="unsupported_event_content_truncated">Contenu tronqué pour l’affichage.</string>
+    <string name="unsupported_event_tags_omitted">Balises supplémentaires masquées : %1$d</string>
+    <string name="unsupported_event_copy_details">Copier les détails</string>
+    <string name="unsupported_event_empty_content">Aucun contenu texte</string>
+</resources>

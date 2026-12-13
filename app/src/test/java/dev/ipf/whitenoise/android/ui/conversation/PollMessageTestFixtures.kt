@@ -21,6 +21,7 @@ import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.marmotkit.TimelineUserReactionFfi
+import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
@@ -181,18 +182,23 @@ open class PollMessageTestFixtures(
     protected val pollState = stateWithNativeDispatcher(nativeDispatcher)
 
     /** Reuses the native fixture with a dispatcher that can deterministically complete a read inline. */
-    protected fun stateWithNativeDispatcher(dispatcher: CoroutineDispatcher) =
-        WhiteNoiseAppState(
-            context = ApplicationProvider.getApplicationContext(),
-            draftStore = DraftStore(NoOpDraftPersistence),
-            accountIdHexResolver = { null },
-            accounts = listOf(AccountSummaryFfi("personal", "01" + "00".repeat(31), true, false, false, true, false)),
-            activeAccountRef = "personal",
-            initialMarmotRuntime = AppMarmotRuntime("test", native),
-            marmotIoDispatcher = dispatcher,
-        ).also { state ->
-            state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(0uL, emptyList()), accountRef = "personal")
-        }
+    protected fun stateWithNativeDispatcher(
+        dispatcher: CoroutineDispatcher,
+        profileReader: (suspend (String) -> UserProfileMetadataFfi?)? = null,
+        profileRefreshRequest: (suspend (String) -> Unit)? = null,
+    ) = WhiteNoiseAppState(
+        context = ApplicationProvider.getApplicationContext(),
+        draftStore = DraftStore(NoOpDraftPersistence),
+        accountIdHexResolver = { null },
+        accounts = listOf(AccountSummaryFfi("personal", "01" + "00".repeat(31), true, false, false, true, false)),
+        activeAccountRef = "personal",
+        initialMarmotRuntime = AppMarmotRuntime("test", native),
+        profileReader = profileReader,
+        profileRefreshRequest = profileRefreshRequest,
+        marmotIoDispatcher = dispatcher,
+    ).also { state ->
+        state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(0uL, emptyList()), accountRef = "personal")
+    }
 
     protected val pollController =
         ConversationController(

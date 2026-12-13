@@ -33,6 +33,8 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ErrorPresentation
 import dev.ipf.whitenoise.android.state.isLoadingPage
 import dev.ipf.whitenoise.android.state.transcriptRosterError
+import dev.ipf.whitenoise.android.translation.LocalConversationTranslation
+import dev.ipf.whitenoise.android.translation.LocalTranslationPreferences
 import dev.ipf.whitenoise.android.ui.chats.newchat.canInviteFromEmptyGroup
 import dev.ipf.whitenoise.android.ui.common.LoadFailurePlacement
 import dev.ipf.whitenoise.android.ui.conversation.agent.LocalAgentRequestProgress
@@ -73,10 +75,6 @@ internal fun ConversationTranscriptContent(
 ) {
     val appState = transcript.appState
     val controller = transcript.controller
-    val translator = transcript.chrome.translator
-    val translationPreferences = transcript.translationPreferences
-    val pollVotesHost = transcript.pollVotesHost
-    val keptMessagesController = transcript.keptMessagesController
     val agentActivity = transcript.input.agentActivity
     val navigationState = transcript.search.navigationState
     val effectiveSearchMatchIds = transcript.search.matches.matchIds
@@ -84,69 +82,73 @@ internal fun ConversationTranscriptContent(
     val density = transcript.chrome.density
     val timelineUnderlayEnabled = transcript.timelineUnderlayEnabled
     val conversationAccountRef = transcript.accountRef
-    val settingsMotion = transcript.chrome.settingsMotion
-    val renderedTimeline = transcript.list.renderedTimeline
     val messageNavigator = transcript.list.rows.messageNavigator
-    val composerAttachmentSheet = transcript.attachments.sheet
     val reactionArtwork = remember(appState, controller) { conversationReactionArtwork(appState, controller) }
-    CompositionLocalProvider(
-        dev.ipf.whitenoise.android.translation.LocalConversationTranslation provides translator,
-        dev.ipf.whitenoise.android.translation.LocalTranslationPreferences provides translationPreferences,
-        LocalVoiceTranscription provides rememberVoiceTranscription(appState, controller),
-        LocalPollVotesHost provides pollVotesHost,
-        LocalKeptMessages provides keptMessagesController,
-        LocalReactionArtworkSource provides reactionArtwork,
-        LocalReactionDetailsBottomEdge provides remember { ReactionDetailsBottomEdge() },
-        LocalAgentRequestProgress provides agentActivity.requestProgress,
-        provideAgentDraftInsert(transcript.input.textState, transcript.input.draftWriter),
-        LocalOpenAgentThread provides agentActivity::showThread,
-        // Bubbles mark their own matches while search is open, so a hit is obvious on any
-        // bubble colour rather than only on the one the jump happened to land on.
-        LocalConversationSearchMarking provides
-            navigationState.searchQuery
-                .takeIf { navigationState.searchOpen && it.isNotBlank() }
-                ?.let { ConversationSearchMarking(it, effectiveSearchMatchIds.toSet()) },
-    ) {
-        agentActivity.ActivitySheet(appState, readOnly = transcript.list.rows.composerGate != ComposerGate.COMPOSER)
-        // The bottom chrome height moves every keyboard frame; the overlap it caps usually does not.
-        val overlayPaddingState =
-            remember(timelineViewport, density, timelineUnderlayEnabled) {
-                derivedStateOf { timelineViewport.overlayPadding(density, timelineUnderlayEnabled) }
-            }
-        val overlayPadding by overlayPaddingState
-        val capsuleReveal = rememberConversationFloatingCapsuleReveal(transcript.list.listState)
-        ConversationTransientNoticeLayout(
-            notice = appState.transientNotice,
-            accountRef = conversationAccountRef,
-            groupIdHex = controller.group.groupIdHex,
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(conversationUnderlayScaffoldPadding(padding, overlayPadding))
-                    .reactionDetailsBottomEdge(overlayPadding)
-                    .conversationRouteBodyMotion()
-                    .conversationSettingsBody(settingsMotion)
-                    // The composer bottomBar owns IME padding; consume here so the
-                    // transcript does not count the keyboard a second time (#895).
-                    .consumeWindowInsets(WindowInsets.ime)
-                    // The scaffold padding above already clears a side cutout or side navigation
-                    // bar, so the banner row inside must not pad for them again (#3312).
-                    .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
-            persistentNotice = { ChatTopNotices(controller, appState, navigationState, renderedTimeline) },
+    ProvideUnsupportedEventDetailsHost(controller, appState, conversationAccountRef) {
+        CompositionLocalProvider(
+            LocalConversationTranslation provides transcript.chrome.translator,
+            LocalTranslationPreferences provides transcript.translationPreferences,
+            LocalVoiceTranscription provides rememberVoiceTranscription(appState, controller),
+            LocalPollVotesHost provides transcript.pollVotesHost,
+            LocalKeptMessages provides transcript.keptMessagesController,
+            LocalReactionArtworkSource provides reactionArtwork,
+            LocalReactionDetailsBottomEdge provides remember { ReactionDetailsBottomEdge() },
+            LocalAgentRequestProgress provides agentActivity.requestProgress,
+            provideAgentDraftInsert(transcript.input.textState, transcript.input.draftWriter),
+            LocalOpenAgentThread provides agentActivity::showThread,
+            // Bubbles mark their own matches while search is open, so a hit is obvious on any
+            // bubble colour rather than only on the one the jump happened to land on.
+            LocalConversationSearchMarking provides
+                navigationState.searchQuery
+                    .takeIf { navigationState.searchOpen && it.isNotBlank() }
+                    ?.let { ConversationSearchMarking(it, effectiveSearchMatchIds.toSet()) },
         ) {
-            ConversationTranscriptBody(transcript, overlayPaddingState, capsuleReveal)
-            conversationAccountRef?.let { keptAccountRef ->
-                ConversationKeptMessagesOverlay(
-                    keptMessagesController = keptMessagesController,
-                    accountRef = keptAccountRef,
-                    controller = controller,
-                    appState = appState,
-                    mediaCacheRevisionState = transcript.mediaCacheRevisionState,
-                    composerHeight = overlayPadding,
-                    onOpenMessage = { key -> messageNavigator.jumpToKeptMessage(key.messageIdHex) },
-                )
+            agentActivity.ActivitySheet(
+                appState,
+                readOnly = transcript.list.rows.composerGate != ComposerGate.COMPOSER,
+            )
+            // The bottom chrome height moves every keyboard frame; the overlap it caps usually does not.
+            val overlayPaddingState =
+                remember(timelineViewport, density, timelineUnderlayEnabled) {
+                    derivedStateOf { timelineViewport.overlayPadding(density, timelineUnderlayEnabled) }
+                }
+            val overlayPadding by overlayPaddingState
+            val capsuleReveal = rememberConversationFloatingCapsuleReveal(transcript.list.listState)
+            ConversationTransientNoticeLayout(
+                notice = appState.transientNotice,
+                accountRef = conversationAccountRef,
+                groupIdHex = controller.group.groupIdHex,
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(conversationUnderlayScaffoldPadding(padding, overlayPadding))
+                        .reactionDetailsBottomEdge(overlayPadding)
+                        .conversationRouteBodyMotion()
+                        .conversationSettingsBody(transcript.chrome.settingsMotion)
+                        // The composer bottomBar owns IME padding; consume here so the
+                        // transcript does not count the keyboard a second time (#895).
+                        .consumeWindowInsets(WindowInsets.ime)
+                        // The scaffold padding above already clears a side cutout or side navigation
+                        // bar, so the banner row inside must not pad for them again (#3312).
+                        .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                persistentNotice = {
+                    ChatTopNotices(controller, appState, navigationState, transcript.list.renderedTimeline)
+                },
+            ) {
+                ConversationTranscriptBody(transcript, overlayPaddingState, capsuleReveal)
+                conversationAccountRef?.let { keptAccountRef ->
+                    ConversationKeptMessagesOverlay(
+                        keptMessagesController = transcript.keptMessagesController,
+                        accountRef = keptAccountRef,
+                        controller = controller,
+                        appState = appState,
+                        mediaCacheRevisionState = transcript.mediaCacheRevisionState,
+                        composerHeight = overlayPadding,
+                        onOpenMessage = { key -> messageNavigator.jumpToKeptMessage(key.messageIdHex) },
+                    )
+                }
+                if (transcript.attachments.sheet.isOpen) ComposerAttachmentSheetScrim(transcript.attachments.sheet)
             }
-            if (composerAttachmentSheet.isOpen) ComposerAttachmentSheetScrim(composerAttachmentSheet)
         }
     }
 }

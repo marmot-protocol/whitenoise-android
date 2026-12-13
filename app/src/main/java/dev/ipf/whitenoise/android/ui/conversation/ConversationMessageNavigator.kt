@@ -78,7 +78,11 @@ internal class ConversationMessageNavigator(
                             trailingRowCount = trailingRows,
                         ),
                     ) ?: return@filter false
-                timelineRowKind(row.record, appState.streamingDebugEnabled) == TimelineRowKind.Bubble
+                timelineRowKind(
+                    row.record,
+                    appState.streamingDebugEnabled,
+                    inThread = row.projected?.thread != null,
+                ) == TimelineRowKind.Bubble
             }.map { it.size }
     }
 

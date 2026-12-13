@@ -47,6 +47,8 @@ data class MessageDebugStyle(
  * falling back to a bubble when MDK could not read it.
  * [DebugRow] is reserved for the other non-user-visible signaling kinds
  * (reactions, deletes, unknown) when streaming debug is on;
+ * [UnsupportedEvent] renders a compact labeled fallback for unfamiliar kinds
+ * when streaming debug is off (#5158);
  * [Bubble] is the ordinary chat bubble.
  */
 enum class TimelineRowKind {
@@ -54,27 +56,31 @@ enum class TimelineRowKind {
     AgentOperation,
     AgentItem,
     DebugRow,
+    UnsupportedEvent,
     Bubble,
 }
 
 /**
  * Pure rendering decision for a non-synthetic timeline record, factored out of
  * the conversation Compose loop so the "group-system stays a one-line summary
- * even with debug on" invariant (#857) is unit-testable. Dedicated group-system
- * and agent-operation rows are checked before the debug-row path.
+ * even with debug on" invariant (#857) and unsupported-event fallback routing
+ * (#5158) are JVM unit-testable. Dedicated group-system and agent-operation
+ * rows are checked before the debug-row path.
  */
 fun timelineRowKind(
     record: AppMessageRecordFfi,
     streamingDebugEnabled: Boolean,
+    inThread: Boolean = false,
 ): TimelineRowKind =
     when {
         MessageProjector.isGroupSystem(record) -> TimelineRowKind.GroupSystem
         MessageProjector.isAgentOperation(record) -> TimelineRowKind.AgentOperation
         record.kind == AgentItemReader.ITEM_KIND -> TimelineRowKind.AgentItem
         MessageProjector.isPollKind(record.kind) -> TimelineRowKind.Bubble
-        streamingDebugEnabled && !MessageDebugClassifier.debugStyle(record).isUserVisibleBubble ->
-            TimelineRowKind.DebugRow
-        else -> TimelineRowKind.Bubble
+        isSupportedConversationBubbleKind(record.kind, inThread) -> TimelineRowKind.Bubble
+        streamingDebugEnabled -> TimelineRowKind.DebugRow
+        MessageProjector.isControlMutationKind(record.kind) -> TimelineRowKind.Bubble
+        else -> TimelineRowKind.UnsupportedEvent
     }
 
 /**
