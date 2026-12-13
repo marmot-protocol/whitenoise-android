@@ -373,6 +373,7 @@ internal fun ConversationBottomBarSlot(
     }
 }
 
+/** Open a prepared document in the viewer unless a send or preparation is in flight. */
 private fun ConversationComposerAttachments.openPreparedDocument(uri: android.net.Uri) {
     if (!sendClaim.isHeld && !draftState.isPreparing) {
         draftState.preparedDocuments[uri]?.let { stagedDocument = ComposerDocumentSelection(uri, it) }

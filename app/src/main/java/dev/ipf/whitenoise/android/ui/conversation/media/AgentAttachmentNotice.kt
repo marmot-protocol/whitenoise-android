@@ -60,6 +60,7 @@ internal fun AgentAttachmentNotice(
     }
 }
 
+/** Agents that cannot read the staged files; images-only agents count only when [hasNonImage]. */
 internal fun agentsUnableToReadAttachments(
     limits: List<AgentAttachmentLimit>,
     attachmentCount: Int,
@@ -71,6 +72,10 @@ internal fun agentsUnableToReadAttachments(
         limits.filter { it.filesIn == AgentFilesIn.None || (it.filesIn == AgentFilesIn.Images && hasNonImage) }
     }
 
+/**
+ * Whether any staged document is not an image. The prepared MIME wins over the provider sniff,
+ * and an unreadable sniff stays unclassified.
+ */
 @Composable
 private fun hasNonImageDocument(
     items: List<StagedPreviewItem>,
@@ -103,6 +108,7 @@ private fun rememberUnpreparedNonImages(pending: List<Uri>): Set<Uri> {
     return nonImages
 }
 
+/** One polite live-region row with the info icon and the notice text. */
 @Composable
 @Suppress("FunctionNaming")
 private fun AttachmentNoticeLine(message: String) {

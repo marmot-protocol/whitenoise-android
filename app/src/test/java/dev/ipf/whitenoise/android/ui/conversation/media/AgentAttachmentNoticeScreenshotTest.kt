@@ -43,6 +43,8 @@ import org.robolectric.annotation.GraphicsMode
 class AgentAttachmentNoticeScreenshotTest {
     @get:Rule val composeRule = createComposeRule()
 
+    /** The notice shows for a staged document, leaves Send enabled and clears once only an image remains. */
+
     @Test
     fun aDocumentWarningStillAllowsSendAndClearsWhenOnlyAnImageRemains() {
         val pdf = Uri.parse("file:///private/notes.pdf")
@@ -95,6 +97,8 @@ class AgentAttachmentNoticeScreenshotTest {
         composeRule.onNodeWithTag("conversation.attachments.agent_notice").assertDoesNotExist()
     }
 
+    /** A video picked through the media picker warns for an images-only agent. */
+
     @Test
     fun videoFromTheMediaPickerWarnsForAnImagesOnlyAgent() {
         val uri = Uri.parse("file:///private/clip.mp4")
@@ -108,6 +112,8 @@ class AgentAttachmentNoticeScreenshotTest {
         }
         composeRule.onNodeWithText("Codex can't read this file").assertIsDisplayed()
     }
+
+    /** A long agent name wraps at large text in AMOLED right-to-left. */
 
     @Test
     fun longAgentNameWrapsAtLargeTextInAmoledRtl() {
@@ -125,7 +131,8 @@ class AgentAttachmentNoticeScreenshotTest {
                             documentUris = listOf(document, document),
                             prepared = emptyMap(),
                             preparedDocuments = mapOf(document to prepared),
-                            agentLimits = listOf(AgentAttachmentLimit("Claude Code on the workstation", AgentFilesIn.None)),
+                            agentLimits =
+                                listOf(AgentAttachmentLimit("Claude Code on the workstation", AgentFilesIn.None)),
                             onPreview = {},
                             onRemoveMedia = {},
                             onRemoveDocument = {},

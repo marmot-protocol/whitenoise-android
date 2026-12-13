@@ -24,14 +24,19 @@ class AgentItemDetailsParserTest {
         body: String,
     ) = AgentItemBodyParser.parse(JSONObject("""{"type":"$type","body":$body}"""))
 
+    /** Each documented files_in wire value maps to its capability. */
+
     @Test
     fun sessionReadsExactFilesInWireValues() {
         val cases = mapOf("none" to AgentFilesIn.None, "images" to AgentFilesIn.Images, "any" to AgentFilesIn.Any)
         for ((wire, expected) in cases) {
-            val session = parse("session", """{"capabilities":{"interrupt":true,"mid_turn":"queue","files_in":"$wire"}}""")
+            val body = """{"capabilities":{"interrupt":true,"mid_turn":"queue","files_in":"$wire"}}"""
+            val session = parse("session", body)
             assertEquals(expected, (session as AgentItemBody.Session).filesIn)
         }
     }
+
+    /** Missing, null, non-string and unknown files_in values stay unknown. */
 
     @Test
     fun absentAndUnknownFilesInDoNotInventACapability() {

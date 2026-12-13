@@ -10,6 +10,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAgentSlot
 import dev.ipf.whitenoise.android.ui.conversation.composer.ExplainAboveComposer
 
+/** The files an agent can read, with the name to show for it in the composer notice. */
 @Immutable
 internal data class AgentAttachmentLimit(
     val agentName: String,
@@ -26,6 +27,7 @@ internal fun ComposerWithAgentFiles(
     hasPendingAttachments: Boolean,
     content: @Composable (ComposerAgentSlot?, List<AgentAttachmentLimit>) -> Unit,
 ) {
+    // An unpinned shortcut reads no sessions for the toolbar, and a pick made while pinned must not outlive it.
     val pinned = ComposerShortcut.Agent in appState.composerToolbarPreference.value.displayedShortcuts
     val known = if (pinned || hasPendingAttachments) activity?.knownAgents.orEmpty() else emptyList()
     if (!pinned && activity?.messageTarget?.agent != null) SideEffect { activity.messageTarget.clear() }

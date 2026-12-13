@@ -10,11 +10,15 @@ class AgentAttachmentNoticeTest {
     private val images = AgentAttachmentLimit("Codex", AgentFilesIn.Images)
     private val any = AgentAttachmentLimit("Claude Code", AgentFilesIn.Any)
 
+    /** No notice without staged files or without a reported capability. */
+
     @Test
     fun noWarningWhenThereAreNoFilesOrNoReportedCapabilities() {
         assertEquals(emptyList<AgentAttachmentLimit>(), agentsUnableToReadAttachments(listOf(none), 0, false))
         assertEquals(emptyList<AgentAttachmentLimit>(), agentsUnableToReadAttachments(emptyList(), 1, true))
     }
+
+    /** Only agents that reject a staged file are named. */
 
     @Test
     fun warningOnlyNamesAgentsThatRejectAtLeastOneOfTheStagedFiles() {

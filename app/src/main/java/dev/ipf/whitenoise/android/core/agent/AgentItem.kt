@@ -165,6 +165,7 @@ enum class AgentFilesIn {
     ;
 
     companion object {
+        /** Maps the wire `files_in` value to its entry, or null when missing or unknown. */
         internal fun parse(value: String?): AgentFilesIn? =
             when (value) {
                 "none" -> None
