@@ -14,4 +14,5 @@
     <string name="chat_bulk_leave_reason_already_left">Ei enää jäsen</string>
     <string name="chat_bulk_leave_reason_pending_invite">Kutsua ei ole vielä hyväksytty</string>
     <string name="chat_bulk_leave_reason_successor_skipped">Ohitettu — toista ylläpitäjää ei valittu</string>
+    <string name="chat_bulk_leave_reason_leave_blocked_last_admin">Poistuminen estetty — olet viimeinen ylläpitäjä. Peru pyyntö ryhmän tiedoissa, anna ylläpitäjyys toiselle ja yritä uudelleen.</string>
 </resources>

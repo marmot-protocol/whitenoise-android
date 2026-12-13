@@ -147,6 +147,7 @@ internal fun bulkLeaveBlockReasonLabel(reason: BulkLeaveBlockReason?): Int =
     when (reason) {
         BulkLeaveBlockReason.SOLE_MEMBER -> R.string.chat_bulk_leave_reason_sole_member
         BulkLeaveBlockReason.SOLE_ADMIN -> R.string.toast_make_another_admin_before_leaving
+        BulkLeaveBlockReason.LEAVE_BLOCKED_LAST_ADMIN -> R.string.chat_bulk_leave_reason_leave_blocked_last_admin
         BulkLeaveBlockReason.ALREADY_LEFT -> R.string.chat_bulk_leave_reason_already_left
         BulkLeaveBlockReason.PENDING_INVITE -> R.string.chat_bulk_leave_reason_pending_invite
         BulkLeaveBlockReason.SUCCESSOR_SKIPPED -> R.string.chat_bulk_leave_reason_successor_skipped

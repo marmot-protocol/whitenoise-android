@@ -11,6 +11,7 @@
     <string name="chat_bulk_leave_outcome_completed">Left — local history kept</string>
     <string name="chat_bulk_leave_outcome_pending">Leave request pending</string>
     <string name="chat_bulk_leave_reason_sole_member">Only member — history cannot be kept by leaving</string>
+    <string name="chat_bulk_leave_reason_leave_blocked_last_admin">Leave blocked — you’re the last admin. Cancel the request in Group details, make someone else an admin, then try again.</string>
     <string name="chat_bulk_leave_reason_already_left">No longer a member</string>
     <string name="chat_bulk_leave_reason_pending_invite">Invitation not accepted yet</string>
     <string name="chat_bulk_leave_reason_successor_skipped">Skipped — another admin was not chosen</string>

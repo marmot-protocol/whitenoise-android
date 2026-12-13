@@ -53,14 +53,18 @@ internal data class BulkLeaveIneligibility(
 
 internal fun ChatListItem.bulkLeaveCaptureIneligibility(activeAccountIdHex: String?): BulkLeaveIneligibility? =
     when {
+        group.leaveBlocked || projection?.leaveBlocked == true ->
+            BulkLeaveIneligibility(ChatDepartureOutcome.BLOCKED, BulkLeaveBlockReason.LEAVE_BLOCKED_LAST_ADMIN)
         group.leaveRequestPending || projection?.leaveRequestPending == true ->
             BulkLeaveIneligibility(ChatDepartureOutcome.PENDING)
-        isAlreadyInactiveGroup() || actions?.canStartLeave == false ->
-            BulkLeaveIneligibility(ChatDepartureOutcome.BLOCKED, BulkLeaveBlockReason.ALREADY_LEFT)
         group.pendingConfirmation || projection?.pendingConfirmation == true ->
             BulkLeaveIneligibility(ChatDepartureOutcome.BLOCKED, BulkLeaveBlockReason.PENDING_INVITE)
+        isAlreadyInactiveGroup() ->
+            BulkLeaveIneligibility(ChatDepartureOutcome.BLOCKED, BulkLeaveBlockReason.ALREADY_LEFT)
         isKnownSoleMember(activeAccountIdHex) ->
             BulkLeaveIneligibility(ChatDepartureOutcome.BLOCKED, BulkLeaveBlockReason.SOLE_MEMBER)
+        actions?.canStartLeave == false ->
+            BulkLeaveIneligibility(ChatDepartureOutcome.BLOCKED, null)
         else -> null
     }
 

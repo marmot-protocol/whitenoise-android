@@ -16,4 +16,5 @@
     <string name="chat_bulk_leave_reason_already_left">Вы больше не участник</string>
     <string name="chat_bulk_leave_reason_pending_invite">Приглашение ещё не принято</string>
     <string name="chat_bulk_leave_reason_successor_skipped">Пропущено — другой администратор не выбран</string>
+    <string name="chat_bulk_leave_reason_leave_blocked_last_admin">Выход заблокирован — вы последний администратор. Отмените запрос в сведениях о группе, назначьте другого администратора и повторите попытку.</string>
 </resources>

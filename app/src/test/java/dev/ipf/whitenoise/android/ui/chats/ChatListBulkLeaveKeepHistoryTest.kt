@@ -22,6 +22,9 @@ import dev.ipf.marmotkit.GroupManagementStateFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
+import dev.ipf.marmotkit.SendAcceptDispositionFfi
+import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
+import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
@@ -532,7 +535,7 @@ class ChatListBulkLeaveKeepHistoryTest {
                     canLeave = !isLastAdmin && !leaveRequestPending,
                     requiresSelfDemoteBeforeLeave = false,
                     leaveRequestPending = leaveRequestPending,
-                    leaveBlocked = isLastAdmin,
+                    leaveBlocked = isLastAdmin && leaveRequestPending,
                 )
             groups[id] = GroupEntry(row, details, management, rowAfterLeave)
         }
@@ -556,7 +559,12 @@ class ChatListBulkLeaveKeepHistoryTest {
                 "leaveGroup" -> {
                     mutatingCalls += "leaveGroup:$groupId"
                     if (groupId != null) leftIds += groupId
-                    Unit
+                    SendSummaryFfi(
+                        published = 1u,
+                        messageIds = emptyList(),
+                        acceptDisposition = SendAcceptDispositionFfi.PUBLISHED,
+                        maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
+                    )
                 }
                 "deleteGroupLocal", "forgetGroupLocal" -> {
                     mutatingCalls += "$name:$groupId"

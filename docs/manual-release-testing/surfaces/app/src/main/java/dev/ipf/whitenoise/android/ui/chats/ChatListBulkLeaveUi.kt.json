@@ -56,6 +56,14 @@
         ]
       },
       {
+        "surface": "R.string.chat_bulk_leave_reason_leave_blocked_last_admin",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListBulkLeaveUi.kt",
+        "anchor": "R.string.chat_bulk_leave_reason_leave_blocked_last_admin",
+        "test_ids": [
+          "CHL-026"
+        ]
+      },
+      {
         "surface": "R.string.chat_bulk_leave_reason_pending_invite",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListBulkLeaveUi.kt",
         "anchor": "R.string.chat_bulk_leave_reason_pending_invite",

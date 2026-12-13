@@ -6,6 +6,7 @@ import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SelfMembershipFfi
+import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
 import kotlinx.coroutines.CancellationException
@@ -324,7 +325,7 @@ internal suspend fun ChatsController.departResolvedChat(
  * question stays cancellable, so a departure cancelled while the user decides changes nothing; once the step-down
  * starts, it and the leave after it run to completion together.
  */
-internal suspend fun ChatsController.demoteAndLeaveChat(attempt: ChatListDepartureAttempt) {
+internal suspend fun ChatsController.demoteAndLeaveChat(attempt: ChatListDepartureAttempt): SendSummaryFfi =
     appState.runGroupChange(
         attempt.account,
         attempt.groupId,
@@ -343,7 +344,6 @@ internal suspend fun ChatsController.demoteAndLeaveChat(attempt: ChatListDepartu
             appState.marmotIo { leaveGroup(attempt.account, attempt.groupId) }
         }
     }
-}
 
 internal fun ChatsController.chatListDepartureAllowed(
     group: AppGroupRecordFfi,

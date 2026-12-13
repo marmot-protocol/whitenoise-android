@@ -11,6 +11,7 @@
     <string name="chat_bulk_leave_outcome_completed">Abandonado — historial conservado en Abandonados</string>
     <string name="chat_bulk_leave_outcome_pending">Solicitud de salida pendiente</string>
     <string name="chat_bulk_leave_reason_sole_member">Único miembro — no se puede conservar el historial al salir</string>
+    <string name="chat_bulk_leave_reason_leave_blocked_last_admin">Salida bloqueada — eres el último administrador. Cancela la solicitud en Detalles del grupo, nombra a otra persona administrador e inténtalo de nuevo.</string>
     <string name="chat_bulk_leave_reason_already_left">Ya no eres miembro</string>
     <string name="chat_bulk_leave_reason_pending_invite">Invitación aún no aceptada</string>
     <string name="chat_bulk_leave_reason_successor_skipped">Omitido — no se eligió otra persona administradora</string>

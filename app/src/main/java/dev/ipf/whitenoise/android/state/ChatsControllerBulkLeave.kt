@@ -5,6 +5,7 @@ import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
+import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
 import kotlinx.coroutines.CancellationException
@@ -13,6 +14,7 @@ import kotlinx.coroutines.CancellationException
 internal enum class BulkLeaveBlockReason {
     SOLE_MEMBER,
     SOLE_ADMIN,
+    LEAVE_BLOCKED_LAST_ADMIN,
     ALREADY_LEFT,
     PENDING_INVITE,
     SUCCESSOR_SKIPPED,
@@ -156,7 +158,11 @@ private suspend fun ChatsController.commitBulkLeaveKeepHistory(
             val group = effective.applied.group
             val members = effective.applied.members
             attempt.members = members
-            submitBulkLeaveKeepHistory(attempt, group) ?: settleBulkLeaveKeepHistory(attempt, members)
+            when (val submitted = submitBulkLeaveKeepHistory(attempt, group)) {
+                is BulkLeaveSubmission.ShortCircuit -> submitted.result
+                is BulkLeaveSubmission.Submitted ->
+                    settleBulkLeaveKeepHistory(attempt, members, submitted.disposition)
+            }
         }
     }
 }
@@ -188,34 +194,53 @@ private suspend fun ChatsController.promoteBulkLeaveSuccessor(
         promoted.details
     }
 
+private sealed interface BulkLeaveSubmission {
+    data class Submitted(
+        val disposition: SendAcceptDispositionFfi,
+    ) : BulkLeaveSubmission
+
+    data class ShortCircuit(
+        val result: BulkLeaveExecutionResult,
+    ) : BulkLeaveSubmission
+}
+
 private suspend fun ChatsController.submitBulkLeaveKeepHistory(
     attempt: ChatListDepartureAttempt,
     group: AppGroupRecordFfi,
-): BulkLeaveExecutionResult? =
+): BulkLeaveSubmission =
     if (!GroupProjector.isAdminRef(group, attempt.activeAccountId)) {
-        appState.leaveWithAdmission(attempt.account, attempt.groupId)
-        null
+        val summary = appState.leaveGroupWithAdmission(attempt.account, attempt.groupId)
+        BulkLeaveSubmission.Submitted(summary.acceptDisposition)
     } else {
         val management = appState.marmotIo { groupManagementState(attempt.account, attempt.groupId) }
         when {
-            !attempt.isCurrent() -> BulkLeaveExecutionResult.Failed
-            management.leaveRequestPending -> BulkLeaveExecutionResult.Pending
+            !attempt.isCurrent() -> BulkLeaveSubmission.ShortCircuit(BulkLeaveExecutionResult.Failed)
+            management.leaveBlocked ->
+                BulkLeaveSubmission.ShortCircuit(
+                    BulkLeaveExecutionResult.Blocked(BulkLeaveBlockReason.LEAVE_BLOCKED_LAST_ADMIN),
+                )
+            management.leaveRequestPending -> BulkLeaveSubmission.ShortCircuit(BulkLeaveExecutionResult.Pending)
             management.canLeave -> {
-                appState.leaveWithAdmission(attempt.account, attempt.groupId, R.string.group_action_step_down_and_leave)
-                null
+                val summary =
+                    appState.leaveGroupWithAdmission(
+                        attempt.account,
+                        attempt.groupId,
+                        R.string.group_action_step_down_and_leave,
+                    )
+                BulkLeaveSubmission.Submitted(summary.acceptDisposition)
             }
-            management.requiresSelfDemoteBeforeLeave && !management.isLastAdmin -> {
-                demoteAndLeaveChat(attempt)
-                null
-            }
-            management.isLastAdmin -> BulkLeaveExecutionResult.Blocked(BulkLeaveBlockReason.SOLE_ADMIN)
-            else -> BulkLeaveExecutionResult.Failed
+            management.requiresSelfDemoteBeforeLeave && !management.isLastAdmin ->
+                BulkLeaveSubmission.Submitted(demoteAndLeaveChat(attempt).acceptDisposition)
+            management.isLastAdmin ->
+                BulkLeaveSubmission.ShortCircuit(BulkLeaveExecutionResult.Blocked(BulkLeaveBlockReason.SOLE_ADMIN))
+            else -> BulkLeaveSubmission.ShortCircuit(BulkLeaveExecutionResult.Failed)
         }
     }
 
 private suspend fun ChatsController.settleBulkLeaveKeepHistory(
     attempt: ChatListDepartureAttempt,
     members: List<AppGroupMemberRecordFfi>,
+    disposition: SendAcceptDispositionFfi,
 ): BulkLeaveExecutionResult {
     val departureRow =
         if (attempt.isCurrent()) {
@@ -225,10 +250,20 @@ private suspend fun ChatsController.settleBulkLeaveKeepHistory(
         } else {
             null
         }
+    val confirmedLeft =
+        disposition == SendAcceptDispositionFfi.PUBLISHED &&
+            departureRow != null &&
+            !departureRow.leaveBlocked &&
+            !departureRow.leaveRequestPending &&
+            departureRow.selfMembership.isNonMember()
     return when {
         !attempt.isCurrent() -> BulkLeaveExecutionResult.Failed
-        departureRow != null && !departureRow.leaveRequestPending && departureRow.selfMembership.isNonMember() -> {
+        departureRow?.leaveBlocked == true -> {
             foldChatRow(departureRow)
+            BulkLeaveExecutionResult.Blocked(BulkLeaveBlockReason.LEAVE_BLOCKED_LAST_ADMIN)
+        }
+        confirmedLeft -> {
+            foldChatRow(requireNotNull(departureRow))
             attempt.onStage(ChatDepartureStage.LEFT)
             recordChatListDeparture(attempt.account, attempt.groupId, attempt.activeAccountId, members)
             attempt.onStage(ChatDepartureStage.COMPLETED)
@@ -243,24 +278,29 @@ private suspend fun ChatsController.settleBulkLeaveKeepHistory(
 
 private fun ChatListRowFfi.bulkLeaveShortCircuit(): BulkLeavePreparation? =
     when {
+        leaveBlocked -> BulkLeavePreparation.Blocked(BulkLeaveBlockReason.LEAVE_BLOCKED_LAST_ADMIN)
         leaveRequestPending -> BulkLeavePreparation.Pending
+        pendingConfirmation -> BulkLeavePreparation.Blocked(BulkLeaveBlockReason.PENDING_INVITE)
         selfMembership.isNonMember() || lifecycleState == GroupLifecycleStateFfi.DISBANDED || disbanding ->
             BulkLeavePreparation.Blocked(BulkLeaveBlockReason.ALREADY_LEFT)
-        pendingConfirmation -> BulkLeavePreparation.Blocked(BulkLeaveBlockReason.PENDING_INVITE)
         else -> null
     }
 
 private fun ChatListRowFfi.bulkLeaveExecutionShortCircuit(controller: ChatsController): BulkLeaveExecutionResult? =
     when {
+        leaveBlocked -> {
+            controller.foldChatRow(this)
+            BulkLeaveExecutionResult.Blocked(BulkLeaveBlockReason.LEAVE_BLOCKED_LAST_ADMIN)
+        }
         leaveRequestPending -> {
             controller.foldChatRow(this)
             BulkLeaveExecutionResult.Pending
         }
+        pendingConfirmation -> BulkLeaveExecutionResult.Blocked(BulkLeaveBlockReason.PENDING_INVITE)
         selfMembership.isNonMember() || lifecycleState == GroupLifecycleStateFfi.DISBANDED || disbanding -> {
             controller.foldChatRow(this)
             BulkLeaveExecutionResult.Blocked(BulkLeaveBlockReason.ALREADY_LEFT)
         }
-        pendingConfirmation -> BulkLeaveExecutionResult.Blocked(BulkLeaveBlockReason.PENDING_INVITE)
         else -> null
     }
 
@@ -271,10 +311,11 @@ private fun prepareBulkLeaveFromDetails(
 ): BulkLeavePreparation {
     val group = details.group
     return when {
+        group.leaveBlocked -> BulkLeavePreparation.Blocked(BulkLeaveBlockReason.LEAVE_BLOCKED_LAST_ADMIN)
         group.leaveRequestPending -> BulkLeavePreparation.Pending
+        group.pendingConfirmation -> BulkLeavePreparation.Blocked(BulkLeaveBlockReason.PENDING_INVITE)
         group.selfMembership.isNonMember() || group.disbanded || group.disbanding ->
             BulkLeavePreparation.Blocked(BulkLeaveBlockReason.ALREADY_LEFT)
-        group.pendingConfirmation -> BulkLeavePreparation.Blocked(BulkLeaveBlockReason.PENDING_INVITE)
         else -> prepareBulkLeaveFromRoster(details, groupIdHex, activeAccountId)
     }
 }

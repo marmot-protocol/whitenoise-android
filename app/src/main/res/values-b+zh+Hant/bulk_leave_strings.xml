@@ -13,4 +13,5 @@
     <string name="chat_bulk_leave_reason_already_left">已非群組成員</string>
     <string name="chat_bulk_leave_reason_pending_invite">尚未接受邀請</string>
     <string name="chat_bulk_leave_reason_successor_skipped">已略過 — 未選擇其他管理員</string>
+    <string name="chat_bulk_leave_reason_leave_blocked_last_admin">退出受阻 — 您是最後一位管理員。請在群組詳情中取消退出請求，指派其他管理員後再試。</string>
 </resources>

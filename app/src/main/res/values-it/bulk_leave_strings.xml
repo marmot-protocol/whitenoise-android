@@ -14,4 +14,5 @@
     <string name="chat_bulk_leave_reason_already_left">Non sei più membro</string>
     <string name="chat_bulk_leave_reason_pending_invite">Invito non ancora accettato</string>
     <string name="chat_bulk_leave_reason_successor_skipped">Saltato — nessun altro amministratore scelto</string>
+    <string name="chat_bulk_leave_reason_leave_blocked_last_admin">Uscita bloccata — sei l’ultimo amministratore. Annulla la richiesta nei dettagli del gruppo, nomina un altro amministratore e riprova.</string>
 </resources>
