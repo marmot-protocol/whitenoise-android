@@ -323,13 +323,13 @@ private fun LoadedEventCard(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        LoadedEventSummary(
-            card = card,
-            contentColor = contentColor,
-            onReadNote = onReadNote,
-            onLaunchOrigin = onLaunchOrigin,
-        )
-        LoadedEventMetadata(card.previewMetadata(card.renderedMetadata()), contentColor)
+        val highlight = card.highlight?.takeIf { card.kind == NostrEventCardKind.Highlight }
+        if (highlight != null) {
+            LoadedHighlightCardBody(highlight, authorDisplayName, contentColor, onReadNote, onLaunchOrigin)
+        } else {
+            LoadedEventSummary(card, contentColor, onReadNote, onLaunchOrigin)
+            LoadedEventMetadata(card.previewMetadata(card.renderedMetadata()), contentColor)
+        }
         card.imageUrls.firstOrNull()?.let { url ->
             NostrEventImagePane(url = url, compact = true)
         }

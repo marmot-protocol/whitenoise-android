@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nostr_event_type_highlight">Highlight</string>
+    <string name="nostr_highlight_quote_label">Quote</string>
+    <string name="nostr_highlight_context_label">Context</string>
+    <string name="nostr_highlight_comment_label">Commentary</string>
+    <string name="nostr_highlight_author_label">Attributed author</string>
+    <string name="nostr_highlight_source_label">Source</string>
+    <string name="nostr_highlight_open_source">Open source</string>
+    <string name="nostr_highlight_copy_source">Copy source</string>
+    <string name="nostr_highlight_read_action">Read highlight</string>
+</resources>
