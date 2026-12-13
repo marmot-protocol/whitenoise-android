@@ -183,10 +183,14 @@ class AgentMessageTargetSendTest {
             val captions = mutableListOf<String>()
             val results = mutableListOf<Boolean>()
             for (caption in listOf("look at this", "", "@$AGENT_NPUB already named")) {
-                appState.sendAgentAddressedCaption(controller, caption, { results += it }) { captions += it }
+                appState.sendAgentAddressedCaption(controller, caption, { results += it }) { addressed, _ ->
+                    captions += addressed
+                }
             }
             controller.members = listOf(viewerMember())
-            appState.sendAgentAddressedCaption(controller, "after departure", { results += it }) { captions += it }
+            appState.sendAgentAddressedCaption(controller, "after departure", { results += it }) { addressed, _ ->
+                captions += addressed
+            }
 
             // A cached npub sends synchronously, so the caption leaves with the tap that sent it.
             assertEquals(
@@ -219,7 +223,6 @@ class AgentMessageTargetSendTest {
         )
         assertFalse("the typed caption must never be sent unaddressed", "sendWithCaption(caption" in body)
     }
-
 
     /** Pending every-message changes hold typed and dictated plain text before either send path accepts it. */
     @Test

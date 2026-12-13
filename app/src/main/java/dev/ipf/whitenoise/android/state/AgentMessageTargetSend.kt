@@ -36,22 +36,26 @@ internal suspend fun WhiteNoiseAppState.addressGroupTextForAgent(
 }
 
 /**
- * Addresses an attachment [caption] to the chat's targeted agent, as [addressGroupTextForAgent] does for typed text,
- * then hands it to [send] on the main thread. With the agent's npub cached nothing suspends, so the send starts within
- * the tap. A lookup that fails or is cancelled reports false through [onResult] and sends nothing.
+ * Addresses the attachment [caption] and validates any model choice before handing it to [send].
+ * The settlement callback consumes the choice only when the attachment send accepts the caption.
+ * With no choice to validate and the agent's npub cached, the handoff still happens within the tap.
  */
 internal fun WhiteNoiseAppState.sendAgentAddressedCaption(
     controller: ConversationController,
     caption: String,
     onResult: (Boolean) -> Unit,
-    send: (caption: String) -> Unit,
+    send: (caption: String, onModelPromptSettled: () -> Unit) -> Unit,
 ) {
     launchMutation {
         var handedOff = false
         try {
             val addressed = addressGroupTextForAgent(controller, caption)
+            val progress = controller.retainedAgentRequestProgress()
+            val choices =
+                prepareMountedAgentModelPrompt(controller, progress, addressed, allowFollowUp = false)
+                    ?: return@launchMutation
             handedOff = true
-            send(addressed)
+            send(addressed) { choices.forEach(progress::finishModelPrompt) }
         } finally {
             if (!handedOff) onResult(false)
         }

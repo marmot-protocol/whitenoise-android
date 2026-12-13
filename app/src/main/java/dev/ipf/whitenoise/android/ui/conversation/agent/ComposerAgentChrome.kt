@@ -25,7 +25,7 @@ internal fun rememberComposerAgentChrome(
     val working = rememberWorkingAgentTurns(controller, appState)
     val sessions = rememberComposerModelSessions(controller)
     val progress = rememberAgentRequestProgress(controller)
-    val target = activity?.messageTarget?.agent?.takeUnless { hasPendingAttachments }
+    val target = activity?.messageTarget?.agent
     val tracksModelChange = progress.trackedModelAgents.isNotEmpty()
     val draft = if (tracksModelChange) textState.valueState.value.text else ""
     val draftMentions = rememberComposerModelMentions(controller, target, draft)

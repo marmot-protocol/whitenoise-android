@@ -197,6 +197,19 @@ class AgentModelPromptCoverageTest {
         assertTrue("else submitMessage()" in composer)
     }
 
+    /** Attachment Send keeps the gate after final caption addressing and before the handoff. */
+    @Test
+    fun addressedAttachmentCaptionWaitsForModelBeforeHandoff() {
+        val source = appModuleSource("$MAIN/state/AgentMessageTargetSend.kt")
+        val caption = source.functionBody("sendAgentAddressedCaption")
+        val address = caption.indexOf("addressGroupTextForAgent(")
+        val gate = caption.indexOf("prepareMountedAgentModelPrompt(")
+        assertTrue(address >= 0)
+        assertTrue(gate in (address + 1) until caption.indexOf("send(addressed)"))
+        assertTrue("allowFollowUp = false" in caption)
+        assertTrue("choices.forEach(progress::finishModelPrompt)" in caption)
+    }
+
     /** Creates a pending change with a fixed timeout relative to the test clock. */
     private fun selection(): AgentModelChange =
         AgentModelChange(
