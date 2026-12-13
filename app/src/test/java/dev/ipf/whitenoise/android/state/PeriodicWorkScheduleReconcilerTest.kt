@@ -54,7 +54,10 @@ class PeriodicWorkScheduleReconcilerTest {
             .build()
 
     /** Lists the unfinished work registered under [NAME]. */
-    private fun activeWork(): List<WorkInfo> = workManager.getWorkInfosForUniqueWork(NAME).get().filterNot { it.state.isFinished }
+    private fun activeWork(): List<WorkInfo> {
+        val infos = workManager.getWorkInfosForUniqueWork(NAME).get()
+        return infos.filterNot { it.state.isFinished }
+    }
 
     /** Runs the reconciler and waits for the returned operation. */
     private fun reconcile(
