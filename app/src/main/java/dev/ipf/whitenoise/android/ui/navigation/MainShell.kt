@@ -1559,9 +1559,10 @@ internal fun MainShell(
                 shellNav(ShellNavEvent.CloseConversation)
             }
 
+            val suppressBaseMotion =
+                routingNotification || routingShare || routingAppUpdate || pendingTtsDestinationNavigation != null
             val suppressConversationMotion =
-                routingNotification || routingShare || routingAppUpdate || pendingTtsDestinationNavigation != null ||
-                    (transitionContent?.openContext?.notificationOpenRequestId ?: 0L) != 0L
+                transitionContent?.openContext.suppressesNotificationRouteMotion(suppressBaseMotion)
             val routeTransition =
                 rememberConversationRouteTransition(
                     transitionContent,

@@ -56,9 +56,7 @@ internal class NotificationUpdateReadScope(
     }
 
     /** Runs [load] at most once for this update; concurrent callers share the in-flight read. */
-    suspend fun memoizedGroupMembers(
-        load: suspend () -> List<AppGroupMemberRecordFfi>,
-    ): List<AppGroupMemberRecordFfi> =
+    suspend fun memoizedGroupMembers(load: suspend () -> List<AppGroupMemberRecordFfi>) =
         singleFlight(
             get = { groupMembersDeferred },
             set = { groupMembersDeferred = it },
@@ -66,9 +64,7 @@ internal class NotificationUpdateReadScope(
         )
 
     /** Runs [load] at most once for this update; concurrent callers share the in-flight read. */
-    suspend fun memoizedPresentedRow(
-        load: suspend () -> PresentedChatRowFfi?,
-    ): PresentedChatRowFfi? =
+    suspend fun memoizedPresentedRow(load: suspend () -> PresentedChatRowFfi?) =
         singleFlight(
             get = { presentedRowDeferred },
             set = { presentedRowDeferred = it },
@@ -138,8 +134,23 @@ internal suspend fun <T> withNotificationUpdateReadScope(
 internal suspend fun currentNotificationUpdateReadScope(
     accountRef: String,
     groupIdHex: String,
-): NotificationUpdateReadScope? =
-    currentCoroutineContext()[NotificationUpdateReadScope]?.takeIf { it.matches(accountRef, groupIdHex) }
+): NotificationUpdateReadScope? {
+    val scope = currentCoroutineContext()[NotificationUpdateReadScope]
+    return scope?.takeIf { it.matches(accountRef, groupIdHex) }
+}
+
+/** Reads group members at most once within one notification update's coroutine context. */
+internal suspend fun WhiteNoiseAppState.readMemoizedNotificationGroupMembers(
+    update: NotificationUpdateFfi,
+): List<AppGroupMemberRecordFfi> {
+    val read: suspend () -> List<AppGroupMemberRecordFfi> = {
+        runCatchingCancellable { marmotIo { groupMembers(update.accountRef, update.groupIdHex) } }
+            .getOrNull()
+            .orEmpty()
+    }
+    return currentNotificationUpdateReadScope(update.accountRef, update.groupIdHex)
+        ?.memoizedGroupMembers(read) ?: read()
+}
 
 /** Pre-eligibility inputs loaded concurrently so one notification receipt pays one roundtrip instead of three. */
 internal data class NotificationReceiptEligibilityInputs(

@@ -298,6 +298,10 @@ internal fun NotificationRoutePlaceholderSurface() {
     )
 }
 
+/** Suppresses enter slide motion for notification-routed opens while keeping normal Back exit motion. */
+internal fun ConversationOpenContext?.suppressesNotificationRouteMotion(baseSuppressed: Boolean): Boolean =
+    baseSuppressed || (this?.notificationOpenRequestId ?: 0L) != 0L
+
 /** Keeps notification account transitions spinner-free while preserving the privacy boundary. */
 @Composable
 @Suppress("FunctionNaming") // Jetpack Compose functions use UpperCamelCase.

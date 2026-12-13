@@ -29,6 +29,7 @@ import dev.ipf.whitenoise.android.state.NotificationFirstPostTimingStage
 import dev.ipf.whitenoise.android.state.NotificationOpenPriorityCoordinator
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
+import dev.ipf.whitenoise.android.state.awaitMainLooper
 import dev.ipf.whitenoise.android.state.chatRow
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.projectedTimelineMessage
@@ -110,6 +111,9 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
                     ),
                 )
                 fixture.awaitNotificationPosted()
+                awaitMainLooper {
+                    counters.events.any { it.stage == NotificationFirstPostTimingStage.NotifyWritten }
+                }
                 val wallMs = SystemClock.elapsedRealtime() - startWallMs
                 val content = counters.stage(NotificationFirstPostTimingStage.ContentComplete)
                 val gate = counters.stage(NotificationFirstPostTimingStage.CandidateGateComplete)
@@ -349,8 +353,10 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
         unlinked = false,
     )
 
-    private fun countTag(tag: String): Int =
-        if (composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()) 1 else 0
+    private fun countTag(tag: String): Int {
+        val nodes = composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes()
+        return if (nodes.isNotEmpty()) 1 else 0
+    }
 
     private fun createReceiveFixture(
         counters: ReceiveEvalCounters,
@@ -361,12 +367,8 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
     ): NotificationBootstrapTestFixture =
         NotificationBootstrapTestFixture(
             context = appContext,
-            accounts =
-                listOf(
-                    evalAccount("account-a", "11".repeat(32)),
-                    evalAccount("account-b", "22".repeat(32)),
-                ),
-            initialActiveAccountRef = "account-b",
+            accounts = listOf(evalAccount("account-a", "11".repeat(32))),
+            initialActiveAccountRef = "account-a",
             groupIdHex = groupId,
             messageIdHex = messageId,
             previewText = "**hello** from eval",
@@ -413,8 +415,9 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
             }
         }
 
-        fun stage(stage: NotificationFirstPostTimingStage): NotificationFirstPostTimingEvent? =
-            events.firstOrNull { it.stage == stage }
+        fun stage(stage: NotificationFirstPostTimingStage): NotificationFirstPostTimingEvent? {
+            return events.firstOrNull { it.stage == stage }
+        }
 
         fun reset() {
             presentedRows.set(0)

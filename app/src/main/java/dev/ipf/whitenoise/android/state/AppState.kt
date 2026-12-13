@@ -1576,15 +1576,8 @@ class WhiteNoiseAppState private constructor(
 
         override suspend fun timelineRecord(update: NotificationUpdateFfi) = notificationTimelineRecord(update)
 
-        override suspend fun groupMembers(update: NotificationUpdateFfi): List<AppGroupMemberRecordFfi> {
-            val read = suspend {
-                runCatchingCancellable { marmotIo { groupMembers(update.accountRef, update.groupIdHex) } }
-                    .getOrNull()
-                    .orEmpty()
-            }
-            return currentNotificationUpdateReadScope(update.accountRef, update.groupIdHex)
-                ?.memoizedGroupMembers(read) ?: read()
-        }
+        override suspend fun groupMembers(update: NotificationUpdateFfi): List<AppGroupMemberRecordFfi> =
+            readMemoizedNotificationGroupMembers(update)
 
         /** Uses the receiver's chat row, reusing the per-update classification when already resolved. */
         override suspend fun isDirectConversation(update: NotificationUpdateFfi): Boolean =
