@@ -218,17 +218,18 @@ internal suspend fun saveDocumentWithFallback(
     mediaType: String,
     fallback: DocumentSaveFallback?,
     beforePublish: () -> Unit,
-    destinationPreference: DocumentSaveDestinationPreference =
-        DocumentSaveDestinationPreferences.read(context),
+    destinationPreference: DocumentSaveDestinationPreference? = null,
     onFolderUnavailable: (() -> Unit)? = null,
     treeAccess: DocumentTreeAccess = AndroidDocumentTreeAccess,
 ): Boolean {
+    val resolvedPreference =
+        destinationPreference ?: withContext(Dispatchers.IO) { DocumentSaveDestinationPreferences.read(context) }
     val reportFolderUnavailable = {
         onFolderUnavailable?.invoke()
             ?: (fallback as? FolderAwareDocumentSaveFallback)?.reportFolderUnavailable()
         Unit
     }
-    return when (destinationPreference.mode) {
+    return when (resolvedPreference.mode) {
         DocumentSaveDestinationMode.DEFAULT_DOWNLOADS ->
             saveDocumentToDefaultDownloadsOrFallback(
                 context = context,
@@ -248,7 +249,7 @@ internal suspend fun saveDocumentWithFallback(
         DocumentSaveDestinationMode.CHOSEN_FOLDER ->
             saveDocumentToChosenFolderOrPrompt(
                 context = context,
-                treeUri = destinationPreference.parsedFolderTreeUri,
+                treeUri = resolvedPreference.parsedFolderTreeUri,
                 source = source,
                 fileName = fileName,
                 mediaType = mediaType,

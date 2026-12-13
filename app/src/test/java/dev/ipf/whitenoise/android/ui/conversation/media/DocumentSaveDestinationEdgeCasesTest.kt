@@ -7,6 +7,8 @@ import android.net.Uri
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -362,6 +364,68 @@ class DocumentSaveDestinationEdgeCasesTest {
             )
         }
 
+    @Test
+    fun saveDocumentWithFallbackReadsPreferenceOffCallerThreadWhenLockIsHeld() =
+        runTest {
+            val validationEntered = CountDownLatch(1)
+            val allowValidationFinish = CountDownLatch(1)
+            val createdUri = Uri.parse("content://dev.ipf.whitenoise.test.saf/document/off-main.pdf")
+            val sink = ByteArrayOutputStream()
+            treeAccess.onCreateDocument = { createdUri }
+            treeAccess.onIsAccessible = {
+                if (validationEntered.count > 0) {
+                    validationEntered.countDown()
+                    allowValidationFinish.await(5, TimeUnit.SECONDS)
+                }
+                true
+            }
+            shadowOf(context().contentResolver).registerOutputStream(
+                createdUri,
+                object : OutputStream() {
+                    override fun write(b: Int) {
+                        sink.write(b)
+                    }
+
+                    override fun write(
+                        b: ByteArray,
+                        off: Int,
+                        len: Int,
+                    ) {
+                        sink.write(b, off, len)
+                    }
+                },
+            )
+            val executor = Executors.newSingleThreadExecutor()
+            try {
+                val setterFuture =
+                    executor.submit<Boolean> {
+                        DocumentSaveDestinationPreferences.setChosenFolder(context(), FOLDER_A, treeAccess)
+                    }
+                assertTrue(validationEntered.await(5, TimeUnit.SECONDS))
+
+                val saveDeferred =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        saveDocumentWithFallback(
+                            context = context(),
+                            source = sourceFile,
+                            fileName = "off-main.pdf",
+                            mediaType = "application/pdf",
+                            fallback = null,
+                            beforePublish = {},
+                            treeAccess = treeAccess,
+                        )
+                    }
+                // Releasing the lock from this same caller thread proves saveDocumentWithFallback did not block it.
+                allowValidationFinish.countDown()
+                assertTrue(setterFuture.get(5, TimeUnit.SECONDS))
+                assertTrue(saveDeferred.await())
+                assertEquals("payload", sink.toString())
+            } finally {
+                allowValidationFinish.countDown()
+                executor.shutdownNow()
+            }
+        }
+
     private fun context(): Context = RuntimeEnvironment.getApplication()
 
     private class RecordingDocumentTreeAccess : DocumentTreeAccess {
@@ -370,11 +434,13 @@ class DocumentSaveDestinationEdgeCasesTest {
         var onRelease: (() -> Unit)? = null
         var onCreateDocument: (() -> Uri?)? = null
         var onDeleteDocument: ((Uri) -> Boolean)? = null
+        var onIsAccessible: (() -> Boolean)? = null
 
         fun clearLog() {
             onRelease = null
             onCreateDocument = null
             onDeleteDocument = null
+            onIsAccessible = null
         }
 
         override fun takePersistablePermission(
@@ -395,7 +461,7 @@ class DocumentSaveDestinationEdgeCasesTest {
         override fun isAccessible(
             context: Context,
             treeUri: Uri,
-        ): Boolean = accessible
+        ): Boolean = onIsAccessible?.invoke() ?: accessible
 
         override fun resolveDisplayName(
             context: Context,

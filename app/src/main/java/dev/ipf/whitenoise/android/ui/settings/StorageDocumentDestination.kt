@@ -56,20 +56,24 @@ internal fun rememberStorageDocumentDestinationState(): StorageDocumentDestinati
 internal fun rememberStorageDocumentDestinationState(access: DocumentTreeAccess): StorageDocumentDestinationState {
     val context = LocalContext.current
     val revision by DocumentSaveDestinationPreferences.revision.collectAsStateWithLifecycle()
-    val preference = remember(context, revision) { DocumentSaveDestinationPreferences.read(context) }
     var resumeGeneration by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumeGeneration += 1 }
-    var folderAvailable by remember(preference) { mutableStateOf(true) }
-    LaunchedEffect(context, preference, resumeGeneration, access) {
-        val treeUri = preference.parsedFolderTreeUri
-        folderAvailable =
-            when {
-                preference.mode != DocumentSaveDestinationMode.CHOSEN_FOLDER -> true
-                treeUri == null -> false
-                else -> withContext(Dispatchers.IO) { access.isAccessible(context, treeUri) }
+    var state by remember(context) { mutableStateOf(StorageDocumentDestinationState()) }
+    LaunchedEffect(context, revision, resumeGeneration, access) {
+        state =
+            withContext(Dispatchers.IO) {
+                val preference = DocumentSaveDestinationPreferences.read(context)
+                val treeUri = preference.parsedFolderTreeUri
+                val folderAvailable =
+                    when {
+                        preference.mode != DocumentSaveDestinationMode.CHOSEN_FOLDER -> true
+                        treeUri == null -> false
+                        else -> access.isAccessible(context, treeUri)
+                    }
+                StorageDocumentDestinationState(preference = preference, folderAvailable = folderAvailable)
             }
     }
-    return StorageDocumentDestinationState(preference = preference, folderAvailable = folderAvailable)
+    return state
 }
 
 /** Handles choosing Downloads, Ask each time, or picking a persistent writable folder via SAF. */

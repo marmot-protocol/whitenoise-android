@@ -35,6 +35,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
@@ -186,6 +187,59 @@ class ManageStorageDocumentDestinationTest {
 
         assertTrue(treeAccess.accessibilityChecks > checksBeforePause)
         assertTrue(checkNotNull(latestState).folderAccessLost)
+    }
+
+    @Test
+    fun reopeningDestinationStateWhileSlowValidationHoldsLockDoesNotBlockMainThread() {
+        val validationEntered = CountDownLatch(1)
+        val allowValidationFinish = CountDownLatch(1)
+        val postValidationCheck = CountDownLatch(1)
+        val folderUri = Uri.parse("content://dev.ipf.whitenoise.test.saf/tree/primary%3ASlowFolder")
+        val slowAccess =
+            MutableTreeAccess(accessible = true).apply {
+                onChecked = {
+                    if (validationEntered.count > 0) {
+                        validationEntered.countDown()
+                        allowValidationFinish.await(5, TimeUnit.SECONDS)
+                    } else {
+                        postValidationCheck.countDown()
+                    }
+                }
+            }
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val setterFuture =
+                executor.submit<Boolean> {
+                    DocumentSaveDestinationPreferences.setChosenFolder(context, folderUri, slowAccess)
+                }
+            assertTrue(validationEntered.await(5, TimeUnit.SECONDS))
+
+            val stateUpdated = CountDownLatch(1)
+            var latestState: StorageDocumentDestinationState? = null
+            composeRule.setUiOtherContent {
+                val current = rememberStorageDocumentDestinationState(slowAccess)
+                SideEffect {
+                    latestState = current
+                    if (current.preference.mode == DocumentSaveDestinationMode.CHOSEN_FOLDER) {
+                        stateUpdated.countDown()
+                    }
+                }
+            }
+            // Composition must finish on the main thread even while mutationLock is held by slow validation.
+            composeRule.waitForIdle()
+            assertEquals(DocumentSaveDestinationMode.DEFAULT_DOWNLOADS, checkNotNull(latestState).preference.mode)
+
+            allowValidationFinish.countDown()
+            assertTrue(setterFuture.get(5, TimeUnit.SECONDS))
+            assertTrue(postValidationCheck.await(5, TimeUnit.SECONDS))
+            composeRule.waitForIdle()
+            assertTrue(stateUpdated.await(5, TimeUnit.SECONDS))
+            assertEquals(DocumentSaveDestinationMode.CHOSEN_FOLDER, checkNotNull(latestState).preference.mode)
+            assertFalse(checkNotNull(latestState).folderAccessLost)
+        } finally {
+            allowValidationFinish.countDown()
+            executor.shutdownNow()
+        }
     }
 
     private class MutableTreeAccess(
