@@ -546,11 +546,7 @@ class AgentMessageTargetSendTest {
                     "equals" -> proxy === args?.firstOrNull()
                     "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
                     "localSendStatus" -> null
-                    "timelineMessages" -> {
-                        val query = args!![1] as TimelineMessageQueryFfi
-                        if (query.sender == AGENT_A) modelSessionReads.incrementAndGet()
-                        TimelinePageFfi(emptyList(), hasMoreBefore = false, hasMoreAfter = false)
-                    }
+                    "timelineMessages" -> timelineMessages(args!![1] as TimelineMessageQueryFfi)
                     "npub" -> AGENT_NPUB
                     "chatListRow" ->
                         StateRecords.chatListRow(
@@ -571,6 +567,11 @@ class AgentMessageTargetSendTest {
                     else -> error("Unexpected Marmot call: $name")
                 }
             } as MarmotInterface
+
+        private fun timelineMessages(query: TimelineMessageQueryFfi): TimelinePageFfi {
+            if (query.sender == AGENT_A) modelSessionReads.incrementAndGet()
+            return TimelinePageFfi(emptyList(), hasMoreBefore = false, hasMoreAfter = false)
+        }
     }
 
     private fun member(hex: String) = AppGroupMemberRecordFfi(hex, null, false)
