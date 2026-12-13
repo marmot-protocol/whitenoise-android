@@ -107,7 +107,7 @@ internal class GiphySearchCache(
         }
     }
 
-/** Returns the unexpired page stored under [key], pruning expired entries; null for a miss or an invalid key. */
+    /** Returns the unexpired page stored under [key], pruning expired entries; null for a miss or an invalid key. */
     private fun getKey(key: GiphyCacheKey?): GiphySearchPage? {
         if (key == null) return null
         val now = nowMillis()
@@ -117,10 +117,10 @@ internal class GiphySearchCache(
         }
     }
 
-/**
- * Stores [page] under [key] with a fresh TTL and trims least-recently-used entries, unless [expectedGeneration] no
- * longer matches.
- */
+    /**
+     * Stores [page] under [key] with a fresh TTL and trims least-recently-used entries, unless [expectedGeneration] no
+     * longer matches.
+     */
     private fun putKey(
         key: GiphyCacheKey?,
         page: GiphySearchPage,

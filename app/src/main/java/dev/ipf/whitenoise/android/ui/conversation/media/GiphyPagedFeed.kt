@@ -71,10 +71,10 @@ internal class GiphyPagedFeed(
     private var appendJob: Job? = null
     private var disposed = false
 
-/**
- * Runs in the caller's coroutine (the composition effect): debounces searches, fetches page 0, and publishes
- * Results or Failed unless cancelled or disposed.
- */
+    /**
+     * Runs in the caller's coroutine (the composition effect): debounces searches, fetches page 0, and publishes
+     * Results or Failed unless cancelled or disposed.
+     */
     suspend fun loadInitial() {
         if (source == GiphyFeedSource.Idle || disposed) return
         if (source is GiphyFeedSource.Search) delay(GIPHY_SEARCH_DEBOUNCE_MS)
@@ -98,10 +98,10 @@ internal class GiphyPagedFeed(
         }
     }
 
-/**
- * Starts one append in [scope] and owns it as [appendJob]; calls while that append is still active, after dispose,
- * or past the page and result caps are ignored.
- */
+    /**
+     * Starts one append in [scope] and owns it as [appendJob]; calls while that append is still active, after dispose,
+     * or past the page and result caps are ignored.
+     */
     fun loadMore() {
         val target = nextAppendTarget() ?: return
         stateHolder.value = target.current.copy(loadingMore = true, loadMoreFailed = false)
@@ -113,17 +113,17 @@ internal class GiphyPagedFeed(
             }
     }
 
-/** Marks the feed finished and cancels any in-flight append so late pages never update state. */
+    /** Marks the feed finished and cancels any in-flight append so late pages never update state. */
     fun dispose() {
         disposed = true
         appendJob?.cancel()
         appendJob = null
     }
 
-/**
- * Returns the offset to append from, or null when disposed, idle, an append is already in flight, or no further page is
- * allowed.
- */
+    /**
+     * Returns the offset to append from, or null when disposed, idle, an append is already in flight, or no further
+     * page is allowed.
+     */
     private fun nextAppendTarget(): AppendTarget? {
         val current = stateHolder.value as? GiphySearchState.Results
         val offset = nextOffset
@@ -135,14 +135,14 @@ internal class GiphyPagedFeed(
         }
     }
 
-/** True while the provider has more pages and neither the page cap nor the total result cap is reached. */
+    /** True while the provider has more pages and neither the page cap nor the total result cap is reached. */
     private fun canContinue(current: GiphySearchState.Results): Boolean =
         current.hasMore && pagesFetched < GIPHY_MAX_PAGES && current.items.size < GIPHY_MAX_TOTAL_RESULTS
 
-/**
- * Merges a fetched page into [current] without duplicate URLs, or marks the footer failed for a null page; runs in the
- * append coroutine.
- */
+    /**
+     * Merges a fetched page into [current] without duplicate URLs, or marks the footer failed for a null page; runs in
+     * the append coroutine.
+     */
     private fun applyAppendedPage(
         current: GiphySearchState.Results,
         page: GiphySearchPage?,

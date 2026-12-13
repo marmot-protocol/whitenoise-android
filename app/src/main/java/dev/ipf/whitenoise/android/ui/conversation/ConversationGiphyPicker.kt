@@ -60,7 +60,10 @@ internal fun rememberRemoteGiphyAutoLoadAllowed(
     mediaUrl: String,
 ): Boolean {
     // Reading both flow values subscribes this row to consent and session-approval changes; the rule reads live state.
-    val consentChoices = appState.remoteGiphyAutoLoadPreferences.state.collectAsStateWithLifecycle().value
+    val consentChoices =
+        appState.remoteGiphyAutoLoadPreferences.state
+            .collectAsStateWithLifecycle()
+            .value
     val sessionRevision = RemoteGiphyAutoLoadSession.revision.collectAsStateWithLifecycle().value
     return remoteGiphyAutomaticAllowed(controller, mediaUrl)
 }

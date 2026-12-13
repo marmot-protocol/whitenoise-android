@@ -98,12 +98,10 @@ internal class PerAccountConsentPreferences(
 internal fun publicJpegPreviewPreferences(
     context: Context,
     accountPresent: (String) -> Boolean,
-): PerAccountConsentPreferences =
-    PerAccountConsentPreferences(context, PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME, accountPresent)
+) = PerAccountConsentPreferences(context, PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME, accountPresent)
 
 /** Builds the per-account consent store behind the automatically load remote GIFs setting. */
 internal fun remoteGiphyAutoLoadPreferences(
     context: Context,
     accountPresent: (String) -> Boolean,
-): PerAccountConsentPreferences =
-    PerAccountConsentPreferences(context, REMOTE_GIPHY_AUTO_LOAD_PREFERENCES_NAME, accountPresent)
+) = PerAccountConsentPreferences(context, REMOTE_GIPHY_AUTO_LOAD_PREFERENCES_NAME, accountPresent)

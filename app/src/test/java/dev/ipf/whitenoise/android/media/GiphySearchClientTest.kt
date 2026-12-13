@@ -219,7 +219,9 @@ class GiphySearchClientTest {
                 .put("downsized", rendition(bestUrl, size = "1000000"))
                 .put("fixed_width_small", smaller)
         val body = response(JSONObject().put("images", images))
-        assertEquals(bestUrl, requireNotNull(decodeGiphySearchPage(body)).results.single().media.url)
+        val page = requireNotNull(decodeGiphySearchPage(body))
+        val result = page.results.single()
+        assertEquals(bestUrl, result.media.url)
     }
 
     /** Downsampled renditions use GIPHY's six-frame budget instead of an over-budget original frame count. */

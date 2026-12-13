@@ -21,10 +21,10 @@ internal object RemoteGiphyAutoLoadSession {
     private val revisions = MutableStateFlow(0L)
     val revision = revisions.asStateFlow()
 
-/**
- * Records [url] as approved for this account and chat; a null account is ignored, and the oldest entries drop past the
- * cap.
- */
+    /**
+     * Records [url] as approved for this account and chat; a null account is ignored, and the oldest entries drop past
+     * the cap.
+     */
     fun approve(
         accountRef: String?,
         groupIdHex: String,
@@ -46,7 +46,7 @@ internal object RemoteGiphyAutoLoadSession {
         }
     }
 
-/** True only when [url] was approved for exactly this account and chat in this process. */
+    /** True only when [url] was approved for exactly this account and chat in this process. */
     fun isApproved(
         accountRef: String?,
         groupIdHex: String,
@@ -56,14 +56,14 @@ internal object RemoteGiphyAutoLoadSession {
         return synchronized(lock) { Key(owner, groupIdHex, url) in approvedUrls }
     }
 
-/** Drops every approval that belongs to [accountRef], e.g. on account removal. */
+    /** Drops every approval that belongs to [accountRef], e.g. on account removal. */
     fun clearAccount(accountRef: String) {
         synchronized(lock) {
             if (approvedUrls.removeAll { it.accountRef == accountRef }) revisions.value += 1L
         }
     }
 
-/** Drops all approvals, e.g. on sign-out or an app-data wipe. */
+    /** Drops all approvals, e.g. on sign-out or an app-data wipe. */
     fun clear() {
         synchronized(lock) {
             if (approvedUrls.isNotEmpty()) {

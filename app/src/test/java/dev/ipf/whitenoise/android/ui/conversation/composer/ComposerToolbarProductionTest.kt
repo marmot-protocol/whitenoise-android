@@ -827,7 +827,7 @@ class ComposerToolbarProductionTest {
         extraCalls[id] = (extraCalls[id] ?: 0) + 1
     }
 
-/** Returns a recording callback for extra action [id] when [enabled], or null to omit that action. */
+    /** Returns a recording callback for extra action [id] when [enabled], or null to omit that action. */
     private fun extraAction(
         enabled: Boolean,
         id: String,

@@ -76,10 +76,10 @@ internal class GiphySearchClient(
         }
     }
 
-/**
- * Performs the bounded HTTPS GET without redirects and decodes the JSON body, returning null on any transport or format
- * failure.
- */
+    /**
+     * Performs the bounded HTTPS GET without redirects and decodes the JSON body, returning null on any transport or
+     * format failure.
+     */
     private suspend fun fetchPage(
         url: String,
         requestedOffset: Int,
