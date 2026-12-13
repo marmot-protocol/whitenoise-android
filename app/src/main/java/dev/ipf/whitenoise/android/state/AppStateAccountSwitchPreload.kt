@@ -231,6 +231,10 @@ private suspend fun WhiteNoiseAppState.loadSwitchProfileSeeds(ids: List<String>)
         }
     }
 
+/** The prepared snapshot, with picker profiles refreshed for edits that landed during activation. */
+internal fun WhiteNoiseAppState.latestPickerSnapshot(prepared: PreparedAccountSessionActivation) =
+    prepared.snapshot?.let(::latestPickerProfiles)
+
 /** An authoritative profile edit can land while rows, avatars or shortcut removal are pending. */
 internal fun WhiteNoiseAppState.latestPickerProfiles(snapshot: AccountSwitchLocalSnapshot): AccountSwitchLocalSnapshot {
     val revisions = snapshot.pickerRevisions

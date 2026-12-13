@@ -70,7 +70,6 @@ import dev.ipf.whitenoise.android.state.folderQuery
 import dev.ipf.whitenoise.android.state.hasEarlierChats
 import dev.ipf.whitenoise.android.state.hasFolderWindows
 import dev.ipf.whitenoise.android.state.nativeFolderMembership
-import dev.ipf.whitenoise.android.state.recordProductObservation
 import dev.ipf.whitenoise.android.state.returnChatListToTop
 import dev.ipf.whitenoise.android.ui.account.RetainedAccountAvatarPixels
 import dev.ipf.whitenoise.android.ui.chats.newchat.LocalNewMessageLaunch
@@ -183,13 +182,11 @@ internal fun ChatsScreen(
     onSavePrivateKey: (() -> Unit)? = null,
     chatsActive: () -> Boolean = { true },
 ) {
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        appState.recordProductObservation(dev.ipf.whitenoise.android.state.ProductObservation.INBOX)
-    }
+    RecordInboxObservation(appState)
     val groupTitleCopy = rememberGroupTitleCopy()
     var showNewChatFlow by rememberSaveable { mutableStateOf(false) }
-    val pickerActivated by rememberUpdatedState(onPickerAccountActivated)
-    val accountSheets = remember(appState.runtimeGeneration) { ChatListAccountSheets { pickerActivated() } }
+    val accountSheets = remember(appState.runtimeGeneration) { ChatListAccountSheets() }
+    accountSheets.onAccountActivated = onPickerAccountActivated
     // The list head when New Message opened, the row its keyed scroll anchor holds while the
     // flow replaces it. Not saved: after process death the open falls back to the current head.
     val newChatFlowOriginHeadState =
@@ -199,9 +196,7 @@ internal fun ChatsScreen(
     var actionSheetChatId by actionSheetChatIdState
     val actionMenuOwner =
         remember(appState.activeAccountRef, appState.runtimeGeneration, selectedFolderId) { ChatContextMenuOwner() }
-    DisposableEffect(actionMenuOwner) {
-        onDispose { actionMenuOwner.dispose() }
-    }
+    DisposableEffect(actionMenuOwner) { onDispose(actionMenuOwner::dispose) }
     // Folder-assignment sheet targets for the current selection, and the
     // create form pre-populated with them when New folder is picked there.
     val folderHandoff = rememberFolderHandoff(appState.activeAccountRef)
