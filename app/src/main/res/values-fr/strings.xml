@@ -661,7 +661,6 @@
     <string name="notification_categories_loading">Chargement des catégories de notifications…</string>
     <string name="toast_notification_scope_update_failed">Impossible de mettre à jour ce réglage de notification</string>
     <string name="toast_notification_settings_unavailable">Impossible d’ouvrir les réglages de notifications</string>
-    <string name="switching_to_account">Passage à %1$s</string>
     <string name="read_only">La clé privée est stockée dans un signataire externe</string>
     <string name="active">Actif</string>
     <string name="copied">Copié</string>
@@ -1427,7 +1426,6 @@
     <string name="actions_for">Actions pour %1$s</string>
     <string name="chat_folder_name">Nom du dossier</string>
     <string name="folder_manual_hint">Les discussions ajoutées ici restent même si elles ne correspondent pas aux règles.</string>
-    <string name="folder_rules">Règles automatiques</string>
     <string name="folder_keyword_hint">Correspond aux titres de discussion ou descriptions de groupe, et aux discussions incluant une personne choisie.</string>
     <string name="folder_rule_hint">Une discussion doit correspondre à une personne ou un mot-clé, puis à toutes les catégories choisies. Sans personnes ni mots-clés, seules les catégories comptent. Les discussions retirées reviennent si elles correspondent encore.</string>
     <string name="folder_preview">Aperçu</string>

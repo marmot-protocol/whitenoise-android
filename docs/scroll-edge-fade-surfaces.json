@@ -19,6 +19,7 @@
     "conversation/ConversationScreen.kt": "Reverse transcript, incoming/outgoing/system rows, loading/history/search/selection, keyboard and measured floating composer overlap; preserve newest row readability.",
     "conversation/PollCreateDialog.kt": "Create/edit poll option form, keyboard, validity/error/busy and overflowing option list.",
     "conversation/PollVotesSheet.kt": "Loading/empty/result/paged votes and retry/load-more footers.",
+    "conversation/UnsupportedEventDetailsHost.kt": "Unsupported event details sheet: inert metadata, bounded content and tags list.",
     "conversation/ConversationSyncNotice.kt": "Sync details sheet: optional live sync line above the recovery card, long recovery text at large font.",
     "conversation/GroupSystemRow.kt": "System-row native context menu open/closed and overflow.",
     "conversation/TtsTransportRatePicker.kt": "Read-aloud rate menu open/closed, selected rate and overflow.",
@@ -115,6 +116,21 @@
       },
       "family": "chats",
       "policy": "Scroll partial per-chat departure results while retaining dialog actions; accepted operations reconcile native state before retry.",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004",
+        "CHL-026"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListBulkLeaveUi.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "chats",
+      "policy": "Scroll per-group bulk leave results (completed, pending, blocked, unfinished) while retaining dialog actions.",
       "test_ids": [
         "SCR-001",
         "SCR-002",
@@ -548,6 +564,21 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/UnsupportedEventDetailsHost.kt",
+      "calls": {
+        "WhiteNoiseLazyColumn": 1
+      },
+      "family": "conversation/UnsupportedEventDetailsHost.kt",
+      "policy": "ordinary",
+      "test_ids": [
+        "CON-001",
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivitySheet.kt",
       "calls": {
         "WhiteNoiseLazyColumn": 1
@@ -693,6 +724,21 @@
       "policy": "ordinary",
       "test_ids": [
         "CON-074",
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "conversation/composer",
+      "policy": "ordinary",
+      "test_ids": [
+        "CON-106",
         "SCR-001",
         "SCR-002",
         "SCR-003",
@@ -1584,7 +1630,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditScreen.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
       "calls": {
         "WhiteNoiseLazyColumn": 1
       },

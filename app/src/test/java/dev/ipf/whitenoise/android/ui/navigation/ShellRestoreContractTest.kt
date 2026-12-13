@@ -159,7 +159,8 @@ class ShellRestoreContractTest {
             assertEquals(MainSection.Chats.name, holder.sectionState.sectionName)
             assertNull(holder.sectionState.settingsDetailName)
             assertEquals(ConversationTimelineTestIds.ACCOUNT_REF, fixture.appState.activeAccountRef)
-            assertTrue(composeRule.onAllNodes(hasText("Return chat 0")).fetchSemanticsNodes().isNotEmpty())
+            // Retiring the route and binding the new runtime's chat rows complete independently.
+            shell.awaitCondition { composeRule.onAllNodes(hasText("Return chat 0")).fetchSemanticsNodes().isNotEmpty() }
         }
     }
 

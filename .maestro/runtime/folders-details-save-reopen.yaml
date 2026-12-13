@@ -10,16 +10,23 @@ name: folders-details-save-reopen
 - scrollUntilVisible:
     element:
       id: folder.showWhenEmpty
-    direction: DOWN
+    direction: UP
 - assertVisible:
     id: folder.showWhenEmpty
     checked: true
+- scrollUntilVisible:
+    element:
+      id: folder.sort
+    direction: UP
+- tapOn:
+    id: folder.sort
 - scrollUntilVisible:
     element:
       id: folder.sort.NAME
     direction: DOWN
 - assertVisible:
     id: folder.sort.NAME
+- runFlow: ../fixtures/expand-folder-filters.yaml
 - back
 - assertVisible:
     id: chat-folders-content

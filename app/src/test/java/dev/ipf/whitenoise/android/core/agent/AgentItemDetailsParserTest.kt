@@ -24,6 +24,48 @@ class AgentItemDetailsParserTest {
         body: String,
     ) = AgentItemBodyParser.parse(JSONObject("""{"type":"$type","body":$body}"""))
 
+    /** Each documented files_in wire value maps to its capability. */
+
+    @Test
+    fun sessionReadsExactFilesInWireValues() {
+        val cases = mapOf("none" to AgentFilesIn.None, "images" to AgentFilesIn.Images, "any" to AgentFilesIn.Any)
+        for ((wire, expected) in cases) {
+            val body = """{"capabilities":{"interrupt":true,"mid_turn":"queue","files_in":"$wire"}}"""
+            val session = parse("session", body) as AgentItemBody.Session
+            assertEquals(expected, session.filesIn)
+            assertFalse(session.foldsPromptsIntoActiveTurn)
+        }
+    }
+
+    /** Reads the active-turn behavior and attachment limits from the same session. */
+    @Test
+    fun sessionReadsFoldAndFilesInTogether() {
+        val body = """{"capabilities":{"mid_turn":"fold","files_in":"images"}}"""
+        val session = parse("session", body) as AgentItemBody.Session
+        assertTrue(session.foldsPromptsIntoActiveTurn)
+        assertEquals(AgentFilesIn.Images, session.filesIn)
+    }
+
+    /** Missing, null, non-string and unknown files_in values stay unknown. */
+
+    @Test
+    fun absentAndUnknownFilesInDoNotInventACapability() {
+        val bodies =
+            listOf(
+                "{}",
+                """{"capabilities":null}""",
+                """{"capabilities":[]}""",
+                """{"capabilities":{"interrupt":true}}""",
+                """{"capabilities":{"files_in":null}}""",
+                """{"capabilities":{"files_in":false}}""",
+                """{"capabilities":{"files_in":"documents"}}""",
+            )
+        for (body in bodies) {
+            val session = parse("session", body) as AgentItemBody.Session
+            assertNull(body, session.filesIn)
+        }
+    }
+
     /** A finished turn keeps its duration beside the starter and both token counts. */
     @Test
     fun turnReadsStarterDurationAndUsage() {

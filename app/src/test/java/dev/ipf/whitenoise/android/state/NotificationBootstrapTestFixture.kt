@@ -143,6 +143,7 @@ internal class NotificationBootstrapTestFixture(
     private val onUserProfile: ((accountIdHex: String) -> UserProfileMetadataFfi?)? = null,
     private val onChatList: ((accountRef: String) -> List<ChatListRowFfi>)? = null,
     private val onPresentedChatList: ((accountRef: String) -> List<ChatListRowFfi>)? = null,
+    private val onIdentityPage: ((List<String>) -> Unit)? = null,
     private val onPresentedRows: ((accountRef: String) -> List<PresentedChatRowFfi>?)? = null,
     private val onReadAvatarAssets: ((accountRef: String, references: List<String>) -> List<AvatarBytesFfi>)? = null,
     private val onGroupMemberIdsPage: ((groupIds: List<String>) -> List<AppGroupMemberIdsFfi>)? = null,
@@ -589,8 +590,10 @@ internal class NotificationBootstrapTestFixture(
             ?: TimelinePageFfi(messages = emptyList(), hasMoreBefore = false, hasMoreAfter = false)
     }
 
+    /** Records each identity page and lets [onIdentityPage] hold the read before the fixture returns profiles. */
     private fun handleCachedIdentityProjections(ids: List<String>): List<CachedIdentityProjectionFfi> {
         identityProjectionPages += ids.toList()
+        onIdentityPage?.invoke(ids)
         return ids.map { id ->
             CachedIdentityProjectionFfi(
                 requestedId = id,

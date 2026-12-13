@@ -47,12 +47,16 @@ class MessageAttachmentSaveTest {
         DocumentDestinationCancelledException().rethrowParentCancellation()
     }
 
+    /** A cancelled parent scope still cancels the batch instead of reading as a dismissed picker. */
     @Test(expected = CancellationException::class)
     fun parentCancellationStillEscapesAttachmentBatch() {
         CancellationException("parent cancelled").rethrowParentCancellation()
     }
 
-    /** Saving attachments needs a live message, outlives navigation and ignores a second launch while one runs. */
+    /**
+     * Saving attachments needs a live, authoritative message, outlives navigation and ignores a second launch while one
+     * runs.
+     */
     @Test
     fun saveSurvivesNavigationAndRejectsConcurrentLaunches() {
         val saveBody =
@@ -61,7 +65,8 @@ class MessageAttachmentSaveTest {
 
         assertTrue(
             "attachment saves must require a live message, survive navigation, and reject concurrent launches",
-            "if (deleted || mediaReferences.isEmpty() || surfaces.attachmentSaveInFlight) return" in saveBody &&
+            "val unavailable = deleted || item.isInitialSeed || mediaReferences.isEmpty()" in saveBody &&
+                "if (unavailable || surfaces.attachmentSaveInFlight) return" in saveBody &&
                 "surfaces.attachmentSaveInFlight = true" in saveBody &&
                 "appState.launchMutation" in saveBody &&
                 Regex("finally\\s*\\{\\s*surfaces\\.attachmentSaveInFlight = false").containsMatchIn(saveBody),

@@ -4,6 +4,7 @@ import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
+import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import org.json.JSONObject
 
 /** The first-event ID addresses a request to this row, including a session's controls. */
@@ -29,6 +30,23 @@ internal class AgentNativeRequestHistory(
             .filter { !it.invalidated && it.kind in AGENT_SETTLEMENT_KINDS }
             .flatMap { row -> row.tags.agentSettlementIds().map { row.sender to it } }
             .toSet()
+
+    val modelSettlements: List<AgentModelSettlement> = records.flatMap { it.agentModelSettlements().toList() }
+
+    /** Never satisfy a new selection by reusing a different control on the same row. */
+    fun matchesSetting(
+        eventId: String,
+        setting: AgentRequest.Set,
+    ): Boolean {
+        val body =
+            requests
+                .firstOrNull { it.messageIdHex == eventId }
+                ?.singleTag("details")
+                ?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return false
+        return body.optString("action") == "set" &&
+            body.optString("setting") == setting.setting &&
+            body.optString("value") == setting.value
+    }
 
     /** The newest unsettled, valid request this device sent for [target], or null when none is waiting. */
     fun outstanding(target: AgentRequestTarget): AgentRequestAdmission? =
@@ -121,8 +139,11 @@ private fun AppMessageRecordFfi.matchesTarget(target: AgentRequestTarget): Boole
 }
 
 /** Returns the value of the tag named `name`, or null when the tag is missing or appears more than once. */
-private fun AppMessageRecordFfi.singleTag(name: String): String? {
-    val tag = tags.singleOrNull { it.values.firstOrNull() == name }
+private fun AppMessageRecordFfi.singleTag(name: String): String? = tags.singleTagValue(name)
+
+/** Returns the tag's value only when exactly one tag of that name exists. */
+internal fun List<MessageTagFfi>.singleTagValue(name: String): String? {
+    val tag = singleOrNull { it.values.firstOrNull() == name }
     return tag?.values?.getOrNull(1)
 }
 
@@ -134,5 +155,5 @@ internal fun List<MessageTagFfi>.agentSettlementIds(): Sequence<String> =
 
 private val ITEM_ACTIONS = setOf("choice", "questions", "interrupt")
 private val SESSION_ACTIONS = setOf("set", "new_session", "own")
-internal val AGENT_SETTLEMENT_KINDS = listOf(9uL, 1009uL, 1111uL, AgentItemReader.ITEM_KIND)
+internal val AGENT_SETTLEMENT_KINDS = listOf(9uL, MESSAGE_EDIT_EVENT_KIND, 1111uL, AgentItemReader.ITEM_KIND)
 private const val AGENT_SETTLEMENT_REPLAY_PAGE = 400u

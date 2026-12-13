@@ -43,8 +43,10 @@ class ChatFolderEditContentTest {
         render(state = editState(name = "Work"))
         composeRule.onNodeWithTag("folder.name").assertExists()
         val content = composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG)
+        val tags =
+            listOf("folder.preview", "folder.filters", "folder.includedChats", "folder.sort", "folder.showWhenEmpty")
         val positions =
-            listOf("folder.includedChats", "folder.preview", "folder.showWhenEmpty").map { tag ->
+            tags.map { tag ->
                 content.performScrollToNode(hasTestTag(tag))
                 val scroll = content.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
                 val top =
@@ -71,15 +73,31 @@ class ChatFolderEditContentTest {
             onIncludeAll = { includeAll = it },
         )
         ChatFolderSort.entries.forEach { sort ->
+            composeRule.onNodeWithTag("folder.sort.${sort.name}").assertDoesNotExist()
+            composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasTestTag("folder.sort"))
+            composeRule.onNodeWithTag("folder.sort").performClick()
             composeRule
                 .onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG)
                 .performScrollToNode(hasTestTag("folder.sort.${sort.name}"))
             composeRule.onNodeWithTag("folder.sort.${sort.name}").performClick()
         }
         assertEquals(ChatFolderSort.entries, selected)
+        openSavedFilters()
         composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasTestTag("folder.includeAll"))
         composeRule.onNodeWithTag("folder.includeAll").assertIsOn().performClick()
         assertEquals(false, includeAll)
+    }
+
+    /** Checks that a manual folder can include active chats through the preset menu. */
+    @Test fun manualFolderOffersAllActiveThroughPresets() {
+        var includeAll = false
+        render(editState("Work"), onIncludeAll = { includeAll = it })
+        composeRule.onNodeWithTag("folder.filters").performClick()
+        composeRule.onNodeWithTag("folder.includeAll").assertDoesNotExist()
+        composeRule.onNodeWithTag("folder.legacy").assertDoesNotExist()
+        composeRule.onNodeWithTag("folder.presets").performClick()
+        composeRule.onNodeWithText(app.getString(R.string.folder_all_active)).performClick()
+        composeRule.runOnIdle { assertTrue(includeAll) }
     }
 
     @Test fun saveDisabledWhenNameBlank() {
@@ -103,6 +121,7 @@ class ChatFolderEditContentTest {
     /** Category labels expose checked state through their single switch target. */
     @Test fun switchRowsExposeLabelsAndCheckedState() {
         render(state = editState(name = "Work", unreadOnly = true, groupsOnly = true))
+        openSavedFilters()
         val categories =
             listOf(
                 R.string.chat_folder_unread_only to true,
@@ -125,9 +144,8 @@ class ChatFolderEditContentTest {
     @Test fun manualChatsRowOpensPicker() {
         var opened = false
         render(state = editState(name = "Work", manualChatCount = 3), onOpenManualChats = { opened = true })
-        composeRule
-            .onAllNodes(hasText(app.getString(R.string.folder_included_chats)) and hasText("3") and hasClickAction())[0]
-            .performClick()
+        val included = hasText(app.getString(R.string.smart_folder_always_include))
+        composeRule.onNode(included and hasText("3") and hasClickAction()).performClick()
         assertEquals(true, opened)
     }
 
@@ -153,6 +171,9 @@ class ChatFolderEditContentTest {
     @Test fun peopleRowOpensPicker() {
         var opened = false
         render(state = editState(name = "Work", peopleCount = 2), onOpenPeople = { opened = true })
+        openSavedFilters()
+        val people = hasText(app.getString(R.string.chat_folder_people)) and hasClickAction() and hasText("2")
+        composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(people)
         composeRule
             .onAllNodes(hasText(app.getString(R.string.chat_folder_people)) and hasText("2") and hasClickAction())[0]
             .performClick()
@@ -165,9 +186,8 @@ class ChatFolderEditContentTest {
         render(state = editState(name = "Work", previewCount = 4), onOpenPreview = { opened = true })
         val count = app.resources.getQuantityString(R.plurals.chat_folder_chat_count, 4, 4)
         composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasText(count))
-        composeRule
-            .onAllNodes(hasText(app.getString(R.string.folder_preview)) and hasText(count) and hasClickAction())[0]
-            .performClick()
+        val preview = hasText(app.getString(R.string.folder_loaded_preview))
+        composeRule.onAllNodes(preview and hasText(count) and hasClickAction())[0].performClick()
         assertEquals(true, opened)
     }
 
@@ -200,6 +220,16 @@ class ChatFolderEditContentTest {
         composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasTestTag("folder.delete"))
         composeRule.onNodeWithTag("folder.delete").assertIsEnabled().performClick()
         assertEquals(true, retryRequested)
+    }
+
+    /** Opens the saved switches through the single Filters row. */
+    private fun openSavedFilters() {
+        val content = composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG)
+        content.performScrollToNode(hasTestTag("folder.filters"))
+        composeRule.onNodeWithTag("folder.filters").performClick()
+        composeRule.onNodeWithTag("folder.includeAll").assertDoesNotExist()
+        content.performScrollToNode(hasTestTag("folder.legacy"))
+        composeRule.onNodeWithTag("folder.legacy").performClick()
     }
 
     private fun editState(
@@ -250,6 +280,9 @@ class ChatFolderEditContentTest {
             Surface {
                 ChatFolderEditContent(
                     state = state,
+                    people = emptyList(),
+                    resolveKey = { null },
+                    onRulesChange = {},
                     onUnreadOnlyChange = {},
                     onIncludeMutedChange = {},
                     onGroupsOnlyChange = {},

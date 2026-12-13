@@ -49,3 +49,10 @@ appId: dev.ipf.whitenoise.android.maestrolab
     id: folder.description
     text: ^Maestro rules description$
 - hideKeyboard
+- runFlow: expand-folder-filters.yaml
+- assertNotVisible:
+    id: folder.group.
+- assertNotVisible:
+    id: folder.legacy
+- assertNotVisible:
+    id: folder.includeAll

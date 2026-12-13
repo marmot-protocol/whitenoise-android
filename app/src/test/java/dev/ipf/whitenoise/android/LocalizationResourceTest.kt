@@ -484,8 +484,6 @@ class LocalizationResourceTest {
                 // Read-aloud minutes and seconds, each already translated, joined by a space
                 // where a locale needs no word such as "and".
                 "tts_bar_spoken_minutes_seconds",
-                // Folder state joins two translated labels with locale-specific punctuation.
-                "smart_folder_quick_state",
                 // A group-change notice joins its translated headline and reason with a full stop, which only the
                 // Chinese locales change.
                 "group_change_notice_detail",
@@ -692,6 +690,8 @@ class LocalizationResourceTest {
                         "agent_account_badge_label",
                         // "Downloads" is the standard German folder name on Android.
                         "storage_document_destination_downloads",
+                        // "Minute" is the German word for the time-picker minute field label.
+                        "composer_timestamp_minute_label",
                     ),
                 "values-es" to
                     setOf(
@@ -726,12 +726,14 @@ class LocalizationResourceTest {
                         "sticker_pack_count",
                         // "Date" is also the French word for the date-format group label.
                         "date_time_format_date",
-                        // "minute"/"minutes" is the French word for the spoken read-aloud unit.
+                        // "minute"/"minutes" is the French word for the spoken read-aloud unit and minute input.
                         "tts_bar_spoken_minutes",
+                        "composer_timestamp_minute_label",
                         // "Messages" is also the French plural.
                         "conversation_search_messages",
                         // Source is also the standard French provenance label.
                         "developer_package_source",
+                        "nostr_highlight_source_label",
                         // "Agent" / "Agents" are the French words for the agent shortcuts and agent badge.
                         "agent_composer_shortcut",
                         "agent_account_badge_label",

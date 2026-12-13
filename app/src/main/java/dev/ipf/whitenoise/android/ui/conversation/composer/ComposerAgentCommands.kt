@@ -2,6 +2,9 @@ package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -239,6 +242,7 @@ internal fun composerAgentCommandShortcuts(
  * enabled, it raises the keyboard first and opens the command palette on the exact frame the keyboard starts rising so
  * all three animate as one unified motion.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 @Suppress("LongParameterList", "LongMethod")
 internal fun rememberComposerCommandsShortcut(
@@ -268,17 +272,14 @@ internal fun rememberComposerCommandsShortcut(
     val latestImePending by rememberUpdatedState(onImePendingChange)
     val latestKeyboard by rememberUpdatedState(keyboardController)
     val latestBeforeOpen by rememberUpdatedState(onBeforeOpen)
-    val pendingRequest = state.pendingOpenRequest
-    val cancelToken = state.pendingCancelToken
-    LaunchedEffect(state, textState, pendingRequest, cancelToken) {
-        if (pendingRequest == null) {
-            latestImePending(false)
-            return@LaunchedEffect
-        }
+    val latestImeVisible by rememberUpdatedState(WindowInsets.isImeVisible)
+    LaunchedEffect(state, textState, state.pendingOpenRequest, state.pendingCancelToken) {
+        val pendingRequest = state.pendingOpenRequest ?: return@LaunchedEffect latestImePending(false)
         try {
             val cancelled =
                 awaitComposerCommandsImeStart(
                     imePaneHeights = { latestImeHeights() },
+                    imeVisible = { latestImeVisible },
                     emojiPickerOpen = { latestEmojiOpen() },
                     canOpen = { latestCanOpen() },
                 )
@@ -343,6 +344,7 @@ internal fun rememberComposerCommandsShortcut(
 /** Waits up to the IME startup timeout for the keyboard to begin rising; returns true if blocked or cancelled. */
 private suspend fun awaitComposerCommandsImeStart(
     imePaneHeights: () -> Pair<Dp, Dp>,
+    imeVisible: () -> Boolean,
     emojiPickerOpen: () -> Boolean,
     canOpen: () -> Boolean,
 ): Boolean =
@@ -350,7 +352,7 @@ private suspend fun awaitComposerCommandsImeStart(
         snapshotFlow {
             val (target, live) = imePaneHeights()
             val blocked = emojiPickerOpen() || !canOpen()
-            val imeStarted = target > 0.dp || live > 0.dp
+            val imeStarted = target > 0.dp || live > 0.dp || imeVisible()
             blocked || imeStarted
         }.first { it }
         emojiPickerOpen() || !canOpen()

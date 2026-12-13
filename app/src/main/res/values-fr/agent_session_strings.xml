@@ -102,4 +102,15 @@
     <string name="agent_account_badge_description">Agent IA</string>
     <string name="agent_setting_suggestions">Suggestions. La disponibilité dépend de l’agent.</string>
     <string name="agent_setting_no_choices">Cet agent n’a pas encore partagé de choix.</string>
+    <string name="agent_attachment_cant_read_one">%1$s ne peut pas lire ce fichier</string>
+    <string name="agent_attachment_cant_read_all">%1$s ne peut pas lire tous ces fichiers</string>
+    <string name="agent_attachment_some_agents_cant_read">Certains agents ne peuvent pas lire tous ces fichiers</string>
+    <string name="agent_model_change_pending">En attente de la confirmation du modèle %2$s par %1$s.</string>
+    <string name="agent_model_change_unconfirmed">%1$s n’a pas confirmé le modèle %2$s pour le prochain tour.</string>
+    <string name="agent_model_next_prompt">%1$s utilisera le modèle %2$s au prochain tour.</string>
+    <string name="agent_model_wait_for_turn">%1$s utilisera le modèle %2$s à la fin du tour en cours.</string>
+    <string name="agent_model_follow_up_selected">Le message sera ajouté au tour en cours avec %1$s. Le modèle %2$s sera utilisé au prochain tour.</string>
+    <string name="agent_model_follow_up">Poursuivre le tour en cours</string>
+    <string name="agent_model_use_current">Utiliser %1$s</string>
+    <string name="agent_model_send_wait">Vérifiez le modèle de l’agent avant l’envoi</string>
 </resources>

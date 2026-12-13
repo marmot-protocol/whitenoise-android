@@ -71,6 +71,24 @@ class AppNavigationTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    /** The first visible list of the newly selected account must accept the first real row tap. */
+    @Test
+    fun firstTargetFrameTakesTheFirstChatTap() {
+        QuickAccountSwitchScenario(composeRule).exerciseFirstTap(usePicker = false)
+    }
+
+    /** The long-press picker hands off its first ready row through the same chat-list shell. */
+    @Test
+    fun firstPickerFrameTakesTheFirstChatTap() {
+        QuickAccountSwitchScenario(composeRule).exerciseFirstTap(usePicker = true)
+    }
+
+    /** A folder selected on the source account must never filter the destination's first frame. */
+    @Test
+    fun pickerFromArchivedOpensActiveChatOnFirstFrame() {
+        QuickAccountSwitchScenario(composeRule).exerciseFirstTap(usePicker = true, fromArchived = true)
+    }
+
     /** The account avatar is the settings entry: monogram shown, no drawer affordance, one click opens settings. */
     @Test
     fun avatarButtonOpensSettingsWithoutDrawerNavigation() {

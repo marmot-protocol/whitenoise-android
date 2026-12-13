@@ -52,6 +52,22 @@
         "test_ids": [
           "GRP-034"
         ]
+      },
+      {
+        "surface": "R.string.chats_leave_groups_action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsBottomBarSlot.kt",
+        "anchor": "R.string.chats_leave_groups_action",
+        "test_ids": [
+          "CHL-026"
+        ]
+      },
+      {
+        "surface": "R.string.leave_group",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsBottomBarSlot.kt",
+        "anchor": "R.string.leave_group",
+        "test_ids": [
+          "CHL-026"
+        ]
       }
     ]
   },

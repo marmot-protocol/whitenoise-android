@@ -4,14 +4,6 @@
   "categories": {
     "composable_surfaces": [
       {
-        "surface": "smart_folder_group_rules",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
-        "anchor": "R.string.smart_folder_group_rules",
-        "test_ids": [
-          "FLD-004"
-        ]
-      },
-      {
         "surface": "smart_folder_read_help",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
         "anchor": "R.string.smart_folder_read_help",
@@ -42,6 +34,16 @@
         "test_ids": [
           "FLD-004"
         ]
+      },
+      {
+        "surface": "conditionSummary",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
+        "anchor": "fun conditionSummary(",
+        "test_ids": [
+          "FLD-003",
+          "FLD-004",
+          "FLD-018"
+        ]
       }
     ],
     "source_coverage": [
@@ -65,14 +67,6 @@
         "surface": "smart_folder_accepted",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
         "anchor": "R.string.smart_folder_accepted",
-        "test_ids": [
-          "FLD-004"
-        ]
-      },
-      {
-        "surface": "smart_folder_add",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
-        "anchor": "FolderAddFilterButton(",
         "test_ids": [
           "FLD-004"
         ]
@@ -142,14 +136,6 @@
         ]
       },
       {
-        "surface": "smart_folder_empty",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
-        "anchor": "R.string.smart_folder_empty",
-        "test_ids": [
-          "FLD-004"
-        ]
-      },
-      {
         "surface": "smart_folder_empty_group",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
         "anchor": "R.string.smart_folder_empty_group",
@@ -161,22 +147,6 @@
         "surface": "smart_folder_excludes",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
         "anchor": "R.string.smart_folder_excludes",
-        "test_ids": [
-          "FLD-004"
-        ]
-      },
-      {
-        "surface": "smart_folder_group",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
-        "anchor": "R.string.smart_folder_group",
-        "test_ids": [
-          "FLD-004"
-        ]
-      },
-      {
-        "surface": "smart_folder_group_items",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
-        "anchor": "R.plurals.smart_folder_group_items",
         "test_ids": [
           "FLD-004"
         ]
@@ -222,14 +192,6 @@
         ]
       },
       {
-        "surface": "smart_folder_limit",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
-        "anchor": "R.string.smart_folder_limit",
-        "test_ids": [
-          "FLD-004"
-        ]
-      },
-      {
         "surface": "smart_folder_mentions",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
         "anchor": "R.string.smart_folder_mentions",
@@ -270,14 +232,6 @@
         ]
       },
       {
-        "surface": "smart_folder_group_summary",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
-        "anchor": "R.string.smart_folder_group_summary",
-        "test_ids": [
-          "FLD-004"
-        ]
-      },
-      {
         "surface": "smart_folder_condition_summary",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
         "anchor": "R.string.smart_folder_condition_summary",
@@ -306,7 +260,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
         "anchor": "R.string.smart_folder_pending",
         "test_ids": [
-          "FLD-004"
+          "FLD-004",
+          "FLD-018"
         ]
       },
       {
@@ -314,7 +269,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
         "anchor": "R.string.smart_folder_pending_hint",
         "test_ids": [
-          "FLD-004"
+          "FLD-004",
+          "FLD-018"
         ]
       },
       {
@@ -329,14 +285,6 @@
         "surface": "smart_folder_present",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
         "anchor": "R.string.smart_folder_present",
-        "test_ids": [
-          "FLD-004"
-        ]
-      },
-      {
-        "surface": "smart_folder_remove_group",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
-        "anchor": "R.string.smart_folder_remove_group",
         "test_ids": [
           "FLD-004"
         ]
@@ -418,7 +366,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
         "anchor": "R.string.smart_folder_has_pending",
         "test_ids": [
-          "FLD-004"
+          "FLD-004",
+          "FLD-018"
         ]
       },
       {
@@ -450,7 +399,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
         "anchor": "R.string.smart_folder_no_pending",
         "test_ids": [
-          "FLD-004"
+          "FLD-004",
+          "FLD-018"
         ]
       },
       {
@@ -481,14 +431,6 @@
         ]
       },
       {
-        "surface": "R.string.explanation_organize_add_group",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
-        "anchor": "R.string.explanation_organize_add_group",
-        "test_ids": [
-          "SET-057"
-        ]
-      },
-      {
         "surface": "R.string.explanation_organize_cond_mode",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
         "anchor": "R.string.explanation_organize_cond_mode",
@@ -516,54 +458,6 @@
         "surface": "R.string.explanation_organize_cond_remove",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
         "anchor": "R.string.explanation_organize_cond_remove",
-        "test_ids": [
-          "SET-057"
-        ]
-      },
-      {
-        "surface": "R.string.explanation_organize_condition_row",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
-        "anchor": "R.string.explanation_organize_condition_row",
-        "test_ids": [
-          "SET-057"
-        ]
-      },
-      {
-        "surface": "R.string.explanation_organize_group_match",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
-        "anchor": "R.string.explanation_organize_group_match",
-        "test_ids": [
-          "SET-057"
-        ]
-      },
-      {
-        "surface": "R.string.explanation_organize_group_not",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
-        "anchor": "R.string.explanation_organize_group_not",
-        "test_ids": [
-          "SET-057"
-        ]
-      },
-      {
-        "surface": "R.string.explanation_organize_group_options",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
-        "anchor": "R.string.explanation_organize_group_options",
-        "test_ids": [
-          "SET-057"
-        ]
-      },
-      {
-        "surface": "R.string.explanation_organize_group_toggle",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
-        "anchor": "R.string.explanation_organize_group_toggle",
-        "test_ids": [
-          "SET-057"
-        ]
-      },
-      {
-        "surface": "R.string.explanation_organize_remove_group",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
-        "anchor": "R.string.explanation_organize_remove_group",
         "test_ids": [
           "SET-057"
         ]

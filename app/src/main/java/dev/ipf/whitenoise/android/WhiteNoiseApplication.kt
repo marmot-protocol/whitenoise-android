@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
 import dev.ipf.whitenoise.android.media.recoverSharedPlaintextWipes
+import dev.ipf.whitenoise.android.notifications.ConversationShortcutKey
 import dev.ipf.whitenoise.android.notifications.PushWakeRecoveryScheduler
 import dev.ipf.whitenoise.android.state.AttachmentTransfers
 import dev.ipf.whitenoise.android.state.BackgroundAccountWorkerRuntime
@@ -21,6 +22,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.applyApplicationLanguageTag
 import dev.ipf.whitenoise.android.state.openMarmotRuntime
 import dev.ipf.whitenoise.android.state.persistedApplicationLanguageTag
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.BuiltinEmojiSetChoices
 import dev.ipf.whitenoise.android.ui.CustomEmojiStore
 import dev.ipf.whitenoise.android.ui.conversation.media.ConversationCameraActivity
@@ -206,7 +208,13 @@ open class WhiteNoiseApplication :
         DateTimeFormatState.refreshSystem(this)
         VoicePlaybackController.attach(this)
         AttachmentTransfers.install(this)
+        ConversationShortcutKey.attach(this)
         applicationScope.launch(Dispatchers.IO) {
+            runCatchingCancellable {
+                ConversationShortcutKey.warmAndPurgeLegacyShortcuts(this@WhiteNoiseApplication)
+            }.onFailure {
+                Log.w("WhiteNoiseApplication", "conversation shortcut key warmup will retry")
+            }
             recoverSharedPlaintextWipes(this@WhiteNoiseApplication) { _, _ ->
                 Log.w("WhiteNoiseApplication", "shared plaintext cleanup will retry")
             }

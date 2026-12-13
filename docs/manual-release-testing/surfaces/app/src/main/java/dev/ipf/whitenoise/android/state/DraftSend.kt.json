@@ -25,14 +25,6 @@
         ]
       },
       {
-        "surface": "Detached dictation checks stored attachments before transport",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/DraftSend.kt",
-        "anchor": "selected.draft?.mediaAttachments.isNullOrEmpty()",
-        "test_ids": [
-          "DIC-008"
-        ]
-      },
-      {
         "surface": "R.string.toast_message_too_long",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/DraftSend.kt",
         "anchor": "R.string.toast_message_too_long",

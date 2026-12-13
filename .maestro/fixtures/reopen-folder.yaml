@@ -1,0 +1,9 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+---
+- assertVisible:
+    id: chat-folders-content
+- assertVisible: Maestro saved folder
+- tapOn: Maestro saved folder
+- assertVisible:
+    id: folder.name
+    text: Maestro saved folder

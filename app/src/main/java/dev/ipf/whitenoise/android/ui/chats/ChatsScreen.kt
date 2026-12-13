@@ -70,7 +70,6 @@ import dev.ipf.whitenoise.android.state.folderQuery
 import dev.ipf.whitenoise.android.state.hasEarlierChats
 import dev.ipf.whitenoise.android.state.hasFolderWindows
 import dev.ipf.whitenoise.android.state.nativeFolderMembership
-import dev.ipf.whitenoise.android.state.recordProductObservation
 import dev.ipf.whitenoise.android.state.returnChatListToTop
 import dev.ipf.whitenoise.android.ui.account.RetainedAccountAvatarPixels
 import dev.ipf.whitenoise.android.ui.chats.newchat.LocalNewMessageLaunch
@@ -142,6 +141,7 @@ internal fun ChatsScreen(
     // home-screen quick toggle. Isolated screens keep the legacy direct path.
     onQuickSwitchAccount: ((String) -> Unit)? = null,
     onQuickSwitchToAccount: ((String) -> Unit)? = null,
+    onPickerAccountActivated: () -> Unit = {},
     // Head rows captured when the shell opened a conversation from this list.
     // Compared once on re-entry so a background reorder while away can snap to
     // item 0 without yanking an active on-list reader (issues #1313, #3280).
@@ -182,12 +182,11 @@ internal fun ChatsScreen(
     onSavePrivateKey: (() -> Unit)? = null,
     chatsActive: () -> Boolean = { true },
 ) {
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        appState.recordProductObservation(dev.ipf.whitenoise.android.state.ProductObservation.INBOX)
-    }
+    recordInboxObservationEffect(appState)
     val groupTitleCopy = rememberGroupTitleCopy()
     var showNewChatFlow by rememberSaveable { mutableStateOf(false) }
     val accountSheets = remember(appState.runtimeGeneration) { ChatListAccountSheets() }
+    SideEffect { accountSheets.onAccountActivated = onPickerAccountActivated }
     // The list head when New Message opened, the row its keyed scroll anchor holds while the
     // flow replaces it. Not saved: after process death the open falls back to the current head.
     val newChatFlowOriginHeadState =
@@ -197,9 +196,7 @@ internal fun ChatsScreen(
     var actionSheetChatId by actionSheetChatIdState
     val actionMenuOwner =
         remember(appState.activeAccountRef, appState.runtimeGeneration, selectedFolderId) { ChatContextMenuOwner() }
-    DisposableEffect(actionMenuOwner) {
-        onDispose { actionMenuOwner.dispose() }
-    }
+    DisposableEffect(actionMenuOwner) { onDispose(actionMenuOwner::dispose) }
     // Folder-assignment sheet targets for the current selection, and the
     // create form pre-populated with them when New folder is picked there.
     val folderHandoff = rememberFolderHandoff(appState.activeAccountRef)
@@ -1063,6 +1060,8 @@ internal fun ChatsScreen(
             pinnedBoundaryIndex = pinnedBoundary.takeUnless { searchActive },
             leadingItemCount = leadingChatListItemCount.takeUnless { searchActive } ?: 0,
             placementDurationMillis = rowPlacementDurationMillis,
+            accountRef = viewportOwner.accountRef,
+            runtimeGeneration = viewportOwner.runtimeGeneration,
             resumeEpoch = resumeBaseline.epoch,
         )
     val chatListInteractionsEnabled = !headReorderInProgress && !rowPlacementInProgress

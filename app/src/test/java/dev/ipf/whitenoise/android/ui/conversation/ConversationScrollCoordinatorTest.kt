@@ -21,6 +21,7 @@ import java.io.File
 @OptIn(ExperimentalCoroutinesApi::class)
 @Suppress("LargeClass") // Scenarios share one coordinator fixture; split by topic from a larger suite.
 class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSupport() {
+    /** A newest-tail request made while an accepted send settles keeps that send as the settle owner. */
     @Test
     fun nextMeasureRequestDuringAnAcceptedSendKeepsItsSettleOwner() =
         runTest {
@@ -37,7 +38,7 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
             runCurrent()
             assertEquals(ConversationScrollMode.ProgrammaticJump(null, ConversationScrollReason.Send), coordinator.mode)
 
-            coordinator.requestAcceptedSendTailOnNextMeasure(0, replacesPlacedReadingStart = false)
+            coordinator.requestNewestTailOnNextMeasure(0, replacesPlacedReadingStart = false)
             assertEquals(listOf(0), writer.nextMeasureRequests)
             assertFalse(reveal.isCompleted)
 
@@ -46,6 +47,7 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
             assertEquals(listOf(ScrollWrite.Snap(0, 0)), writer.writes)
         }
 
+    /** A newest-tail request ends a pending passive tail correction instead of writing alongside it. */
     @Test
     fun nextMeasureRequestSupersedesAPassiveCorrection() =
         runTest {
@@ -62,7 +64,7 @@ class ConversationScrollCoordinatorTest : ConversationScrollCoordinatorTestSuppo
             runCurrent()
             assertTrue(coordinator.isFollowingTailThroughPassiveCorrection)
 
-            coordinator.requestAcceptedSendTailOnNextMeasure(0, replacesPlacedReadingStart = false)
+            coordinator.requestNewestTailOnNextMeasure(0, replacesPlacedReadingStart = false)
             assertFalse(correction.await())
             assertEquals(listOf(0), writer.nextMeasureRequests)
             assertTrue(writer.writes.isEmpty())

@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.whitenoise.android.audio.VoiceRecordingController
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.MentionComposer
@@ -28,14 +29,13 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.acceptInvite
 import dev.ipf.whitenoise.android.state.isDeviceRemovedCopy
 import dev.ipf.whitenoise.android.state.mediaReferencesFor
+import dev.ipf.whitenoise.android.state.sendConversationText
 import dev.ipf.whitenoise.android.ui.chats.ConversationSearchNavBar
-import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRunningBar
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentAttachmentLimit
+import dev.ipf.whitenoise.android.ui.conversation.agent.ComposerWithAgentFiles
 import dev.ipf.whitenoise.android.ui.conversation.agent.ConversationAgentActivity
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentCommandSets
-import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentComposerSelector
-import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentWaitingItems
-import dev.ipf.whitenoise.android.ui.conversation.agent.rememberComposerStopAction
-import dev.ipf.whitenoise.android.ui.conversation.agent.rememberWorkingAgentTurns
+import dev.ipf.whitenoise.android.ui.conversation.agent.rememberComposerAgentChrome
 import dev.ipf.whitenoise.android.ui.conversation.composer.BlockedDmComposerNotice
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAttachmentSheetState
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
@@ -43,7 +43,6 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerSecretWarningHost
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
 import dev.ipf.whitenoise.android.ui.conversation.composer.DisbandedGroupComposerNotice
-import dev.ipf.whitenoise.android.ui.conversation.composer.ExplainAboveComposer
 import dev.ipf.whitenoise.android.ui.conversation.composer.FrozenGroupComposerNotice
 import dev.ipf.whitenoise.android.ui.conversation.composer.RemovedMemberComposerNotice
 import dev.ipf.whitenoise.android.ui.conversation.composer.VoiceRecordingReview
@@ -106,7 +105,7 @@ internal fun ConversationBottomBar(
     onDraftChange: (TextFieldValue, Boolean) -> Unit,
     composerTextState: ComposerTextState,
     composerAttachmentSheet: ComposerAttachmentSheetState,
-    attachmentContent: (@Composable () -> Unit)? = null,
+    attachmentContent: (@Composable (List<AgentAttachmentLimit>) -> Unit)? = null,
     hasPendingAttachments: Boolean = false,
     attachmentsPreparing: Boolean = false,
     onSendAttachments: ((String, (Boolean) -> Unit) -> Unit)? = null,
@@ -219,11 +218,15 @@ internal fun ConversationBottomBar(
                             onBack = onBack,
                         )
                     ComposerGate.COMPOSER -> {
-                        val editingRecord =
-                            controller.editingMessageId?.let { id ->
-                                controller.timeline.firstOrNull { it.record.messageIdHex == id }?.record
-                            }
-                        val workingAgents = rememberWorkingAgentTurns(controller, appState)
+                        val editingRecord = controller.composerEditingRecord()
+                        val agentChrome =
+                            rememberComposerAgentChrome(
+                                controller,
+                                agentActivity,
+                                composerTextState,
+                                hasPendingAttachments,
+                                onReviewAgentItem,
+                            )
                         val draftKey = composerDraftOwnerKey(controller.boundAccountRef, controller.group.groupIdHex)
                         val secretGuard =
                             rememberComposerSecretGuard(
@@ -233,15 +236,9 @@ internal fun ConversationBottomBar(
                                 onDraftChange = onDraftChange,
                             )
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            AgentRunningBar(
-                                waiting = rememberAgentWaitingItems(controller, appState),
-                                working = workingAgents,
-                                controller = controller,
-                                agentActivity = agentActivity,
-                                onReview = onReviewAgentItem,
-                            )
+                            agentChrome.status()
                             ComposerSecretWarningHost(secretGuard, composerTextState)
-                            ExplainAboveComposer {
+                            ComposerWithAgentFiles(controller, agentActivity, hasPendingAttachments) { slot, limits ->
                                 ComposerBar(
                                     conversationEmoji =
                                         dev.ipf.whitenoise.android.ui
@@ -275,6 +272,7 @@ internal fun ConversationBottomBar(
                                                 onAccepted,
                                             )
                                         },
+                                    agentModelAllowsSend = agentChrome.allowsPrompt,
                                     initialDraft = initialDraft,
                                     onDraftChange = onDraftChange,
                                     draftKey = draftKey,
@@ -282,10 +280,10 @@ internal fun ConversationBottomBar(
                                     draftGroupIdHex = controller.group.groupIdHex,
                                     textState = composerTextState,
                                     attachmentSheetState = composerAttachmentSheet,
-                                    attachmentContent = attachmentContent,
+                                    attachmentContent = attachmentContent?.let { { it(limits) } },
                                     hasPendingAttachments = hasPendingAttachments,
-                                    agentStop = rememberComposerStopAction(workingAgents, controller, appState),
-                                    agentSelector = rememberAgentComposerSelector(appState, controller, agentActivity),
+                                    agentStop = agentChrome.stop,
+                                    agentSelector = slot,
                                     attachmentsPreparing = attachmentsPreparing,
                                     onSendAttachments = secretGuard.wrapSendAttachments(onSendAttachments),
                                     editingMessageId = controller.editingMessageId,
@@ -374,13 +372,19 @@ private fun ConversationPendingBottomSlot(
     }
 }
 
+/** Finds the selected edit in the current timeline for the composer preview. */
+private fun ConversationController.composerEditingRecord(): AppMessageRecordFfi? {
+    val id = editingMessageId ?: return null
+    return timeline.firstOrNull { it.record.messageIdHex == id }?.record
+}
+
 /** Sends typed composer text; group agent addressing is applied authoritatively inside [sendConversationText]. */
 private fun WhiteNoiseAppState.sendTypedText(
     controller: ConversationController,
     text: String,
     onAccepted: () -> Unit,
 ) {
-    launchMutation { sendConversationText(controller, text, onAccepted = onAccepted) }
+    launchMutation { sendConversationText(controller, text, allowAgentFollowUp = true, onAccepted = onAccepted) }
 }
 
 /** Sends typed composer text and reports the accepted presentation ID for send-flight motion. */
@@ -395,6 +399,7 @@ private fun WhiteNoiseAppState.sendTypedTextWithPresentation(
             controller = controller,
             text = text,
             onPresentationAccepted = { acceptedId = it },
+            allowAgentFollowUp = true,
             onAccepted = { onAccepted(acceptedId) },
         )
     }

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chats_leave_groups_action">退出群组</string>
+    <plurals name="chat_bulk_leave_confirm">
+        <item quantity="other">退出 %1$d 个群组并保留本地聊天记录？它们将移至“已退出”，历史消息会按常规保留规则继续可读。</item>
+    </plurals>
+    <string name="chat_bulk_leave_review_skipped_header">未包含在此次退出中：</string>
+    <string name="chat_bulk_leave_result_summary">%1$d 个已退出 · %2$d 个待确认 · %3$d 个已阻止</string>
+    <string name="chat_bulk_leave_result_summary_with_unfinished">%1$d 个已退出 · %2$d 个待确认 · %3$d 个已阻止 · %4$d 个未完成。重试仅会继续未完成的操作。</string>
+    <string name="chat_bulk_leave_outcome_completed">已退出 — 记录保留在“已退出”中</string>
+    <string name="chat_bulk_leave_outcome_pending">退出请求待确认</string>
+    <string name="chat_bulk_leave_reason_sole_member">唯一成员 — 无法以保留记录的方式退出</string>
+    <string name="chat_bulk_leave_reason_already_left">不再是群成员</string>
+    <string name="chat_bulk_leave_reason_pending_invite">尚未接受邀请</string>
+    <string name="chat_bulk_leave_reason_successor_skipped">已跳过 — 未选择其他管理员</string>
+    <string name="chat_bulk_leave_reason_leave_blocked_last_admin">退出受阻 — 你是最后一位管理员。请在群组详情中取消退出请求，任命其他管理员后再试。</string>
+</resources>

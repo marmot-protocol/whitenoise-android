@@ -661,7 +661,6 @@
     <string name="notification_categories_loading">Cargando categorías de notificaciones…</string>
     <string name="toast_notification_scope_update_failed">No se pudo actualizar este ajuste de notificaciones</string>
     <string name="toast_notification_settings_unavailable">No se pudieron abrir los ajustes de notificaciones</string>
-    <string name="switching_to_account">Cambiando a %1$s</string>
     <string name="read_only">La llave privada está almacenada en un firmante externo</string>
     <string name="active">Activo</string>
     <string name="copied">Copiado</string>
@@ -1416,7 +1415,6 @@
     <string name="actions_for">Acciones para %1$s</string>
     <string name="chat_folder_name">Nombre de la carpeta</string>
     <string name="folder_manual_hint">Los chats añadidos aquí se quedan aunque no cumplan las reglas.</string>
-    <string name="folder_rules">Reglas automáticas</string>
     <string name="folder_keyword_hint">Coincide con títulos de chat o descripciones de grupo, y con chats que incluyan a una persona elegida.</string>
     <string name="folder_rule_hint">Un chat debe coincidir con una persona o palabra clave y luego con todas las categorías elegidas. Sin personas ni palabras clave, solo cuentan las categorías. Los chats quitados vuelven si aún coinciden.</string>
     <string name="folder_preview">Vista previa</string>

@@ -661,7 +661,6 @@
     <string name="notification_categories_loading">Caricamento delle categorie di notifiche…</string>
     <string name="toast_notification_scope_update_failed">Impossibile aggiornare questa impostazione di notifica</string>
     <string name="toast_notification_settings_unavailable">Impossibile aprire le impostazioni delle notifiche</string>
-    <string name="switching_to_account">Passaggio a %1$s</string>
     <string name="read_only">La chiave privata è archiviata in un signer esterno</string>
     <string name="active">Attivo</string>
     <string name="copied">Copiato</string>
@@ -1427,7 +1426,6 @@
     <string name="actions_for">Azioni per %1$s</string>
     <string name="chat_folder_name">Nome cartella</string>
     <string name="folder_manual_hint">Le chat aggiunte qui restano, anche se non rispettano le regole.</string>
-    <string name="folder_rules">Regole automatiche</string>
     <string name="folder_keyword_hint">Corrisponde a titoli di chat o descrizioni di gruppo, più le chat con qualsiasi persona selezionata.</string>
     <string name="folder_rule_hint">Una chat deve corrispondere a una persona o parola chiave, poi a tutte le categorie selezionate. Senza persone o parole chiave valgono solo le categorie. Le chat rimosse tornano se corrispondono ancora.</string>
     <string name="folder_preview">Anteprima</string>

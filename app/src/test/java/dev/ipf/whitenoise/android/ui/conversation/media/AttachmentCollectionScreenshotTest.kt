@@ -31,6 +31,8 @@ import dev.ipf.whitenoise.android.state.planAttachmentChunks
 import dev.ipf.whitenoise.android.state.withChunkState
 import dev.ipf.whitenoise.android.ui.conversation.AttachmentCollectionPanelActions
 import dev.ipf.whitenoise.android.ui.conversation.AttachmentCollectionProgress
+import dev.ipf.whitenoise.android.ui.conversation.PendingCollectionTimelineRow
+import dev.ipf.whitenoise.android.ui.conversation.collectionTimeline
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Test
@@ -59,18 +61,57 @@ class AttachmentCollectionScreenshotTest : ShotsComposeV2Test() {
     /** Large type in right-to-left layout wraps the panel actions instead of clipping them. */
     @Test fun collectionPanelsLargeRtl() = capturePanels("large_rtl", rtl = true, fontScale = 1.6f)
 
+    /** Shows all pending messages and controls on a light transcript. */
+    @Test fun pendingCollectionLight() = capturePendingRows("light")
+
+    /** Shows queued, failed and paused states on a dark transcript. */
+    @Test fun pendingCollectionDark() = capturePendingRows("dark", dark = true)
+
+    /** Keeps pending states and controls readable at doubled font scale in RTL. */
+    @Test fun pendingCollectionAmoledLargeRtl() = capturePendingRows("amoled_large_rtl", dark = true, rtl = true)
+
     private fun render(
         dark: Boolean,
         rtl: Boolean,
         fontScale: Float,
+        amoled: Boolean = false,
         content: @Composable () -> Unit,
     ) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, fontScale = fontScale) {
+            WhiteNoiseTheme(darkTheme = dark, fontScale = fontScale, amoled = amoled) {
                 val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
                 CompositionLocalProvider(LocalLayoutDirection provides direction, content = content)
             }
         }
+    }
+
+    /** Records the pending-row screenshots for one theme, direction and font scale. */
+    private fun capturePendingRows(
+        name: String,
+        dark: Boolean = false,
+        rtl: Boolean = false,
+    ) {
+        val running = running()
+        val blocked = blocked()
+        val paused = paused()
+        val rows =
+            collectionTimeline(listOf(running, blocked, paused), emptyList()).pendingRows.filter {
+                it.isHead || it.operation == running && it.chunk.itemIds.size == 1
+            }
+        render(dark, rtl, fontScale = if (rtl) 2f else 1f, amoled = rtl) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(12.dp),
+            ) {
+                rows.take(2).plus(rows.filter { it.operation != running }).forEach { row ->
+                    PendingCollectionTimelineRow(row, onDetails = {}, onRetry = {})
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/attachment_collection_pending_$name.png")
     }
 
     private fun captureGrid(

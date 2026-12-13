@@ -34,6 +34,16 @@
           "CHL-011",
           "CHL-012"
         ]
+      },
+      {
+        "surface": "SelectionDepartureActions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListSelectionBar.kt",
+        "anchor": "fun SelectionDepartureActions(",
+        "test_ids": [
+          "CHL-026",
+          "CHL-027",
+          "CHL-028"
+        ]
       }
     ],
     "source_coverage": [

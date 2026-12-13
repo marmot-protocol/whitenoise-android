@@ -35,16 +35,7 @@
     <string name="explanation_organize_filter_type">Matches either direct chats with one person or group chats. You pick which kind the folder shows.</string>
     <string name="explanation_organize_filter_title">Matches chats whose title contains the keyword you type. The match ignores upper and lower case.</string>
     <string name="explanation_organize_filter_pinned">Matches chats you have pinned. You pick whether the folder shows pinned chats or everything except them.</string>
-    <string name="explanation_organize_quick_unread">Limits this folder by read status. Choose Unread to show only chats with unread messages, or No unread messages to show only fully read chats. Tap the same side again to clear it.</string>
-    <string name="explanation_organize_quick_mentions">Limits this folder by unread mentions of you. Choose one side to show only chats with, or only chats without, unread mentions. Tap the same side again to clear it.</string>
-    <string name="explanation_organize_quick_draft">Limits this folder by drafts. Choose one side to show only chats where you have an unsent draft, or only chats without one. Tap the same side again to clear it.</string>
-    <string name="explanation_organize_quick_muted">Limits this folder by muting. Choose one side to show only muted chats, or only chats that are not muted. Tap the same side again to clear it.</string>
-    <string name="explanation_organize_quick_pinned">Limits this folder by pinning. Choose one side to show only pinned chats, or only chats that are not pinned. Tap the same side again to clear it.</string>
-    <string name="explanation_organize_quick_archived">Limits this folder by archiving. Choose one side to show only archived chats, or only chats that are not archived. Tap the same side again to clear it.</string>
-    <string name="explanation_organize_quick_type">Limits this folder to direct chats with one person or to group chats. Tap the same side again to clear it.</string>
-    <string name="explanation_organize_quick_reset">Clears the quick filters you chose above. The accepted-chats scope stays; you can change it under Advanced. The change applies when you save the folder.</string>
-    <string name="explanation_organize_quick_start">Starts the folder\'s automatic rules with the standard setup, which skips archived chats and only includes chats you have joined. You can then adjust the quick filters below.</string>
-    <string name="explanation_organize_quick_advanced">Shows or hides the full rule editor. There you can combine filters in groups that match all or any of their parts, and exclude matches.</string>
+    <string name="explanation_organize_quick_reset">Removes all filters except the setting for accepted chats. Asks for confirmation first.</string>
     <string name="explanation_organize_add_filter">Opens a list of things a chat can be checked for, such as people, unread messages or type. The new condition is only added to this folder when you save it.</string>
     <string name="explanation_organize_group_toggle">Shows or hides the conditions in this group. A group combines its conditions into one test that the folder rules can then match or exclude.</string>
     <string name="explanation_organize_group_match">Chooses how this group\'s conditions combine. Match all needs a chat to pass every condition; Match any needs it to pass at least one.</string>

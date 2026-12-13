@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import android.os.SystemClock
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -19,6 +20,7 @@ internal enum class AgentRequestStatus {
 
 /** Tracks requests across the inline rows, background activity and native row updates. */
 @Stable
+@Suppress("TooManyFunctions") // One tracked request lifecycle for generic actions and model selections.
 internal class AgentRequestProgress {
     private data class Pending(
         val agent: String,
@@ -26,12 +28,167 @@ internal class AgentRequestProgress {
     )
 
     private val pending = mutableStateMapOf<String, Pending>()
+    private val modelChanges = mutableStateMapOf<String, AgentModelChange>()
+
+    // Retry may replace a timed-out model control, but must never reuse it or revive its old row.
+    private val retiredModelAdmissions = mutableStateMapOf<String, String>()
+
+    val trackedModelAgents: Set<String> get() = modelChanges.keys.toSet()
+
+    private val unaddressedAnswerAgents = mutableStateMapOf<String, Boolean>()
+
+    /** Whether the selection or a subsequent session observation says the agent may answer plain group text. */
+    fun answersUnaddressed(agent: String): Boolean = unaddressedAnswerAgents[agent.lowercase()] == true
+
+    /** Returns the current model choice for this agent regardless of pubkey case. */
+    fun modelChange(agent: String): AgentModelChange? = modelChanges[agent.lowercase()]
+
+    /** Returns the obsolete event that must be skipped when admitting a retry to this row. */
+    fun retiredModelAdmission(rowId: String): String? = retiredModelAdmissions[rowId]
+
+    /** Starts tracking a person's model choice for an agent, replacing any earlier one. */
+    fun beginModelChange(
+        change: AgentModelChange,
+        answersUnaddressed: Boolean = false,
+    ) {
+        val agent = change.target.agent.lowercase()
+        unaddressedAnswerAgents[agent] = answersUnaddressed
+        modelChanges[agent] = change
+    }
+
+    /** Updates only the exact attempt that owns the callback. */
+    fun admitModelChange(
+        target: AgentRequestTarget,
+        token: String,
+        admission: AgentRequestAdmission?,
+    ) {
+        val change = modelChange(target.agent)?.takeIf { it.token == token } ?: return
+        if (admission == null) {
+            failModelChange(change)
+        } else if (change.status == AgentModelChangeStatus.Unconfirmed) {
+            retireModelAdmission(target.rowId, admission.eventId)
+        } else {
+            modelChanges[target.agent.lowercase()] = change.copy(eventId = admission.eventId)
+        }
+    }
+
+    /** Confirms or fails pending choices from receipts that name their request. */
+    fun observeModelSettlements(settlements: Sequence<AgentModelSettlement>) {
+        settlements.forEach { settlement ->
+            val change =
+                modelChange(settlement.sender)?.takeIf {
+                    it.eventId == settlement.requestId && it.status == AgentModelChangeStatus.Pending
+                } ?: return@forEach
+            when {
+                settlement.refused -> failModelChange(change)
+                settlement.matches(change) ->
+                    modelChanges[change.target.agent.lowercase()] =
+                        change.copy(
+                            status = AgentModelChangeStatus.Confirmed,
+                            confirmedVersion = settlement.version,
+                        )
+            }
+        }
+    }
+
+    /** Fails a choice whose session timed out, closed or reports a different model; otherwise keeps it. */
+    fun observeModelSession(
+        change: AgentModelChange,
+        current: AgentModelSession?,
+        now: Long = SystemClock.elapsedRealtime(),
+    ) {
+        val agent = change.target.agent.lowercase()
+        if (modelChanges[agent] != change) return
+        if (current != null) unaddressedAnswerAgents[agent] = current.answersUnaddressed
+        val sessionChanged =
+            current == null || current.session != change.session || current.rowId != change.target.rowId
+        val newEnough = current != null && change.confirmedVersion?.let { current.version >= it } != false
+        val modelChanged =
+            change.status == AgentModelChangeStatus.Confirmed && newEnough && current?.model != change.value
+        if (change.timedOut(now) || sessionChanged || modelChanged) {
+            failModelChange(change)
+        } else if (change.followUpTurnRowId != null && current?.activeTurnRowId != change.followUpTurnRowId) {
+            setModelFollowUp(change, null)
+        }
+    }
+
+    /** Expires this choice only if it is still pending and still owns the model hold. */
+    fun expireModelChange(
+        change: AgentModelChange,
+        now: Long = SystemClock.elapsedRealtime(),
+    ) {
+        if (change.timedOut(now)) failModelChange(change)
+    }
+
+    /** Accepts the model the agent currently reports in place of an unconfirmed choice. */
+    fun useCurrentModel(
+        change: AgentModelChange,
+        session: AgentModelSession,
+    ) {
+        if (modelChange(change.target.agent) != change || change.status != AgentModelChangeStatus.Unconfirmed) return
+        val model = session.model ?: return
+        modelChanges[change.target.agent.lowercase()] =
+            change.copy(
+                target = change.target.copy(rowId = session.rowId),
+                session = session.session,
+                value = model,
+                status = AgentModelChangeStatus.Confirmed,
+                confirmedVersion = session.version,
+                followUpTurnRowId = null,
+            )
+    }
+
+    /** Arms or clears a separate choice to follow up in the named running turn. */
+    fun setModelFollowUp(
+        change: AgentModelChange,
+        turnRowId: String?,
+    ) {
+        val agent = change.target.agent.lowercase()
+        if (modelChanges[agent] == change) modelChanges[agent] = change.copy(followUpTurnRowId = turnRowId)
+    }
+
+    /** Forgets a choice a prompt consumed or a person dismissed, if it is still the current one. */
+    fun finishModelPrompt(change: AgentModelChange) {
+        val agent = change.target.agent.lowercase()
+        if (modelChanges[agent] == change) {
+            modelChanges.remove(agent)
+            unaddressedAnswerAgents.remove(agent)
+        }
+    }
+
+    /** Marks a choice unconfirmed so Send waits for an explicit recovery. */
+    private fun failModelChange(change: AgentModelChange) {
+        val agent = change.target.agent.lowercase()
+        if (modelChanges[agent] != change || change.status == AgentModelChangeStatus.Unconfirmed) return
+        change.eventId?.let { retireModelAdmission(change.target.rowId, it) }
+        modelChanges[agent] = change.copy(status = AgentModelChangeStatus.Unconfirmed)
+        historyRevision += 1L
+    }
+
+    /** Excludes an obsolete event from history restoration and releases its generic request guard. */
+    private fun retireModelAdmission(
+        rowId: String,
+        id: String,
+    ) {
+        retiredModelAdmissions[rowId] = id
+        removeAdmissions { _, eventId -> eventId == id }
+    }
 
     var historyRevision by mutableLongStateOf(0L)
         private set
 
-    val hasAdmittedRequests: Boolean get() = pending.values.any { it.admission != null }
-    val admittedEventIds: Set<String> get() = pending.values.mapNotNull { it.admission?.eventId }.toSet()
+    val hasAdmittedRequests: Boolean
+        get() =
+            pending.values.any { it.admission != null } ||
+                modelChanges.values.any { it.status == AgentModelChangeStatus.Pending && it.eventId != null }
+    val admittedEventIds: Set<String>
+        get() =
+            (
+                pending.values.mapNotNull { it.admission?.eventId } +
+                    modelChanges.values
+                        .filter { it.status == AgentModelChangeStatus.Pending }
+                        .mapNotNull { it.eventId }
+            ).toSet()
 
     /**
      * Reports whether the row's request is idle, still being sent, or admitted and waiting for the agent to settle it.
@@ -68,6 +225,9 @@ internal class AgentRequestProgress {
     /** Forgets every request and bumps [historyRevision] so history reads started before the clear are discarded. */
     fun clear() {
         pending.clear()
+        modelChanges.clear()
+        unaddressedAnswerAgents.clear()
+        retiredModelAdmissions.clear()
         historyRevision += 1L
     }
 
@@ -82,13 +242,15 @@ internal class AgentRequestProgress {
         readRevision: Long,
     ): Boolean {
         if (readRevision != historyRevision) return false
+        observeModelSettlements(history.modelSettlements.asSequence())
         removeAdmissions { agent, id -> (agent to id) in history.confirmations }
         val rejected = reject(history.invalidatedIds)
         targets.forEach { target ->
             if (target.rowId !in pending) {
-                history.outstanding(target)?.let { admission ->
-                    pending[target.rowId] = Pending(target.agent, admission)
-                }
+                history
+                    .outstanding(target)
+                    ?.takeUnless { it.eventId == retiredModelAdmission(target.rowId) }
+                    ?.let { pending[target.rowId] = Pending(target.agent, it) }
             }
         }
         return rejected
@@ -97,7 +259,10 @@ internal class AgentRequestProgress {
     /** Confirms admissions settled by the given rows, skipping the scan when nothing is awaiting an agent. */
     fun reconcile(rows: Sequence<TimelineMessageRecordFfi>) {
         if (!hasAdmittedRequests) return
-        rows.forEach { row -> confirm(row.sender, row.agentSettlements()) }
+        rows.forEach { row ->
+            observeModelSettlements(row.projectedAgentModelSettlements())
+            confirm(row.sender, row.agentSettlements())
+        }
     }
 
     /** Clears admissions to `sender` whose event ids appear in `eventIds`. */
@@ -111,7 +276,11 @@ internal class AgentRequestProgress {
     }
 
     /** Clears admissions whose event id is in `ids` and returns true when any were removed. */
-    fun reject(ids: Set<String>): Boolean = ids.isNotEmpty() && removeAdmissions { _, id -> id in ids }
+    fun reject(ids: Set<String>): Boolean {
+        val rejected = modelChanges.values.filter { it.eventId in ids && it.status == AgentModelChangeStatus.Pending }
+        rejected.forEach(::failModelChange)
+        return removeAdmissions { _, id -> id in ids } || rejected.isNotEmpty()
+    }
 
     /** Removes admitted requests that `matches` accepts and bumps [historyRevision] only when something was removed. */
     private fun removeAdmissions(matches: (agent: String, eventId: String) -> Boolean): Boolean {

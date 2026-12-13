@@ -1,5 +1,6 @@
 <resources>
     <string name="smart_folder_start">Filter zurücksetzen</string>
+    <string name="smart_folder_clear">Filter entfernen</string>
     <string name="smart_folder_all">Alle erfüllen</string>
     <string name="smart_folder_any">Eine erfüllen</string>
     <string name="smart_folder_condition_summary">%1$s: %2$s</string>
@@ -8,7 +9,6 @@
     <string name="smart_folder_not_hint">Chats ausschließen, die dieser Gruppe entsprechen</string>
     <string name="smart_folder_add">Filter hinzufügen</string>
     <string name="smart_folder_group">Gruppe hinzufügen</string>
-    <string name="smart_folder_empty">Keine automatischen Treffer. Bedingung hinzufügen oder Chats manuell aufnehmen.</string>
     <string name="smart_folder_remove_group">Gruppe entfernen</string>
     <string name="smart_folder_ignore">Filter entfernen</string>
     <string name="smart_folder_present">Vorhanden</string>
@@ -67,17 +67,14 @@
     <string name="smart_folder_always_include">Chats immer einschließen</string>
     <string name="smart_folder_read_help">Alles gelesen bedeutet nicht, dass der Agent fertig ist.</string>
   <string name="folder_show_when_empty">Auch leer anzeigen</string>
-  <string name="smart_folder_quick_start">Schnellfilter verwenden</string>
-  <string name="smart_folder_quick_hint">Wähle eine der beiden Optionen, um die Chats einzuschränken. Tippe erneut darauf, um diese Einschränkung aufzuheben. Speichern übernimmt deine Änderungen.</string>
-  <string name="smart_folder_quick_accepted">Nur angenommene Chats. Diese Einschränkung bleibt beim Zurücksetzen erhalten; ändere sie unter Erweitert.</string>
-  <string name="smart_folder_quick_not_accepted">Angenommene Chats: Nein. Diese Einschränkung bleibt beim Zurücksetzen erhalten; ändere sie unter Erweitert.</string>
-  <string name="smart_folder_quick_reset">Schnellfilter zurücksetzen</string>
+  <string name="folder_loaded_preview">Vorschau der geladenen Chats</string>
+  <string name="folder_manual_only">Nur ausgewählte Chats</string>
+  <string name="folder_filters_help">Wähle aus, welche Chats automatisch hinzugefügt werden.</string>
+  <string name="folder_first_filter_hint">Beginne mit angenommenen Chats außerhalb des Archivs. Du kannst diese Filter ändern.</string>
   <string name="smart_folder_quick_unread">Ungelesen</string>
   <string name="smart_folder_quick_not_muted">Nicht stummgeschaltet</string>
   <string name="smart_folder_quick_not_pinned">Nicht angeheftet</string>
   <string name="smart_folder_quick_not_archived">Nicht archiviert</string>
-  <string name="smart_folder_quick_neutral">Nichts ausgewählt</string>
-  <string name="smart_folder_quick_state">%1$s: %2$s</string>
   <string name="smart_folder_quick_expanded">Ausgeklappt</string>
   <string name="smart_folder_quick_collapsed">Eingeklappt</string>
 </resources>

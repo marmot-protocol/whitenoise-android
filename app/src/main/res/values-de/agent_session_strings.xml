@@ -100,4 +100,15 @@
     <string name="agent_account_badge_description">KI-Agent</string>
     <string name="agent_setting_suggestions">Vorschläge. Die Verfügbarkeit hängt vom Agenten ab.</string>
     <string name="agent_setting_no_choices">Dieser Agent hat noch keine Auswahl bereitgestellt.</string>
+    <string name="agent_attachment_cant_read_one">%1$s kann diese Datei nicht lesen</string>
+    <string name="agent_attachment_cant_read_all">%1$s kann nicht alle diese Dateien lesen</string>
+    <string name="agent_attachment_some_agents_cant_read">Manche Agenten können nicht alle diese Dateien lesen</string>
+    <string name="agent_model_change_pending">Bestätigung für %2$s durch %1$s steht aus.</string>
+    <string name="agent_model_change_unconfirmed">%1$s hat %2$s noch nicht für die nächste Runde bestätigt.</string>
+    <string name="agent_model_next_prompt">%1$s verwendet in der nächsten Runde %2$s.</string>
+    <string name="agent_model_wait_for_turn">%1$s verwendet %2$s, sobald die laufende Runde beendet ist.</string>
+    <string name="agent_model_follow_up_selected">Beim Senden wird die Nachricht in der laufenden Runde an %1$s gesendet. %2$s gilt für die nächste Runde.</string>
+    <string name="agent_model_follow_up">In dieser Runde nachfragen</string>
+    <string name="agent_model_use_current">%1$s verwenden</string>
+    <string name="agent_model_send_wait">Prüfe vor dem Senden das Modell des Agenten</string>
 </resources>

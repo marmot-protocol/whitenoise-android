@@ -100,4 +100,15 @@
     <string name="agent_account_badge_description">Tekoälyagentti</string>
     <string name="agent_setting_suggestions">Ehdotuksia. Saatavuus riippuu agentista.</string>
     <string name="agent_setting_no_choices">Tämä agentti ei ole vielä jakanut vaihtoehtoja.</string>
+    <string name="agent_attachment_cant_read_one">%1$s ei voi lukea tätä tiedostoa</string>
+    <string name="agent_attachment_cant_read_all">%1$s ei voi lukea kaikkia näitä tiedostoja</string>
+    <string name="agent_attachment_some_agents_cant_read">Jotkin agentit eivät voi lukea kaikkia näitä tiedostoja</string>
+    <string name="agent_model_change_pending">Odotetaan, että %1$s vahvistaa mallin %2$s.</string>
+    <string name="agent_model_change_unconfirmed">%1$s ei ole vahvistanut mallia %2$s seuraavalle vuorolle.</string>
+    <string name="agent_model_next_prompt">%1$s käyttää mallia %2$s seuraavalla vuorolla.</string>
+    <string name="agent_model_wait_for_turn">%1$s käyttää mallia %2$s, kun nykyinen vuoro päättyy.</string>
+    <string name="agent_model_follow_up_selected">Lähettäminen lisää viestin agentin %1$s nykyiseen vuoroon. Malli %2$s on seuraavaa vuoroa varten.</string>
+    <string name="agent_model_follow_up">Jatka nykyisellä vuorolla</string>
+    <string name="agent_model_use_current">Käytä mallia %1$s</string>
+    <string name="agent_model_send_wait">Tarkista agentin malli ennen lähettämistä</string>
 </resources>

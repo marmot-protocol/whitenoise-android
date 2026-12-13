@@ -44,14 +44,17 @@ class NotificationConversationOpenCoverageTest {
         assertTrue("a locked pin is consumed", "shell.targetHandled(attempt.target, attempt.requestId)" in block)
     }
 
-    /** Route state is published only after the awaited card cancellation has returned. */
-    @Test fun routeCommitAwaitsDismissalBeforePublishingNavigationState() {
+    /** Route commit captures card dismissal synchronously and rechecks pin authority before publishing navigation. */
+    @Test fun routeCommitCapturesDismissalBeforePublishingNavigationState() {
         val commit = commitSource()
-        val dismiss = commit.indexOf("appState.dismissNotificationRouteCards(")
+        val dismiss = commit.indexOf("appState.dismissNotificationRouteCardsAsync(")
         val recheck = commit.indexOf("if (rejectUnavailablePin(attempt)) return", dismiss)
         val navigation = commit.indexOf("shell.openRoutedConversation(")
-        assertTrue("cancellation must precede every route-state publication", dismiss >= 0 && navigation > dismiss)
-        assertTrue("pin authority is rechecked after the suspension", recheck in dismiss until navigation)
+        assertTrue(
+            "dismissal boundary capture must precede route-state publication",
+            dismiss >= 0 && navigation > dismiss,
+        )
+        assertTrue("pin authority is rechecked before opening", recheck in dismiss until navigation)
         val shellOpen = mainShellSource().between("override fun openRoutedConversation(", "override fun targetHandled")
         // The route owner commits the section and the selected chat together, in one event, re-lands included.
         val commitEvent = "shellNav(ShellNavEvent.CommitNotificationRoute(routeOf(item, openContext)))"

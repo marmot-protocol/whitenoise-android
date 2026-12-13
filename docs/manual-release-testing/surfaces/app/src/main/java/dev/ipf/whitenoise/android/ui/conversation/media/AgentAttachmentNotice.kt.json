@@ -1,0 +1,68 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AgentAttachmentNotice.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "AgentAttachmentNotice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AgentAttachmentNotice.kt",
+        "anchor": "fun AgentAttachmentNotice(",
+        "test_ids": [
+          "CON-104"
+        ]
+      },
+      {
+        "surface": "AttachmentNoticeLine",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AgentAttachmentNotice.kt",
+        "anchor": "fun AttachmentNoticeLine(",
+        "test_ids": [
+          "CON-104"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "conversation.attachments.agent_notice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AgentAttachmentNotice.kt",
+        "anchor": "conversation.attachments.agent_notice",
+        "test_ids": [
+          "CON-104"
+        ]
+      },
+      {
+        "surface": "Restored video attachment notice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AgentAttachmentNotice.kt",
+        "anchor": "preparedMedia[item.slot.id]?.attachment?.mediaType",
+        "test_ids": [
+          "CON-104"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:agent_attachment_cant_read_one",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AgentAttachmentNotice.kt",
+        "anchor": "R.string.agent_attachment_cant_read_one",
+        "test_ids": [
+          "CON-104"
+        ]
+      },
+      {
+        "surface": "string:agent_attachment_cant_read_all",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AgentAttachmentNotice.kt",
+        "anchor": "R.string.agent_attachment_cant_read_all",
+        "test_ids": [
+          "CON-104"
+        ]
+      },
+      {
+        "surface": "string:agent_attachment_some_agents_cant_read",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AgentAttachmentNotice.kt",
+        "anchor": "R.string.agent_attachment_some_agents_cant_read",
+        "test_ids": [
+          "CON-104"
+        ]
+      }
+    ]
+  }
+}

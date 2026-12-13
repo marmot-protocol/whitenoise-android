@@ -14,6 +14,7 @@ import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -58,6 +59,8 @@ internal suspend fun ConversationController.runStart(account: String) {
             // rescheduled by timeline/group-state publishes; when there is no
             // loaded row near expiry it falls back to the old slow cadence.
             val foregroundSweepJob = launch { runForegroundDisappearingMessageSweep(account) }
+            val seedThumbnailWarmJob =
+                launch(start = CoroutineStart.UNDISPATCHED) { warmInitialSeedDisplayThumbnails(account) }
             val convergenceEventsJob =
                 launch {
                     var resumedFromStop = false
@@ -77,6 +80,7 @@ internal suspend fun ConversationController.runStart(account: String) {
                 // the subscription loop. Stop its infinite sibling so
                 // runStart can finish and release its lifecycle state.
                 foregroundSweepJob.cancel()
+                seedThumbnailWarmJob.cancel()
                 convergenceEventsJob.cancel()
             }
         }

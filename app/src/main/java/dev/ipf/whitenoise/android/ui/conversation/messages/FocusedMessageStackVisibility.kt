@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.diagnostics.PerformanceInteraction
 import dev.ipf.whitenoise.android.ui.common.interactionUsefulDraw
 import kotlinx.coroutines.delay
@@ -24,6 +25,7 @@ private const val MENU_KEYBOARD_HIDE_TIMEOUT_MILLIS = 1_500L
 private const val FOCUSED_CHROME_INITIAL_SCALE = 0.94f
 private const val FOCUSED_CHROME_PIVOT_START = 0.15f
 private const val FOCUSED_CHROME_PIVOT_END = 0.85f
+private val EditChromePartingDistance = 10.dp
 
 /** A refused keyboard hide cannot strand an invisible, inaccessible menu. */
 @Composable
@@ -117,18 +119,21 @@ internal fun Modifier.focusedChromeMotion(
     mine: Boolean,
     aboveBubble: Boolean,
     layoutDirection: LayoutDirection,
+    editHandoffProgress: () -> Float = { 1f },
 ): Modifier =
     graphicsLayer {
         val p = presence.value.coerceIn(0f, 1f)
         val handedOff = lift.handedOff
+        val chromePresence = editChromeAlpha(p, handedOff, editHandoffProgress())
         val delta =
             if (handedOff) {
-                Offset.Zero
+                val parting = (1f - chromePresence) * EditChromePartingDistance.toPx()
+                Offset(0f, if (aboveBubble) -parting else parting)
             } else {
                 focusedChromeEdgeOffset(lift, lift.target, p, mine, aboveBubble, layoutDirection)
             }
-        alpha = editChromeAlpha(p, handedOff)
-        val scale = if (handedOff) 1f else FOCUSED_CHROME_INITIAL_SCALE + (1f - FOCUSED_CHROME_INITIAL_SCALE) * p
+        alpha = chromePresence
+        val scale = FOCUSED_CHROME_INITIAL_SCALE + (1f - FOCUSED_CHROME_INITIAL_SCALE) * chromePresence
         scaleX = scale
         scaleY = scale
         translationX = delta.x

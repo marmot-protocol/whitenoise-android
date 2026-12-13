@@ -10,7 +10,27 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.audio.ConversationDictationController
 import dev.ipf.whitenoise.android.ui.common.AccountActionColors
+
+/** Rechecks dictation ownership and pending completion before ordinary Send. */
+internal fun ConversationDictationController?.requiresComposerCompletion(
+    accountRef: String?,
+    groupIdHex: String?,
+): Boolean =
+    if (accountRef == null || groupIdHex == null || this == null) {
+        false
+    } else {
+        isOwnedBy(accountRef, groupIdHex) && completionControlsRequired
+    }
+
+/** Offers the action while dictation permits it and checks the same condition again on tap. */
+internal fun (() -> Unit).unlessDictationOwnsDraft(completionRequired: () -> Boolean): (() -> Unit)? =
+    if (completionRequired()) {
+        null
+    } else {
+        { if (!completionRequired()) this() }
+    }
 
 /**
  * Send's slot: Stop for a working agent when [stop] is offered, the translation wait while a translate-mode draft has

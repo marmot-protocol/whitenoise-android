@@ -52,7 +52,14 @@ internal fun WhiteNoiseAppState.startNotificationRouteTrace(
     requestId: Long,
     lifecycle: WarmResumeLifecycleClass,
     target: NotificationTarget,
-) = NotificationRouteTrace.startRequest(requestId, notificationRouteLaunchClass(lifecycle, target))
+) {
+    notificationOpenPriority.beginRoute(
+        requestId = requestId,
+        target = target,
+        stageColdStart = !bootstrapCompleted,
+    )
+    NotificationRouteTrace.startRequest(requestId, notificationRouteLaunchClass(lifecycle, target))
+}
 
 /**
  * Classifies a tap from the app state it found. The target account is ready only if its own runtime is

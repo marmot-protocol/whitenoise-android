@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chats_leave_groups_action">Sair dos grupos</string>
+    <plurals name="chat_bulk_leave_confirm">
+        <item quantity="one">Sair de %1$d grupo e manter o histórico local? Ele será movido para Saídos, onde as mensagens anteriores continuam legíveis conforme a retenção normal.</item>
+        <item quantity="other">Sair de %1$d grupos e manter o histórico local? Eles serão movidos para Saídos, onde as mensagens anteriores continuam legíveis conforme a retenção normal.</item>
+    </plurals>
+    <string name="chat_bulk_leave_review_skipped_header">Não incluídos nesta saída:</string>
+    <string name="chat_bulk_leave_result_summary">%1$d saídos · %2$d pendentes · %3$d bloqueados</string>
+    <string name="chat_bulk_leave_result_summary_with_unfinished">%1$d saídos · %2$d pendentes · %3$d bloqueados · %4$d por concluir. Tentar novamente continua apenas o trabalho pendente.</string>
+    <string name="chat_bulk_leave_outcome_completed">Saiu — histórico mantido em Saídos</string>
+    <string name="chat_bulk_leave_outcome_pending">Pedido de saída pendente</string>
+    <string name="chat_bulk_leave_reason_sole_member">Único membro — não é possível sair mantendo o histórico</string>
+    <string name="chat_bulk_leave_reason_already_left">Não é mais membro</string>
+    <string name="chat_bulk_leave_reason_pending_invite">Convite ainda não aceito</string>
+    <string name="chat_bulk_leave_reason_successor_skipped">Ignorado — nenhum outro administrador escolhido</string>
+    <string name="chat_bulk_leave_reason_leave_blocked_last_admin">Saída bloqueada — você é o último administrador. Cancele o pedido nos detalhes do grupo, torne outra pessoa administrador e tente novamente.</string>
+</resources>

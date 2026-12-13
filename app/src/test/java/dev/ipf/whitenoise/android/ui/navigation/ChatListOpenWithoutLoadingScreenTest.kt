@@ -247,13 +247,14 @@ class ChatListOpenWithoutLoadingScreenTest : NotificationRouteTimelinePresentati
         }
     }
 
-    /** A notification open keeps its overlay while the page is late. */
-    @Test fun notificationOpenKeepsItsLoadingOverlay() {
+    /** Notification opens keep real chrome blank while a page is late, without a spinner (#5229). */
+    @Test fun notificationOpenHidesLoadingOverlayWhilePageIsLate() {
         withDelayedPage(history(), unreadCount = 0) { open ->
             open.mount(chatListOpen = false, notificationOpenRequestId = 1L)
             composeRule.mainClock.advanceTimeBy(INDICATOR_WAIT_MILLIS)
-            composeRule.onNodeWithTag(CONVERSATION_INITIAL_LOADING_TEST_TAG).assertExists()
+            open.assertChromeWithoutIndicator()
             open.releasePage()
+            open.awaitRevealed()
         }
     }
 

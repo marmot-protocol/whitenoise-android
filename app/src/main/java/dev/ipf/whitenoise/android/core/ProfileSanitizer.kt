@@ -77,7 +77,8 @@ object ProfileSanitizer {
                 .split(whitespaceRun)
                 .filter { it.isNotBlank() }
                 .joinToString(" ")
-        return collapsed.takeIf { it.isNotEmpty() }?.let { safeTake(it, maxLength) }
+        val displayText = normalizeExplicitTextEmoji(collapsed)
+        return displayText.takeIf { it.isNotEmpty() }?.let { takeDisplayName(it, maxLength) }
     }
 
     private fun multiline(
@@ -209,16 +210,57 @@ private val SUBDIVISION_FLAGS =
         subdivisionFlag("gbwls"),
     )
 
+// Fully qualified emoji from the picker whose characters have compatibility mappings.
+private const val COMPATIBILITY_DEFAULT_EMOJI = "[🈁🈚🈯🈲🈳🈴🈵🈶🈸🈹🈺🉐🉑]"
+private val compatibilityEmoji = Regex("[‼⁉™ℹⓂ㊗㊙🈂🈷]\uFE0F|$COMPATIBILITY_DEFAULT_EMOJI")
+private val explicitTextEmoji = Regex("$COMPATIBILITY_DEFAULT_EMOJI\uFE0E")
+
 /**
  * NFKC folds compatibility/fullwidth look-alikes to their canonical forms
  * (`ＡＢＣ` → `ABC`, `ﬁ` → `fi`), removing a large class of display-name
  * homoglyphs. Applied to the display-name surface only, not message
  * bodies, which must keep the author's exact text. This is compatibility
  * normalization, not full confusables mapping: it does not fold
- * cross-script look-alikes (Cyrillic `а` vs Latin `a`) — that needs the
- * Unicode confusables skeleton table and a mixed-script policy.
+ * cross-script look-alikes (Cyrillic `а` vs Latin `a`). Fully qualified
+ * emoji keep their artwork. Impersonation matching uses its own normalization.
  */
-private fun normalizeCompatibilityForms(value: String): String = Normalizer.normalize(value, Normalizer.Form.NFKC)
+private fun normalizeCompatibilityForms(value: String): String {
+    val first = compatibilityEmoji.find(value) ?: return Normalizer.normalize(value, Normalizer.Form.NFKC)
+    return buildString(value.length) {
+        var offset = 0
+        var match: MatchResult? = first
+        while (match != null) {
+            append(Normalizer.normalize(value.substring(offset, match.range.first), Normalizer.Form.NFKC))
+            append(match.value)
+            offset = match.range.last + 1
+            match = match.next()
+        }
+        append(Normalizer.normalize(value.substring(offset), Normalizer.Form.NFKC))
+    }
+}
+
+/** Folds explicit text forms after filtering can expose an adjacent text selector. */
+private fun normalizeExplicitTextEmoji(value: String): String =
+    if ('\uFE0E' in value) {
+        explicitTextEmoji.replace(value) { Normalizer.normalize(it.value, Normalizer.Form.NFKC) }
+    } else {
+        value
+    }
+
+/** Keeps compatibility emoji whole and removes trailing space exposed by truncation. */
+private fun takeDisplayName(
+    value: String,
+    maxLength: Int,
+): String {
+    val prefix = ProfileSanitizer.safeTake(value, maxLength)
+    if (prefix.isNotEmpty() && value.getOrNull(prefix.length) == '\uFE0F') {
+        val emojiStart = value.offsetByCodePoints(prefix.length, -1)
+        if (compatibilityEmoji.matches(value.substring(emojiStart, prefix.length + 1))) {
+            return prefix.substring(0, emojiStart).trimEnd()
+        }
+    }
+    return prefix.trimEnd()
+}
 
 private fun matchSubdivisionFlagAt(
     value: String,

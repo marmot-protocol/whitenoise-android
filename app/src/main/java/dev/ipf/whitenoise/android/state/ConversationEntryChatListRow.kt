@@ -16,3 +16,29 @@ internal fun conversationEntryChatListRow(
         .takeIf { it.accountRef == accountRef }
         ?.let { it.chatRowsByGroup[it.chatRowKey(openChat.group.groupIdHex)] }
         ?: openChat.projection
+
+/**
+ * Starts the controller for [openChat] from its entry chat-list row, whose latest message seeds the first frame
+ * on chat-list and non-chat-list opens alike.
+ */
+internal fun WhiteNoiseAppState.openConversationController(
+    openChat: ChatListItem,
+    chatsController: ChatsController,
+    accountRef: String,
+    copy: ConversationControllerCopy,
+): ConversationController {
+    val entryChatListRow = conversationEntryChatListRow(openChat, chatsController, accountRef)
+    return ConversationController(
+        appState = this,
+        initialGroup = conversationSourceGroup(openChat, accountRef),
+        initialMemberSnapshot =
+            openChat.memberSnapshot ?: cachedGroupMemberSnapshot(accountRef, openChat.group.groupIdHex),
+        initialChatListRow = entryChatListRow,
+        initialInviteConfirmationUnresolved = openChat.inviteConfirmationUnresolved,
+        initialIsDm = openChat.isDm(),
+        initialTimelinePreview = entryChatListRow?.lastMessage,
+        accountRefOverride = accountRef.takeIf { it != activeAccountRef },
+        startOnConstruction = true,
+        copy = copy,
+    )
+}

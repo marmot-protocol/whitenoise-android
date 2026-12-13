@@ -35,10 +35,23 @@ internal suspend fun WhiteNoiseAppState.addressGroupTextForAgent(
     return addressedToAgent(text, npub)
 }
 
+/** Captures the automatic target across the model read so a changed target leaves the original draft available. */
+internal suspend fun WhiteNoiseAppState.prepareAgentAddressedComposerPrompt(
+    controller: ConversationController,
+    progress: AgentRequestProgress,
+    text: String,
+    allowFollowUp: Boolean,
+): AgentAddressedComposerPrompt? {
+    val target = currentControllerTargetHex(controller)
+    val addressed = addressGroupTextForAgent(controller, text)
+    val models = prepareMountedAgentModelPrompt(controller, progress, addressed, allowFollowUp) ?: return null
+    return AgentAddressedComposerPrompt(addressed, models).takeIf { target == currentControllerTargetHex(controller) }
+}
+
 /**
- * Addresses an attachment [caption] to the chat's targeted agent, as [addressGroupTextForAgent] does for typed text,
- * then hands it to [send] on the main thread. With the agent's npub cached nothing suspends, so the send starts within
- * the tap. A lookup that fails or is cancelled reports false through [onResult] and sends nothing.
+ * Addresses the attachment [caption] and validates any model choice before handing it to [send].
+ * Publication checks again after upload. With no tracked choice and the agent's npub cached, the handoff happens
+ * within the tap.
  */
 internal fun WhiteNoiseAppState.sendAgentAddressedCaption(
     controller: ConversationController,
@@ -49,9 +62,12 @@ internal fun WhiteNoiseAppState.sendAgentAddressedCaption(
     launchMutation {
         var handedOff = false
         try {
-            val addressed = addressGroupTextForAgent(controller, caption)
+            val progress = controller.retainedAgentRequestProgress()
+            val prompt =
+                prepareAgentAddressedComposerPrompt(controller, progress, caption, allowFollowUp = false)
+                    ?: return@launchMutation
             handedOff = true
-            send(addressed)
+            send(prompt.text)
         } finally {
             if (!handedOff) onResult(false)
         }

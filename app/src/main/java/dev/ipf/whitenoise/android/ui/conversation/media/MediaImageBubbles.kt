@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,7 +23,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -32,14 +30,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -49,20 +43,14 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.AttachmentTooLargeToPresentException
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.MediaReferenceSupport
-import dev.ipf.whitenoise.android.media.Thumbhash
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.HostPerformanceAttemptSlot
-import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.automaticAttachmentDownloadSuppressed
 import dev.ipf.whitenoise.android.state.displayAttachmentNativeState
 import dev.ipf.whitenoise.android.state.displayThumbnailRequest
 import dev.ipf.whitenoise.android.state.displayThumbnailRequestCurrent
-import dev.ipf.whitenoise.android.state.enqueueInteractiveAttachmentDownload
 import dev.ipf.whitenoise.android.state.evictCachedAttachment
-import dev.ipf.whitenoise.android.state.hasDisplayAttachmentOriginal
-import dev.ipf.whitenoise.android.state.persistDisplayThumbnail
 import dev.ipf.whitenoise.android.state.readDisplayThumbnail
 import dev.ipf.whitenoise.android.state.readerDownloadParkedForStorage
 import dev.ipf.whitenoise.android.state.recordReaderParkedDownload
@@ -72,12 +60,8 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMessageMe
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.ArrowDownward
 import dev.ipf.whitenoise.android.ui.theme.ScrimAlpha
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import java.lang.ref.WeakReference
 
 /** The prototype's single-media frame: 256 dp tall, width from the aspect ratio, capped at 256 dp. */
 internal const val SINGLE_MEDIA_MAX_EXTENT_DP = 256f
@@ -105,47 +89,6 @@ internal fun imageBubbleSizing(
 /** The prototype dims an album's overflow tile this far before drawing its "+N" label. */
 private const val ALBUM_OVERFLOW_SCRIM_ALPHA = 0.58f
 
-/**
- * Decode an imeta `thumbhash` field into a tiny ARGB ImageBitmap, cached
- * for the lifetime of the composition. Returns null when the field is
- * absent or doesn't decode. Callers render the bitmap with
- * [ContentScale.Crop] under the loading state so the bubble shows a
- * blurred preview before the real bytes arrive.
- */
-@Composable
-internal fun rememberThumbhashImage(thumbhash: String?): ImageBitmap? {
-    if (thumbhash.isNullOrBlank()) return null
-    // The decode is a few hundred μs to a couple ms (cosine-basis sum
-    // across a 32×32 grid). Doing it inside `remember { ... }` runs it on
-    // the Compose / Main thread during the initial composition pass, which
-    // multiplied across the bubbles entering composition during scroll adds
-    // up to a measurable Input+Anim+Layout cost. `produceState` defers the
-    // decode to Dispatchers.Default and emits the result when ready —
-    // initial composition returns instantly with `null` and the bubble
-    // shows the underlying surface tint until the blurred placeholder
-    // arrives.
-    val state =
-        produceState<ImageBitmap?>(initialValue = null, key1 = thumbhash) {
-            value =
-                withContext(Dispatchers.Default) {
-                    Thumbhash.decodeToBitmap(thumbhash)?.asImageBitmap()
-                }
-        }
-    return state.value
-}
-
-internal fun initialMediaBubbleAspectRatio(dim: String?): Float? = aspectRatioFromDim(dim)
-
-@Composable
-internal fun rememberMediaBubbleAspectRatio(
-    messageIdHex: String,
-    attachmentIndex: Int,
-    dim: String?,
-): Float? =
-    remember(messageIdHex, attachmentIndex) {
-        initialMediaBubbleAspectRatio(dim)
-    }
-
 /** Renders retained image pixels, materializes policy-allowed misses, and delegates viewer ownership to the host. */
 @Composable
 internal fun MediaImageBubble(
@@ -162,6 +105,7 @@ internal fun MediaImageBubble(
 ) {
     val record = item.record
     val key = record.messageIdHex
+    val isSeededPreview = item.isInitialSeed
     val bubbleAspectRatio = rememberMediaBubbleAspectRatio(key, attachmentIndex, reference.dim)
     // Bytes-level state is keyed on `sourceEpoch` so a typed-reference upgrade from imeta-fallback (epoch = 0)
     // clears a stuck failure; the materialization intent is not, so that upgrade cannot close a viewer the user
@@ -174,16 +118,18 @@ internal fun MediaImageBubble(
             attachmentIndex = attachmentIndex,
             reference = reference,
             mine = mine,
-            decodeKeys = listOf(controller, key, attachmentIndex, reference.sourceEpoch),
+            decodeKeys = listOf(controller, key, attachmentIndex, reference.sourceEpoch, isSeededPreview),
             fallbackAspectRatio = bubbleAspectRatio,
             intentIdentity = "$key#$attachmentIndex",
             failureLogTag = "MediaImageBubble",
             failureLogMessage = "image_auto_download_failed",
             sender = record.sender,
+            isSeededPreview = isSeededPreview,
         )
 
     /** Hands the logical image to the conversation-owned viewer before row disposal can occur. */
     fun dispatchViewerOpen() {
+        if (isSeededPreview) return
         onOpenConversationMedia(singleAttachmentViewerOpenRequest(record, attachmentIndex, reference, mine))
     }
     val retryDownload = { retryAttachmentDownload(controller, key, attachmentIndex, load.markFailed) }
@@ -235,6 +181,7 @@ internal fun MediaImageBubble(
             } else {
                 ThumbhashBackdrop(reference.thumbhash)
                 when {
+                    isSeededPreview -> Unit
                     load.tooLargeToPreview ->
                         MediaTooLargeToPreviewControl(onOpen = ::dispatchViewerOpen, showCaption = true)
                     // A load parked for lack of free space names storage beside its Retry.
@@ -259,27 +206,13 @@ internal fun MediaImageBubble(
                     // Bytes already on the device are only being read, so a tap opens the viewer now. A download
                     // runs in place instead, and the image opens only from a tap once it has arrived.
                     else ->
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier =
-                                Modifier
-                                    .size(48.dp)
-                                    .then(
-                                        if (load.cachedPlaintextOnEntry || load.retainedPlaintextOnEntry) {
-                                            Modifier
-                                                .semantics { contentDescription = openingLabel }
-                                                .clickable(onClickLabel = openLabel, onClick = ::dispatchViewerOpen)
-                                        } else {
-                                            Modifier.semantics { contentDescription = downloadingLabel }
-                                        },
-                                    ),
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(28.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        MediaImagePendingIndicator(
+                            localBytesOnEntry = load.cachedPlaintextOnEntry || load.retainedPlaintextOnEntry,
+                            openingLabel = openingLabel,
+                            downloadingLabel = downloadingLabel,
+                            openLabel = openLabel,
+                            onOpen = ::dispatchViewerOpen,
+                        )
                 }
             }
             if (uploading) {
@@ -466,6 +399,7 @@ internal fun MediaVisualGridBubble(
                 onLongPress = onLongPress,
                 uploading = uploading,
                 sender = record.sender,
+                isSeededPreview = item.isInitialSeed,
             )
         }
     }
@@ -499,6 +433,7 @@ internal fun MediaImageGridTile(
     onLongPress: () -> Unit = {},
     uploading: Boolean = false,
     sender: String? = null,
+    isSeededPreview: Boolean = false,
 ) {
     // Two-bucket key model: `decodeKey` includes `sourceEpoch` and scopes bytes-level state; the intent identity
     // omits it so a background ref upgrade cannot re-gate a tile the user already consented to fetch.
@@ -511,15 +446,17 @@ internal fun MediaImageGridTile(
             attachmentIndex = attachmentIndex,
             reference = reference,
             mine = mine,
-            decodeKeys = listOf(controller, decodeKey),
+            decodeKeys = listOf(controller, decodeKey, isSeededPreview),
             fallbackAspectRatio = aspectRatioFromDim(reference.dim),
             intentIdentity = "$messageIdHex#$attachmentIndex",
             failureLogTag = "MediaImageGridTile",
             failureLogMessage = "image_tile_auto_download_failed",
             sender = sender,
+            isSeededPreview = isSeededPreview,
         )
 
     val retryDownload = { retryAttachmentDownload(controller, messageIdHex, attachmentIndex, load.markFailed) }
+    val requestDownload: () -> Unit = { controller.requestAttachmentDownload(messageIdHex, attachmentIndex) }
     val ready = load.presentation != null && !load.transfer.cancelling
     Box(
         modifier =
@@ -532,19 +469,7 @@ internal fun MediaImageGridTile(
                 //   - Bytes pending: tap persists an interactive download that
                 //     decodes in place and never opens the viewer by itself.
                 // While the reader's Cancel awaits acknowledgement a tap does nothing, so it cannot restart it.
-                onClick = {
-                    when {
-                        load.transfer.cancelling -> Unit
-                        load.tooLargeToPreview -> onTap()
-                        // A visible image opens the viewer even if its sharper decode failed, as in the single bubble.
-                        load.presentation != null -> onTap()
-                        load.failed -> retryDownload()
-                        // Bytes already on the device, cached or the reader's own still held for upload, are only
-                        // being read, so the tap opens the viewer now rather than downloading.
-                        load.cachedPlaintextOnEntry || load.retainedPlaintextOnEntry -> onTap()
-                        else -> controller.requestAttachmentDownload(messageIdHex, attachmentIndex)
-                    }
-                },
+                onClick = { handleMediaImageGridTileTap(isSeededPreview, load, retryDownload, requestDownload, onTap) },
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -563,6 +488,7 @@ internal fun MediaImageGridTile(
         } else {
             ThumbhashBackdrop(reference.thumbhash)
             when {
+                isSeededPreview -> Unit
                 load.tooLargeToPreview -> MediaTooLargeToPreviewControl(onOpen = onTap)
                 load.failed ->
                     MediaCircleAction(
@@ -580,7 +506,7 @@ internal fun MediaImageGridTile(
                     MediaCircleAction(
                         icon = Icons.Default.ArrowDownward,
                         contentDescription = stringResource(R.string.media_tap_to_download),
-                        onClick = { controller.requestAttachmentDownload(messageIdHex, attachmentIndex) },
+                        onClick = requestDownload,
                     )
                 else -> CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
             }
@@ -643,8 +569,11 @@ internal fun rememberImageLoadState(
     failureLogTag: String,
     failureLogMessage: String,
     sender: String? = null,
+    isSeededPreview: Boolean = false,
 ): ImageLoadState {
     val keys = decodeKeys.toTypedArray()
+    val loadTarget =
+        ImageLoadTarget(controller, appState, messageIdHex, attachmentIndex, reference, keys, isSeededPreview)
     val cachedThumbnail = remember(*keys) { controller.thumbnailEntryFor(messageIdHex, attachmentIndex) }
     val decodeRequest =
         remember(*keys) {
@@ -702,29 +631,26 @@ internal fun rememberImageLoadState(
             messageIdHex,
             attachmentIndex,
             reference.sourceEpoch,
-            presentation != null,
+            presentation != null || isSeededPreview,
+            seeded = isSeededPreview,
         )
     var cachedPlaintextOnEntry by cacheAvailability.cached
     val retainedPlaintextOnEntry =
-        mine && controller.pendingAttachmentsList(messageIdHex).getOrNull(attachmentIndex)?.inMemoryBytes != null
-    // Auto-download gating (#10): retained/cached own bytes always render;
-    // idle network fallback obeys policy. Once accepted, materialization stays
-    // latched across policy recomposition so an active UI waiter is not lost.
+        !isSeededPreview &&
+            mine &&
+            controller.pendingAttachmentsList(messageIdHex).getOrNull(attachmentIndex)?.inMemoryBytes != null
     val automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused(sender, messageIdHex)
-    // The reader's Cancel is persisted per attachment, so policy cannot restart what they stopped.
-    val cancelledByReader = controller.automaticAttachmentDownloadSuppressed(messageIdHex, attachmentIndex)
-    val autoAllowed = appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Image) && !cancelledByReader
-    val automaticNetworkAllowed by rememberUpdatedState(
-        shouldMaterializeAttachmentAutomatically(mine, autoAllowed, automaticDownloadsPaused),
-    )
-    val policyAllowsMaterialization =
-        shouldMaterializeAttachmentAutomatically(
-            mine = mine,
-            mediaAutoDownloadAllowed = autoAllowed,
-            automaticDownloadsPaused = automaticDownloadsPaused,
-            hasCachedAttachment = cachedPlaintextOnEntry,
-            hasRetainedPlaintext = retainedPlaintextOnEntry,
+    val policy =
+        computeImageMaterializationPolicy(
+            loadTarget,
+            mine,
+            automaticDownloadsPaused,
+            cachedPlaintextOnEntry,
+            retainedPlaintextOnEntry,
         )
+    val cancelledByReader = policy.cancelledByReader
+    val automaticNetworkAllowed by rememberUpdatedState(policy.automaticNetworkAllowed)
+    val policyAllowsMaterialization = policy.policyAllowsMaterialization
     var appliedPolicy by remember { mutableStateOf<Boolean?>(null) }
     var materializationIntent by
         rememberAttachmentMaterializationIntent(
@@ -756,7 +682,7 @@ internal fun rememberImageLoadState(
             reference,
             mine,
             cancelledByReader,
-            observeNative = startDownload && (needsPixels || originalDownloadRequested),
+            observeNative = !isSeededPreview && startDownload && (needsPixels || originalDownloadRequested),
         )
     val owner = Triple(appState.activeAccountRef, appState.runtimeGeneration, appState.mediaUploadSessionEpoch())
     val ownerCurrent = {
@@ -767,29 +693,28 @@ internal fun rememberImageLoadState(
     var awaitingOriginal by remember(*keys) { mutableStateOf(false) }
     var presentationPersisted by remember(*keys) { mutableStateOf(false) }
 
-    LaunchedEffect(*keys, owner, downloadRevision, availabilityProbe) {
-        if (!controller.hasAttachmentDownloadIntent(messageIdHex, attachmentIndex)) return@LaunchedEffect
-        val phase = controller.displayAttachmentNativeState(messageIdHex, attachmentIndex)
-        val available =
-            phase !in LOCALLY_REMOVED_PHASES &&
-                controller.hasDisplayAttachmentOriginal(messageIdHex, attachmentIndex)
-        currentCoroutineContext().ensureActive()
-        if (!ownerCurrent() || !controller.hasAttachmentDownloadIntent(messageIdHex, attachmentIndex)) {
-            return@LaunchedEffect
+    AdoptWarmedThumbnailEffect(loadTarget, requestedMaxEdgePx, presentation != null, presentationMaxEdgePx) { warmed ->
+        // The bubble's own decode also lands in L1; adopting it again would only re-wrap the same pixels.
+        if ((presentation as? DecodedAttachmentPresentation.Static)?.bitmap === warmed.bitmap) {
+            return@AdoptWarmedThumbnailEffect
         }
-        if (available) {
-            downloadReady = true
-            if (awaitingOriginal) {
-                awaitingOriginal = false
-                reloadToken++
-            }
-        } else {
-            controller.enqueueInteractiveAttachmentDownload(messageIdHex, attachmentIndex, reference)
+        // L1 does not record where pixels came from, so the L2 write effect re-checks the store before writing.
+        presentationPersisted = false
+        presentation = DecodedAttachmentPresentation.Static(warmed.bitmap)
+        presentationMaxEdgePx = warmed.maxEdgePx
+        decodeRequest.onDecodedSize(warmed.bitmap.width, warmed.bitmap.height)
+    }
+
+    ObserveAttachmentDownloadIntentEffect(loadTarget, owner, downloadRevision, availabilityProbe, ownerCurrent) {
+        downloadReady = true
+        if (awaitingOriginal) {
+            awaitingOriginal = false
+            reloadToken++
         }
     }
 
     LaunchedEffect(*keys, materializationIntent, reloadToken, requestedMaxEdgePx, owner) {
-        if (requestedMaxEdgePx == 0) return@LaunchedEffect
+        if (isSeededPreview || requestedMaxEdgePx == 0) return@LaunchedEffect
         val thumbnailRequest = controller.displayThumbnailRequest(messageIdHex, attachmentIndex, reference)
         val sourceCurrent = {
             ownerCurrent() && (thumbnailRequest == null || appState.displayThumbnailRequestCurrent(thumbnailRequest))
@@ -815,6 +740,16 @@ internal fun rememberImageLoadState(
             if (cached.maxEdgePx >= requestedMaxEdgePx) {
                 return@LaunchedEffect
             }
+        }
+        // Coalesce with any in-flight first-page or seed warm for this attachment to skip duplicate FFI + disk IO.
+        val coalesced =
+            if (seedStatic) awaitInFlightDisplayThumbnailWarm(controller, messageIdHex, attachmentIndex) else null
+        if (coalesced != null && loadCurrent()) {
+            presentationPersisted = false
+            presentation = DecodedAttachmentPresentation.Static(coalesced.bitmap)
+            presentationMaxEdgePx = coalesced.maxEdgePx
+            decodeRequest.onDecodedSize(coalesced.bitmap.width, coalesced.bitmap.height)
+            if (coalesced.maxEdgePx >= requestedMaxEdgePx) return@LaunchedEffect
         }
         if (thumbnailRequest != null && seedStatic) {
             val nativeState = controller.displayAttachmentNativeState(messageIdHex, attachmentIndex)
@@ -928,19 +863,7 @@ internal fun rememberImageLoadState(
             availabilityProbe++
         },
     )
-    val staticPixels = (presentation as? DecodedAttachmentPresentation.Static)?.takeUnless { it.animationDeferred }
-    val pendingPixels = remember(staticPixels) { staticPixels?.bitmap?.let { WeakReference(it) } }
-    LaunchedEffect(*keys, pendingPixels, presentationMaxEdgePx, owner, presentationPersisted) {
-        if (pendingPixels == null ||
-            presentationPersisted ||
-            !MediaPipeline.canSeedStaticThumbnailFromMediaType(reference.mediaType)
-        ) {
-            return@LaunchedEffect
-        }
-        val request =
-            controller.displayThumbnailRequest(messageIdHex, attachmentIndex, reference) ?: return@LaunchedEffect
-        appState.persistDisplayThumbnail(request, pendingPixels, presentationMaxEdgePx)
-    }
+    PersistStaticDisplayThumbnailEffect(loadTarget, owner, presentation, presentationMaxEdgePx, presentationPersisted)
     return ImageLoadState(
         decodeRequest = decodeRequest,
         presentation = presentation,

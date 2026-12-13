@@ -186,7 +186,7 @@ class WhiteNoiseAppState private constructor(
     internal val notificationDispatcher: CoroutineDispatcher,
     private val marmotIoDispatcher: CoroutineDispatcher,
     internal val notificationCardCancellationDispatcher: CoroutineDispatcher,
-    private val notificationReceiverTimeoutMillis: () -> Long,
+    internal val notificationReceiverTimeoutMillis: () -> Long,
     private val pushWakeNowMs: () -> Long,
     private val pushWakeStorageDispatcher: CoroutineDispatcher,
     private val schedulePushWakeRecovery: () -> Boolean,
@@ -723,7 +723,7 @@ class WhiteNoiseAppState private constructor(
     private var pendingStartupUnreadRefresh: StartupUnreadRefresh? = null
 
     @Volatile
-    private var bootstrapCompleted = false
+    internal var bootstrapCompleted = false
     internal val auditLogSettingsMutex = Mutex()
     internal val auditUploadConsent = AuditUploadConsent(preferences)
     val auditUploadConsentRequired: Boolean get() = auditUploadConsent.requiresChoice
@@ -1545,6 +1545,7 @@ class WhiteNoiseAppState private constructor(
             localNotificationPresenter,
         )
     }
+    internal val notificationOpenPriority = NotificationOpenPriorityCoordinator()
 
     /** Delegates live notification reads without creating a callback class for each dependency. */
     @Suppress("TooManyFunctions")
@@ -1575,13 +1576,12 @@ class WhiteNoiseAppState private constructor(
 
         override suspend fun timelineRecord(update: NotificationUpdateFfi) = notificationTimelineRecord(update)
 
-        override suspend fun groupMembers(update: NotificationUpdateFfi): List<AppGroupMemberRecordFfi> =
-            runCatchingCancellable { marmotIo { groupMembers(update.accountRef, update.groupIdHex) } }
-                .getOrNull()
-                .orEmpty()
+        override suspend fun groupMembers(update: NotificationUpdateFfi) = scopedMembers(update)
 
-        /** Uses the receiver's chat row, including when its chat list is cold or another account is active. */
-        override suspend fun isDirectConversation(update: NotificationUpdateFfi): Boolean = isStoredDirectChat(update)
+        /** Uses the receiver's chat row, reusing the per-update classification when already resolved. */
+        override suspend fun isDirectConversation(update: NotificationUpdateFfi): Boolean =
+            currentNotificationUpdateReadScope(update.accountRef, update.groupIdHex)?.directConversation
+                ?: isStoredDirectChat(update)
 
         override suspend fun mediaKind(update: NotificationUpdateFfi): ReplyMediaKind =
             resolveNotificationMediaKind(
@@ -1697,7 +1697,7 @@ class WhiteNoiseAppState private constructor(
 
     @Volatile
     internal var networkNotificationRecoverySuppressed = false
-    private val notificationReceiverActive = MutableStateFlow(false)
+    internal val notificationReceiverActive = MutableStateFlow(false)
     internal val notificationReceiverRetryWake = MutableStateFlow(0L)
 
     // staleness-exempt: ordered notification-drain watermark emitted as data to a SharedFlow.
@@ -1853,40 +1853,6 @@ class WhiteNoiseAppState private constructor(
                     }?.onFailure { appStateDebug(it) { "draft load failed group=${groupId.take(8)}" } }
             }
         }
-    }
-
-    internal suspend fun sendConversationText(
-        controller: ConversationController,
-        text: String,
-        onPresentationAccepted: (String) -> Unit = {},
-        onSendSettled: (durablyAccepted: Boolean) -> Unit = {},
-        onAccepted: () -> Unit = {},
-    ): Boolean {
-        val pendingClear = captureDraftForSend(controller.boundAccountRef, controller.group.groupIdHex)
-        val outgoing = addressGroupTextForAgent(controller, text)
-        var accepted = false
-        var durablyAccepted = false
-        controller.send(
-            text = outgoing,
-            draft = pendingClear,
-            onPresentationAccepted = onPresentationAccepted,
-            onAccepted = {
-                accepted = true
-                pendingClear?.let(composerDraftExpansionBridge::hideForPendingSend)
-                onAccepted()
-            },
-            onDurablyAccepted = {
-                durablyAccepted = true
-                pendingClear?.let { clearDraftAfterSuccessfulSend(it, textOnly = true) }
-                onSendSettled(true)
-            },
-            onTerminalFailure = {
-                val toRestore = pendingClear.takeIf { accepted && !durablyAccepted }
-                toRestore?.let(composerDraftExpansionBridge::restoreAfterTerminalFailure)
-                onSendSettled(false)
-            },
-        )
-        return durablyAccepted
     }
 
     internal suspend fun deleteDraftBeforeGroupRemoval(
@@ -2631,11 +2597,11 @@ class WhiteNoiseAppState private constructor(
                 "accounts loaded count=${accounts.size} active=$activeAccountRef labels=$labels"
             }
             runStartupPreActivationPhases(refreshedAccounts)
-            val targetAccount = startupAccount()
-            if (targetAccount == null) {
+            val activationTarget = resolveStartupActivationTarget()
+            if (activationTarget == null) {
                 completeStartupWithoutAccount()
             } else {
-                val target = targetAccount.label
+                val target = activationTarget.account.label
                 firstRunChats.complete(target)
                 val activated =
                     startupPerformance.stage(PerformancePhase.ACCOUNT_ACTIVATION) {
@@ -2643,7 +2609,7 @@ class WhiteNoiseAppState private constructor(
                         setActiveAccount(
                             label = target,
                             deferUnreadRefresh = true,
-                            preloadPolicy = AccountSwitchPreloadPolicy.STARTUP_RESTORATION,
+                            preloadPolicy = activationTarget.preloadPolicy,
                             awaitPostActivationWork = { completeReceiverGatedStartup() },
                             onActivated = { phase = AppPhase.Ready },
                         )
@@ -2700,7 +2666,7 @@ class WhiteNoiseAppState private constructor(
         }
 
     /** Restores only a native signed-in profile; retained signed-out identities require an explicit selection. */
-    private fun startupAccount(): AccountSummaryFfi? =
+    internal fun startupAccount(): AccountSummaryFfi? =
         accounts.firstOrNull { it.label == activeAccountRef && !it.signedOut }
             ?: accounts.firstOrNull { !it.signedOut }
 
@@ -2835,10 +2801,10 @@ class WhiteNoiseAppState private constructor(
         return true
     }
 
-    private fun receiverUnavailable() = IllegalStateException("notification receiver unavailable during bootstrap")
+    internal fun receiverUnavailable() = IllegalStateException("notification receiver unavailable during bootstrap")
 
     /** Await the process receiver within a caller-specific bounded budget. */
-    private suspend fun awaitNotificationReceiverForStartupWithin(timeoutMillis: Long): Boolean {
+    internal suspend fun awaitNotificationReceiverForStartupWithin(timeoutMillis: Long): Boolean {
         if (networkNotificationRecoverySuppressed) return false
         return awaitNotificationReceiverForStartup(
             notificationJob = notificationJob,
@@ -2853,22 +2819,7 @@ class WhiteNoiseAppState private constructor(
      * Starts the receiver and reports pending push catch-up success; ordinary startup can use local state on failure.
      * Push-wake owners must inspect the result and retry within their bounded background supervisor.
      */
-    suspend fun ensureNotificationRuntimeStarted(): Boolean {
-        if (!bootstrapCompleted) {
-            bootstrap()
-            val receiverReady = bootstrapCompleted && notificationReceiverActive.value
-            if (!receiverReady) throw receiverUnavailable()
-            pushWakeRecovery.drainPendingNativePushRegistrationSyncIfNeeded()
-            return pushWakeRecovery.drainPendingPushWakeCatchUpIfNeeded()
-        }
-        localNotificationPresenter.ensureChannels()
-        refreshLocalNotificationPermission()
-        if (!awaitNotificationReceiverForStartupWithin(notificationReceiverTimeoutMillis())) throw receiverUnavailable()
-        if (accounts.isEmpty()) refreshAccounts()
-        refreshLocalNotificationSettings()
-        pushWakeRecovery.drainPendingNativePushRegistrationSyncIfNeeded()
-        return pushWakeRecovery.drainPendingPushWakeCatchUpIfNeeded()
-    }
+    suspend fun ensureNotificationRuntimeStarted(): Boolean = ensureNotificationRuntimeStartedImpl()
 
     /** Captures the active notification-runtime recovery lifetime. */
     internal fun notificationRuntimeRecoveryGeneration(): Long = notificationRuntimeRecovery.capture()
@@ -3245,7 +3196,7 @@ class WhiteNoiseAppState private constructor(
 
         override suspend fun cancelOutgoingDeviceLink(label: String) = cancelLinkAfterProfileSwitch(label)
 
-        /** Commits the prepared projection and active label together without a suspension. */
+        /** Resolve profile edits before clearing the previous account’s caches, then publish without suspending. */
         override fun publish(
             label: String,
             generation: Long,
@@ -3253,12 +3204,9 @@ class WhiteNoiseAppState private constructor(
             prepared: PreparedAccountSessionActivation,
         ) {
             val currentStartupProfiles = startupSeeds(prepared.profilePresentation)
-            if (switchingAccounts) {
-                clearInMemoryMediaCaches()
-                clearCrossAccountCaches()
-                notificationDelivery.localNotificationSettings = null
-            }
-            stageAccountSwitchLocalSnapshot(label, switchingAccounts, generation, prepared.snapshot)
+            val currentSnapshot = pickerSnapshot(prepared)
+            if (switchingAccounts) clearPreviousAccountState()
+            stageAccountSwitchLocalSnapshot(label, switchingAccounts, generation, currentSnapshot)
             currentStartupProfiles.forEach(::applyAccountSwitchProfileSeed)
             activeAccountRef = label
             firstRunChats.complete(label)
@@ -3372,7 +3320,7 @@ class WhiteNoiseAppState private constructor(
      * and profile picture on every switch is gratuitous network + battery
      * cost. The L2 disk cache is also deliberately preserved.
      */
-    private fun clearInMemoryMediaCaches() {
+    internal fun clearInMemoryMediaCaches() {
         assertMainThread { "clearInMemoryMediaCaches" }
         displayThumbnails.retirePending()
         pendingSendDiagnostics.clear()
@@ -3482,7 +3430,7 @@ class WhiteNoiseAppState private constructor(
      * this boundary must never grow another hand-maintained field list.
      * Also retires in-flight observations before another identity becomes active.
      */
-    private fun clearCrossAccountCaches() {
+    internal fun clearCrossAccountCaches() {
         assertMainThread { "clearCrossAccountCaches" }
         dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
             .resetForAccount()
@@ -4238,12 +4186,25 @@ class WhiteNoiseAppState private constructor(
         if (foreground) {
             // Resolve app lock before any automatic microphone recovery can start capture.
             appLock.onAppForegrounded()
+            if (appLock.screenVisible) notificationOpenPriority.releaseRoute()
             dictationDiagnosticLifecycle.foreground { conversationDictation }
             NotificationStreamForegroundService.onAppForegrounded(initializedConversationDictation())
             if (dismissRetainedVisibleConversation) {
                 dismissVisibleConversationNotifications()
             }
+            notificationOpenPriority.runOrDeferForegroundMaintenance(mutationsScope, { appInForeground }) {
+                refreshLocalNotificationPermission()
+                localNotificationPresenter.reconcileNotificationGroup()
+                notificationDelivery.refreshNotificationBatteryPolicyInBackground()
+                refillForegroundDisplayAvatars()
+                notificationScope.launch { catchUpAfterForegroundActivation() }
+                scheduleForegroundDisplayThumbnailReconciliation()
+                notificationScope.launch { notificationDelivery.reconcileNotificationDeliveryMode() }
+                notificationScope.launch { refreshAppUpdateIfStale(notifyIfNewer = false) }
+                refreshAppSelfUpdateInstallPermission()
+            }
         } else {
+            notificationOpenPriority.onBackgrounded()
             receivedVoiceTranscripts.clear()
             appLock.onAppBackgrounded()
             conversationDictation.onAppBackgrounded()
@@ -4251,21 +4212,10 @@ class WhiteNoiseAppState private constructor(
             scheduleBackgroundDraftFlushAndSharedMediaSweep()
             appLock.scheduleTtsStopAtLockBoundary()
         }
-        if (foreground) {
-            refreshLocalNotificationPermission()
-            localNotificationPresenter.reconcileNotificationGroup()
-            notificationDelivery.refreshNotificationBatteryPolicyInBackground()
-            refillForegroundDisplayAvatars()
-            notificationScope.launch { catchUpAfterForegroundActivation() }
-            scheduleForegroundDisplayThumbnailReconciliation()
-        }
         if (shouldStartBackgroundConnectionForForeground(foreground)) {
             notificationDelivery.resumeBackgroundConnectionService()
         }
-        if (foreground) notificationScope.launch { notificationDelivery.reconcileNotificationDeliveryMode() }
         if (!foreground) notificationScope.launch { refreshAppUpdateIfStale(notifyIfNewer = true) }
-        if (foreground) notificationScope.launch { refreshAppUpdateIfStale(notifyIfNewer = false) }
-        if (foreground) refreshAppSelfUpdateInstallPermission()
     }
 
     /** Restarts a retained persistent mode only while the app can render its notifications. */
@@ -4334,21 +4284,6 @@ class WhiteNoiseAppState private constructor(
         appStateDebug {
             "active conversation=${groupIdHex?.take(8) ?: "<none>"} account=${activeConversationAccountRef?.take(8) ?: "<none>"}"
         }
-    }
-
-    /** Awaits off-main card cancellation before route commit, without claiming transcript suppression. */
-    internal suspend fun dismissNotificationRouteCards(
-        accountRef: String,
-        groupIdHex: String,
-    ) {
-        val target = conversationOpenDismissalTarget(accountRef, groupIdHex) ?: return
-        runCatchingCancellable {
-            localNotificationPresenter.dismissConversationMessages(
-                target.accountRef,
-                target.groupIdHex,
-                dispatcher = notificationCardCancellationDispatcher,
-            )
-        }.onFailure { appStateDebug { "notification route dismiss failed group=${target.groupIdHex.take(8)}" } }
     }
 
     /** Publish Compose ownership immediately, then dismiss existing cards off main unless [dismissOpened] is false. */

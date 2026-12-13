@@ -1,0 +1,183 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListBulkLeaveUi.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ChatDepartureProgressView",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListBulkLeaveUi.kt",
+        "anchor": "fun ChatDepartureProgressView(",
+        "test_ids": [
+          "CHL-026",
+          "CHL-027",
+          "CHL-028"
+        ]
+      },
+      {
+        "surface": "BulkLeaveReviewSkippedNote",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListBulkLeaveUi.kt",
+        "anchor": "fun BulkLeaveReviewSkippedNote(",
+        "test_ids": [
+          "CHL-026"
+        ]
+      },
+      {
+        "surface": "BulkLeaveResultContent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListBulkLeaveUi.kt",
+        "anchor": "fun BulkLeaveResultContent(",
+        "test_ids": [
+          "CHL-026"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "R.string.chat_bulk_leave_outcome_completed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListBulkLeaveUi.kt",
+        "anchor": "R.string.chat_bulk_leave_outcome_completed",
+        "test_ids": [
+          "CHL-026"
+        ]
+      },
+      {
+        "surface": "R.string.chat_bulk_leave_outcome_pending",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListBulkLeaveUi.kt",
+        "anchor": "R.string.chat_bulk_leave_outcome_pending",
+        "test_ids": [
+          "CHL-026"
+        ]
+      },
+      {
+        "surface": "R.string.chat_bulk_leave_reason_already_left",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListBulkLeaveUi.kt",
+        "anchor": "R.string.chat_bulk_leave_reason_already_left",
+        "test_ids": [
+          "CHL-026"
+        ]
+      },
+      {
+        "surface": "R.string.chat_bulk_leave_reason_leave_blocked_last_admin",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListBulkLeaveUi.kt",
+        "anchor": "R.string.chat_bulk_leave_reason_leave_blocked_last_admin",
+        "test_ids": [
+          "CHL-026"
+        ]
+      },
+      {
+        "surface": "R.string.chat_bulk_leave_reason_pending_invite",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListBulkLeaveUi.kt",
+        "anchor": "R.string.chat_bulk_leave_reason_pending_invite",
+        "test_ids": [
+          "CHL-026"
+        ]
+      },
+      {
+        "surface": "R.string.chat_bulk_leave_reason_sole_member",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListBulkLeaveUi.kt",
+        "anchor": "R.string.chat_bulk_leave_reason_sole_member",
+        "test_ids": [
+          "CHL-026"
+        ]
+      },
+      {
+        "surface": "R.string.chat_bulk_leave_reason_successor_skipped",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListBulkLeaveUi.kt",
+        "anchor": "R.string.chat_bulk_leave_reason_successor_skipped",
+        "test_ids": [
+          "CHL-026"
+        ]
+      },
+      {
+        "surface": "R.string.chat_bulk_leave_result_summary",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListBulkLeaveUi.kt",
+        "anchor": "R.string.chat_bulk_leave_result_summary",
+        "test_ids": [
+          "CHL-026"
+        ]
+      },
+      {
+        "surface": "R.string.chat_bulk_leave_result_summary_with_unfinished",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListBulkLeaveUi.kt",
+        "anchor": "R.string.chat_bulk_leave_result_summary_with_unfinished",
+        "test_ids": [
+          "CHL-026"
+        ]
+      },
+      {
+        "surface": "R.string.chat_bulk_leave_review_skipped_header",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListBulkLeaveUi.kt",
+        "anchor": "R.string.chat_bulk_leave_review_skipped_header",
+        "test_ids": [
+          "CHL-026"
+        ]
+      },
+      {
+        "surface": "R.string.chat_departure_admin_granted",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListBulkLeaveUi.kt",
+        "anchor": "R.string.chat_departure_admin_granted",
+        "test_ids": [
+          "CHL-026",
+          "CHL-027",
+          "CHL-028"
+        ]
+      },
+      {
+        "surface": "R.string.close",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListBulkLeaveUi.kt",
+        "anchor": "R.string.close",
+        "test_ids": [
+          "CHL-026",
+          "CHL-027",
+          "CHL-028"
+        ]
+      },
+      {
+        "surface": "R.string.retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListBulkLeaveUi.kt",
+        "anchor": "R.string.retry",
+        "test_ids": [
+          "CHL-026",
+          "CHL-027",
+          "CHL-028"
+        ]
+      },
+      {
+        "surface": "R.string.toast_couldnt_leave_chat",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListBulkLeaveUi.kt",
+        "anchor": "R.string.toast_couldnt_leave_chat",
+        "test_ids": [
+          "CHL-026"
+        ]
+      },
+      {
+        "surface": "R.string.toast_demoted_but_couldnt_leave",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListBulkLeaveUi.kt",
+        "anchor": "R.string.toast_demoted_but_couldnt_leave",
+        "test_ids": [
+          "CHL-026",
+          "CHL-027",
+          "CHL-028"
+        ]
+      },
+      {
+        "surface": "R.string.toast_leave_not_confirmed_history_kept",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListBulkLeaveUi.kt",
+        "anchor": "R.string.toast_leave_not_confirmed_history_kept",
+        "test_ids": [
+          "CHL-026",
+          "CHL-027",
+          "CHL-028"
+        ]
+      },
+      {
+        "surface": "R.string.toast_make_another_admin_before_leaving",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListBulkLeaveUi.kt",
+        "anchor": "R.string.toast_make_another_admin_before_leaving",
+        "test_ids": [
+          "CHL-026"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

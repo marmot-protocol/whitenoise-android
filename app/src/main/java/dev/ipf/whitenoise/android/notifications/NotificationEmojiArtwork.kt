@@ -98,12 +98,13 @@ internal suspend fun notificationEmojiArtwork(
     text: String,
     sourceText: String? = text,
 ): NotificationEmojiArtifact? {
+    // Fast-path plain text without switching to Dispatchers.IO when no shortcode can match.
+    val codes = notificationEmojiCodes(text, sourceText)
+    if (codes.isEmpty()) return null
     var artifact: NotificationEmojiArtifact? = null
     var handedOff = false
     return try {
         withContext(Dispatchers.IO) {
-            val codes = notificationEmojiCodes(text, sourceText)
-            if (codes.isEmpty()) return@withContext null
             val bitmaps = mutableListOf<Bitmap>()
             val readBudget = EmojiReadBudget()
             try {

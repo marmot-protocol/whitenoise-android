@@ -661,7 +661,6 @@
     <string name="notification_categories_loading">Carregando categorias de notificações…</string>
     <string name="toast_notification_scope_update_failed">Não foi possível atualizar esta configuração de notificação</string>
     <string name="toast_notification_settings_unavailable">Não foi possível abrir as configurações de notificações</string>
-    <string name="switching_to_account">Mudando para %1$s</string>
     <string name="read_only">A chave privada está armazenada em um assinador externo</string>
     <string name="active">Ativo</string>
     <string name="copied">Copiado</string>
@@ -1416,7 +1415,6 @@
     <string name="actions_for">Ações para %1$s</string>
     <string name="chat_folder_name">Nome da pasta</string>
     <string name="folder_manual_hint">As conversas adicionadas aqui permanecem, mesmo que não correspondam às regras.</string>
-    <string name="folder_rules">Regras automáticas</string>
     <string name="folder_keyword_hint">Corresponde a títulos de conversas ou descrições de grupos, além de conversas com qualquer pessoa selecionada.</string>
     <string name="folder_rule_hint">Uma conversa deve corresponder a qualquer pessoa ou palavra-chave e depois a todas as categorias selecionadas. Sem pessoas ou palavras-chave, valem só as categorias. Conversas removidas voltam se ainda corresponderem.</string>
     <string name="folder_preview">Pré-visualização</string>

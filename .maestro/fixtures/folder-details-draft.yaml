@@ -14,7 +14,7 @@ name: folder-details-draft
 - scrollUntilVisible:
     element:
       id: folder.showWhenEmpty
-    direction: DOWN
+    direction: UP
 - assertVisible:
     id: folder.showWhenEmpty
     checked: false
@@ -25,7 +25,15 @@ name: folder-details-draft
     checked: true
 - scrollUntilVisible:
     element:
+      id: folder.sort
+    direction: UP
+- tapOn:
+    id: folder.sort
+- scrollUntilVisible:
+    element:
       id: folder.sort.NAME
     direction: DOWN
 - tapOn:
+    id: folder.sort.NAME
+- assertNotVisible:
     id: folder.sort.NAME

@@ -27,6 +27,13 @@ internal data class DisplayThumbnailSource(
     }
 }
 
+/** Decoded derivative together with its authenticated envelope provenance and generation token. */
+internal data class StoredDisplayThumbnail(
+    val source: DisplayThumbnailSource,
+    val thumbnail: MediaThumbnail,
+    val token: DisplayThumbnailToken,
+)
+
 /** A source-scoped publication fence retained only while a reader or encoder owns it. */
 internal class DisplayThumbnailToken internal constructor(
     internal val source: DisplayThumbnailSource,
@@ -234,7 +241,15 @@ internal class PersistentDisplayThumbnails(
         token: DisplayThumbnailToken,
     ): MediaThumbnail? {
         if (token.source != source || !isCurrent(token) || source.ciphertextTag.isBlank()) return null
-        for (edge in thumbnailDecodeBuckets.filter { it >= requestedEdge }) {
+        // When the caller passes 0 (pre-warm before layout), prefer the sharpest stored derivative so the
+        // first bubble frame does not trigger an immediate second disk read for a larger bucket.
+        val buckets =
+            if (requestedEdge == 0) {
+                thumbnailDecodeBuckets.reversed()
+            } else {
+                thumbnailDecodeBuckets.filter { it >= requestedEdge }
+            }
+        for (edge in buckets) {
             val entry = decodeBucketIfValid(source, edge) ?: continue
             if (isCurrent(token)) return entry
             entry.bitmap.recycle()
@@ -264,6 +279,53 @@ internal class PersistentDisplayThumbnails(
                 }
             }
         }
+    }
+
+    /**
+     * Reads the sharpest stored derivative for [attachmentKey] before a timeline record supplies its reference.
+     * The authenticated envelope header binds provenance and dimensions; callers must still verify MDK retention
+     * and [isCurrent] before publishing into memory.
+     */
+    fun readStoredByAttachmentKey(attachmentKey: String): StoredDisplayThumbnail? {
+        if (attachmentKey.isBlank()) return null
+        // Sharpest edge first; a miss moves on to the next edge, while a hit or a stale read ends the search.
+        val outcome =
+            thumbnailDecodeBuckets
+                .reversed()
+                .asSequence()
+                .map { edge -> readStoredAtEdge(attachmentKey, edge) }
+                .firstOrNull { it !is StoredEdgeRead.Miss }
+        return (outcome as? StoredEdgeRead.Hit)?.stored
+    }
+
+    /** Reads one edge's slot for [attachmentKey]: a miss to keep searching, a stale slot to stop, or a hit. */
+    @Suppress("ReturnCount") // Fail closed at each provenance or invalidation boundary.
+    private fun readStoredAtEdge(
+        attachmentKey: String,
+        edge: Int,
+    ): StoredEdgeRead {
+        val key = slot(attachmentKey, edge)
+        val bytes = disk.get(key) ?: return StoredEdgeRead.Miss
+        val header = parseHeader(bytes)
+        if (header == null) {
+            synchronized(publicationLock) { disk.discardIfMatches(key, bytes) }
+            return StoredEdgeRead.Miss
+        }
+        if (header.source.attachmentKey != attachmentKey || header.edge != edge) return StoredEdgeRead.Miss
+        val token = captureGeneration(header.source)
+        // The token is captured after the read, so a removal that finished in between must still be caught:
+        // removal deletes every slot before it completes, so a slot that is gone now means these bytes are stale.
+        if (!isCurrent(token) || !disk.containsAfterHydration(key)) return StoredEdgeRead.Stale
+        val bitmap = runCatching { decodePixels(bytes, header.offset, header.length) }.getOrNull()
+        if (bitmap == null) {
+            synchronized(publicationLock) { disk.discardIfMatches(key, bytes) }
+            return StoredEdgeRead.Miss
+        }
+        if (isCurrent(token)) {
+            return StoredEdgeRead.Hit(StoredDisplayThumbnail(header.source, MediaThumbnail(bitmap, header.edge), token))
+        }
+        bitmap.recycle()
+        return StoredEdgeRead.Stale
     }
 
     /**
@@ -427,6 +489,20 @@ internal class PersistentDisplayThumbnails(
         private const val MAGIC = 0x574e5402
         private const val QUALITY = 85
     }
+}
+
+/** Outcome of reading one edge's slot: keep searching, stop because the slot is stale, or a verified hit. */
+private sealed interface StoredEdgeRead {
+    /** No usable slot at this edge. */
+    data object Miss : StoredEdgeRead
+
+    /** The slot was removed or invalidated underneath the read, so no sharper or softer edge may be trusted. */
+    data object Stale : StoredEdgeRead
+
+    /** A decoded, current derivative. */
+    class Hit(
+        val stored: StoredDisplayThumbnail,
+    ) : StoredEdgeRead
 }
 
 /**

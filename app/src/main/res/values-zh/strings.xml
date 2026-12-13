@@ -642,7 +642,6 @@
     <string name="notification_categories_loading">正在加载通知类别…</string>
     <string name="toast_notification_scope_update_failed">无法更新此通知设置</string>
     <string name="toast_notification_settings_unavailable">无法打开通知设置</string>
-    <string name="switching_to_account">正在切换到%1$s</string>
     <string name="read_only">私钥存储在外部签名器中</string>
     <string name="active">活跃</string>
     <string name="copied">已复制</string>
@@ -1398,7 +1397,6 @@
     <string name="actions_for">%1$s 的操作</string>
     <string name="chat_folder_name">文件夹名称</string>
     <string name="folder_manual_hint">在此添加的聊天会保留，即使不符合规则。</string>
-    <string name="folder_rules">自动规则</string>
     <string name="folder_keyword_hint">匹配聊天标题或群组描述，也包括与任一所选人员的聊天。</string>
     <string name="folder_rule_hint">聊天须匹配任一人员或关键词，再匹配所有所选类别。未选人员或关键词时，仅按类别。移除的聊天若仍匹配会重新出现。</string>
     <string name="folder_preview">预览</string>

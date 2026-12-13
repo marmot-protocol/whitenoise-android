@@ -163,6 +163,7 @@ internal fun ComposerBar(
     onCancelReply: () -> Unit,
     onSend: (text: String, onAccepted: () -> Unit) -> Unit,
     onSendWithPresentation: ((String, (String?) -> Unit) -> Unit)? = null,
+    agentModelAllowsSend: (@Composable (String) -> Boolean)? = null,
     modifier: Modifier = Modifier,
     initialDraft: TextFieldValue = TextFieldValue(""),
     onDraftChange: (TextFieldValue, Boolean) -> Unit = { _, _ -> },
@@ -438,21 +439,8 @@ internal fun ComposerBar(
     // baseline.
     var preEditFieldValue by textState.preEditState
     var composerTextEditOwnerId by remember(draftKey) { mutableStateOf<String?>(null) }
-    // Claim focus on edit-entry so the IME opens with the caret at the end
-    // of the prefill, without making the user tap the field a second time.
-    // `composerFocus` is now hoisted in via a parameter (#589) so the
-    // conversation screen's resume observer can drive focus too.
-    // Keyed on editingMessageId only: prefill once when an edit session starts,
-    // not on every reprojection of editingInitialText — otherwise a background
-    // timeline update would overwrite the user's in-progress edit.
     LaunchedEffect(editingMessageId) {
         if (editingMessageId != null) {
-            // Save the in-flight composer once per edit session, then push
-            // the message's current text into the input so the user edits
-            // from where it stands today (which is the latest applied edit
-            // if there's already an edit chain). Selection at `length` lands
-            // the caret past the last character — same caret model as a
-            // long-press-to-edit on every other modern chat composer.
             if (preEditFieldValue == null) preEditFieldValue = textFieldValue
             val prefill = editingInitialText.orEmpty()
             textState.updateValue(TextFieldValue(text = prefill, selection = TextRange(prefill.length)))
@@ -460,13 +448,10 @@ internal fun ComposerBar(
             onBottomInputChanged()
             runCatching { composerFocus.requestFocus() }
             softwareKeyboardController?.show()
-        } else if (preEditFieldValue != null) {
-            // Edit cancelled or submitted: restore the draft the user had
-            // been composing before they tapped Edit (text + original caret).
-            textState.updateValue(preEditFieldValue ?: TextFieldValue(""))
-            preEditFieldValue = null
-            composerTextEditOwnerId = null
         } else {
+            // Edit cancelled or submitted: restore the draft the user had before tapping Edit.
+            preEditFieldValue?.let(textState::updateValue)
+            preEditFieldValue = null
             composerTextEditOwnerId = null
         }
     }
@@ -697,15 +682,7 @@ internal fun ComposerBar(
     val attachmentSendEnabled = !attachmentsPreparing && !attachmentSendInFlight && onSendAttachments != null
 
     /** Rechecks dictation ownership and pending completion before ordinary Send. */
-    fun originDictationRequiresCompletion(): Boolean =
-        dictationAccountRef != null &&
-            dictationGroupIdHex != null &&
-            dictationController?.isOwnedBy(dictationAccountRef, dictationGroupIdHex) == true &&
-            dictationController.completionControlsRequired
-
-    /** This action while no dictation owns the draft, refused again on tap, for controls that leave the composer. */
-    fun (() -> Unit).unlessDictationOwnsDraft(): (() -> Unit)? =
-        if (originDictationRequiresCompletion()) null else ({ if (!originDictationRequiresCompletion()) this() })
+    fun dictationMustFinish() = dictationController.requiresComposerCompletion(dictationAccountRef, dictationGroupIdHex)
 
     // Translate mode belongs to one draft; edits keep the original text, so the mode closes for them.
     LaunchedEffect(composerTranslation, editingMessageId) {
@@ -716,8 +693,9 @@ internal fun ComposerBar(
     val translation = composerTranslation?.takeIf { editingMessageId == null }
     val activeTranslation = translation?.takeIf { it.active }
     val finishControlMorph = LocalFinishControlMorph.current
+    val modelCheck = composerModelSendCheck(agentModelAllowsSend, textState, translation)
     val submitMessage: () -> Unit = submit@{
-        if (originDictationRequiresCompletion()) return@submit
+        if (dictationMustFinish()) return@submit
         finishControlMorph()
         // An IME can commit text and request Send before the next composition.
         // Eligibility and submission must use the same live editor content.
@@ -725,6 +703,7 @@ internal fun ComposerBar(
         // Translate mode sends only a current translation of this exact text, never the source text instead.
         val outgoing =
             translation?.let { it.outgoingFor(acceptanceToken.text) ?: return@submit } ?: acceptanceToken.text
+        if (modelCheck?.blocks(outgoing, hasPendingAttachments) == true) return@submit
         if (hasPendingAttachments && editingMessageId == null) {
             if (!attachmentsPreparing && !attachmentSendInFlight && onSendAttachments != null) {
                 attachmentSendInFlight = true
@@ -783,11 +762,12 @@ internal fun ComposerBar(
         if (editingMessageId == null) onDraftChange(value, textChanged)
     }
 
-    /** Deletes the current selection or previous code point and repairs mention tokens before publishing. */
+    val repairAndApply: (TextFieldValue, TextFieldValue) -> Unit = { old, next ->
+        applyComposerFieldValue(editorEmoji.value.repair(old, next, mentionPickerEnabled))
+    }
+
     fun deleteFromComposer() {
-        val old = textFieldValue
-        val proposed = deleteComposerSelectionOrPreviousCodePoint(old) ?: return
-        applyComposerFieldValue(editorEmoji.value.repair(old, proposed, mentionPickerEnabled))
+        deleteComposerSelectionOrPreviousCodePoint(textFieldValue)?.let { repairAndApply(textFieldValue, it) }
     }
 
     /** Switches the bottom inset to the emoji pane while retaining its measured height for the composer cap. */
@@ -1199,7 +1179,7 @@ internal fun ComposerBar(
                 val showDictationRecovery =
                     dictationOwnedByComposer && dictationController?.recoveryHandedToComposer == true
                 if (showDictationRecovery) {
-                    Box(Modifier.floatingDictationAnchor()) {
+                    Box(Modifier.floatingDictationAnchor().composerFabContent()) {
                         ConversationDictationRecoveryStatus(
                             checkNotNull(dictationController).composerAccess(
                                 checkNotNull(dictationAccountRef),
@@ -1381,7 +1361,7 @@ internal fun ComposerBar(
                         hidden = dictationActiveInComposer,
                         twoSlots = (showMicButton && voiceRecordingController.locked) || stopBesideVoice,
                     )
-                val ordinarySendAlpha = if (originDictationRequiresCompletion()) 0.38f else 1f
+                val ordinarySendAlpha = if (dictationMustFinish()) 0.38f else 1f
                 // Translate mode shows Send only once the translation of this draft is ready; the gate in
                 // submitMessage stays as the safety net for Enter and the keyboard's Send action.
                 val translationReady by remember(textState, translation) {
@@ -1391,7 +1371,8 @@ internal fun ComposerBar(
                 }
                 val translationSendHidden = translation?.active == true && !draftBlank && !translationReady
                 val primaryActionEnabled =
-                    !originDictationRequiresCompletion() &&
+                    modelCheck?.allowed != false &&
+                        !dictationMustFinish() &&
                         (!showMicButton || !draftBlank || hasPendingAttachments) &&
                         (!hasPendingAttachments || editingMessageId != null || attachmentSendEnabled) &&
                         translationReady
@@ -1515,27 +1496,25 @@ internal fun ComposerBar(
                                     }
                                 },
                             attachmentSheetOpen = false,
-                            attachmentMenu = { bounds, textShortcuts ->
-                                ComposerAttachmentMenu(
-                                    onRouteOrigin = onAttachmentRouteOrigin,
-                                    anchorBounds = bounds,
-                                    expanded = attachmentSheetState.isOpen,
-                                    onDismiss = draftOverlays.guard(attachmentSheetState::dismiss),
-                                    textShortcuts = textShortcuts.onlyHidden(hiddenMenuShortcuts),
-                                    onCustomize = beginCustomization?.takeUnless { transactionActive },
-                                    onCamera = plus.hidden(ComposerShortcut.Camera),
-                                    onGallery = plus.hidden(ComposerShortcut.Gallery),
-                                    onSearchGifs = plus.hidden(ComposerShortcut.Gif),
-                                    onFiles = plus.hidden(ComposerShortcut.Files),
-                                    onLocation = plus.hidden(ComposerShortcut.Location),
-                                    onUser = plus.hidden(ComposerShortcut.Person),
-                                    onContact = plus.hidden(ComposerShortcut.Contact),
-                                    onPoll = plus.hidden(ComposerShortcut.Poll),
-                                    onSticker = plus.hidden(ComposerShortcut.Sticker),
-                                    onVoiceNote = plus.hidden(ComposerShortcut.VoiceNote),
-                                    overlayBackRegistrar = overlayBackRegistrar,
-                                )
-                            },
+                            attachmentMenu =
+                                rememberComposerBarAttachmentMenu(
+                                    plus,
+                                    attachmentSheetState,
+                                    draftOverlays,
+                                    hiddenMenuShortcuts,
+                                    beginCustomization?.takeUnless { transactionActive },
+                                    onAttachmentRouteOrigin,
+                                    overlayBackRegistrar,
+                                    rememberComposerTimestampPicker(
+                                        draftKey,
+                                        draftAccountRef,
+                                        draftGroupIdHex,
+                                        appState?.runtimeGeneration,
+                                        guards.canEditDraft,
+                                        textState,
+                                        repairAndApply,
+                                    ),
+                                ),
                             // Close the active popup before Back reaches the keyboard.
                             preImeBackEnabled =
                                 !openComposerOverlay && preImeHandlesBack(closeSendingIdentity, closeExplanation),
@@ -1830,8 +1809,8 @@ internal fun ComposerBar(
                         onSearchContentHeightChange = { measured ->
                             if (measured > 0.dp) composerEmojiSearchRowHeight = measured
                         },
-                        onBrowseSets = onBrowseEmojiSets?.unlessDictationOwnsDraft(),
-                        onOpenSettings = onOpenEmojiSettings?.unlessDictationOwnsDraft(),
+                        onBrowseSets = onBrowseEmojiSets?.unlessDictationOwnsDraft(::dictationMustFinish),
+                        onOpenSettings = onOpenEmojiSettings?.unlessDictationOwnsDraft(::dictationMustFinish),
                     )
                 }
             }

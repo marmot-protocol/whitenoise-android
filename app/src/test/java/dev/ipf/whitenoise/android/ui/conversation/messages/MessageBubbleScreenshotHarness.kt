@@ -95,6 +95,7 @@ open class MessageBubbleScreenshotFixtures {
         selected: Boolean = false,
         textSelectionMode: Boolean = false,
         isActionMenuOpen: Boolean = false,
+        showSenderName: Boolean = false,
         parseMarkdown: suspend (String) -> MarkdownDocumentFfi = ::markdown,
     ) = MessageBubble(
         item = item,
@@ -121,6 +122,7 @@ open class MessageBubbleScreenshotFixtures {
         onQuickReactionsSave = {},
         onReplyPreviewClick = {},
         showSenderAvatar = showSenderAvatar,
+        showSenderName = showSenderName,
         parseMarkdown = parseMarkdown,
     )
 
@@ -497,6 +499,7 @@ abstract class MessageBubbleControllerScreenshotTest(
         selected: Boolean = false,
         textSelectionMode: Boolean = false,
         isActionMenuOpen: Boolean = false,
+        showSenderName: Boolean = false,
         parseMarkdown: suspend (String) -> MarkdownDocumentFfi = ::markdown,
     ) = InertMessageBubble(
         item = item,
@@ -506,6 +509,7 @@ abstract class MessageBubbleControllerScreenshotTest(
         selected = selected,
         textSelectionMode = textSelectionMode,
         isActionMenuOpen = isActionMenuOpen,
+        showSenderName = showSenderName,
         parseMarkdown = parseMarkdown,
     )
 }

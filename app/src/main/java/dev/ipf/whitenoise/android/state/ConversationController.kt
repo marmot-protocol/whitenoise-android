@@ -768,13 +768,7 @@ class ConversationController(
     internal val durableAcceptanceCallbacks =
         appState.durableAcceptanceCallbacks(conversationAccountRef, initialGroup.groupIdHex)
     private val initialTimeline =
-        initialConversationTimeline(
-            preview = initialTimelinePreview,
-            accountIdHex = conversationAccountIdHex,
-            groupIdHex = initialGroup.groupIdHex,
-            pendingConfirmation = group.pendingConfirmation || initialInviteConfirmationUnresolved,
-            optimisticMessages = optimisticMessages.values,
-        )
+        buildInitialTimeline(initialTimelinePreview, initialGroup, initialInviteConfirmationUnresolved)
 
     /** Whether construction had enough complete local UI state to paint a real bubble. */
     val hadInitialTimelineSeed: Boolean = initialTimeline.isNotEmpty()
@@ -918,6 +912,9 @@ class ConversationController(
      * retries or cancels (#4902). Main-thread only; a failed read is not kept, so the next composition reads again.
      */
     internal val nativeAttachmentStateReads = HashMap<String, NativeAttachmentStateRead>()
+
+    /** Single-flight registry of seed display-thumbnail warms for this conversation. */
+    internal val displayThumbnailWarms = DisplayThumbnailWarmRegistry()
     private val stickers = appState.stickersFor(conversationAccountRef)
 
     /** The bound account's sticker packs, shared with its other conversations. */
@@ -991,7 +988,7 @@ class ConversationController(
     internal val inboundVisibleHostAttempt = HostPerformanceAttemptSlot()
     internal var inboundVisibleHostGeneration by mutableLongStateOf(0L)
         private set
-    private val outboundVisibleHostAttempts = HostPerformanceAttemptRegistry()
+    internal val outboundVisibleHostAttempts = HostPerformanceAttemptRegistry()
     internal val conversationHostStarted = kotlinx.coroutines.flow.MutableStateFlow(ConversationHostStartState())
     internal val foregroundSweepScheduleSignals = Channel<Unit>(Channel.CONFLATED)
 
@@ -1715,6 +1712,7 @@ class ConversationController(
         replyVersion: Long = replySelectionVersion,
         beforeQueue: () -> Boolean = { true },
         stageReplyInDraft: Boolean = true,
+        presentationId: String? = null,
     ): QueuedAttachmentSend? {
         if (!canQueue()) return null
         val account =
@@ -1740,19 +1738,12 @@ class ConversationController(
         val now = nowSeconds()
         val retentionSnapshot = group.disappearingMessageSecs
         val trimmedCaption = caption?.trim()?.takeIf { it.isNotBlank() }
-        val placeholderName =
-            if (attachments.size == 1) {
-                attachments.first().fileName
-            } else {
-                "${attachments.size} attachments"
-            }
-        val body = trimmedCaption ?: "📎 $placeholderName"
         val optimistic =
             try {
                 appState.measureHostPerformance(HostPerformanceOperationFfi.MEDIA_PREPARE) {
                     pendingAttachmentRecord(
                         tempId = tempId,
-                        body = body,
+                        caption = trimmedCaption,
                         attachments = attachments,
                         now = now,
                         replyTarget = target,
@@ -1788,19 +1779,24 @@ class ConversationController(
                 MessageStatus.Pending,
                 timelineOrder = optimisticOrder,
                 retentionAtSendSeconds = retentionAtSendSeconds,
+                presentationId = presentationId ?: key,
             )
         optimisticSendPhases[key] = OptimisticSendPhase.PRE_ACCEPTANCE
         messageById[tempId] = optimistic
         // Do not expose this attempt to an unrelated reveal while preparation is suspended. Once
         // registered, the optimistic row is published synchronously in the same main-thread turn.
-        outboundVisibleHostAttempts.register(tempId, outboundVisibleAttempt)
+        if (presentationId == null) {
+            outboundVisibleHostAttempts.register(tempId, outboundVisibleAttempt)
+        } else {
+            outboundVisibleAttempt.cancel()
+        }
         publishTimelineFromIndexes()
         // Media sends bump the chat-list row like text sends do: the
         // optimistic body is the caption or the attachment placeholder, so the
         // row and the bubble read the same. The engine echo folds by the
         // confirmed id recorded at commit time, so the placeholder never
         // outlives reconciliation.
-        val preview = sentPreview(tempId, body, optimistic.contentTokens, now)
+        val preview = sentPreview(tempId, optimistic.plaintext, optimistic.contentTokens, now)
         appState.boundChats(conversationAccountRef)?.applyOptimisticSentPreview(group.groupIdHex, preview)
         appState.pendingSendDiagnostics.startMediaSend(tempId)
         return QueuedAttachmentSend(account, key, tempId, optimisticOrder, optimistic)

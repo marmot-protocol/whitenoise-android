@@ -49,8 +49,17 @@ internal class StartupChatListPrefetchSlot {
 }
 
 /** Starts the remembered account's read for [runtime] before it starts, replacing any earlier one. */
-internal fun WhiteNoiseAppState.beginStartupChatListPrefetch(runtime: MarmotInterface) =
-    accountSwitchHandoff.startupPrefetch.replace(launchStartupChatListPrefetch(runtime))
+internal fun WhiteNoiseAppState.beginStartupChatListPrefetch(runtime: MarmotInterface) {
+    val skipForNotificationLaunch =
+        notificationOpenPriority.hasEligibleColdStartMessageTarget(
+            appLockRequired = appLock.required,
+            appLockScreenVisible = appLock.screenVisible,
+            appLockEvaluationPending = appLock.evaluationPending,
+        )
+    accountSwitchHandoff.startupPrefetch.replace(
+        if (skipForNotificationLaunch) null else launchStartupChatListPrefetch(runtime),
+    )
+}
 
 /** Discards rows from a failed startup or from before a local migration write. */
 internal fun WhiteNoiseAppState.abandonStartupChatListPrefetch() = accountSwitchHandoff.startupPrefetch.replace(null)
