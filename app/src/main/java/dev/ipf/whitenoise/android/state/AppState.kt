@@ -3253,12 +3253,9 @@ class WhiteNoiseAppState private constructor(
             prepared: PreparedAccountSessionActivation,
         ) {
             val currentStartupProfiles = startupSeeds(prepared.profilePresentation)
-            if (switchingAccounts) {
-                clearInMemoryMediaCaches()
-                clearCrossAccountCaches()
-                notificationDelivery.localNotificationSettings = null
-            }
-            stageAccountSwitchLocalSnapshot(label, switchingAccounts, generation, pickerSnapshot(prepared))
+            val currentSnapshot = pickerSnapshot(prepared)
+            if (switchingAccounts) clearPreviousAccountState()
+            stageAccountSwitchLocalSnapshot(label, switchingAccounts, generation, currentSnapshot)
             currentStartupProfiles.forEach(::applyAccountSwitchProfileSeed)
             activeAccountRef = label
             firstRunChats.complete(label)
@@ -3372,7 +3369,7 @@ class WhiteNoiseAppState private constructor(
      * and profile picture on every switch is gratuitous network + battery
      * cost. The L2 disk cache is also deliberately preserved.
      */
-    private fun clearInMemoryMediaCaches() {
+    internal fun clearInMemoryMediaCaches() {
         assertMainThread { "clearInMemoryMediaCaches" }
         displayThumbnails.retirePending()
         pendingSendDiagnostics.clear()
@@ -3482,7 +3479,7 @@ class WhiteNoiseAppState private constructor(
      * this boundary must never grow another hand-maintained field list.
      * Also retires in-flight observations before another identity becomes active.
      */
-    private fun clearCrossAccountCaches() {
+    internal fun clearCrossAccountCaches() {
         assertMainThread { "clearCrossAccountCaches" }
         dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
             .resetForAccount()

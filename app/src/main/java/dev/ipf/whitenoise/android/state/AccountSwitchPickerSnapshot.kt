@@ -8,6 +8,13 @@ internal fun WhiteNoiseAppState.pickerSnapshot(prep: PreparedAccountSessionActiv
     return latestPickerProfiles(snapshot)
 }
 
+/** Drops the previous account's in-memory media, caches and notification settings at publication. */
+internal fun WhiteNoiseAppState.clearPreviousAccountState() {
+    clearInMemoryMediaCaches()
+    clearCrossAccountCaches()
+    notificationDelivery.localNotificationSettings = null
+}
+
 /** An authoritative profile edit can land while rows, avatars or shortcut removal are pending. */
 internal fun WhiteNoiseAppState.latestPickerProfiles(snapshot: AccountSwitchLocalSnapshot): AccountSwitchLocalSnapshot {
     val revisions = snapshot.pickerRevisions
