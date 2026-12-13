@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
@@ -51,56 +52,9 @@ class ComposerEditStartCoverageTest {
         val sendMotion = ComposerSendMotion()
         val editingId = mutableStateOf<String?>(null)
         val observed = mutableListOf<ComposerEditFlightGeometry>()
-        var editMotion: ComposerEditMotion? = null
-        var layout: TextLayoutResult? = null
-        composeRule.mainClock.autoAdvance = false
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 1f) {
-                CompositionLocalProvider(
-                    LocalSystemAnimationsEnabled provides true,
-                    LocalComposerEditGeometryObserver provides { observed += it },
-                ) {
-                    ComposerMotionHost(sendMotion, editingId.value, true) {
-                        editMotion = LocalComposerEditMotion.current
-                        Box(Modifier.fillMaxSize().background(Color.Black)) {
-                            Text(
-                                text = "Edit me without waiting",
-                                style = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
-                                onTextLayout = { layout = it },
-                                modifier = Modifier.align(Alignment.TopEnd).padding(24.dp),
-                            )
-                            Box(
-                                Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .fillMaxWidth()
-                                    .height(72.dp)
-                                    .onGloballyPositioned {
-                                        sendMotion.sourceSurface = it
-                                        sendMotion.sourceEditor = it
-                                    },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        composeRule.waitForIdle()
-        val motion = checkNotNull(editMotion)
+        val (motion, layout) = mountColdKeyboardHost(sendMotion, editingId, observed)
         val frame = Rect(120f, 120f, 340f, 190f)
-        val source =
-            ComposerEditSource(
-                messageIdHex = "ee".repeat(32),
-                text = "Edit me without waiting",
-                layout = checkNotNull(layout),
-                frameBoundsOnScreen = frame,
-                textBoundsOnScreen = Rect(132f, 128f, 328f, 182f),
-                fill = Color(0xFF2B6CB0),
-                contentColor = Color.White,
-                borderColor = Color.Transparent,
-                strokeWidthPx = 0f,
-                cornerRadiusPx = 16f,
-                paragraphDirection = ResolvedTextDirection.Ltr,
-            )
+        val source = coldEditSource(frame, layout)
         sendMotion.sourceFill = Color.DarkGray
         sendMotion.sourceTopRadius = 24f
         sendMotion.sourceBottomRadius = 24f
@@ -143,4 +97,66 @@ class ComposerEditStartCoverageTest {
             previous = h
         }
     }
+
+    /** Mounts the motion host over a dark transcript with a bottom composer and no keyboard inset. */
+    private fun mountColdKeyboardHost(
+        sendMotion: ComposerSendMotion,
+        editingId: MutableState<String?>,
+        observed: MutableList<ComposerEditFlightGeometry>,
+    ): Pair<ComposerEditMotion, TextLayoutResult> {
+        var editMotion: ComposerEditMotion? = null
+        var layout: TextLayoutResult? = null
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 1f) {
+                CompositionLocalProvider(
+                    LocalSystemAnimationsEnabled provides true,
+                    LocalComposerEditGeometryObserver provides { observed += it },
+                ) {
+                    ComposerMotionHost(sendMotion, editingId.value, true) {
+                        editMotion = LocalComposerEditMotion.current
+                        Box(Modifier.fillMaxSize().background(Color.Black)) {
+                            Text(
+                                text = "Edit me without waiting",
+                                style = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
+                                onTextLayout = { layout = it },
+                                modifier = Modifier.align(Alignment.TopEnd).padding(24.dp),
+                            )
+                            Box(
+                                Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .height(72.dp)
+                                    .onGloballyPositioned {
+                                        sendMotion.sourceSurface = it
+                                        sendMotion.sourceEditor = it
+                                    },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        return checkNotNull(editMotion) to checkNotNull(layout)
+    }
+
+    /** An LTR bubble at [frame] with a blue fill, as the long-press menu hands it to the edit flight. */
+    private fun coldEditSource(
+        frame: Rect,
+        layout: TextLayoutResult,
+    ): ComposerEditSource =
+        ComposerEditSource(
+            messageIdHex = "ee".repeat(32),
+            text = "Edit me without waiting",
+            layout = layout,
+            frameBoundsOnScreen = frame,
+            textBoundsOnScreen = Rect(132f, 128f, 328f, 182f),
+            fill = Color(0xFF2B6CB0),
+            contentColor = Color.White,
+            borderColor = Color.Transparent,
+            strokeWidthPx = 0f,
+            cornerRadiusPx = 16f,
+            paragraphDirection = ResolvedTextDirection.Ltr,
+        )
 }

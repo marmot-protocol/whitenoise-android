@@ -24,6 +24,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
@@ -366,8 +367,12 @@ class ComposerEditMotionTest {
             editingId.value = null
             Snapshot.sendApplyNotifications()
         }
-        composeRule.mainClock.advanceTimeByFrame()
-        composeRule.waitForIdle()
+        // One frame runs the clear and the next removes the overlay, which hit-tests above the transcript until then.
+        repeat(2) {
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+        }
+        composeRule.onNodeWithTag(COMPOSER_EDIT_OVERLAY_TAG).assertDoesNotExist()
         composeRule.onRoot().performTouchInput { click(center) }
         composeRule.waitForIdle()
         assertEquals("Underlying transcript receives taps again once overlay clears", 1, underlyingClicks)
