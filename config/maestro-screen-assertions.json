@@ -2852,19 +2852,6 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/RouteTransitionSurfaces.kt",
-      "symbol": "QuickAccountSwitchTransitionOverlay",
-      "bindings": [
-        {
-          "case": "presentation-selection-quick-cue",
-          "selector": {
-            "id": "quick-account-switch-cue"
-          },
-          "scope": "awaiting-target identity cue; no native account activation completion claim."
-        }
-      ]
-    },
-    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/TtsReturnTransitionScreen.kt",
       "symbol": "TtsReturnTransitionScreen",
       "bindings": [

@@ -37,6 +37,9 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -80,6 +83,50 @@ class AccountSwitchInteractiveLatencyCoverageTest {
         val readsBeforePublication = switchAndCountTargetReads(INTERACTIVE_LOCAL_ROWS)
         assertEquals("the quick switch must not wait on a cold decoder worker", 0, readsBeforePublication)
     }
+
+    /** Neither local read may depend on the other finishing, and both must precede publication. */
+    @Test
+    fun quickSwitchOverlapsTargetRowsAndPickerIdentities() =
+        runBlocking {
+            val rowsStarted = CountDownLatch(1)
+            val identitiesStarted = CountDownLatch(1)
+            val rowsOverlapped = AtomicBoolean()
+            val identitiesOverlapped = AtomicBoolean()
+            val fixture =
+                NotificationBootstrapTestFixture(
+                    context = context,
+                    accounts = listOf(account(ACCOUNT_A, ACCOUNT_A_ID), account(ACCOUNT_B, ACCOUNT_B_ID)),
+                    emitStartupNotification = false,
+                    onPresentedRows = { label ->
+                        if (label == ACCOUNT_B) {
+                            rowsStarted.countDown()
+                            rowsOverlapped.set(identitiesStarted.await(5, TimeUnit.SECONDS))
+                        }
+                        listOf(presentedRow(label))
+                    },
+                    onIdentityPage = { ids ->
+                        if (ids == listOf(ACCOUNT_A_ID)) {
+                            identitiesStarted.countDown()
+                            identitiesOverlapped.set(rowsStarted.await(5, TimeUnit.SECONDS))
+                        }
+                    },
+                )
+            fixture.use {
+                fixture.bootstrap()
+                fixture.identityProjectionPages.clear()
+                val activated =
+                    fixture.appState.setActiveAccount(
+                        ACCOUNT_B,
+                        preloadPolicy = INTERACTIVE_LOCAL_ROWS,
+                        onActivated = {
+                            assertTrue("rows waited for identities", identitiesOverlapped.get())
+                            assertTrue("identities waited for rows", rowsOverlapped.get())
+                            assertEquals(listOf(listOf(ACCOUNT_A_ID)), fixture.identityProjectionPages.toList())
+                        },
+                    )
+                assertTrue(activated)
+            }
+        }
 
     /** The full snapshot path still decodes the target's first-frame avatars before it publishes. */
     @Test
