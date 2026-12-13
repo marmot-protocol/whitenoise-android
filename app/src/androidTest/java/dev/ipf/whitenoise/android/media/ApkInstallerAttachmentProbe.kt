@@ -220,7 +220,7 @@ internal object ApkInstallerAttachmentProbe {
             "dispatch-allowed" -> {
                 dispatch(session.context, received("valid"), "allowed", expectInstaller = true)
                 dispatch(session.context, received("generic"), "allowed", expectInstaller = true)
-                dispatch(session.context, received("conflict"), "allowed", expectInstaller = false)
+                dispatch(session.context, received("conflict"), "allowed", expectInstaller = true)
                 if (options.largePayload != null) {
                     dispatch(session.context, received(LARGE_CASE), "allowed", expectInstaller = true)
                 }
@@ -232,7 +232,7 @@ internal object ApkInstallerAttachmentProbe {
             else -> {
                 dispatch(session.context, received("valid"), "n/a")
                 dispatch(session.context, received("generic"), "n/a")
-                dispatch(session.context, received("conflict"), "n/a", expectInstaller = false)
+                dispatch(session.context, received("conflict"), "n/a")
                 if (options.largePayload != null) dispatch(session.context, received(LARGE_CASE), "n/a")
                 invalidCases(session, ::received, "any")
             }
