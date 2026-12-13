@@ -9,6 +9,10 @@
     <string name="composer_timestamp_time_label">时间</string>
     <string name="composer_timestamp_change_date">选择日期</string>
     <string name="composer_timestamp_change_time">选择时间</string>
+    <string name="composer_timestamp_hour_label">小时</string>
+    <string name="composer_timestamp_minute_label">分钟</string>
+    <string name="composer_timestamp_invalid_time">请输入有效时间</string>
+    <string name="composer_timestamp_overlap_heading">夏令时重叠时段</string>
     <string name="composer_timestamp_dst_adjusted">已按夏令时调整（%1$s）</string>
     <string name="composer_timestamp_style_heading">显示样式</string>
     <string name="composer_timestamp_style_short_date_time">日期和时间</string>

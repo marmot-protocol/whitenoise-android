@@ -690,6 +690,8 @@ class LocalizationResourceTest {
                         // "Agent" is the German word for the composer's agent shortcut and agent badge.
                         "agent_composer_shortcut",
                         "agent_account_badge_label",
+                        // "Minute" is the German word for the time-picker minute field label.
+                        "composer_timestamp_minute_label",
                     ),
                 "values-es" to
                     setOf(
@@ -724,8 +726,9 @@ class LocalizationResourceTest {
                         "sticker_pack_count",
                         // "Date" is also the French word for the date-format group label.
                         "date_time_format_date",
-                        // "minute"/"minutes" is the French word for the spoken read-aloud unit.
+                        // "minute"/"minutes" is the French word for the spoken read-aloud unit and minute input.
                         "tts_bar_spoken_minutes",
+                        "composer_timestamp_minute_label",
                         // "Messages" is also the French plural.
                         "conversation_search_messages",
                         // Source is also the standard French provenance label.

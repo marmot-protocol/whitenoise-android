@@ -9,6 +9,10 @@
     <string name="composer_timestamp_time_label">Время</string>
     <string name="composer_timestamp_change_date">Выбрать дату</string>
     <string name="composer_timestamp_change_time">Выбрать время</string>
+    <string name="composer_timestamp_hour_label">Час</string>
+    <string name="composer_timestamp_minute_label">Минута</string>
+    <string name="composer_timestamp_invalid_time">Введите корректное время</string>
+    <string name="composer_timestamp_overlap_heading">Повторяющееся время перехода</string>
     <string name="composer_timestamp_dst_adjusted">Скорректировано с учётом летнего времени (%1$s)</string>
     <string name="composer_timestamp_style_heading">Формат отображения</string>
     <string name="composer_timestamp_style_short_date_time">Дата и время</string>

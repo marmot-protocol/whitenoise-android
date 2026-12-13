@@ -29,10 +29,8 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimeInput
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,6 +65,7 @@ import dev.ipf.whitenoise.android.ui.theme.Radii
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.time.format.FormatStyle
 import java.util.Locale
@@ -119,18 +118,22 @@ internal fun ComposerTimestampPickerContent(
     val is24Hour = display.use24Hour ?: DateFormat.is24HourFormat(context)
     val initialDateMillis = initialDateTime.toLocalDate().toEpochDay() * MILLIS_PER_DAY
     val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialDateMillis)
-    val timePickerState = rememberTimePickerState(initialDateTime.hour, initialDateTime.minute, is24Hour)
+    val timeInput = rememberComposerTimeInputState(initialDateTime, is24Hour)
+    var preferredOffset by remember(initialDateTime, zoneId) { mutableStateOf<ZoneOffset?>(initialDateTime.offset) }
     var selectedStyle by remember { mutableStateOf(MarkdownTimestampStyleFfi.SHORT_DATE_TIME) }
     var expandedEditor by remember { mutableStateOf(TimestampEditorPane.None) }
     val pickedDate =
         datePickerState.selectedDateMillis?.let { millis ->
             LocalDate.ofEpochDay(Math.floorDiv(millis, MILLIS_PER_DAY))
         } ?: initialDateTime.toLocalDate()
+    val parsedTime = timeInput.parsedTime
     val resolved =
-        remember(pickedDate, timePickerState.hour, timePickerState.minute, zoneId, locale) {
-            resolveComposerTimestamp(pickedDate, timePickerState.hour, timePickerState.minute, zoneId, locale)
+        remember(pickedDate, parsedTime, zoneId, locale, preferredOffset) {
+            parsedTime?.let { time ->
+                resolveComposerTimestamp(pickedDate, time.hour24, time.minute, zoneId, locale, preferredOffset)
+            }
         }
-    val token = markdownTimestampToken(resolved.epochSeconds, selectedStyle.code())
+    val token = resolved?.let { markdownTimestampToken(it.epochSeconds, selectedStyle.code()) }
     ComposerTimestampPickerBody(
         resolved = resolved,
         pickedDate = pickedDate,
@@ -144,44 +147,52 @@ internal fun ComposerTimestampPickerContent(
         onToggleEditor = { pane ->
             expandedEditor = if (expandedEditor == pane) TimestampEditorPane.None else pane
         },
+        onSelectOffset = { preferredOffset = it },
         onSelectStyle = { selectedStyle = it },
         datePicker = { DatePicker(state = datePickerState, title = null, headline = null, showModeToggle = false) },
-        timePicker = { TimeInput(state = timePickerState, modifier = Modifier.padding(top = 8.dp)) },
+        timePicker = { ComposerTimeInputSection(timeInput = timeInput, locale = locale) },
         onCancel = onDismiss,
-        onInsert = { onInsert(token) },
+        onInsert = { if (token != null) onInsert(token) },
     )
 }
 
 @Composable
 @Suppress("LongParameterList")
 private fun ComposerTimestampPickerBody(
-    resolved: ResolvedComposerTimestamp,
+    resolved: ResolvedComposerTimestamp?,
     pickedDate: LocalDate,
     selectedStyle: MarkdownTimestampStyleFfi,
-    token: String,
+    token: String?,
     expandedEditor: TimestampEditorPane,
     locale: Locale,
     zoneId: ZoneId,
     display: DateTimeDisplay,
     nowEpochSeconds: Long,
     onToggleEditor: (TimestampEditorPane) -> Unit,
+    onSelectOffset: (ZoneOffset) -> Unit,
     onSelectStyle: (MarkdownTimestampStyleFfi) -> Unit,
     datePicker: @Composable () -> Unit,
     timePicker: @Composable () -> Unit,
     onCancel: () -> Unit,
     onInsert: () -> Unit,
 ) {
+    val zoneLabel =
+        resolved?.zoneDisplayLabel ?: resolveComposerTimestamp(pickedDate, 0, 0, zoneId, locale).zoneDisplayLabel
     val preview =
-        previewComposerTimestamp(resolved.epochSeconds, selectedStyle, locale, zoneId, display, nowEpochSeconds)
+        resolved?.let {
+            previewComposerTimestamp(it.epochSeconds, selectedStyle, locale, zoneId, display, nowEpochSeconds)
+        }
     val shortTime =
-        previewComposerTimestamp(
-            resolved.epochSeconds,
-            MarkdownTimestampStyleFfi.SHORT_TIME,
-            locale,
-            zoneId,
-            display,
-            nowEpochSeconds,
-        )
+        resolved?.let {
+            previewComposerTimestamp(
+                it.epochSeconds,
+                MarkdownTimestampStyleFfi.SHORT_TIME,
+                locale,
+                zoneId,
+                display,
+                nowEpochSeconds,
+            )
+        } ?: stringResource(R.string.composer_timestamp_invalid_time)
     Column(
         modifier =
             Modifier
@@ -192,28 +203,31 @@ private fun ComposerTimestampPickerBody(
                 .testTag(COMPOSER_TIMESTAMP_SHEET_TAG),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        TimestampPickerHeader(resolved.zoneDisplayLabel)
-        TimestampPreviewCard(preview, token, resolved.dstAdjusted, shortTime)
+        TimestampPickerHeader(zoneLabel)
+        TimestampPreviewCard(preview, token, resolved?.dstAdjusted == true, shortTime)
         TimestampDateTimeSection(
-            pickedDate = pickedDate,
-            timeLabel = shortTime,
-            locale = locale,
-            display = display,
-            expandedEditor = expandedEditor,
-            onToggleEditor = onToggleEditor,
-            datePicker = datePicker,
-            timePicker = timePicker,
+            pickedDate,
+            shortTime,
+            locale,
+            display,
+            expandedEditor,
+            onToggleEditor,
+            datePicker,
+            timePicker,
         )
+        if (resolved != null && resolved.overlapOptions.size > 1) {
+            TimestampOverlapOffsetSection(resolved.overlapOptions, resolved.zonedDateTime.offset, onSelectOffset)
+        }
         TimestampStyleSection(
-            resolvedEpochSeconds = resolved.epochSeconds,
-            selectedStyle = selectedStyle,
-            onSelectStyle = onSelectStyle,
-            locale = locale,
-            zoneId = zoneId,
-            display = display,
-            nowEpochSeconds = nowEpochSeconds,
+            resolved?.epochSeconds,
+            selectedStyle,
+            onSelectStyle,
+            locale,
+            zoneId,
+            display,
+            nowEpochSeconds,
         )
-        TimestampPickerActionRow(onCancel = onCancel, onInsert = onInsert)
+        TimestampPickerActionRow(resolved != null && token != null, onCancel, onInsert)
         Spacer(Modifier.height(8.dp))
     }
 }
@@ -238,8 +252,8 @@ private fun TimestampPickerHeader(zoneDisplayLabel: String) {
 
 @Composable
 private fun TimestampPreviewCard(
-    preview: String,
-    token: String,
+    preview: String?,
+    token: String?,
     dstAdjusted: Boolean,
     adjustedTimeLabel: String,
 ) {
@@ -258,28 +272,37 @@ private fun TimestampPreviewCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.semantics { heading() },
             )
-            Text(
-                text = preview,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.testTag(COMPOSER_TIMESTAMP_PREVIEW_TAG),
-            )
-            Text(
-                text = token,
-                style =
-                    MaterialTheme.typography.bodySmall.copy(
-                        fontFamily = FontFamily.Monospace,
-                        textDirection = TextDirection.Ltr,
-                    ),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.testTag(COMPOSER_TIMESTAMP_TOKEN_TAG),
-            )
-            if (dstAdjusted) {
+            if (preview != null && token != null) {
                 Text(
-                    text = stringResource(R.string.composer_timestamp_dst_adjusted, adjustedTimeLabel),
-                    style = MaterialTheme.typography.bodySmall,
+                    text = preview,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.testTag(COMPOSER_TIMESTAMP_PREVIEW_TAG),
+                )
+                Text(
+                    text = token,
+                    style =
+                        MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            textDirection = TextDirection.Ltr,
+                        ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag(COMPOSER_TIMESTAMP_DST_NOTE_TAG),
+                    modifier = Modifier.testTag(COMPOSER_TIMESTAMP_TOKEN_TAG),
+                )
+                if (dstAdjusted) {
+                    Text(
+                        text = stringResource(R.string.composer_timestamp_dst_adjusted, adjustedTimeLabel),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag(COMPOSER_TIMESTAMP_DST_NOTE_TAG),
+                    )
+                }
+            } else {
+                Text(
+                    text = stringResource(R.string.composer_timestamp_invalid_time),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.testTag(COMPOSER_TIMESTAMP_PREVIEW_TAG),
                 )
             }
         }
@@ -388,7 +411,7 @@ private fun TimestampFieldTrigger(
 @Composable
 @Suppress("LongParameterList")
 private fun TimestampStyleSection(
-    resolvedEpochSeconds: Long,
+    resolvedEpochSeconds: Long?,
     selectedStyle: MarkdownTimestampStyleFfi,
     onSelectStyle: (MarkdownTimestampStyleFfi) -> Unit,
     locale: Locale,
@@ -408,7 +431,9 @@ private fun TimestampStyleSection(
         )
         composerTimestampStyles.forEach { style ->
             val example =
-                previewComposerTimestamp(resolvedEpochSeconds, style, locale, zoneId, display, nowEpochSeconds)
+                resolvedEpochSeconds?.let { epoch ->
+                    previewComposerTimestamp(epoch, style, locale, zoneId, display, nowEpochSeconds)
+                } ?: "—"
             TimestampStyleRow(
                 title = stringResource(style.labelRes()),
                 example = example,
@@ -468,6 +493,7 @@ private fun TimestampStyleRow(
 
 @Composable
 private fun TimestampPickerActionRow(
+    insertEnabled: Boolean,
     onCancel: () -> Unit,
     onInsert: () -> Unit,
 ) {
@@ -484,6 +510,7 @@ private fun TimestampPickerActionRow(
         }
         Button(
             onClick = onInsert,
+            enabled = insertEnabled,
             modifier = Modifier.heightIn(min = 48.dp).testTag(COMPOSER_TIMESTAMP_INSERT_TAG),
         ) {
             Text(stringResource(R.string.composer_timestamp_insert))

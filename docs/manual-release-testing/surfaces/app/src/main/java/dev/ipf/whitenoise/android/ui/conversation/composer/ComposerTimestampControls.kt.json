@@ -1,0 +1,73 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampControls.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "rememberComposerTimeInputState",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampControls.kt",
+        "anchor": "fun rememberComposerTimeInputState(",
+        "test_ids": [
+          "CON-104"
+        ]
+      },
+      {
+        "surface": "ComposerTimeInputSection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampControls.kt",
+        "anchor": "fun ComposerTimeInputSection(",
+        "test_ids": [
+          "CON-104"
+        ]
+      },
+      {
+        "surface": "ComposerAmPmSelector",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampControls.kt",
+        "anchor": "fun ComposerAmPmSelector(",
+        "test_ids": [
+          "CON-104"
+        ]
+      },
+      {
+        "surface": "TimestampOverlapOffsetSection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampControls.kt",
+        "anchor": "fun TimestampOverlapOffsetSection(",
+        "test_ids": [
+          "CON-104"
+        ]
+      },
+      {
+        "surface": "R.string.composer_timestamp_hour_label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampControls.kt",
+        "anchor": "R.string.composer_timestamp_hour_label",
+        "test_ids": [
+          "CON-104"
+        ]
+      },
+      {
+        "surface": "R.string.composer_timestamp_minute_label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampControls.kt",
+        "anchor": "R.string.composer_timestamp_minute_label",
+        "test_ids": [
+          "CON-104"
+        ]
+      },
+      {
+        "surface": "R.string.composer_timestamp_invalid_time",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampControls.kt",
+        "anchor": "R.string.composer_timestamp_invalid_time",
+        "test_ids": [
+          "CON-104"
+        ]
+      },
+      {
+        "surface": "R.string.composer_timestamp_overlap_heading",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampControls.kt",
+        "anchor": "R.string.composer_timestamp_overlap_heading",
+        "test_ids": [
+          "CON-104"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

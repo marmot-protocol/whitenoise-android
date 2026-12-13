@@ -9,6 +9,10 @@
     <string name="composer_timestamp_time_label">Uhrzeit</string>
     <string name="composer_timestamp_change_date">Datum auswählen</string>
     <string name="composer_timestamp_change_time">Uhrzeit auswählen</string>
+    <string name="composer_timestamp_hour_label">Stunde</string>
+    <string name="composer_timestamp_minute_label">Minute</string>
+    <string name="composer_timestamp_invalid_time">Gültige Uhrzeit eingeben</string>
+    <string name="composer_timestamp_overlap_heading">Zeitumstellung – doppelte Uhrzeit</string>
     <string name="composer_timestamp_dst_adjusted">An Sommerzeit angepasst (%1$s)</string>
     <string name="composer_timestamp_style_heading">Anzeigestil</string>
     <string name="composer_timestamp_style_short_date_time">Datum und Uhrzeit</string>

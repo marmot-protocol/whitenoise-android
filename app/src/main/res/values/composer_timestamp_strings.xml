@@ -9,6 +9,10 @@
     <string name="composer_timestamp_time_label">Time</string>
     <string name="composer_timestamp_change_date">Choose date</string>
     <string name="composer_timestamp_change_time">Choose time</string>
+    <string name="composer_timestamp_hour_label">Hour</string>
+    <string name="composer_timestamp_minute_label">Minute</string>
+    <string name="composer_timestamp_invalid_time">Enter a valid time</string>
+    <string name="composer_timestamp_overlap_heading">Daylight saving time overlap</string>
     <string name="composer_timestamp_dst_adjusted">Adjusted for daylight saving (%1$s)</string>
     <string name="composer_timestamp_style_heading">Display style</string>
     <string name="composer_timestamp_style_short_date_time">Date and time</string>

@@ -9,6 +9,10 @@
     <string name="composer_timestamp_time_label">Aika</string>
     <string name="composer_timestamp_change_date">Valitse päivämäärä</string>
     <string name="composer_timestamp_change_time">Valitse aika</string>
+    <string name="composer_timestamp_hour_label">Tunti</string>
+    <string name="composer_timestamp_minute_label">Minuutti</string>
+    <string name="composer_timestamp_invalid_time">Anna kelvollinen aika</string>
+    <string name="composer_timestamp_overlap_heading">Kesäajan päällekkäisyys</string>
     <string name="composer_timestamp_dst_adjusted">Mukautettu kesäaikaan (%1$s)</string>
     <string name="composer_timestamp_style_heading">Näyttötyyli</string>
     <string name="composer_timestamp_style_short_date_time">Päivämäärä ja aika</string>

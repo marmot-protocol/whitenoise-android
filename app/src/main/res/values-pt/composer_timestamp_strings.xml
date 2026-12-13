@@ -9,6 +9,10 @@
     <string name="composer_timestamp_time_label">Hora</string>
     <string name="composer_timestamp_change_date">Escolher data</string>
     <string name="composer_timestamp_change_time">Escolher hora</string>
+    <string name="composer_timestamp_hour_label">Hora</string>
+    <string name="composer_timestamp_minute_label">Minuto</string>
+    <string name="composer_timestamp_invalid_time">Insira uma hora válida</string>
+    <string name="composer_timestamp_overlap_heading">Sobreposição do horário de verão</string>
     <string name="composer_timestamp_dst_adjusted">Ajustado para o horário de verão (%1$s)</string>
     <string name="composer_timestamp_style_heading">Estilo de exibição</string>
     <string name="composer_timestamp_style_short_date_time">Data e hora</string>

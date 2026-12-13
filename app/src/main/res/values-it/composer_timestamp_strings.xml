@@ -9,6 +9,10 @@
     <string name="composer_timestamp_time_label">Ora</string>
     <string name="composer_timestamp_change_date">Scegli data</string>
     <string name="composer_timestamp_change_time">Scegli ora</string>
+    <string name="composer_timestamp_hour_label">Ora</string>
+    <string name="composer_timestamp_minute_label">Minuto</string>
+    <string name="composer_timestamp_invalid_time">Inserisci un’ora valida</string>
+    <string name="composer_timestamp_overlap_heading">Sovrapposizione dell’ora legale</string>
     <string name="composer_timestamp_dst_adjusted">Regolato per l’ora legale (%1$s)</string>
     <string name="composer_timestamp_style_heading">Stile di visualizzazione</string>
     <string name="composer_timestamp_style_short_date_time">Data e ora</string>

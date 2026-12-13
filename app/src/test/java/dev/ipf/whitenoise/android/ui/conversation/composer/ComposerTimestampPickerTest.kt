@@ -12,13 +12,17 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Density
@@ -27,6 +31,8 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarkdownTimestampStyleFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.DateTimeDisplay
+import dev.ipf.whitenoise.android.core.MentionComposer
+import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.ui.code
 import dev.ipf.whitenoise.android.ui.markdownTimestampToken
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -41,7 +47,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.util.Locale
 
@@ -77,11 +85,24 @@ class ComposerTimestampPickerTest {
         assertEquals("-04:00", gap.zonedDateTime.offset.id)
 
         // 2026-11-01 02:00 falls back to 01:00 EST in America/New_York.
-        val overlap = resolveComposerTimestamp(LocalDate.of(2026, 11, 1), 1, 30, ny, Locale.US)
-        assertFalse(overlap.dstAdjusted)
-        assertEquals(1, overlap.zonedDateTime.hour)
-        assertEquals(30, overlap.zonedDateTime.minute)
-        assertEquals("-04:00", overlap.zonedDateTime.offset.id)
+        val overlapDefault = resolveComposerTimestamp(LocalDate.of(2026, 11, 1), 1, 30, ny, Locale.US)
+        assertFalse(overlapDefault.dstAdjusted)
+        assertEquals(1, overlapDefault.zonedDateTime.hour)
+        assertEquals(30, overlapDefault.zonedDateTime.minute)
+        assertEquals("-04:00", overlapDefault.zonedDateTime.offset.id)
+        assertEquals(2, overlapDefault.overlapOptions.size)
+
+        val overlapSecond =
+            resolveComposerTimestamp(
+                date = LocalDate.of(2026, 11, 1),
+                hour = 1,
+                minute = 30,
+                zoneId = ny,
+                locale = Locale.US,
+                preferredOffset = ZoneOffset.ofHours(-5),
+            )
+        assertEquals("-05:00", overlapSecond.zonedDateTime.offset.id)
+        assertEquals(overlapDefault.epochSeconds + 3_600L, overlapSecond.epochSeconds)
     }
 
     @Test
@@ -151,29 +172,163 @@ class ComposerTimestampPickerTest {
     }
 
     @Test
-    fun closingChatOrSwitchingAccountOrRuntimePreventsLateInsertion() {
+    fun closingChatOrSwitchingAccountOrRuntimeOrMutatingEditorPreventsLateInsertion() {
         val session = ComposerTimestampPickerSession()
         val chatA = ComposerTimestampOwner("draft-a", "acct-1", "group-a", 1)
         val chatB = ComposerTimestampOwner("draft-b", "acct-1", "group-b", 1)
         val acct2 = ComposerTimestampOwner("draft-a", "acct-2", "group-a", 1)
         val runtime2 = ComposerTimestampOwner("draft-a", "acct-1", "group-a", 2)
-        var draft = TextFieldValue("Other chat draft", TextRange(5))
+        val editorA = ComposerTextState(TextFieldValue("Hello world", TextRange(6, 11)))
+        var applied: TextFieldValue? = null
 
-        session.open(chatA, TextRange(0))
-        assertFalse(session.confirm(chatB, { true }, "<t:1:f>", draft) { draft = it })
-        assertEquals("Other chat draft", draft.text)
+        session.open(chatA, editorA)
+        assertFalse(session.confirm(chatB, { true }, "<t:1:f>", editorA) { _, next -> applied = next })
+        session.open(chatA, editorA)
+        assertFalse(session.confirm(acct2, { true }, "<t:1:f>", editorA) { _, next -> applied = next })
+        session.open(chatA, editorA)
+        assertFalse(session.confirm(runtime2, { true }, "<t:1:f>", editorA) { _, next -> applied = next })
+        session.open(chatA, editorA)
+        assertFalse(session.confirm(chatA, { false }, "<t:1:f>", editorA) { _, next -> applied = next })
 
-        session.open(chatA, TextRange(0))
-        assertFalse(session.confirm(acct2, { true }, "<t:1:f>", draft) { draft = it })
-        assertEquals("Other chat draft", draft.text)
+        // Dictation paste-on-silence replacing the editor instance must reject Insert without touching the transcript.
+        session.open(chatA, editorA)
+        val replacedEditor = ComposerTextState(TextFieldValue("Dictated transcript arrived", TextRange(27)))
+        assertFalse(session.confirm(chatA, { true }, "<t:1:f>", replacedEditor) { _, next -> applied = next })
+        assertEquals("Dictated transcript arrived", replacedEditor.valueState.value.text)
 
-        session.open(chatA, TextRange(0))
-        assertFalse(session.confirm(runtime2, { true }, "<t:1:f>", draft) { draft = it })
-        assertEquals("Other chat draft", draft.text)
+        // Mutating content revision on the same editor must also reject stale selection insertion.
+        session.open(chatA, editorA)
+        editorA.updateValue(TextFieldValue("Hello updated transcript", TextRange(24)))
+        assertFalse(session.confirm(chatA, { true }, "<t:1:f>", editorA) { _, next -> applied = next })
+        assertEquals("Hello updated transcript", editorA.valueState.value.text)
+        assertNull(applied)
+    }
 
-        session.open(chatA, TextRange(0))
-        assertFalse(session.confirm(chatA, { false }, "<t:1:f>", draft) { draft = it })
-        assertEquals("Other chat draft", draft.text)
+    @Test
+    fun invalidTimeInputDisablesPreviewAndInsertUntilCorrected() {
+        val zone = ZoneId.of("UTC")
+        val initial = ZonedDateTime.of(2026, 6, 15, 14, 30, 0, 0, zone)
+        var inserted: String? = null
+
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                Box(Modifier.width(360.dp).height(760.dp)) {
+                    ComposerTimestampPickerContent(
+                        onDismiss = {},
+                        onInsert = { inserted = it },
+                        zoneId = zone,
+                        initialDateTime = initial,
+                        nowEpochSeconds = initial.toEpochSecond(),
+                        locale = Locale.US,
+                        display = DateTimeDisplay.LocaleDefault.copy(use24Hour = true),
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag(COMPOSER_TIMESTAMP_TIME_BUTTON_TAG).performScrollTo().performClick()
+        composeRule.onNodeWithTag(COMPOSER_TIMESTAMP_MINUTE_INPUT_TAG).performTextReplacement("75")
+        composeRule.onNodeWithTag(COMPOSER_TIMESTAMP_INVALID_TIME_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(COMPOSER_TIMESTAMP_TOKEN_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(COMPOSER_TIMESTAMP_INSERT_TAG).performScrollTo().assertIsNotEnabled()
+        composeRule.onNodeWithTag(COMPOSER_TIMESTAMP_INSERT_TAG).performClick()
+        assertNull(inserted)
+
+        composeRule.onNodeWithTag(COMPOSER_TIMESTAMP_MINUTE_INPUT_TAG).performScrollTo().performTextReplacement("45")
+        composeRule.onNodeWithTag(COMPOSER_TIMESTAMP_INVALID_TIME_TAG).assertDoesNotExist()
+        val expectedEpoch = ZonedDateTime.of(2026, 6, 15, 14, 45, 0, 0, zone).toEpochSecond()
+        composeRule.onNodeWithTag(COMPOSER_TIMESTAMP_TOKEN_TAG).performScrollTo().assertIsDisplayed()
+        composeRule
+            .onNodeWithTag(COMPOSER_TIMESTAMP_INSERT_TAG)
+            .performScrollTo()
+            .assertIsEnabled()
+            .performClick()
+        assertEquals("<t:$expectedEpoch:f>", inserted)
+    }
+
+    @Test
+    fun fallBackDstOverlapPreservesOpeningOffsetAndAllowsSwitchingBetweenBothOffsets() {
+        val ny = ZoneId.of("America/New_York")
+        val localOverlap = LocalDateTime.of(2026, 11, 1, 1, 30)
+        val firstInstant = ZonedDateTime.ofLocal(localOverlap, ny, ZoneOffset.ofHours(-4))
+        val secondInstant = ZonedDateTime.ofLocal(localOverlap, ny, ZoneOffset.ofHours(-5))
+        var inserted: String? = null
+
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                Box(Modifier.width(360.dp).height(760.dp)) {
+                    ComposerTimestampPickerContent(
+                        onDismiss = {},
+                        onInsert = { inserted = it },
+                        zoneId = ny,
+                        initialDateTime = secondInstant,
+                        nowEpochSeconds = secondInstant.toEpochSecond(),
+                        locale = Locale.US,
+                        display = DateTimeDisplay.LocaleDefault.copy(use24Hour = false),
+                    )
+                }
+            }
+        }
+
+        // Opening at the second 1:30 a.m. (-05:00) preserves -05:00 instead of jumping an hour earlier.
+        composeRule.onNodeWithText("<t:${secondInstant.toEpochSecond()}:f>").assertIsDisplayed()
+        composeRule
+            .onNodeWithTag(composerTimestampOverlapOptionTag(ZoneOffset.ofHours(-5)))
+            .performScrollTo()
+            .assertIsSelected()
+
+        // Selecting the earlier offset (-04:00) switches the emitted instant to the first 1:30 a.m.
+        composeRule
+            .onNodeWithTag(composerTimestampOverlapOptionTag(ZoneOffset.ofHours(-4)))
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag(COMPOSER_TIMESTAMP_TOKEN_TAG).performScrollTo()
+        composeRule.onNodeWithText("<t:${firstInstant.toEpochSecond()}:f>").assertIsDisplayed()
+        composeRule.onNodeWithTag(COMPOSER_TIMESTAMP_INSERT_TAG).performScrollTo().performClick()
+        assertEquals("<t:${firstInstant.toEpochSecond()}:f>", inserted)
+    }
+
+    @Test
+    fun composerTimestampInsertionRepairsBackwardSelectionInsideMentionChip() {
+        val mention = "@npub1" + "q".repeat(58)
+        val draft = "Ping $mention meet soon"
+        val chipStart = draft.indexOf(mention)
+        val chipEnd = chipStart + mention.length
+        // Preserved backward selection starting inside the mention chip and extending into " meet".
+        val backwardSelection = TextRange(start = chipEnd + 5, end = chipStart + 8)
+        val textState = ComposerTextState(TextFieldValue(draft, backwardSelection))
+        val candidate = MentionComposer.Candidate("1".padStart(64, '0'), "npub1" + "q".repeat(58), "Alice")
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                Box(Modifier.width(360.dp).height(700.dp)) {
+                    ComposerBar(
+                        draftAccountRef = "acct-1",
+                        draftGroupIdHex = "group-1",
+                        replyingTo = null,
+                        mentionCandidates = listOf(candidate),
+                        mentionPickerEnabled = true,
+                        messageTextCopy = MessageTextCopy.Default,
+                        onCancelReply = {},
+                        onSend = { _, _ -> },
+                        textState = textState,
+                        onPickFromGallery = {},
+                        onPickDocument = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithContentDescription(context.getString(R.string.attach_options)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.composer_insert_date_time)).performClick()
+        composeRule.onNodeWithTag(COMPOSER_TIMESTAMP_INSERT_TAG).performScrollTo().performClick()
+
+        val updated = textState.valueState.value.text
+        assertTrue("Expected inserted timestamp token in '$updated'", updated.contains("<t:"))
+        assertTrue("Expected trailing text preserved in '$updated'", updated.endsWith(" soon"))
+        assertFalse("Raw mention fragment must not remain in '$updated'", updated.contains("@npub1"))
+        assertFalse("Raw mention prefix must not remain in '$updated'", updated.contains("npub1"))
     }
 
     @Test

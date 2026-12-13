@@ -9,6 +9,10 @@
     <string name="composer_timestamp_time_label">Saat</string>
     <string name="composer_timestamp_change_date">Tarih seç</string>
     <string name="composer_timestamp_change_time">Saat seç</string>
+    <string name="composer_timestamp_hour_label">Saat</string>
+    <string name="composer_timestamp_minute_label">Dakika</string>
+    <string name="composer_timestamp_invalid_time">Geçerli bir saat girin</string>
+    <string name="composer_timestamp_overlap_heading">Yaz saati çakışması</string>
     <string name="composer_timestamp_dst_adjusted">Yaz saati uygulamasına göre ayarlandı (%1$s)</string>
     <string name="composer_timestamp_style_heading">Görünüm biçimi</string>
     <string name="composer_timestamp_style_short_date_time">Tarih ve saat</string>

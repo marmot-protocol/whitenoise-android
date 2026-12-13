@@ -783,11 +783,12 @@ internal fun ComposerBar(
         if (editingMessageId == null) onDraftChange(value, textChanged)
     }
 
-    /** Deletes the current selection or previous code point and repairs mention tokens before publishing. */
+    val repairAndApply: (TextFieldValue, TextFieldValue) -> Unit = { old, next ->
+        applyComposerFieldValue(editorEmoji.value.repair(old, next, mentionPickerEnabled))
+    }
+
     fun deleteFromComposer() {
-        val old = textFieldValue
-        val proposed = deleteComposerSelectionOrPreviousCodePoint(old) ?: return
-        applyComposerFieldValue(editorEmoji.value.repair(old, proposed, mentionPickerEnabled))
+        deleteComposerSelectionOrPreviousCodePoint(textFieldValue)?.let { repairAndApply(textFieldValue, it) }
     }
 
     /** Switches the bottom inset to the emoji pane while retaining its measured height for the composer cap. */
@@ -1533,7 +1534,7 @@ internal fun ComposerBar(
                                         appState?.runtimeGeneration,
                                         guards.canEditDraft,
                                         textState,
-                                        ::applyComposerFieldValue,
+                                        repairAndApply,
                                     ),
                                 ),
                             // Close the active popup before Back reaches the keyboard.
