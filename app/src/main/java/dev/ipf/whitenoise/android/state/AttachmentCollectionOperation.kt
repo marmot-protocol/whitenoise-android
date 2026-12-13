@@ -216,7 +216,11 @@ internal data class AttachmentCollectionOperation(
     val cancelRequested: Boolean = false,
     val cleanupOnly: Boolean = false,
     val sentCaption: CollectionSentCaption? = null,
+    /** In-memory only. Restore must leave this ID alone while the journal admits it. */
+    val admitting: Boolean = false,
 ) {
+    fun presentationId(chunk: CollectionChunk): String = "collection:$id:${chunk.itemIds.firstOrNull() ?: chunk.id}"
+
     /** Every item the operation started with; it never shrinks, so progress cannot run backwards. */
     val total: Int
         get() = items.size

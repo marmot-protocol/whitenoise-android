@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
@@ -25,6 +26,7 @@ import dev.ipf.whitenoise.android.state.claimCollectionResume
 import dev.ipf.whitenoise.android.state.collectionDocumentIds
 import dev.ipf.whitenoise.android.state.journalHash
 import dev.ipf.whitenoise.android.state.planAttachmentChunks
+import dev.ipf.whitenoise.android.state.registerVisibleCollectionHandoff
 import dev.ipf.whitenoise.android.state.releaseCollectionResume
 import dev.ipf.whitenoise.android.state.replanned
 import dev.ipf.whitenoise.android.state.resumedWithout
@@ -51,6 +53,12 @@ internal data class CollectionSendRequest(
     val draftClear: DraftSendClearToken? = null,
     val keepPdfMetadata: Set<Uri> = emptySet(),
 )
+
+private fun CollectionSendRequest.keptPdfUris(operation: AttachmentCollectionOperation): Set<Uri> =
+    documentUris
+        .zip(operation.items.drop(imageSlots.size))
+        .filter { (originalUri, _) -> originalUri in keepPdfMetadata }
+        .mapTo(mutableSetOf()) { (_, item) -> Uri.parse(item.uri) }
 
 /** What MDK knows about a chunk token after the process that recorded it ended. */
 internal enum class CollectionTokenStatus {
@@ -85,7 +93,7 @@ internal fun WhiteNoiseAppState.mdkCollectionTokenStatus(
 /**
  * Starts a collection operation for a non-reply Send of more than one item. Private share sources are leased
  * for the whole operation, the plan is journaled, and only then does the shelf settle and chunk 1 begin.
- * [onAfterSend] runs once, when the first chunk's bubble appears. [send] keeps the items' outgoing draft open
+ * [onAfterSend] reveals the pending rows once the shelf settles. [send] keeps the items' outgoing draft open
  * until the operation stops running here, so its later chunks and their thumbnails decode in that draft's worker.
  */
 @Suppress("LongMethod") // The journal and plaintext copies have one cancellation-safe admission.
@@ -104,6 +112,7 @@ internal fun ConversationMediaSender.startCollectionSend(
     val registry = appState.attachmentCollections
     val admission = registry.admissions.begin(account, groupIdHex)
     val original = this
+    val startedAtElapsedMs = SystemClock.elapsedRealtime()
     appState.launchMutation {
         var lease: PrivateShareSendLease? = null
         var stagedOperation: AttachmentCollectionOperation? = null
@@ -132,6 +141,8 @@ internal fun ConversationMediaSender.startCollectionSend(
             }
             if (!started) return@launchMutation appState.present(R.string.share_import_storage)
             completion.accept()
+            controller.registerVisibleCollectionHandoff(operation.id, startedAtElapsedMs)
+            onAfterSend()
             val run =
                 CollectionRun(
                     operation.id,
@@ -142,12 +153,7 @@ internal fun ConversationMediaSender.startCollectionSend(
                     request.preparedImages.withoutStoredFiles(),
                     request.preparedDocuments.withoutStoredFiles(),
                     request.draftClear,
-                    onAfterSend,
-                    keepPdfMetadata =
-                        request.documentUris
-                            .zip(operation.items.drop(request.imageSlots.size))
-                            .filter { (originalUri, _) -> originalUri in request.keepPdfMetadata }
-                            .mapTo(mutableSetOf()) { (_, item) -> Uri.parse(item.uri) },
+                    keepPdfMetadata = request.keptPdfUris(operation),
                 )
             val held = lease.also { lease = null }
             AttachmentCollectionSender { latestCollectionSender(account, groupIdHex) ?: original }.drive(run, held)

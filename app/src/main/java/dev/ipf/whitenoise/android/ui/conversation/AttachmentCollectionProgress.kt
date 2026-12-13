@@ -16,13 +16,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,14 +37,7 @@ import dev.ipf.whitenoise.android.state.CollectionItem
 import dev.ipf.whitenoise.android.state.CollectionItemKind
 import dev.ipf.whitenoise.android.state.CollectionItemState
 import dev.ipf.whitenoise.android.state.CollectionOperationPhase
-import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
-import dev.ipf.whitenoise.android.ui.conversation.media.ComposerPdfMetadataDialog
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.isActive
 
 private val ITEM_LIST_MAX_HEIGHT = 240.dp
 private val SHOW_ITEMS = R.string.attachment_collection_show_items
@@ -63,64 +51,6 @@ internal class AttachmentCollectionPanelActions(
     val onDiscard: () -> Unit,
 )
 
-/**
- * Restores this conversation's journaled collection sends once per open, drops them when the destination is
- * gone, and returns the composer accessory that shows each live operation, or null when none needs a panel.
- */
-@Composable
-internal fun rememberAttachmentCollectionPanels(
-    appState: WhiteNoiseAppState,
-    controller: ConversationController,
-    mediaSender: ConversationMediaSender,
-): (@Composable () -> Unit)? {
-    val account = controller.boundAccountRef
-    val groupIdHex = controller.group.groupIdHex
-    val gone = controller.group.disbanded || controller.group.unrecoverable
-    LaunchedEffect(account, groupIdHex, gone) {
-        if (account == null) return@LaunchedEffect
-        if (gone) {
-            appState.attachmentCollections.invalidateConversation(account, groupIdHex)
-        }
-    }
-    // The caller only learns whether a panel exists, so a progress change recomposes just the panels.
-    val operations = appState.attachmentCollections.operations
-    val visible = { all: Map<String, AttachmentCollectionOperation> ->
-        all.values
-            .filter { it.accountRef == account && it.groupIdHex == groupIdHex && it.needsPanel() }
-            .sortedBy { it.createdAtMs }
-    }
-    val presence =
-        remember(operations, account, groupIdHex) {
-            operations.map { visible(it).isNotEmpty() }.distinctUntilChanged() to visible(operations.value).isNotEmpty()
-        }
-    val anyShown by presence.first.collectAsState(initial = presence.second)
-    if (!anyShown) return null
-    return {
-        val promptScope = rememberCoroutineScope()
-        ComposerPdfMetadataDialog(mediaSender.collectionResumePdfChoices)
-        DisposableEffect(mediaSender) { onDispose { mediaSender.collectionResumePdfChoices.cancel() } }
-        val current by operations.collectAsState()
-        visible(current).forEach { operation ->
-            AttachmentCollectionProgress(
-                operation = operation,
-                actions =
-                    AttachmentCollectionPanelActions(
-                        onRetryChunk = { chunk ->
-                            appState.launchMutation { controller.retryCollectionChunk(operation.id, chunk) }
-                        },
-                        onSkipChunk = { appState.launchMutation { controller.skipCollectionChunk(operation.id, it) } },
-                        onCancel = { appState.launchMutation { controller.cancelCollection(operation.id) } },
-                        onResume = {
-                            mediaSender.resumeCollection(operation.id, canAskForPdfConsent = { promptScope.isActive })
-                        },
-                        onDiscard = { appState.discardCollection(operation.id) },
-                    ),
-                modifier = Modifier.padding(8.dp),
-            )
-        }
-    }
-}
-
 /** Whether a journaled URI can still be opened for reading; call off the main thread. */
 internal fun canReadCollectionUri(
     context: android.content.Context,
@@ -130,24 +60,16 @@ internal fun canReadCollectionUri(
         context.contentResolver.openAssetFileDescriptor(android.net.Uri.parse(uri), "r")?.use { true } ?: false
     }.getOrDefault(false)
 
-/** Whether an operation deserves a panel: several chunks, or any state the user must act on. */
-internal fun AttachmentCollectionOperation.needsPanel(): Boolean =
-    !cleanupOnly &&
-        phase != CollectionOperationPhase.FINISHED &&
-        (chunks.size > 1 || phase == CollectionOperationPhase.BLOCKED || phase == CollectionOperationPhase.PAUSED)
-
 /**
- * The composer-side progress panel for one collection send: aggregate `sent / total` with a monotonic bar,
- * a status line when a restart paused it, the matching actions, and an expandable virtualized list of every
- * item with its own state and, when failed, its own Retry. A send that a failed chunk blocks shrinks to one
- * compact line with Retry, keeping the explanation, Skip, Cancel and the items behind Details, so the
- * composer stays usable.
+ * Details and recovery actions for a collection. The progress bar and item list keep
+ * their original semantics while pending messages render independently in the transcript.
  */
 @Composable
 internal fun AttachmentCollectionProgress(
     operation: AttachmentCollectionOperation,
     actions: AttachmentCollectionPanelActions,
     modifier: Modifier = Modifier,
+    initiallyExpanded: Boolean = false,
 ) {
     // The failed chunk that holds the rest of the send, or null when nothing is blocked.
     val blocked =
@@ -155,7 +77,7 @@ internal fun AttachmentCollectionProgress(
             operation.phase == CollectionOperationPhase.BLOCKED && it.state == CollectionChunkState.FAILED
         }
     // Items opened while the send ran stay separate from a later block's Details, which start collapsed (#4161).
-    var expanded by rememberSaveable(operation.id, blocked != null) { mutableStateOf(false) }
+    var expanded by rememberSaveable(operation.id, blocked != null) { mutableStateOf(initiallyExpanded) }
     Surface(
         modifier = modifier.fillMaxWidth().testTag("conversation.attachment.collection.panel"),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -315,7 +237,7 @@ private fun AttachmentCollectionItemList(
 
 /** A position-numbered name that says whether the item is visual media or a file. */
 @Composable
-private fun collectionItemName(
+internal fun collectionItemName(
     item: CollectionItem,
     position: Int,
 ): String =

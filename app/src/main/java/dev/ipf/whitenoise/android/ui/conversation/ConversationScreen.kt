@@ -457,6 +457,7 @@ internal fun ConversationScreen(
     // chronological list stays authoritative everywhere else, so this is a view
     // over it rather than a second copy.
     val renderedTimelineNewestFirst = remember(renderedTimeline) { renderedTimeline.asReversed() }
+    val collectionTimeline = rememberAttachmentCollectionTimeline(controller, renderedTimeline)
     val scrollIndicatorKeys =
         remember(renderedTimelineNewestFirst) { renderedTimelineNewestFirst.map { it.presentationId } }
     val navigationState =
@@ -621,7 +622,8 @@ internal fun ConversationScreen(
     // Rows the reversed list emits below the newest message. Every conversion
     // between a chronological timeline position and a lazy-list row goes
     // through this one count.
-    val trailingRowCount = controller.conversationTrailingRowCount(renderedTimeline.size)
+    val trailingRowCount =
+        controller.conversationTrailingRowCount(renderedTimeline.size, collectionTimeline.pendingRows.size)
     val hasRetentionHistoryBoundary =
         retentionHistoryBoundaryVisible(
             retentionSeconds = controller.group.disappearingMessageSecs,
@@ -1053,51 +1055,7 @@ internal fun ConversationScreen(
     val eventCardResolver =
         rememberConversationEventCardResolver(controller, appState, conversationAccountRef, scope)
 
-    /** Reveals the optimistic row using controller state published before the acceptance callback. */
-    fun revealSentMessage() {
-        navigationState.cancelForSend() // A send ends a search return or jump still paging (#4224).
-        val visibilityAttempts = controller.claimVisibleHostAttempts()
-        val revealJob =
-            scope.launch {
-                var terminalOutcomeRecorded = false
-                try {
-                    val revealed =
-                        scrollCoordinator.revealSentAtLiveTail(
-                            controller = controller,
-                            captureLayout = { tailIndex ->
-                                val layoutInfo = timelineViewport.readingLayoutInfo()
-                                val tailInfo = layoutInfo.visibleItemsInfo.firstOrNull { it.index == tailIndex }
-                                ConversationTailLayout(
-                                    lastRowHeightPx = tailInfo?.size,
-                                    tailOffsetPx = tailInfo?.offset,
-                                    tailSizePx = tailInfo?.size,
-                                    viewportStartOffsetPx = layoutInfo.viewportStartOffset,
-                                    viewportEndOffsetPx = layoutInfo.viewportEndOffset,
-                                    beforeContentPaddingPx = layoutInfo.beforeContentPadding,
-                                    viewportSizePx = layoutInfo.viewportSize.height,
-                                    measuredTailKey = tailInfo?.key,
-                                )
-                            },
-                        )
-                    if (revealed) {
-                        // The reveal can mutate the list during its frame callback; the next full
-                        // frame is the first boundary that proves the optimistic row was drawn.
-                        repeat(2) { withFrameNanos { } }
-                        visibilityAttempts.success()
-                    } else {
-                        visibilityAttempts.cancel()
-                    }
-                    terminalOutcomeRecorded = true
-                } finally {
-                    if (!terminalOutcomeRecorded) visibilityAttempts.cancel()
-                }
-            }
-        // A launch into an already-cancelled scope never executes its body, so keep the claimed
-        // attempts from leaking when the conversation leaves composition at the same instant.
-        revealJob.invokeOnCompletion { failure ->
-            if (failure != null) visibilityAttempts.cancel()
-        }
-    }
+    fun revealSentMessage() = launchConversationSendReveal(controller, navigationState, scope, scrollCoordinator, timelineViewport)
 
     val context = LocalContext.current
     val documentSaveFallback = rememberDocumentSaveFallback(appState, controller.group.groupIdHex)
@@ -1108,7 +1066,6 @@ internal fun ConversationScreen(
             context = context,
             onRevealSent = { revealSentMessage() },
         )
-    val collectionPanels = rememberAttachmentCollectionPanels(appState, controller, mediaSender)
     val clipboard = rememberClipboardCopier()
     val groupTitleCopy = rememberGroupTitleCopy()
     val conversationSearchState = presentationState.searchState.value.copy(isOpen = navigationState.searchOpen)
@@ -1365,6 +1322,7 @@ internal fun ConversationScreen(
             timelineSize = renderedTimeline.size,
             trailingRowCount = trailingRowCount,
             hasPendingMembership = controller.pendingMembershipActivity != null,
+            hasPendingAttachments = collectionTimeline.pendingRows.isNotEmpty(),
         ) ?: 0
     val currentTailIndexState = rememberUpdatedState(newValue = tailTimelineIndex)
     val currentTailIndex by currentTailIndexState
@@ -2444,7 +2402,6 @@ internal fun ConversationScreen(
             previewIndexState = staged.mediaPreviewIndexState,
             draftState = staged.mediaDraftState,
             sender = mediaSender,
-            collectionPanels = collectionPanels,
             sendClaim = staged.sendClaim,
             imageDropImport = imageDropImport,
             imageDropImporting = imageDropImporting,
@@ -2564,6 +2521,7 @@ internal fun ConversationScreen(
                     listState = listState,
                     renderedTimeline = renderedTimeline,
                     renderedTimelineNewestFirst = renderedTimelineNewestFirst,
+                    collectionTimeline = collectionTimeline,
                     selectableMessages = selectableMessages,
                     scrollIndicatorKeys = scrollIndicatorKeys,
                     trailingRowCount = trailingRowCount,

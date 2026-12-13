@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,6 +10,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -17,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -83,6 +87,7 @@ internal fun ConversationMessageList(
     val textSelectionMessageId by rows.textSelectionMessageIdState
     val openActionMenuId by rows.openActionMenuIdState
     val overlayPadding by overlayPaddingState
+    val openCollection = rememberCollectionDetails(transcript)
     Box(
         modifier =
             Modifier
@@ -180,52 +185,7 @@ internal fun ConversationMessageList(
             contentPadding =
                 remember(overlayPadding) { conversationTimelineContentPadding(overlayPadding) },
         ) {
-            // The list is reversed, so the first item emitted
-            // is laid out against the composer. Emit the newest
-            // edge first and walk back through history, which
-            // puts the structural rows last.
-            conversationLoadErrorItem(
-                key = "conversation-load-error-bottom",
-                error = controller.error,
-                placement = loadFailurePlacement,
-                errorEdge = controller.errorEdge,
-                targetEdge = ConversationLoadFailureEdge.BOTTOM,
-                onRetry = {
-                    scope.launch {
-                        controller.retryLoadFailure()
-                        navigationState.focusTargetRetry.retry(
-                            loadFailurePresent = controller.error != null,
-                        )
-                    }
-                },
-            )
-            controller.pendingMembershipActivity?.let { activity ->
-                item(
-                    key = "pending-membership:${activity.id}",
-                    contentType = TimelineContentType.PendingMembership,
-                ) {
-                    PendingGroupMembershipRow(
-                        activity = activity,
-                        displayName = { ref ->
-                            appState.contactNicknameFor(controller.boundAccountRef, ref)
-                                ?: appState.networkDisplayName(ref)
-                        },
-                        modifier =
-                            Modifier
-                                .timelineReadingExposure(timelineViewport)
-                                .membershipVisibleDraw(timelineViewport) {
-                                    controller.membershipTimings.pendingFrame(activity.id)
-                                },
-                    )
-                }
-            }
-            itemsIndexed(
-                renderedTimelineNewestFirst,
-                key = { _, item -> item.presentationId },
-                contentType = { _, item -> timelineContentTypes.getValue(item.presentationId) },
-            ) { index, item ->
-                ConversationTimelineListRow(index, item, list, appState, controller)
-            }
+            conversationNewestRows(transcript, timelineContentTypes, openCollection)
             if (controller.hasMoreBefore || controller.isLoadingOlder) {
                 item(key = "older-messages-loading", contentType = TimelineContentType.OlderMessages) {
                     Box(
@@ -319,6 +279,100 @@ private fun ConversationTimelineListRow(
         controller = controller,
         rows = list.rows,
     )
+}
+
+@Composable
+private fun rememberCollectionDetails(transcript: ConversationTranscriptInputs): (String) -> Unit {
+    val controller = transcript.controller
+    val collections = transcript.list.collectionTimeline
+    var selectedCollection by remember(controller) { mutableStateOf<String?>(null) }
+    val selectedOperation =
+        collections.controlsByRow.values.firstOrNull { it.id == selectedCollection }
+            ?: collections.pendingRows.firstOrNull { it.operation.id == selectedCollection }?.operation
+    CollectionTimelineDetails(
+        operation = selectedOperation,
+        controller = controller,
+        sender = transcript.attachments.sender,
+        onDismiss = { selectedCollection = null },
+    )
+    return { selectedCollection = it }
+}
+
+private fun LazyListScope.conversationNewestRows(
+    transcript: ConversationTranscriptInputs,
+    timelineContentTypes: Map<String, TimelineContentType>,
+    openCollection: (String) -> Unit,
+) {
+    val list = transcript.list
+    val appState = transcript.appState
+    val controller = transcript.controller
+    val scope = transcript.scope
+    val timelineViewport = transcript.chrome.timelineViewport
+    val loadFailurePlacement = transcript.search.loadFailurePlacement
+    val navigationState = transcript.search.navigationState
+    val collections = list.collectionTimeline
+    val renderedTimelineNewestFirst = list.renderedTimelineNewestFirst
+    val selectionMode = list.rows.selectionMode
+    // The first row in a reversed list sits against the composer.
+    items(collections.pendingRows.asReversed(), key = { it.key }, contentType = { TimelineContentType.PendingAttachment }) { row ->
+        PendingCollectionTimelineRow(
+            row,
+            onDetails = { openCollection(row.operation.id) },
+            onRetry = { appState.launchMutation { controller.retryCollectionChunk(row.operation.id, row.chunk.id) } },
+        )
+    }
+    conversationLoadErrorItem(
+        key = "conversation-load-error-bottom",
+        error = controller.error,
+        placement = loadFailurePlacement,
+        errorEdge = controller.errorEdge,
+        targetEdge = ConversationLoadFailureEdge.BOTTOM,
+        onRetry = {
+            scope.launch {
+                controller.retryLoadFailure()
+                navigationState.focusTargetRetry.retry(
+                    loadFailurePresent = controller.error != null,
+                )
+            }
+        },
+    )
+    controller.pendingMembershipActivity?.let { activity ->
+        item(
+            key = "pending-membership:${activity.id}",
+            contentType = TimelineContentType.PendingMembership,
+        ) {
+            PendingGroupMembershipRow(
+                activity = activity,
+                displayName = { ref ->
+                    appState.contactNicknameFor(controller.boundAccountRef, ref)
+                        ?: appState.networkDisplayName(ref)
+                },
+                modifier =
+                    Modifier
+                        .timelineReadingExposure(timelineViewport)
+                        .membershipVisibleDraw(timelineViewport) {
+                            controller.membershipTimings.pendingFrame(activity.id)
+                        },
+            )
+        }
+    }
+    itemsIndexed(
+        renderedTimelineNewestFirst,
+        key = { _, item -> item.presentationId },
+        contentType = { _, item -> timelineContentTypes.getValue(item.presentationId) },
+    ) { index, item ->
+        val operation = collections.controlsByRow[item.presentationId]
+        if (operation == null || selectionMode) {
+            ConversationTimelineListRow(index, item, list, appState, controller)
+        } else {
+            Column {
+                ConversationTimelineListRow(index, item, list, appState, controller)
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                    CollectionTimelineDetailsButton { openCollection(operation.id) }
+                }
+            }
+        }
+    }
 }
 
 /** The resume, retry, mention and newest jump controls stacked over the bottom of the message list. */

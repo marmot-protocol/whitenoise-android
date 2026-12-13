@@ -25,6 +25,7 @@ internal enum class ConversationTimelineContentType {
     Sticker,
     Agent,
     PendingMembership,
+    PendingAttachment,
     LoadError,
     OlderMessages,
     RetentionBoundary,

@@ -16,11 +16,15 @@ class PhotoRecoveryHandler(Handler):
 
     def do_POST(self):
         """Set the upload budget for the next fixture scenario only."""
-        if self.path in ("/__fail-uploads-after/0", "/__fail-uploads-after/1", "/__allow-uploads"):
+        if self.path == "/__hold-uploads":
+            self.server.upload_ready.clear()
+            self.reply(200, {})
+        elif self.path in ("/__fail-uploads-after/0", "/__fail-uploads-after/1", "/__allow-uploads"):
             with self.server.upload_lock:
                 self.server.remaining_uploads = (
                     None if self.path == "/__allow-uploads" else int(self.path[-1])
                 )
+            self.server.upload_ready.set()
             self.reply(200, {})
         else:
             super().do_POST()
@@ -28,6 +32,10 @@ class PhotoRecoveryHandler(Handler):
     def do_PUT(self):
         """Fail the transport before reading any blocked upload body."""
         if self.path == "/upload":
+            if not self.server.upload_ready.wait(45):
+                self.close_connection = True
+                self.reply(503, {})
+                return
             with self.server.upload_lock:
                 remaining = self.server.remaining_uploads
                 if remaining is not None and remaining > 0:
@@ -47,6 +55,8 @@ def instrument(adb, serial, reports, methods):
         blob = FixtureServer(Path(directory))
         blob.RequestHandlerClass = PhotoRecoveryHandler
         blob.upload_lock = threading.Lock()
+        blob.upload_ready = threading.Event()
+        blob.upload_ready.set()
         blob.remaining_uploads = None
         relay = FixtureRelay()
         threads = []
@@ -76,6 +86,7 @@ def instrument(adb, serial, reports, methods):
             if report.returncode or expected not in report.stdout:
                 raise RuntimeError(f"Photo collection recovery did not pass. See {reports}")
         finally:
+            blob.upload_ready.set()
             for port in ports:
                 adb_command(adb, serial, "reverse", "--remove", f"tcp:{port}")
             for service, thread in threads:

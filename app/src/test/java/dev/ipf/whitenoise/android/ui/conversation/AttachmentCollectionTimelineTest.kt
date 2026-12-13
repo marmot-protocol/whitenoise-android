@@ -1,0 +1,100 @@
+package dev.ipf.whitenoise.android.ui.conversation
+
+import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
+import dev.ipf.whitenoise.android.state.CollectionChunkState
+import dev.ipf.whitenoise.android.state.CollectionItem
+import dev.ipf.whitenoise.android.state.CollectionItemKind
+import dev.ipf.whitenoise.android.state.CollectionItemState
+import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.PlannedCollectionItem
+import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.state.planAttachmentChunks
+import dev.ipf.whitenoise.android.state.resumedWithout
+import dev.ipf.whitenoise.android.state.timelineAppMessage
+import dev.ipf.whitenoise.android.state.withChunkState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Test
+
+class AttachmentCollectionTimelineTest {
+    @Test
+    fun showsTheEntireOrderedPlanAndGroupsTheAlbumBeforeSeeding() {
+        val operation = operation()
+        val projection = collectionTimeline(listOf(operation), emptyList())
+        assertEquals(listOf(listOf("photo-a", "photo-b"), listOf("file")), projection.pendingRows.map { it.chunk.itemIds })
+        assertEquals(emptyMap<String, AttachmentCollectionOperation>(), projection.controlsByRow)
+        val trailing =
+            conversationTimelineTrailingRowCount(hasBottomError = true, pendingAttachmentCount = projection.pendingRows.size)
+        assertEquals(3, conversationTimelineListIndex(0, 1, trailing))
+        assertEquals(0, conversationTimelineTailListIndex(1, trailing, hasPendingAttachments = true))
+    }
+
+    @Test
+    fun keepsRecoveryOnAnExistingFailedRowMatchedByItsCurrentToken() {
+        val operation = operation()
+        val first = operation.chunks.first().copy(clientToken = "active-token", state = CollectionChunkState.FAILED)
+        val failed = operation.copy(chunks = listOf(first, operation.chunks.last()))
+        val existing = message("active-token", "existing-row", MessageStatus.Failed)
+        val projection = collectionTimeline(listOf(failed), listOf(existing))
+        assertEquals(listOf(failed.chunks.last()), projection.pendingRows.map { it.chunk })
+        assertEquals(failed, projection.controlsByRow[existing.presentationId])
+    }
+
+    @Test
+    fun optimisticAndConfirmedRowsReplaceTheSamePlaceholder() {
+        val operation = operation()
+        val first = operation.chunks.first()
+        val key = operation.presentationId(first)
+        for (row in listOf(message("temporary-token", key, MessageStatus.Pending), message("confirmed-id", key, MessageStatus.Sent))) {
+            val projection = collectionTimeline(listOf(operation), listOf(row))
+            assertEquals(listOf(operation.chunks.last()), projection.pendingRows.map { it.chunk })
+            assertEquals(operation, projection.controlsByRow[key])
+        }
+        val accepted =
+            operation.withChunkState(first.id, CollectionChunkState.ACCEPTED, CollectionItemState.PUBLISHED, 1L)
+        val projection = collectionTimeline(listOf(accepted), listOf(message("confirmed-id", key, MessageStatus.Sent)))
+        assertEquals(listOf(accepted.chunks.last()), projection.pendingRows.map { it.chunk })
+        assertEquals(emptyMap<String, AttachmentCollectionOperation>(), projection.controlsByRow)
+    }
+
+    @Test
+    fun replanAfterLosingOneAlbumItemPreservesTheOutgoingRowKey() {
+        val operation = operation()
+        val first = operation.chunks.first()
+        val retry = operation.resumedWithout(setOf("photo-b"), generation = 1, nowMs = 2L)
+        val oldKeys = collectionTimeline(listOf(operation), emptyList()).pendingRows.map { it.key }
+        val retryKeys = collectionTimeline(listOf(retry), emptyList()).pendingRows.map { it.key }
+        assertNotEquals(first.id, retry.chunks.first().id)
+        assertEquals(oldKeys, retryKeys)
+    }
+
+    private fun operation(): AttachmentCollectionOperation {
+        val items =
+            listOf(
+                PlannedCollectionItem("photo-a", CollectionItemKind.MEDIA, 1024L),
+                PlannedCollectionItem("photo-b", CollectionItemKind.MEDIA, 1024L),
+                PlannedCollectionItem("file", CollectionItemKind.DOCUMENT, 1024L),
+            )
+        return AttachmentCollectionOperation(
+            id = "selection",
+            accountRef = "account",
+            groupIdHex = "group",
+            items = items.map { CollectionItem(it.id, "content://fixture/${it.id}", it.kind) },
+            chunks = planAttachmentChunks("selection", items),
+            createdAtMs = 0L,
+            updatedAtMs = 0L,
+        )
+    }
+
+    private fun message(
+        id: String,
+        presentationId: String,
+        status: MessageStatus,
+    ): TimelineMessage =
+        TimelineMessage(
+            id = "msg:$id",
+            record = timelineAppMessage(id),
+            status = status,
+            presentationId = presentationId,
+        )
+}

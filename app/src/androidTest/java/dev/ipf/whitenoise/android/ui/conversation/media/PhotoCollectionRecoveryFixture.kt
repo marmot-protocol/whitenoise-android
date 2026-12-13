@@ -8,6 +8,7 @@ import android.os.Build
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -29,12 +30,14 @@ import dev.ipf.whitenoise.android.media.HeldAttachmentCancellationProbe
 import dev.ipf.whitenoise.android.media.SenderHarness
 import dev.ipf.whitenoise.android.media.openSenderHarness
 import dev.ipf.whitenoise.android.state.AppText
+import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
 import dev.ipf.whitenoise.android.state.CollectionOperationPhase
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.RetainedMediaUpload
 import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.page
+import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_BOTTOM_BAR_TAG
 import dev.ipf.whitenoise.android.ui.conversation.ConversationMediaSender
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScreen
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
@@ -123,7 +126,11 @@ internal class PhotoCollectionRecoveryFixture(
             }
         }
         rule.waitUntil(30_000) { controller.hasPublishedAuthoritativeTimeline && controller.canSendMessages }
-        HeldAttachmentCancellationProbe.control(run.session.blobPort, "/__fail-uploads-after/$acceptedBeforeFailure")
+        val composer = rule.onNodeWithTag(CONVERSATION_BOTTOM_BAR_TAG)
+        val normalComposerHeight = composer.getUnclippedBoundsInRoot().height
+        val transportGate =
+            if (acceptedBeforeFailure == 0) "/__hold-uploads" else "/__fail-uploads-after/$acceptedBeforeFailure"
+        HeldAttachmentCancellationProbe.control(run.session.blobPort, transportGate)
         rule.runOnIdle {
             ConversationMediaSender(state, controller, context, onRevealSent = {}).sendStagedAttachments(
                 imageSlots = photos.map { PendingMediaSlot(it.name, Uri.fromFile(it)) },
@@ -135,32 +142,48 @@ internal class PhotoCollectionRecoveryFixture(
             state.attachmentCollections.operations.value.values
                 .singleOrNull { it.groupIdHex == run.peers.group }
         }
+        if (acceptedBeforeFailure == 0) {
+            assertPendingBeforeAnyUploadSettles(operation)
+            assertEquals(normalComposerHeight, composer.getUnclippedBoundsInRoot().height)
+            HeldAttachmentCancellationProbe.control(run.session.blobPort, "/__fail-uploads-after/0")
+        }
         rule.waitUntil(45_000) { operation()?.phase == CollectionOperationPhase.BLOCKED }
         val blocked = requireNotNull(operation())
         assertEquals(2, blocked.chunks.size)
         assertEquals(acceptedBeforeFailure, blocked.published)
         val token = requireNotNull(blocked.nextChunk?.clientToken)
-        val panel = rule.onNodeWithTag("conversation.attachment.collection.panel")
-        panel.assertIsDisplayed()
+        val details = rule.onNodeWithTag("conversation.attachment.collection.details")
+        details.assertIsDisplayed()
+        rule.onNodeWithTag("conversation.attachment.collection.panel").assertDoesNotExist()
         rule.onNodeWithTag("conversation.attachment.collection.progress").assertDoesNotExist()
         rule.onNode(hasSetTextAction()).performTextInput("reply still editable")
         rule.onNodeWithText("reply still editable").assertIsDisplayed()
         rule.runOnIdle { mounted.value = false }
-        panel.assertDoesNotExist()
+        details.assertDoesNotExist()
         if (acceptedBeforeFailure == 0) {
             rule.runOnIdle { evictFailedUpload(controller, token) }
         }
         if (removeSource) assertTrue(photos.first().delete())
         HeldAttachmentCancellationProbe.control(run.session.blobPort, "/__allow-uploads")
         rule.runOnIdle { mounted.value = true }
-        panel.assertIsDisplayed()
+        details.assertIsDisplayed()
         retryFailedRow(token)
         if (removeSource) {
             rule.waitUntil(45_000) { state.toast?.detail == AppText.Resource(R.string.attachment_collection_reselect) }
         }
         rule.waitUntil(45_000) { operation() == null }
-        panel.assertDoesNotExist()
+        details.assertDoesNotExist()
         assertReceived(run, photos.size - if (removeSource) 1 else 0)
+    }
+
+    private fun assertPendingBeforeAnyUploadSettles(operation: () -> AttachmentCollectionOperation?) {
+        rule.waitUntil(30_000) { operation()?.nextChunk?.clientToken != null }
+        val running = requireNotNull(operation())
+        val token = requireNotNull(running.nextChunk?.clientToken)
+        assertEquals(0, running.published)
+        val first = rule.onNodeWithTag(messageBubbleRowTestTag(token)).assertIsDisplayed()
+        val later = rule.onNodeWithTag("conversation.attachment.collection.pending").assertIsDisplayed()
+        assertTrue(first.getUnclippedBoundsInRoot().top < later.getUnclippedBoundsInRoot().top)
     }
 
     /** Exercises the real byte-cap eviction using a second retained payload, without sending it. */

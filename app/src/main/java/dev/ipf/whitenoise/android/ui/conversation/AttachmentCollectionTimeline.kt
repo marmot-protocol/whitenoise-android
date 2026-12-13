@@ -1,0 +1,259 @@
+@file:Suppress("FunctionNaming")
+
+package dev.ipf.whitenoise.android.ui.conversation
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
+import dev.ipf.whitenoise.android.state.CollectionChunk
+import dev.ipf.whitenoise.android.state.CollectionChunkState
+import dev.ipf.whitenoise.android.state.CollectionItemKind
+import dev.ipf.whitenoise.android.state.CollectionOperationPhase
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.state.attachmentCollections
+import dev.ipf.whitenoise.android.ui.conversation.media.ComposerPdfMetadataDialog
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
+
+internal data class PendingCollectionRow(
+    val operation: AttachmentCollectionOperation,
+    val chunk: CollectionChunk,
+) {
+    val key: String = operation.presentationId(chunk)
+    val isHead: Boolean get() = chunk.id == operation.nextChunk?.id
+}
+
+internal data class AttachmentCollectionTimeline(
+    val pendingRows: List<PendingCollectionRow>,
+    val controlsByRow: Map<String, AttachmentCollectionOperation>,
+)
+
+private val EMPTY_COLLECTION_TIMELINE = AttachmentCollectionTimeline(emptyList(), emptyMap())
+
+/** Project local rows independently of the authoritative timeline and its read/selection state. */
+internal fun collectionTimeline(
+    operations: List<AttachmentCollectionOperation>,
+    renderedTimeline: List<TimelineMessage>,
+): AttachmentCollectionTimeline {
+    if (operations.isEmpty()) return EMPTY_COLLECTION_TIMELINE
+    val renderedKeys = renderedTimeline.mapTo(HashSet()) { it.presentationId }
+    val renderedByToken = renderedTimeline.associateBy { it.projected?.clientToken ?: it.record.messageIdHex }
+    val pending = mutableListOf<PendingCollectionRow>()
+    val controls = mutableMapOf<String, AttachmentCollectionOperation>()
+    for (operation in operations) {
+        for (chunk in operation.chunks) {
+            if (chunk.state.isSettled) continue
+            val row = PendingCollectionRow(operation, chunk)
+            val renderedKey =
+                row.key.takeIf(renderedKeys::contains) ?: chunk.clientToken?.let(renderedByToken::get)?.presentationId
+            if (renderedKey == null) {
+                pending.add(row)
+            } else if (row.isHead) {
+                controls[renderedKey] = operation
+            }
+        }
+    }
+    return AttachmentCollectionTimeline(pending, controls)
+}
+
+private fun Map<String, AttachmentCollectionOperation>.forConversation(
+    account: String?,
+    groupIdHex: String,
+): List<AttachmentCollectionOperation> =
+    values
+        .filter {
+            it.accountRef == account &&
+                it.groupIdHex == groupIdHex &&
+                !it.admitting &&
+                !it.cleanupOnly &&
+                it.phase != CollectionOperationPhase.FINISHED
+        }.sortedBy { it.createdAtMs }
+
+internal fun ConversationController.liveCollectionTimeline(): AttachmentCollectionTimeline {
+    val account = collectionAccount() ?: return EMPTY_COLLECTION_TIMELINE
+    val operations =
+        appState.attachmentCollections.operations.value
+            .forConversation(account, group.groupIdHex)
+    if (operations.isEmpty()) return EMPTY_COLLECTION_TIMELINE
+    return collectionTimeline(operations, timeline.filter(::conversationTimelineRowVisible))
+}
+
+private fun ConversationController.collectionAccount(): String? =
+    boundAccountRef?.takeIf { it == appState.activeAccountRef && !group.disbanded && !group.unrecoverable }
+
+@Composable
+internal fun rememberAttachmentCollectionTimeline(
+    controller: ConversationController,
+    renderedTimeline: List<TimelineMessage>,
+): AttachmentCollectionTimeline {
+    val registry = controller.appState.attachmentCollections
+    val account = controller.collectionAccount()
+    val groupIdHex = controller.group.groupIdHex
+    val gone = controller.group.disbanded || controller.group.unrecoverable
+    val boundAccount = controller.boundAccountRef
+    LaunchedEffect(registry, boundAccount, groupIdHex, gone) {
+        if (gone && boundAccount != null) registry.invalidateConversation(boundAccount, groupIdHex)
+    }
+    val matching =
+        remember(registry, account, groupIdHex) {
+            registry.operations.map { it.forConversation(account, groupIdHex) }.distinctUntilChanged()
+        }
+    val operations by key(matching) {
+        matching.collectAsState(initial = registry.operations.value.forConversation(account, groupIdHex))
+    }
+    return remember(operations, renderedTimeline) {
+        collectionTimeline(operations, renderedTimeline)
+    }
+}
+
+@Composable
+internal fun PendingCollectionTimelineRow(
+    row: PendingCollectionRow,
+    onDetails: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    val paused = row.operation.paused
+    val failed = row.chunk.state == CollectionChunkState.FAILED
+    val status =
+        when {
+            paused -> R.string.attachment_collection_state_paused
+            failed -> R.string.attachment_collection_state_failed
+            row.chunk.state == CollectionChunkState.PREPARING -> R.string.attachment_collection_state_preparing
+            row.chunk.state == CollectionChunkState.UPLOADING -> R.string.attachment_collection_state_uploading
+            else -> R.string.attachment_collection_state_queued
+        }
+    Box(Modifier.fillMaxWidth().padding(vertical = 2.dp), contentAlignment = Alignment.CenterEnd) {
+        Surface(
+            modifier = Modifier.testTag("conversation.attachment.collection.pending"),
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                PendingCollectionTiles(row)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (!paused && !failed) CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 2.dp)
+                    Text(
+                        stringResource(status),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (failed && !paused) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+                if (row.isHead) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (failed && !paused) {
+                            TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+                        }
+                        CollectionTimelineDetailsButton(onDetails)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PendingCollectionTiles(row: PendingCollectionRow) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        row.operation.items.forEachIndexed { index, item ->
+            if (item.id in row.chunk.itemIds && !item.state.isSettled) {
+                val icon = if (item.kind == CollectionItemKind.MEDIA) R.drawable.ic_image else R.drawable.ic_upload_file
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                ) {
+                    Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+                        Icon(
+                            painterResource(icon),
+                            contentDescription = collectionItemName(item, index + 1),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CollectionTimelineDetailsButton(onClick: () -> Unit) {
+    TextButton(onClick = onClick, modifier = Modifier.testTag("conversation.attachment.collection.details")) {
+        Text(stringResource(R.string.details))
+    }
+}
+
+@Composable
+internal fun CollectionTimelineDetails(
+    operation: AttachmentCollectionOperation?,
+    controller: ConversationController,
+    sender: ConversationMediaSender,
+    onDismiss: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val appState = controller.appState
+    ComposerPdfMetadataDialog(sender.collectionResumePdfChoices)
+    DisposableEffect(sender) { onDispose { sender.collectionResumePdfChoices.cancel() } }
+    if (operation == null) return
+    Dialog(onDismissRequest = onDismiss) {
+        AttachmentCollectionProgress(
+            operation = operation,
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+            initiallyExpanded = operation.phase == CollectionOperationPhase.BLOCKED,
+            actions =
+                AttachmentCollectionPanelActions(
+                    onRetryChunk = { chunk ->
+                        onDismiss()
+                        appState.launchMutation { controller.retryCollectionChunk(operation.id, chunk) }
+                    },
+                    onSkipChunk = { appState.launchMutation { controller.skipCollectionChunk(operation.id, it) } },
+                    onCancel = { appState.launchMutation { controller.cancelCollection(operation.id) } },
+                    onResume = {
+                        onDismiss()
+                        sender.resumeCollection(operation.id, canAskForPdfConsent = { scope.isActive })
+                    },
+                    onDiscard = { appState.discardCollection(operation.id) },
+                ),
+        )
+    }
+}
