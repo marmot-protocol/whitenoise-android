@@ -56,7 +56,9 @@ class AgentSettingChoicesTest {
     @Test
     fun fallbackEffortTracksTheSessionModelEvenWhenListedAfterEffort() {
         val model = setting("model").put("value", "gpt-6-luna")
+
         fun efforts() = read("codex", setting("effort"), model).single { it.id == "effort" }.options
+
         assertFalse("ultra" in efforts())
         model.put("value", "gpt-6.2-sol")
         assertTrue("ultra" in efforts())
