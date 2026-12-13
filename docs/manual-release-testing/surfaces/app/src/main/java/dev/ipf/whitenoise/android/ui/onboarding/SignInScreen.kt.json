@@ -10,6 +10,24 @@
         "test_ids": [
           "ONB-001"
         ]
+      },
+      {
+        "surface": "SignerOptions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInScreen.kt",
+        "anchor": "fun SignerOptions(",
+        "test_ids": [
+          "ONB-004",
+          "ONB-005"
+        ]
+      },
+      {
+        "surface": "amberSignInLabel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInScreen.kt",
+        "anchor": "fun amberSignInLabel(",
+        "test_ids": [
+          "ONB-004",
+          "ONB-005"
+        ]
       }
     ],
     "settings_controls": [

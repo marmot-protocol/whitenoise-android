@@ -383,5 +383,7 @@ private fun refreshDevicePrivacyOnEntry(appState: WhiteNoiseAppState) {
         appState.appLock.refreshCredentialAvailability()
         onPauseOrDispose { }
     }
-    LaunchedEffect(appState.runtimeGeneration) { appState.refreshSecurityPrivacySettings() }
+    if (LocalFirstRunSettings.current?.runtimeReady != false) {
+        LaunchedEffect(appState.runtimeGeneration) { appState.refreshSecurityPrivacySettings() }
+    }
 }
