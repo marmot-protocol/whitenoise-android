@@ -94,9 +94,7 @@ private const val SAVED_RESULT_READY_INDEX = 2
 private const val SAVED_DESTINATION_INDEX = 3
 private const val SAVED_OLDEST_DATE_INDEX = 4
 private const val SAVED_NEWEST_DATE_INDEX = 5
-private const val SAVED_OLDEST_EPOCH_INDEX = 6
-private const val SAVED_NEWEST_EPOCH_INDEX = 7
-private const val SAVED_HAS_SCOPE_INDEX = 8
+private const val SAVED_HAS_SCOPE_INDEX = 6
 
 private val PendingMarkdownSaveStateSaver =
     listSaver<PendingMarkdownSaveState, String?>(
@@ -108,8 +106,6 @@ private val PendingMarkdownSaveStateSaver =
                 state.acceptedDestination,
                 state.confirmedScope?.oldestDateLabel,
                 state.confirmedScope?.newestDateLabel,
-                state.confirmedScope?.oldestTimestampSeconds?.toString(),
-                state.confirmedScope?.newestTimestampSeconds?.toString(),
                 (state.confirmedScope != null).toString(),
             )
         },
@@ -120,8 +116,6 @@ private val PendingMarkdownSaveStateSaver =
                     MarkdownTranscriptScope(
                         oldestDateLabel = saved.getOrNull(SAVED_OLDEST_DATE_INDEX),
                         newestDateLabel = saved.getOrNull(SAVED_NEWEST_DATE_INDEX),
-                        oldestTimestampSeconds = saved.getOrNull(SAVED_OLDEST_EPOCH_INDEX)?.toULongOrNull(),
-                        newestTimestampSeconds = saved.getOrNull(SAVED_NEWEST_EPOCH_INDEX)?.toULongOrNull(),
                     )
                 } else {
                     null

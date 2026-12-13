@@ -25,19 +25,15 @@ import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
 
-/** Summary of the chat's visible stored message range confirmed before saving a Markdown transcript. */
+/** Summary of the chat's visible stored calendar-date range confirmed before saving a Markdown transcript. */
 internal data class MarkdownTranscriptScope(
     val oldestDateLabel: String?,
     val newestDateLabel: String?,
-    val oldestTimestampSeconds: ULong? = null,
-    val newestTimestampSeconds: ULong? = null,
 ) {
-    /** True when the visible stored bounds differ from [other] and require reconfirmation. */
+    /** True when the displayed calendar-date bounds differ from [other] and require reconfirmation. */
     fun rangeChangedFrom(other: MarkdownTranscriptScope): Boolean =
         oldestDateLabel != other.oldestDateLabel ||
-            newestDateLabel != other.newestDateLabel ||
-            oldestTimestampSeconds != other.oldestTimestampSeconds ||
-            newestTimestampSeconds != other.newestTimestampSeconds
+            newestDateLabel != other.newestDateLabel
 }
 
 /** Raised when the visible stored message range changed between confirmation and saving. */
@@ -203,8 +199,6 @@ private suspend fun ConversationController.loadFilteredMarkdownHistory(
                     range.oldestTimestampSeconds?.let { ConversationMarkdownTranscript.formatDate(it, zoneId) },
                 newestDateLabel =
                     range.newestTimestampSeconds?.let { ConversationMarkdownTranscript.formatDate(it, zoneId) },
-                oldestTimestampSeconds = range.oldestTimestampSeconds,
-                newestTimestampSeconds = range.newestTimestampSeconds,
             )
         FilteredMarkdownHistory(snapshot = snapshot, visibleMessages = visible, scope = scope)
     }

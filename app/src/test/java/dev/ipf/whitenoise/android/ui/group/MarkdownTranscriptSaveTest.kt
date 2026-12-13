@@ -302,6 +302,78 @@ class MarkdownTranscriptSaveTest {
         }
 
     @Test
+    fun sameDayMessageArrivingWhilePickerIsOpenStillWritesTranscriptToAcceptedDestination() =
+        runTest {
+            val appState = controllerAppState()
+            val controller = directMessageController(appState)
+            val olderMessage = timelineRecord("11".repeat(32), "Older stored page", 1_700_000_000uL) // 2023-11-14
+            val recentMessage = timelineRecord("22".repeat(32), "Loaded window", 1_700_092_800uL) // 2023-11-16 00:00Z
+            var sameDayArrival: TimelineMessageRecordFfi? = null
+            val pagedReader =
+                object : ConversationTranscriptTimelineReader {
+                    override suspend fun timelineMessages(
+                        accountRef: String,
+                        query: TimelineMessageQueryFfi,
+                    ): TimelinePageFfi =
+                        if (query.before == null) {
+                            TimelinePageFfi(
+                                messages = listOfNotNull(sameDayArrival, recentMessage),
+                                hasMoreBefore = true,
+                                hasMoreAfter = false,
+                            )
+                        } else {
+                            TimelinePageFfi(
+                                messages = listOf(olderMessage),
+                                hasMoreBefore = false,
+                                hasMoreAfter = false,
+                            )
+                        }
+                }
+
+            val scope =
+                controller.prepareMarkdownTranscriptScope(
+                    zoneId = ZoneOffset.UTC,
+                    timelineReader = pagedReader,
+                    mainDispatcher = Dispatchers.Unconfined,
+                )
+            assertEquals(MarkdownTranscriptScope("2023-11-14", "2023-11-16"), scope)
+
+            // Deliver a newer message on the same calendar day (2023-11-16 12:00Z) while the picker is open.
+            sameDayArrival = timelineRecord("33".repeat(32), "Same-day update", 1_700_136_000uL)
+            var discarded = false
+            val destination = ByteArrayOutputStream()
+            val owner =
+                TranscriptSaveOwner(
+                    current = { true },
+                    export = { dir ->
+                        controller.exportConversationMarkdownTranscriptFile(
+                            cacheDir = dir,
+                            expectedScope = scope,
+                            exportedAt = Instant.parse("2023-11-16T12:05:00Z"),
+                            zoneId = ZoneOffset.UTC,
+                            timelineReader = pagedReader,
+                            mainDispatcher = Dispatchers.Unconfined,
+                        )
+                    },
+                )
+
+            saveConversationTranscript(
+                cacheDir = temporary.root,
+                accountRef = ACCOUNT_REF,
+                owner = owner,
+                openOutput = { destination },
+                discardOutput = { discarded = true },
+            )
+
+            assertFalse("Same-day message must not discard the accepted destination", discarded)
+            val savedMarkdown = destination.toString(Charsets.UTF_8.name())
+            assertTrue(savedMarkdown.contains("Older stored page"))
+            assertTrue(savedMarkdown.contains("Loaded window"))
+            assertTrue(savedMarkdown.contains("Same-day update"))
+            assertNoTemporaryFiles()
+        }
+
+    @Test
     fun unnamedDirectChatExportOmitsPrivateContactNicknameFromHeadingAndFilename() =
         runTest {
             val appState = controllerAppState()
