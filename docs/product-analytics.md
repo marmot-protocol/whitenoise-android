@@ -139,27 +139,36 @@ An HTTP success response or “Ready to share” status is not evidence of persi
    without its staging suffix, and only catalogue properties.
 4. **Consent.** Run each phase in its own 15-minute window beginning on a UTC
    quarter-hour boundary. Record both bounds for each window and use a
-   period with no other staging testing. Save each decline or revocation before
-   its measured window starts.
-   - On the same install, revoke sharing. In the measured window, repeat one
-     group action and relaunch. In a later window, regrant, repeat the action,
-     and background the app.
-   - On a fresh synthetic install, decline the sheet. In the measured window,
-     perform one group action. In a later window, turn on **Share usage and
-     telemetry** in Diagnostics & Improvements, repeat the action, and
-     background the app.
+   period with no other staging testing. Open the consent control before the
+   off window. Save and timestamp the choice at the start of the off window,
+   with all consented test activity in earlier windows.
+   - On the same install, revoke sharing. Repeat one group action and relaunch
+     in that off window.
+   - On a fresh synthetic install, decline the sheet. Perform one group action
+     in that off window.
+   - After each off window, turn on **Share usage and telemetry** in Diagnostics
+     & Improvements in a separate window. Background the app without a group
+     action. Repeat one permitted group action and background the app in the
+     following window.
 
    After both regrants, the operator queries by recorded event time from each
-   window's start (inclusive) to its end (exclusive). They confirm that both
-   regrant windows contain events and both off windows contain zero Android
-   events for the tested app version, including direct events and summaries. Run
+   window's start (inclusive) to its end (exclusive). The two off windows,
+   including the minutes when the choices were saved, must contain zero Android
+   events for the tested version. Check that the regrant-only windows report
+   no group operations and the following windows report the permitted
+   operations once each. If earlier events share a bucket and make attribution
+   ambiguous, repeat the isolated check or record it as pending. Run
    `HostTimingConsentDeviceTest` on a disposable emulator for the
    registry-expansion and renewed-consent cases.
 5. **Production smoke.** Agree a short window with the operator first. Repeat
    step 3 once with a synthetic account on the production build. Calculate the
    query's UTC bounds from the production test interval as in step 3. The
-   operator confirms the events persisted in the production application and
-   that no staging events reached it.
+   operator confirms those events persisted in the production application. For
+   staging isolation, query the production application separately over the
+   recorded staging smoke and consent windows, with the staging build's
+   reported version and Android platform. Use a staging build version absent
+   from ordinary production traffic for this check, or record isolation as
+   pending if shared traffic makes attribution ambiguous.
 6. **Operator receipt.** The operator confirms the deployed Aptabase version,
    180-day retention covering events, derived sessions, exports and backups,
    and that ingest, proxy and container logs do not retain IP addresses or app
@@ -177,6 +186,7 @@ Configuration (staging / production):  pass | fail | pending
 Staging persisted events:              pass | fail | pending — <events seen>
 Consent (decline, revoke, relaunch, regrant, no replay): pass | fail | pending
 Production persisted events:           pass | fail | pending
+Staging isolation in production:       pass | fail | pending
 Retention 180 days (events, sessions, exports, backups): pass | fail | pending
 Log minimization (ingest, proxy, containers): pass | fail | pending
 Coverage: opted-in observations only. Setup abandoned before the consent
