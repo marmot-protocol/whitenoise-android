@@ -81,10 +81,7 @@ internal fun ConversationTranscriptContent(
     val density = transcript.chrome.density
     val timelineUnderlayEnabled = transcript.timelineUnderlayEnabled
     val conversationAccountRef = transcript.accountRef
-    val settingsMotion = transcript.chrome.settingsMotion
-    val renderedTimeline = transcript.list.renderedTimeline
     val messageNavigator = transcript.list.rows.messageNavigator
-    val composerAttachmentSheet = transcript.attachments.sheet
     val reactionArtwork = remember(appState, controller) { conversationReactionArtwork(appState, controller) }
     ProvideUnsupportedEventDetailsHost(controller, appState, conversationAccountRef) {
         CompositionLocalProvider(
@@ -126,14 +123,16 @@ internal fun ConversationTranscriptContent(
                         .padding(conversationUnderlayScaffoldPadding(padding, overlayPadding))
                         .reactionDetailsBottomEdge(overlayPadding)
                         .conversationRouteBodyMotion()
-                        .conversationSettingsBody(settingsMotion)
+                        .conversationSettingsBody(transcript.chrome.settingsMotion)
                         // The composer bottomBar owns IME padding; consume here so the
                         // transcript does not count the keyboard a second time (#895).
                         .consumeWindowInsets(WindowInsets.ime)
                         // The scaffold padding above already clears a side cutout or side navigation
                         // bar, so the banner row inside must not pad for them again (#3312).
                         .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
-                persistentNotice = { ChatTopNotices(controller, appState, navigationState, renderedTimeline) },
+                persistentNotice = {
+                    ChatTopNotices(controller, appState, navigationState, transcript.list.renderedTimeline)
+                },
             ) {
                 ConversationTranscriptBody(transcript, overlayPaddingState, capsuleReveal)
                 conversationAccountRef?.let { keptAccountRef ->
@@ -147,7 +146,7 @@ internal fun ConversationTranscriptContent(
                         onOpenMessage = { key -> messageNavigator.jumpToKeptMessage(key.messageIdHex) },
                     )
                 }
-                if (composerAttachmentSheet.isOpen) ComposerAttachmentSheetScrim(composerAttachmentSheet)
+                if (transcript.attachments.sheet.isOpen) ComposerAttachmentSheetScrim(transcript.attachments.sheet)
             }
         }
     }

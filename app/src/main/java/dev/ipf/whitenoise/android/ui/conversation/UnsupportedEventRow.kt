@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.UnsupportedEventSummary
 import dev.ipf.whitenoise.android.core.summarizeUnsupportedEvent
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -52,6 +53,18 @@ internal const val UNSUPPORTED_EVENT_DETAILS_ACTION_TAG = "unsupported-event-det
 private val UNSUPPORTED_CARD_MAX_WIDTH = 312.dp
 private val UNSUPPORTED_ICON_SIZE = 18.dp
 private const val UNSUPPORTED_LABEL_MAX_LINES = 2
+
+/** Whether an unsupported-event row is still live and should render its compact fallback card. */
+internal fun isActiveUnsupportedEvent(
+    item: TimelineMessage,
+    controller: ConversationController,
+): Boolean {
+    val projectedDeleted = item.projected?.deleted == true
+    val optimisticallyDeleted =
+        MessageProjector.isDeleted(item.record.messageIdHex, controller.deletedMessageIds)
+    val invalidated = item.projected?.invalidationStatus != null
+    return !projectedDeleted && !optimisticallyDeleted && !invalidated
+}
 
 /** Scopes an open unsupported-event details sheet to the exact account, chat, and projected row. */
 internal data class UnsupportedEventOwner(

@@ -159,13 +159,7 @@ internal fun TimelineRow(
                 }.measureConversationSenderGap(senderGapMeasurements, item.presentationId, senderGap)
                 .padding(top = senderGap),
         ) {
-            when (
-                timelineRowKind(
-                    item.record,
-                    appState.streamingDebugEnabled,
-                    inThread = item.projected?.thread != null,
-                )
-            ) {
+            when (timelineRowKind(item.record, appState.streamingDebugEnabled, item.projected?.thread != null)) {
                 TimelineRowKind.GroupSystem -> {
                     GroupSystemTimelineRow(
                         item = item,
@@ -184,18 +178,9 @@ internal fun TimelineRow(
                 TimelineRowKind.AgentOperation -> {
                     val projectedDeleted = item.projected?.deleted == true
                     val optimisticallyDeleted =
-                        MessageProjector.isDeleted(
-                            item.record.messageIdHex,
-                            controller.deletedMessageIds,
-                        )
+                        MessageProjector.isDeleted(item.record.messageIdHex, controller.deletedMessageIds)
                     val invalidated = item.projected?.invalidationStatus != null
-                    if (
-                        shouldRenderDedicatedAgentOperationRow(
-                            projectedDeleted = projectedDeleted,
-                            optimisticallyDeleted = optimisticallyDeleted,
-                            invalidated = invalidated,
-                        )
-                    ) {
+                    if (shouldRenderDedicatedAgentOperationRow(projectedDeleted, optimisticallyDeleted, invalidated)) {
                         val operation = remember(item.record) { AgentOperationProjector.project(item.record) }
                         if (operation != null) {
                             AgentOperationTimelineRow(
@@ -240,29 +225,14 @@ internal fun TimelineRow(
                     }
                 }
                 TimelineRowKind.DebugRow -> {
-                    MessageDebugRow(
-                        style = MessageDebugClassifier.debugStyle(item.record),
-                        record = item.record,
-                    )
+                    MessageDebugRow(MessageDebugClassifier.debugStyle(item.record), item.record)
                     return@Column
                 }
-                TimelineRowKind.UnsupportedEvent -> {
-                    val projectedDeleted = item.projected?.deleted == true
-                    val optimisticallyDeleted =
-                        MessageProjector.isDeleted(
-                            item.record.messageIdHex,
-                            controller.deletedMessageIds,
-                        )
-                    val invalidated = item.projected?.invalidationStatus != null
-                    if (!projectedDeleted && !optimisticallyDeleted && !invalidated) {
-                        UnsupportedEventTimelineRow(
-                            item = item,
-                            controller = controller,
-                            appState = appState,
-                        )
+                TimelineRowKind.UnsupportedEvent ->
+                    if (isActiveUnsupportedEvent(item, controller)) {
+                        UnsupportedEventTimelineRow(item, controller, appState)
                         return@Column
                     }
-                }
                 TimelineRowKind.Bubble -> Unit
             }
             val sameSenderAsNewerBubble =
