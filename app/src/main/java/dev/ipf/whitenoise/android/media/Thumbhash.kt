@@ -62,11 +62,14 @@ object Thumbhash {
     // of base64 through Base64.decode() during placeholder rendering.
     private const val MAX_THUMBHASH_B64_CHARS = 64
     private const val MAX_THUMBHASH_BYTES = 64
+
     /** Upper bound on cached decoded thumbhash bitmaps. */
     private const val DECODED_CACHE_ENTRIES = 256
 
-    // Tiny process-scoped cache of decoded 32x32 (~4 KiB) placeholder bitmaps (~1 MiB max).
-    /** Decoded thumbhash placeholders keyed by thumbhash, so a first frame can read them synchronously. */
+    /**
+     * Decoded thumbhash placeholders keyed by thumbhash, so a first frame can read them synchronously. Each 32x32
+     * bitmap is about 4 KiB, about 1 MiB in total.
+     */
     private val decodedImageCache = LruCache<String, ImageBitmap>(DECODED_CACHE_ENTRIES)
 
     /** Returns an already-decoded placeholder synchronously so revisited/warmed bubbles draw on frame 0. */

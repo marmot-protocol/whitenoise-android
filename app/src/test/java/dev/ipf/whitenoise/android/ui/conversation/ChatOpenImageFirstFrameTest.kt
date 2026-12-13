@@ -80,18 +80,19 @@ class ChatOpenImageFirstFrameTest {
 
     /** Fixture owning the app state, native stand-ins and persistent thumbnail store. */
     private lateinit var fixture: MediaDownloadIntegrationFixture
+
     /** Controllers started by scenarios, cleared after each test. */
     private val controllersToClear = mutableListOf<ConversationController>()
 
-    @Before
     /** Opens a fixture with automatic image downloads enabled. */
+    @Before
     fun setUp() {
         fixture = MediaDownloadIntegrationFixture()
         fixture.enableAutomaticImages()
     }
 
-    @After
     /** Detaches the draw probe, clears controllers and closes the fixture. */
+    @After
     fun tearDown() {
         ConversationTranscriptDrawProbe.observer = null
         controllersToClear.forEach { controller ->

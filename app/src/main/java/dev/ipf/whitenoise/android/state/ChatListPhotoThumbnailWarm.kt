@@ -195,7 +195,10 @@ private suspend fun WhiteNoiseAppState.retainedWarmFlags(
             }.getOrNull()
         }
     if (snapshot == null || snapshot.items.size != resolved.size) {
-        resolved.forEach { it.stored.thumbnail.bitmap.recycle() }
+        resolved.forEach {
+            it.stored.thumbnail.bitmap
+                .recycle()
+        }
         return null
     }
     return withContext(Dispatchers.IO) {
@@ -235,7 +238,8 @@ private suspend fun WhiteNoiseAppState.publishRetainedWarmThumbnails(
                 published[key] = warm.stored.thumbnail
             } else {
                 if (existing != null) published[key] = existing
-                warm.stored.thumbnail.bitmap.recycle()
+                warm.stored.thumbnail.bitmap
+                    .recycle()
             }
         }
         onSettled()

@@ -82,7 +82,9 @@ internal fun currentUnixSeconds(): ULong = (System.currentTimeMillis() / MILLIS_
 
 /** Milliseconds per second for wall-clock conversion. */
 private const val MILLIS_PER_SECOND = 1_000L
+
 /** Most chats whose latest photos are warmed per pass. */
 private const val CHAT_LIST_PHOTO_WARM_CHAT_LIMIT = 6
+
 /** Most photo attachments warmed per pass across all chats. */
 private const val CHAT_LIST_PHOTO_WARM_TOTAL_LIMIT = 12
