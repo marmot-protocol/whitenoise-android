@@ -73,18 +73,22 @@ internal fun morphDecorationAlpha(
     return origin + (target - origin) * t
 }
 
-/** Keeps destination content hidden while the morphing container is compact, and clears it early on return. */
+/**
+ * Keeps destination content hidden while the morphing container is compact, and clears it early on return.
+ * A reversal that seeds partial content toward a higher target keeps fading it out through the compact
+ * phase instead of holding it, so stale content never lingers over the pen before the reveal.
+ */
 internal fun morphContentAlpha(
     origin: Float,
     target: Float,
     fraction: Float,
     separatePhases: Boolean,
 ): Float {
-    val t =
-        when {
-            !separatePhases -> fraction
-            target > origin -> ((fraction - MORPH_CONTENT_ENTER_START) / MORPH_CONTENT_ENTER_SPAN).coerceIn(0f, 1f)
-            else -> (fraction / MORPH_CONTENT_EXIT_END).coerceIn(0f, 1f)
-        }
-    return origin + (target - origin) * t
+    if (!separatePhases) return origin + (target - origin) * fraction
+    if (target > origin) {
+        val staleRemaining = origin * (1f - (fraction / MORPH_CONTENT_EXIT_END).coerceIn(0f, 1f))
+        val enter = ((fraction - MORPH_CONTENT_ENTER_START) / MORPH_CONTENT_ENTER_SPAN).coerceIn(0f, 1f)
+        return staleRemaining + target * enter
+    }
+    return origin + (target - origin) * (fraction / MORPH_CONTENT_EXIT_END).coerceIn(0f, 1f)
 }

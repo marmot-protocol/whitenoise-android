@@ -397,6 +397,55 @@ class MeasuredControlHandoffTest {
             state.finish()
         }
 
+    /** Reopening mid-close seeds the live partial content but fades it out instead of holding it over the pen. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun reopeningMidCloseDoesNotHoldPartialContentWhileContainerIsCompact() =
+        runTest {
+            val state =
+                MeasuredControlHandoff("editor", morphSurface = true, closeDestination = "pen", separateContentFade = true)
+            state.report("pen", Any(), Rect(280f, 600f, 336f, 656f))
+            state.report("editor", Any(), Rect(12f, 550f, 348f, 656f))
+            state.reportSurface("pen", ControlMorphSurface(Color.Black, Color.White, 16f, 1f, 1f))
+            state.reportSurface("editor", ControlMorphSurface(Color.Black, Color.White, 24f, 1f, 0f))
+            val closing = state.prepare("pen", true)
+            val closeFrames = BroadcastFrameClock()
+            val close = launch(closeFrames) { state.animatePrepared(closing) }
+            runCurrent()
+            closeFrames.sendFrame(0L)
+            runCurrent()
+            closeFrames.sendFrame(16_000_000L)
+            runCurrent()
+            closeFrames.sendFrame(32_000_000L) // Early close: content is only partly faded out.
+            runCurrent()
+            val seeded = state.renderedContentAlpha
+            assertTrue("Close must still show partial content", seeded > 0f && seeded < 1f)
+            val reopening = state.prepare("editor", true)
+            close.cancelAndJoin()
+            assertEquals("Reopening starts from the live content alpha", seeded, state.renderedContentAlpha, 1e-4f)
+            val frames = BroadcastFrameClock()
+            val reopen = launch(frames) { state.animatePrepared(reopening) }
+            runCurrent()
+            frames.sendFrame(0L)
+            runCurrent()
+            frames.sendFrame(16_000_000L)
+            runCurrent()
+            frames.sendFrame(64_000_000L) // Container is still compact; no stale content may linger.
+            runCurrent()
+            assertEquals(0f, state.renderedContentAlpha, 0f)
+            reopen.cancelAndJoin()
+            state.finish()
+        }
+
+    /** Stale partial content decays to zero through the compact phase, then the reveal rises to the target. */
+    @Test fun morphContentAlphaDecaysSeededContentBeforeReveal() {
+        assertEquals(0.4f, morphContentAlpha(0.4f, 1f, 0f, true), 1e-4f)
+        assertEquals(0f, morphContentAlpha(0.4f, 1f, 0.3f, true), 1e-4f)
+        assertEquals(0f, morphContentAlpha(0.4f, 1f, 0.5f, true), 1e-4f)
+        assertEquals(1f, morphContentAlpha(0.4f, 1f, 1f, true), 1e-4f)
+        assertEquals(morphContentAlpha(0f, 1f, 0.7f, true), morphContentAlpha(0.4f, 1f, 0.7f, true), 1e-4f)
+    }
+
     private fun phaseFixture() =
         MeasuredControlHandoff("pen", morphSurface = true).also { state ->
             state.report("pen", Any(), Rect(280f, 600f, 336f, 656f))

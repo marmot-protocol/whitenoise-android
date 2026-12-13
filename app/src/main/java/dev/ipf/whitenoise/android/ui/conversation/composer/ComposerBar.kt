@@ -1199,7 +1199,7 @@ internal fun ComposerBar(
                 val showDictationRecovery =
                     dictationOwnedByComposer && dictationController?.recoveryHandedToComposer == true
                 if (showDictationRecovery) {
-                    Box(Modifier.floatingDictationAnchor()) {
+                    Box(Modifier.floatingDictationAnchor().composerFabContent()) {
                         ConversationDictationRecoveryStatus(
                             checkNotNull(dictationController).composerAccess(
                                 checkNotNull(dictationAccountRef),

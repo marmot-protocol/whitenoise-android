@@ -16,6 +16,7 @@ import dev.ipf.whitenoise.android.ui.ComposerEmojiLibrary
 import dev.ipf.whitenoise.android.ui.ConversationEmojiPicker
 import dev.ipf.whitenoise.android.ui.InstalledEmojiPicker
 import dev.ipf.whitenoise.android.ui.conversation.ComposerSendMotion
+import dev.ipf.whitenoise.android.ui.navigation.composerFabContent
 import dev.ipf.whitenoise.android.ui.navigation.floatingDictationAnchor
 
 /** Keeps typing, caret movement and shortcode repair in the editor's restart scope. */
@@ -86,7 +87,7 @@ internal fun ComposerSuggestions(
         val nextOpen = commandList != null
         if (agentCommandState.listOpen != nextOpen) agentCommandState.listOpen = nextOpen
     }
-    val suggestionSlot = Modifier.layoutId(COMPOSER_SUGGESTIONS_SLOT)
+    val suggestionSlot = Modifier.layoutId(COMPOSER_SUGGESTIONS_SLOT).composerFabContent()
     val panelPresent = commandList != null || openQuery != null
     ComposerSuggestionReveal(present = panelPresent, modifier = suggestionSlot) {
         if (commandList != null) {

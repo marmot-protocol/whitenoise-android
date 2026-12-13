@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.navigation
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,6 +22,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.ControlMorphSurface
@@ -78,17 +81,29 @@ internal fun Modifier.composerFabSurface(
     )
 }
 
-/** Keeps editor and sibling actions on the container clock without animating their input owner. */
+/**
+ * Keeps editor and sibling actions on the container clock without animating their input owner.
+ * While the rendered content alpha is 0 the content is invisible, so a press settles the morph
+ * (the intended tap-during-motion behaviour) but is consumed before it reaches hidden controls,
+ * and the content is hidden from accessibility.
+ */
 @Composable
 internal fun Modifier.composerFabContent(): Modifier {
     val state = LocalComposerFabHandoff.current
     val current = LocalControlHandoffEndpointCurrent.current
+    // Recomposes only when visibility flips, so the semantics flag never goes stale mid-morph.
+    val hiddenFromAccessibility by remember(state, current) {
+        derivedStateOf { current && (state?.renderedContentAlpha ?: 1f) <= 0f }
+    }
     return graphicsLayer { alpha = if (current) state?.renderedContentAlpha ?: 1f else 0f }
+        .semantics { if (hiddenFromAccessibility) hideFromAccessibility() }
         .pointerInput(state, current) {
             awaitPointerEventScope {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val hidden = current && (state?.renderedContentAlpha ?: 1f) <= 0f
                     if (current && event.changes.any { it.pressed }) state?.finish()
+                    if (hidden) event.changes.forEach { it.consume() }
                 }
             }
         }
