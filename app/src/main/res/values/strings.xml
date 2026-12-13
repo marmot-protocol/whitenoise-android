@@ -902,7 +902,6 @@
     <string name="notification_categories_loading">Loading notification categories…</string>
     <string name="toast_notification_scope_update_failed">Couldn\'t update this notification setting</string>
     <string name="toast_notification_settings_unavailable">Couldn\'t open notification settings</string>
-    <string name="switching_to_account">Switching to %1$s</string>
     <string name="read_only">Read-only</string>
     <string name="active">Active</string>
     <string name="copied">Copied</string>

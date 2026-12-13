@@ -2416,7 +2416,6 @@ dev/ipf/whitenoise/android/ui/navigation/ProfileGroupOpeningPageTest	0.1
 dev/ipf/whitenoise/android/ui/navigation/ProfileGroupOpeningPageUiTest	0.1
 dev/ipf/whitenoise/android/ui/navigation/ProfileStartGroupNavigationTest	0.8
 dev/ipf/whitenoise/android/ui/navigation/ProtectedShellSavedStateTest	0.3
-dev/ipf/whitenoise/android/ui/navigation/QuickAccountSwitchTransitionScreenshotTest	0.1
 dev/ipf/whitenoise/android/ui/navigation/QuickAccountSwitchTransitionTest	0.2
 dev/ipf/whitenoise/android/ui/navigation/RememberAbandonmentGuardTest	0.1
 dev/ipf/whitenoise/android/ui/navigation/ShellAccountBoundaryFrameContractTest	2.1

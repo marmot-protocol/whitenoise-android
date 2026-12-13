@@ -22,12 +22,16 @@ internal fun WhiteNoiseAppState.latestPickerProfiles(snapshot: AccountSwitchLoca
         return snapshot
     }
     val profiles =
-        snapshot.profiles.map { seed ->
+        snapshot.profiles.mapNotNull { seed ->
             val id = seed.accountIdHex
             val revision = revisions[id.lowercase(Locale.ROOT)]
-            val changed = revision != null && profileAccountRevisionForCompose(id) != revision
-            val newer = if (changed) userProfileCached(id) else null
-            newer?.let { accountSwitchProfileSeed(id, it, null) } ?: seed
+            if (revision == null || profileAccountRevisionForCompose(id) == revision) {
+                seed
+            } else {
+                // A save can invalidate the cache before the replacement arrives. Leave that slot
+                // for normal refresh instead of reinstalling the previous name and picture.
+                userProfileCached(id)?.let { accountSwitchProfileSeed(id, it, null) }
+            }
         }
     return snapshot.copy(profiles = profiles)
 }

@@ -3006,14 +3006,6 @@
         ]
       },
       {
-        "surface": "recordInboxObservationEffect",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreenInboxObservation.kt",
-        "anchor": "fun recordInboxObservationEffect(",
-        "test_ids": [
-          "CHL-001"
-        ]
-      },
-      {
         "surface": "ChatListSearchTopResetEffect",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListSearchViewport.kt",
         "anchor": "fun ChatListSearchTopResetEffect(",

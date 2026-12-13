@@ -186,7 +186,7 @@ internal fun ChatsScreen(
     val groupTitleCopy = rememberGroupTitleCopy()
     var showNewChatFlow by rememberSaveable { mutableStateOf(false) }
     val accountSheets = remember(appState.runtimeGeneration) { ChatListAccountSheets() }
-    accountSheets.onAccountActivated = onPickerAccountActivated
+    SideEffect { accountSheets.onAccountActivated = onPickerAccountActivated }
     // The list head when New Message opened, the row its keyed scroll anchor holds while the
     // flow replaces it. Not saved: after process death the open falls back to the current head.
     val newChatFlowOriginHeadState =

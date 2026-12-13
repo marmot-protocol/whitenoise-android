@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.ui
 
+import android.animation.ValueAnimator
 import android.content.Context
+import android.provider.Settings
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -76,7 +78,7 @@ internal class QuickAccountSwitchScenario(
                                 schedulePushWakeRecovery = { false },
                                 preferences = context.getSharedPreferences(root.name, Context.MODE_PRIVATE),
                             )
-                        exerciseSwitch(app, target.label, usePicker)
+                        withAnimations(context) { exerciseSwitch(app, target.label, usePicker) }
                     }
                 } finally {
                     native.shutdownAndClose()
@@ -85,6 +87,29 @@ internal class QuickAccountSwitchScenario(
                 }
             }
         }
+
+    /** The emulator normally disables animation. Restore the exact previous scale even on failure. */
+    private suspend fun withAnimations(
+        context: Context,
+        exercise: suspend () -> Unit,
+    ) {
+        val resolver = context.contentResolver
+        val scale = Settings.Global.ANIMATOR_DURATION_SCALE
+        val previous = Settings.Global.getString(resolver, scale)
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        automation.adoptShellPermissionIdentity("android.permission.WRITE_SECURE_SETTINGS")
+        try {
+            check(Settings.Global.putFloat(resolver, scale, 1f))
+            compose.waitUntil(5_000) { ValueAnimator.areAnimatorsEnabled() }
+            exercise()
+        } finally {
+            try {
+                check(Settings.Global.putString(resolver, scale, previous))
+            } finally {
+                automation.dropShellPermissionIdentity()
+            }
+        }
+    }
 
     /** Mounts the shell, selects [target] by tap or long-press picker, and taps its first row frame by frame. */
     private suspend fun exerciseSwitch(
@@ -95,7 +120,9 @@ internal class QuickAccountSwitchScenario(
         var mounted by mutableStateOf(true)
         compose.setContent { if (mounted) WhiteNoiseTheme { MainShell(appState = app) } }
         try {
-            awaitRow(SOURCE)
+            compose.waitUntil(10_000) {
+                compose.onAllNodes(hasText(SOURCE)).fetchSemanticsNodes().isNotEmpty()
+            }
             val avatar = compose.onNodeWithTag(otherAccountAvatarTag(target), useUnmergedTree = true)
             val action =
                 if (usePicker) {
@@ -106,7 +133,9 @@ internal class QuickAccountSwitchScenario(
                 }
             compose.mainClock.autoAdvance = false
             action.performTouchInput { click() }
-            awaitRow(TARGET)
+            // Wait for native publication without advancing through a loading frame or a fade.
+            compose.waitUntil(10_000) { compose.runOnUiThread { app.activeAccountRef == target } }
+            compose.mainClock.advanceTimeByFrame()
             assertEquals(target, app.activeAccountRef)
             compose.onNodeWithText(SOURCE).assertDoesNotExist()
             compose.onNodeWithTag("quick-account-switch-cue").assertDoesNotExist()
@@ -125,14 +154,6 @@ internal class QuickAccountSwitchScenario(
                 app.stopNotificationListenerForAccountTeardown()
                 app.mutationsScope.coroutineContext[Job]?.cancelAndJoin()
             }
-        }
-    }
-
-    /** Waits for a row titled [title], advancing the paused Compose clock one frame per poll. */
-    private fun awaitRow(title: String) {
-        compose.waitUntil(10_000) {
-            if (!compose.mainClock.autoAdvance) compose.mainClock.advanceTimeByFrame()
-            compose.onAllNodes(hasText(title)).fetchSemanticsNodes().isNotEmpty()
         }
     }
 

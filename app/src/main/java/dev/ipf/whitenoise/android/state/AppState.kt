@@ -3245,7 +3245,7 @@ class WhiteNoiseAppState private constructor(
 
         override suspend fun cancelOutgoingDeviceLink(label: String) = cancelLinkAfterProfileSwitch(label)
 
-        /** Commits the prepared projection and active label together without a suspension. */
+        /** Resolve profile edits before clearing the previous account’s caches, then publish without suspending. */
         override fun publish(
             label: String,
             generation: Long,

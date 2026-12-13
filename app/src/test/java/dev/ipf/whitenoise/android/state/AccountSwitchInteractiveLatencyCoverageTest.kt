@@ -84,9 +84,16 @@ class AccountSwitchInteractiveLatencyCoverageTest {
         assertEquals("the quick switch must not wait on a cold decoder worker", 0, readsBeforePublication)
     }
 
-    /** Neither local read may depend on the other finishing, and both must precede publication. */
+    /** The quick switch reads picker identities and destination rows concurrently. */
     @Test
-    fun quickSwitchOverlapsTargetRowsAndPickerIdentities() =
+    fun quickSwitchOverlapsTargetRowsAndPickerIdentities() = assertReadsOverlap(INTERACTIVE_LOCAL_ROWS)
+
+    /** Staged shares also reuse the early picker read while preparing the full snapshot. */
+    @Test
+    fun fullSwitchOverlapsTargetRowsAndPickerIdentities() = assertReadsOverlap(FULL_LOCAL_SNAPSHOT)
+
+    /** Neither local read may depend on the other finishing, and both must precede publication. */
+    private fun assertReadsOverlap(policy: AccountSwitchPreloadPolicy) =
         runBlocking {
             val rowsStarted = CountDownLatch(1)
             val identitiesStarted = CountDownLatch(1)
@@ -117,11 +124,13 @@ class AccountSwitchInteractiveLatencyCoverageTest {
                 val activated =
                     fixture.appState.setActiveAccount(
                         ACCOUNT_B,
-                        preloadPolicy = INTERACTIVE_LOCAL_ROWS,
+                        preloadPolicy = policy,
                         onActivated = {
                             assertTrue("rows waited for identities", identitiesOverlapped.get())
                             assertTrue("identities waited for rows", rowsOverlapped.get())
-                            assertEquals(listOf(listOf(ACCOUNT_A_ID)), fixture.identityProjectionPages.toList())
+                            val pages = fixture.identityProjectionPages.toList()
+                            assertEquals(1, pages.count { it == listOf(ACCOUNT_A_ID) })
+                            if (policy == INTERACTIVE_LOCAL_ROWS) assertEquals(1, pages.size)
                         },
                     )
                 assertTrue(activated)

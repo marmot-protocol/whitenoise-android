@@ -590,6 +590,7 @@ internal class NotificationBootstrapTestFixture(
             ?: TimelinePageFfi(messages = emptyList(), hasMoreBefore = false, hasMoreAfter = false)
     }
 
+    /** Records each identity page and lets [onIdentityPage] hold the read before the fixture returns profiles. */
     private fun handleCachedIdentityProjections(ids: List<String>): List<CachedIdentityProjectionFfi> {
         identityProjectionPages += ids.toList()
         onIdentityPage?.invoke(ids)

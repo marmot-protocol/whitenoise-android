@@ -62,7 +62,7 @@ internal suspend fun WhiteNoiseAppState.loadAccountSwitchLocalSnapshot(
         coroutineScope {
             // The picker identities depend only on the account list. Start their bounded read
             // alongside the target rows and discard it if the visible accounts change.
-            val topBarIds = if (plan.includePresentationSeeds) emptyList() else switchTopBarIds(accountRef, plan)
+            val topBarIds = switchTopBarIds(accountRef, plan)
             val revisions = topBarIds.associateBy({ it.lowercase(Locale.ROOT) }, ::profileAccountRevisionForCompose)
             val topBarProfiles =
                 if (topBarIds.isEmpty()) null else async { loadSwitchProfileSeeds(topBarIds) }
@@ -176,7 +176,7 @@ private suspend fun WhiteNoiseAppState.loadAccountSwitchPresentationSeeds(
             return@coroutineScope AccountSwitchPresentationSeeds(activeAccountIdHex, emptyList(), topBarProfiles)
         }
         // Overlap bounded top-bar reads with the identity-critical member page.
-        val topBarProfilesDeferred = async { loadSwitchProfileSeeds(topBarProfileIds) }
+        val topBarProfilesDeferred = prefetchedProfiles ?: async { loadSwitchProfileSeeds(topBarProfileIds) }
         val memberIds = loadAccountSwitchMemberIds(accountRef, rows)
         ensureAccountSwitchRequestIsCurrent(generation)
         recordAccountSwitchPreloadStage(

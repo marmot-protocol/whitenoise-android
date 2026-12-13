@@ -839,7 +839,6 @@
     <string name="notification_categories_loading">Ladataan ilmoitusluokkia…</string>
     <string name="toast_notification_scope_update_failed">Tätä ilmoitusasetusta ei voitu päivittää</string>
     <string name="toast_notification_settings_unavailable">Ilmoitusasetuksia ei voitu avata</string>
-    <string name="switching_to_account">Vaihdetaan tiliin %1$s</string>
     <string name="read_only">Vain luku</string>
     <string name="active">Aktiivinen</string>
     <string name="copied">Kopioitu</string>
