@@ -241,3 +241,11 @@ private suspend fun WhiteNoiseAppState.publishRetainedWarmThumbnails(
         onSettled()
         published
     }
+
+/** One chat-list photo attachment to warm: its group, message, frame index and L1 cache key. */
+internal data class ChatListPhotoWarmTarget(
+    val groupIdHex: String,
+    val messageIdHex: String,
+    val attachmentIndex: Int,
+    val attachmentKey: String,
+)

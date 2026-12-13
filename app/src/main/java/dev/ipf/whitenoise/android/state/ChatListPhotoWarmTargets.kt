@@ -80,14 +80,6 @@ private fun WhiteNoiseAppState.isWarmablePhotoPreview(
 /** The current wall-clock time in whole Unix seconds, never negative. */
 internal fun currentUnixSeconds(): ULong = (System.currentTimeMillis() / MILLIS_PER_SECOND).coerceAtLeast(0L).toULong()
 
-/** One chat-list photo attachment to warm: its group, message, frame index and L1 cache key. */
-internal data class ChatListPhotoWarmTarget(
-    val groupIdHex: String,
-    val messageIdHex: String,
-    val attachmentIndex: Int,
-    val attachmentKey: String,
-)
-
 /** Milliseconds per second for wall-clock conversion. */
 private const val MILLIS_PER_SECOND = 1_000L
 /** Most chats whose latest photos are warmed per pass. */
