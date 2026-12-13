@@ -76,6 +76,8 @@ import dev.ipf.whitenoise.android.media.editor.EditorSourceStore
 import dev.ipf.whitenoise.android.media.editor.MarmotMessageDraftGateway
 import dev.ipf.whitenoise.android.media.editor.MessageDraftMutationResult
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
+import dev.ipf.whitenoise.android.media.publicJpegPreviewPreferences
+import dev.ipf.whitenoise.android.media.remoteGiphyAutoLoadPreferences
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationRouting
 import dev.ipf.whitenoise.android.notifications.ConversationVibrationPreferences
 import dev.ipf.whitenoise.android.notifications.LocalNotificationPresenter
@@ -338,17 +340,9 @@ class WhiteNoiseAppState private constructor(
 
     internal val appContext = context.applicationContext
     internal val publicJpegPreviewPreferences =
-        dev.ipf.whitenoise.android.media
-            .PerAccountConsentPreferences(
-                appContext,
-                dev.ipf.whitenoise.android.media.PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME,
-            ) { isLocalContactAccount(accounts, it) }
+        publicJpegPreviewPreferences(appContext) { isLocalContactAccount(accounts, it) }
     internal val remoteGiphyAutoLoadPreferences =
-        dev.ipf.whitenoise.android.media
-            .PerAccountConsentPreferences(
-                appContext,
-                dev.ipf.whitenoise.android.media.REMOTE_GIPHY_AUTO_LOAD_PREFERENCES_NAME,
-            ) { isLocalContactAccount(accounts, it) }
+        remoteGiphyAutoLoadPreferences(appContext) { isLocalContactAccount(accounts, it) }
     internal val publicJpegPreviewLoader =
         dev.ipf.whitenoise.android.media
             .PublicJpegPreviewLoader()

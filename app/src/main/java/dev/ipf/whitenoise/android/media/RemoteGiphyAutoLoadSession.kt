@@ -21,7 +21,10 @@ internal object RemoteGiphyAutoLoadSession {
     private val revisions = MutableStateFlow(0L)
     val revision = revisions.asStateFlow()
 
-/** Records [url] as approved for this account and chat; a null account is ignored, and the oldest entries drop past the cap. */
+/**
+ * Records [url] as approved for this account and chat; a null account is ignored, and the oldest entries drop past the
+ * cap.
+ */
     fun approve(
         accountRef: String?,
         groupIdHex: String,

@@ -236,7 +236,8 @@ class GiphySearchClientTest {
                 .put("height", "200")
                 .put("size", "180000")
         val images = JSONObject().put("original", original).put("fixed_height_downsampled", downsampled)
-        val result = requireNotNull(decodeGiphySearchPage(response(JSONObject().put("images", images)))).results.single()
+        val page = requireNotNull(decodeGiphySearchPage(response(JSONObject().put("images", images))))
+        val result = page.results.single()
         assertEquals(downsampledUrl, result.media.url)
         assertEquals(downsampledUrl, result.previewMedia.url)
     }

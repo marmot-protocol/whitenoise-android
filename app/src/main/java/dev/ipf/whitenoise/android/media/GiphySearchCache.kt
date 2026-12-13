@@ -117,7 +117,10 @@ internal class GiphySearchCache(
         }
     }
 
-/** Stores [page] under [key] with a fresh TTL and trims least-recently-used entries, unless [expectedGeneration] no longer matches. */
+/**
+ * Stores [page] under [key] with a fresh TTL and trims least-recently-used entries, unless [expectedGeneration] no
+ * longer matches.
+ */
     private fun putKey(
         key: GiphyCacheKey?,
         page: GiphySearchPage,
