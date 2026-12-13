@@ -213,14 +213,15 @@ private fun SmartFolderPresetMenu(
             expanded = open,
             onDismissRequest = { open = false },
             items =
-                listOfNotNull(active) + folderPresets.map { preset ->
-                    val label = stringResource(preset.title)
-                    WhiteNoiseMenuItem(
-                        label = label,
-                        onClick = { onSelect(preset.condition) },
-                        modifier = Modifier.explainOnLongPress(Explanation(label, stringResource(preset.help))),
-                    )
-                },
+                listOfNotNull(active) +
+                    folderPresets.map { preset ->
+                        val label = stringResource(preset.title)
+                        WhiteNoiseMenuItem(
+                            label = label,
+                            onClick = { onSelect(preset.condition) },
+                            modifier = Modifier.explainOnLongPress(Explanation(label, stringResource(preset.help))),
+                        )
+                    },
         )
     }
 }
@@ -233,8 +234,10 @@ private data class FolderPreset(
 )
 
 /** Names a preset only while its full rule and default scope still match. */
-internal fun presetTitle(root: SmartFolderFilter.Group): Int? =
-    folderPresets.firstOrNull { firstFolderRule(it.condition) == root }?.title
+internal fun presetTitle(root: SmartFolderFilter.Group): Int? {
+    val preset = folderPresets.firstOrNull { firstFolderRule(it.condition) == root }
+    return preset?.title
+}
 
 private val folderPresets =
     listOf(

@@ -60,8 +60,16 @@ private fun groupSummary(root: SmartFolderFilter.Group): String {
 
 /** Protects saved legacy settings from replacement even if they select no chats. */
 internal fun ChatFolderEditFormState.hasSimpleRules(): Boolean =
-    includeAll || unreadOnly || unreadMentionsOnly || pinnedOnly || groupsOnly || directChatsOnly ||
-        archivedOnly || includeMuted || peopleCount > 0 || keyword.text.isNotBlank()
+    includeAll ||
+        unreadOnly ||
+        unreadMentionsOnly ||
+        pinnedOnly ||
+        groupsOnly ||
+        directChatsOnly ||
+        archivedOnly ||
+        includeMuted ||
+        peopleCount > 0 ||
+        keyword.text.isNotBlank()
 
 /** Includes the muted-chat setting only when the legacy rule selects chats. */
 @Composable
