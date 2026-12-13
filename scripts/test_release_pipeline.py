@@ -1582,6 +1582,7 @@ class WorkflowBoundaryTests(unittest.TestCase):
                     self.assertNotIn('branches:', trigger_block)
 
     def test_build_and_internal_distribution_cannot_reach_zapstore(self):
+        """Build and internal distribution workflows have no path to Zapstore publishing."""
         build = (ROOT / '.github/workflows/android-production-release.yml').read_text()
         distribute = (ROOT / '.github/workflows/android-release-distribute.yml').read_text()
         github_release = (ROOT / '.github/workflows/android-github-release.yml').read_text()

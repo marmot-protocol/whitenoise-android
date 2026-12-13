@@ -207,6 +207,7 @@ class AuthorizationBoundaryTest(unittest.TestCase):
 
 
     def test_queue_workflows_cannot_use_privileged_secrets(self):
+        """Queue-triggered workflows are rejected when they reference secrets."""
         for event in [{'merge_group':{}},['pull_request','merge_group'],'merge_group',{'push':{}},'pull_request_target']:
             for job in [{'steps':[{'env':{'TOKEN':'${{ secrets.MERGE_TOKEN }}'}}]},
                         {'uses':'organization/repo/.github/workflows/build.yml@main','secrets':'inherit'}]:
@@ -221,6 +222,7 @@ class AuthorizationBoundaryTest(unittest.TestCase):
         })
 
     def test_secret_jobs_require_the_reviewed_environment(self):
+        """A job that reads secrets fails unless it uses its reviewed environment."""
         steps = [{'env': {'KEY': '${{ secrets.SIGNING_KEY }}'}}]
         for environment in (None, 'other', '${{ inputs.environment }}'):
             job = {'steps': steps}
@@ -239,6 +241,7 @@ class AuthorizationBoundaryTest(unittest.TestCase):
                                    'env': steps[0]['env'], 'jobs': {'test': {}}})
 
     def test_expression_boundaries_preserve_quoted_braces(self):
+        """Expression scanning keeps }} inside quoted literals within one expression."""
         expressions = (
             "format('build {0}', github.run_id)",
             "format('{{build {0}}}', github.run_id)",
@@ -252,6 +255,7 @@ class AuthorizationBoundaryTest(unittest.TestCase):
                                  [expression, 'github.sha'])
 
     def test_expression_checks_skip_plain_text_between_expressions(self):
+        """Plain text between expressions is not treated as an expression."""
         value = "${{ format('build {0}', github.run_id) }} secrets ${{ github.sha }}"
         validate('normal.yml', {'on': 'workflow_dispatch', 'permissions': {},
                                'env': {'LABEL': value}, 'jobs': {'test': {}}})
@@ -262,6 +266,7 @@ class AuthorizationBoundaryTest(unittest.TestCase):
                 validate('normal.yml',{'on':'merge_group','permissions':{},'jobs':{'test':{'if':expression}}})
 
     def test_staging_nightly_schedule_and_dispatch_stay_off_push_triggers(self):
+        """Staging runs only on schedule and dispatch, never on push."""
         staging = 'android-staging-apk.yml'
         workflow = {'permissions': {}, 'jobs': {'build': {
             'environment': 'android-staging-signing',
@@ -353,6 +358,7 @@ class AuthorizationBoundaryTest(unittest.TestCase):
                     self.assertIn(f'sha={sha}\n', calls)
 
     def test_candidate_jobs_cannot_escape_through_reusable_jobs_or_environments(self):
+        """Candidate workflows cannot delegate jobs or enter environments."""
         for job in [{'uses':'organization/repo/.github/workflows/build.yml@main'},
                     {'environment':'production','steps':[]}]:
             with self.assertRaisesRegex(ValueError,'delegate'):
@@ -366,6 +372,7 @@ class AuthorizationBoundaryTest(unittest.TestCase):
         })
 
     def test_github_release_tag_workflow_has_scoped_contents_write_and_no_secrets(self):
+        """The tag release job has scoped contents write and reads no secrets."""
         name = 'android-github-release.yml'
         trigger = {'push': {'tags': ['v*']}}
         publisher = {'environment': 'android-github-release', 'permissions': {'contents': 'write', 'actions': 'read'}}
@@ -388,6 +395,7 @@ class AuthorizationBoundaryTest(unittest.TestCase):
             }})
 
     def test_github_draft_is_bound_to_the_reviewed_environment_and_dispatch_commit(self):
+        """The GitHub draft job uses its reviewed environment and the dispatched commit."""
         name = 'android-release-distribute.yml'
         workflow = yaml.safe_load((WORKFLOWS_DIR / name).read_text())
         job = workflow['jobs']['github-draft']
@@ -400,7 +408,20 @@ class AuthorizationBoundaryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'must use the android-github-draft environment'):
             validate(name, workflow)
 
+    def test_staging_fixture_and_signed_runs_use_separate_concurrency_groups(self):
+        """The fixture dispatch cannot cancel the signed staging run or the reverse."""
+        concurrency = yaml.safe_load((WORKFLOWS_DIR / 'android-staging-apk.yml').read_text())['concurrency']
+        self.assertEqual(
+            concurrency['group'],
+            "${{ inputs.responsiveness_before_sha != '' && "
+            "format('android-responsiveness-{0}', inputs.responsiveness_pr_number) || "
+            "format('android-staging-apk-{0}-{1}-{2}', github.workflow, github.ref, "
+            "inputs.background_fixture && 'fixture' || 'signed') }}",
+        )
+        self.assertEqual(concurrency['cancel-in-progress'], "${{ inputs.responsiveness_before_sha == '' }}")
+
     def test_firebase_and_fixture_inputs_are_isolated_by_job(self):
+        """Firebase and fixture inputs are readable only by their own jobs and environments."""
         scoped_secrets = {
             'ANDROID_GOOGLE_SERVICES_JSON_BASE64': ('android-production-release.yml', 'prepare'),
             'ANDROID_STAGING_GOOGLE_SERVICES_JSON_BASE64': ('android-staging-apk.yml', 'build'),

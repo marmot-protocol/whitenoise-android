@@ -65,7 +65,10 @@ this table. Tag promotion also checks the exact tag format and `master` ancestry
 in the workflow. Protected Play and Zapstore jobs retain their existing approvals.
 Use the Firebase clients registered for the existing push gateways. The fixture
 uses the `dev.ipf.whitenoise.android.dev` client and the staging gateway. Signed
-staging uses the `dev.ipf.whitenoise.android.staging` client.
+staging uses the `dev.ipf.whitenoise.android.staging` client. Copy the fixture's
+`WHITENOISE_DEV_PUSH_SERVER_PUBKEY_HEX` and `WHITENOISE_DEV_PUSH_RELAY_HINT` values from the
+repository's `WHITENOISE_STAGING_PUSH_SERVER_PUBKEY_HEX` and `WHITENOISE_PUSH_RELAY_HINT`,
+which the fixture job read before this change.
 
 Before removing the repository-level `ANDROID_GOOGLE_SERVICES_JSON_BASE64`,
 verify the production value is available under that name in

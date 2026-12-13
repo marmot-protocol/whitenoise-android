@@ -49,6 +49,7 @@ SECRET_NAME = re.compile(r'\bsecrets\b', re.IGNORECASE)
 
 
 def action_expressions(text):
+    """Yield the body of each ${{ }} expression, keeping }} inside quoted literals."""
     start = None
     quoted = False
     for token in EXPRESSION_TOKEN.finditer(text):
@@ -66,6 +67,7 @@ def action_expressions(text):
 
 
 def references_secrets(value):
+    """Return whether any Actions expression in the value reads the secrets context."""
     if isinstance(value, str):
         return any(SECRET_NAME.search(expression) for expression in action_expressions(value))
     if isinstance(value, dict):
@@ -76,6 +78,7 @@ def references_secrets(value):
 
 
 def validate(name, workflow):
+    """Raise ValueError when a workflow breaks the merge authorization boundary."""
     if not isinstance(workflow, dict) or not isinstance(workflow.get('jobs'), dict):
         raise ValueError('malformed workflow')
     events=workflow.get('on',workflow.get(True))
