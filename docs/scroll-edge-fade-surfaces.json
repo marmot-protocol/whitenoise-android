@@ -125,6 +125,21 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListBulkLeaveUi.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "chats",
+      "policy": "Scroll per-group bulk leave results (completed, pending, blocked, unfinished) while retaining dialog actions.",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004",
+        "CHL-026"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/PrivateKeyReminder.kt",
       "calls": {
         "fadingVerticalScroll": 1

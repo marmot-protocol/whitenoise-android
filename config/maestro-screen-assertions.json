@@ -8005,6 +8005,13 @@
           }
         }
       ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListBulkLeaveUi.kt",
+      "symbol": "ChatDepartureProgressView",
+      "bindings": [],
+      "remaining": "Exercising multi-member bulk departure progress and mixed completed/pending/blocked outcomes requires live multi-member groups with peers. CHL-026 covers the full mixed departure and retry flow.",
+      "second_device": ["CHL-026"]
     }
   ]
 }

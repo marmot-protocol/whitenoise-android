@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chats_leave_groups_action">Leave groups</string>
+    <plurals name="chat_bulk_leave_confirm">
+        <item quantity="one">Leave %1$d group and keep its local history? It will move to Left, where past messages remain readable subject to normal retention.</item>
+        <item quantity="other">Leave %1$d groups and keep their local history? They will move to Left, where past messages remain readable subject to normal retention.</item>
+    </plurals>
+    <string name="chat_bulk_leave_review_skipped_header">Not included in this leave:</string>
+    <string name="chat_bulk_leave_result_summary">%1$d left · %2$d pending · %3$d blocked</string>
+    <string name="chat_bulk_leave_result_summary_with_unfinished">%1$d left · %2$d pending · %3$d blocked · %4$d unfinished. Retry continues only unfinished work.</string>
+    <string name="chat_bulk_leave_outcome_completed">Left — local history kept</string>
+    <string name="chat_bulk_leave_outcome_pending">Leave request pending</string>
+    <string name="chat_bulk_leave_reason_sole_member">Only member — history cannot be kept by leaving</string>
+    <string name="chat_bulk_leave_reason_leave_blocked_last_admin">Leave blocked — you’re the last admin. Cancel the request in Group details, make someone else an admin, then try again.</string>
+    <string name="chat_bulk_leave_reason_already_left">No longer a member</string>
+    <string name="chat_bulk_leave_reason_pending_invite">Invitation not accepted yet</string>
+    <string name="chat_bulk_leave_reason_successor_skipped">Skipped — another admin was not chosen</string>
+</resources>
