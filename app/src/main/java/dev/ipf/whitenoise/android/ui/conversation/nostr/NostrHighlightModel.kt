@@ -124,13 +124,19 @@ private fun extractHighlightAttributedPubkeys(tags: List<List<String>>): List<St
         .asSequence()
         .filter { it.firstOrNull() == "p" }
         .filter { tag ->
+            val trailing =
+                tag
+                    .takeIf { it.size > 2 }
+                    ?.lastOrNull()
+                    ?.trim()
+                    ?.lowercase(Locale.ROOT)
             val role =
                 tag
                     .getOrNull(TAG_ROLE_INDEX)
                     ?.trim()
                     ?.lowercase(Locale.ROOT)
                     .orEmpty()
-            role in AUTHOR_ROLES
+            trailing != "mention" && role in AUTHOR_ROLES
         }.mapNotNull { tag ->
             tag
                 .getOrNull(1)
@@ -206,6 +212,12 @@ private data class SourceEventCandidate(
 
 private fun parseSourceEventCandidate(tag: List<String>): SourceEventCandidate? {
     val name = tag.firstOrNull() ?: return null
+    val trailing =
+        tag
+            .takeIf { it.size > 2 }
+            ?.lastOrNull()
+            ?.trim()
+            ?.lowercase(Locale.ROOT)
     val rawRole =
         tag
             .getOrNull(TAG_ROLE_INDEX)
@@ -216,7 +228,7 @@ private fun parseSourceEventCandidate(tag: List<String>): SourceEventCandidate? 
     val marker = if (name == "e" && HEX_64_REGEX.matches(rawRole)) "" else rawRole
     val parsed =
         when {
-            marker == "mention" -> null
+            trailing == "mention" || marker == "mention" -> null
             name == "a" -> parseHighlightAddressTag(tag.getOrNull(1))
             name == "e" ->
                 tag

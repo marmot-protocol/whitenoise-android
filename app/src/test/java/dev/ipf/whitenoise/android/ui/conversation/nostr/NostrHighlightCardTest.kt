@@ -76,16 +76,22 @@ class NostrHighlightCardTest {
         val authorPk = "4".repeat(64)
         val mentionEventId = "5".repeat(64)
 
+        val mentionNoRelayPk = "6".repeat(64)
+        val mentionNoRelayEventId = "7".repeat(64)
+
         val mentionOnly =
             highlightEvent(
                 content = "Quoted line",
                 tags =
                     listOf(
                         listOf("p", mentionPk, "", "mention"),
+                        listOf("p", mentionNoRelayPk, "mention"),
                         listOf("r", "https://mentioned.example/unrelated", "mention"),
                         listOf("r", "Mentioned citation", "mention"),
                         listOf("e", mentionEventId, "", "mention"),
+                        listOf("e", mentionNoRelayEventId, "mention"),
                         listOf("a", "30023:$mentionPk:mentioned-post", "", "mention"),
+                        listOf("a", "30023:$mentionNoRelayPk:mentioned-no-relay", "mention"),
                     ),
             ).toCardModel().highlight!!
 
@@ -100,6 +106,7 @@ class NostrHighlightCardTest {
                 tags =
                     listOf(
                         listOf("p", mentionPk, "wss://relay.example", "mention"),
+                        listOf("p", mentionNoRelayPk, "mention"),
                         listOf("p", unmarkedPk, "wss://relay.example"),
                         listOf("p", authorPk),
                     ),
