@@ -1633,7 +1633,9 @@ class WorkflowBoundaryTests(unittest.TestCase):
         )
         self.assertIn("if: steps.play_deferred.outcome == 'failure'", play_action)
         self.assertNotIn('secrets.', github_release)
-        self.assertNotIn('environment:', github_release)
+        self.assertEqual(
+            re.findall(r'^    environment: (.+)$', github_release, re.MULTILINE), ['android-github-release']
+        )
         self.assertNotIn('upload-google-play', github_release)
         public = (ROOT / '.github/workflows/android-zapstore-publish.yml').read_text()
         confirm_job, publish_job = public.split('\n  publish:\n', 1)

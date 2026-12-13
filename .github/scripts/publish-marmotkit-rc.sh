@@ -44,7 +44,7 @@ existing_version_pr() {
     jq -r '.[0].number // empty'
 }
 
-[[ -n "${GH_TOKEN:-}" ]] || fail 'Set MARMOTKIT_BUMP_TOKEN to a dedicated bot-user token (Contents and Pull requests write).'
+[[ -n "${GH_TOKEN:-}" ]] || fail 'Set MARMOTKIT_RC_BUMP_TOKEN in marmotkit-rc-publish to a dedicated bot-user token (Contents and Pull requests write).'
 publisher=$(gh api user --jq .login)
 [[ -n "$publisher" ]] || fail 'The bump credential must identify a dedicated bot user.'
 

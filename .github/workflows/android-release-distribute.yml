@@ -38,6 +38,7 @@ jobs:
   github-draft:
     if: github.ref == 'refs/heads/master' && inputs.destination == 'github-draft'
     runs-on: ubuntu-latest
+    environment: android-github-draft
     timeout-minutes: 15
     permissions:
       contents: write
@@ -53,6 +54,7 @@ jobs:
       - name: Checkout trusted workflow tools
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 0
       - name: Fetch and verify the reviewed candidate

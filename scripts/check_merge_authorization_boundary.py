@@ -1,4 +1,4 @@
-"""Reject Actions permissions and job names that can spoof merge authorization."""
+"""Validate Actions permissions, merge authorization names, and protected environments."""
 from pathlib import Path
 import sys
 import re
@@ -28,6 +28,23 @@ WRITE_ALLOW = {
     ('pr-screenshots.yml', None): {'issues', 'pull-requests'},
     ('codeql.yml', None): {'security-events'},
 }
+TAG_RELEASE_JOB = ('android-github-release.yml', 'publish-github-release')
+PROTECTED_ENVIRONMENTS = {
+    TAG_RELEASE_JOB: 'android-github-release',
+    ('android-production-release.yml', 'prepare'): 'android-release-signing',
+    ('android-production-release.yml', 'play-internal'): 'google-play-internal',
+    ('android-release-distribute.yml', 'github-draft'): 'android-github-draft',
+    ('android-release-distribute.yml', 'play-internal'): 'google-play-internal',
+    ('android-staging-apk.yml', 'background-fixture'): 'android-background-fixture',
+    ('android-staging-apk.yml', 'build'): 'android-staging-signing',
+    ('android-zapstore-delete-legacy-app.yml', 'delete-legacy-app'): 'zapstore-production',
+    ('android-zapstore-publish.yml', 'publish'): 'zapstore-production',
+    ('android-zapstore-signer-test.yml', 'signer-test'): 'zapstore-production',
+    ('marmotkit-rc-bump.yml', 'publish'): 'marmotkit-rc-publish',
+}
+# The preview publisher's independent signing migration is tracked in #4789.
+PREVIEW_PUBLISH_JOB = ('android-pr-preview-publish.yml', 'publish')
+SECRET_EXPRESSION = re.compile(r'\$\{\{[^}]*\bsecrets\b', re.IGNORECASE)
 
 
 def validate(name, workflow):
@@ -39,7 +56,8 @@ def validate(name, workflow):
     if 'push' in event_names:
         settings=events.get('push') if isinstance(events,dict) else None
         branches=settings.get('branches') if isinstance(settings,dict) else None
-        queue_trigger = queue_trigger or branches != ['master']
+        tag_patterns = isinstance(settings, dict) and ('tags' in settings or 'tags-ignore' in settings)
+        queue_trigger = queue_trigger or branches != ['master'] or tag_patterns
     if name in DEVELOP_RUN_TYPES:
         expected = {'workflow_run': {'workflows': ['Android CI'], 'branches': ['develop'],
                                      'types': [DEVELOP_RUN_TYPES[name]]}}
@@ -50,6 +68,8 @@ def validate(name, workflow):
             raise ValueError('develop CI listeners cannot run checked-out or delegated code')
     if (queue_trigger or name in DEVELOP_RUN_TYPES) and re.search(r'\bsecrets\b',json.dumps(workflow),re.IGNORECASE):
         raise ValueError('queue workflows cannot access repository secrets')
+    if SECRET_EXPRESSION.search(json.dumps({key: value for key, value in workflow.items() if key != 'jobs'})):
+        raise ValueError('workflow-level secret references are forbidden')
     for scope, permissions in [(None, workflow.get('permissions'))] + [
             (job_id, job.get('permissions', workflow.get('permissions')))
             for job_id, job in workflow['jobs'].items()]:
@@ -64,8 +84,17 @@ def validate(name, workflow):
             if permission in {'statuses', 'checks'} and level == 'write':
                 raise ValueError('CI cannot write merge authorization')
     for job_id, job in workflow['jobs'].items():
-        if queue_trigger and ('uses' in job or 'environment' in job):
+        job_key = (name, job_id)
+        tag_release = job_key == TAG_RELEASE_JOB and events == {'push': {'tags': ['v*']}}
+        if queue_trigger and ('uses' in job or ('environment' in job and not tag_release)):
             raise ValueError('candidate workflows cannot delegate jobs or access environments')
+        expected_environment = PROTECTED_ENVIRONMENTS.get(job_key)
+        if expected_environment is not None and job.get('environment') != expected_environment:
+            raise ValueError(f'{job_id} must use the {expected_environment} environment')
+        if job_key != PREVIEW_PUBLISH_JOB and expected_environment is None and (
+            'secrets' in job or SECRET_EXPRESSION.search(json.dumps(job))
+        ):
+            raise ValueError(f'{job_id} cannot access secrets without a reviewed environment')
         value = job.get('name', job_id)
         # Dynamic names must have a different static prefix; a pure expression
         # can be influenced by the PR/matrix and must not claim this context.
