@@ -105,7 +105,7 @@ internal fun MediaImageBubble(
 ) {
     val record = item.record
     val key = record.messageIdHex
-    val isSeededPreview = item.isInitialSeed || reference.isSeededPreviewReference()
+    val isSeededPreview = item.isInitialSeed
     val bubbleAspectRatio = rememberMediaBubbleAspectRatio(key, attachmentIndex, reference.dim)
     // Bytes-level state is keyed on `sourceEpoch` so a typed-reference upgrade from imeta-fallback (epoch = 0)
     // clears a stuck failure; the materialization intent is not, so that upgrade cannot close a viewer the user
@@ -118,7 +118,7 @@ internal fun MediaImageBubble(
             attachmentIndex = attachmentIndex,
             reference = reference,
             mine = mine,
-            decodeKeys = listOf(controller, key, attachmentIndex, reference.sourceEpoch),
+            decodeKeys = listOf(controller, key, attachmentIndex, reference.sourceEpoch, isSeededPreview),
             fallbackAspectRatio = bubbleAspectRatio,
             intentIdentity = "$key#$attachmentIndex",
             failureLogTag = "MediaImageBubble",
@@ -399,7 +399,7 @@ internal fun MediaVisualGridBubble(
                 onLongPress = onLongPress,
                 uploading = uploading,
                 sender = record.sender,
-                isSeededPreview = item.isInitialSeed || entry.value.isSeededPreviewReference(),
+                isSeededPreview = item.isInitialSeed,
             )
         }
     }
@@ -446,7 +446,7 @@ internal fun MediaImageGridTile(
             attachmentIndex = attachmentIndex,
             reference = reference,
             mine = mine,
-            decodeKeys = listOf(controller, decodeKey),
+            decodeKeys = listOf(controller, decodeKey, isSeededPreview),
             fallbackAspectRatio = aspectRatioFromDim(reference.dim),
             intentIdentity = "$messageIdHex#$attachmentIndex",
             failureLogTag = "MediaImageGridTile",
@@ -469,7 +469,13 @@ internal fun MediaImageGridTile(
                 //     decodes in place and never opens the viewer by itself.
                 // While the reader's Cancel awaits acknowledgement a tap does nothing, so it cannot restart it.
                 onClick = {
-                    handleMediaImageGridTileTap(isSeededPreview, load, controller, messageIdHex, attachmentIndex, onTap)
+                    handleMediaImageGridTileTap(
+                        isSeededPreview = isSeededPreview,
+                        load = load,
+                        retryDownload = retryDownload,
+                        requestDownload = { controller.requestAttachmentDownload(messageIdHex, attachmentIndex) },
+                        onTap = onTap,
+                    )
                 },
             ),
         contentAlignment = Alignment.Center,
@@ -573,7 +579,8 @@ internal fun rememberImageLoadState(
     isSeededPreview: Boolean = false,
 ): ImageLoadState {
     val keys = decodeKeys.toTypedArray()
-    val loadTarget = ImageLoadTarget(controller, appState, messageIdHex, attachmentIndex, reference, keys, isSeededPreview)
+    val loadTarget =
+        ImageLoadTarget(controller, appState, messageIdHex, attachmentIndex, reference, keys, isSeededPreview)
     val cachedThumbnail = remember(*keys) { controller.thumbnailEntryFor(messageIdHex, attachmentIndex) }
     val decodeRequest =
         remember(*keys) {
@@ -693,7 +700,12 @@ internal fun rememberImageLoadState(
     var presentationPersisted by remember(*keys) { mutableStateOf(false) }
 
     AdoptWarmedThumbnailEffect(loadTarget, requestedMaxEdgePx, presentation != null, presentationMaxEdgePx) { warmed ->
-        presentationPersisted = true
+        // The bubble's own decode also lands in L1; adopting it again would only re-wrap the same pixels.
+        if ((presentation as? DecodedAttachmentPresentation.Static)?.bitmap === warmed.bitmap) {
+            return@AdoptWarmedThumbnailEffect
+        }
+        // L1 does not record where pixels came from, so the L2 write effect re-checks the store before writing.
+        presentationPersisted = false
         presentation = DecodedAttachmentPresentation.Static(warmed.bitmap)
         presentationMaxEdgePx = warmed.maxEdgePx
         decodeRequest.onDecodedSize(warmed.bitmap.width, warmed.bitmap.height)
@@ -736,9 +748,10 @@ internal fun rememberImageLoadState(
             }
         }
         // Coalesce with any in-flight first-page or seed warm for this attachment to skip duplicate FFI + disk IO.
-        val coalesced = if (seedStatic) awaitInFlightDisplayThumbnailWarm(controller, messageIdHex, attachmentIndex) else null
+        val coalesced =
+            if (seedStatic) awaitInFlightDisplayThumbnailWarm(controller, messageIdHex, attachmentIndex) else null
         if (coalesced != null && loadCurrent()) {
-            presentationPersisted = true
+            presentationPersisted = false
             presentation = DecodedAttachmentPresentation.Static(coalesced.bitmap)
             presentationMaxEdgePx = coalesced.maxEdgePx
             decodeRequest.onDecodedSize(coalesced.bitmap.width, coalesced.bitmap.height)

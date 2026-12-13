@@ -1235,16 +1235,17 @@ internal fun MainShell(
                     runtimeGeneration = appState.runtimeGeneration,
                     presentationKey = conversationControllerCopy.hashCode(),
                 ) {
+                    val entryChatListRow = conversationEntryChatListRow(openChat, chatsController, accountRef)
                     ConversationController(
                         appState = appState,
                         initialGroup = appState.conversationSourceGroup(openChat, accountRef),
                         initialMemberSnapshot =
                             openChat.memberSnapshot
                                 ?: appState.cachedGroupMemberSnapshot(accountRef, openChat.group.groupIdHex),
-                        initialChatListRow = conversationEntryChatListRow(openChat, chatsController, accountRef),
+                        initialChatListRow = entryChatListRow,
                         initialInviteConfirmationUnresolved = openChat.inviteConfirmationUnresolved,
                         initialIsDm = openChat.isDm(),
-                        initialTimelinePreview = conversationEntryChatListRow(openChat, chatsController, accountRef)?.lastMessage,
+                        initialTimelinePreview = entryChatListRow?.lastMessage,
                         accountRefOverride = accountRef.takeIf { it != appState.activeAccountRef },
                         startOnConstruction = true,
                         copy = conversationControllerCopy,

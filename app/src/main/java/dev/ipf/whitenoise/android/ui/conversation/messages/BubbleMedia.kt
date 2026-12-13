@@ -68,7 +68,10 @@ internal fun messageAttachmentSet(
 ): MessageAttachmentSet =
     when {
         projectedMedia != null ->
-            MessageAttachmentSet(MessageAttachments.accepted(projectedMedia), MessageAttachments.rejected(projectedMedia))
+            MessageAttachmentSet(
+                MessageAttachments.accepted(projectedMedia),
+                MessageAttachments.rejected(projectedMedia),
+            )
         seedVisualMedia.isNotEmpty() -> MessageAttachmentSet.of(seedVisualMedia)
         else -> MessageAttachmentSet.of(MediaReferenceSupport.parseAllImetaTags(tags, sourceEpoch ?: 0uL))
     }

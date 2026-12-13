@@ -279,30 +279,44 @@ internal class PersistentDisplayThumbnails(
      * The authenticated envelope header binds provenance and dimensions; callers must still verify MDK retention
      * and [isCurrent] before publishing into memory.
      */
-    @Suppress("ReturnCount")
     fun readStoredByAttachmentKey(attachmentKey: String): StoredDisplayThumbnail? {
         if (attachmentKey.isBlank() || invalidations.get() != 0) return null
-        for (edge in thumbnailDecodeBuckets.reversed()) {
-            val key = slot(attachmentKey, edge)
-            val bytes = disk.get(key) ?: continue
-            val header = runCatching { header(bytes) }.getOrNull()
-            if (header == null) {
-                synchronized(publicationLock) { disk.discardIfMatches(key, bytes) }
-                continue
-            }
-            if (header.source.attachmentKey != attachmentKey || header.edge != edge) continue
-            val token = captureGeneration(header.source)
-            if (!isCurrent(token)) return null
-            val entry = runCatching { decode(bytes, header) }.getOrNull()
-            if (entry == null) {
-                synchronized(publicationLock) { disk.discardIfMatches(key, bytes) }
-                continue
-            }
-            if (isCurrent(token)) return StoredDisplayThumbnail(header.source, entry, token)
-            entry.bitmap.recycle()
-            return null
+        // Sharpest edge first; a miss moves on to the next edge, while a hit or a stale read ends the search.
+        val outcome =
+            thumbnailDecodeBuckets
+                .reversed()
+                .asSequence()
+                .map { edge -> readStoredAtEdge(attachmentKey, edge) }
+                .firstOrNull { it !is StoredEdgeRead.Miss }
+        return (outcome as? StoredEdgeRead.Hit)?.stored
+    }
+
+    /** Reads one edge's slot for [attachmentKey]: a miss to keep searching, a stale slot to stop, or a hit. */
+    @Suppress("ReturnCount") // Fail closed at each provenance or invalidation boundary.
+    private fun readStoredAtEdge(
+        attachmentKey: String,
+        edge: Int,
+    ): StoredEdgeRead {
+        val key = slot(attachmentKey, edge)
+        val bytes = disk.get(key) ?: return StoredEdgeRead.Miss
+        val header = runCatching { header(bytes) }.getOrNull()
+        if (header == null) {
+            synchronized(publicationLock) { disk.discardIfMatches(key, bytes) }
+            return StoredEdgeRead.Miss
         }
-        return null
+        if (header.source.attachmentKey != attachmentKey || header.edge != edge) return StoredEdgeRead.Miss
+        val token = captureGeneration(header.source)
+        // The token is captured after the read, so a removal that finished in between must still be caught:
+        // removal deletes every slot before it completes, so a slot that is gone now means these bytes are stale.
+        if (!isCurrent(token) || !disk.containsAfterHydration(key)) return StoredEdgeRead.Stale
+        val entry = runCatching { decode(bytes, header) }.getOrNull()
+        if (entry == null) {
+            synchronized(publicationLock) { disk.discardIfMatches(key, bytes) }
+            return StoredEdgeRead.Miss
+        }
+        if (isCurrent(token)) return StoredEdgeRead.Hit(StoredDisplayThumbnail(header.source, entry, token))
+        entry.bitmap.recycle()
+        return StoredEdgeRead.Stale
     }
 
     /**
@@ -508,6 +522,20 @@ internal fun displayThumbnailEncodingFormat(bitmap: Bitmap): Bitmap.CompressForm
         if (row.any { it ushr DISPLAY_ALPHA_SHIFT != DISPLAY_OPAQUE_ALPHA }) return Bitmap.CompressFormat.WEBP_LOSSLESS
     }
     return Bitmap.CompressFormat.JPEG
+}
+
+/** Outcome of reading one edge's slot: keep searching, stop because the slot is stale, or a verified hit. */
+private sealed interface StoredEdgeRead {
+    /** No usable slot at this edge. */
+    data object Miss : StoredEdgeRead
+
+    /** The slot was removed or invalidated underneath the read, so no sharper or softer edge may be trusted. */
+    data object Stale : StoredEdgeRead
+
+    /** A decoded, current derivative. */
+    class Hit(
+        val stored: StoredDisplayThumbnail,
+    ) : StoredEdgeRead
 }
 
 private const val DISPLAY_ALPHA_SHIFT = 24

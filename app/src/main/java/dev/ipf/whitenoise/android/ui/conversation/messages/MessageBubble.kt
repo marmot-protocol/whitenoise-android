@@ -239,7 +239,11 @@ internal fun MessageBubble(
         remember(controller, record.messageIdHex) {
             PollMessageActionOwner(controller.boundAccountRef, controller.group.groupIdHex, record.messageIdHex)
         }
-    val actionsReadOnly = readOnly || (isPollRecord && currentPollActionTarget(controller, pollOwner) == null)
+    // A first-frame seed carries an empty attachment reference, so it stays display-only until MDK's row replaces it.
+    val actionsReadOnly =
+        readOnly ||
+            item.isInitialSeed ||
+            (isPollRecord && currentPollActionTarget(controller, pollOwner) == null)
     val protocolAttachments = rememberMessageAttachments(item)
     // NIP-30 artwork renders inline in the text, so it is not listed as a shared file.
     val receivedEmoji = LocalReceivedEmoji.current
@@ -737,11 +741,16 @@ internal fun MessageBubble(
 
     val pendingAttachmentsForRecord = controller.pendingAttachmentsList(record.messageIdHex)
     val bubbleMedia = rememberBubbleMedia(messageAttachments, pendingAttachmentsForRecord)
+    // A photo seed has no imeta tags yet, so it captions with its plaintext the way the authoritative row will.
     val mediaCaption =
-        MessageProjector.mediaCaption(
-            message = record,
-            body = editState?.latestText ?: record.plaintext,
-        )
+        if (item.seedVisualMedia.isNotEmpty()) {
+            record.plaintext.takeIf { it.isNotBlank() }
+        } else {
+            MessageProjector.mediaCaption(
+                message = record,
+                body = editState?.latestText ?: record.plaintext,
+            )
+        }
     val outboundShareText =
         when {
             mediaReferences.isNotEmpty() || pendingAttachmentsForRecord.isNotEmpty() -> mediaCaption
@@ -754,6 +763,7 @@ internal fun MessageBubble(
         }
     val canShareMessage =
         !isPollRecord &&
+            !item.isInitialSeed &&
             !deleted &&
             !invalidated &&
             !persistedFailure &&
@@ -1291,7 +1301,8 @@ internal fun MessageBubble(
 
                 /** Saves the message's accepted media, ignoring taps while a save runs, then reports the outcome. */
                 fun saveAttachments() {
-                    if (deleted || mediaReferences.isEmpty() || surfaces.attachmentSaveInFlight) return
+                    val unavailable = deleted || item.isInitialSeed || mediaReferences.isEmpty()
+                    if (unavailable || surfaces.attachmentSaveInFlight) return
                     onActionMenuOpenChange(false)
                     surfaces.attachmentSaveInFlight = true
                     appState.launchMutation {

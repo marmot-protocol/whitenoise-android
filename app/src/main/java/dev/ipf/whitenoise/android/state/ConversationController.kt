@@ -912,6 +912,7 @@ class ConversationController(
      * retries or cancels (#4902). Main-thread only; a failed read is not kept, so the next composition reads again.
      */
     internal val nativeAttachmentStateReads = HashMap<String, NativeAttachmentStateRead>()
+    /** Single-flight registry of seed display-thumbnail warms for this conversation. */
     internal val displayThumbnailWarms = DisplayThumbnailWarmRegistry()
     private val stickers = appState.stickersFor(conversationAccountRef)
 

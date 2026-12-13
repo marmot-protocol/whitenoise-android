@@ -75,6 +75,7 @@ class ConversationInitialTimelineTest {
         }
     }
 
+    /** A 16-byte MLS group id with plain-text or photo previews seeds on the first frame. */
     @Test
     fun sixteenByteMlsGroupIdAndPhotoPreviewsSeedOnFirstFrame() {
         val mlsGroupId = "01".repeat(16)
@@ -101,6 +102,44 @@ class ConversationInitialTimelineTest {
         assertEquals("", row.seedVisualMedia[0].ciphertextSha256)
     }
 
+    /** A preview this device hid with "Delete for me" is not seeded, whichever hex case the stored id uses. */
+    @Test
+    fun hiddenPreviewIsNotSeededRegardlessOfHexCase() {
+        val messageId = "ab".repeat(32)
+        listOf(
+            preview(messageIdHex = messageId),
+            preview(
+                messageIdHex = messageId,
+                plaintext = "",
+                attachmentKind = ChatListAttachmentKindFfi.PHOTO,
+                attachmentCount = 1u,
+            ),
+        ).forEach { hiddenPreview ->
+            listOf(messageId, messageId.uppercase()).forEach { hiddenId ->
+                assertTrue(
+                    initialConversationTimeline(
+                        preview = hiddenPreview,
+                        groupIdHex = GROUP_ID,
+                        pendingConfirmation = false,
+                        optimisticMessages = emptyList(),
+                        hiddenMessageIds = setOf(hiddenId),
+                    ).isEmpty(),
+                )
+            }
+        }
+        assertEquals(
+            1,
+            initialConversationTimeline(
+                preview = preview(messageIdHex = messageId),
+                groupIdHex = GROUP_ID,
+                pendingConfirmation = false,
+                optimisticMessages = emptyList(),
+                hiddenMessageIds = setOf("cd".repeat(32)),
+            ).size,
+        )
+    }
+
+    /** An expired preview is not seeded. */
     @Test
     fun expiredPreviewIsNotSeeded() {
         val expired =

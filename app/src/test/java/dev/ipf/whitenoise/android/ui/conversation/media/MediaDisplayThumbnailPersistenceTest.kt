@@ -9,9 +9,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
+import dev.ipf.marmotkit.EncryptedMediaVersionFfi
+import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.state.AttachmentOpenDestination
 import dev.ipf.whitenoise.android.state.AttachmentTransferRequest
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -21,7 +27,11 @@ import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companio
 import dev.ipf.whitenoise.android.state.cacheKey
 import dev.ipf.whitenoise.android.state.clearMediaDiskCaches
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.PendingAttachment
+import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.localTimelineMessage
+import dev.ipf.whitenoise.android.state.mediaCacheKey
 import dev.ipf.whitenoise.android.state.timelineAppMessage
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.enableAutomaticImages
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.groupController
@@ -34,6 +44,7 @@ import kotlinx.coroutines.ThreadContextElement
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -45,6 +56,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
@@ -102,6 +114,85 @@ class MediaDisplayThumbnailPersistenceTest {
             fixture.thumbnails.residentBytes() > 0L
         }
         assertEquals(0, fixture.nativeAssetReads.get())
+    }
+
+    /** A first view with empty L1 and L2 decodes its original and then leaves a matching derivative in the L2 store. */
+    @Test
+    fun firstViewDecodeOfAnOriginalPersistsAMatchingDerivativeToTheEncryptedStore() {
+        fixture.enableAutomaticImages()
+        fixture.setNativePhase(0, AttachmentTransferStateFfi.READY)
+        fixture.retainNatively(0, imageBytes())
+        val key =
+            mediaCacheKey(
+                MediaDownloadIntegrationFixture.ACCOUNT,
+                MediaDownloadIntegrationFixture.GROUP,
+                request(0).messageIdHex,
+                0,
+            )
+        assertEquals(null, fixture.thumbnails.readStoredByAttachmentKey(key))
+        composeRule.setContent { WhiteNoiseTheme { Bubble() } }
+        awaitLoaded()
+        composeRule.waitUntil(10_000) {
+            composeRule.waitForIdle()
+            fixture.thumbnails.residentBytes() > 0L
+        }
+        val stored = checkNotNull(fixture.thumbnails.readStoredByAttachmentKey(key))
+        assertEquals(key, stored.source.attachmentKey)
+        assertEquals(reference(0).ciphertextSha256, stored.source.ciphertextTag)
+        assertEquals(reference(0).sourceEpoch, stored.source.sourceEpoch)
+        stored.thumbnail.bitmap.recycle()
+    }
+
+    /** A pending outgoing photo is not a seed: its seed-shaped reference still decodes the local bytes and opens. */
+    @Test
+    fun pendingOutgoingPhotoWithSeedShapedReferenceDecodesItsLocalBytesAndOpensTheViewer() {
+        val pending = queuePendingPhoto()
+        val opened = AtomicInteger()
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                MediaImageBubble(
+                    item = pending,
+                    reference = seedShapedReference(),
+                    attachmentIndex = 0,
+                    controller = controller,
+                    appState = fixture.state,
+                    onOpenConversationMedia = { opened.incrementAndGet() },
+                    mine = true,
+                    uploading = true,
+                )
+            }
+        }
+        awaitDisplayed(SEED_SHAPED_FILE_NAME)
+        composeRule.onNodeWithContentDescription(SEED_SHAPED_FILE_NAME).performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, opened.get())
+    }
+
+    /** A pending outgoing album tile with a seed-shaped reference still decodes its local bytes and opens. */
+    @Test
+    fun pendingOutgoingAlbumTileWithSeedShapedReferenceDecodesItsLocalBytesAndOpensTheViewer() {
+        val pending = queuePendingPhoto()
+        val opened = AtomicInteger()
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                MediaImageGridTile(
+                    messageIdHex = pending.record.messageIdHex,
+                    attachmentIndex = 0,
+                    reference = seedShapedReference(),
+                    controller = controller,
+                    appState = fixture.state,
+                    mine = true,
+                    onTap = { opened.incrementAndGet() },
+                    overflowCount = 0,
+                    modifier = Modifier.size(160.dp),
+                    uploading = true,
+                )
+            }
+        }
+        awaitDisplayed(SEED_SHAPED_FILE_NAME)
+        composeRule.onNodeWithContentDescription(SEED_SHAPED_FILE_NAME).performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, opened.get())
     }
 
     /** Disposing a visible image cancels its queued persistence before the encoder is released. */
@@ -339,6 +430,45 @@ class MediaDisplayThumbnailPersistenceTest {
         )
     }
 
+    /** Queues one in-memory PNG as a pending outgoing send and returns its optimistic row, which is not a seed. */
+    private fun queuePendingPhoto(): TimelineMessage =
+        runBlocking {
+            controller.retryMembers()
+            val attachment = PendingAttachment(imageBytes(), "image/png", SEED_SHAPED_FILE_NAME, "16x16")
+            val queued = requireNotNull(controller.queueAttachments(attachments = listOf(attachment), caption = null))
+            val pending =
+                TimelineMessage(
+                    id = queued.key,
+                    record = queued.optimistic,
+                    status = MessageStatus.Pending,
+                    timelineOrder = queued.optimisticOrder,
+                )
+            assertNotNull(controller.pendingAttachmentsList(pending.record.messageIdHex).single().inMemoryBytes)
+            pending
+        }
+
+    /** A reference with no locators, hashes or epoch, the shape a first-frame seed has but without being one. */
+    private fun seedShapedReference() =
+        MediaAttachmentReferenceFfi(
+            locators = emptyList(),
+            ciphertextSha256 = "",
+            plaintextSha256 = "",
+            nonceHex = "",
+            fileName = SEED_SHAPED_FILE_NAME,
+            mediaType = "image/png",
+            version = EncryptedMediaVersionFfi.V1,
+            sourceEpoch = 0uL,
+            dim = "16x16",
+            thumbhash = null,
+        )
+
+    /** Waits until an image with [description] is shown. */
+    private fun awaitDisplayed(description: String) {
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
     /** Waits for actual displayed-image semantics before changing encoder ownership. */
     private fun awaitLoaded() {
         composeRule.waitUntil(10_000) {
@@ -348,4 +478,10 @@ class MediaDisplayThumbnailPersistenceTest {
 
     /** Supplies a valid small native body for the clear-during-load regression. */
     private fun imageBytes() = msgMediaPng(verifyDecodes = false)
+
+    /** Constants shared by the pending-photo tests. */
+    private companion object {
+        /** File name a seed-shaped reference carries. */
+        const val SEED_SHAPED_FILE_NAME = "pending-photo.png"
+    }
 }

@@ -1,3 +1,5 @@
+@file:Suppress("FunctionNaming") // Jetpack Compose functions intentionally use PascalCase.
+
 package dev.ipf.whitenoise.android.ui.conversation.media
 
 import androidx.compose.foundation.clickable
@@ -29,7 +31,6 @@ import dev.ipf.whitenoise.android.state.displayThumbnailWarmKey
 import dev.ipf.whitenoise.android.state.enqueueInteractiveAttachmentDownload
 import dev.ipf.whitenoise.android.state.hasDisplayAttachmentOriginal
 import dev.ipf.whitenoise.android.state.persistDisplayThumbnail
-import dev.ipf.whitenoise.android.state.retryAttachmentTransfer
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -47,23 +48,26 @@ import java.lang.ref.WeakReference
  */
 @Composable
 internal fun rememberThumbhashImage(thumbhash: String?): ImageBitmap? {
-    if (thumbhash.isNullOrBlank()) return null
-    val cached = remember(thumbhash) { Thumbhash.cachedImageBitmap(thumbhash) }
-    if (cached != null) return cached
+    val usable = thumbhash?.takeIf { it.isNotBlank() }
+    val cached = remember(usable) { usable?.let { Thumbhash.cachedImageBitmap(it) } }
     // Cold decodes stay off the Compose/Main thread during scroll, then populate the process LRU cache so
     // warmed or revisited bubbles draw the blurred placeholder synchronously on frame 0.
     val state =
-        produceState<ImageBitmap?>(initialValue = null, key1 = thumbhash) {
-            value =
-                withContext(Dispatchers.Default) {
-                    Thumbhash.decodeToImageBitmapCached(thumbhash)
-                }
+        produceState<ImageBitmap?>(initialValue = null, key1 = usable) {
+            if (usable != null && cached == null) {
+                value =
+                    withContext(Dispatchers.Default) {
+                        Thumbhash.decodeToImageBitmapCached(usable)
+                    }
+            }
         }
-    return state.value
+    return if (usable == null) null else cached ?: state.value
 }
 
+/** Returns the aspect ratio parsed from an imeta `dim` string, or null when it is absent or malformed. */
 internal fun initialMediaBubbleAspectRatio(dim: String?): Float? = aspectRatioFromDim(dim)
 
+/** Remembers the aspect ratio of [dim] per message attachment so a bubble reserves its size on frame 0. */
 @Composable
 internal fun rememberMediaBubbleAspectRatio(
     messageIdHex: String,
@@ -73,9 +77,6 @@ internal fun rememberMediaBubbleAspectRatio(
     remember(messageIdHex, attachmentIndex, dim) {
         initialMediaBubbleAspectRatio(dim)
     }
-
-/** True only for a chat-list preview seed before MDK's authoritative timeline row arrives. */
-internal fun MediaAttachmentReferenceFfi.isSeededPreviewReference(): Boolean = ciphertextSha256.isEmpty() && locators.isEmpty() && sourceEpoch == 0uL
 
 /** Bundles the stable identity inputs shared by image-load side effects. */
 internal class ImageLoadTarget(
@@ -131,6 +132,7 @@ internal suspend fun awaitInFlightDisplayThumbnailWarm(
     return controller.thumbnailEntryFor(messageIdHex, attachmentIndex) ?: warmed
 }
 
+/** Seed-aware outcome of [computeImageMaterializationPolicy]. */
 internal data class ImageMaterializationPolicy(
     val cancelledByReader: Boolean,
     val automaticNetworkAllowed: Boolean,
@@ -206,9 +208,8 @@ internal fun MediaImagePendingIndicator(
 internal fun handleMediaImageGridTileTap(
     isSeededPreview: Boolean,
     load: ImageLoadState,
-    controller: ConversationController,
-    messageIdHex: String,
-    attachmentIndex: Int,
+    retryDownload: () -> Unit,
+    requestDownload: () -> Unit,
     onTap: () -> Unit,
 ) {
     if (isSeededPreview) return
@@ -216,15 +217,9 @@ internal fun handleMediaImageGridTileTap(
         load.transfer.cancelling -> Unit
         load.tooLargeToPreview -> onTap()
         load.presentation != null -> onTap()
-        load.failed ->
-            controller.retryAttachmentTransfer(
-                messageIdHex,
-                attachmentIndex,
-                onAccepted = { controller.requestAttachmentDownload(messageIdHex, attachmentIndex) },
-                onFailure = { load.markFailed(it) },
-            )
+        load.failed -> retryDownload()
         load.cachedPlaintextOnEntry || load.retainedPlaintextOnEntry -> onTap()
-        else -> controller.requestAttachmentDownload(messageIdHex, attachmentIndex)
+        else -> requestDownload()
     }
 }
 
@@ -277,11 +272,7 @@ internal fun PersistStaticDisplayThumbnailEffect(
     val staticPixels = (presentation as? DecodedAttachmentPresentation.Static)?.takeUnless { it.animationDeferred }
     val pendingPixels = remember(staticPixels) { staticPixels?.bitmap?.let { WeakReference(it) } }
     LaunchedEffect(*target.keys, pendingPixels, presentationMaxEdgePx, owner, presentationPersisted) {
-        if (target.isSeededPreview ||
-            pendingPixels == null ||
-            presentationPersisted ||
-            !MediaPipeline.canSeedStaticThumbnailFromMediaType(target.reference.mediaType)
-        ) {
+        if (pendingPixels == null || !shouldPersistStaticThumbnail(target, presentationPersisted)) {
             return@LaunchedEffect
         }
         val request =
@@ -293,3 +284,12 @@ internal fun PersistStaticDisplayThumbnailEffect(
         target.appState.persistDisplayThumbnail(request, pendingPixels, presentationMaxEdgePx)
     }
 }
+
+/** True when a decoded static presentation of a non-seed, seedable media type is not yet persisted to L2. */
+private fun shouldPersistStaticThumbnail(
+    target: ImageLoadTarget,
+    presentationPersisted: Boolean,
+): Boolean =
+    !target.isSeededPreview &&
+        !presentationPersisted &&
+        MediaPipeline.canSeedStaticThumbnailFromMediaType(target.reference.mediaType)

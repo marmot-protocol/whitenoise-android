@@ -96,11 +96,16 @@ internal suspend fun WhiteNoiseAppState.readDisplayThumbnail(
         }
     val current = entry?.takeIf { displayThumbnailRequestCurrent(request) }
     if (entry != null && current == null) entry.bitmap.recycle()
-    recordDisplayThumbnailEvent(if (current == null) DisplayThumbnailEvent.MISS else DisplayThumbnailEvent.HIT)
-    displayThumbnailTracer.trace(
-        if (current == null) "WhiteNoise.displayThumbnail.miss" else "WhiteNoise.displayThumbnail.hit",
-    ) {}
+    recordDisplayThumbnailReadOutcome(hit = current != null)
     return current
+}
+
+/** Counts and traces one L2 display-thumbnail read, including first-frame and chat-list warms. */
+internal fun recordDisplayThumbnailReadOutcome(hit: Boolean) {
+    recordDisplayThumbnailEvent(if (hit) DisplayThumbnailEvent.HIT else DisplayThumbnailEvent.MISS)
+    displayThumbnailTracer.trace(
+        if (hit) "WhiteNoise.displayThumbnail.hit" else "WhiteNoise.displayThumbnail.miss",
+    ) {}
 }
 
 /**

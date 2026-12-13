@@ -16,28 +16,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.concurrent.ConcurrentHashMap
-
-/** Single-flight registry of in-flight L2 display-thumbnail warms keyed by `messageId#index`. */
-internal class DisplayThumbnailWarmRegistry {
-    private val inFlight = ConcurrentHashMap<String, Deferred<MediaThumbnail?>>()
-
-    operator fun get(key: String): Deferred<MediaThumbnail?>? = inFlight[key]
-
-    fun contains(key: String): Boolean = inFlight.containsKey(key)
-
-    fun putIfAbsent(
-        key: String,
-        deferred: Deferred<MediaThumbnail?>,
-    ): Boolean = inFlight.putIfAbsent(key, deferred) == null
-
-    fun remove(
-        key: String,
-        deferred: Deferred<MediaThumbnail?>,
-    ) {
-        inFlight.remove(key, deferred)
-    }
-}
 
 /**
  * The still images of the newest rows on [records], newest first and at most [maxAttachments]. These are the rows an
@@ -75,6 +53,7 @@ private fun visibleStillImages(record: TimelineMessageRecordFfi) =
                 MediaPipeline.canSeedStaticThumbnailFromMediaType(reference.mediaType)
         }
 
+/** The single-flight registry key of one attachment frame: `messageId#index`. */
 internal fun displayThumbnailWarmKey(
     messageIdHex: String,
     attachmentIndex: Int,
@@ -91,24 +70,7 @@ internal suspend fun ConversationController.warmInitialSeedDisplayThumbnails(acc
     val pending = collectPendingSeedThumbnailWarms(account)
     if (pending.isEmpty()) return
     try {
-        val candidates =
-            withContext(Dispatchers.IO) {
-                pending.mapNotNull { entry ->
-                    runCatchingCancellable {
-                        appState.displayThumbnails
-                            .readStoredByAttachmentKey(entry.target.attachmentKey)
-                            ?.let { entry to it }
-                    }.getOrNull()
-                }
-            }
-        if (candidates.isEmpty()) return
-        val published =
-            appState.warmPhotoPreviewGroupBatch(
-                accountRef = account,
-                groupIdHex = group.groupIdHex,
-                sessionEpoch = sessionEpoch,
-                entries = candidates.map { it.first.target to it.second },
-            )
+        val published = readSeedThumbnailsVerifiedByMdk(account, sessionEpoch, pending)
         pending.forEach { entry ->
             entry.deferred.complete(published[entry.target.attachmentKey])
         }
@@ -120,27 +82,56 @@ internal suspend fun ConversationController.warmInitialSeedDisplayThumbnails(acc
     }
 }
 
-private fun ConversationController.collectPendingSeedThumbnailWarms(account: String): List<PendingSeedThumbnailWarm> {
-    val result = ArrayList<PendingSeedThumbnailWarm>(MAX_VISIBLE_GALLERY_FRAMES)
-    for (item in timeline) {
-        if (!item.isInitialSeed || item.seedVisualMedia.isEmpty()) continue
-        val messageIdHex = item.record.messageIdHex
-        val visibleCount = item.seedVisualMedia.size.coerceAtMost(MAX_VISIBLE_GALLERY_FRAMES)
-        for (index in 0 until visibleCount) {
-            if (thumbnailEntryFor(messageIdHex, index) != null) continue
-            val warmKey = displayThumbnailWarmKey(messageIdHex, index)
-            val deferred = CompletableDeferred<MediaThumbnail?>()
-            if (!displayThumbnailWarms.putIfAbsent(warmKey, deferred)) continue
-            val cacheKey = mediaCacheKey(account, group.groupIdHex, messageIdHex, index)
-            result +=
-                PendingSeedThumbnailWarm(
-                    key = warmKey,
-                    target = ChatListPhotoWarmTarget(group.groupIdHex, messageIdHex, index, cacheKey),
-                    deferred = deferred,
-                )
+/** Reads the persisted thumbnails of [pending] and publishes those MDK still retains, keyed by attachment key. */
+private suspend fun ConversationController.readSeedThumbnailsVerifiedByMdk(
+    account: String,
+    sessionEpoch: Long,
+    pending: List<PendingSeedThumbnailWarm>,
+): Map<String, MediaThumbnail> {
+    val candidates =
+        withContext(Dispatchers.IO) {
+            pending.mapNotNull { entry ->
+                runCatchingCancellable {
+                    appState.displayThumbnails
+                        .readStoredByAttachmentKey(entry.target.attachmentKey)
+                        ?.let { entry to it }
+                }.getOrNull()
+            }
         }
+    if (candidates.isEmpty()) return emptyMap()
+    return appState.warmPhotoPreviewGroupBatch(
+        accountRef = account,
+        groupIdHex = group.groupIdHex,
+        sessionEpoch = sessionEpoch,
+        entries = candidates.map { it.first.target to it.second },
+    )
+}
+
+/** Claims a single-flight warm for every uncached visible seed photo frame; frames already warming are skipped. */
+private fun ConversationController.collectPendingSeedThumbnailWarms(account: String): List<PendingSeedThumbnailWarm> =
+    timeline
+        .filter { it.isInitialSeed && it.seedVisualMedia.isNotEmpty() }
+        .flatMap { claimSeedThumbnailWarms(account, it) }
+
+/** Claims the single-flight warm of each uncached visible frame of one seed row. */
+private fun ConversationController.claimSeedThumbnailWarms(
+    account: String,
+    item: TimelineMessage,
+): List<PendingSeedThumbnailWarm> {
+    val messageIdHex = item.record.messageIdHex
+    val visibleCount = item.seedVisualMedia.size.coerceAtMost(MAX_VISIBLE_GALLERY_FRAMES)
+    return (0 until visibleCount).mapNotNull { index ->
+        if (thumbnailEntryFor(messageIdHex, index) != null) return@mapNotNull null
+        val warmKey = displayThumbnailWarmKey(messageIdHex, index)
+        val deferred = CompletableDeferred<MediaThumbnail?>()
+        if (!displayThumbnailWarms.putIfAbsent(warmKey, deferred)) return@mapNotNull null
+        val cacheKey = mediaCacheKey(account, group.groupIdHex, messageIdHex, index)
+        PendingSeedThumbnailWarm(
+            key = warmKey,
+            target = ChatListPhotoWarmTarget(group.groupIdHex, messageIdHex, index, cacheKey),
+            deferred = deferred,
+        )
     }
-    return result
 }
 
 /**
@@ -155,7 +146,9 @@ internal suspend fun ConversationController.warmInitialDisplayThumbnails(targets
     val account = boundAccountRef?.takeIf { it == appState.activeAccountRef } ?: return
     val pending = collectPendingInitialThumbnailWarms(targets)
     val uncachedThumbhashes =
-        targets.mapNotNull { it.reference.thumbhash?.takeIf { th -> th.isNotBlank() && Thumbhash.cachedImageBitmap(th) == null } }
+        targets.mapNotNull {
+            it.reference.thumbhash?.takeIf { th -> th.isNotBlank() && Thumbhash.cachedImageBitmap(th) == null }
+        }
     if (pending.isEmpty() && uncachedThumbhashes.isEmpty()) return
     try {
         coroutineScope {
@@ -186,7 +179,10 @@ internal suspend fun ConversationController.warmInitialDisplayThumbnails(targets
     }
 }
 
-private fun ConversationController.collectPendingInitialThumbnailWarms(targets: List<InitialThumbnailTarget>): List<PendingThumbnailWarm> =
+/** Claims a single-flight warm for each uncached, resolvable target that is not already warming. */
+private fun ConversationController.collectPendingInitialThumbnailWarms(
+    targets: List<InitialThumbnailTarget>,
+): List<PendingThumbnailWarm> =
     targets.mapNotNull { target ->
         if (thumbnailEntryFor(target.messageIdHex, target.attachmentIndex) != null) return@mapNotNull null
         val warmKey = displayThumbnailWarmKey(target.messageIdHex, target.attachmentIndex)
@@ -208,6 +204,7 @@ private fun ConversationController.collectPendingInitialThumbnailWarms(targets: 
         )
     }
 
+/** Reads one target's persisted thumbnail and publishes it to L1 only when MDK still retains it. */
 private suspend fun ConversationController.warmSingleDisplayThumbnail(
     entry: PendingThumbnailWarm,
     nativeStatesDeferred: Deferred<Map<String, AttachmentTransferStateFfi>>,
@@ -235,6 +232,7 @@ private suspend fun ConversationController.warmSingleDisplayThumbnail(
                     }
                 } &&
                 appState.displayThumbnailRequestCurrent(entry.request)
+        recordDisplayThumbnailReadOutcome(hit = retained)
         if (retained) {
             val warmed = checkNotNull(candidate)
             cacheThumbnail(
@@ -262,12 +260,15 @@ private suspend fun ConversationController.batchedDisplayAttachmentNativeStates(
         pending.mapNotNull { entry ->
             appState.resolveNativeAttachmentTarget(entry.transfer)?.let { target -> entry.key to target }
         }
-    if (resolved.isEmpty()) return emptyMap()
     val snapshot =
-        appState.marmotIo {
-            attachmentTransferSnapshot(account, group.groupIdHex, resolved.map { it.second.toFfi() })
+        if (resolved.isEmpty()) {
+            null
+        } else {
+            appState.marmotIo {
+                attachmentTransferSnapshot(account, group.groupIdHex, resolved.map { it.second.toFfi() })
+            }
         }
-    if (snapshot.items.size != resolved.size) return emptyMap()
+    if (snapshot == null || snapshot.items.size != resolved.size) return emptyMap()
     return buildMap(resolved.size) {
         resolved.forEachIndexed { index, (key, _) ->
             put(key, snapshot.items[index].state)
@@ -275,6 +276,7 @@ private suspend fun ConversationController.batchedDisplayAttachmentNativeStates(
     }
 }
 
+/** A first-page target holding its single-flight claim, display request and native transfer identity. */
 private class PendingThumbnailWarm(
     val target: InitialThumbnailTarget,
     val key: String,
@@ -283,6 +285,7 @@ private class PendingThumbnailWarm(
     val deferred: CompletableDeferred<MediaThumbnail?>,
 )
 
+/** A seed photo frame holding its single-flight claim and chat-list-style warm target. */
 private class PendingSeedThumbnailWarm(
     val key: String,
     val target: ChatListPhotoWarmTarget,

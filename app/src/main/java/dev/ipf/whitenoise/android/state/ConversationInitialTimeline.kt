@@ -22,6 +22,7 @@ internal fun ConversationController.buildInitialTimeline(
         groupIdHex = initialGroup.groupIdHex,
         pendingConfirmation = group.pendingConfirmation || initialInviteConfirmationUnresolved,
         optimisticMessages = optimisticMessages.values,
+        hiddenMessageIds = appState.hiddenMessageIdsInGroup(conversationAccountRef, initialGroup.groupIdHex),
         cachedThumbnailDimensions = { messageIdHex, attachmentIndex ->
             conversationAccountRef?.let { account ->
                 appState
@@ -43,8 +44,9 @@ internal fun ConversationController.buildInitialTimeline(
  * seeds reuse already-cached L1 thumbnail dimensions when present and never
  * start network transfers or open the viewer before MDK's authoritative page
  * replaces them. A preview naming an event card stays out so its card never
- * paints unwarmed (#2238). Full optimistic rows take precedence when the
- * chat-list preview points at the same message.
+ * paints unwarmed (#2238). A preview this device hid with "Delete for me"
+ * stays out, matching the authoritative page. Full optimistic rows take
+ * precedence when the chat-list preview points at the same message.
  */
 @Suppress("LongParameterList")
 internal fun initialConversationTimeline(
@@ -53,7 +55,8 @@ internal fun initialConversationTimeline(
     pendingConfirmation: Boolean,
     optimisticMessages: Collection<TimelineMessage>,
     accountIdHex: String? = null,
-    nowSeconds: ULong = (System.currentTimeMillis() / 1_000L).coerceAtLeast(0L).toULong(),
+    hiddenMessageIds: Set<String> = emptySet(),
+    nowSeconds: ULong = currentUnixSeconds(),
     cachedThumbnailDimensions: (messageIdHex: String, attachmentIndex: Int) -> Pair<Int, Int>? = { _, _ -> null },
 ): List<TimelineMessage> {
     if (pendingConfirmation) return emptyList()
@@ -63,11 +66,17 @@ internal fun initialConversationTimeline(
         if (messageId.isNotBlank()) byMessageId[messageId] = message
     }
     preview
+        ?.takeUnless { hiddenMessageIds.containsMessageId(it.messageIdHex) }
         ?.toInitialTimelineMessage(groupIdHex, accountIdHex, nowSeconds, cachedThumbnailDimensions)
         ?.let { seed -> byMessageId.putIfAbsent(seed.record.messageIdHex.lowercase(), seed) }
     return byMessageId.values.sortedWith(::compareTimelineMessages)
 }
 
+/** True when [messageIdHex] is in this device's "Delete for me" set, whose IDs may differ in hex case. */
+internal fun Set<String>.containsMessageId(messageIdHex: String): Boolean =
+    any { it.equals(messageIdHex, ignoreCase = true) }
+
+/** True when a failed first-page load must discard the seed because no authoritative page was published. */
 internal fun shouldDiscardInitialTimelineSeedForFailure(published: Boolean): Boolean = !published
 
 /** Real OpenMLS group IDs are typically 16 bytes (32 hex chars), up to MDK's 1024-byte ceiling. */
@@ -76,10 +85,15 @@ internal fun isValidMlsGroupIdHex(groupIdHex: String): Boolean =
         groupIdHex.length % 2 == 0 &&
         groupIdHex.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
 
-private fun ChatListMessagePreviewFfi.isRenderablePhotoPreview(): Boolean = attachmentKind == ChatListAttachmentKindFfi.PHOTO && attachmentCount >= 1u
+/** True for a preview of one or more photos. */
+private fun ChatListMessagePreviewFfi.isRenderablePhotoPreview(): Boolean =
+    attachmentKind == ChatListAttachmentKindFfi.PHOTO && attachmentCount >= 1u
 
-private fun ChatListMessagePreviewFfi.isRenderablePlainTextPreview(): Boolean = attachmentKind == null && attachmentCount == 0u && plaintext.isNotBlank()
+/** True for a non-blank preview without attachments. */
+private fun ChatListMessagePreviewFfi.isRenderablePlainTextPreview(): Boolean =
+    attachmentKind == null && attachmentCount == 0u && plaintext.isNotBlank()
 
+/** True when this preview is a well-formed, live kind-9 text or photo message safe to show before MDK answers. */
 private fun ChatListMessagePreviewFfi.isRenderableInitialSeed(
     groupIdHex: String,
     nowSeconds: ULong,
@@ -95,6 +109,7 @@ private fun ChatListMessagePreviewFfi.isRenderableInitialSeed(
         !contentTokens.truncated &&
         (isRenderablePlainTextPreview() || isRenderablePhotoPreview())
 
+/** Maps a chat-list delivery state to the seed's display status, or null when the row must wait for MDK. */
 private fun initialSeedStatus(deliveryState: ChatListMessageDeliveryStateFfi): MessageStatus? =
     when (deliveryState) {
         ChatListMessageDeliveryStateFfi.NOT_APPLICABLE -> MessageStatus.Received
@@ -172,7 +187,11 @@ private fun ChatListMessagePreviewFfi.toInitialTimelineMessage(
     )
 }
 
+/** Nostr kind of a chat message. */
 private const val CHAT_MESSAGE_KIND = 9uL
+/** Upper bound on a hex-encoded MLS group id (MDK allows 1024 bytes). */
 private const val MAX_MLS_GROUP_ID_HEX_CHARS = 2048
+/** Most photo frames a seed row carries. */
 private const val MAX_SEEDED_PHOTO_ATTACHMENTS = 64
+/** Placeholder media type for seeded photo references. */
 private const val SEED_PHOTO_MEDIA_TYPE = "image/jpeg"

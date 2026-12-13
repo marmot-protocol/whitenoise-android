@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.ChatListAttachmentKindFfi
@@ -24,6 +25,8 @@ import dev.ipf.whitenoise.android.media.MediaThumbnail
 import dev.ipf.whitenoise.android.media.Thumbhash
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork
+import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.GROUP
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
@@ -73,16 +76,20 @@ class ChatOpenImageFirstFrameTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    /** Fixture owning the app state, native stand-ins and persistent thumbnail store. */
     private lateinit var fixture: MediaDownloadIntegrationFixture
+    /** Controllers started by scenarios, cleared after each test. */
     private val controllersToClear = mutableListOf<ConversationController>()
 
     @Before
+    /** Opens a fixture with automatic image downloads enabled. */
     fun setUp() {
         fixture = MediaDownloadIntegrationFixture()
         fixture.enableAutomaticImages()
     }
 
     @After
+    /** Detaches the draw probe, clears controllers and closes the fixture. */
     fun tearDown() {
         ConversationTranscriptDrawProbe.observer = null
         controllersToClear.forEach { controller ->
@@ -92,6 +99,7 @@ class ChatOpenImageFirstFrameTest {
         fixture.close()
     }
 
+    /** A warm single photo opened from the chat list paints real pixels on frame 0 while the page is delayed. */
     @Test
     fun chatListSinglePhotoPaintsOnFrameZeroWhileAuthoritativePageIsDelayed() {
         val msg0 = request(0).messageIdHex
@@ -118,6 +126,7 @@ class ChatOpenImageFirstFrameTest {
         assertEquals(0, result.bubbleSpinnerFrames)
     }
 
+    /** A warm single photo opened outside the chat list paints on frame 0 with no loading overlay. */
     @Test
     fun nonChatListSinglePhotoPaintsOnFrameZeroWithoutLoadingOverlay() {
         val msg0 = request(0).messageIdHex
@@ -144,6 +153,7 @@ class ChatOpenImageFirstFrameTest {
         assertEquals(0, result.bubbleSpinnerFrames)
     }
 
+    /** A warm photo album opened from the chat list paints its tiles on frame 0 while the page is delayed. */
     @Test
     fun chatListPhotoAlbumPaintsOnFrameZeroWhileAuthoritativePageIsDelayed() {
         val msgAlbum = request(1).messageIdHex
@@ -172,6 +182,7 @@ class ChatOpenImageFirstFrameTest {
         assertEquals(0, result.bubbleSpinnerFrames)
     }
 
+    /** A chat-list L2 warm of a cold photo paints real pixels on frame 0 using one native snapshot. */
     @Test
     fun coldStartChatListWarmPaintsRealPixelsOnFrameZeroWhilePageIsDelayed() {
         val msgCold = request(10).messageIdHex
@@ -203,7 +214,12 @@ class ChatOpenImageFirstFrameTest {
                 records =
                     listOf(
                         timelineRecord("aa".repeat(32), 10uL, "Older text").copy(groupIdHex = GROUP),
-                        imageRecord(msgCold, 100uL, listOf(ref10), sourceMessageIdHex = request(10).sourceMessageIdHex),
+                        imageRecord(
+                            msgCold,
+                            100uL,
+                            listOf(ref10),
+                            sourceMessageIdHex = request(10).sourceMessageIdHex,
+                        ),
                     ),
                 previewRow = previewRow,
                 chatListOpen = true,
@@ -220,6 +236,7 @@ class ChatOpenImageFirstFrameTest {
         assertEquals(1, snapshotCalls.get())
     }
 
+    /** A cold photo seed warms its persisted thumbnail and paints before the delayed page arrives. */
     @Test
     fun coldSinglePhotoSeedWarmsPersistedThumbnailBeforeDelayedPageArrives() {
         val msgCold = request(9).messageIdHex
@@ -232,7 +249,12 @@ class ChatOpenImageFirstFrameTest {
                 records =
                     listOf(
                         timelineRecord("a9".repeat(32), 10uL, "Older text").copy(groupIdHex = GROUP),
-                        imageRecord(msgCold, 100uL, listOf(ref9), sourceMessageIdHex = request(9).sourceMessageIdHex),
+                        imageRecord(
+                            msgCold,
+                            100uL,
+                            listOf(ref9),
+                            sourceMessageIdHex = request(9).sourceMessageIdHex,
+                        ),
                     ),
                 previewRow = chatRowWithPreview(msgCold, "", ChatListAttachmentKindFfi.PHOTO, 1u),
                 chatListOpen = true,
@@ -251,6 +273,7 @@ class ChatOpenImageFirstFrameTest {
         assertEquals(1, snapshotCalls.get())
     }
 
+    /** A plain-text preview in a 16-byte MLS group seeds a painted transcript on frame 0. */
     @Test
     fun plainTextPreviewWithReal16ByteOpenMlsGroupIdSeedsFrameZero() {
         val msgText = "b9".repeat(32)
@@ -273,6 +296,67 @@ class ChatOpenImageFirstFrameTest {
         assertEquals(0, result.loadingOverlayFrames)
     }
 
+    /** A captioned photo seed renders its caption on frame 0, before the authoritative page arrives. */
+    @Test
+    fun captionedPhotoSeedRendersCaptionOnFrameZero() {
+        val msgCaption = request(1).messageIdHex
+        seedL1Thumbnail(msgCaption, 0, Color.GREEN)
+        var captionOnFrameZero = false
+        val result =
+            runScenario(
+                records =
+                    listOf(
+                        timelineRecord("a5".repeat(32), 10uL, "Older text").copy(groupIdHex = GROUP),
+                        imageRecord(msgCaption, 100uL, listOf(reference(1)), caption = SEED_CAPTION),
+                    ),
+                previewRow = chatRowWithPreview(msgCaption, SEED_CAPTION, ChatListAttachmentKindFfi.PHOTO, 1u),
+                chatListOpen = true,
+                holdSnapshotFrames = 6,
+                expectedPixelColor = Color.GREEN,
+                maxFrames = 2,
+            ) { frame ->
+                if (frame == 0) captionOnFrameZero = hasText(SEED_CAPTION)
+            }
+
+        assertTrue(result.hadInitialSeed)
+        assertEquals(0, result.firstDrawFrame)
+        assertTrue("Seed caption must render on frame 0", captionOnFrameZero)
+    }
+
+    /**
+     * An authoritative reference keeps sourceEpoch 0 (an imeta fallback), so only the seed flag differs from
+     * the seeded bubble; after the handoff the bubble must leave display-only mode and offer Download.
+     */
+    @Test
+    fun authoritativeEpochZeroReferenceBecomesDownloadableAfterSeedHandoff() {
+        fixture.state.setMediaAutoDownload(MediaAutoDownloadType.Image, MediaAutoDownloadNetwork.WiFi, false)
+        val msg0 = request(0).messageIdHex
+        val epochZeroRef = reference(0).copy(sourceEpoch = 0uL)
+        assertEquals(0uL, epochZeroRef.sourceEpoch)
+        var downloadOfferedWhileSeeded = false
+        var downloadOfferedAfterHandoff = false
+        val result =
+            runScenario(
+                records =
+                    listOf(
+                        timelineRecord("a6".repeat(32), 10uL, "Older text").copy(groupIdHex = GROUP),
+                        imageRecord(msg0, 100uL, listOf(epochZeroRef)),
+                    ),
+                previewRow = chatRowWithPreview(msg0, "", ChatListAttachmentKindFfi.PHOTO, 1u),
+                chatListOpen = true,
+                holdSnapshotFrames = 3,
+                expectedPixelColor = null,
+            ) { frame ->
+                if (frame == 0) downloadOfferedWhileSeeded = hasDownloadAction()
+                if (frame == DEFAULT_MAX_FRAMES - 1) downloadOfferedAfterHandoff = hasDownloadAction()
+            }
+
+        assertTrue(result.hadInitialSeed)
+        assertTrue("A seeded bubble must stay display-only", !downloadOfferedWhileSeeded)
+        assertTrue("The authoritative bubble must offer Download after the handoff", downloadOfferedAfterHandoff)
+    }
+
+    /** The cached thumbhash decode returns the same bitmap synchronously after the first decode. */
     @Test
     fun thumbhashCacheReturnsSameImageBitmapSynchronouslyAfterFirstDecode() {
         val bmp = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
@@ -288,8 +372,11 @@ class ChatOpenImageFirstFrameTest {
         assertSame(first, second)
     }
 
-    private fun sampleBitmap(color: Int): Bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
+    /** Returns a solid-color square bitmap. */
+    private fun sampleBitmap(color: Int): Bitmap =
+        Bitmap.createBitmap(SAMPLE_EDGE_PX, SAMPLE_EDGE_PX, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
 
+    /** Caches a solid-color thumbnail in L1 for one attachment of the message. */
     private fun seedL1Thumbnail(
         messageIdHex: String,
         attachmentIndex: Int,
@@ -301,6 +388,7 @@ class ChatOpenImageFirstFrameTest {
         }
     }
 
+    /** Writes a solid-color encrypted L2 display thumbnail for one attachment and marks it retained. */
     private fun seedL2DisplayThumbnail(
         index: Int,
         messageIdHex: String,
@@ -321,6 +409,7 @@ class ChatOpenImageFirstFrameTest {
         }
     }
 
+    /** Draws the root view into a bitmap with the transcript draw probe armed. */
     private fun drawRoot(view: View): Bitmap {
         lateinit var bitmap: Bitmap
         composeRule.runOnUiThread {
@@ -336,12 +425,31 @@ class ChatOpenImageFirstFrameTest {
         return bitmap
     }
 
+    /** True when any node, merged or not, shows [text]. */
+    private fun hasText(text: String): Boolean =
+        composeRule
+            .onAllNodesWithText(text, substring = true, useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .isNotEmpty()
+
+    /** True when an image bubble currently offers its tap-to-download action. */
+    private fun hasDownloadAction(): Boolean {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val label = context.getString(R.string.media_tap_to_download)
+        return composeRule
+            .onAllNodesWithContentDescription(label, useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .isNotEmpty()
+    }
+
+    /** True while the full-screen initial loading overlay is in the semantics tree. */
     private fun hasLoadingOverlay(): Boolean =
         composeRule
             .onAllNodesWithTag(CONVERSATION_INITIAL_LOADING_TEST_TAG)
             .fetchSemanticsNodes()
             .isNotEmpty()
 
+    /** True while any bubble shows a downloading or opening indicator. */
     private fun hasBubbleSpinner(): Boolean {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val downloading = context.getString(R.string.media_downloading)
@@ -353,6 +461,7 @@ class ChatOpenImageFirstFrameTest {
         return downloadingNodes.isNotEmpty() || openingNodes.isNotEmpty()
     }
 
+    /** Counts pixels within the JPEG tolerance of [targetColor]. */
     private fun countMatchingPixels(
         bitmap: Bitmap,
         targetColor: Int,
@@ -371,6 +480,7 @@ class ChatOpenImageFirstFrameTest {
         return count
     }
 
+    /** Builds an authoritative image timeline record for [refs] with an optional caption. */
     private fun imageRecord(
         messageIdHex: String,
         timelineAt: ULong,
@@ -384,6 +494,7 @@ class ChatOpenImageFirstFrameTest {
             media = MessageAttachments.acceptedOutcomes(refs),
         )
 
+    /** Builds a chat-list row whose last message is the given preview. */
     private fun chatRowWithPreview(
         messageIdHex: String,
         plaintext: String,
@@ -409,13 +520,18 @@ class ChatOpenImageFirstFrameTest {
                 ),
         )
 
+    /**
+     * Opens the conversation, steps frames while the page is held, and tallies draw, pixel, overlay and spinner
+     * frames; [onFrame] runs after each frame is sampled.
+     */
     private fun runScenario(
         records: List<TimelineMessageRecordFfi>,
         previewRow: ChatListRowFfi,
         chatListOpen: Boolean,
         holdSnapshotFrames: Int,
         expectedPixelColor: Int?,
-        maxFrames: Int = 12,
+        maxFrames: Int = DEFAULT_MAX_FRAMES,
+        onFrame: (Int) -> Unit = {},
     ): FirstFrameScenarioResult {
         val gate = CountDownLatch(1)
         val group = conversationTimelineTestGroup().copy(groupIdHex = GROUP, name = "Image Chat")
@@ -481,23 +597,25 @@ class ChatOpenImageFirstFrameTest {
                     if (holdSnapshotFrames > 0 && frame == holdSnapshotFrames) {
                         gate.countDown()
                     }
-                    Thread.sleep(16)
+                    Thread.sleep(FRAME_MILLIS)
                     ShadowLooper.idleMainLooper()
                     composeRule.mainClock.advanceTimeByFrame()
                 }
+                // Reset so a frame that records no transcript draw cannot reuse the previous frame's result.
+                lastDraw = null
                 val bmp = drawRoot(rootView)
                 if (hasLoadingOverlay()) loadingOverlayFrames++
                 if (hasBubbleSpinner()) bubbleSpinnerFrames++
                 val draw = lastDraw
-                if (firstDrawFrame == -1 && draw != null && draw.visibleItemKeys.isNotEmpty()) {
-                    firstDrawFrame = frame
-                }
-                if (firstDrawFrame == -1) blankFrames++
-                if (expectedPixelColor != null && firstPixelFrame == -1 && countMatchingPixels(bmp, expectedPixelColor) > 50) {
-                    firstPixelFrame = frame
-                }
+                val painted = draw != null && draw.visibleItemKeys.isNotEmpty()
+                if (!painted) blankFrames++
+                if (firstDrawFrame == -1 && painted) firstDrawFrame = frame
+                val pixelsMatch =
+                    expectedPixelColor != null && countMatchingPixels(bmp, expectedPixelColor) > MIN_MATCHING_PIXELS
+                if (firstPixelFrame == -1 && pixelsMatch) firstPixelFrame = frame
+                onFrame(frame)
                 if (holdSnapshotFrames > 0 && frame == holdSnapshotFrames - 1 && !chatListOpen) {
-                    composeRule.mainClock.advanceTimeBy(400L)
+                    composeRule.mainClock.advanceTimeBy(LOADING_OVERLAY_DELAY_MILLIS)
                     drawRoot(rootView)
                     if (hasLoadingOverlay()) loadingOverlayFrames++
                 }
@@ -519,6 +637,7 @@ class ChatOpenImageFirstFrameTest {
         )
     }
 
+    /** Per-scenario frame tallies; frame indexes are -1 when never reached. */
     private data class FirstFrameScenarioResult(
         val hadInitialSeed: Boolean,
         val firstDrawFrame: Int,
@@ -528,7 +647,14 @@ class ChatOpenImageFirstFrameTest {
         val bubbleSpinnerFrames: Int,
     )
 
+    /** Shared constants for captions, pixel matching and frame pacing. */
     companion object {
+        private const val SEED_CAPTION = "Trip photos"
         private const val JPEG_COLOR_TOLERANCE = 24
+        private const val MIN_MATCHING_PIXELS = 50
+        private const val DEFAULT_MAX_FRAMES = 12
+        private const val SAMPLE_EDGE_PX = 128
+        private const val FRAME_MILLIS = 16L
+        private const val LOADING_OVERLAY_DELAY_MILLIS = 400L
     }
 }
