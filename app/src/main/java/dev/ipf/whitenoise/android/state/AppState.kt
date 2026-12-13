@@ -339,10 +339,16 @@ class WhiteNoiseAppState private constructor(
     internal val appContext = context.applicationContext
     internal val publicJpegPreviewPreferences =
         dev.ipf.whitenoise.android.media
-            .PublicJpegPreviewPreferences(appContext) { isLocalContactAccount(accounts, it) }
+            .PerAccountConsentPreferences(
+                appContext,
+                dev.ipf.whitenoise.android.media.PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME,
+            ) { isLocalContactAccount(accounts, it) }
     internal val remoteGiphyAutoLoadPreferences =
         dev.ipf.whitenoise.android.media
-            .RemoteGiphyAutoLoadPreferences(appContext) { isLocalContactAccount(accounts, it) }
+            .PerAccountConsentPreferences(
+                appContext,
+                dev.ipf.whitenoise.android.media.REMOTE_GIPHY_AUTO_LOAD_PREFERENCES_NAME,
+            ) { isLocalContactAccount(accounts, it) }
     internal val publicJpegPreviewLoader =
         dev.ipf.whitenoise.android.media
             .PublicJpegPreviewLoader()

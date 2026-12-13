@@ -44,12 +44,6 @@ internal class GiphySearchClient(
     private val apiKey: String,
     private val cache: GiphySearchCache = GiphySearchCache.shared,
 ) {
-    /** Returns null for a failed request or malformed response, and an empty list for no usable results. */
-    suspend fun search(
-        query: String,
-        language: String,
-    ): List<GiphySearchResult>? = searchPage(query, language, offset = 0)?.results
-
     /** Fetches one bounded page of search results, reusing the TTL cache when available. */
     suspend fun searchPage(
         query: String,
@@ -82,6 +76,7 @@ internal class GiphySearchClient(
         }
     }
 
+/** Performs the bounded HTTPS GET without redirects and decodes the JSON body, returning null on any transport or format failure. */
     private suspend fun fetchPage(
         url: String,
         requestedOffset: Int,
@@ -150,6 +145,7 @@ internal fun giphyTrendingUrl(
     return buildGiphyApiUrl("/v1/gifs/trending", parameters)
 }
 
+/** Joins URL-encoded [parameters] onto the GIPHY API host and [path]. */
 private fun buildGiphyApiUrl(
     path: String,
     parameters: Map<String, String>,
@@ -158,10 +154,10 @@ private fun buildGiphyApiUrl(
     return "https://$GIPHY_API_HOST$path?$encoded"
 }
 
-/** Selects compatible GIF renditions while retaining the provider's ordering and safe creator attribution. */
-internal fun decodeGiphySearchResults(body: String): List<GiphySearchResult>? = decodeGiphySearchPage(body)?.results
-
-/** Decodes one page of GIPHY results and computes whether another bounded page can be fetched. */
+/**
+ * Decodes one page of GIPHY results, selecting compatible GIF renditions with safe creator attribution, and
+ * computes whether another bounded page can be fetched.
+ */
 internal fun decodeGiphySearchPage(
     body: String,
     requestedOffset: Int = 0,

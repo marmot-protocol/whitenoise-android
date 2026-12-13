@@ -16,6 +16,8 @@ import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
 import dev.ipf.whitenoise.android.core.NostrEventReference
+import dev.ipf.whitenoise.android.media.PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME
+import dev.ipf.whitenoise.android.media.REMOTE_GIPHY_AUTO_LOAD_PREFERENCES_NAME
 import dev.ipf.whitenoise.android.state.AttachmentAutomaticPolicyDeferredException
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.AutomaticAttachmentHold
@@ -118,13 +120,13 @@ class OpenedInviteBlockedZeroFetchGuardTest {
         }
         ApplicationProvider
             .getApplicationContext<Context>()
-            .getSharedPreferences("whitenoise.public_jpeg_previews", Context.MODE_PRIVATE)
+            .getSharedPreferences(PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME, Context.MODE_PRIVATE)
             .edit()
             .clear()
             .commit()
         ApplicationProvider
             .getApplicationContext<Context>()
-            .getSharedPreferences("whitenoise.remote_giphy_auto_load", Context.MODE_PRIVATE)
+            .getSharedPreferences(REMOTE_GIPHY_AUTO_LOAD_PREFERENCES_NAME, Context.MODE_PRIVATE)
             .edit()
             .clear()
             .commit()
@@ -715,6 +717,10 @@ class OpenedInviteBlockedZeroFetchGuardTest {
     }
 }
 
+/**
+ * Asserts session approval and account consent load automatically only for unblocked members, while a
+ * blocked sender or blocked DM stays refused.
+ */
 private fun assertRemoteGiphyBlockedAndSessionGuard(
     groupController: ConversationController,
     blockedDmController: ConversationController,
@@ -764,6 +770,10 @@ private fun assertRemoteGiphyBlockedAndSessionGuard(
     )
 }
 
+/**
+ * Asserts that with image auto-download off a session approval stops loading passively while an explicit
+ * tap still loads; restores Wi-Fi image auto-download afterwards.
+ */
 private fun assertRemoteGiphySessionRespectsImagePolicy(
     groupController: ConversationController,
     approvedUrl: String,

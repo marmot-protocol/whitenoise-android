@@ -12,6 +12,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.media.PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME
+import dev.ipf.whitenoise.android.media.REMOTE_GIPHY_AUTO_LOAD_PREFERENCES_NAME
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadMatrix
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork
@@ -61,6 +63,7 @@ class DataUsageScreenBehaviorTest {
         toggleRemoteGiphyAutoLoad(enabled = false)
     }
 
+    /** Clicks the remote GIPHY switch and waits until the save settles and the stored choice equals [enabled]. */
     private fun toggleRemoteGiphyAutoLoad(enabled: Boolean) {
         val tag = "data_usage.remote_giphy_auto_load"
         composeRule.onNodeWithTag(tag).assertIsEnabled().performClick()
@@ -85,12 +88,12 @@ class DataUsageScreenBehaviorTest {
     fun setUp() {
         preferences.edit().clear().commit()
         context
-            .getSharedPreferences("whitenoise.public_jpeg_previews", Context.MODE_PRIVATE)
+            .getSharedPreferences(PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME, Context.MODE_PRIVATE)
             .edit()
             .clear()
             .commit()
         context
-            .getSharedPreferences("whitenoise.remote_giphy_auto_load", Context.MODE_PRIVATE)
+            .getSharedPreferences(REMOTE_GIPHY_AUTO_LOAD_PREFERENCES_NAME, Context.MODE_PRIVATE)
             .edit()
             .clear()
             .commit()

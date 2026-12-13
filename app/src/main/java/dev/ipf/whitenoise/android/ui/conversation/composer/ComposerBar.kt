@@ -1275,7 +1275,6 @@ internal fun ComposerBar(
                             agentCommands = agentCommands,
                             hasVoiceNote = voiceRecordingController != null,
                             editing = editingMessageId != null,
-                            hasGifSearch = onSearchGifs != null,
                         ),
                     )
                 val (liveShortcuts, hiddenAttachments, hiddenMenuShortcuts) = inventory

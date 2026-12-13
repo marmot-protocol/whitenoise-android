@@ -188,7 +188,6 @@ internal data class ComposerToolbarCapabilities(
     val agentCommands: List<AgentCommandSet>,
     val hasVoiceNote: Boolean,
     val editing: Boolean,
-    val hasGifSearch: Boolean,
 )
 
 /** Resolves available toolbar shortcuts and hidden Plus-menu entries from live composer capabilities. */
@@ -213,9 +212,7 @@ internal fun resolveComposerToolbarInventory(
     val hiddenAttachments = attachmentShortcuts - selectedSet
     // Unpinned text actions stay reachable from the Plus menu.
     val hiddenMenuShortcuts = hiddenAttachments + (composerMenuTextShortcuts intersect available) - selectedSet
-    val hasMoreActions =
-        hiddenMenuShortcuts.isNotEmpty() ||
-            (capabilities.hasGifSearch && ComposerShortcut.Gif !in selectedSet)
+    val hasMoreActions = hiddenMenuShortcuts.isNotEmpty()
     val liveShortcuts = selectedShortcuts.filter { it != ComposerShortcut.More || hasMoreActions }
     return ComposerToolbarInventory(liveShortcuts, hiddenAttachments, hiddenMenuShortcuts)
 }

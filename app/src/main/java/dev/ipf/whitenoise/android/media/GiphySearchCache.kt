@@ -69,28 +69,6 @@ internal class GiphySearchCache(
     /** Captures the current clear generation so in-flight requests cannot repopulate after [clear]. */
     fun currentGeneration(): Long = synchronized(lock) { generation }
 
-    /** Returns unexpired first-page search results for normalized ([query], [language]), or null on miss. */
-    fun get(
-        query: String,
-        language: String,
-    ): List<GiphySearchResult>? = getSearchPage(query, language, offset = 0)?.results
-
-    /** Stores first-page search [results] for normalized ([query], [language]) if [expectedGeneration] matches. */
-    fun put(
-        query: String,
-        language: String,
-        results: List<GiphySearchResult>,
-        expectedGeneration: Long? = null,
-    ) {
-        putSearchPage(
-            query = query,
-            language = language,
-            offset = 0,
-            page = GiphySearchPage(results = results, nextOffset = null, hasMore = false),
-            expectedGeneration = expectedGeneration,
-        )
-    }
-
     /** Returns an unexpired cached search page for ([query], [language], [offset]), or null on miss. */
     fun getSearchPage(
         query: String,
@@ -129,6 +107,7 @@ internal class GiphySearchCache(
         }
     }
 
+/** Returns the unexpired page stored under [key], pruning expired entries; null for a miss or an invalid key. */
     private fun getKey(key: GiphyCacheKey?): GiphySearchPage? {
         if (key == null) return null
         val now = nowMillis()
@@ -138,6 +117,7 @@ internal class GiphySearchCache(
         }
     }
 
+/** Stores [page] under [key] with a fresh TTL and trims least-recently-used entries, unless [expectedGeneration] no longer matches. */
     private fun putKey(
         key: GiphyCacheKey?,
         page: GiphySearchPage,

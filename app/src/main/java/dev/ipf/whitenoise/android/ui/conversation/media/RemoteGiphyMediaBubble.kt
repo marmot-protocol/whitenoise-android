@@ -52,12 +52,9 @@ import dev.ipf.whitenoise.android.media.ByteSizeLruCache
 import dev.ipf.whitenoise.android.media.GIPHY_MAX_MEDIA_BYTES
 import dev.ipf.whitenoise.android.media.GIPHY_USER_AGENT
 import dev.ipf.whitenoise.android.media.MediaPipeline
-import dev.ipf.whitenoise.android.media.RemoteGiphyAutoLoadSession
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
-import dev.ipf.whitenoise.android.state.shouldAutoDownloadRemoteGiphy
 import dev.ipf.whitenoise.android.ui.common.rememberTransientNoticeOf
 import dev.ipf.whitenoise.android.ui.conversation.approveSessionGiphyIfOwned
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMediaTileShape
@@ -65,6 +62,7 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMessageMe
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageInlineFooter
 import dev.ipf.whitenoise.android.ui.conversation.messages.editedLabelTarget
 import dev.ipf.whitenoise.android.ui.conversation.rememberRemoteGiphyAutoLoadAllowed
+import dev.ipf.whitenoise.android.ui.conversation.remoteGiphyAutomaticAllowed
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.ArrowDownward
 import kotlinx.coroutines.CancellationException
@@ -159,21 +157,13 @@ internal fun remoteGiphyNetworkAllowed(
     manualRequest: Boolean,
     senderPubkeyHex: String? = null,
     mediaUrl: String? = null,
-): Boolean {
-    val sessionApproved =
-        mediaUrl != null &&
-            RemoteGiphyAutoLoadSession.isApproved(controller.boundAccountRef, controller.group.groupIdHex, mediaUrl)
-    val imageAutoDownloadAllowed = controller.appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Image)
-    val automaticAllowed =
-        controller.appState.shouldAutoDownloadRemoteGiphy(controller.boundAccountRef) ||
-            (sessionApproved && imageAutoDownloadAllowed)
-    return shouldLoadRemoteGiphyMedia(
+): Boolean =
+    shouldLoadRemoteGiphyMedia(
         automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused(senderPubkeyHex),
-        automaticAllowed = automaticAllowed,
+        automaticAllowed = remoteGiphyAutomaticAllowed(controller, mediaUrl),
         manualRequest = manualRequest,
         ownerEligible = controller.ownsRetainedForegroundPresentation,
     )
-}
 
 /** Loads and renders one GIPHY envelope through Android's remote-GIF consent and media policy. */
 @Composable

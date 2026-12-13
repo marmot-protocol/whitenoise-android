@@ -104,7 +104,7 @@ class GiphySearchClientTest {
                 .put("fixed_height_downsampled", rendition(downsampledUrl, size = "180000"))
                 .put("fixed_height", rendition(fullUrl, size = "350000"))
         val preferred =
-            requireNotNull(decodeGiphySearchResults(response(JSONObject().put("images", bothImages)))).single()
+            requireNotNull(decodeGiphySearchPage(response(JSONObject().put("images", bothImages)))).results.single()
         assertEquals(fullUrl, preferred.media.url)
 
         val fallbackImages =
@@ -112,7 +112,7 @@ class GiphySearchClientTest {
                 .put("original", rendition("https://media.giphy.com/media/paws/giphy.gif", size = "6000000"))
                 .put("fixed_height_downsampled", rendition(downsampledUrl, size = "350000"))
         val fallback =
-            requireNotNull(decodeGiphySearchResults(response(JSONObject().put("images", fallbackImages)))).single()
+            requireNotNull(decodeGiphySearchPage(response(JSONObject().put("images", fallbackImages)))).results.single()
         assertEquals(downsampledUrl, fallback.media.url)
     }
 
@@ -151,7 +151,7 @@ class GiphySearchClientTest {
                 .put("downsized", rendition("https://media.giphy.com/media/paws/200.gif"))
 
         val item = JSONObject().put("title", "  Happy paws ").put("username", " Test\nCreator ").put("images", images)
-        val results = requireNotNull(decodeGiphySearchResults(response(item, item)))
+        val results = requireNotNull(decodeGiphySearchPage(response(item, item))).results
         val result = results.single()
 
         assertEquals("Happy paws", result.title)
@@ -165,7 +165,7 @@ class GiphySearchClientTest {
         val url = "https://media.giphy.com/media/cat/giphy.gif"
         val tracked = "$url?cid=sender-id&rid=giphy.gif&ct=g#provider-fragment"
         val item = JSONObject().put("images", JSONObject().put("original", rendition(tracked)))
-        val result = requireNotNull(decodeGiphySearchResults(response(item))).single()
+        val result = requireNotNull(decodeGiphySearchPage(response(item))).results.single()
         assertEquals(url, result.media.url)
         assertEquals(url, requireNotNull(result.media.imageRequest()).url)
         assertEquals("$url\nvia GIPHY", result.media.wireText())
@@ -183,7 +183,7 @@ class GiphySearchClientTest {
             val url = "https://$host/media/Cat123/200.gif"
             val tracked = "https://$host/media/v1.$context/Cat123/200.gif?cid=sender-id#provider-fragment"
             val item = JSONObject().put("images", JSONObject().put("original", rendition(tracked)))
-            val result = requireNotNull(decodeGiphySearchResults(response(item))).single()
+            val result = requireNotNull(decodeGiphySearchPage(response(item))).results.single()
             assertEquals(url, result.media.url)
             assertEquals(url, requireNotNull(result.media.imageRequest()).url)
             assertEquals("$url\nvia GIPHY", result.media.wireText())
@@ -203,7 +203,7 @@ class GiphySearchClientTest {
         )) {
             val images = JSONObject().put("original", rendition("https://media.giphy.com/media/$path"))
             val item = JSONObject().put("images", images)
-            assertEquals(emptyList<GiphySearchResult>(), decodeGiphySearchResults(response(item)))
+            assertEquals(emptyList<GiphySearchResult>(), decodeGiphySearchPage(response(item))?.results)
         }
     }
 
@@ -219,7 +219,7 @@ class GiphySearchClientTest {
                 .put("downsized", rendition(bestUrl, size = "1000000"))
                 .put("fixed_width_small", smaller)
         val body = response(JSONObject().put("images", images))
-        assertEquals(bestUrl, requireNotNull(decodeGiphySearchResults(body)).single().media.url)
+        assertEquals(bestUrl, requireNotNull(decodeGiphySearchPage(body)).results.single().media.url)
     }
 
     /** Downsampled renditions use GIPHY's six-frame budget instead of an over-budget original frame count. */
@@ -236,7 +236,7 @@ class GiphySearchClientTest {
                 .put("height", "200")
                 .put("size", "180000")
         val images = JSONObject().put("original", original).put("fixed_height_downsampled", downsampled)
-        val result = requireNotNull(decodeGiphySearchResults(response(JSONObject().put("images", images)))).single()
+        val result = requireNotNull(decodeGiphySearchPage(response(JSONObject().put("images", images)))).results.single()
         assertEquals(downsampledUrl, result.media.url)
         assertEquals(downsampledUrl, result.previewMedia.url)
     }
@@ -244,14 +244,14 @@ class GiphySearchClientTest {
     /** Distinguishes a failed response from a valid response with no admissible GIF. */
     @Test
     fun rejectsMalformedResponsesAndOverBudgetAnimations() {
-        assertNull(decodeGiphySearchResults("{\"wrong\":[]}"))
+        assertNull(decodeGiphySearchPage("{\"wrong\":[]}"))
         val expensive =
             rendition("https://media.giphy.com/media/paws/giphy.gif")
                 .put("width", "1000")
                 .put("height", "1000")
                 .put("frames", "100")
         val item = JSONObject().put("images", JSONObject().put("original", expensive))
-        assertEquals(emptyList<GiphySearchResult>(), decodeGiphySearchResults(response(item)))
+        assertEquals(emptyList<GiphySearchResult>(), decodeGiphySearchPage(response(item))?.results)
     }
 
     /** Truncating a creator at a word boundary must not make its own envelope unparseable. */
@@ -263,7 +263,7 @@ class GiphySearchClientTest {
             JSONObject()
                 .put("username", "$creator Studio")
                 .put("images", JSONObject().put("original", rendition(url)))
-        val result = requireNotNull(decodeGiphySearchResults(response(item))).single()
+        val result = requireNotNull(decodeGiphySearchPage(response(item))).results.single()
         assertEquals(RemoteGiphyMedia(url, creator), RemoteGiphyMedia.parse(result.media.wireText()))
     }
 
@@ -284,7 +284,7 @@ class GiphySearchClientTest {
                     .put("user", user)
                     .put("username", "Fallback")
                     .put("images", JSONObject().put("original", rendition(url)))
-            val result = requireNotNull(decodeGiphySearchResults(response(item))).single()
+            val result = requireNotNull(decodeGiphySearchPage(response(item))).results.single()
             assertEquals(RemoteGiphyMedia(url, expected), result.media)
             assertEquals(result.media, RemoteGiphyMedia.parse(result.media.wireText()))
         }
@@ -300,7 +300,7 @@ class GiphySearchClientTest {
                     .put("user", JSONObject().put("display_name", creator).put("username", creator))
                     .put("username", creator)
                     .put("images", JSONObject().put("original", rendition(url)))
-            val result = requireNotNull(decodeGiphySearchResults(response(item))).single()
+            val result = requireNotNull(decodeGiphySearchPage(response(item))).results.single()
             assertEquals(RemoteGiphyMedia(url, null), result.media)
             assertEquals("$url\nvia GIPHY", result.media.wireText())
             assertEquals(result.media, RemoteGiphyMedia.parse(result.media.wireText()))

@@ -53,21 +53,31 @@ internal fun rememberConversationGiphyPicker(
 
 /** Observes per-account remote GIPHY consent and session approvals so retained rows react to changes. */
 @Composable
+@Suppress("UNUSED_VARIABLE") // The reads below exist only to subscribe to the flows.
 internal fun rememberRemoteGiphyAutoLoadAllowed(
     appState: WhiteNoiseAppState,
     controller: ConversationController,
     mediaUrl: String,
 ): Boolean {
-    val choices by appState.remoteGiphyAutoLoadPreferences.state.collectAsStateWithLifecycle()
-    val sessionRevision by RemoteGiphyAutoLoadSession.revision.collectAsStateWithLifecycle()
-    return choices.let {
-        sessionRevision.let {
-            val sessionApproved =
-                RemoteGiphyAutoLoadSession.isApproved(controller.boundAccountRef, controller.group.groupIdHex, mediaUrl)
-            appState.shouldAutoDownloadRemoteGiphy(controller.boundAccountRef) ||
-                (sessionApproved && appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Image))
-        }
-    }
+    // Reading both flow values subscribes this row to consent and session-approval changes; the rule reads live state.
+    val consentChoices = appState.remoteGiphyAutoLoadPreferences.state.collectAsStateWithLifecycle().value
+    val sessionRevision = RemoteGiphyAutoLoadSession.revision.collectAsStateWithLifecycle().value
+    return remoteGiphyAutomaticAllowed(controller, mediaUrl)
+}
+
+/**
+ * Privacy rule for unrequested GIPHY loads: the account's remote auto-load consent, or a URL approved in this
+ * chat this session that the image auto-download policy also allows. [mediaUrl] null means no session approval.
+ */
+internal fun remoteGiphyAutomaticAllowed(
+    controller: ConversationController,
+    mediaUrl: String?,
+): Boolean {
+    val sessionApproved =
+        mediaUrl != null &&
+            RemoteGiphyAutoLoadSession.isApproved(controller.boundAccountRef, controller.group.groupIdHex, mediaUrl)
+    return controller.appState.shouldAutoDownloadRemoteGiphy(controller.boundAccountRef) ||
+        (sessionApproved && controller.appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Image))
 }
 
 /** Records session reuse for [url] only while [controller] still owns foreground presentation. */
@@ -80,6 +90,10 @@ internal fun approveSessionGiphyIfOwned(
     }
 }
 
+/**
+ * Sends the picked GIPHY envelope in [controller] on the app mutation scope after re-checking ownership and send
+ * state, approving its URL for this chat first.
+ */
 private fun sendPickedGiphy(
     controller: ConversationController,
     wireText: String,
