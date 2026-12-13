@@ -111,16 +111,21 @@ class ConversationAnchoringSourceCoverageTest {
     @Test
     fun entryUnreadLineReadsTheLiveChatListRow() {
         val screen = conversationScreenSource().motionOwnerSource()
-        val mainShell = conversationScreenSource().parentFile.resolve("../navigation/MainShell.kt").motionOwnerSource()
+        val entry =
+            conversationScreenSource()
+                .parentFile
+                .resolve("../../state/ConversationEntryChatListRow.kt")
+                .motionOwnerSource()
         assertTrue(
             "the unread line must start from the controller's live row and seed it from the backing row",
             screen.contains(
                 "rememberConversationEntryRow(entryUnreadSessionIdentity) " +
                     "{ controller.latestChatListRow ?: chat.projection }",
             ) &&
-                mainShell.contains(
-                    "initialChatListRow = conversationEntryChatListRow(openChat, chatsController, accountRef)",
-                ),
+                entry.contains(
+                    "val entryChatListRow = conversationEntryChatListRow(openChat, chatsController, accountRef)",
+                ) &&
+                entry.contains("initialChatListRow = entryChatListRow,"),
         )
     }
 

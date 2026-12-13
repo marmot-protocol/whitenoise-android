@@ -15,12 +15,18 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
+import dev.ipf.marmotkit.GroupLifecycleStateFfi
+import dev.ipf.marmotkit.GroupMemberDetailsFfi
+import dev.ipf.marmotkit.GroupRosterFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.state.AttachmentOpenDestination
 import dev.ipf.whitenoise.android.state.AttachmentTransferRequest
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
@@ -37,6 +43,7 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaF
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.groupController
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.msgMediaPng
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -430,10 +437,36 @@ class MediaDisplayThumbnailPersistenceTest {
         )
     }
 
-    /** Queues one in-memory PNG as a pending outgoing send and returns its optimistic row, which is not a seed. */
+    /**
+     * Queues one in-memory PNG as a pending outgoing send and returns its optimistic row, which is not a seed. Sending
+     * needs a resolved self member, so this swaps in a fixture whose active account appears in the group roster.
+     */
     private fun queuePendingPhoto(): TimelineMessage =
         runBlocking {
+            controller.onCleared()
+            fixture.close()
+            fixture =
+                MediaDownloadIntegrationFixture(
+                    accounts = listOf(ShotsFixtures.account(MediaDownloadIntegrationFixture.ACCOUNT, SELF_ID)),
+                )
+            controller =
+                ConversationController(
+                    appState = fixture.state,
+                    initialGroup = conversationTimelineTestGroup().copy(groupIdHex = selfRoster().groupIdHex),
+                    initialMemberSnapshot =
+                        GroupMemberSnapshot(
+                            listOf(
+                                AppGroupMemberRecordFfi(
+                                    memberIdHex = SELF_ID,
+                                    account = MediaDownloadIntegrationFixture.ACCOUNT,
+                                    local = true,
+                                ),
+                            ),
+                        ),
+                    groupRosterReader = { _, _ -> selfRoster() },
+                )
             controller.retryMembers()
+            assertTrue("the pending-photo controller must be able to send", controller.canSendMessages)
             val attachment = PendingAttachment(imageBytes(), "image/png", SEED_SHAPED_FILE_NAME, "16x16")
             val queued = requireNotNull(controller.queueAttachments(attachments = listOf(attachment), caption = null))
             val pending =
@@ -446,6 +479,29 @@ class MediaDisplayThumbnailPersistenceTest {
             assertNotNull(controller.pendingAttachmentsList(pending.record.messageIdHex).single().inMemoryBytes)
             pending
         }
+
+    /** The stable authoritative roster in which the fixture's active account is the only, local member. */
+    private fun selfRoster() =
+        GroupRosterFfi(
+            groupIdHex = MediaDownloadIntegrationFixture.GROUP,
+            members =
+                listOf(
+                    GroupMemberDetailsFfi(
+                        memberIdHex = SELF_ID,
+                        account = MediaDownloadIntegrationFixture.ACCOUNT,
+                        local = true,
+                        isAdmin = true,
+                        isSelf = true,
+                        npub = "npub-$SELF_ID",
+                        displayName = null,
+                    ),
+                ),
+            epoch = 1uL,
+            rosterRevision = 1uL,
+            selfMembership = SelfMembershipFfi.MEMBER,
+            memberCount = 1u,
+            lifecycleState = GroupLifecycleStateFfi.STABLE,
+        )
 
     /** A reference with no locators, hashes or epoch, the shape a first-frame seed has but without being one. */
     private fun seedShapedReference() =
@@ -483,5 +539,8 @@ class MediaDisplayThumbnailPersistenceTest {
     private companion object {
         /** File name a seed-shaped reference carries. */
         const val SEED_SHAPED_FILE_NAME = "pending-photo.png"
+
+        /** Synthetic account ID for the pending-photo sender. */
+        val SELF_ID = "5a".repeat(32)
     }
 }
