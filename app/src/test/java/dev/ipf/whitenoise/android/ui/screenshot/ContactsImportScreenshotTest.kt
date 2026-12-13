@@ -7,6 +7,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.LayoutDirection
+import com.dropbox.differ.SimpleImageComparator
+import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.core.ContactsFileFormat
 import dev.ipf.whitenoise.android.state.ContactsImportAccount
@@ -40,6 +42,7 @@ class ContactsImportScreenshotTest : ShotsComposeV2Test() {
             state = sampleReview(),
             fileName = "contacts_import_review_large_font.png",
             fontScale = 2f,
+            roborazziOptions = FADING_SCROLL_GLYPH_TOLERANCE,
         )
 
     @Test
@@ -68,6 +71,7 @@ class ContactsImportScreenshotTest : ShotsComposeV2Test() {
         amoled: Boolean = false,
         rtl: Boolean = false,
         fontScale: Float = 1f,
+        roborazziOptions: RoborazziOptions = RoborazziOptions(),
     ) {
         composeRule.setContent {
             CompositionLocalProvider(
@@ -86,7 +90,20 @@ class ContactsImportScreenshotTest : ShotsComposeV2Test() {
                 }
             }
         }
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/$fileName")
+        composeRule.onRoot().captureRoboImage(
+            filePath = "src/test/snapshots/$fileName",
+            roborazziOptions = roborazziOptions,
+        )
+    }
+
+    private companion object {
+        // Large-font review overflows into fadingVerticalScroll; ARM64/x86_64 Skia alpha rounding in the
+        // DstIn fade band differs by up to 2/255 per channel while still failing any >= 3/255 pixel delta.
+        val FADING_SCROLL_GLYPH_TOLERANCE =
+            RoborazziOptions(
+                compareOptions =
+                    RoborazziOptions.CompareOptions(imageComparator = SimpleImageComparator(maxDistance = 0.015f)),
+            )
     }
 
     private fun sampleReview(): ContactsImportDialogState.Review =
