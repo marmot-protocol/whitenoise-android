@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.core
 
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -44,7 +43,7 @@ internal class SafeHttpsGetDependencies(
 )
 
 /** Tracks and disconnects the request hop active when cancellation arrives. */
-private class ActiveConnectionCancellation(
+internal class ActiveConnectionCancellation(
     registerCancellation: (onCancelled: () -> Unit) -> Unit,
 ) {
     private val cancelled = AtomicBoolean(false)
@@ -232,7 +231,7 @@ object SafeHttpsGet {
                     else -> {
                         if (!contentTypeAllowed(connection.contentType)) return null
                         if (connection.contentLengthLong > maxBodyBytes) return null
-                        return connection.inputStream.use { readBounded(it, maxBodyBytes, requestDeadlineNanos, now) }
+                        return connection.readBoundedBody(maxBodyBytes, requestDeadlineNanos, now, cancellation)
                     }
                 }
             } catch (_: IOException) {
@@ -380,26 +379,6 @@ object SafeHttpsGet {
         HostnameVerifier { _, session ->
             HttpsURLConnection.getDefaultHostnameVerifier().verify(host, session)
         }
-
-    private fun readBounded(
-        input: InputStream,
-        limit: Int,
-        deadlineNanos: Long,
-        nanoTime: () -> Long,
-    ): ByteArray? {
-        val output = ByteArrayOutputStream()
-        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-        var total = 0
-        while (true) {
-            if (deadlineExceeded(deadlineNanos, nanoTime())) return null
-            val read = input.read(buffer)
-            if (read == -1) break
-            total += read
-            if (total > limit) return null
-            output.write(buffer, 0, read)
-        }
-        return output.toByteArray()
-    }
 
     internal fun deadlineExceeded(
         deadlineNanos: Long,

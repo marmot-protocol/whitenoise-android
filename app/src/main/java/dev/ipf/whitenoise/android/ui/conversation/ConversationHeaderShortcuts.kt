@@ -44,6 +44,7 @@ internal fun RowScope.ConversationHeaderShortcuts(
     onToggleReadAloud: () -> Unit = {},
     onMembers: (() -> Unit)? = null,
     onAddMembers: (() -> Unit)? = null,
+    agentShortcut: Pair<String, () -> Unit>? = null,
 ) {
     val cell = Modifier.width(ComposerShortcutPitch).height(ComposerShortcutTarget)
     val actions =
@@ -68,6 +69,15 @@ internal fun RowScope.ConversationHeaderShortcuts(
             onAddMembers?.let {
                 HeaderAction(HeaderShortcut.AddMembers, R.drawable.ic_group_add, R.string.add_member, it)
             },
+            agentShortcut?.let { (label, onOpen) ->
+                HeaderAction(
+                    HeaderShortcut.Agent,
+                    R.drawable.ic_ai_agents,
+                    R.string.header_shortcut_agent,
+                    onOpen,
+                    labelOverride = label,
+                )
+            },
         ).associateBy { it.shortcut }
     for (action in shortcuts.mapNotNull(actions::get).take(capacity.coerceAtLeast(0))) {
         HeaderActionButton(action, cell.testTag(headerShortcutTag(action.shortcut)))
@@ -82,6 +92,7 @@ private class HeaderAction(
     val onClick: () -> Unit,
     val enabled: Boolean = true,
     val checked: Boolean? = null,
+    val labelOverride: String? = null,
 )
 
 /**
@@ -95,7 +106,7 @@ private fun HeaderActionButton(
     val icon: @Composable () -> Unit = {
         Icon(
             painterResource(action.iconRes),
-            contentDescription = stringResource(action.labelRes),
+            contentDescription = action.labelOverride ?: stringResource(action.labelRes),
             modifier = Modifier.size(ComposerShortcutIconSize),
         )
     }
@@ -141,6 +152,7 @@ private fun headerShortcutTag(shortcut: HeaderShortcut): String =
         HeaderShortcut.ReadAloud -> CONVERSATION_HEADER_READ_ALOUD_TAG
         HeaderShortcut.Members -> CONVERSATION_HEADER_MEMBERS_TAG
         HeaderShortcut.AddMembers -> CONVERSATION_HEADER_ADD_MEMBERS_TAG
+        HeaderShortcut.Agent -> CONVERSATION_HEADER_AGENT_TAG
     }
 
 internal const val CONVERSATION_HEADER_SEARCH_TAG = "conversation.header.shortcut.search"
@@ -148,3 +160,4 @@ internal const val CONVERSATION_HEADER_MUTE_TAG = "conversation.header.shortcut.
 internal const val CONVERSATION_HEADER_READ_ALOUD_TAG = "conversation.header.shortcut.readAloud"
 internal const val CONVERSATION_HEADER_MEMBERS_TAG = "conversation.header.shortcut.members"
 internal const val CONVERSATION_HEADER_ADD_MEMBERS_TAG = "conversation.header.shortcut.addMembers"
+internal const val CONVERSATION_HEADER_AGENT_TAG = "conversation.header.shortcut.agent"

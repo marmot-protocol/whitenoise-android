@@ -64,7 +64,8 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAccessoryRemo
 import dev.ipf.whitenoise.android.ui.theme.Radii
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
@@ -426,18 +427,14 @@ private fun rememberShelfAnimation(
     uri: Uri,
     pick: String,
 ): Drawable? {
-    val resolver = LocalContext.current.contentResolver
-    val resources = LocalContext.current.resources
+    val context = LocalContext.current
+    val resources = context.resources
     val domain = LocalPickMediaDomains.current(pick)
-    return key(resolver, uri) {
-        val drawable by produceState<Drawable?>(null, resolver, uri) {
+    return key(context, uri) {
+        val drawable by produceState<Drawable?>(null, context, uri) {
             value =
                 withContext(Dispatchers.IO + MediaTrustScope.element(domain)) {
-                    val source =
-                        readLocalPreviewSource(
-                            open = { resolver.openInputStream(uri) },
-                            ensureActive = { ensureActive() },
-                        )
+                    val source = readLocalPreviewSource(context, uri, currentCoroutineContext()[Job])
                     decodeLocalPreviewAnimation(source) { bytes ->
                         MediaPipeline.decodeSampledBitmap(bytes, PREVIEW_DECODE_EDGE)?.let {
                             android.graphics.drawable.BitmapDrawable(resources, it)

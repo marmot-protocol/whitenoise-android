@@ -60,10 +60,10 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.RetainedComposerExpansion
 import dev.ipf.whitenoise.android.state.RetainedComposerExpansionMode
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -162,7 +162,7 @@ class ConversationComposerExpansionRetentionScreenshotTest : ShotsRobolectricTes
      * the only thing a screenshot can show about a gesture that has already ended.
      */
     @Test fun releasedDragKeepsItsOwnHeightOnTheProductionRoute() {
-        val draftStore = DraftStore(InMemoryDraftPersistence())
+        val draftStore = DraftStore(NoOpDraftPersistence)
         val appState = appState(draftStore)
         draftStore.set(ACCOUNT_A, GROUP_A, TextFieldValue(longDraft("free resize")))
         val fixture = productionConversation(appState, ACCOUNT_A, GROUP_A)
@@ -301,7 +301,7 @@ class ConversationComposerExpansionRetentionScreenshotTest : ShotsRobolectricTes
      * dismisses focus and then disposes/recreates the destination.
      */
     @Test fun productionConversationRetainsManualHeightAcrossFocusBackAndReentry() {
-        val draftStore = DraftStore(InMemoryDraftPersistence())
+        val draftStore = DraftStore(NoOpDraftPersistence)
         val appState = appState(draftStore)
         val draft = longDraft("production route")
         draftStore.set(ACCOUNT_A, GROUP_A, TextFieldValue(draft))
@@ -357,7 +357,7 @@ class ConversationComposerExpansionRetentionScreenshotTest : ShotsRobolectricTes
         val savedGeometry = checkNotNull(savedState.get<android.os.Bundle>(SAVED_EXPANSION_KEY))
         firstHolder.release()
 
-        val restoredDraftStore = DraftStore(InMemoryDraftPersistence())
+        val restoredDraftStore = DraftStore(NoOpDraftPersistence)
         val restoredState = appState(restoredDraftStore)
         val restoredHolder =
             MainShellStateHolder(
@@ -401,7 +401,7 @@ class ConversationComposerExpansionRetentionScreenshotTest : ShotsRobolectricTes
     @Test fun productionSendFailureRestoresDraftAndGeometryOnTheMountedRoute() {
         val publisherStarted = CompletableDeferred<Unit>()
         val releaseFailure = CompletableDeferred<Unit>()
-        val draftStore = DraftStore(InMemoryDraftPersistence())
+        val draftStore = DraftStore(NoOpDraftPersistence)
         val appState = appState(draftStore)
         val draft = longDraft("terminal failure")
         draftStore.set(ACCOUNT_A, GROUP_A, TextFieldValue(draft))
@@ -445,7 +445,7 @@ class ConversationComposerExpansionRetentionScreenshotTest : ShotsRobolectricTes
     fun acceptedSendStaysVisibleWhenBottomInputGrowsNextFrame() {
         val publisherStarted = CompletableDeferred<Unit>()
         val releaseSuccess = CompletableDeferred<Unit>()
-        val draftStore = DraftStore(InMemoryDraftPersistence())
+        val draftStore = DraftStore(NoOpDraftPersistence)
         val appState = appState(draftStore)
         val dictatedDraft = "This dictated message was sent as soon as transcription completed."
         val seededPreview = notifiedMessagePreview()
@@ -535,7 +535,7 @@ class ConversationComposerExpansionRetentionScreenshotTest : ShotsRobolectricTes
     private fun acceptedSendTrajectory(expanded: Boolean, rtl: Boolean = false) {
         val publisherStarted = CompletableDeferred<Unit>()
         val releaseSuccess = CompletableDeferred<Unit>()
-        val draftStore = DraftStore(InMemoryDraftPersistence())
+        val draftStore = DraftStore(NoOpDraftPersistence)
         val appState = appState(draftStore)
         val sentDraft = trajectoryDraft(expanded, rtl)
         val caseName = trajectoryCaseName(expanded, rtl)
@@ -1034,7 +1034,7 @@ class ConversationComposerExpansionRetentionScreenshotTest : ShotsRobolectricTes
     @Test fun lateProductionSendSuccessCannotClearANewerDraftOrExpansion() {
         val publisherStarted = CompletableDeferred<Unit>()
         val releaseSuccess = CompletableDeferred<Unit>()
-        val draftStore = DraftStore(InMemoryDraftPersistence())
+        val draftStore = DraftStore(NoOpDraftPersistence)
         val appState = appState(draftStore)
         val sentDraft = longDraft("accepted send")
         val newerDraft = longDraft("newer generation")
@@ -1159,7 +1159,7 @@ class ConversationComposerExpansionRetentionScreenshotTest : ShotsRobolectricTes
             .getOrNull(EditableText)
             ?.text
 
-    private fun appState(draftStore: DraftStore = DraftStore(InMemoryDraftPersistence())): WhiteNoiseAppState =
+    private fun appState(draftStore: DraftStore = DraftStore(NoOpDraftPersistence)): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = context,
             draftStore = draftStore,
@@ -1286,16 +1286,6 @@ class ConversationComposerExpansionRetentionScreenshotTest : ShotsRobolectricTes
             acceptDisposition = SendAcceptDispositionFfi.PUBLISHED,
             maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
         )
-
-    /** No-op backing store because production persistence remains MDK-owned. */
-    private class InMemoryDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private data class Route(
         val accountRef: String,

@@ -1,9 +1,15 @@
 package dev.ipf.whitenoise.android.ui.share
 
 import android.content.Context
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.marmotkit.BlockListSnapshotFfi
+import dev.ipf.marmotkit.BlockListSubscriptionInterface
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
@@ -93,17 +99,37 @@ internal fun emptyAppState(
     activeAccountRef: String = ACCOUNT_REF,
     chatListSubscriptions: ChatListLiveSubscriptions? = null,
     accountIdHex: suspend (String) -> String? = { null },
-): WhiteNoiseAppState =
-    WhiteNoiseAppState(
+    stageShareTextToDraftStore: Boolean = false,
+): WhiteNoiseAppState {
+    val draftStore = DraftStore(UiOtherFixtures.NoDrafts)
+    return WhiteNoiseAppState(
         context = ApplicationProvider.getApplicationContext<Context>(),
-        draftStore = DraftStore(UiOtherFixtures.NoDrafts),
+        draftStore = draftStore,
         accountIdHexResolver = accountIdHex,
         accounts = accounts,
         activeAccountRef = activeAccountRef,
         profileReader = { profiles[it] },
         profileDisplayNameReader = profileDisplayName,
         profileRefreshRequest = profileRefresh,
-    ).also { it.liveSubscriptionOverrides.chatList = chatListSubscriptions }
+        inboundShareTextStager = if (stageShareTextToDraftStore) draftStore::mergeText else null,
+    ).also {
+        it.liveSubscriptionOverrides.chatList = chatListSubscriptions
+        it.liveSubscriptionOverrides.blockList = { emptyBlockListSubscription() }
+        it.runtimeMirrors.blocks.install(BlockListSnapshotFfi(revision = 0uL, users = emptyList()), activeAccountRef)
+    }
+}
+
+internal fun ComposeContentTestRule.awaitTextDisplayed(text: String) {
+    waitUntil(5_000) { onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    onNodeWithText(text).assertIsDisplayed()
+}
+
+private fun emptyBlockListSubscription(): BlockListSubscriptionInterface =
+    object : BlockListSubscriptionInterface {
+        override fun snapshot(): BlockListSnapshotFfi = BlockListSnapshotFfi(revision = 0uL, users = emptyList())
+
+        override suspend fun next(): BlockListSnapshotFfi? = null
+    }
 
 internal fun profile(
     displayName: String,

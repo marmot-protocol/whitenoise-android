@@ -38,9 +38,9 @@
         ]
       },
       {
-        "surface": "string:archive_chat",
+        "surface": "string:archived",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsHeader.kt",
-        "anchor": "R.string.archive_chat",
+        "anchor": "R.string.archived",
         "test_ids": [
           "GRP-001"
         ]

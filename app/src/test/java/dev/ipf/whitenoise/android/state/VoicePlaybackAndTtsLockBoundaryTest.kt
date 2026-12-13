@@ -403,7 +403,7 @@ class VoicePlaybackAndTtsLockBoundaryTest {
     private fun newAppState(): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(DiscardedDrafts),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { null },
             accounts =
                 listOf(
@@ -413,13 +413,4 @@ class VoicePlaybackAndTtsLockBoundaryTest {
             activeAccountRef = "account-a",
             preferences = context.getSharedPreferences("voice-tts-boundary-test", Context.MODE_PRIVATE),
         )
-
-    private object DiscardedDrafts : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 }

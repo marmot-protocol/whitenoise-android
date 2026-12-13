@@ -95,6 +95,7 @@ class PollMessageScreenshotTest : PollMessageTestFixtures() {
                     attachmentLabels = emptyList(),
                     onDismissRequest = {},
                     onCopy = {},
+                    mentionDisplayName = null,
                 )
             }
         }

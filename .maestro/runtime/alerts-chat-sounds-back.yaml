@@ -10,11 +10,17 @@ name: alerts-chat-sounds-back
     id: chat_info.list
 - scrollUntilVisible:
     element:
-      text: Sounds & notifications
+      text: Chat settings
     direction: DOWN
-- tapOn: Sounds & notifications
+- tapOn: Chat settings
+- scrollUntilVisible:
+    element:
+      text: Notifications
+    direction: DOWN
+- tapOn: Notifications
 - assertVisible:
     id: conversation-alert-messages_group
+- back
 - back
 - assertVisible:
     id: chat_info.list

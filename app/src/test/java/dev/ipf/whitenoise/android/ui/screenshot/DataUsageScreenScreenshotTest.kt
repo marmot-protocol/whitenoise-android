@@ -13,6 +13,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME
+import dev.ipf.whitenoise.android.media.REMOTE_GIPHY_AUTO_LOAD_PREFERENCES_NAME
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.settings.DataUsageScreen
@@ -85,7 +87,12 @@ class DataUsageScreenScreenshotTest : ShotsComposeTest() {
 
     private fun testAppState(name: String): WhiteNoiseAppState {
         context
-            .getSharedPreferences("whitenoise.public_jpeg_previews", Context.MODE_PRIVATE)
+            .getSharedPreferences(PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+        context
+            .getSharedPreferences(REMOTE_GIPHY_AUTO_LOAD_PREFERENCES_NAME, Context.MODE_PRIVATE)
             .edit()
             .clear()
             .commit()

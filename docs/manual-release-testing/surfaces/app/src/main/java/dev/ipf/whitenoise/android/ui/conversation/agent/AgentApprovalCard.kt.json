@@ -21,6 +21,14 @@
         ]
       },
       {
+        "surface": "Truncated approval choice labels stay disabled and cannot submit",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentApprovalCard.kt",
+        "anchor": "val choiceEnabled = actions.canSend && !choice.labelTruncated",
+        "test_ids": [
+          "CON-058"
+        ]
+      },
+      {
         "surface": "AgentChoiceButton",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentApprovalCard.kt",
         "anchor": "fun AgentChoiceButton(",

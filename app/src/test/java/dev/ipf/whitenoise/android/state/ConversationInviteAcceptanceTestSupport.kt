@@ -38,7 +38,7 @@ internal object InviteAcceptanceTestData {
     fun appState(activeAccountRef: String = ACCOUNT) =
         WhiteNoiseAppState(
             context = ApplicationProvider.getApplicationContext(),
-            draftStore = DraftStore(InviteDraftPersistence()),
+            draftStore = DraftStore(InMemoryDraftPersistence()),
             accountIdHexResolver = { ref -> if (ref == ACCOUNT) ACCOUNT_ID else OTHER_ACCOUNT_ID },
             accounts = listOf(account(ACCOUNT, ACCOUNT_ID), account(OTHER_ACCOUNT, OTHER_ACCOUNT_ID)),
             activeAccountRef = activeAccountRef,
@@ -279,20 +279,4 @@ internal suspend fun TestScope.assertHeldAuthorityCompletionDoesNotPublish(
             .group.selfMembership,
     )
     assertTrue(controller.inviteAcceptanceResolutionPending)
-}
-
-/** In-memory persistence keeps the fixture independent from process-level preferences. */
-private class InviteDraftPersistence : DraftPersistence {
-    private val drafts = mutableMapOf<String, String>()
-
-    /** Returns an isolated draft snapshot so fixture mutations cannot alias storage. */
-    override fun read(): Map<String, String> = drafts.toMap()
-
-    /** Mirrors production's null-as-delete contract for the in-memory fixture. */
-    override fun write(
-        key: String,
-        value: String?,
-    ) {
-        if (value == null) drafts.remove(key) else drafts[key] = value
-    }
 }

@@ -187,7 +187,7 @@ internal class RemoteSignerPairing(
                 back()
             }
             // A bunker link's secret is spent once its session connected; the signer needs a fresh link.
-            session == null && reopen?.first == RemoteSignerMethod.BunkerLink -> {
+            session == null && method == RemoteSignerMethod.BunkerLink -> {
                 link.clearText()
                 step = RemoteSignerStep.EnterLink
             }
@@ -316,8 +316,14 @@ internal class RemoteSignerPairing(
                 }
             }
         if (token != attempt) return
-        submittedLink?.let { host.onBunkerLinkSpent(it, clipboardPaste) }
+        val paste = clipboardPaste
         clipboardPaste = null
+        if (submittedLink != null) {
+            host.onBunkerLinkSpent(submittedLink, paste)
+            link.clearText()
+            linkErrorRes = null
+            lastOpen = null
+        }
         val wrongAccount = expectedAccountHex != null && !userHex.equals(expectedAccountHex, ignoreCase = true)
         if (wrongAccount) {
             step = RemoteSignerStep.Failed(RemoteSignerFailure.WrongAccount)
@@ -325,12 +331,13 @@ internal class RemoteSignerPairing(
             // From here the account may own the session: drop the flow's reference so it is never cancelled.
             step = RemoteSignerStep.SigningIn
             session = null
-            val handedOff = handOffToAccount(host, active, userHex)
-            if (handedOff) {
-                link.clearText()
-                lastOpen = null
-            }
-            step = if (handedOff) RemoteSignerStep.Done else RemoteSignerStep.Failed(RemoteSignerFailure.SignInFailed)
+            step =
+                if (handOffToAccount(host, active, userHex)) {
+                    lastOpen = null
+                    RemoteSignerStep.Done
+                } else {
+                    RemoteSignerStep.Failed(RemoteSignerFailure.SignInFailed)
+                }
         }
     }
 

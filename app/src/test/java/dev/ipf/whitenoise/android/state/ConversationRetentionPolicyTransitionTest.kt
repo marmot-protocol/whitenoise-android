@@ -127,7 +127,7 @@ class ConversationRetentionPolicyTransitionTest {
     private fun appState() =
         WhiteNoiseAppState(
             context = ApplicationProvider.getApplicationContext(),
-            draftStore = DraftStore(TestDraftPersistence()),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { ACCOUNT_ID },
             accounts = listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ACCOUNT_ID)),
             activeAccountRef = ACCOUNT_REF,
@@ -148,18 +148,6 @@ class ConversationRetentionPolicyTransitionTest {
                 ),
             disappearingMessageSecs = retentionSeconds,
         )
-
-    /** Keeps unrelated draft persistence deterministic and side-effect free. */
-    private class TestDraftPersistence : DraftPersistence {
-        /** Returns an empty initial draft snapshot. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Ignores draft writes because this suite never exercises the composer. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val ACCOUNT_REF = "alice"

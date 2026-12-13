@@ -32,7 +32,7 @@ class MessageDraftRepositoryTest {
                     drafts =
                         MessageDraftRepository(
                             gateway = gateway,
-                            editorSessions = EditorSessionStore(RepositorySessionStrings()),
+                            editorSessions = EditorSessionStore(InMemoryEditorStrings()),
                             ioDispatcher = StandardTestDispatcher(testScheduler),
                         ),
                     debounceMillis = 250,
@@ -461,7 +461,7 @@ class MessageDraftRepositoryTest {
                 FakeDraftGateway(
                     draft(content = "latest text", replyTo = "reply", attachments = arrayOf(original, other)),
                 )
-            val sessions = EditorSessionStore(RepositorySessionStrings())
+            val sessions = EditorSessionStore(InMemoryEditorStrings())
             val repository = repository(gateway, sessions)
 
             val result =
@@ -499,7 +499,7 @@ class MessageDraftRepositoryTest {
             val current = attachment("target", byteArrayOf(2))
             val replacement = attachment("target", byteArrayOf(3))
             val gateway = FakeDraftGateway(draft(attachments = arrayOf(current)))
-            val sessions = EditorSessionStore(RepositorySessionStrings())
+            val sessions = EditorSessionStore(InMemoryEditorStrings())
             val prior = session(current)
             sessions.savePending(prior)
             sessions.promote(ACCOUNT, GROUP, current.id, current.editorDigest())
@@ -554,7 +554,7 @@ class MessageDraftRepositoryTest {
                 FakeDraftGateway(draft(attachments = arrayOf(original))).apply {
                     throwAfterNextSave = true
                 }
-            val sessions = EditorSessionStore(RepositorySessionStrings())
+            val sessions = EditorSessionStore(InMemoryEditorStrings())
             val repository = repository(gateway, sessions)
 
             val result =
@@ -582,7 +582,7 @@ class MessageDraftRepositoryTest {
                 FakeDraftGateway(draft(attachments = arrayOf(original))).apply {
                     throwBeforeNextSave = true
                 }
-            val sessions = EditorSessionStore(RepositorySessionStrings())
+            val sessions = EditorSessionStore(InMemoryEditorStrings())
             val originalSession = session(original)
             sessions.savePending(originalSession)
             sessions.promote(ACCOUNT, GROUP, original.id, original.editorDigest())
@@ -679,7 +679,7 @@ class MessageDraftRepositoryTest {
         runTest {
             val attachment = attachment("target", byteArrayOf(1))
             val gateway = FakeDraftGateway(draft(attachments = arrayOf(attachment)))
-            val sessions = EditorSessionStore(RepositorySessionStrings())
+            val sessions = EditorSessionStore(InMemoryEditorStrings())
             val committed = session(attachment)
             sessions.savePending(committed)
             sessions.promote(ACCOUNT, GROUP, attachment.id, attachment.editorDigest())
@@ -725,11 +725,11 @@ class MessageDraftRepositoryTest {
     @Test
     fun startupReconciliationPromotesCommittedPendingAndReclaimsStaleSource() =
         runTest {
-            val payloads = RepositoryPayloads()
+            val payloads = InMemoryEditorPayloads()
             val sources =
                 EditorSourceStore(
                     payloads = payloads,
-                    records = RepositorySessionStrings(),
+                    records = InMemoryEditorStrings(),
                     newId = { "lease-${payloads.values.size}" },
                 )
             val keepLease = (sources.stageBytes(byteArrayOf(1)) as EditorSourceStageResult.Success).lease
@@ -737,7 +737,7 @@ class MessageDraftRepositoryTest {
             val keep = attachment("keep", byteArrayOf(1))
             val stale = attachment("stale", byteArrayOf(2))
             val gateway = FakeDraftGateway(draft(attachments = arrayOf(keep)))
-            val sessions = EditorSessionStore(RepositorySessionStrings())
+            val sessions = EditorSessionStore(InMemoryEditorStrings())
             sessions.savePending(session(keep).copy(sourceLeaseId = keepLease.id))
             sessions.savePending(session(stale).copy(sourceLeaseId = staleLease.id))
             val repository = repository(gateway, sessions)
@@ -753,15 +753,15 @@ class MessageDraftRepositoryTest {
     @Test
     fun startupReconciliationKeepsSourcesWhenEncryptedSessionsCannotBeRead() =
         runTest {
-            val payloads = RepositoryPayloads()
+            val payloads = InMemoryEditorPayloads()
             val sources =
                 EditorSourceStore(
                     payloads = payloads,
-                    records = RepositorySessionStrings(),
+                    records = InMemoryEditorStrings(),
                     newId = { "lease" },
                 )
             val lease = (sources.stageBytes(byteArrayOf(1)) as EditorSourceStageResult.Success).lease
-            val sessionRecords = RepositorySessionStrings(failReads = true)
+            val sessionRecords = InMemoryEditorStrings(failReads = true)
 
             val result =
                 repository(
@@ -776,8 +776,8 @@ class MessageDraftRepositoryTest {
     @Test
     fun startupReconciliationFailsWhenEncryptedSourcesCannotBeRead() =
         runTest {
-            val payloads = RepositoryPayloads()
-            val sourceRecords = RepositorySessionStrings()
+            val payloads = InMemoryEditorPayloads()
+            val sourceRecords = InMemoryEditorStrings()
             val initialSources =
                 EditorSourceStore(
                     payloads = payloads,
@@ -795,7 +795,7 @@ class MessageDraftRepositoryTest {
             val result =
                 repository(
                     gateway = FakeDraftGateway(null),
-                    sessions = EditorSessionStore(RepositorySessionStrings()),
+                    sessions = EditorSessionStore(InMemoryEditorStrings()),
                 ).reconcileEditorState(unavailableSources)
 
             assertTrue(result.isFailure)
@@ -824,14 +824,14 @@ class MessageDraftRepositoryTest {
     @Test
     fun editorReconciliationRethrowsCancellation() =
         runTest {
-            val sessions = EditorSessionStore(RepositorySessionStrings())
+            val sessions = EditorSessionStore(InMemoryEditorStrings())
             val existing = attachment("target", byteArrayOf(1))
             assertTrue(sessions.savePending(session(existing)))
             val gateway = FakeDraftGateway(null).apply { readFailure = CancellationException("cancelled") }
             val sources =
                 EditorSourceStore(
-                    payloads = RepositoryPayloads(),
-                    records = RepositorySessionStrings(),
+                    payloads = InMemoryEditorPayloads(),
+                    records = InMemoryEditorStrings(),
                 )
 
             var propagated = false
@@ -846,7 +846,7 @@ class MessageDraftRepositoryTest {
 
     private fun repository(
         gateway: FakeDraftGateway,
-        sessions: EditorSessionStore = EditorSessionStore(RepositorySessionStrings()),
+        sessions: EditorSessionStore = EditorSessionStore(InMemoryEditorStrings()),
     ) = MessageDraftRepository(
         gateway = gateway,
         editorSessions = sessions,
@@ -866,7 +866,7 @@ class MessageDraftRepositoryTest {
             drafts =
                 MessageDraftRepository(
                     gateway = gateway,
-                    editorSessions = EditorSessionStore(RepositorySessionStrings()),
+                    editorSessions = EditorSessionStore(InMemoryEditorStrings()),
                     ioDispatcher = StandardTestDispatcher(testScheduler),
                 ),
             debounceMillis = DEBOUNCE_MILLIS,
@@ -1003,43 +1003,4 @@ private class FakeDraftGateway(
     }
 
     override fun summaries(accountRef: String): List<MessageDraftSummaryFfi> = emptyList()
-}
-
-private class RepositorySessionStrings(
-    var failReads: Boolean = false,
-) : EditorStringStore {
-    private var values = linkedMapOf<String, String>()
-
-    override fun readAll(): Map<String, String>? = if (failReads) null else values.toMap()
-
-    override fun replaceAll(values: Map<String, String>): Boolean {
-        this.values = LinkedHashMap(values)
-        return true
-    }
-
-    override fun clear() = values.clear()
-}
-
-private class RepositoryPayloads : EditorEncryptedPayloadStore {
-    val values = linkedMapOf<String, ByteArray>()
-
-    override fun prepare() = Unit
-
-    override fun contains(key: String): Boolean = key in values
-
-    override fun get(key: String): ByteArray? = values[key]?.copyOf()
-
-    override fun put(
-        key: String,
-        bytes: ByteArray,
-    ): Boolean {
-        values[key] = bytes.copyOf()
-        return true
-    }
-
-    override fun remove(key: String) {
-        values.remove(key)
-    }
-
-    override fun clear() = values.clear()
 }

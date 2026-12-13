@@ -208,4 +208,56 @@ class AgentOverviewModelTest {
         assertNull(sessionTitleGroupName(" \n ", "Agent"))
         assertNull(sessionTitleGroupName("Fix the greeting", " Fix the greeting "))
     }
+
+    /** Opening Agent details for a specific agent with no session keeps it unavailable instead of picking another. */
+    @Test
+    fun explicitRequestForMissingAgentStaysUnavailableWithoutFallingBackToAnotherAgent() {
+        val agentA = overview(events = Int.MAX_VALUE)
+        val agentC =
+            agentA.copy(
+                session = agentA.session.copy(rowId = "session-c", agentPubkeyHex = "cc".repeat(32)),
+            )
+
+        assertEquals(
+            AgentOverviewSelection.Unavailable(OTHER_ID),
+            resolveAgentOverviewSelection(listOf(agentA), selectedHex = OTHER_ID, displayedHex = null),
+        )
+        assertEquals(
+            AgentOverviewSelection.Unavailable(OTHER_ID),
+            resolveAgentOverviewSelection(listOf(agentA, agentC), selectedHex = OTHER_ID, displayedHex = null),
+        )
+        val agentB =
+            agentA.copy(
+                session = agentA.session.copy(rowId = "session-b", agentPubkeyHex = OTHER_ID),
+            )
+        assertEquals(
+            AgentOverviewSelection.Overview(agentB),
+            resolveAgentOverviewSelection(
+                listOf(agentA, agentB),
+                selectedHex = OTHER_ID.uppercase(),
+                displayedHex = null,
+            ),
+        )
+    }
+
+    /**
+     * When no agent was explicitly requested, or an already-displayed agent disappears, selection falls back cleanly.
+     */
+    @Test
+    fun displayedAgentDisappearingFallsBackToRemainingOverview() {
+        val agentA = overview(events = Int.MAX_VALUE)
+        val agentB =
+            agentA.copy(
+                session = agentA.session.copy(rowId = "session-b", agentPubkeyHex = OTHER_ID),
+            )
+
+        assertEquals(
+            AgentOverviewSelection.Overview(agentA),
+            resolveAgentOverviewSelection(listOf(agentA, agentB), selectedHex = null, displayedHex = null),
+        )
+        assertEquals(
+            AgentOverviewSelection.Overview(agentA),
+            resolveAgentOverviewSelection(listOf(agentA), selectedHex = OTHER_ID, displayedHex = OTHER_ID.uppercase()),
+        )
+    }
 }

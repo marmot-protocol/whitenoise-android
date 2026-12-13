@@ -158,7 +158,14 @@ private fun ChatRowTextLayout(
         contents =
             listOf(
                 title,
-                { Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { metadata() } },
+                {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        metadata()
+                    }
+                },
                 timestamp,
                 preview,
                 status,

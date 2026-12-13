@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -60,13 +59,13 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MessageSearch
 import dev.ipf.whitenoise.android.core.RecentEmojiList
 import dev.ipf.whitenoise.android.core.RecipientSearch
-import dev.ipf.whitenoise.android.media.MediaReferenceSupport
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
 import dev.ipf.whitenoise.android.state.ConversationUnreadJumpState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.collapseLongMessagesInGroup
 import dev.ipf.whitenoise.android.state.createPoll
 import dev.ipf.whitenoise.android.state.hasKnownTranscriptPresentation
@@ -115,7 +114,9 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessageSheet
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageDetailsScreen
 import dev.ipf.whitenoise.android.ui.conversation.messages.RestoredForwardRequestHost
 import dev.ipf.whitenoise.android.ui.conversation.messages.dismissTextSelectionOnOutsideTap
+import dev.ipf.whitenoise.android.ui.conversation.messages.messageDetailsAttachmentLabels
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageDetailsRecipients
+import dev.ipf.whitenoise.android.ui.conversation.messages.messageDetailsSenderAvatarUrl
 import dev.ipf.whitenoise.android.ui.conversation.messages.rememberKeptMessagesController
 import dev.ipf.whitenoise.android.ui.conversation.messages.rememberTtsQuickTransportViewportLock
 import dev.ipf.whitenoise.android.ui.conversation.nostr.rememberConversationEventCardResolver
@@ -438,7 +439,7 @@ internal fun ConversationScreen(
     // Edits and background agent activity do not occupy lazy-list slots.
     // Keep every reveal and scroll decision on the same filtered projection.
     val timelinePublication = controller.timeline
-    val agentActivity = rememberConversationAgentActivity(controller)
+    val agentActivity = rememberConversationAgentActivity(appState, controller)
     val renderedTimeline =
         ConversationTranscriptDrawProbe.rowsForComposition(
             controller,
@@ -1241,11 +1242,9 @@ internal fun ConversationScreen(
             mutableStateOf<Rect?>(null)
         }
     var attachmentRouteOrigin by attachmentRouteOriginState
-    val attachmentRouteStates = remember(chat.id) { ConversationAttachmentRouteStates() }
+    val attachmentRouteStates = rememberAttachmentRouteStates(attachmentOrigin, composerGate)
     var locationPickerOpen by attachmentRouteStates.locationPickerOpen
-    // "Share user" (npub) — the identity-native counterpart to a phone contact.
-    // Reuses the recipient picker; the selection sends a `nostr:npub…` reference
-    // the recipient can tap to open that profile.
+    // "Share user" (npub) reuses the recipient picker and sends a `nostr:npub…` reference.
     var shareUserPickerOpen by attachmentRouteStates.shareUserPickerOpen
     var pollCreateOpen by attachmentRouteStates.pollCreateOpen
     var stickerSheetOpen by attachmentRouteStates.stickerSheetOpen
@@ -1282,14 +1281,14 @@ internal fun ConversationScreen(
     fun hasLocationGrant(permission: String): Boolean = ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
     val locationPermissionLauncher =
-        rememberLauncherForActivityResult(
+        rememberOriginGuardedResultLauncher(
             ActivityResultContracts.RequestMultiplePermissions(),
+            attachmentOrigin,
+            attachmentOwnerCurrent,
         ) { grants ->
-            if (locationGrantAllowsSharing(grants)) {
-                locationPickerOpen = true
-            } else {
-                appState.present(R.string.location_permission_denied)
-            }
+            val allowed = locationGrantAllowsSharing(grants)
+            if (allowed) locationPickerOpen = true
+            if (!allowed) appState.present(R.string.location_permission_denied)
         }
 
     /** Sends the canonical bare reference so receiving clients cannot infer a title from prose. */
@@ -2654,12 +2653,6 @@ internal fun ConversationScreen(
         batchInfoSelection?.let { infoSelection ->
             val infoRecord = infoSelection.record
             val infoMine = controller.isMessageMine(infoRecord)
-            val infoAttachmentLabels =
-                remember(infoRecord) {
-                    MediaReferenceSupport
-                        .parseAllImetaTags(infoRecord.tags, infoRecord.sourceEpoch ?: 0uL)
-                        .map { it.fileName.ifBlank { it.mediaType } }
-                }
             MessageDetailsScreen(
                 origin = batchInfoOrigin,
                 record = infoRecord,
@@ -2667,12 +2660,14 @@ internal fun ConversationScreen(
                 mine = infoMine,
                 senderDisplayName = appState.displayName(infoRecord.sender),
                 senderNpub = appState.npubForDisplay(infoRecord.sender),
-                senderAvatarUrl = appState.contactAvatarSource(infoRecord.sender),
+                senderAvatarUrl = messageDetailsSenderAvatarUrl(controller, appState, infoRecord.sender),
+                allowSenderRemoteAvatarFetch = !controller.automaticMediaBlockedFor(infoRecord.sender),
                 reactions = controller.reactions[infoRecord.messageIdHex].orEmpty(),
                 recipients = messageDetailsRecipients(controller, appState, infoMine),
-                attachmentLabels = infoAttachmentLabels,
+                attachmentLabels = remember(infoRecord) { messageDetailsAttachmentLabels(infoRecord) },
                 onDismissRequest = { batchInfoSelection = null },
                 onCopy = { value -> clipboard.copy(value) },
+                mentionDisplayName = appState::mentionDisplayName,
             )
         }
 
@@ -2720,7 +2715,7 @@ internal fun ConversationScreen(
             )
         }
 
-        if (pollCreateOpen) {
+        if (composerGate == ComposerGate.COMPOSER && pollCreateOpen) {
             PollCreateDialog(
                 onDismiss = { pollCreateOpen = false },
                 onSubmit = { question, options, type, deadlineDurationSeconds, onResult ->
@@ -2738,7 +2733,7 @@ internal fun ConversationScreen(
             )
         }
 
-        if (stickerSheetOpen) {
+        if (composerGate == ComposerGate.COMPOSER && stickerSheetOpen) {
             StickerSheet(
                 controller = controller,
                 appState = appState,
@@ -2763,7 +2758,7 @@ internal fun ConversationScreen(
             onPagesChange = { emojiLibraryPages = it },
         )
 
-        if (shareUserPickerOpen) {
+        if (composerGate == ComposerGate.COMPOSER && shareUserPickerOpen) {
             ContactPickerScreen(
                 appState = appState,
                 title = stringResource(R.string.share_user_title),
@@ -2786,7 +2781,7 @@ internal fun ConversationScreen(
             )
         }
 
-        if (locationPickerOpen) {
+        if (composerGate == ComposerGate.COMPOSER && locationPickerOpen) {
             LocationPickerScreen(
                 origin = attachmentRouteOrigin,
                 hasFineGrant = hasLocationGrant(Manifest.permission.ACCESS_FINE_LOCATION),

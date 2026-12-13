@@ -14,6 +14,7 @@ on:
       - 'app/src/main/java/dev/ipf/whitenoise/android/updates/ZapstoreReleaseClient.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/core/CanonicalNpub.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/core/ProfileLink.kt'
+      - 'app/src/main/java/dev/ipf/whitenoise/android/core/SensitiveQrUriGuard.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/core/RecipientReference.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/core/GroupSystemEventJson.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/core/GroupSystemEvents.kt'

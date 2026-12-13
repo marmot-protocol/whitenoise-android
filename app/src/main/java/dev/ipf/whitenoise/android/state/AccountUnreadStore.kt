@@ -29,9 +29,6 @@ internal class AccountUnreadStore {
     val retainedCounts: Map<String, ULong>
         get() = values.mapValues { (_, value) -> value.unreadCount }
 
-    val manualUnreadRefs: Set<String>
-        get() = values.filterValues { it.hasManualUnread == true }.keys
-
     fun updateCount(
         accountRef: String?,
         unreadCount: ULong,
@@ -54,20 +51,6 @@ internal class AccountUnreadStore {
         val ref = accountRef?.takeIf { it.isNotBlank() } ?: return
         updateValue(ref) {
             AccountUnreadValue(unreadCount, AccountUnreadFreshness.CONFIRMED, hasManualUnread)
-        }
-    }
-
-    fun updateManualUnread(
-        accountRef: String?,
-        hasManualUnread: Boolean,
-    ) {
-        val ref = accountRef?.takeIf { it.isNotBlank() } ?: return
-        updateValue(ref) { previous ->
-            AccountUnreadValue(
-                unreadCount = previous?.unreadCount ?: 0uL,
-                freshness = previous?.freshness ?: AccountUnreadFreshness.UNKNOWN,
-                hasManualUnread = hasManualUnread,
-            )
         }
     }
 

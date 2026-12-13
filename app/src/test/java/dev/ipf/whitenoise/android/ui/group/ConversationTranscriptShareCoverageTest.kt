@@ -47,6 +47,7 @@ class ConversationTranscriptShareCoverageTest {
         registerReceiver(activity)
         showDetails()
 
+        composeRule.onNodeWithTag("chat_info.developer_tools").performScrollTo().performClick()
         composeRule.onNodeWithTag("chat_info.share_transcript").performScrollTo().performClick()
         val started = awaitChooser()
         val send =
@@ -73,6 +74,7 @@ class ConversationTranscriptShareCoverageTest {
     @Test
     fun shareWithNoRecipientRemovesStagedTranscript() {
         val fixture = showDetails()
+        composeRule.onNodeWithTag("chat_info.developer_tools").performScrollTo().performClick()
         composeRule.onNodeWithTag("chat_info.share_transcript").performScrollTo().performClick()
         val expectedTitle = AppText.Resource(R.string.toast_couldnt_export_transcript)
         composeRule.waitUntil(timeoutMillis = 5_000) {

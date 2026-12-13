@@ -348,7 +348,11 @@ class VoiceRecordingController internal constructor(
 
     internal fun stopHeld() = finish(deliverImmediately = afterHeldRelease?.invoke())
 
-    fun interrupt() = finish(VoiceRecordingStopReason.Interrupted)
+    /** Stops active capture immediately and cuts any pending post-Stop capture tail without discarding the draft. */
+    fun interrupt() {
+        tailCut?.complete(Unit)
+        finish(VoiceRecordingStopReason.Interrupted)
+    }
 
     /** Detaches capture once and starts review finalization, skipping the tail for automatic stops. */
     private fun finish(

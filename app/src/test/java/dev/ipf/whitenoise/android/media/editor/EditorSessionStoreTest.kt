@@ -9,7 +9,7 @@ import org.junit.Test
 class EditorSessionStoreTest {
     @Test
     fun pendingSessionIsInvisibleUntilMatchingDigestPromotes() {
-        val store = EditorSessionStore(InMemorySessionStrings(), nowMs = { 10L })
+        val store = EditorSessionStore(InMemoryEditorStrings(), nowMs = { 10L })
         val pending = session(digest = "a".repeat(64))
 
         assertTrue(store.savePending(pending))
@@ -27,7 +27,7 @@ class EditorSessionStoreTest {
 
     @Test
     fun digestMismatchNeverReopensSession() {
-        val persistence = InMemorySessionStrings()
+        val persistence = InMemoryEditorStrings()
         val store = EditorSessionStore(persistence)
         val pending = session(digest = "a".repeat(64))
         store.savePending(pending)
@@ -38,7 +38,7 @@ class EditorSessionStoreTest {
 
     @Test
     fun pendingReplacementDoesNotHidePriorCommittedSession() {
-        val store = EditorSessionStore(InMemorySessionStrings())
+        val store = EditorSessionStore(InMemoryEditorStrings())
         val original = session(sourceLeaseId = "original", digest = "a".repeat(64))
         val replacement = session(sourceLeaseId = "replacement", digest = "b".repeat(64))
         store.savePending(original)
@@ -59,7 +59,7 @@ class EditorSessionStoreTest {
 
     @Test
     fun startupReconciliationPromotesMatchingPendingAndDropsStale() {
-        val persistence = InMemorySessionStrings()
+        val persistence = InMemoryEditorStrings()
         val store = EditorSessionStore(persistence, nowMs = { 20L })
         val keep = session(attachmentId = "keep", sourceLeaseId = "source-keep", digest = "a".repeat(64))
         val stale = session(attachmentId = "stale", sourceLeaseId = "source-stale", digest = "b".repeat(64))
@@ -83,7 +83,7 @@ class EditorSessionStoreTest {
 
     @Test
     fun liveLeaseCountsIncludeEveryAttachmentSharingASource() {
-        val store = EditorSessionStore(InMemorySessionStrings())
+        val store = EditorSessionStore(InMemoryEditorStrings())
         val first = session(attachmentId = "first", sourceLeaseId = "shared", digest = "a".repeat(64))
         val second = session(attachmentId = "second", sourceLeaseId = "shared", digest = "b".repeat(64))
         store.savePending(first)
@@ -100,7 +100,7 @@ class EditorSessionStoreTest {
 
     @Test
     fun reconcileKeepsPriorLeaseOwnershipWhenPersistenceFails() {
-        val persistence = InMemorySessionStrings()
+        val persistence = InMemoryEditorStrings()
         val store = EditorSessionStore(persistence)
         val keep = session(attachmentId = "keep", sourceLeaseId = "source-keep", digest = "a".repeat(64))
         val stale = session(attachmentId = "stale", sourceLeaseId = "source-stale", digest = "b".repeat(64))
@@ -122,7 +122,7 @@ class EditorSessionStoreTest {
 
     @Test
     fun removeAccountPurgesOnlyThatAccountsSessionsAndIsIdempotent() {
-        val store = EditorSessionStore(InMemorySessionStrings())
+        val store = EditorSessionStore(InMemoryEditorStrings())
         val removed = session(accountRef = "removed", sourceLeaseId = "removed-source", digest = "a".repeat(64))
         val retained = session(accountRef = "retained", sourceLeaseId = "retained-source", digest = "b".repeat(64))
         assertTrue(store.savePending(removed))
@@ -137,7 +137,7 @@ class EditorSessionStoreTest {
 
     @Test
     fun encryptedReadFailureAbortsMutationAndRetriesWithoutLosingSessions() {
-        val persistence = InMemorySessionStrings()
+        val persistence = InMemoryEditorStrings()
         val seed = EditorSessionStore(persistence)
         assertTrue(
             seed.savePending(
@@ -166,14 +166,14 @@ class EditorSessionStoreTest {
     @Test
     fun oversizedRecipeFailsWithoutReplacingExistingRecord() {
         val original = session(digest = "a".repeat(64))
-        val measurement = InMemorySessionStrings()
+        val measurement = InMemoryEditorStrings()
         assertTrue(EditorSessionStore(measurement, nowMs = { 1L }).savePending(original))
         val baselineBytes =
             measurement.values.values
                 .single()
                 .toByteArray(Charsets.UTF_8)
                 .size
-        val persistence = InMemorySessionStrings()
+        val persistence = InMemoryEditorStrings()
         val store = EditorSessionStore(persistence, nowMs = { 1L }, maxSerializedBytes = baselineBytes)
         assertTrue(store.savePending(original))
         val huge =
@@ -255,20 +255,4 @@ class EditorSessionStoreTest {
         phase = EditorSessionPhase.Pending,
         updatedAtMs = 0L,
     )
-}
-
-private class InMemorySessionStrings : EditorStringStore {
-    var values = linkedMapOf<String, String>()
-    var failReads = false
-    var failWrites = false
-
-    override fun readAll(): Map<String, String>? = if (failReads) null else values.toMap()
-
-    override fun replaceAll(values: Map<String, String>): Boolean {
-        if (failWrites) return false
-        this.values = LinkedHashMap(values)
-        return true
-    }
-
-    override fun clear() = values.clear()
 }

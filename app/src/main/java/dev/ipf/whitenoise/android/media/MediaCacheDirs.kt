@@ -79,6 +79,7 @@ internal fun clearInactivePlaybackAndCheckRemaining(cacheRoot: File): Boolean {
             MediaCacheDirs.NATIVE_ATTACHMENT_LEASES,
             MediaCacheDirs.COMPOSER_PASTE,
             MediaCacheDirs.UPLOAD_SOURCES,
+            MediaCacheDirs.CAMERA,
         )
     return (privateCaches + exported).any { name ->
         val root = File(cacheRoot, name).toPath()

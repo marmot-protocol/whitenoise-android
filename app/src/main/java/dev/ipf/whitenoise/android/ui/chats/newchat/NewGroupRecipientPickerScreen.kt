@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -23,6 +24,7 @@ import dev.ipf.whitenoise.android.ui.qr.QrScanOutcome
 import dev.ipf.whitenoise.android.ui.qr.QrScanResult
 import dev.ipf.whitenoise.android.ui.qr.QrScanUseCase
 import dev.ipf.whitenoise.android.ui.qr.QrScannerDialog
+import dev.ipf.whitenoise.android.ui.qr.warningToastRes
 
 /** New-group-only picker; Add Members retains its separate selection and auto-resolution contract. */
 @Composable
@@ -188,13 +190,21 @@ private fun NewGroupRecipientAccountScreen(
             { raw ->
                 if (owner.isCurrent() && scannerSession == token) {
                     scannerSession = null
-                    val accountIdHex = appState::accountIdHexForMention
-                    when (val outcome = QrScanResult.resolve(raw, QrScanUseCase.PickRecipient, accountIdHex)) {
-                        is QrScanOutcome.FillRecipientQuery -> queryState.replaceRecipientText(outcome.reference)
-                        else -> appState.present(R.string.error_qr_not_valid_npub_or_public_key, copyable = true)
-                    }
+                    applyRecipientQrScan(raw, appState, queryState)
                 }
             },
         )
+    }
+}
+
+private fun applyRecipientQrScan(
+    raw: String,
+    appState: WhiteNoiseAppState,
+    queryState: TextFieldState,
+) {
+    when (val outcome = QrScanResult.resolve(raw, QrScanUseCase.PickRecipient, appState::accountIdHexForMention)) {
+        is QrScanOutcome.FillRecipientQuery -> queryState.replaceRecipientText(outcome.reference)
+        is QrScanOutcome.BlockedSensitivePayload -> appState.present(outcome.kind.warningToastRes())
+        else -> appState.present(R.string.error_qr_not_valid_npub_or_public_key, copyable = true)
     }
 }

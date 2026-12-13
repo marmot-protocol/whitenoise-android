@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import kotlinx.coroutines.Dispatchers
@@ -11,8 +14,8 @@ internal class InviteConfirmationAuthority(
     initialGroup: AppGroupRecordFfi,
 ) {
     private var generation = inviteGeneration(initialGroup)
-    private var accepted: InviteAcceptanceGeneration? = null
-    private var optimistic: InviteAcceptanceGeneration? = null
+    private var accepted by mutableStateOf<InviteAcceptanceGeneration?>(null)
+    private var optimistic by mutableStateOf<InviteAcceptanceGeneration?>(null)
     private var rollbackGroup: AppGroupRecordFfi? = null
 
     /** Changes when an intervening observation invalidates the invitation being accepted. */
@@ -83,6 +86,11 @@ internal class InviteConfirmationAuthority(
     fun isConfirmed(group: AppGroupRecordFfi): Boolean =
         accepted?.matches(group) == true &&
             group.acceptsInviteResults()
+
+    /** Whether [group] displays an unconfirmed optimistic Join whose native outcome has not settled. */
+    fun hasUnconfirmedOptimisticAcceptance(group: AppGroupRecordFfi): Boolean =
+        optimistic?.matches(group) == true &&
+            !isConfirmed(group)
 }
 
 /** Terminal or frozen observations must invalidate a late native Join result. */

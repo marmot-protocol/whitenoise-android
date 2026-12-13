@@ -8,7 +8,10 @@ internal object AgentItemBodyParser {
      * Decodes the body for the item's `type`, treating a missing body as empty and returning [AgentItemBody.Unknown]
      * for types this app does not render.
      */
-    fun parse(fields: JSONObject): AgentItemBody {
+    fun parse(
+        fields: JSONObject,
+        harness: String = "",
+    ): AgentItemBody {
         val type = fields.optString("type")
         val body = fields.optJSONObject("body") ?: JSONObject()
         return when (type) {
@@ -40,7 +43,7 @@ internal object AgentItemBodyParser {
                     willRetry =
                         body.optBoolean("will_retry").takeIf { body.has("will_retry") && !body.isNull("will_retry") },
                 )
-            "session" -> session(body)
+            "session" -> session(body, harness)
             else -> AgentItemBody.Unknown(AgentItemSanitizer.singleLine(type, MAX_AGENT_SHORT_TEXT_LENGTH))
         }
     }
@@ -110,18 +113,23 @@ internal object AgentItemBodyParser {
                     .optJSONArray("choices")
                     .objectSequence()
                     .mapNotNull { choice ->
-                        val id =
-                            AgentItemSanitizer.identifierOrNull(choice.stringOrNull("id"))
-                                ?: return@mapNotNull null
-                        val label =
-                            AgentItemSanitizer.singleLineOrNull(
-                                choice.stringOrNull("label"),
-                                MAX_AGENT_LABEL_LENGTH,
-                            ) ?: AgentItemSanitizer.singleLine(id, MAX_AGENT_LABEL_LENGTH)
+                        val rawId = choice.stringOrNull("id")
+                        val id = AgentItemSanitizer.identifierOrNull(rawId) ?: return@mapNotNull null
+                        val parsedLabel =
+                            choice
+                                .stringOrNull("label")
+                                ?.let { AgentItemSanitizer.singleLineResult(it, MAX_AGENT_LABEL_LENGTH) }
+                                ?.takeIf { it.text.isNotEmpty() }
+                        val label = parsedLabel ?: AgentItemSanitizer.singleLineResult(id, MAX_AGENT_LABEL_LENGTH)
+                        val fallbackTruncated =
+                            parsedLabel == null &&
+                                rawId != null &&
+                                AgentItemSanitizer.singleLineResult(rawId, MAX_AGENT_LABEL_LENGTH).truncated
                         AgentApprovalChoice(
                             id = id,
-                            label = label,
+                            label = label.text,
                             allows = choice.optString("effect") == "allow",
+                            labelTruncated = label.truncated || fallbackTruncated,
                         )
                     }.take(MAX_AGENT_APPROVAL_CHOICES)
                     .toList(),
@@ -231,15 +239,19 @@ internal object AgentItemBodyParser {
      * Reads session settings, actions, commands, version, title and rights, dropping entries that lack their id or
      * name.
      */
-    private fun session(body: JSONObject): AgentItemBody.Session =
-        AgentItemBody.Session(
+    private fun session(
+        body: JSONObject,
+        harness: String,
+    ): AgentItemBody.Session {
+        val raw = body.optJSONArray("settings").objectSequence().toList()
+        val model = raw.firstOrNull { it.optString("id") == "model" }?.stringOrNull("value")
+        val owner = body.stringOrNull("owner")
+        return AgentItemBody.Session(
             settings =
-                body
-                    .optJSONArray("settings")
-                    .objectSequence()
-                    .mapNotNull(::parseSessionSetting)
+                raw
+                    .mapNotNull { parseAgentSetting(it, harness, owner, model) }
                     .take(MAX_AGENT_SESSION_SETTINGS)
-                    .toList(),
+                    .sortedBy { settingPriority(it.id) },
             actions =
                 body
                     .optJSONArray("actions")
@@ -262,22 +274,6 @@ internal object AgentItemBodyParser {
             title = AgentItemSanitizer.singleLineOrNull(body.stringOrNull("title"), MAX_AGENT_LABEL_LENGTH),
             rights = AgentRightsParser.parse(body.optJSONObject("rights")),
             label = AgentItemSanitizer.singleLineOrNull(body.stringOrNull("label"), MAX_AGENT_SHORT_TEXT_LENGTH),
-        )
-
-    private fun parseSessionSetting(setting: JSONObject): AgentSessionSetting? {
-        val id = AgentItemSanitizer.identifierOrNull(setting.stringOrNull("id")) ?: return null
-        return AgentSessionSetting(
-            id = id,
-            label = AgentItemSanitizer.singleLine(setting.optString("label"), MAX_AGENT_LABEL_LENGTH),
-            value = AgentItemSanitizer.singleLineOrNull(setting.stringOrNull("value"), MAX_AGENT_PATH_LENGTH),
-            options =
-                setting
-                    .optJSONArray("options")
-                    .stringSequence()
-                    .mapNotNull { option -> AgentItemSanitizer.singleLineOrNull(option, MAX_AGENT_PATH_LENGTH) }
-                    .take(MAX_AGENT_SETTING_OPTIONS)
-                    .toList(),
-            approve = setting.optBoolean("approve"),
         )
     }
 

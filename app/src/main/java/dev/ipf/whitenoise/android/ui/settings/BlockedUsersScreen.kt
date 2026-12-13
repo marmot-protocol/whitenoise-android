@@ -18,6 +18,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.state.BlockOutcome
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.privateContactAvatarSource
 import dev.ipf.whitenoise.android.state.setUserBlocked
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.common.Explanation
@@ -86,8 +87,9 @@ private fun BlockedUsersGroup(
                 title = title,
                 subtitle = appState.shortNpub(user.publicKey).takeIf { it.isNotBlank() && it != title },
                 avatarSeed = user.publicKey,
-                avatarUrl = appState.contactAvatarSource(user.publicKey),
+                avatarUrl = appState.privateContactAvatarSource(user.publicKey),
                 avatarDomain = AvatarImageLoader.publicProfiles(),
+                allowRemoteAvatarFetch = false,
                 index = index,
                 count = users.size,
                 modifier =

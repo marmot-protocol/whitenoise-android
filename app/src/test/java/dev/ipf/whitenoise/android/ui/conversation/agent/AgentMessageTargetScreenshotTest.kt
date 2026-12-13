@@ -17,7 +17,6 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.LayoutDirection
@@ -83,8 +82,9 @@ class AgentMessageTargetScreenshotTest {
             }
         }
         composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
-        composeRule.onAllNodesWithTag(AGENT_SELECTOR_TARGET_ROW_TAG)[1].assertIsOff()
-        composeRule.onAllNodesWithTag(AGENT_SELECTOR_TARGET_ROW_TAG)[1].performClick()
+        composeRule.onNodeWithTag("$AGENT_SELECTOR_AGENT_ROW_TAG_PREFIX.${claude.pubkeyHex}").performClick()
+        composeRule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertIsOff()
+        composeRule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertDoesNotExist()
         assertEquals(listOf("Claude Code"), chosen)
@@ -93,7 +93,8 @@ class AgentMessageTargetScreenshotTest {
             .assertContentDescriptionEquals("Claude Code, ready. Agent options. Your messages mention Claude Code")
         composeRule.onNodeWithTag(AGENT_SELECTOR_TARGET_BADGE_TAG, useUnmergedTree = true).assertExists()
         composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
-        composeRule.onAllNodesWithTag(AGENT_SELECTOR_TARGET_ROW_TAG)[1].assertIsSelected().assertIsOn()
+        composeRule.onNodeWithTag("$AGENT_SELECTOR_AGENT_ROW_TAG_PREFIX.${claude.pubkeyHex}").performClick()
+        composeRule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertIsSelected().assertIsOn()
     }
 
     /** Without a target action, as in a direct chat, the menu has no target row. */

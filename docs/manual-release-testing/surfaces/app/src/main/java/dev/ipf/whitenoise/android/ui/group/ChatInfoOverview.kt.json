@@ -54,6 +54,16 @@
         "test_ids": [
           "GRP-042"
         ]
+      },
+      {
+        "surface": "ChatInfoQuickActionButtons",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatInfoOverview.kt",
+        "anchor": "fun ChatInfoQuickActionButtons(",
+        "test_ids": [
+          "GRP-001",
+          "GRP-015",
+          "GRP-017"
+        ]
       }
     ],
     "settings_controls": [
@@ -85,9 +95,9 @@
         ]
       },
       {
-        "surface": "string:about",
+        "surface": "string:profile",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatInfoOverview.kt",
-        "anchor": "R.string.about",
+        "anchor": "R.string.profile",
         "test_ids": [
           "GRP-001"
         ]
@@ -111,9 +121,9 @@
     ],
     "source_coverage": [
       {
-        "surface": "R.string.about",
+        "surface": "R.string.profile",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatInfoOverview.kt",
-        "anchor": "R.string.about",
+        "anchor": "R.string.profile",
         "test_ids": [
           "GRP-001"
         ]

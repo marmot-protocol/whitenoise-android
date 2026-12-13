@@ -1,10 +1,8 @@
 package dev.ipf.whitenoise.android.ui.onboarding
 
-import android.content.ClipboardManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
@@ -13,7 +11,6 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,17 +29,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityEntryInput
-import dev.ipf.whitenoise.android.ui.common.SystemPasteIconButton
+import dev.ipf.whitenoise.android.core.SensitiveQrKind
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButtonDefaults
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSecureInputCenter
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSecureTextField
 import dev.ipf.whitenoise.android.ui.common.plainText
-import dev.ipf.whitenoise.android.ui.common.rememberClipboardCanOfferPaste
-import dev.ipf.whitenoise.android.ui.common.withPrimaryClipForPaste
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.BunkerClipboardPaste
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.isBunkerLink
 import dev.ipf.whitenoise.android.ui.qr.QrScannerDialog
@@ -64,11 +57,7 @@ internal fun SignInKeyField(
     onSubmit: () -> Unit,
     onBunkerClipboardPaste: (BunkerClipboardPaste?) -> Unit = {},
     scannerContent: @Composable (() -> Unit, (String) -> Unit) -> Unit = { dismiss, scan ->
-        QrScannerDialog(
-            onDismiss = dismiss,
-            onScan = scan,
-            permissionDetailRes = R.string.qr_private_key_permission_detail,
-        )
+        SignInQrScanner(onDismiss = dismiss, onScan = scan)
     },
 ) {
     var scannerSession by remember { mutableStateOf<Long?>(null) }
@@ -85,8 +74,6 @@ internal fun SignInKeyField(
         if (busy) scannerSession = null
     }
     val context = LocalContext.current
-    val clipboard = remember(context) { ContextCompat.getSystemService(context, ClipboardManager::class.java) }
-    val canPaste = rememberClipboardCanOfferPaste(clipboard)
 
     /** Replaces the active field and reports whether the new value came from a provider paste. */
     fun replaceKey(
@@ -116,27 +103,10 @@ internal fun SignInKeyField(
             errorMessage = errorRes?.let { stringResource(it) },
             supportingText = { Text(stringResource(errorRes ?: R.string.sign_in_secret_key_help)) },
             trailingIcon = {
-                if (!busy && (key.text.isNotEmpty() || canPaste)) {
-                    val empty = key.text.isEmpty()
-                    if (empty) {
-                        SystemPasteIconButton(
-                            onPaste = {
-                                clipboard.withPrimaryClipForPaste { clip ->
-                                    IdentityEntryInput.pasteValue(clip.plainText(context))?.let { value ->
-                                        replaceKey(value, BunkerClipboardPaste.capture(clip, value))
-                                    }
-                                }
-                            },
-                            modifier = Modifier.padding(horizontal = 4.dp),
-                        ) {
-                            Icon(painterResource(R.drawable.ic_content_paste), stringResource(R.string.paste))
-                        }
-                    } else {
-                        IconButton(
-                            onClick = { replaceKey("") },
-                            modifier = Modifier.padding(horizontal = 4.dp),
-                        ) {
-                            Icon(painterResource(R.drawable.ic_close), stringResource(R.string.clear))
+                if (!busy) {
+                    OnboardingFieldAction(empty = key.text.isEmpty(), onClear = { replaceKey("") }) { clip ->
+                        IdentityEntryInput.pasteValue(clip.plainText(context))?.let { value ->
+                            replaceKey(value, BunkerClipboardPaste.capture(clip, value))
                         }
                     }
                 }
@@ -193,4 +163,18 @@ internal fun SignInKeyField(
             },
         )
     }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun SignInQrScanner(
+    onDismiss: () -> Unit,
+    onScan: (String) -> Unit,
+) {
+    QrScannerDialog(
+        onDismiss = onDismiss,
+        onScan = onScan,
+        permissionDetailRes = R.string.qr_private_key_permission_detail,
+        allowedSensitivePayloads = setOf(SensitiveQrKind.PrivateKey, SensitiveQrKind.RemoteSignerGrant),
+    )
 }

@@ -23,7 +23,20 @@ internal data class AgentSelectorEntry(
     val promptHolders: List<String> = emptyList(),
     /** True while the viewer's messages go to this agent, mentioning it first. */
     val targeted: Boolean = false,
-)
+    /** Whether remote profile-image fetches are allowed for this agent in the current conversation. */
+    val allowRemoteAvatarFetch: Boolean = true,
+) {
+    /** Current model name reported by the agent's session, if any. */
+    val modelValue: String?
+        get() = settings.firstOrNull { it.setting.id == AGENT_MODEL_SETTING_ID }?.setting?.value
+
+    /**
+     * Actionable quick settings for the composer popup: only changeable controls (never disabled or read-only rows),
+     * in the session's order, which puts model and reasoning effort first.
+     */
+    val quickSettings: List<AgentSelectorSetting>
+        get() = settings.filter { it.opensOptions }
+}
 
 /** A session setting in the menu; [enabled] says whether the viewer may change it now. */
 @Immutable
@@ -31,8 +44,8 @@ internal data class AgentSelectorSetting(
     val setting: AgentSessionSetting,
     val enabled: Boolean,
 ) {
-    /** True when the row opens the setting's options. A setting without options only shows its value. */
-    val opensOptions: Boolean get() = enabled && setting.options.isNotEmpty()
+    /** Keep choice controls reachable while the agent is still publishing its list. */
+    val opensOptions: Boolean get() = enabled && !setting.needsPath
 }
 
 /** An agent's overview with the time of its newest session or turn, which breaks ties between equally urgent agents. */
@@ -125,3 +138,71 @@ internal fun agentSelectorSettings(
         AgentSelectorSetting(setting, canSend && overview.body.rights.allowsChange(setting, viewerPubkeyHex))
     }
 }
+
+/** Navigation depth inside the composer's agent popup: Root (single agent or agent list) -> Agent -> Options. */
+internal sealed interface AgentSelectorPage {
+    val depth: Int
+
+    data object Root : AgentSelectorPage {
+        override val depth: Int = 0
+    }
+
+    data class Agent(
+        val pubkeyHex: String,
+    ) : AgentSelectorPage {
+        override val depth: Int = 1
+    }
+
+    data class Options(
+        val agent: String,
+        val session: String?,
+        val setting: String,
+    ) : AgentSelectorPage {
+        override val depth: Int = 2
+    }
+}
+
+/** Resolved page ready for rendering against the current live [AgentSelectorEntry] list. */
+internal sealed interface ResolvedAgentPage {
+    val key: AgentSelectorPage
+
+    data object Root : ResolvedAgentPage {
+        override val key: AgentSelectorPage = AgentSelectorPage.Root
+    }
+
+    data class Agent(
+        override val key: AgentSelectorPage.Agent,
+        val entry: AgentSelectorEntry,
+    ) : ResolvedAgentPage
+
+    data class Options(
+        override val key: AgentSelectorPage.Options,
+        val entry: AgentSelectorEntry,
+        val setting: AgentSessionSetting,
+    ) : ResolvedAgentPage
+}
+
+internal fun List<AgentSelectorEntry>.resolvePage(target: AgentSelectorPage): ResolvedAgentPage? =
+    when (target) {
+        AgentSelectorPage.Root -> ResolvedAgentPage.Root
+        is AgentSelectorPage.Agent ->
+            firstOrNull { it.pubkeyHex.equals(target.pubkeyHex, ignoreCase = true) }
+                ?.takeIf { size > 1 }
+                ?.let { ResolvedAgentPage.Agent(target, it) }
+        is AgentSelectorPage.Options ->
+            resolveSetting(target.agent, target.session, target.setting)
+                ?.let { (entry, setting) -> ResolvedAgentPage.Options(target, entry, setting) }
+    }
+
+internal fun List<AgentSelectorEntry>.fallbackPage(page: AgentSelectorPage): AgentSelectorPage =
+    (page as? AgentSelectorPage.Options)
+        ?.takeIf { size > 1 }
+        ?.let { opt ->
+            firstOrNull { it.pubkeyHex.equals(opt.agent, ignoreCase = true) }
+                ?.let { AgentSelectorPage.Agent(it.pubkeyHex) }
+        } ?: AgentSelectorPage.Root
+
+internal fun parentPageFor(
+    entries: List<AgentSelectorEntry>,
+    agentPubkeyHex: String,
+): AgentSelectorPage = if (entries.size > 1) AgentSelectorPage.Agent(agentPubkeyHex) else AgentSelectorPage.Root

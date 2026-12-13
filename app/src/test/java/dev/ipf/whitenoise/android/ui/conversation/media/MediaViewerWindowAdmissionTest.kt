@@ -179,7 +179,7 @@ class MediaViewerWindowAdmissionTest {
         assertEquals(1f, mediaViewerContentAlpha(true, 0.5f) { false }, 0f)
     }
 
-    /** Samples both directions around the old fractional-alpha overlap on the real draw path. */
+    /** Samples both directions for aspect-matched photo travel to verify one unblended owner per frame. */
     @Test
     fun photoTravelDrawsExactlyOneImageThroughTheHandoff() {
         val registry = MediaViewerThumbnailRegistry()
@@ -193,7 +193,7 @@ class MediaViewerWindowAdmissionTest {
                     MediaViewerThumbnailHost(registry) {
                         Box(
                             Modifier
-                                .size(72.dp)
+                                .size(96.dp, 72.dp)
                                 .mediaViewerThumbnail(attachment.messageIdHex, 0, 0uL)
                                 .background(Color.Red),
                         )

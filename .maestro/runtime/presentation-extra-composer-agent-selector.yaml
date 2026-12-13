@@ -20,6 +20,7 @@ name: presentation-extra-composer-agent-selector
     id: composer.agent.menu
 - tapOn:
     id: composer.agent
+- tapOn: Codex
 - tapOn: Reasoning effort
 - assertVisible:
     id: composer.agent.options

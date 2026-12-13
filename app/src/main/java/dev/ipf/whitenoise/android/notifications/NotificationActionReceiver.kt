@@ -10,6 +10,7 @@ import androidx.annotation.VisibleForTesting
 import androidx.core.app.RemoteInput
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.core.OutgoingSecretDetector
 import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
 import dev.ipf.whitenoise.android.readableInboundIntent
 import kotlinx.coroutines.CancellationException
@@ -130,9 +131,16 @@ class NotificationActionReceiver : BroadcastReceiver() {
                 ?.trim()
                 .orEmpty()
         if (reply.isBlank()) return
-        if (exceedsOutgoingMessageLimit(reply)) {
-            // Refused before queueing: an over-limit reply is never stored and may not fit in work input.
-            surfaceNotificationReplyFailure(appContext, action, R.string.toast_message_too_long)
+        val refusalNotice =
+            when {
+                // Refused before queueing: an over-limit reply is never stored and may not fit in work input.
+                exceedsOutgoingMessageLimit(reply) -> R.string.toast_message_too_long
+                // Refused before queueing: a private key requires the in-app confirmation dialog.
+                OutgoingSecretDetector.detect(reply) != null -> R.string.notification_reply_secret_blocked
+                else -> null
+            }
+        if (refusalNotice != null) {
+            surfaceNotificationReplyFailure(appContext, action, refusalNotice)
             return
         }
         val enqueued =

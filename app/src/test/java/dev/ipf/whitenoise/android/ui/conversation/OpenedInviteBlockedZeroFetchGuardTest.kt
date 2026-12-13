@@ -10,19 +10,26 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.BlockListSnapshotFfi
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.StickerRefFfi
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
 import dev.ipf.whitenoise.android.core.NostrEventReference
+import dev.ipf.whitenoise.android.media.PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME
+import dev.ipf.whitenoise.android.media.REMOTE_GIPHY_AUTO_LOAD_PREFERENCES_NAME
 import dev.ipf.whitenoise.android.state.AttachmentAutomaticPolicyDeferredException
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.AutomaticAttachmentHold
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork
+import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.ACCOUNT
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.acceptInvite
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedByPendingInvite
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.downloadAttachmentSource
 import dev.ipf.whitenoise.android.state.headerRemoteAvatarFetchBlocked
@@ -63,6 +70,8 @@ import dev.ipf.whitenoise.android.ui.conversation.share.ConversationSharedUserCa
 import dev.ipf.whitenoise.android.ui.conversation.share.SharedUser
 import dev.ipf.whitenoise.android.ui.conversation.stickers.StickerMessageContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -111,7 +120,13 @@ class OpenedInviteBlockedZeroFetchGuardTest {
         }
         ApplicationProvider
             .getApplicationContext<Context>()
-            .getSharedPreferences("whitenoise.public_jpeg_previews", Context.MODE_PRIVATE)
+            .getSharedPreferences(PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+        ApplicationProvider
+            .getApplicationContext<Context>()
+            .getSharedPreferences(REMOTE_GIPHY_AUTO_LOAD_PREFERENCES_NAME, Context.MODE_PRIVATE)
             .edit()
             .clear()
             .commit()
@@ -165,6 +180,92 @@ class OpenedInviteBlockedZeroFetchGuardTest {
     }
 
     /**
+     * Optimistic Join keeps automatic fetch restrictions active while the native Join call is suspended, when
+     * it fails and rolls back, and when an ambiguous native outcome leaves `inviteAcceptanceAwaitingAuthority`
+     * pending, releasing automatic header fetches only after positive native confirmation.
+     */
+    @Test
+    fun optimisticJoinKeepsAutomaticFetchesBlockedUntilPositiveConfirmation() {
+        val state = fixtureWithProfiles().state
+        val pendingWelcome =
+            group(pending = true, avatarUrl = GROUP_AVATAR_URL, name = "Optimistic Group")
+                .copy(viaWelcomeMessageIdHex = "ee".repeat(32))
+        val gate = CompletableDeferred<Result<dev.ipf.marmotkit.AppGroupRecordFfi>>()
+        val entered = CompletableDeferred<Unit>()
+        val controller =
+            track(
+                ConversationController(
+                    appState = state,
+                    initialGroup = pendingWelcome,
+                    inviteAcceptor = { _, _ ->
+                        entered.complete(Unit)
+                        gate.await().getOrThrow()
+                    },
+                ),
+            )
+        composeRule.setContent { WhiteNoiseTheme { TestConversationTopBar(state, controller, dmHint = false) } }
+        settleComposeEffects()
+
+        runBlocking {
+            val joinJob = async { controller.acceptInvite(notify = false) }
+            entered.await()
+            assertFalse(controller.group.pendingConfirmation)
+            assertTrue(controller.automaticMediaBlockedByPendingInvite)
+            assertTrue(controller.headerRemoteAvatarFetchBlocked())
+            settleComposeEffects()
+            assertEquals(emptyList<String>(), fetchedAvatarUrls.toList())
+
+            gate.complete(Result.failure(MarmotKitException.GroupInviteNotPending()))
+            assertFalse(joinJob.await())
+            assertNotNull(controller.inviteAcceptanceAwaitingAuthority)
+            assertTrue(controller.automaticMediaBlockedByPendingInvite)
+            assertTrue(controller.headerRemoteAvatarFetchBlocked())
+            settleComposeEffects()
+            assertEquals(emptyList<String>(), fetchedAvatarUrls.toList())
+        }
+
+        composeRule.runOnIdle {
+            controller.inviteAcceptanceAwaitingAuthority = null
+            controller.group = pendingWelcome.copy(pendingConfirmation = false)
+        }
+        assertFalse(controller.headerRemoteAvatarFetchBlocked())
+        awaitAvatarUrl(GROUP_AVATAR_URL)
+    }
+
+    /** A failed optimistic Join rolls back to pending confirmation with zero remote fetches throughout. */
+    @Test
+    fun failedOptimisticJoinRollsBackWithZeroRemoteFetches() =
+        runBlocking {
+            val state = fixtureWithProfiles().state
+            val pendingWelcome =
+                group(pending = true, avatarUrl = GROUP_AVATAR_URL, name = "Failed Join Group")
+                    .copy(viaWelcomeMessageIdHex = "ff".repeat(32))
+            val gate = CompletableDeferred<Unit>()
+            val entered = CompletableDeferred<Unit>()
+            val controller =
+                track(
+                    ConversationController(
+                        appState = state,
+                        initialGroup = pendingWelcome,
+                        inviteAcceptor = { _, _ ->
+                            entered.complete(Unit)
+                            gate.await()
+                            throw IllegalStateException("native join failed")
+                        },
+                    ),
+                )
+            val joinJob = async { controller.acceptInvite(notify = false) }
+            entered.await()
+            assertFalse(controller.group.pendingConfirmation)
+            assertTrue(controller.automaticMediaBlockedByPendingInvite)
+            gate.complete(Unit)
+            assertFalse(joinJob.await())
+            assertTrue(controller.group.pendingConfirmation)
+            assertTrue(controller.automaticMediaBlockedByPendingInvite)
+            assertEquals(emptyList<String>(), fetchedAvatarUrls.toList())
+        }
+
+    /**
      * Sender avatars, shared-user cards, agent operation rows, and agent timeline rows perform zero remote
      * avatar fetches or MDK avatar acquisitions on pending invites, unresolved invites, and blocked senders.
      */
@@ -208,7 +309,9 @@ class OpenedInviteBlockedZeroFetchGuardTest {
         settleComposeEffects()
         assertEquals(emptyList<String>(), fetchedAvatarUrls.toList())
 
-        composeRule.runOnIdle { state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(2uL, emptyList())) }
+        composeRule.runOnIdle {
+            state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(2uL, emptyList()), accountRef = ACCOUNT)
+        }
         assertFalse(controller.headerRemoteAvatarFetchBlocked())
         assertEquals(SENDER_PICTURE_URL, controller.avatarUrl)
         awaitAvatarUrl(SENDER_PICTURE_URL)
@@ -369,6 +472,32 @@ class OpenedInviteBlockedZeroFetchGuardTest {
                     "allowAutomaticNetwork = { !controller.automaticMediaBlockedFor(record.sender) }",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NativePublicEventCard.kt" to
                     "allowAutomaticNetwork = { !controller.automaticMediaBlockedFor() }",
+                "src/main/java/dev/ipf/whitenoise/android/ui/settings/BlockedUsersScreen.kt" to
+                    "allowRemoteAvatarFetch = false",
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleOverlays.kt" to
+                    "messageDetailsSenderAvatarUrl(controller, appState, record.sender)",
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageDetailsScreen.kt" to
+                    "allowRemoteFetch = recipient.allowRemoteAvatarFetch",
+                "src/main/java/dev/ipf/whitenoise/android/state/BlockList.kt" to
+                    "snapshot.accountRef == null || accountRef == null || snapshot.accountRef != accountRef",
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentLabAvatar.kt" to
+                    "allowRemoteFetch = entry.allowRemoteAvatarFetch",
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentComposerSelector.kt" to
+                    "val allowRemoteAvatar = !controller.automaticMediaBlockedFor(hex)",
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverview.kt" to
+                    "val allowRemoteAvatarOf: (String) -> Boolean = { !controller.automaticMediaBlockedFor(it) }",
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverviewSwitcher.kt" to
+                    "allowRemoteAvatarFetch = allowRemoteAvatarFetchOf(hex)",
+                "src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberRoster.kt" to
+                    "allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(member.memberIdHex)",
+                "src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMembers.kt" to
+                    "allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(member.memberIdHex)",
+                "src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMembers.kt" to
+                    "allowRemoteFetch = appState.allowsRemoteMemberAvatar(member.memberIdHex)",
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/CompleteReactionDetailsSheet.kt" to
+                    "allowRemoteAvatarFetch = { sender -> !controller.automaticMediaBlockedFor(sender) }",
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/Reactions.kt" to
+                    "allowRemoteFetch = allowRemoteAvatarFetch",
             )
         expectations.forEach { (path, snippet) ->
             assertTrue("$path must contain $snippet", snippet in appModuleSource(path))
@@ -469,14 +598,7 @@ class OpenedInviteBlockedZeroFetchGuardTest {
         assertTrue(groupController.automaticAttachmentDownloadsPaused(SENDER_HEX))
         assertFalse(groupController.automaticAttachmentDownloadsPaused(SECOND_MEMBER_HEX))
         assertTrue(blockedDmController.automaticAttachmentDownloadsPaused(SECOND_MEMBER_HEX))
-        assertFalse(remoteGiphyNetworkAllowed(groupController, manualRequest = false, senderPubkeyHex = SENDER_HEX))
-        assertTrue(remoteGiphyNetworkAllowed(groupController, manualRequest = true, senderPubkeyHex = SENDER_HEX))
-        assertTrue(
-            remoteGiphyNetworkAllowed(groupController, manualRequest = false, senderPubkeyHex = SECOND_MEMBER_HEX),
-        )
-        assertFalse(
-            remoteGiphyNetworkAllowed(blockedDmController, manualRequest = false, senderPubkeyHex = SECOND_MEMBER_HEX),
-        )
+        assertRemoteGiphyBlockedAndSessionGuard(groupController, blockedDmController)
     }
 
     private suspend fun assertBlockedAttachmentDownloadDeferred(
@@ -593,4 +715,87 @@ class OpenedInviteBlockedZeroFetchGuardTest {
             predicate()
         }
     }
+}
+
+/**
+ * Asserts session approval and account consent load automatically only for unblocked members, while a
+ * blocked sender or blocked DM stays refused.
+ */
+private fun assertRemoteGiphyBlockedAndSessionGuard(
+    groupController: ConversationController,
+    blockedDmController: ConversationController,
+) {
+    assertFalse(remoteGiphyNetworkAllowed(groupController, manualRequest = false, senderPubkeyHex = SECOND_MEMBER_HEX))
+    val approvedUrl = "https://media.giphy.com/media/blockedcheck/giphy.gif"
+    dev.ipf.whitenoise.android.media.RemoteGiphyAutoLoadSession.approve(
+        groupController.boundAccountRef,
+        groupController.group.groupIdHex,
+        approvedUrl,
+    )
+    assertFalse(
+        remoteGiphyNetworkAllowed(
+            groupController,
+            manualRequest = false,
+            senderPubkeyHex = SENDER_HEX,
+            mediaUrl = approvedUrl,
+        ),
+    )
+    assertTrue(
+        remoteGiphyNetworkAllowed(
+            groupController,
+            manualRequest = false,
+            senderPubkeyHex = SECOND_MEMBER_HEX,
+            mediaUrl = approvedUrl,
+        ),
+    )
+    assertRemoteGiphySessionRespectsImagePolicy(groupController, approvedUrl)
+    dev.ipf.whitenoise.android.media.RemoteGiphyAutoLoadSession
+        .clear()
+    val accountId =
+        requireNotNull(
+            groupController.appState.accounts
+                .firstOrNull { it.label == groupController.boundAccountRef }
+                ?.accountIdHex,
+        )
+    assertTrue(
+        runBlocking {
+            groupController.appState.remoteGiphyAutoLoadPreferences.setEnabled(accountId, true)
+        },
+    )
+    assertFalse(remoteGiphyNetworkAllowed(groupController, manualRequest = false, senderPubkeyHex = SENDER_HEX))
+    assertTrue(remoteGiphyNetworkAllowed(groupController, manualRequest = true, senderPubkeyHex = SENDER_HEX))
+    assertTrue(remoteGiphyNetworkAllowed(groupController, manualRequest = false, senderPubkeyHex = SECOND_MEMBER_HEX))
+    assertFalse(
+        remoteGiphyNetworkAllowed(blockedDmController, manualRequest = false, senderPubkeyHex = SECOND_MEMBER_HEX),
+    )
+}
+
+/**
+ * Asserts that with image auto-download off a session approval stops loading passively while an explicit
+ * tap still loads; restores Wi-Fi image auto-download afterwards.
+ */
+private fun assertRemoteGiphySessionRespectsImagePolicy(
+    groupController: ConversationController,
+    approvedUrl: String,
+) {
+    MediaAutoDownloadNetwork.entries.forEach {
+        groupController.appState.setMediaAutoDownload(MediaAutoDownloadType.Image, it, false)
+    }
+    assertFalse(
+        remoteGiphyNetworkAllowed(
+            groupController,
+            manualRequest = false,
+            senderPubkeyHex = SECOND_MEMBER_HEX,
+            mediaUrl = approvedUrl,
+        ),
+    )
+    assertTrue(
+        remoteGiphyNetworkAllowed(
+            groupController,
+            manualRequest = true,
+            senderPubkeyHex = SECOND_MEMBER_HEX,
+            mediaUrl = approvedUrl,
+        ),
+    )
+    groupController.appState.setMediaAutoDownload(MediaAutoDownloadType.Image, MediaAutoDownloadNetwork.WiFi, true)
 }

@@ -49,6 +49,12 @@ internal interface ConversationTimelineSubscriptionHandle {
     /** Sidecar of the newest installed window replacement; null on seams without a window. */
     fun latestWindowFrame(): ConversationWindowFrame? = latestInstalledWindow()?.frame
 
+    /** Monitor serializing live validation against replacement installation; defaults to this handle. */
+    val installedWindowLock: Any get() = this
+
+    /** Latest installed page as an atomic snapshot; falls back to [latestInstalledWindow]?.page. */
+    val latestInstalledPage: TimelinePageFfi? get() = latestInstalledWindow()?.page
+
     /** Page and sidecar of the newest installed replacement as one revision; null on seams without a window. */
     fun latestInstalledWindow(): InstalledConversationWindow? = null
 
@@ -64,6 +70,12 @@ internal interface ConversationTimelineSubscriptionHandle {
     /** Wakes pending window operations before [close]; a no-op on seams without a window. */
     suspend fun cancel() = Unit
 }
+
+internal typealias WindowLockBlock<T> = (TimelinePageFfi?) -> T
+
+/** Runs [block] serialized against replacement installation with the newest installed page. */
+internal inline fun <T> ConversationTimelineSubscriptionHandle.withInstalledWindowLock(block: WindowLockBlock<T>): T =
+    synchronized(installedWindowLock) { block(latestInstalledPage) }
 
 /** Result of asking the active timeline seam to materialize one exact message. */
 internal sealed interface ConversationJumpOutcome {
@@ -90,26 +102,37 @@ internal interface ConversationGroupStateSubscriptionHandle {
 internal class FfiConversationTimelineSubscriptionHandle(
     private val subscription: TimelineMessagesSubscription,
 ) : ConversationTimelineSubscriptionHandle {
-    /** Delegates the initial-window read to the UniFFI subscription. */
-    override fun snapshot(): TimelinePageFfi? = subscription.snapshot()
+    override val installedWindowLock: Any = Any()
+    private var latestPage: TimelinePageFfi? = null
 
-    /** Delegates the next complete-window read to MDK rather than consuming deltas. */
-    override suspend fun nextWindow(): TimelinePageFfi? = subscription.next()
+    override val latestInstalledPage: TimelinePageFfi?
+        get() = synchronized(installedWindowLock) { latestPage }
+
+    /** Delegates the initial-window read to the UniFFI subscription and records it under [installedWindowLock]. */
+    override fun snapshot(): TimelinePageFfi? = record(subscription.snapshot())
+
+    /** Delegates the next complete-window read to MDK and records it under [installedWindowLock]. */
+    override suspend fun nextWindow(): TimelinePageFfi? = record(subscription.next())
 
     /** Delegates backward pagination to the active MDK subscription. */
     override suspend fun paginateBackwards(count: UInt): TimelinePageOutcome {
-        val page = subscription.paginateBackwards(count)
+        val page = requireNotNull(record(subscription.paginateBackwards(count)))
         return Advanced(page)
     }
 
     /** Delegates forward pagination to the active MDK subscription. */
     override suspend fun paginateForwards(count: UInt): TimelinePageOutcome {
-        val page = subscription.paginateForwards(count)
+        val page = requireNotNull(record(subscription.paginateForwards(count)))
         return Advanced(page)
     }
 
     /** Closes the UniFFI subscription handle. */
     override fun close() = subscription.close()
+
+    private fun record(page: TimelinePageFfi?): TimelinePageFfi? {
+        if (page != null) synchronized(installedWindowLock) { latestPage = page }
+        return page
+    }
 }
 
 internal class FfiConversationGroupStateSubscriptionHandle(

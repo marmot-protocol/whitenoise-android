@@ -171,7 +171,10 @@ class GroupDetailsPushDebugCoverageTest {
                 File("app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt"),
             ).firstOrNull { it.exists() }
                 ?: error("Missing GroupDetailsScreen.kt source file")
-        return listOf(owner.motionOwnerSource(), File(owner.parentFile, "GroupDetailsDiagnostics.kt").readText())
-            .joinToString("\n")
+        return listOf(
+            owner.motionOwnerSource(),
+            File(owner.parentFile, "GroupInfoScreen.kt").readText(),
+            File(owner.parentFile, "GroupDetailsDiagnostics.kt").readText(),
+        ).joinToString("\n")
     }
 }

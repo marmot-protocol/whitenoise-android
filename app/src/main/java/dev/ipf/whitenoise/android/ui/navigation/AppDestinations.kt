@@ -82,7 +82,7 @@ internal enum class SettingsDetail {
     AgentKeyReview,
 }
 
-/** The Settings page a welcome row opens; Search, Invite, Sign in and Retry act in Chats and open none. */
+/** Only welcome actions that open a Settings page have a detail destination. */
 internal fun welcomeDetail(action: WelcomeAction): SettingsDetail? =
     when (action) {
         WelcomeAction.EditProfile -> SettingsDetail.Profile
@@ -90,5 +90,5 @@ internal fun welcomeDetail(action: WelcomeAction): SettingsDetail? =
         WelcomeAction.Support -> SettingsDetail.Support
         WelcomeAction.Learn -> SettingsDetail.LearnWhiteNoise
         WelcomeAction.ConnectAgent -> SettingsDetail.AiAgents
-        WelcomeAction.Search, WelcomeAction.Invite, WelcomeAction.SignIn -> null
+        WelcomeAction.Search, WelcomeAction.CreateGroup, WelcomeAction.Invite, WelcomeAction.SignIn -> null
     }

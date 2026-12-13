@@ -76,6 +76,8 @@ import dev.ipf.whitenoise.android.media.editor.EditorSourceStore
 import dev.ipf.whitenoise.android.media.editor.MarmotMessageDraftGateway
 import dev.ipf.whitenoise.android.media.editor.MessageDraftMutationResult
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
+import dev.ipf.whitenoise.android.media.publicJpegPreviewPreferences
+import dev.ipf.whitenoise.android.media.remoteGiphyAutoLoadPreferences
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationRouting
 import dev.ipf.whitenoise.android.notifications.ConversationVibrationPreferences
 import dev.ipf.whitenoise.android.notifications.LocalNotificationPresenter
@@ -213,7 +215,7 @@ class WhiteNoiseAppState private constructor(
             mutationsScope,
             onPhaseChange = { phase = it },
             awaitActivationReadiness = ::completeReceiverGatedStartup,
-        ) { runtime, account, isMountCurrent -> reconnectSetupSigner(runtime, account, isMountCurrent) }
+        ) { runtime, account, current, selection -> reconnectSetupSigner(runtime, account, current, selection) }
     }
 
     /** Process-owned, bounded composer geometry keyed by account and conversation. */
@@ -338,8 +340,9 @@ class WhiteNoiseAppState private constructor(
 
     internal val appContext = context.applicationContext
     internal val publicJpegPreviewPreferences =
-        dev.ipf.whitenoise.android.media
-            .PublicJpegPreviewPreferences(appContext) { id -> isLocalContactAccount(accounts, id) }
+        publicJpegPreviewPreferences(appContext) { isLocalContactAccount(accounts, it) }
+    internal val remoteGiphyAutoLoadPreferences =
+        remoteGiphyAutoLoadPreferences(appContext) { isLocalContactAccount(accounts, it) }
     internal val publicJpegPreviewLoader =
         dev.ipf.whitenoise.android.media
             .PublicJpegPreviewLoader()
@@ -368,7 +371,8 @@ class WhiteNoiseAppState private constructor(
     internal val conversationDictationPreferences = ConversationDictationPreferences(appContext)
     internal val receivedVoiceTranscripts = ReceivedVoiceTranscripts()
     internal val microphoneCaptureCoordinator = MicrophoneCaptureCoordinator()
-    internal val voiceNotes by lazy { createVoiceNoteSessionOwner() }
+    internal val voiceNotesLazy = lazy { createVoiceNoteSessionOwner() }
+    internal val voiceNotes get() = voiceNotesLazy.value
     internal val voiceDraftEvictions by lazy { createVoiceDraftEvictionCleanup() }
 
     /** Conversation dictation, read live from the draft, controller and app-lock state. */
@@ -385,6 +389,7 @@ class WhiteNoiseAppState private constructor(
                     override val appInForeground: Boolean get() = this@WhiteNoiseAppState.appInForeground
                     override val appLockScreenVisible: Boolean get() = appLock.screenVisible
                     override val appLockEvaluationPending: Boolean get() = appLock.evaluationPending
+                    override val currentRuntimeGeneration: Int get() = this@WhiteNoiseAppState.runtimeGeneration
                     override val draftWriter: CoalescingMessageDraftWriter get() = this@WhiteNoiseAppState.draftWriter
                     override val draftStore: DraftStore get() = this@WhiteNoiseAppState.draftStore
                     override val composerDraftExpansionBridge: ComposerDraftExpansionBridge
@@ -998,42 +1003,7 @@ class WhiteNoiseAppState private constructor(
             profileDisplayNameReader = profileDisplayNameReader,
             npubPresentationReader = npubPresentationReader,
             profileRefreshRequest = profileRefreshRequest,
-            host =
-                object : AppProfilePresentationHost {
-                    override val accounts: List<AccountSummaryFfi> get() = this@WhiteNoiseAppState.accounts
-                    override val activeAccountRef: String? get() = this@WhiteNoiseAppState.activeAccountRef
-                    override val profileScope: CoroutineScope get() = this@WhiteNoiseAppState.profileScope
-                    override val profileCacheLifetime: StalenessGuard
-                        get() = this@WhiteNoiseAppState.profileCacheLifetime
-
-                    override fun marmot(): MarmotInterface = this@WhiteNoiseAppState.marmot()
-
-                    @Suppress("MaxLineLength")
-                    override suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T = this@WhiteNoiseAppState.marmotIo(block)
-
-                    override suspend fun <T> marmotIo(
-                        traceSection: String,
-                        block: suspend MarmotInterface.() -> T,
-                    ): T = this@WhiteNoiseAppState.marmotIo(traceSection, block)
-
-                    override fun beginHostPerformance(operation: HostPerformanceOperationFfi): HostPerformanceAttempt =
-                        this@WhiteNoiseAppState.beginHostPerformance(operation)
-
-                    override fun onProfilePresentationChanged(
-                        accountIdHex: String,
-                        presentation: ProfilePresentation,
-                    ) {
-                        scheduleInviteNotificationIdentityRefresh(accountIdHex, presentation)
-                        refreshProfileNotificationChannelLabels(accountIdHex, presentation.displayName)
-                        val viewers =
-                            accounts.filter { !it.signedOut && contactPictureStore.hasChoice(it.label, accountIdHex) }
-                        viewers.forEach { account ->
-                            mutationsScope.launch {
-                                contactDetails.refreshPrivateContactPresentation(account.label, accountIdHex)
-                            }
-                        }
-                    }
-                },
+            host = newAppProfilePresentationHost(),
         )
 
     internal val profileRevision: Int get() = profiles.profileRevision
@@ -1379,6 +1349,7 @@ class WhiteNoiseAppState private constructor(
             appInForeground = { appInForeground },
             stopSpeaking = ::stopSpeaking,
             stopVoicePlayback = ::stopPrivateVoicePlayback,
+            stopVoiceRecording = ::interruptPrivateVoiceCapture,
             onScreenShown = receivedVoiceTranscripts::clear,
             presentNotice = { present(it) },
             resumeForegroundWork = { if (appInForeground) initializedConversationDictation()?.onAppForegrounded() },
@@ -1442,7 +1413,7 @@ class WhiteNoiseAppState private constructor(
             isOwnerSignedIn = { isForwardOwnerSignedIn(it) },
             buildTransport = { source, destination, diagnostics -> forwardTransport(source, destination, diagnostics) },
         )
-    private val draftWriter =
+    internal val draftWriter =
         CoalescingMessageDraftWriter(
             scope = mutationsScope,
             drafts = messageDraftRepository,
@@ -1894,10 +1865,11 @@ class WhiteNoiseAppState private constructor(
         onAccepted: () -> Unit = {},
     ): Boolean {
         val pendingClear = captureDraftForSend(controller.boundAccountRef, controller.group.groupIdHex)
+        val outgoing = addressGroupTextForAgent(controller, text)
         var accepted = false
         var durablyAccepted = false
         controller.send(
-            text = text,
+            text = outgoing,
             draft = pendingClear,
             onPresentationAccepted = onPresentationAccepted,
             onAccepted = {
@@ -1911,9 +1883,8 @@ class WhiteNoiseAppState private constructor(
                 onSendSettled(true)
             },
             onTerminalFailure = {
-                if (accepted && !durablyAccepted) {
-                    pendingClear?.let(composerDraftExpansionBridge::restoreAfterTerminalFailure)
-                }
+                val toRestore = pendingClear.takeIf { accepted && !durablyAccepted }
+                toRestore?.let(composerDraftExpansionBridge::restoreAfterTerminalFailure)
                 onSendSettled(false)
             },
         )
@@ -2227,11 +2198,10 @@ class WhiteNoiseAppState private constructor(
 
     internal fun boundChats(owner: String?): ChatsController? = attachedChatList.forAccount(owner)
 
-    fun attachConversationController(controller: ConversationController) {
-        conversationControllers.attach(controller)
-    }
+    fun attachConversationController(controller: ConversationController) = conversationControllers.attach(controller)
 
     fun detachConversationController(controller: ConversationController) {
+        dictation.noteConversationControllerDetaching(controller)
         conversationControllers.detach(controller)
     }
 
@@ -3288,6 +3258,7 @@ class WhiteNoiseAppState private constructor(
             if (switchingAccounts) {
                 clearInMemoryMediaCaches()
                 clearCrossAccountCaches()
+                notificationDelivery.localNotificationSettings = null
             }
             stageAccountSwitchLocalSnapshot(label, switchingAccounts, generation, prepared.snapshot)
             currentStartupProfiles.forEach(::applyAccountSwitchProfileSeed)
@@ -3776,7 +3747,7 @@ class WhiteNoiseAppState private constructor(
                 signInAlerts.forget(account)
             }
         }
-        clearSignedOutAccountMemory(account)
+        val voiceCleared = clearSignedOutAccountMemory(account)
         clearInMemoryMediaCaches()
         AvatarImageLoader.clear()
         clearCrossAccountCaches()
@@ -3793,12 +3764,12 @@ class WhiteNoiseAppState private constructor(
         preferences.edit().remove(ACTIVE_ACCOUNT_KEY).apply()
         settings.reloadMediaAutoDownloadMatrix()
         phase = AppPhase.Onboarding
-        clearSignedOutAccountResidue(account)
+        val residueCleared = clearSignedOutAccountResidue(account)
         notificationDelivery.settleFcmAfterSignOut(next, refreshed)
         notificationDelivery.localNotificationSettings = null
         if (!draftsSaved) present(R.string.toast_draft_save_failed)
         return OwnedSignOutCompletion(
-            signOutCompletion(native),
+            signOutCompletion(native, voiceCleared && residueCleared),
             next,
             selectionGeneration,
             attempt.cancellation,
@@ -3806,7 +3777,7 @@ class WhiteNoiseAppState private constructor(
     }
 
     /** Retires only the signed-out account's transient drafts and controllers, preserving a replacement account. */
-    private suspend fun clearSignedOutAccountMemory(account: String) {
+    private suspend fun clearSignedOutAccountMemory(account: String): Boolean {
         accounts.firstOrNull { it.label == account }?.let { privateKeyReminders.forget(it.accountIdHex) }
         runtimeMirrors.groupSync.forgetAccount(account)
         receivedVoiceTranscripts.forgetAccount(account)
@@ -3818,8 +3789,7 @@ class WhiteNoiseAppState private constructor(
         draftWriter.removeAccount(account)
         stickers.forget(account)
         ImageSearchCache.shared.clear()
-        releaseCaptureOwners(account)
-        stopRemovedAccountAudio(account)
+        return releaseCaptureOwners(account).also { stopRemovedAccountAudio(account) }
     }
 
     /** Leaves groups, deletes relay KeyPackages and reports native and Android cleanup outcomes. */
@@ -3950,7 +3920,7 @@ class WhiteNoiseAppState private constructor(
             if (!clearHiddenMessagesForAccount(wipedRef)) {
                 appStateDebug { "hidden-message cleanup failed after wipe account=${wipedRef.take(8)}" }
             }
-            clearWipedAccountResidue(wipedRef, wipedShareAccount, knownGroupIds)
+            val editorFailure = clearWipedAccountResidue(wipedRef, wipedShareAccount, knownGroupIds)
             val refreshedAccountsResult =
                 runCatchingCancellable {
                     marmotIo(MarmotTraceSection.ACCOUNT_LIST) { listAccounts() }
@@ -3965,11 +3935,7 @@ class WhiteNoiseAppState private constructor(
                     // transient failure must not wipe every other account's mutes (#2782 follow-up).
                     refreshedAccountsResult.getOrNull()?.let { successfulAccounts ->
                         retainMemberMutesForAccounts(successfulAccounts.map(AccountSummaryFfi::label))
-                        if (retireSession) {
-                            publicJpegPreviewPreferences
-                                .retainAccounts(successfulAccounts.map(AccountSummaryFfi::accountIdHex))
-                                .forEach(publicJpegPreviewLoader::clearPixels)
-                        }
+                        if (retireSession) retainRemotePreviewConsent(successfulAccounts)
                     }
                 }
             refreshedAccountsResult.getOrNull()?.let { successfulAccounts ->
@@ -3978,7 +3944,7 @@ class WhiteNoiseAppState private constructor(
                 }
             }
             refreshAccountUnreadCounts(refreshedAccounts)
-            val completion = AccountWipeCompletion(outcome, wipeReport(outcome, mediaFailure))
+            val completion = AccountWipeCompletion(outcome, wipeReport(outcome, mediaFailure, editorFailure))
             if (!retireSession) return completion
             val next = nextActiveAfterWipe(refreshedAccounts, wipedRef, inView)
             activeAccountRef = next
@@ -4284,7 +4250,7 @@ class WhiteNoiseAppState private constructor(
             appLock.onAppBackgrounded()
             conversationDictation.onAppBackgrounded()
             voiceNotes.onAppBackgrounded()
-            mutationsScope.launch { draftWriter.flush() }
+            scheduleBackgroundDraftFlushAndSharedMediaSweep()
             appLock.scheduleTtsStopAtLockBoundary()
         }
         if (foreground) {
@@ -4326,19 +4292,12 @@ class WhiteNoiseAppState private constructor(
         dismissVisibleConversationNotifications()
     }
 
-    /**
-     * Reset the in-memory foreground/visible-conversation suppression state when
-     * the app's task is swiped away from recents. A running foreground service
-     * keeps the process (and this state) alive across task removal, and
-     * Activity `onStop` is not guaranteed on that path, so without this an
-     * open chat's suppression could persist after the UI is gone (issue #821).
-     */
+    /** Resets foreground suppression, closes active audio capture/playback, and flushes drafts on swipe-away (#821). */
     fun onTaskRemoved() {
         updateNotificationSuppression(suppression.onTaskRemoved())
         conversationDictation.onTaskRemoved()
-        voiceNotes.onAppBackgrounded()
+        if (voiceNotesLazy.isInitialized()) voiceNotes.onTaskRemoved()
         receivedVoiceTranscripts.clear()
-        // The app-state lifecycle also owns speech and voice playback before task teardown completes.
         stopSpeaking()
         VoicePlaybackController.stop()
         VoicePlaybackController.clearDurationCache()
@@ -4639,11 +4598,6 @@ class WhiteNoiseAppState private constructor(
     internal fun isProfilePresentationUnresolved(accountIdHex: String): Boolean = profiles.isProfilePresentationUnresolved(accountIdHex)
 
     internal val profilePresentationEpochForCompose: Int get() = profiles.profilePresentationEpochForCompose
-
-    internal fun preWarmProfileAvatar(
-        accountIdHex: String,
-        domain: dev.ipf.whitenoise.android.media.MediaTrustDomain = AvatarImageLoader.publicProfiles(),
-    ) = profiles.preWarmProfileAvatar(accountIdHex, domain)
 
     fun requestProfile(accountIdHex: String) = profiles.requestProfile(accountIdHex)
 

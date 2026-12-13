@@ -41,6 +41,8 @@ internal data class AgentItemActions(
     val groupChat: Boolean = false,
     /** Puts text in the composer draft without sending it; null where this row has no composer to fill. */
     val onInsertDraft: ((String) -> Unit)? = null,
+    /** Active account's public key in hex, used to evaluate declared session prompt/approval rights. */
+    val viewerPubkeyHex: String? = null,
 ) {
     val canSend: Boolean get() = enabled && status == AgentRequestStatus.Idle
 }

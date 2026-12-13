@@ -3,14 +3,18 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.NonRestartableComposable
+import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.MediaReferenceSupport
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ReportOutcome
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.authoritativeEditHistory
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.dismissReports
 import dev.ipf.whitenoise.android.state.reportsFor
 import dev.ipf.whitenoise.android.state.teamReportingAvailable
+import dev.ipf.whitenoise.android.ui.common.allowedAvatarSource
 import dev.ipf.whitenoise.android.ui.conversation.composer.EmojiPickerPurpose
 import dev.ipf.whitenoise.android.ui.conversation.composer.EmojiPickerSheet
 import dev.ipf.whitenoise.android.ui.conversation.reactions.ConfigureReactionsSheet
@@ -76,8 +80,6 @@ private fun MessageBubbleSheets(
     val actionsReadOnly = actionInputs.actionsReadOnly
     val mine = inputs.mine
     val quickReactionEmojis = inputs.quickReactionEmojis
-    val hasReports = inputs.hasReports
-    val mediaReferences = inputs.mediaReferences
     val openForwardPayload = inputs.openForwardPayload
     if (surfaces.emojiPickerOpen && !deleted && !actionsReadOnly) {
         val pickingSlot = surfaces.configureReactionSlot
@@ -156,42 +158,7 @@ private fun MessageBubbleSheets(
         reportAudience?.let { MessageReportSheetHost(appState, controller, record, it, surfaces) }
     }
     if (surfaces.infoSheetOpen && !deleted) {
-        LaunchedEffect(hasReports, surfaces.reportsRevision) {
-            surfaces.messageReports = if (hasReports) controller.reportsFor(record.messageIdHex) else null
-        }
-        val clipboard = actionInputs.clipboard
-        MessageDetailsScreen(
-            origin = surfaces.infoOrigin,
-            record = record,
-            reports = surfaces.messageReports?.takeIf { hasReports },
-            reporterName = appState::displayName,
-            canDismissReports = controller.isSelfAdmin && !controller.isDirectConversation,
-            onDismissReport = { report ->
-                appState.launchMutation {
-                    when (controller.dismissReports(listOf(report.reportIdHex), "")) {
-                        ReportOutcome.Sent, ReportOutcome.Queued -> {
-                            appState.present(R.string.report_dismissed)
-                            surfaces.reportsRevision += 1
-                        }
-                        ReportOutcome.NotAllowed -> appState.present(R.string.report_dismiss_failed)
-                        // The controller already presented the failure with its report.
-                        ReportOutcome.Failed -> Unit
-                    }
-                }
-            },
-            status = item.status,
-            mine = mine,
-            senderDisplayName = appState.displayName(record.sender),
-            senderNpub = appState.npubForDisplay(record.sender),
-            senderAvatarUrl = appState.contactAvatarSource(record.sender),
-            reactions = controller.reactions[record.messageIdHex].orEmpty(),
-            recipients = messageDetailsRecipients(controller, appState, mine),
-            attachmentLabels = mediaReferences.map { it.fileName.ifBlank { it.mediaType } },
-            onDismissRequest = { surfaces.infoSheetOpen = false },
-            onCopy = { value ->
-                clipboard.copy(value)
-            },
-        )
+        MessageBubbleInfoHost(controller, appState, surfaces, actionInputs, inputs)
     }
     if (inputs.forwardPickerVisible && openForwardPayload != null) {
         val onActionMenuOpenChange = actionInputs.onActionMenuOpenChange
@@ -213,8 +180,77 @@ private fun MessageBubbleSheets(
             surfaces = surfaces,
             capability = actionInputs.deleteCapability,
             mine = mine,
-            senderDisplayName = appState.displayName(record.sender),
+            senderDisplayName = appState.displayNameForAccount(controller.conversationAccountRef, record.sender),
             actions = messageActions,
         )
     }
 }
+
+/** Message details sheet for a bubble, loading reports and enforcing live sender avatar eligibility. */
+@Composable
+@Suppress("FunctionNaming")
+private fun MessageBubbleInfoHost(
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    surfaces: MessageBubbleSurfaceState,
+    actionInputs: MessageBubbleActions.Inputs,
+    inputs: MessageBubbleOverlayInputs,
+) {
+    val item = actionInputs.item
+    val record = item.record
+    val hasReports = inputs.hasReports
+    val mine = inputs.mine
+    LaunchedEffect(hasReports, surfaces.reportsRevision) {
+        surfaces.messageReports = if (hasReports) controller.reportsFor(record.messageIdHex) else null
+    }
+    val clipboard = actionInputs.clipboard
+    MessageDetailsScreen(
+        origin = surfaces.infoOrigin,
+        record = record,
+        reports = surfaces.messageReports?.takeIf { hasReports },
+        reporterName = appState::displayName,
+        canDismissReports = controller.isSelfAdmin && !controller.isDirectConversation,
+        onDismissReport = { report ->
+            appState.launchMutation {
+                when (controller.dismissReports(listOf(report.reportIdHex), "")) {
+                    ReportOutcome.Sent, ReportOutcome.Queued -> {
+                        appState.present(R.string.report_dismissed)
+                        surfaces.reportsRevision += 1
+                    }
+                    ReportOutcome.NotAllowed -> appState.present(R.string.report_dismiss_failed)
+                    // The controller already presented the failure with its report.
+                    ReportOutcome.Failed -> Unit
+                }
+            }
+        },
+        status = item.status,
+        mine = mine,
+        senderDisplayName = appState.displayName(record.sender),
+        senderNpub = appState.npubForDisplay(record.sender),
+        senderAvatarUrl = messageDetailsSenderAvatarUrl(controller, appState, record.sender),
+        allowSenderRemoteAvatarFetch = !controller.automaticMediaBlockedFor(record.sender),
+        reactions = controller.reactions[record.messageIdHex].orEmpty(),
+        recipients = messageDetailsRecipients(controller, appState, mine),
+        attachmentLabels = inputs.mediaReferences.map { it.fileName.ifBlank { it.mediaType } },
+        onDismissRequest = { surfaces.infoSheetOpen = false },
+        onCopy = { value -> clipboard.copy(value) },
+        mentionDisplayName = appState::mentionDisplayName,
+    )
+}
+
+/** Resolves the sender avatar source for [MessageDetailsScreen], failing closed on pending/blocked states. */
+internal fun messageDetailsSenderAvatarUrl(
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    senderPubkeyHex: String,
+): String? =
+    allowedAvatarSource(
+        pictureUrl = appState.contactAvatarSource(senderPubkeyHex, controller.boundAccountRef),
+        allowRemoteFetch = !controller.automaticMediaBlockedFor(senderPubkeyHex),
+    )
+
+/** Extracts attachment filename/media-type labels for [MessageDetailsScreen]. */
+internal fun messageDetailsAttachmentLabels(record: AppMessageRecordFfi): List<String> =
+    MediaReferenceSupport
+        .parseAllImetaTags(record.tags, record.sourceEpoch ?: 0uL)
+        .map { it.fileName.ifBlank { it.mediaType } }

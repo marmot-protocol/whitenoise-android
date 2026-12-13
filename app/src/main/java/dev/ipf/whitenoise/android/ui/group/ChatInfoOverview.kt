@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.ui.group
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -12,9 +14,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -24,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -41,6 +46,7 @@ import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.settings.SettingsRowContext
 import dev.ipf.whitenoise.android.ui.settings.rememberSettingsNativeRow
+import dev.ipf.whitenoise.android.ui.settings.rememberSettingsRouteClick
 import dev.ipf.whitenoise.android.ui.theme.ConnectedRowShape
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -61,6 +67,30 @@ internal fun QuickInfoAction(
     buttonModifier: Modifier = Modifier,
     explanation: Explanation? = null,
 ) {
+    val amoledBorder = amoledOutlineBorder()
+    val buttonColors =
+        if (amoledBorder != null) {
+            IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+            )
+        } else {
+            IconButtonDefaults.filledTonalIconButtonColors()
+        }
+    val borderModifier =
+        if (amoledBorder != null) {
+            val pillBorder =
+                if (enabled) {
+                    amoledBorder
+                } else {
+                    BorderStroke(amoledBorder.width, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.24f))
+                }
+            Modifier.border(pillBorder, CircleShape)
+        } else {
+            Modifier
+        }
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -69,10 +99,12 @@ internal fun QuickInfoAction(
         FilledTonalIconButton(
             onClick = onClick,
             enabled = enabled,
+            colors = buttonColors,
             modifier =
                 buttonModifier
                     .fillMaxWidth()
                     .height(56.dp)
+                    .then(borderModifier)
                     .semantics { state?.let { stateDescription = it } }
                     .explainOnLongPress(explanation),
         ) {
@@ -103,7 +135,7 @@ internal fun ChatInfoQuickActions(
 ) {
     val gap = WhiteNoiseSpacing.Related
     val columnGap = Dimens.spaceXs
-    val profileLabel = stringResource(R.string.about)
+    val profileLabel = stringResource(R.string.profile)
     val addMembersLabel = stringResource(R.string.add_member)
     val muteLabel = stringResource(muteControl.labelRes)
     val disappearingLabel = stringResource(R.string.disappearing)
@@ -121,55 +153,99 @@ internal fun ChatInfoQuickActions(
     ) {
         val actionModifier = Modifier.width(quickActionWidth(maxWidth, columnGap, labels))
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(columnGap),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(columnGap, Alignment.CenterHorizontally),
             verticalArrangement = Arrangement.spacedBy(gap),
         ) {
-            if (onOpenProfile != null) {
-                val profileLaunch = rememberMeasuredControlClick(onOpenProfile)
-                QuickInfoAction(
-                    label = profileLabel,
-                    icon = R.drawable.ic_person,
-                    onClick = profileLaunch.second,
-                    modifier = actionModifier,
-                    buttonModifier = profileLaunch.first,
-                )
-            }
-            if (onAddMembers != null) {
-                QuickInfoAction(
-                    label = addMembersLabel,
-                    icon = R.drawable.ic_group_add,
-                    onClick = onAddMembers,
-                    enabled = addMembersEnabled,
-                    explanation = chatsExplanation(R.string.add_member, R.string.explanation_chat_info_add_members),
-                    modifier = actionModifier,
-                )
-            }
-            QuickInfoAction(
-                label = muteLabel,
-                icon = muteControl.iconRes,
-                enabled = !muteControl.pending,
-                explanation = chatsExplanation(muteControl.labelRes, muteControl.explanationRes),
-                onClick = muteControl::toggle,
-                modifier = actionModifier,
+            ChatInfoQuickActionButtons(
+                actionModifier = actionModifier,
+                profileLabel = profileLabel,
+                onOpenProfile = onOpenProfile,
+                addMembersLabel = addMembersLabel,
+                onAddMembers = onAddMembers,
+                addMembersEnabled = addMembersEnabled,
+                muteLabel = muteLabel,
+                muteControl = muteControl,
+                disappearingLabel = disappearingLabel,
+                disappearingState = disappearingState,
+                disappearingEnabled = disappearingEnabled,
+                onOpenDisappearing = onOpenDisappearing,
+                searchLabel = searchLabel,
+                onOpenSearch = onOpenSearch,
             )
-            QuickInfoAction(
-                label = disappearingLabel,
-                icon = R.drawable.ic_timer,
-                state = disappearingState,
-                enabled = disappearingEnabled,
-                explanation = chatsExplanation(R.string.disappearing, R.string.explanation_chat_info_disappearing),
-                onClick = onOpenDisappearing,
-                modifier = actionModifier,
-            )
-            if (onOpenSearch != null) {
-                QuickInfoAction(
-                    label = searchLabel,
-                    icon = R.drawable.ic_search,
-                    onClick = onOpenSearch,
-                    modifier = actionModifier,
-                )
-            }
         }
+    }
+}
+
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+private fun ChatInfoQuickActionButtons(
+    actionModifier: Modifier,
+    profileLabel: String,
+    onOpenProfile: ((Rect?) -> Unit)?,
+    addMembersLabel: String,
+    onAddMembers: (() -> Unit)?,
+    addMembersEnabled: Boolean,
+    muteLabel: String,
+    muteControl: ConversationMuteControl,
+    disappearingLabel: String,
+    disappearingState: String,
+    disappearingEnabled: Boolean,
+    onOpenDisappearing: () -> Unit,
+    searchLabel: String,
+    onOpenSearch: (() -> Unit)?,
+) {
+    if (onOpenProfile != null) {
+        val profileLaunch = rememberMeasuredControlClick(onOpenProfile)
+        QuickInfoAction(
+            label = profileLabel,
+            icon = R.drawable.ic_person,
+            onClick = profileLaunch.second,
+            modifier = actionModifier,
+            buttonModifier = profileLaunch.first,
+        )
+    }
+    if (onAddMembers != null) {
+        val (addOrigin, openAddMembers) =
+            rememberSettingsRouteClick(
+                context = null,
+                routeKey = "add-members",
+                onClick = onAddMembers,
+            )
+        QuickInfoAction(
+            label = addMembersLabel,
+            icon = R.drawable.ic_group_add,
+            onClick = openAddMembers,
+            enabled = addMembersEnabled,
+            buttonModifier = addOrigin.testTag("chat_info.add_people"),
+            explanation = chatsExplanation(R.string.add_member, R.string.explanation_chat_info_add_members),
+            modifier = actionModifier,
+        )
+    }
+    QuickInfoAction(
+        label = muteLabel,
+        icon = muteControl.iconRes,
+        enabled = !muteControl.pending,
+        explanation = chatsExplanation(muteControl.labelRes, muteControl.explanationRes),
+        onClick = muteControl::toggle,
+        modifier = actionModifier,
+    )
+    QuickInfoAction(
+        label = disappearingLabel,
+        icon = R.drawable.ic_timer,
+        state = disappearingState,
+        enabled = disappearingEnabled,
+        explanation = chatsExplanation(R.string.disappearing, R.string.explanation_chat_info_disappearing),
+        onClick = onOpenDisappearing,
+        modifier = actionModifier,
+    )
+    if (onOpenSearch != null) {
+        QuickInfoAction(
+            label = searchLabel,
+            icon = R.drawable.ic_search,
+            onClick = onOpenSearch,
+            modifier = actionModifier,
+        )
     }
 }
 

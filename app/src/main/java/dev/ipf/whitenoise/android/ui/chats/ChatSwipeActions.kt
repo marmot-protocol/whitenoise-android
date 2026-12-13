@@ -106,7 +106,7 @@ internal fun ChatSwipeActions(
             right = right,
             onDistance = { distance, side ->
                 direction = side
-                state.dragTo(distance)
+                state.dragTo(distance, side)
             },
             onRelease = { side ->
                 state.release {

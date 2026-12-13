@@ -31,6 +31,7 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.FocusedMessageAction
 import dev.ipf.whitenoise.android.ui.conversation.messages.FocusedMessageActions
 import dev.ipf.whitenoise.android.ui.conversation.reactions.CompleteReactionDetailsSheet
 import dev.ipf.whitenoise.android.ui.conversation.reactions.LocalReactionMotion
+import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionDetailsHorizontalAlignment
 import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionDetailsSummaryClearance
 import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionPillFlow
 import dev.ipf.whitenoise.android.ui.conversation.reactions.localReactionOverlay
@@ -262,6 +263,7 @@ private fun GroupSystemReactions(
             onDismissRequest = { surface.detailsOpen = false },
             initialEmoji = surface.detailsEmoji,
             summaryClearance = pillsHeight,
+            horizontalAlignment = ReactionDetailsHorizontalAlignment.Center,
         )
     }
 }

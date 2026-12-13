@@ -4,35 +4,82 @@
   "categories": {
     "composable_surfaces": [
       {
-        "surface": "R.string.translation_automatic",
+        "surface": "GroupDetailsContentRoute",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
-        "anchor": "R.string.translation_automatic",
+        "anchor": "fun GroupDetailsContentRoute(",
         "test_ids": [
+          "GRP-001",
+          "GRP-004"
+        ]
+      },
+      {
+        "surface": "ChatSettingsScreen",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
+        "anchor": "fun ChatSettingsScreen(",
+        "test_ids": [
+          "GRP-001",
+          "SYS-015"
+        ]
+      },
+      {
+        "surface": "ChatSettingsPreferencesGroup",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
+        "anchor": "fun ChatSettingsPreferencesGroup(",
+        "test_ids": [
+          "GRP-001",
           "SET-033"
         ]
       },
       {
-        "surface": "GroupDetailsOverviewActions",
+        "surface": "ChatSettingsActionsGroup",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
-        "anchor": "fun GroupDetailsOverviewActions(",
+        "anchor": "fun ChatSettingsActionsGroup(",
         "test_ids": [
-          "GRP-001"
+          "GRP-001",
+          "SYS-015"
+        ]
+      },
+      {
+        "surface": "DmGroupsRoute",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
+        "anchor": "fun DmGroupsRoute(",
+        "test_ids": [
+          "ACC-008",
+          "ACC-022"
+        ]
+      },
+      {
+        "surface": "DmGroupsScreen",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
+        "anchor": "fun DmGroupsScreen(",
+        "test_ids": [
+          "ACC-008",
+          "ACC-022"
+        ]
+      },
+      {
+        "surface": "GroupDetailsDisappearingDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
+        "anchor": "fun GroupDetailsDisappearingDialog(",
+        "test_ids": [
+          "GRP-001",
+          "GRP-017"
         ]
       }
     ],
     "settings_controls": [
       {
-        "surface": "string:advanced",
+        "surface": "string:chat_settings_section",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
-        "anchor": "R.string.advanced",
+        "anchor": "R.string.chat_settings_section",
         "test_ids": [
           "GRP-001"
         ]
       },
       {
-        "surface": "string:chat_actions",
+        "surface": "string:notifications",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
-        "anchor": "R.string.chat_actions",
+        "anchor": "R.string.notifications",
         "test_ids": [
           "GRP-001"
         ]
@@ -46,17 +93,18 @@
         ]
       },
       {
-        "surface": "string:collapse_long_messages",
+        "surface": "string:chat_reading_and_language",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
-        "anchor": "R.string.collapse_long_messages",
+        "anchor": "R.string.chat_reading_and_language",
         "test_ids": [
-          "GRP-001"
+          "GRP-001",
+          "SET-033"
         ]
       },
       {
-        "surface": "string:collapse_long_messages_subtitle",
+        "surface": "string:chat_folders_title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
-        "anchor": "R.string.collapse_long_messages_subtitle",
+        "anchor": "R.string.chat_folders_title",
         "test_ids": [
           "GRP-001"
         ]
@@ -70,45 +118,63 @@
         ]
       },
       {
-        "surface": "string:sounds_and_notifications",
+        "surface": "string:archive_chat",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
-        "anchor": "R.string.sounds_and_notifications",
+        "anchor": "R.string.archive_chat",
         "test_ids": [
           "GRP-001"
         ]
       },
       {
-        "surface": "string:tts_auto_read_title",
+        "surface": "string:unarchive_chat",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
-        "anchor": "R.string.tts_auto_read_title",
+        "anchor": "R.string.unarchive_chat",
         "test_ids": [
           "GRP-001"
+        ]
+      },
+      {
+        "surface": "string:profile_groups_section",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
+        "anchor": "R.string.profile_groups_section",
+        "test_ids": [
+          "ACC-008",
+          "ACC-022"
         ]
       }
     ],
     "source_coverage": [
-      {
-        "surface": "R.string.advanced",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
-        "anchor": "R.string.advanced",
-        "test_ids": [
-          "GRP-001"
-        ]
-      },
-      {
-        "surface": "R.string.chat_actions",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
-        "anchor": "R.string.chat_actions",
-        "test_ids": [
-          "GRP-001"
-        ]
-      },
       {
         "surface": "R.string.chat_bubble_colors",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
         "anchor": "R.string.chat_bubble_colors",
         "test_ids": [
           "GRP-001"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_appearance_chat_bubble_colors",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
+        "anchor": "R.string.explanation_appearance_chat_bubble_colors",
+        "test_ids": [
+          "GRP-042"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_chat_info_reading_language",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
+        "anchor": "R.string.explanation_chat_info_reading_language",
+        "test_ids": [
+          "GRP-042"
+        ]
+      },
+      {
+        "surface": "R.string.chat_reading_default",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
+        "anchor": "R.string.chat_reading_default",
+        "test_ids": [
+          "GRP-001",
+          "SET-033"
         ]
       },
       {
@@ -133,6 +199,30 @@
         "anchor": "R.string.explanation_chat_info_copy_chat_link",
         "test_ids": [
           "GRP-042"
+        ]
+      },
+      {
+        "surface": "R.string.person_groups_in_common",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
+        "anchor": "R.string.person_groups_in_common",
+        "test_ids": [
+          "ACC-022"
+        ]
+      },
+      {
+        "surface": "R.string.person_add_to_group",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
+        "anchor": "R.string.person_add_to_group",
+        "test_ids": [
+          "ACC-008"
+        ]
+      },
+      {
+        "surface": "R.string.person_start_group",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
+        "anchor": "R.string.person_start_group",
+        "test_ids": [
+          "ACC-008"
         ]
       }
     ]

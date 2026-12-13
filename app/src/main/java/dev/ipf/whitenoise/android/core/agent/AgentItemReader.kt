@@ -49,7 +49,7 @@ internal object AgentItemReader {
                 itemId = item.itemId,
                 session = item.session,
                 turn = item.turn,
-                body = AgentItemBodyParser.parse(fields),
+                body = AgentItemBodyParser.parse(fields, item.harness),
                 outputCutLength = record.cutValue("output"),
                 // An agent-supplied count can exceed Int; clamp it rather than wrap it for the plural.
                 diffsCut = record.cutValue("diffs")?.coerceIn(0L, Int.MAX_VALUE.toLong())?.toInt() ?: 0,

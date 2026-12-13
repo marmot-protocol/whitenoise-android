@@ -12,6 +12,35 @@
         ]
       },
       {
+        "surface": "PersonRowAvatar",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/PersonRow.kt",
+        "anchor": "fun PersonRowAvatar(",
+        "test_ids": [
+          "NCH-001",
+          "SEC-014"
+        ]
+      },
+      {
+        "surface": "PersonRowHeadline",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/PersonRow.kt",
+        "anchor": "fun PersonRowHeadline(",
+        "test_ids": [
+          "NCH-001",
+          "NCH-013",
+          "PRO-014",
+          "PRO-015"
+        ]
+      },
+      {
+        "surface": "PersonRowTitleContent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/PersonRow.kt",
+        "anchor": "fun PersonRowTitleContent(",
+        "test_ids": [
+          "NCH-001",
+          "PRO-014"
+        ]
+      },
+      {
         "surface": "PersonRowLeading",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/PersonRow.kt",
         "anchor": "fun PersonRowLeading(",
@@ -22,7 +51,7 @@
       {
         "surface": "PersonRow Ready to chat icon",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/PersonRow.kt",
-        "anchor": "NameWithReadyToChat(ready, titleStyle)",
+        "anchor": "NameWithReadyToChat(ready, titleStyle, modifier = nameModifier)",
         "test_ids": [
           "NCH-013"
         ]

@@ -597,7 +597,7 @@ class ConversationGroupConvergenceParkedTest {
     private fun testAppState(): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(NoDrafts),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { ACCOUNT_ID },
             accounts = listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ACCOUNT_ID)),
             activeAccountRef = ACCOUNT_REF,
@@ -631,17 +631,6 @@ class ConversationGroupConvergenceParkedTest {
         override fun destroy() {
             destroyed.incrementAndGet()
         }
-    }
-
-    private object NoDrafts : DraftPersistence {
-        /** No drafts participate in convergence presentation. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Discards writes, drafts are irrelevant to this suite. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 
     private companion object {

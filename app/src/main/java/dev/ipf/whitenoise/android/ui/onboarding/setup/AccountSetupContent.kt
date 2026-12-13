@@ -18,7 +18,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -37,7 +36,6 @@ import dev.ipf.whitenoise.android.state.AppLockController
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.flow.first
 
 /** Lifecycle-aware route; the process-owned controller survives Activity recreation and signer handoff. */
@@ -224,10 +222,6 @@ private fun SetupDirectRelayRemoval(state: AccountSetupState) {
         .forEach { SetupFindingEvidence(it) }
 }
 
-/** Idle checkpoint inspection remains available even when a saved operation offers no mutation yet. */
-internal val AccountSetupState.checklistInspectionStep: OnboardingStepFfi?
-    get() = currentStep?.takeIf { !busy }?.step
-
 /**
  * Separates connection failure from a decision that became stale. Resume is pinned with the other actions, except in
  * the editor, where it stays here so the keyboard keeps room for the field being edited.
@@ -382,23 +376,3 @@ internal val setupEditorActions =
         OnboardingActionFfi.EDIT_RELAYS,
         OnboardingActionFfi.EDIT_DISCOVERY_RELAYS,
     )
-
-/** Preview the initial preflight before any network result is available. */
-@Preview
-@Composable
-private fun AccountSetupPreview() {
-    WhiteNoiseTheme {
-        AccountSetupContent(
-            AccountSetupState(busy = true),
-            {},
-            { _, _, _ -> },
-            {},
-            {},
-            {},
-            {},
-            {},
-            {},
-            { "Quiet Otter" },
-        )
-    }
-}

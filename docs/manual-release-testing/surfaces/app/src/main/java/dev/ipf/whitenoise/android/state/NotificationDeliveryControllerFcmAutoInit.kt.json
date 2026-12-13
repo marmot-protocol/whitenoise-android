@@ -10,6 +10,14 @@
         "test_ids": [
           "NTF-060"
         ]
+      },
+      {
+        "surface": "Last-account wipe disables auto-init and durably deletes the FCM token",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NotificationDeliveryControllerFcmAutoInit.kt",
+        "anchor": "internal suspend fun NotificationDeliveryController.forgetFcmTokenAfterLastAccount()",
+        "test_ids": [
+          "NTF-060"
+        ]
       }
     ]
   },

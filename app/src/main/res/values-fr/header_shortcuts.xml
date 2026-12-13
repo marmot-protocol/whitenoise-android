@@ -9,4 +9,6 @@
     <string name="header_shortcut_members">Membres</string>
     <string name="explanation_header_shortcut_members">Affiche un bouton Membres dans l’en-tête des discussions de groupe. Il ouvre la liste des membres. S’applique uniquement à cet appareil.</string>
     <string name="explanation_header_shortcut_add_members">Affiche un bouton d’ajout de membres dans les discussions de groupe où vous pouvez ajouter des personnes. S’applique uniquement à cet appareil.</string>
+    <string name="header_shortcut_agent">Agents</string>
+    <string name="explanation_header_shortcut_agent">Affiche un bouton Agents dans l’en-tête lorsque la discussion contient un agent IA. Il ouvre la même vue d’ensemble et la même activité que les détails de la discussion. S’applique uniquement à cet appareil.</string>
 </resources>

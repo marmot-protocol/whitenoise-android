@@ -12,6 +12,25 @@
           "MED-026",
           "MED-032"
         ]
+      },
+      {
+        "surface": "DecodedInlineAttachmentImage",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/InlineAttachmentImage.kt",
+        "anchor": "fun DecodedInlineAttachmentImage(",
+        "test_ids": [
+          "MED-001",
+          "MED-026",
+          "MED-042"
+        ]
+      },
+      {
+        "surface": "ThumbhashBackdrop",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/InlineAttachmentImage.kt",
+        "anchor": "fun ThumbhashBackdrop(",
+        "test_ids": [
+          "MED-001",
+          "MED-042"
+        ]
       }
     ],
     "source_coverage": [

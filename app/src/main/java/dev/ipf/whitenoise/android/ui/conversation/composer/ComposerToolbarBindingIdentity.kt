@@ -23,8 +23,42 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 internal data class ComposerToolbarGuards(
     val canReceiveContent: () -> Boolean,
     val canEditDraft: () -> Boolean,
+    val canComposeAction: () -> Boolean,
     val canActivate: () -> Boolean,
-)
+) {
+    /** Binds Plus-menu attachment guards to one composer frame's transaction state. */
+    fun plusMenu(
+        actions: Map<ComposerShortcut, () -> Unit>,
+        hidden: Set<ComposerShortcut>,
+        transactionActive: Boolean,
+        draftEditsOpen: Boolean,
+    ): ComposerPlusMenuActions = ComposerPlusMenuActions(this, actions, hidden, transactionActive, draftEditsOpen)
+}
+
+/** Binds Plus-menu attachment guards to one composer frame's transaction state. */
+internal class ComposerPlusMenuActions(
+    private val guards: ComposerToolbarGuards,
+    private val actions: Map<ComposerShortcut, () -> Unit>,
+    private val hidden: Set<ComposerShortcut>,
+    private val transactionActive: Boolean,
+    private val draftEditsOpen: Boolean,
+) {
+    /** Returns a guarded row callback for an unpinned attachment [shortcut], or null when unavailable. */
+    fun hidden(shortcut: ComposerShortcut): (() -> Unit)? =
+        dictationSafe(actions[shortcut].takeIf { shortcut in hidden }, shortcut in composerDictationAttachmentShortcuts)
+
+    /** Returns a guarded row callback for a Plus-menu [action], allowing dictation-safe actions during dictation. */
+    fun dictationSafe(
+        action: (() -> Unit)?,
+        allowedDuringDictation: Boolean = true,
+    ): (() -> Unit)? =
+        action
+            ?.takeUnless { transactionActive && !(draftEditsOpen && allowedDuringDictation) }
+            ?.let { target ->
+                val check = if (allowedDuringDictation) guards.canComposeAction else guards.canActivate
+                { if (check()) target() }
+            }
+}
 
 /** Builds remembered live receive, draft-edit, and full activation guards for one composer session. */
 @Composable
@@ -63,12 +97,14 @@ internal fun rememberComposerToolbarGuards(
                 voiceRecordingController?.isRecording != true &&
                 voiceReview?.clip == null
         }
-        val canActivate: () -> Boolean = {
-            canEditDraft() &&
-                dictationController.composerToolbarOpen(dictationAccountRef, dictationGroupIdHex) &&
-                !latestSendInFlight()
+        val canComposeAction: () -> Boolean = {
+            canEditDraft() && !latestSendInFlight()
         }
-        ComposerToolbarGuards(canReceiveContent, canEditDraft, canActivate)
+        val canActivate: () -> Boolean = {
+            canComposeAction() &&
+                dictationController.composerToolbarOpen(dictationAccountRef, dictationGroupIdHex)
+        }
+        ComposerToolbarGuards(canReceiveContent, canEditDraft, canComposeAction, canActivate)
     }
 }
 
@@ -118,6 +154,7 @@ internal fun composerAttachmentActions(
     onShareContact: (() -> Unit)?,
     onCreatePoll: (() -> Unit)?,
     onOpenStickers: (() -> Unit)?,
+    onSearchGifs: (() -> Unit)? = null,
 ): Map<ComposerShortcut, () -> Unit> =
     buildMap {
         onCaptureFromCamera?.let { put(ComposerShortcut.Camera, it) }
@@ -128,6 +165,7 @@ internal fun composerAttachmentActions(
         onShareContact?.let { put(ComposerShortcut.Contact, it) }
         onCreatePoll?.let { put(ComposerShortcut.Poll, it) }
         onOpenStickers?.let { put(ComposerShortcut.Sticker, it) }
+        onSearchGifs?.let { put(ComposerShortcut.Gif, it) }
     }
 
 /** Resolved visible toolbar shortcuts and Plus-menu hidden actions for one composer frame. */
@@ -135,7 +173,11 @@ internal data class ComposerToolbarInventory(
     val liveShortcuts: List<ComposerShortcut>,
     val hiddenAttachments: Set<ComposerShortcut>,
     val hiddenMenuShortcuts: Set<ComposerShortcut>,
-)
+) {
+    /** True when agent commands can open, whether Commands is pinned to the toolbar or left in the Plus menu. */
+    val offersCommands: Boolean
+        get() = ComposerShortcut.Commands in liveShortcuts || ComposerShortcut.Commands in hiddenMenuShortcuts
+}
 
 /** Capability flags for resolving which shortcuts appear in the toolbar vs. the Plus overflow menu. */
 internal data class ComposerToolbarCapabilities(
@@ -146,7 +188,6 @@ internal data class ComposerToolbarCapabilities(
     val agentCommands: List<AgentCommandSet>,
     val hasVoiceNote: Boolean,
     val editing: Boolean,
-    val hasGifSearch: Boolean,
 )
 
 /** Resolves available toolbar shortcuts and hidden Plus-menu entries from live composer capabilities. */
@@ -171,7 +212,7 @@ internal fun resolveComposerToolbarInventory(
     val hiddenAttachments = attachmentShortcuts - selectedSet
     // Unpinned text actions stay reachable from the Plus menu.
     val hiddenMenuShortcuts = hiddenAttachments + (composerMenuTextShortcuts intersect available) - selectedSet
-    val hasMoreActions = hiddenMenuShortcuts.isNotEmpty() || capabilities.hasGifSearch
+    val hasMoreActions = hiddenMenuShortcuts.isNotEmpty()
     val liveShortcuts = selectedShortcuts.filter { it != ComposerShortcut.More || hasMoreActions }
     return ComposerToolbarInventory(liveShortcuts, hiddenAttachments, hiddenMenuShortcuts)
 }
@@ -191,8 +232,7 @@ internal fun rememberComposerToolbarBindings(
     draftEditsOpen: Boolean,
     menuOffersDraftEdits: Boolean,
     onCustomize: (() -> Unit)?,
-    canActivate: () -> Boolean,
-    canEditDraft: () -> Boolean,
+    guards: ComposerToolbarGuards,
     onVoiceBounds: (Rect?) -> Unit,
     voiceLauncherVisible: Boolean,
     translate: ComposerTranslateToggle?,
@@ -200,13 +240,15 @@ internal fun rememberComposerToolbarBindings(
     commandsActive: () -> Boolean = { false },
 ): ComposerToolbarBindings {
     val guardedActions =
-        remember(attachmentActions, canActivate, canEditDraft) {
+        remember(attachmentActions, guards) {
             attachmentActions.mapValues { (shortcut, action) ->
-                if (shortcut == ComposerShortcut.Commands) {
-                    { if (canEditDraft()) action() }
-                } else {
-                    { if (canActivate()) action() }
-                }
+                val guard =
+                    when (shortcut) {
+                        ComposerShortcut.Commands -> guards.canEditDraft
+                        in composerDictationAttachmentShortcuts -> guards.canComposeAction
+                        else -> guards.canActivate
+                    }
+                { if (guard()) action() }
             }
         }
     return remember(
@@ -217,8 +259,7 @@ internal fun rememberComposerToolbarBindings(
         draftEditsOpen,
         menuOffersDraftEdits,
         onCustomize,
-        canActivate,
-        canEditDraft,
+        guards,
         onVoiceBounds,
         voiceLauncherVisible,
         translate,
@@ -234,8 +275,9 @@ internal fun rememberComposerToolbarBindings(
             draftEditsOpen = draftEditsOpen,
             menuOffersDraftEdits = menuOffersDraftEdits,
             onCustomize = onCustomize,
-            canActivate = canActivate,
-            canEditDraft = canEditDraft,
+            canActivate = guards.canActivate,
+            canEditDraft = guards.canEditDraft,
+            canComposeAction = guards.canComposeAction,
             onVoiceBounds = onVoiceBounds,
             voiceLauncherVisible = voiceLauncherVisible,
             translate = translate,

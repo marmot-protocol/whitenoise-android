@@ -193,4 +193,57 @@ class SettingsSearchCatalogTest {
         assertFalse(ids(withdrawn).contains("TextToSpeech.voice"))
         assertFalse(ids(withdrawn).contains("Home.update_controls"))
     }
+
+    @Test fun consolidatedCatalogPreservesSectionOrderAndAnchorOverrides() {
+        val byId = catalog.associateBy { it.id }
+        val expectedOrder =
+            listOf(
+                "home.Profile",
+                "Account.linked_devices",
+                "home.LearnWhiteNoise",
+                "home.VoiceNotes",
+                "Appearance.action_color",
+                "Data.manage_storage",
+                "ManageStorage.keep_media",
+                "Data.reset",
+                "DevicePrivacy.screen_security",
+                "TextToSpeech.engine",
+                "Dictation.provider",
+                "DiagnosticsImprovements.delivery",
+                "Developer.developer_mode",
+                "AiAgents.public_key",
+                "ChatFolders.restore",
+                "CustomEmoji.emoji_sets",
+                "CustomEmoji.choose_photo",
+                "AccountKeys.copy_private_key",
+            )
+        val positions = expectedOrder.map { id -> catalog.indexOfFirst { it.id == id } }
+        assertTrue(positions.all { it >= 0 })
+        assertEquals(positions.sorted(), positions)
+
+        val linkedDevices = byId.getValue("Account.linked_devices")
+        assertEquals("search.Account.1", linkedDevices.itemKey)
+        assertEquals("linked_devices", linkedDevices.rowKey)
+        assertEquals(R.string.settings_search_alias_linked_devices, linkedDevices.aliasesRes)
+        assertTrue(linkedDevices.accountRequired)
+
+        val learn = byId.getValue("home.LearnWhiteNoise")
+        assertEquals(SettingsDetail.LearnWhiteNoise, learn.destination)
+        assertEquals(R.string.settings_help_support, learn.categoryRes)
+        assertFalse(learn.accountRequired)
+
+        assertEquals("keep", byId.getValue("ManageStorage.keep_media").rowKey)
+        assertEquals("search.DataUsage.10", byId.getValue("Data.manage_storage").itemKey)
+        assertEquals("search.DictationSettings.4", byId.getValue("Dictation.provider").itemKey)
+        val delivery = byId.getValue("DiagnosticsImprovements.delivery")
+        assertEquals("search.DiagnosticsImprovements.delivery", delivery.itemKey)
+        assertEquals("audit_delivery_status", delivery.rowKey)
+        assertEquals("audit_retention", byId.getValue("DiagnosticsImprovements.retention").rowKey)
+        assertEquals("select_audit_files", byId.getValue("DiagnosticsImprovements.choose_audit_files").rowKey)
+        val emojiSets = byId.getValue("CustomEmoji.emoji_sets")
+        assertEquals(SettingsDetail.EmojiSets, emojiSets.destination)
+        assertEquals(null, emojiSets.itemKey)
+        assertEquals(null, emojiSets.rowKey)
+        assertTrue(emojiSets.accountRequired)
+    }
 }

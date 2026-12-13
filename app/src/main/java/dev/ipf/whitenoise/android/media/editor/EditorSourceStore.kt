@@ -199,6 +199,7 @@ internal class EditorSourceStore(
                 leases
                     .filterKeys { it in validReferences }
                     .mapValues { (id, lease) -> lease.copy(references = requireNotNull(validReferences[id])) }
+            if (stale.isEmpty() && updated == leases) return 0
             if (!persistLocked(updated)) return null
             stale.forEach {
                 payloads.remove(it)

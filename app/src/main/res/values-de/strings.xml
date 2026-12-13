@@ -456,6 +456,10 @@
     <string name="giphy_preview_loading">Vorschau wird geladen</string>
     <string name="giphy_preview_unavailable">Vorschau nicht verfügbar</string>
     <string name="giphy_send_result">GIF senden: %1$s</string>
+    <string name="giphy_browse_trending">Beliebte GIFs durchsuchen</string>
+    <string name="giphy_load_more">Mehr laden</string>
+    <string name="giphy_load_more_failed">Weitere GIFs konnten nicht geladen werden</string>
+    <string name="giphy_clear_search">Suche löschen</string>
     <string name="copy_text">Text kopieren</string>
     <string name="select_text">Text auswählen</string>
     <string name="open_emoji_picker">Emoji-Auswahl öffnen</string>
@@ -1831,6 +1835,7 @@
     <string name="tts_bar_preparing">Sprachausgabe wird vorbereitet…</string>
     <string name="tts_bar_pause">Vorlesen pausieren</string>
     <string name="tts_bar_play">Vorlesen fortsetzen</string>
+    <string name="tts_bar_retry">Vorlesen wiederholen</string>
     <string name="tts_bar_skip_previous">Vorheriger Satz</string>
     <string name="tts_bar_skip_next">Nächster Satz</string>
     <string name="tts_bar_previous_message">Vorherige Nachricht</string>
@@ -1861,6 +1866,9 @@
     <string name="tts_returning_to_passage">Zur vorgelesenen Passage zurückkehren…</string>
     <string name="tts_resume_follow">Erneut dem Vorlesen folgen</string>
     <string name="tts_bar_error">Vorlesen fehlgeschlagen</string>
+    <string name="tts_bar_error_retry">Vorlesen fehlgeschlagen. Zum Wiederholen tippen.</string>
+    <string name="tts_bar_network_error_retry">Netzwerksprache nicht verfügbar. Zum Wiederholen tippen.</string>
+    <string name="tts_bar_focus_error_retry">Eine andere App verwendet Audio. Zum Wiederholen tippen.</string>
     <string name="tts_bar_history_loading">Weitere Nachrichten werden geladen…</string>
     <string name="tts_bar_history_error">Weitere Nachrichten konnten nicht geladen werden. Zum Wiederholen erneut tippen.</string>
     <string name="tts_auto_read_title">Nachrichten vorlesen</string>
@@ -2334,7 +2342,6 @@
     <string name="app_unlock">Entsperren</string>
     <string name="app_unlock_checking">App-Schutz wird geprüft…</string>
     <string name="support_contact_title">Hilfe von White Noise</string>
-    <string name="support_contact_subtitle">Fragen, Probleme und Vorschläge</string>
     <string name="support_contact_explainer">Stelle dem Team, das White Noise entwickelt, eine Frage, melde ein Problem oder teile Feedback.</string>
     <string name="support_relays_attention">Profil-Relays benötigen Aufmerksamkeit</string>
     <string name="support_open_relays">Relays öffnen</string>
@@ -2444,6 +2451,7 @@
         <item quantity="other">%1$d Chat-Relays</item>
     </plurals>
     <string name="profile_actions">Profilaktionen</string>
+    <string name="profile_groups_section">Gruppen</string>
     <string name="group_actions">Gruppenaktionen</string>
     <string name="remove_from_group">Aus Gruppe entfernen</string>
     <string name="make_admin_question">%1$s zum Admin machen?</string>
@@ -2751,6 +2759,8 @@
     <string name="chat_batch_order_unconfirmed">Die Reihenfolge der angehefteten Unterhaltungen konnte nicht bestätigt werden. Prüfe die Unterhaltungsliste, bevor du Unterhaltungen erneut verschiebst.</string>
     <string name="public_jpeg_preview_image">Vorschau eines verlinkten JPEG-Bildes</string>
     <string name="public_jpeg_preview_save_failed">Diese Einstellung ließ sich nicht speichern. Versuche es erneut.</string>
+    <string name="remote_giphy_auto_load_title">Externe GIFs automatisch laden</string>
+    <string name="remote_giphy_auto_load_privacy">Standardmäßig aus. Beim Laden von GIFs erfährt GIPHY deine IP-Adresse und das angeforderte GIF. Nutzt deine Foto-Download-Regeln. Ist die Option aus, tippe zum Laden auf ein GIF.</string>
     <string name="appearance_accessibility_preview">Lesbarkeitsvorschau</string>
     <string name="appearance_preview_rtl">Layout von rechts nach links anzeigen</string>
     <string name="appearance_preview_large_text">Größeren Text anzeigen</string>
@@ -2958,23 +2968,56 @@
     <string name="first_run_account_failed">Dein Konto konnte nicht erstellt werden. Versuche es erneut oder melde dich bei einem bestehenden Konto an.</string>
     <string name="first_run_search_people">Personen nach Name oder npub suchen</string>
     <string name="first_run_connect_agent">Deinen Agenten verbinden</string>
-    <string name="first_run_greeting">Hallo, %1$s!</string>
-    <string name="first_run_ready_detail">Dein Konto ist bereit. Keine Telefonnummer, keine E-Mail, kein Warten.</string>
+    <string name="first_run_greeting">Hallo, %1$s</string>
+    <string name="first_run_instant_setup">Du kannst loschatten. Ja, jetzt schon.</string>
+    <string name="first_run_quick_tour">Kurze Tour starten</string>
+    <string name="first_run_learn_title">Einfach privat chatten</string>
+    <string name="first_run_learn_intro">Chatte mit Freunden oder starte eine Gruppe. Deine Nachrichten sind Ende-zu-Ende-verschlüsselt. Du brauchst weder eine Telefonnummer noch eine E-Mail-Adresse.</string>
+    <string name="learn_example_coffee">Ich halte uns einen Tisch frei.</string>
+    <string name="first_run_learn_share">Zeig jemandem deinen QR-Code oder schick einen Link zu deinem Profil. So kann dir die Person schreiben, ohne deine Telefonnummer zu kennen.</string>
+    <string name="first_run_learn_find">Tippe auf dem Startbildschirm auf „Leute finden“, um einen QR-Code zu scannen, einen Link einzufügen oder nach einem Namen zu suchen.</string>
+    <string name="first_run_learn_groups">Du planst eine Überraschungsparty? Tippe auf „Neue Gruppe“ und wähle aus, wen du einladen willst. Nur die Mitglieder der Gruppe können mitlesen.</string>
+    <string name="first_run_learn_actions">%1$s zum Antworten. Zum Reagieren gedrückt halten.</string>
     <string name="first_run_change_name">Namen ändern</string>
-    <string name="first_run_change_name_detail">Diesen Namen sehen andere, wenn du deinen Kontakt teilst oder ihnen schreibst.</string>
     <string name="first_run_find_people">Leute finden</string>
-    <string name="first_run_share_contact">Deinen Kontakt teilen</string>
-    <string name="first_run_say_hi_team">Sag Hallo zum White-Noise-Team</string>
-    <string name="first_run_sign_in_existing">Mit bestehendem Konto anmelden</string>
+    <string name="first_run_share_contact">Kontakt teilen</string>
+    <string name="first_run_say_hi_team">Mit dem Team chatten</string>
+    <string name="first_run_sign_in_existing">Anmelden</string>
     <string name="first_run_setting_up">Dein Konto wird eingerichtet …</string>
-    <string name="first_run_find_detail">Bitte deine Freundin oder deinen Freund um den White-Noise-Kontakt. Füge ihn hier ein oder scanne den QR-Code.</string>
-    <string name="first_run_contact_field">Kontaktlink oder Schlüssel</string>
-    <string name="first_run_contact_invalid">Das ist kein White-Noise-Kontakt. Prüfe, was du kopiert hast, und versuche es erneut.</string>
+    <string name="first_run_contact_field">Kontaktlink oder öffentlicher Schlüssel</string>
+    <string name="first_run_contact_invalid">Das ist kein White-Noise-Kontakt. Versuche „Nach Namen suchen“.</string>
+    <string name="first_run_contact_blocked">Halte deine Anmeldedaten geheim. Verwende einen öffentlichen Schlüssel oder Kontaktlink.</string>
     <string name="first_run_search_by_name">Nach Namen suchen</string>
     <string name="low_data_mode_title">Datensparmodus</string>
     <string name="low_data_mode_subtitle">Automatische Downloads pausieren, kleinere Medien senden und Vorladen im Hintergrund überspringen</string>
     <string name="low_data_mode_downloads_paused">Pausiert, solange der Datensparmodus aktiv ist</string>
     <string name="low_data_mode_quality_capped">Auf Niedrig begrenzt, solange der Datensparmodus aktiv ist</string>
     <string name="explanation_privacy_data_low_data_mode">Reduziert den Datenverbrauch, indem automatische Mediendownloads pausiert, gesendete Fotos, Sprachnachrichten und Kameravideos auf Niedrig begrenzt, das Vorladen von Avataren im Hintergrund deaktiviert und automatische App-Update-Prüfungen verschoben werden. Deine gespeicherten Einstellungen werden beim Ausschalten wiederhergestellt.</string>
+    <!-- Section headings and hub titles for restructured group and chat details -->
+    <string name="chat_settings_section">Chat-Einstellungen</string>
+    <string name="chat_reading_and_language">Lesen &amp; Sprache</string>
+    <string name="chat_reading_default">Standard</string>
+    <string name="chat_reading_collapse_on">Lange Nachrichten eingeklappt</string>
+    <string name="chat_reading_translate_on">Automatisch übersetzen: Ein</string>
+    <string name="chat_reading_translate_off">Automatisch übersetzen: Aus</string>
+    <string name="group_management_title">Gruppenverwaltung</string>
+    <string name="group_policy_section">Gruppenrichtlinie</string>
+    <string name="group_policy_admin_only_hint">Nur Admins können die Gruppenrichtlinie ändern.</string>
+    <string name="group_reset_device_only_subtitle">Löscht Verlauf und Verschlüsselungszustand nur auf diesem Gerät</string>
+    <string name="chat_abandon_device_only_subtitle">Entfernt diesen Chat nur auf diesem Gerät; es wird nichts gesendet</string>
+    <string name="profile_mute_in_group_subtitle">Benachrichtigungen von dieser Person in dieser Gruppe ausblenden</string>
+    <string name="profile_muted_in_group_subtitle">Benachrichtigungen von dieser Person sind in dieser Gruppe ausgeblendet</string>
+    <string name="profile_notes_saved">Notizen gespeichert</string>
+    <string name="chat_transcript_section">Transkript</string>
+    <string name="group_members_pending_summary">%1$s, %2$d ausstehend</string>
+    <plurals name="group_member_count">
+        <item quantity="one">%1$d Mitglied</item>
+        <item quantity="other">%1$d Mitglieder</item>
+    </plurals>
+    <plurals name="profile_shared_group_count">
+        <item quantity="one">%1$d Gruppe</item>
+        <item quantity="other">%1$d Gruppen</item>
+    </plurals>
+    <string name="profile_contact_settings_title">Kontakteinstellungen</string>
 </resources>
 

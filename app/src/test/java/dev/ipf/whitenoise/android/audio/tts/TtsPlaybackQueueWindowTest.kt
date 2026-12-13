@@ -10,114 +10,93 @@ import org.junit.Test
 class TtsPlaybackQueueWindowTest {
     @Test
     fun deferredNextMessageAtTailReportsTheEdgeWithoutCompleting() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(
-            ttsMessages(
-                ttsMessageWithId("a", "alice", "Alice", "One."),
-                ttsMessageWithId("b", "bob", "Bob", "Two."),
-            ),
-        )
-        queue.onDone(harness.utteranceId(0))
-        val stateAtTail = queue.state.value
+        val harness = startedQueue(aliceMessage("One.", id = "a"), bobMessage("Two.", id = "b"))
+        harness.complete(0)
+        val stateAtTail = harness.state
 
-        assertEquals(TtsNavigationOutcome.AtNewerEdge, queue.skipNextMessage(deferAtEdge = true))
+        assertEquals(TtsNavigationOutcome.AtNewerEdge, harness.queue.skipNextMessage(deferAtEdge = true))
 
-        assertEquals(stateAtTail, queue.state.value)
+        assertEquals(stateAtTail, harness.state)
         assertEquals(0, harness.terminalCalls)
 
         // Without deferral the same position keeps its natural completion.
-        assertEquals(TtsNavigationOutcome.Completed, queue.skipNextMessage())
+        assertEquals(TtsNavigationOutcome.Completed, harness.queue.skipNextMessage())
         assertEquals(1, harness.terminalCalls)
     }
 
     @Test
     fun deferredPreviousMessageAtHeadReportsTheEdgeWithoutMoving() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(
-            ttsMessages(
-                ttsMessageWithId("a", "alice", "Alice", "One."),
-                ttsMessageWithId("b", "bob", "Bob", "Two."),
-            ),
-        )
-        val stateAtHead = queue.state.value
+        val harness = startedQueue(aliceMessage("One.", id = "a"), bobMessage("Two.", id = "b"))
+        val stateAtHead = harness.state
         val enqueuedBefore = harness.enqueued.size
 
-        assertEquals(TtsNavigationOutcome.AtOlderEdge, queue.skipPreviousMessage(deferAtEdge = true))
+        assertEquals(TtsNavigationOutcome.AtOlderEdge, harness.queue.skipPreviousMessage(deferAtEdge = true))
 
-        assertEquals(stateAtHead, queue.state.value)
+        assertEquals(stateAtHead, harness.state)
         assertEquals(enqueuedBefore, harness.enqueued.size)
     }
 
     @Test
     fun deferredSentenceNavigationCrossesOnlyAtRealBoundaries() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(
-            ttsMessages(
+        val harness =
+            startedQueue(
                 ttsMessageWithChunks(
                     senderKey = "alice",
                     senderDisplayName = "Alice",
                     preview = "One long. Two.",
                     chunks = listOf("One" to 0, "long." to 0, "Two." to 1),
                 ),
-            ),
-        )
+            )
 
         // Mid-first-sentence: previous restarts the sentence within the window.
-        queue.onDone(harness.utteranceId(0))
-        assertEquals(TtsNavigationOutcome.Moved, queue.skipPreviousSentence(deferAtEdge = true))
-        assertEquals(0, queue.state.value.chunkIndex)
+        harness.complete(0)
+        assertEquals(TtsNavigationOutcome.Moved, harness.queue.skipPreviousSentence(deferAtEdge = true))
+        assertEquals(0, harness.state.chunkIndex)
 
         // The very first chunk is a genuine older boundary.
-        assertEquals(TtsNavigationOutcome.AtOlderEdge, queue.skipPreviousSentence(deferAtEdge = true))
-        assertEquals(0, queue.state.value.chunkIndex)
+        assertEquals(TtsNavigationOutcome.AtOlderEdge, harness.queue.skipPreviousSentence(deferAtEdge = true))
+        assertEquals(0, harness.state.chunkIndex)
 
         // The last sentence is a genuine newer boundary.
-        assertEquals(TtsNavigationOutcome.Moved, queue.skipNextSentence(deferAtEdge = true))
-        assertEquals(TtsNavigationOutcome.AtNewerEdge, queue.skipNextSentence(deferAtEdge = true))
+        assertEquals(TtsNavigationOutcome.Moved, harness.queue.skipNextSentence(deferAtEdge = true))
+        assertEquals(TtsNavigationOutcome.AtNewerEdge, harness.queue.skipNextSentence(deferAtEdge = true))
         assertEquals(0, harness.terminalCalls)
     }
 
     @Test
     fun aDeferredTerminalParksOnlyAfterTheMessagesLastSentence() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
         val preview = "One. Two. Three."
-        queue.start(ttsMessages(ttsMessageWithId("a", "alice", "Alice", "One.", "Two.", "Three.")))
-        assertEquals(TtsNavigationOutcome.AtNewerEdge, queue.skipNextMessage(deferAtEdge = true))
+        val harness = startedQueue(aliceMessage("One.", "Two.", "Three.", id = "a"))
+        assertEquals(TtsNavigationOutcome.AtNewerEdge, harness.queue.skipNextMessage(deferAtEdge = true))
 
-        queue.onDone(harness.utteranceId(0))
-        assertEquals(speakingTts(1, 3, 0, 1, preview, sentenceIndex = 1, sentenceCount = 3), queue.state.value)
+        harness.complete(0)
+        assertEquals(speakingTts(1, 3, 0, 1, preview, sentenceIndex = 1, sentenceCount = 3), harness.state)
         // The sentence before the last still advances normally: parking here
         // would report sentence 2 of 3 while the third one plays.
-        queue.onDone(harness.utteranceId(1))
-        assertEquals(speakingTts(2, 3, 0, 1, preview, sentenceIndex = 2, sentenceCount = 3), queue.state.value)
+        harness.complete(1)
+        assertEquals(speakingTts(2, 3, 0, 1, preview, sentenceIndex = 2, sentenceCount = 3), harness.state)
 
-        queue.onDone(harness.utteranceId(2))
+        harness.complete(2)
 
         // Only the real terminal parks, and parking is not completing.
-        assertEquals(speakingTts(2, 3, 0, 1, preview, sentenceIndex = 2, sentenceCount = 3), queue.state.value)
+        assertEquals(speakingTts(2, 3, 0, 1, preview, sentenceIndex = 2, sentenceCount = 3), harness.state)
         assertEquals(0, harness.terminalCalls)
     }
 
     @Test
     fun appendingBehindAParkedTerminalResumesOnTheFirstAppendedSentence() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(ttsMessages(ttsMessageWithId("a", "alice", "Alice", "One.")))
-        assertEquals(TtsNavigationOutcome.AtNewerEdge, queue.skipNextMessage(deferAtEdge = true))
-        queue.onDone(harness.utteranceId(0))
+        val harness = startedQueue(aliceMessage("One.", id = "a"))
+        assertEquals(TtsNavigationOutcome.AtNewerEdge, harness.queue.skipNextMessage(deferAtEdge = true))
+        harness.complete(0)
 
-        val appended = queue.append(ttsMessages(ttsMessageWithId("b", "bob", "Bob", "Two.", "Three.", "Four.")))
+        val appended = harness.queue.append(listOf(bobMessage("Two.", "Three.", "Four.", id = "b")))
 
         // The parked chunk was already spoken, so progress moves onto the
         // arrival's FIRST sentence — its last would skip everything before it.
         assertEquals(true, appended)
         assertEquals(
             speakingTts(1, 4, 1, 2, "Two. Three. Four.", sentenceIndex = 0, sentenceCount = 3),
-            queue.state.value,
+            harness.state,
         )
         assertEquals(listOf("Bob: Two.", "Three.", "Four."), harness.lastSpokenTexts(3))
         assertEquals(0, harness.terminalCalls)
@@ -125,74 +104,56 @@ class TtsPlaybackQueueWindowTest {
 
     @Test
     fun aRetainedSettlePausesAParkedTerminalAndKeepsItsCursor() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(ttsMessages(ttsMessageWithId("a", "alice", "Alice", "One.", "Two.")))
-        assertEquals(TtsNavigationOutcome.AtNewerEdge, queue.skipNextMessage(deferAtEdge = true))
-        queue.onDone(harness.utteranceId(0))
-        queue.onDone(harness.utteranceId(1))
+        val harness = startedQueue(aliceMessage("One.", "Two.", id = "a"))
+        assertEquals(TtsNavigationOutcome.AtNewerEdge, harness.queue.skipNextMessage(deferAtEdge = true))
+        harness.complete(0, 1)
 
-        queue.settleEdgeRequest(TtsEdgeSettlement.Retained)
+        harness.queue.settleEdgeRequest(TtsEdgeSettlement.Retained)
 
         // Nothing is left to speak, so the session parks as a pause the user
         // can resume or re-tap from — never as silent playback.
-        assertEquals(
-            pausedTts(1, 2, 0, 1, "One. Two.", sentenceIndex = 1, sentenceCount = 2),
-            queue.state.value,
-        )
+        assertEquals(pausedTts(1, 2, 0, 1, "One. Two.", sentenceIndex = 1, sentenceCount = 2), harness.state)
         assertEquals(0, harness.terminalCalls)
 
-        queue.resume()
+        harness.queue.resume()
 
-        assertEquals(speakingTts(1, 2, 0, 1, "One. Two.", sentenceIndex = 1, sentenceCount = 2), queue.state.value)
+        assertEquals(speakingTts(1, 2, 0, 1, "One. Two.", sentenceIndex = 1, sentenceCount = 2), harness.state)
         assertEquals(listOf("Two."), harness.lastSpokenTexts(1))
     }
 
     @Test
     fun aSettleForARequestTheQueueMovedPastIsInert() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(ttsMessages(ttsMessageWithId("a", "alice", "Alice", "One.", "Two.")))
-        assertEquals(TtsNavigationOutcome.AtNewerEdge, queue.skipNextMessage(deferAtEdge = true))
+        val harness = startedQueue(aliceMessage("One.", "Two.", id = "a"))
+        assertEquals(TtsNavigationOutcome.AtNewerEdge, harness.queue.skipNextMessage(deferAtEdge = true))
         // An undeferred tap ends the session while that request is still armed.
-        assertEquals(TtsNavigationOutcome.Completed, queue.skipNextMessage())
-        val completed = queue.state.value
+        assertEquals(TtsNavigationOutcome.Completed, harness.queue.skipNextMessage())
+        val completed = harness.state
         val enqueuedBefore = harness.enqueued.size
 
         // Every reset advances the generation, so a verdict for a request the
         // queue has already moved past restarts and ends nothing.
-        queue.settleEdgeRequest(TtsEdgeSettlement.RestartedWindow)
+        harness.queue.settleEdgeRequest(TtsEdgeSettlement.RestartedWindow)
 
-        assertEquals(completed, queue.state.value)
+        assertEquals(completed, harness.state)
         assertEquals(enqueuedBefore, harness.enqueued.size)
         assertEquals(1, harness.terminalCalls)
     }
 
     @Test
     fun replaceWindowWhileSpeakingLandsOnTargetAndKeepsAnnouncementIdentity() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(
-            ttsMessages(
-                ttsMessageWithId("b", "bob", "Bob", "Beta."),
-                ttsMessageWithId("c", "carol", "Carol", "Gamma."),
-            ),
-        )
+        val harness = startedQueue(bobMessage("Beta.", id = "b"), carolMessage("Gamma.", id = "c"))
 
         val replaced =
-            queue.replaceWindow(
-                window =
-                    ttsMessages(
-                        ttsMessageWithId("a", "alice", "Alice", "Alpha."),
-                        ttsMessageWithId("b", "bob", "Bob", "Beta."),
-                        ttsMessageWithId("c", "carol", "Carol", "Gamma."),
-                    ),
-                targetMessageIdHex = "a",
-                targetSentence = TtsWindowSentenceTarget.First,
+            harness.replaceWith(
+                "a",
+                TtsWindowSentenceTarget.First,
+                aliceMessage("Alpha.", id = "a"),
+                bobMessage("Beta.", id = "b"),
+                carolMessage("Gamma.", id = "c"),
             )
 
         assertEquals(true, replaced)
-        assertEquals(speakingTts(0, 3, 0, 3, "Alpha.", messageProgressGeneration = 2L), queue.state.value)
+        assertEquals(speakingTts(0, 3, 0, 3, "Alpha.", messageProgressGeneration = 2L), harness.state)
         // Same contract as message navigation: the engine restarts at the
         // target and each sender change announces afresh.
         assertEquals(listOf("Alice: Alpha.", "Bob: Beta.", "Carol: Gamma."), harness.lastSpokenTexts(3))
@@ -200,56 +161,36 @@ class TtsPlaybackQueueWindowTest {
 
     @Test
     fun replaceWindowWhilePausedMovesTheCursorAndAnnouncesOnResume() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(
-            ttsMessages(
-                ttsMessageWithId("b", "bob", "Bob", "Beta."),
-                ttsMessageWithId("c", "carol", "Carol", "Gamma."),
-            ),
-        )
-        queue.pause()
+        val harness = startedQueue(bobMessage("Beta.", id = "b"), carolMessage("Gamma.", id = "c"))
+        harness.queue.pause()
         val enqueuedBefore = harness.enqueued.size
 
         val replaced =
-            queue.replaceWindow(
-                window =
-                    ttsMessages(
-                        ttsMessageWithId("a", "alice", "Alice", "Alpha."),
-                        ttsMessageWithId("b", "bob", "Bob", "Beta."),
-                        ttsMessageWithId("c", "carol", "Carol", "Gamma."),
-                    ),
-                targetMessageIdHex = "a",
-                targetSentence = TtsWindowSentenceTarget.First,
+            harness.replaceWith(
+                "a",
+                TtsWindowSentenceTarget.First,
+                aliceMessage("Alpha.", id = "a"),
+                bobMessage("Beta.", id = "b"),
+                carolMessage("Gamma.", id = "c"),
             )
 
         assertEquals(true, replaced)
-        assertEquals(pausedTts(0, 3, 0, 3, "Alpha.", messageProgressGeneration = 2L), queue.state.value)
+        assertEquals(pausedTts(0, 3, 0, 3, "Alpha.", messageProgressGeneration = 2L), harness.state)
         assertEquals(enqueuedBefore, harness.enqueued.size)
 
-        queue.resume()
+        harness.queue.resume()
 
-        assertEquals(speakingTts(0, 3, 0, 3, "Alpha.", messageProgressGeneration = 2L), queue.state.value)
+        assertEquals(speakingTts(0, 3, 0, 3, "Alpha.", messageProgressGeneration = 2L), harness.state)
         assertEquals("Alice: Alpha.", harness.lastSpokenTexts(3).first())
     }
 
     @Test
     fun replaceWindowLastSentenceTargetLandsOnTheTargetsLastSentence() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        val window =
-            ttsMessages(
-                ttsMessageWithId("a", "alice", "Alice", "Alpha."),
-                ttsMessageWithId("b", "bob", "Bob", "Beta one.", "Beta two."),
-            )
-        queue.start(ttsMessages(window[0], window[1]))
+        val a = aliceMessage("Alpha.", id = "a")
+        val b = bobMessage("Beta one.", "Beta two.", id = "b")
+        val harness = startedQueue(a, b)
 
-        val replaced =
-            queue.replaceWindow(
-                window = window,
-                targetMessageIdHex = "b",
-                targetSentence = TtsWindowSentenceTarget.Last,
-            )
+        val replaced = harness.replaceWith("b", TtsWindowSentenceTarget.Last, a, b)
 
         assertEquals(true, replaced)
         assertEquals(
@@ -263,55 +204,35 @@ class TtsPlaybackQueueWindowTest {
                 sentenceCount = 2,
                 messageProgressGeneration = 2L,
             ),
-            queue.state.value,
+            harness.state,
         )
-        assertEquals("Bob: Beta two.", harness.lastSpokenTexts(1).first())
+        assertEquals("Bob: Beta two.", harness.lastSpokenText)
     }
 
     @Test
     fun replaceWindowRefusesAWindowMissingTheTarget() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(ttsMessages(ttsMessageWithId("a", "alice", "Alice", "One.")))
-        val stateBefore = queue.state.value
+        val harness = startedQueue(aliceMessage("One.", id = "a"))
+        val stateBefore = harness.state
 
-        val replaced =
-            queue.replaceWindow(
-                window = ttsMessages(ttsMessageWithId("b", "bob", "Bob", "Two.")),
-                targetMessageIdHex = "missing",
-                targetSentence = TtsWindowSentenceTarget.First,
-            )
+        val replaced = harness.replaceWith("missing", TtsWindowSentenceTarget.First, bobMessage("Two.", id = "b"))
 
         assertEquals(false, replaced)
-        assertEquals(stateBefore, queue.state.value)
+        assertEquals(stateBefore, harness.state)
     }
 
     @Test
     fun appendDropsMessagesAlreadyInTheWindow() {
-        val harness = TtsQueueHarness()
-        val queue = harness.queue
-        queue.start(
-            ttsMessages(
-                ttsMessageWithId("a", "alice", "Alice", "One."),
-                ttsMessageWithId("b", "bob", "Bob", "Two."),
-            ),
-        )
+        val harness = startedQueue(aliceMessage("One.", id = "a"), bobMessage("Two.", id = "b"))
 
-        val appended =
-            queue.append(
-                ttsMessages(
-                    ttsMessageWithId("b", "bob", "Bob", "Two."),
-                    ttsMessageWithId("c", "carol", "Carol", "Three."),
-                ),
-            )
+        val appended = harness.queue.append(listOf(bobMessage("Two.", id = "b"), carolMessage("Three.", id = "c")))
 
         assertEquals(true, appended)
-        assertEquals(3, queue.state.value.messageCount)
-        assertEquals("Carol: Three.", harness.lastSpokenTexts(1).first())
+        assertEquals(3, harness.state.messageCount)
+        assertEquals("Carol: Three.", harness.lastSpokenText)
 
-        val duplicateOnly = queue.append(ttsMessages(ttsMessageWithId("c", "carol", "Carol", "Three.")))
+        val duplicateOnly = harness.queue.append(listOf(carolMessage("Three.", id = "c")))
 
         assertEquals(false, duplicateOnly)
-        assertEquals(3, queue.state.value.messageCount)
+        assertEquals(3, harness.state.messageCount)
     }
 }

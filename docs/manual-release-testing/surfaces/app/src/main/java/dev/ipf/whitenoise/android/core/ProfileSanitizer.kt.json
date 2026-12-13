@@ -10,6 +10,14 @@
         "test_ids": [
           "PRO-010"
         ]
+      },
+      {
+        "surface": "Emoji subdivision flags preserved in display text and atomic truncation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/core/ProfileSanitizer.kt",
+        "anchor": "fun stripUnsafeDisplayText(",
+        "test_ids": [
+          "PRO-010"
+        ]
       }
     ]
   },

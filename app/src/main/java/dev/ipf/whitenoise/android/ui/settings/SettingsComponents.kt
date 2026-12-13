@@ -93,6 +93,11 @@ internal fun SettingsGroup(
     content: SettingsGroupScope.() -> Unit,
 ) {
     val group = SettingsGroupScope().apply(content)
+    val firstRun = LocalFirstRunSettings.current
+    if (firstRun != null) {
+        val item = LocalSettingsSearchItemKey.current
+        group.rows.removeAll { !firstRun.allowsRow(item, it.key) }
+    }
     val gap = WhiteNoiseListItemDefaults.segmentedGap
     val page = LocalSettingsCardMorph.current?.page
     val token = remember(page, destination, surface) { Any() }

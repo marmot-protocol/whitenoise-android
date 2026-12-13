@@ -42,11 +42,14 @@ internal suspend fun ConversationController.evictCachedAttachment(
 
 /**
  * Whether automatic media, custom-emoji, reaction-artwork, sticker, GIPHY, JPEG preview, event-card, or remote
- * avatar fetches are blocked in this conversation because the invite still awaits local acceptance (or its
- * confirmation state is unresolved).
+ * avatar fetches are blocked in this conversation because the invite still awaits local acceptance, its
+ * confirmation state is unresolved, or an optimistic Join has not yet received positive native confirmation.
  */
 internal val ConversationController.automaticMediaBlockedByPendingInvite: Boolean
-    get() = group.pendingConfirmation || inviteConfirmationUnresolved
+    get() =
+        group.pendingConfirmation ||
+            inviteAcceptanceResolutionPending ||
+            inviteConfirmationAuthority.hasUnconfirmedOptimisticAcceptance(group)
 
 /**
  * Resolves an attachment as either bounded in-memory bytes or a private file

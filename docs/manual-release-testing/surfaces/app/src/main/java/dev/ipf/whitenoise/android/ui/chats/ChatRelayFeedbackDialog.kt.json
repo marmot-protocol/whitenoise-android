@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRelayFeedbackDialog.kt",
+  "legacy_sha256": "ae15e6e30aaafec0fa60d7f3343052eb9442824f0baa8ef76d641e4177a55e70",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ChatRelayFeedbackDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRelayFeedbackDialog.kt",
+        "anchor": "fun ChatRelayFeedbackDialog(",
+        "test_ids": [
+          "NCH-001"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

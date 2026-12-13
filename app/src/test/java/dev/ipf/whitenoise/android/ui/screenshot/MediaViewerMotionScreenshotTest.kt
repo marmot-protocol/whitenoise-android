@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.conversation.media.ConversationMediaViewerAttachmentId
+import dev.ipf.whitenoise.android.ui.conversation.media.LocalMediaViewerTravelProgress
 import dev.ipf.whitenoise.android.ui.conversation.media.MEDIA_VIEWER_CONTENT_TAG
 import dev.ipf.whitenoise.android.ui.conversation.media.MEDIA_VIEWER_TOP_CHROME_TAG
 import dev.ipf.whitenoise.android.ui.conversation.media.MasonryImageLayout
@@ -98,7 +99,7 @@ class MediaViewerMotionScreenshotTest : ShotsComposeTest() {
         fontScale: Float,
         name: String,
         missingReturn: Boolean = false,
-        goldens: Set<String> = setOf("first", "middle", "settled", "return"),
+        goldens: Set<String> = setOf("first", "middle", "blend", "settled", "return"),
     ) {
         val registry = MediaViewerThumbnailRegistry()
         val id = ConversationMediaViewerAttachmentId("synthetic-media", 0)
@@ -107,6 +108,7 @@ class MediaViewerMotionScreenshotTest : ShotsComposeTest() {
         var closing by mutableStateOf(false)
         var visible by mutableStateOf(true)
         var closed = 0
+        var travelProgress: () -> Float = { 1f }
         composeRule.mainClock.autoAdvance = true
         composeRule.setContent {
             ShotsScaledTheme(darkTheme = !light, amoled = !light, fontScale = fontScale, layoutDirection = direction) {
@@ -145,6 +147,7 @@ class MediaViewerMotionScreenshotTest : ShotsComposeTest() {
                                 closed++
                             },
                         ) { motionBodyModifier ->
+                            travelProgress = LocalMediaViewerTravelProgress.current
                             MediaViewerFrame(
                                 senderLabel = "Alex",
                                 recordedAtLabel = "Oct 25, 2026",
@@ -221,15 +224,16 @@ class MediaViewerMotionScreenshotTest : ShotsComposeTest() {
             }
         }
         frame()
-        if ("first" in goldens) capture("media_motion_${name}_first")
+        capturePhase("first", name, goldens, travelProgress(), 0f..0f)
         advance(112)
-        if ("middle" in goldens) capture("media_motion_${name}_middle")
+        capturePhase("middle", name, goldens, travelProgress(), 0.1f..0.849f)
         assertCroppedCopyCoversTravel(sourceBounds)
         advance(96)
+        capturePhase("blend", name, goldens, travelProgress(), 0.85f..0.999f)
         assertSharedImageLandmarks(settled = false)
         advance(144)
         assertSharedImageLandmarks(settled = true)
-        if ("settled" in goldens) capture("media_motion_${name}_settled")
+        capturePhase("settled", name, goldens, travelProgress(), 1f..1f)
         composeRule.runOnIdle {
             if (missingReturn) selected = ConversationMediaViewerAttachmentId("offscreen-page", 1)
             closing = true
@@ -238,7 +242,7 @@ class MediaViewerMotionScreenshotTest : ShotsComposeTest() {
         if (missingReturn) composeRule.runOnIdle { assertTrue(closed == 1) }
         composeRule.onNodeWithTag("conversation.media.viewer.share").assertIsNotEnabled()
         advance(96)
-        if ("return" in goldens) capture("media_motion_${name}_return")
+        capturePhase("return", name, goldens, travelProgress(), if (missingReturn) null else 0.01f..0.849f)
         advance(240)
         composeRule.runOnIdle {
             assertTrue(closed == 1)
@@ -628,6 +632,20 @@ class MediaViewerMotionScreenshotTest : ShotsComposeTest() {
         composeRule.waitForIdle()
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.waitForIdle()
+    }
+
+    /** Guards each motion capture against timing drift and records its Roborazzi golden when selected. */
+    private fun capturePhase(
+        phase: String,
+        name: String,
+        goldens: Set<String>,
+        progress: Float,
+        expected: ClosedFloatingPointRange<Float>?,
+    ) {
+        if (expected != null) {
+            assertTrue("phase '$phase' progress $progress must fall in $expected", progress in expected)
+        }
+        if (phase in goldens) capture("media_motion_${name}_$phase")
     }
 
     private fun capture(name: String) {

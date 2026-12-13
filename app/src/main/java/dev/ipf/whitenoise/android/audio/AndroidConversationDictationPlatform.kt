@@ -54,10 +54,16 @@ internal class AndroidConversationDictationPlatform(
     private var sessionRecognitionService: ComponentName? = null
     private var nextCallerAudioSessionId = 0L
     private val callerAudio =
-        ConversationDictationCaptureOwner { ConversationDictationCallerAudio.open(++nextCallerAudioSessionId) }
+        ConversationDictationCaptureOwner {
+            ConversationDictationCallerAudio.open(
+                sessionId = ++nextCallerAudioSessionId,
+                continuousStreaming = sessionUsesContinuousCallerAudio(),
+            )
+        }
     private var sessionProvider: ConversationDictationProviderChoice? = null
     private var providerPrepared = false
     private var sessionProviderCanRecord = false
+    private var sessionProviderSupportsContinuous = false
     private val dictationPreferences by lazy { ConversationDictationPreferences(context) }
 
     override fun beginCaptureSession() = callerAudio.beginSession()
@@ -192,6 +198,9 @@ internal class AndroidConversationDictationPlatform(
             }
         sessionRecognitionService = sessionProvider?.service
         sessionProviderCanRecord = providerCanRecord(sessionRecognitionService)
+        sessionProviderSupportsContinuous =
+            sessionProvider?.verifiedOffline == true &&
+            sessionRecognitionService?.let(context.packageManager::supportsContinuousCallerAudio) == true
         providerPrepared = true
         return sessionProvider != null
     }
@@ -306,17 +315,40 @@ internal class AndroidConversationDictationPlatform(
             callerAudio.acquire(
                 allowCreate = conversationDictationUsesCallerAudio(providerRecords, supported, requirement),
             )
+        val captureContinuous = capture?.continuousStreaming == true
+        val providerContinuous = verifiedOffline && sessionProviderSupportsContinuous
+        // Never feed a continuous-sized capture buffer through a chunked/context-edge stream.
+        if (captureContinuous && !providerContinuous) {
+            conversationDictationDiagnostic(
+                "event=caller_audio_mode enabled=false continuous=false context_edges=false " +
+                    "system_selected=$systemSelected provider_records=$providerRecords " +
+                    "supported=$supported requirement=${requirement.name}",
+            )
+            return null
+        }
+        val continuousStreaming = captureContinuous && providerContinuous
+        val contextEdges =
+            if (verifiedOffline && !continuousStreaming) {
+                context.packageManager.callerAudioContextEdges(component)
+            } else {
+                null
+            }
         val source =
             capture?.openProviderStream(
                 mainThreadDictationCallerAudioFailure(listener, capture::acknowledgeFailure),
-                contextEdges = if (verifiedOffline) context.packageManager.callerAudioContextEdges(component) else null,
+                contextEdges = contextEdges,
+                continuousStreaming = continuousStreaming,
             )
         conversationDictationDiagnostic(
-            "event=caller_audio_mode enabled=${source != null} context_edges=${source?.contextEdges != null} " +
+            "event=caller_audio_mode enabled=${source != null} continuous=${source?.continuousStreaming == true} " +
+                "context_edges=${source?.contextEdges != null} " +
                 "system_selected=$systemSelected provider_records=$providerRecords supported=$supported requirement=${requirement.name}",
         )
         return source
     }
+
+    /** Returns true when the active session targets the verified offline provider with continuous audio support. */
+    private fun sessionUsesContinuousCallerAudio(): Boolean = sessionProvider?.verifiedOffline == true && sessionProviderSupportsContinuous
 
     /** Reports retained audio even after microphone closure. */
     override fun callerAudioHasPending(): Boolean = callerAudio.hasPending()
@@ -327,6 +359,7 @@ internal class AndroidConversationDictationPlatform(
         val provider = sessionProvider
         val service = sessionRecognitionService
         val providerCanRecord = sessionProviderCanRecord
+        val providerSupportsContinuous = sessionProviderSupportsContinuous
         val prepared = providerPrepared
         return object : ConversationDictationParkedAudio {
             override fun restore(): Boolean {
@@ -334,6 +367,7 @@ internal class AndroidConversationDictationPlatform(
                 sessionProvider = provider
                 sessionRecognitionService = service
                 sessionProviderCanRecord = providerCanRecord
+                sessionProviderSupportsContinuous = providerSupportsContinuous
                 providerPrepared = prepared
                 return true
             }

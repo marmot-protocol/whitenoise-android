@@ -1,0 +1,7 @@
+<resources>
+    <string name="lookalike_warning_high_title">Olası taklitçi</string>
+    <string name="lookalike_warning_caution_title">Benzer ad</string>
+    <string name="lookalike_warning_homoglyph_body">Bu ad %1$s ile benzer görünen karakterler kullanıyor ancak farklı bir açık anahtara ait.</string>
+    <string name="lookalike_warning_name_body">Bu ad %1$s ile benzer ancak farklı bir açık anahtara ait.</string>
+    <string name="lookalike_warning_nip05_body">Bu adres %1$s gibi görünüyor ancak farklı bir açık anahtara ait.</string>
+</resources>

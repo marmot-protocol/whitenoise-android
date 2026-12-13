@@ -49,9 +49,11 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationController
 import dev.ipf.whitenoise.android.audio.ConversationDictationDeliveryMode
 import dev.ipf.whitenoise.android.audio.ConversationDictationFailure
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
+import dev.ipf.whitenoise.android.audio.DictationProviderRecoveryGuidance
 import dev.ipf.whitenoise.android.audio.OFFLINE_SPEECH_TO_TEXT_PACKAGE
 import dev.ipf.whitenoise.android.audio.canContinueDictation
 import dev.ipf.whitenoise.android.audio.continueDictation
+import dev.ipf.whitenoise.android.audio.dictationProviderRecoveryGuidance
 import dev.ipf.whitenoise.android.audio.followUpAwaitingPrevious
 import dev.ipf.whitenoise.android.audio.requiresCompletionControls
 import dev.ipf.whitenoise.android.audio.speechProviderInstallation
@@ -467,13 +469,17 @@ internal fun dictationFailureLabel(reason: ConversationDictationFailure): String
     val context = LocalContext.current
     // OSTT advice applies only when OSTT is the provider in use; another chosen provider gets generic copy.
     val chosenPackage = ConversationDictationPreferences(context).current().providerSelection?.packageName
+    val offlineInstallation =
+        if (chosenPackage == null || chosenPackage == OFFLINE_SPEECH_TO_TEXT_PACKAGE) {
+            context.packageManager.speechProviderInstallation(OFFLINE_SPEECH_TO_TEXT_PACKAGE)
+        } else {
+            null
+        }
     val providerUnavailable =
-        when {
-            chosenPackage != null && chosenPackage != OFFLINE_SPEECH_TO_TEXT_PACKAGE ->
-                R.string.dictation_provider_unavailable
-            context.packageManager.speechProviderInstallation(OFFLINE_SPEECH_TO_TEXT_PACKAGE) == null ->
-                R.string.dictation_provider_missing
-            else -> R.string.dictation_provider_setup_needed
+        when (dictationProviderRecoveryGuidance(chosenPackage, offlineInstallation)) {
+            DictationProviderRecoveryGuidance.MissingOfflineProvider -> R.string.dictation_provider_missing
+            DictationProviderRecoveryGuidance.VerifiedOfflineSetupNeeded -> R.string.dictation_provider_setup_needed
+            DictationProviderRecoveryGuidance.GenericUnavailable -> R.string.dictation_provider_unavailable
         }
     return stringResource(
         when (reason) {

@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -14,18 +13,12 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.GroupSystemEventFfi
 import dev.ipf.marmotkit.GroupSystemEventProvenanceFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_TIMELINE_VERTICAL_ARRANGEMENT
 import dev.ipf.whitenoise.android.ui.conversation.DaySeparator
 import dev.ipf.whitenoise.android.ui.conversation.GroupSystemRow
@@ -44,22 +37,15 @@ class GroupSystemRetentionScreenshotTest : ShotsComposeTest() {
 
     @Test fun retentionChangeHistoryRow() {
         val appState = testAppState()
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
-                Surface(
-                    modifier =
-                        Modifier
-                            .width(360.dp)
-                            .padding(16.dp)
-                            .testTag(SCREENSHOT_TAG),
-                ) {
-                    GroupSystemRow(
-                        record = retentionChangeRecord(),
-                        appState = appState,
-                        groupSystem = retentionChangeEvent(),
-                    )
-                }
-            }
+        composeRule.setThemedSurface(
+            look = ShotsLook(darkTheme = true),
+            modifier = Modifier.width(360.dp).padding(16.dp).testTag(SCREENSHOT_TAG),
+        ) {
+            GroupSystemRow(
+                record = retentionChangeRecord(),
+                appState = appState,
+                groupSystem = retentionChangeEvent(),
+            )
         }
 
         val expected =
@@ -76,29 +62,20 @@ class GroupSystemRetentionScreenshotTest : ShotsComposeTest() {
     /** Adjacent real event rows and their following date retain prototype gaps after native slot compensation. */
     @Test fun adjacentEventsAndFollowingDayHavePrototypeSpacing() {
         val appState = testAppState()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface(Modifier.width(360.dp)) {
-                    // The real transcript's arrangement, so the measured gaps are
-                    // the ones the conversation actually renders.
-                    LazyColumn(verticalArrangement = CONVERSATION_TIMELINE_VERTICAL_ARRANGEMENT) {
-                        item {
-                            GroupSystemRow(
-                                record = retentionChangeRecord(),
-                                appState = appState,
-                                groupSystem = retentionChangeEvent(),
-                            )
-                        }
-                        item {
-                            GroupSystemRow(
-                                record = retentionChangeRecord(),
-                                appState = appState,
-                                groupSystem = retentionChangeEvent(),
-                            )
-                        }
-                        item { DaySeparator("September 13, 2026", followsGroupEvent = true) }
+        composeRule.setThemedSurface(modifier = Modifier.width(360.dp)) {
+            // The real transcript's arrangement, so the measured gaps are
+            // the ones the conversation actually renders.
+            LazyColumn(verticalArrangement = CONVERSATION_TIMELINE_VERTICAL_ARRANGEMENT) {
+                repeat(2) {
+                    item {
+                        GroupSystemRow(
+                            record = retentionChangeRecord(),
+                            appState = appState,
+                            groupSystem = retentionChangeEvent(),
+                        )
                     }
                 }
+                item { DaySeparator("September 13, 2026", followsGroupEvent = true) }
             }
         }
         val expected =
@@ -114,49 +91,33 @@ class GroupSystemRetentionScreenshotTest : ShotsComposeTest() {
         assertEquals(26f, date.top - second.bottom, 1f)
     }
 
-    @Test fun waveLight() {
-        val appState = testAppState()
-        var wavedAt: String? = null
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                Surface(Modifier.width(360.dp).padding(16.dp).testTag(SCREENSHOT_TAG)) {
-                    GroupSystemRow(
-                        record = retentionChangeRecord(),
-                        appState = appState,
-                        groupSystem = addedMemberEvent().copy(subjectDisplayName = "Bob"),
-                        onWave = { target, _ -> wavedAt = target },
-                    )
-                }
-            }
-        }
-        awaitWaveButton()
-        composeRule
-            .onNodeWithTag(SCREENSHOT_TAG)
-            .captureRoboImage("src/test/snapshots/group_system_wave_light.png")
-        composeRule.onNodeWithText(context.getString(R.string.wave_hi)).performClick()
-        assertEquals(ADDED_ID, wavedAt)
-    }
+    @Test fun waveLight() = captureWave("group_system_wave_light.png", subjectName = "Bob", look = ShotsLook())
 
     /** The wave row in dark theme, right to left at double font scale, with a long display name. */
-    @Test fun waveLargeRtl() {
+    @Test fun waveLargeRtl() =
+        captureWave(
+            "group_system_wave_large_rtl.png",
+            subjectName = "Bob with a very long display name",
+            look = ShotsLook(darkTheme = true, fontScale = 2f, rtl = true),
+        )
+
+    private fun captureWave(
+        snapshot: String,
+        subjectName: String,
+        look: ShotsLook,
+    ) {
         val appState = testAppState()
         var wavedAt: String? = null
-        composeRule.setContent {
-            ShotsScaledTheme(darkTheme = true, fontScale = 2f, layoutDirection = LayoutDirection.Rtl) {
-                Surface(Modifier.width(360.dp).padding(16.dp).testTag(SCREENSHOT_TAG)) {
-                    GroupSystemRow(
-                        record = retentionChangeRecord(),
-                        appState = appState,
-                        groupSystem = addedMemberEvent().copy(subjectDisplayName = "Bob with a very long display name"),
-                        onWave = { target, _ -> wavedAt = target },
-                    )
-                }
-            }
+        composeRule.setScaledSurface(look, modifier = Modifier.width(360.dp).padding(16.dp).testTag(SCREENSHOT_TAG)) {
+            GroupSystemRow(
+                record = retentionChangeRecord(),
+                appState = appState,
+                groupSystem = addedMemberEvent().copy(subjectDisplayName = subjectName),
+                onWave = { target, _ -> wavedAt = target },
+            )
         }
         awaitWaveButton()
-        composeRule
-            .onNodeWithTag(SCREENSHOT_TAG)
-            .captureRoboImage("src/test/snapshots/group_system_wave_large_rtl.png")
+        composeRule.onNodeWithTag(SCREENSHOT_TAG).captureRoboImage("src/test/snapshots/$snapshot")
         composeRule.onNodeWithText(context.getString(R.string.wave_hi)).performClick()
         assertEquals(ADDED_ID, wavedAt)
     }
@@ -168,25 +129,21 @@ class GroupSystemRetentionScreenshotTest : ShotsComposeTest() {
         var visible by mutableStateOf(true)
         var attempts = 0
         val finishSend = CompletableDeferred<Unit>()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface(Modifier.width(360.dp).padding(16.dp).testTag(SCREENSHOT_TAG)) {
-                    if (visible) {
-                        GroupSystemRow(
-                            record = record,
-                            appState = appState,
-                            groupSystem = addedMemberEvent(),
-                            waveAccountRef = accountRef,
-                            onWave = { _, onAccepted ->
-                                attempts++
-                                if (attempts > 1) {
-                                    onAccepted()
-                                    finishSend.await()
-                                }
-                            },
-                        )
-                    }
-                }
+        composeRule.setThemedSurface(modifier = Modifier.width(360.dp).padding(16.dp).testTag(SCREENSHOT_TAG)) {
+            if (visible) {
+                GroupSystemRow(
+                    record = record,
+                    appState = appState,
+                    groupSystem = addedMemberEvent(),
+                    waveAccountRef = accountRef,
+                    onWave = { _, onAccepted ->
+                        attempts++
+                        if (attempts > 1) {
+                            onAccepted()
+                            finishSend.await()
+                        }
+                    },
+                )
             }
         }
         awaitWaveButton()
@@ -222,19 +179,15 @@ class GroupSystemRetentionScreenshotTest : ShotsComposeTest() {
     @Test fun delayedDismissalReadDoesNotExposeSummaryWithoutItsAction() {
         val ready = CompletableDeferred<WaveHiDismissal>()
         val appState = testAppState()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface(Modifier.width(360.dp).padding(16.dp).testTag(SCREENSHOT_TAG)) {
-                    GroupSystemRow(
-                        retentionChangeRecord(),
-                        appState,
-                        addedMemberEvent().copy(subjectDisplayName = "Bob with a long linked display name"),
-                        onWave = { _, _ -> },
-                        onOpenProfile = { error("The preparation must not expose profile navigation") },
-                        loadWaveDismissal = { ready.await() },
-                    )
-                }
-            }
+        composeRule.setThemedSurface(modifier = Modifier.width(360.dp).padding(16.dp).testTag(SCREENSHOT_TAG)) {
+            GroupSystemRow(
+                retentionChangeRecord(),
+                appState,
+                addedMemberEvent().copy(subjectDisplayName = "Bob with a long linked display name"),
+                onWave = { _, _ -> },
+                onOpenProfile = { error("The preparation must not expose profile navigation") },
+                loadWaveDismissal = { ready.await() },
+            )
         }
         composeRule.onNodeWithText(context.getString(R.string.wave_hi)).assertDoesNotExist()
         composeRule.onAllNodesWithText("Bob", substring = true).fetchSemanticsNodes().let { assertTrue(it.isEmpty()) }
@@ -323,19 +276,10 @@ class GroupSystemRetentionScreenshotTest : ShotsComposeTest() {
             newRetentionSeconds = null,
         )
 
-    private fun testAppState(): WhiteNoiseAppState =
-        WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore(GroupSystemScreenshotDraftPersistence()),
-            accountIdHexResolver = { ACCOUNT_ID },
-            accounts =
-                listOf(ShotsFixtures.account(ACCOUNT_REF, ACCOUNT_ID)),
-            activeAccountRef = ACCOUNT_REF,
-        )
+    private fun testAppState() = ShotsFixtures.singleAccountAppState(ACCOUNT_REF, ACCOUNT_ID, context)
 
     private fun retentionChangeRecord() =
-        AppMessageRecordFfi(
-            invalidated = false,
+        StateRecords.messageRecord(
             messageIdHex = MESSAGE_ID,
             direction = "system",
             groupIdHex = GROUP_ID,
@@ -343,36 +287,21 @@ class GroupSystemRetentionScreenshotTest : ShotsComposeTest() {
             plaintext =
                 """{"v":1,"system_type":"disappearing_timer_changed","data":""" +
                     """{"old_retention_seconds":0,"new_retention_seconds":300}}""",
-            contentTokens =
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blocks = emptyList(),
-                    blankLinesBefore = ByteArray(0),
-                ),
             kind = 1210uL,
-            tags = emptyList(),
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
             recordedAt = 100uL,
             receivedAt = 100uL,
-            sticker = null,
         )
 
     private fun retentionChangeEvent() =
-        GroupSystemEventFfi(
-            provenance = GroupSystemEventProvenanceFfi.AUTHENTICATED_GROUP_STATE,
-            actorDisplayName = null,
-            subjectDisplayName = null,
-            systemType = "disappearing_timer_changed",
-            text = "Messages now disappear after 5 minutes",
-            actorAccountIdHex = ACCOUNT_ID,
-            subjectAccountIdHex = null,
-            name = null,
-            oldName = null,
-            oldRetentionSeconds = 0uL,
-            newRetentionSeconds = 300uL,
-        )
+        ShotsFixtures
+            .groupSystemEvent(
+                systemType = "disappearing_timer_changed",
+                actorAccountIdHex = ACCOUNT_ID,
+            ).copy(
+                text = "Messages now disappear after 5 minutes",
+                oldRetentionSeconds = 0uL,
+                newRetentionSeconds = 300uL,
+            )
 
     private companion object {
         const val SCREENSHOT_TAG = "group-system-retention-history"
@@ -382,13 +311,4 @@ class GroupSystemRetentionScreenshotTest : ShotsComposeTest() {
         val MESSAGE_ID = "cc".repeat(32)
         val ADDED_ID = "dd".repeat(32)
     }
-}
-
-private class GroupSystemScreenshotDraftPersistence : DraftPersistence {
-    override fun read(): Map<String, String> = emptyMap()
-
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
 }

@@ -22,9 +22,21 @@ import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.audio.MicrophoneCaptureCoordinator
+import dev.ipf.whitenoise.android.audio.VoiceDraftStore
+import dev.ipf.whitenoise.android.audio.VoiceNoteForegroundService
+import dev.ipf.whitenoise.android.audio.VoiceNoteKey
+import dev.ipf.whitenoise.android.audio.VoiceNoteSessionOwner
+import dev.ipf.whitenoise.android.audio.VoiceRecordingController
+import dev.ipf.whitenoise.android.audio.VoiceRecordingResult
+import dev.ipf.whitenoise.android.audio.VoiceRecordingSession
 import dev.ipf.whitenoise.android.audio.awaitCondition
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import dev.ipf.whitenoise.android.state.NotificationReplySendClock
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,10 +45,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
+import java.io.File
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -215,6 +229,132 @@ class NotificationActionLockCoverageTest {
                 fixture.close()
             }
         }
+
+    /** Voice-note Discard requires unlock, rejects locked/App-Locked delivery, and task removal preserves drafts. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun voiceNoteDiscardRequiresUnlockAndTaskRemovalInterruptsForegroundCapture() =
+        runTest {
+            val defaultOwner = VoiceNoteForegroundService.ownerResolver
+            val defaultAppLock = VoiceNoteForegroundService.appLockAllowsActionsResolver
+            val keyguard = shadowOf(application.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager)
+            val draftRoot = File(application.cacheDir, "voice-lock-test-${UUID.randomUUID()}").apply { mkdirs() }
+            val tokens = mutableListOf<String>()
+            val owner = createVoiceLockOwner(draftRoot, tokens)
+            val chat = VoiceNoteKey("account-a", "ab".repeat(16))
+            val lifecycle = Robolectric.buildService(NotificationStreamForegroundService::class.java).create()
+            val service = lifecycle.get()
+            try {
+                VoiceNoteForegroundService.ownerResolver = { owner }
+                var appLockAllows = true
+                VoiceNoteForegroundService.appLockAllowsActionsResolver = { appLockAllows }
+                val recorder = owner.bind(chat) { true }
+                runCurrent()
+                assertTrue(recorder.start())
+                runCurrent()
+                val token = tokens.single()
+                val startIntent = voiceServiceIntent(service, VoiceNoteForegroundService.ACTION_START, token)
+                service.onStartCommand(startIntent, 0, 1)
+
+                val manager = application.getSystemService(NotificationManager::class.java)
+                val voiceCard =
+                    manager.activeNotifications
+                        .single { it.id == NotificationStreamForegroundService.VOICE_NOTIFICATION_ID }
+                        .notification
+                val discardAction = voiceCard.actions.single { it.title == application.getString(R.string.discard) }
+                val stopAction =
+                    voiceCard.actions.single { it.title == application.getString(R.string.voice_recording_stop) }
+                assertTrue("ACTION_DISCARD must require unlock on API 31+", discardAction.isAuthenticationRequired)
+                assertFalse("ACTION_STOP remains available without unlock", stopAction.isAuthenticationRequired)
+
+                val discardIntent = voiceServiceIntent(service, VoiceNoteForegroundService.ACTION_DISCARD, token)
+                keyguard.setIsDeviceLocked(true)
+                service.onStartCommand(discardIntent, 0, 2)
+                runCurrent()
+                assertTrue("device lock must reject ACTION_DISCARD", recorder.isRecording)
+
+                keyguard.setIsDeviceLocked(false)
+                appLockAllows = false
+                service.onStartCommand(discardIntent, 0, 3)
+                runCurrent()
+                assertTrue("active App Lock must reject ACTION_DISCARD", recorder.isRecording)
+
+                owner.onTaskRemoved()
+                advanceTimeBy(VoiceRecordingController.RECORDING_TAIL_MS)
+                runCurrent()
+                assertFalse("task removal must stop active foreground voice capture", recorder.isRecording)
+                assertTrue("task removal must preserve the interrupted voice draft", owner.draft(chat) != null)
+            } finally {
+                keyguard.setIsDeviceLocked(false)
+                VoiceNoteForegroundService.ownerResolver = defaultOwner
+                VoiceNoteForegroundService.appLockAllowsActionsResolver = defaultAppLock
+                lifecycle.destroy()
+                draftRoot.deleteRecursively()
+            }
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun kotlinx.coroutines.test.TestScope.createVoiceLockOwner(
+        draftRoot: File,
+        tokens: MutableList<String>,
+    ): VoiceNoteSessionOwner {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val coordinator = MicrophoneCaptureCoordinator()
+        return VoiceNoteSessionOwner(
+            store = VoiceDraftStore(draftRoot),
+            newController = { _, hooks ->
+                VoiceRecordingController(
+                    context = application,
+                    outputDirectory = hooks.outputDirectory,
+                    scope = this,
+                    onPermissionRequest = hooks.onPermissionRequest,
+                    onRecordingComplete = hooks.onRecordingComplete,
+                    onError = hooks.onError,
+                    microphoneCaptures = coordinator,
+                    recorderFactory = { _, file, _ -> FakeVoiceSession(file) },
+                    mainDispatcher = dispatcher,
+                    recorderDispatcher = StandardTestDispatcher(testScheduler, name = "voice-lock-io"),
+                    elapsedRealtime = { testScheduler.currentTime },
+                    onAutomaticStop = hooks.onAutomaticStop,
+                    onRecordingStarted = hooks.onRecordingStarted,
+                )
+            },
+            presentError = {},
+            presentElsewhere = {},
+            startForeground = { token ->
+                tokens += token
+                true
+            },
+            scope = this,
+            io = dispatcher,
+        )
+    }
+
+    private fun voiceServiceIntent(
+        service: NotificationStreamForegroundService,
+        action: String,
+        token: String,
+    ): Intent =
+        Intent(service, NotificationStreamForegroundService::class.java)
+            .setAction(action)
+            .putExtra(VoiceNoteForegroundService.EXTRA_TOKEN, token)
+
+    private class FakeVoiceSession(
+        private val file: File,
+    ) : VoiceRecordingSession {
+        private var stopped = false
+
+        override fun start() = file.writeText("audio")
+
+        override fun stop(): VoiceRecordingResult {
+            stopped = true
+            return VoiceRecordingResult(file, 2_000L)
+        }
+
+        override fun cancel() {
+            if (!stopped) file.delete()
+        }
+    }
 
     private fun workerDeliveryFixture(): NotificationBootstrapTestFixture {
         val sent =

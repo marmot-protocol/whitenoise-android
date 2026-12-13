@@ -9,4 +9,6 @@
     <string name="header_shortcut_members">成员</string>
     <string name="explanation_header_shortcut_members">在群聊标题栏中显示成员按钮。它会打开成员列表。仅适用于此设备。</string>
     <string name="explanation_header_shortcut_add_members">在你可以添加成员的群聊中显示添加成员按钮。仅适用于此设备。</string>
+    <string name="header_shortcut_agent">代理</string>
+    <string name="explanation_header_shortcut_agent">当聊天包含 AI 代理时，在聊天标题栏中显示代理按钮。它会打开与聊天详情相同的代理概览和活动。仅适用于此设备。</string>
 </resources>

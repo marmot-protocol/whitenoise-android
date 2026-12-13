@@ -188,6 +188,7 @@ data class AgentApprovalChoice(
     val id: String,
     val label: String,
     val allows: Boolean,
+    val labelTruncated: Boolean = false,
 )
 
 @Immutable
@@ -266,6 +267,13 @@ data class AgentSessionSetting(
     val options: List<String> = emptyList(),
     /** True when changing it needs the right to approve rather than the right to prompt. */
     val approve: Boolean = false,
+    /** True when [options] are the app's suggestions because the agent published no list of its own. */
+    val suggested: Boolean = false,
+    /**
+     * The owner's key for an owner-only control the session names an owner for; null otherwise, including an
+     * owner-only control in a session that does not name its owner, which keeps its [approve] gate.
+     */
+    val requiredOwner: String? = null,
 )
 
 /**

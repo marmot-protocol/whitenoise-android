@@ -4,13 +4,17 @@ import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownCodeBlockKindFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownTableCellFfi
+import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
+import dev.ipf.whitenoise.android.audio.tts.TtsSpokenTextSpan
 import dev.ipf.whitenoise.android.audio.tts.TtsTextRange
 import dev.ipf.whitenoise.android.audio.tts.TtsVisibleTextSpan
+import dev.ipf.whitenoise.android.audio.tts.prepareSpeech
 import dev.ipf.whitenoise.android.audio.tts.speech.PreparedSentence
 import dev.ipf.whitenoise.android.audio.tts.speech.PreparedSpeechMessage
 import dev.ipf.whitenoise.android.audio.tts.speech.PreparedUtterance
 import dev.ipf.whitenoise.android.audio.tts.speech.SpeechContext
 import dev.ipf.whitenoise.android.audio.tts.speech.SpeechMappingKind
+import dev.ipf.whitenoise.android.audio.tts.speech.SpeechMode
 import dev.ipf.whitenoise.android.audio.tts.speech.SpeechRole
 import dev.ipf.whitenoise.android.audio.tts.speech.SpeechSourceRun
 import dev.ipf.whitenoise.android.audio.tts.speech.SpeechSourceSpan
@@ -234,5 +238,69 @@ class TtsPassageHighlightIntervalsTest {
         val bodyMatcher = resolver.resolverFor(ttsPassage(projection, 1), "m1") as TtsActiveLeafPrefixMatcher
         assertTrue(bodyMatcher.hasActiveLeafUnder(listOf("b0/d")))
         assertFalse(bodyMatcher.hasActiveLeafUnder(listOf("b1/d")))
+    }
+
+    /** Verifies tapping the exact start offset of inline code resolves to the code span, not preceding prose. */
+    @Test
+    fun inlineCodeStartBoundaryTapResolvesToInlineCodeNotPrecedingProse() {
+        val document =
+            markdownDocumentOf(
+                MarkdownBlockFfi.Paragraph(
+                    listOf(
+                        MarkdownInlineFfi.Text("Run "),
+                        MarkdownInlineFfi.Code("x"),
+                        MarkdownInlineFfi.Text(" now."),
+                    ),
+                ),
+            )
+        val projection = markdownDocumentToSpeakableProjection(document)
+        val entry =
+            TtsSpeakableEntry(
+                senderKey = "",
+                senderDisplayName = "",
+                text = projection.text,
+                messageIdHex = "m1",
+                projectionId = projection.projectionId,
+                spokenTextSpans =
+                    projection.spans.map { span ->
+                        TtsSpokenTextSpan(
+                            TtsTextRange(span.spokenStart, span.spokenEnd),
+                            TtsVisibleTextSpan(span.leafId, span.visibleStart, span.visibleEnd),
+                        )
+                    },
+                speechRoles = projection.speechRoles,
+                visibleLeaves = projection.visibleLeaves,
+            )
+        val prepared = requireNotNull(entry.prepareSpeech(SpeechContext(Locale.US, mode = SpeechMode.LiteralCode)))
+        val resolver = TtsHighlightProjectionResolver(projection, prepared)
+        val rendered = "Run x now."
+        val hit = RenderedTextHit("b0", rendered, rendered.indexOf("x"))
+
+        assertEquals(1, resolver.sentenceIndexAtRenderedOffset(hit))
+        val preparedHit = requireNotNull(preparedHitFromRenderedHit(entry, hit))
+        assertEquals("b0/n1", preparedHit.leafId)
+        assertEquals(0, preparedHit.renderedOffset)
+    }
+
+    /** Verifies tapping leading indentation on line 2 of a code block selects line 2 rather than line 1. */
+    @Test
+    fun secondLineIndentationHitResolvesToSecondLineNotFirst() {
+        val code = "val a = 1\n        val b = 2"
+        val document =
+            markdownDocumentOf(
+                MarkdownBlockFfi.CodeBlock(
+                    kind = MarkdownCodeBlockKindFfi.FENCED,
+                    info = "kotlin",
+                    content = code,
+                ),
+            )
+        val projection = markdownDocumentToSpeakableProjection(document)
+        val prepared = preparedHighlightSpeech(projection)
+        val resolver = TtsHighlightProjectionResolver(projection, prepared)
+        val newlineIndex = code.indexOf('\n')
+
+        assertEquals(1, resolver.sentenceIndexAtRenderedOffset(RenderedTextHit("b0/code", code, newlineIndex + 1)))
+        assertEquals(1, resolver.sentenceIndexAtRenderedOffset(RenderedTextHit("b0/code", code, newlineIndex + 2)))
+        assertEquals(0, resolver.sentenceIndexAtRenderedOffset(RenderedTextHit("b0/code", code, newlineIndex)))
     }
 }

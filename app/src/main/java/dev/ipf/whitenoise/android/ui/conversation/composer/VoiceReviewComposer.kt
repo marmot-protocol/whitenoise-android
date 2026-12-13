@@ -109,9 +109,9 @@ internal fun VoiceReviewComposer(
     val waveform by produceState<FloatArray?>(null, clip.key) {
         value =
             AudioWaveformExtractor.decode(
-                clip.file,
-                review.waveformDomain,
-                java.io.File(context.cacheDir, MediaCacheDirs.VOICE),
+                file = clip.file,
+                ephemeralDir = java.io.File(context.cacheDir, MediaCacheDirs.VOICE),
+                domain = review.waveformDomain,
             )
     }
     val ownsPlayback = playback != null

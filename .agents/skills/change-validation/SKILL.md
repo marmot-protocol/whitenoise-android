@@ -18,6 +18,8 @@ Load the policy for the part of the change that needs it.
 - Update the [permanent manual scenario and source fragments](../../../docs/manual-release-testing/README.md) for user-visible behavior.
   Rendering changes also use [screenshot coverage](../../../README.md#screenshot-tests). Commit intentional
   baseline updates and verify both distributions. English changes need [every shipped locale](../../../docs/translating.md#keep-shipped-locales-current).
+  When shortening a translation for large text, check that it still conveys the English meaning
+  and meets the expectations in the corresponding manual test case.
 - Native artifacts follow the [MarmotKit guide](../../../docs/updating-marmotkit.md). Dependency changes use the
   [dependency security guide](../../../docs/dependency-security.md).
 

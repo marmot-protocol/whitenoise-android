@@ -34,8 +34,10 @@ import dev.ipf.marmotkit.AccountKeyPackageRelayEventFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.captureKeyPackageOwner
 import dev.ipf.whitenoise.android.state.deleteKeyPackage
 import dev.ipf.whitenoise.android.state.fetchKeyPackageInventory
+import dev.ipf.whitenoise.android.state.isCurrentKeyPackageOwner
 import dev.ipf.whitenoise.android.state.keyPackageRelayHistory
 import dev.ipf.whitenoise.android.state.publishNewKeyPackage
 import dev.ipf.whitenoise.android.state.republishKeyPackage
@@ -46,6 +48,8 @@ import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 internal enum class KeyPackagesSection {
@@ -107,12 +111,14 @@ internal const val KEY_PACKAGES_CONTENT_TAG = "key-packages-content"
 internal fun KeyPackagesScreen(
     appState: WhiteNoiseAppState,
     onBack: () -> Unit,
-    loadKeyPackages: suspend (refreshFromNetwork: Boolean) -> List<AccountKeyPackageInventoryEntryFfi> =
-        appState::fetchKeyPackageInventory,
+    loadKeyPackages: suspend (refreshFromNetwork: Boolean) -> List<AccountKeyPackageInventoryEntryFfi> = { refresh ->
+        appState.fetchKeyPackageInventory(refresh)
+    },
     deleteKeyPackage: suspend (accountRef: String, eventIdHex: String, sourceRelays: List<String>) -> Boolean =
         appState::deleteKeyPackage,
-    loadRelayEvents: suspend (refreshFromNetwork: Boolean) -> List<AccountKeyPackageRelayEventFfi> =
-        appState::keyPackageRelayHistory,
+    loadRelayEvents: suspend (refreshFromNetwork: Boolean) -> List<AccountKeyPackageRelayEventFfi> = { refresh ->
+        appState.keyPackageRelayHistory(refresh)
+    },
 ) {
     val accountRef = appState.activeAccountRef
     key(accountRef) {
@@ -184,25 +190,13 @@ private fun KeyPackagesScreenForAccount(
         onBack = onBack,
         onRefresh = { scope.launch { reload(refreshFromNetwork = true) } },
         onRepublish = {
-            working = true
-            appState.launchMutation {
-                try {
-                    appState.republishKeyPackage()
-                    reload(refreshFromNetwork = true)
-                } finally {
-                    working = false
-                }
+            appState.launchKeyPackagePublication(accountRef, scope, { working = it }, ::reload) { target ->
+                appState.republishKeyPackage(target)
             }
         },
         onPublishNew = {
-            working = true
-            appState.launchMutation {
-                try {
-                    appState.publishNewKeyPackage()
-                    reload(refreshFromNetwork = true)
-                } finally {
-                    working = false
-                }
+            appState.launchKeyPackagePublication(accountRef, scope, { working = it }, ::reload) { target ->
+                appState.publishNewKeyPackage(target)
             }
         },
         onDelete = { keyPackage ->
@@ -412,4 +406,36 @@ private fun PublishingActions(
         ) { Text(stringResource(R.string.developer_publish_new)) }
     }
     SettingsExplainer(stringResource(R.string.developer_rotate_help))
+}
+
+/**
+ * Runs native key-package publication in the app mutation scope while confining the follow-up UI refresh to the
+ * account-keyed screen scope and revalidating ownership before reading the network.
+ */
+private fun WhiteNoiseAppState.launchKeyPackagePublication(
+    accountRef: String?,
+    screenScope: CoroutineScope,
+    setWorking: (Boolean) -> Unit,
+    reload: suspend (Boolean) -> Unit,
+    publish: suspend (String) -> Boolean,
+) {
+    val targetAccount = accountRef ?: return
+    val owner = captureKeyPackageOwner(targetAccount) ?: return
+    setWorking(true)
+    val done = CompletableDeferred<Unit>()
+    launchMutation {
+        try {
+            publish(targetAccount)
+        } finally {
+            done.complete(Unit)
+        }
+    }
+    screenScope.launch {
+        try {
+            done.await()
+            if (isCurrentKeyPackageOwner(owner)) reload(true)
+        } finally {
+            setWorking(false)
+        }
+    }
 }

@@ -9,4 +9,6 @@
     <string name="header_shortcut_members">Mitglieder</string>
     <string name="explanation_header_shortcut_members">Zeigt in Gruppenchats eine Mitglieder-Schaltfläche in der Kopfzeile. Sie öffnet die Mitgliederliste. Gilt nur auf diesem Gerät.</string>
     <string name="explanation_header_shortcut_add_members">Zeigt in Gruppenchats, in denen du Personen hinzufügen darfst, eine Schaltfläche zum Hinzufügen von Mitgliedern. Gilt nur auf diesem Gerät.</string>
+    <string name="header_shortcut_agent">Agenten</string>
+    <string name="explanation_header_shortcut_agent">Zeigt eine Agenten-Schaltfläche in der Chat-Kopfzeile, wenn der Chat einen KI-Agenten enthält. Sie öffnet dieselbe Agent-Übersicht und Aktivität wie die Chat-Details. Gilt nur auf diesem Gerät.</string>
 </resources>

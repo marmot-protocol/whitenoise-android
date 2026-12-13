@@ -73,7 +73,7 @@ import dev.ipf.whitenoise.android.state.nativeFolderMembership
 import dev.ipf.whitenoise.android.state.recordProductObservation
 import dev.ipf.whitenoise.android.state.returnChatListToTop
 import dev.ipf.whitenoise.android.ui.account.RetainedAccountAvatarPixels
-import dev.ipf.whitenoise.android.ui.chats.newchat.LocalNewMessageFocusSearch
+import dev.ipf.whitenoise.android.ui.chats.newchat.LocalNewMessageLaunch
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewChatFlowHost
 import dev.ipf.whitenoise.android.ui.common.ErrorContent
 import dev.ipf.whitenoise.android.ui.common.InlineErrorBanner
@@ -103,6 +103,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold as Scaffold
 internal fun ChatListBodyFrame(
     ttsTransport: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    contentModifier: Modifier = Modifier,
     notice: @Composable () -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -116,7 +117,8 @@ internal fun ChatListBodyFrame(
                 Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .conversationRouteBodyMotion(),
+                    .conversationRouteBodyMotion()
+                    .then(contentModifier),
             content = content,
         )
     }
@@ -624,8 +626,6 @@ internal fun ChatsScreen(
     val avatarVisibleKeys = rememberChatAvatarVisibleKeys(chatListState)
     // Active/archived viewports keep separate scrolling; only decorative fades share the account lifetime.
     val edgeFadeMotion = rememberScrollEdgeFadeMotion(appState.activeAccountRef to appState.runtimeGeneration)
-    val folderArrival =
-        rememberChatFolderArrival(appState.activeAccountRef to appState.runtimeGeneration, selectedFolderId)
     val gestureGeneration = rememberChatListUserGestureGeneration(chatListState)
     actionMenuOwner.AnchorViewportEffect(chatListState, actionSheetChatIdState)
     val programmaticViewportGenerationState = remember(chatListState) { mutableLongStateOf(0L) }
@@ -1132,7 +1132,7 @@ internal fun ChatsScreen(
     if (showNewChatFlow) {
         CompositionLocalProvider(
             LocalShellPlaybackHost provides LocalShellPlaybackHost.current.takeIf { showPlaybackTransport },
-            LocalNewMessageFocusSearch provides newChatFlowLaunch?.searchFocus,
+            LocalNewMessageLaunch provides newChatFlowLaunch,
         ) {
             dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog(
                 origin = newChatFlowLaunch?.origin,
@@ -1479,6 +1479,7 @@ internal fun ChatsScreen(
             )
             ChatListBodyFrame(
                 modifier = Modifier.fillMaxSize(),
+                contentModifier = rememberChatFolderTransition(appState, selectedFolderId, folderChipModels),
                 ttsTransport = {
                     if (showPlaybackTransport) {
                         PlaybackTransportBar(
@@ -1563,7 +1564,6 @@ internal fun ChatsScreen(
                                             .trackWhiteNoiseHeader(chatListState)
                                             .clipToBounds()
                                             .chatListEdgeFade(chatListState, motion = edgeFadeMotion)
-                                            .then(folderArrival)
                                             .cancelPointersAcrossChatListMotion(chatListInteractionsEnabled)
                                             .onGloballyPositioned(chatDragSelection::updateListBounds),
                                     state = chatListState,

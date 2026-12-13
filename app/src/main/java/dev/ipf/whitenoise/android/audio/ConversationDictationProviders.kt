@@ -200,7 +200,7 @@ private fun PackageManager.attachDiscoveredProviderMetadata(
     val isPinnedOfflinePackage = provider.packageName == OFFLINE_SPEECH_TO_TEXT_PACKAGE
     val offlineInstallation =
         if (isPinnedOfflinePackage) {
-            installation?.takeIf { it.signer == OFFLINE_SPEECH_TO_TEXT_SIGNER }
+            installation?.takeIf { it.isVerifiedOfflineSpeech() }
         } else {
             null
         }

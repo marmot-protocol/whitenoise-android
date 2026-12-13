@@ -203,7 +203,7 @@ class ChangedGroupPictureCoverageTest {
         val state =
             WhiteNoiseAppState(
                 context = ApplicationProvider.getApplicationContext(),
-                draftStore = DraftStore(NoDrafts),
+                draftStore = DraftStore(NoOpDraftPersistence),
                 accountIdHexResolver = { ACCOUNT_HEX },
                 accounts = listOf(AccountSummaryFfi(ACCOUNT, ACCOUNT_HEX, true, false, false, true, false)),
                 activeAccountRef = ACCOUNT,
@@ -240,16 +240,6 @@ class ChangedGroupPictureCoverageTest {
             "changed pictures for shown rows must still prepare while stopped so resume never flashes initials",
             startedGuard < 0 || prepared > publication.indexOf("pendingStoppedAvatarDecode = true", startedGuard),
         )
-    }
-
-    /** Drafts are irrelevant to row presentation. */
-    private object NoDrafts : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 
     private companion object {

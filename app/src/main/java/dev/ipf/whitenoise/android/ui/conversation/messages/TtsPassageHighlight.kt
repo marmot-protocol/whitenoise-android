@@ -332,15 +332,7 @@ private fun sourceOffsetAtRenderedHit(
     if (projection.visibleLeaves.isNotEmpty() && !allowOmittedLinkNeighbor) {
         if (isOmittedHit(hit, candidates)) return null
     }
-    val mapped =
-        candidates.minByOrNull { candidate ->
-            val end = candidate.renderedStart + candidate.source.spokenEnd - candidate.source.spokenStart
-            when {
-                hit.renderedOffset < candidate.renderedStart -> candidate.renderedStart - hit.renderedOffset
-                hit.renderedOffset > end -> hit.renderedOffset - end
-                else -> 0
-            }
-        } ?: return null
+    val mapped = nearestRenderedSpan(hit.renderedText, hit.renderedOffset, candidates) ?: return null
     val renderedEnd = mapped.renderedStart + mapped.source.spokenEnd - mapped.source.spokenStart
     val clampedRenderedOffset = hit.renderedOffset.coerceIn(mapped.renderedStart, renderedEnd - 1)
     val nativeOffset = mapped.source.visibleStart + clampedRenderedOffset - mapped.renderedStart
@@ -504,6 +496,31 @@ private fun List<RenderedProjectionSpan>.sentenceRenderedRanges(sentence: Senten
         }
     }
     return merged.map { it.start until it.end }
+}
+
+/** Picks the rendered span covering [offset], preferring spans on the same rendered line before global distance. */
+private fun nearestRenderedSpan(
+    renderedText: String,
+    offset: Int,
+    candidates: List<RenderedProjectionSpan>,
+): RenderedProjectionSpan? {
+    val lineStart = if (offset == 0) 0 else renderedText.lastIndexOf('\n', startIndex = offset - 1) + 1
+    val nextBreak = renderedText.indexOf('\n', startIndex = lineStart)
+    val lineEnd = if (nextBreak < 0) renderedText.length else nextBreak
+    val sameLine =
+        candidates.filter { candidate ->
+            val end = candidate.renderedStart + candidate.source.spokenEnd - candidate.source.spokenStart
+            candidate.renderedStart < lineEnd && end > lineStart
+        }
+    val pool = sameLine.ifEmpty { candidates }
+    return pool.minByOrNull { candidate ->
+        val end = candidate.renderedStart + candidate.source.spokenEnd - candidate.source.spokenStart
+        when {
+            offset < candidate.renderedStart -> candidate.renderedStart - offset
+            offset >= end -> offset - (end - 1)
+            else -> 0
+        }
+    }
 }
 
 private const val TTS_SENTENCE_EXCERPT_LENGTH = 160

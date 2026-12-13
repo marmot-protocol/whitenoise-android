@@ -9,4 +9,6 @@
     <string name="header_shortcut_members">Jäsenet</string>
     <string name="explanation_header_shortcut_members">Näyttää jäsenpainikkeen ryhmäkeskustelujen yläpalkissa. Se avaa jäsenluettelon. Koskee vain tätä laitetta.</string>
     <string name="explanation_header_shortcut_add_members">Näyttää jäsenten lisäyspainikkeen ryhmäkeskusteluissa, joihin voit lisätä henkilöitä. Koskee vain tätä laitetta.</string>
+    <string name="header_shortcut_agent">Agentit</string>
+    <string name="explanation_header_shortcut_agent">Näyttää agenttipainikkeen keskustelun yläpalkissa, kun keskustelussa on tekoälyagentti. Se avaa saman agenttiyleiskatsauksen ja toiminnan kuin keskustelun tiedot. Koskee vain tätä laitetta.</string>
 </resources>

@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
-import android.os.Looper
+import dev.ipf.marmotkit.ChatListRowFfi
+import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.notifications.ConversationCardOp
 import dev.ipf.whitenoise.android.notifications.ConversationCardPostSynchronizer
@@ -8,18 +9,14 @@ import dev.ipf.whitenoise.android.notifications.ConversationCardTestHook
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.LocalNotificationPresenter
 import dev.ipf.whitenoise.android.notifications.PushTokenStore
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -30,7 +27,6 @@ import java.util.concurrent.atomic.AtomicInteger
  * Production-path coverage for retracting deleted or hidden content (#3323) and withholding a read message's
  * delayed notification (#2065), driven through the real listener, presenter and card synchronizer.
  */
-@Suppress("LargeClass") // Every scenario drives the same process-wide listener, presenter and card fixture.
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 internal class NotificationContentRetractionTest : NotificationContentRetractionTestBase() {
@@ -38,12 +34,7 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
     @Test
     fun readCandidateNeverPostsItsFirstCard() =
         runBlocking {
-            NotificationBootstrapTestFixture(
-                context = context,
-                groupIdHex = GROUP_ID,
-                messageIdHex = MESSAGE_ID,
-                onChatListRow = { _, _ -> readRow(marker = MESSAGE_ID) },
-            ).use { fixture ->
+            retractionFixture(onChatListRow = { _, _ -> readRow(marker = MESSAGE_ID) }).use { fixture ->
                 fixture.bootstrap()
                 fixture.awaitUpdateConsumed()
                 val sawCard = pumpFor(NO_POST_WINDOW_MS)
@@ -56,10 +47,7 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
     @Test
     fun newerUnreadCandidateStillPosts() =
         runBlocking {
-            NotificationBootstrapTestFixture(
-                context = context,
-                groupIdHex = GROUP_ID,
-                messageIdHex = MESSAGE_ID,
+            retractionFixture(
                 // Another account read this message; that never suppresses this account's card.
                 onChatListRow = { account, _ ->
                     if (account == ACCOUNT_REF) {
@@ -78,10 +66,7 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
     @Test
     fun unreadableReadStateFailsClosed() =
         runBlocking {
-            NotificationBootstrapTestFixture(
-                context = context,
-                groupIdHex = GROUP_ID,
-                messageIdHex = MESSAGE_ID,
+            retractionFixture(
                 onChatListRow = { _, _ -> throw IllegalStateException("runtime unavailable") },
             ).use { fixture ->
                 fixture.bootstrap()
@@ -99,10 +84,7 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
             val readCommitted = CountDownLatch(1)
             val calls = AtomicInteger(0)
             val fixture =
-                NotificationBootstrapTestFixture(
-                    context = context,
-                    groupIdHex = GROUP_ID,
-                    messageIdHex = MESSAGE_ID,
+                retractionFixture(
                     onChatListRow = { _, _ ->
                         if (calls.incrementAndGet() == 1) {
                             null
@@ -127,11 +109,7 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
     @Test
     fun acceptedDeletionRetractsTheCardAndFencesReplays() =
         runBlocking {
-            NotificationBootstrapTestFixture(
-                context = context,
-                groupIdHex = GROUP_ID,
-                messageIdHex = MESSAGE_ID,
-            ).use { fixture ->
+            retractionFixture().use { fixture ->
                 fixture.bootstrap()
                 fixture.awaitNotificationPosted()
                 fixture.awaitRuntimeEventSubscription()
@@ -139,9 +117,7 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
                 awaitCardGone()
                 fixture.emitUpdate(fixture.update)
                 assertFalse("a replayed candidate must stay fenced", pumpFor(NO_POST_WINDOW_MS))
-                fixture.emitUpdate(
-                    fixture.update.copy(messageIdHex = NEWER_ID, notificationKey = "startup:account-a:$NEWER_ID"),
-                )
+                fixture.emitUpdate(fixture.updateFor(NEWER_ID))
                 fixture.awaitNotificationPosted()
             }
         }
@@ -150,35 +126,9 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
     @Test
     fun acceptedDeletionOfAnOlderEntryKeepsTheNewerSibling() =
         runBlocking {
-            NotificationBootstrapTestFixture(
-                context = context,
-                groupIdHex = GROUP_ID,
-                messageIdHex = OLDER_ID,
-                previewText = "older deleted text",
-            ).use { fixture ->
-                fixture.bootstrap()
-                fixture.awaitNotificationPosted()
-                fixture.awaitRuntimeEventSubscription()
-                fixture.emitUpdate(
-                    fixture.update.copy(
-                        messageIdHex = MESSAGE_ID,
-                        notificationKey = "startup:account-a:$MESSAGE_ID",
-                        previewText = "newer valid text",
-                    ),
-                )
-                withTimeout(AWAIT_TIMEOUT_MS) {
-                    while (activeCardText()?.contains("newer valid text") != true) {
-                        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1L))
-                        delay(1L)
-                    }
-                }
+            withOlderAndNewerCard { fixture ->
                 fixture.emitRuntimeEvent(deletion(OLDER_ID))
-                withTimeout(AWAIT_TIMEOUT_MS) {
-                    while (activeCardText()?.contains("older deleted text") != false) {
-                        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1L))
-                        delay(1L)
-                    }
-                }
+                awaitCardNotContaining("older deleted text")
                 assertTrue(activeCardText().orEmpty().contains("newer valid text"))
             }
         }
@@ -194,50 +144,15 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
     /** Drives the real event/hide route, then makes Android expose its old A/B payload for C's history read. */
     private fun staleSnapshotAfterRemoval(localHide: Boolean) =
         runBlocking {
-            NotificationBootstrapTestFixture(
-                context = context,
-                groupIdHex = GROUP_ID,
-                messageIdHex = OLDER_ID,
-                previewText = "older deleted text",
-            ).use { fixture ->
-                fixture.bootstrap()
-                fixture.awaitNotificationPosted()
-                fixture.awaitRuntimeEventSubscription()
-                fixture.emitUpdate(
-                    fixture.update.copy(
-                        messageIdHex = MESSAGE_ID,
-                        notificationKey = "startup:account-a:$MESSAGE_ID",
-                        previewText = "newer valid text",
-                    ),
-                )
-                withTimeout(AWAIT_TIMEOUT_MS) {
-                    while (activeCardText()?.contains("newer valid text") != true) {
-                        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1L))
-                        delay(1L)
-                    }
-                }
+            withOlderAndNewerCard { fixture ->
                 val old =
-                    manager()
-                        .activeNotifications
-                        .single { it.tag == cardKey.tag && it.id == cardKey.id }
-                        .notification
+                    manager().activeNotifications.single { it.tag == cardKey.tag && it.id == cardKey.id }.notification
                 removeOlderNotificationEntry(fixture, localHide)
-                withTimeout(AWAIT_TIMEOUT_MS) {
-                    while (activeCardText()?.contains("older deleted text") != false) {
-                        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1L))
-                        delay(1L)
-                    }
-                }
+                awaitCardNotContaining("older deleted text")
                 assertTrue(activeCardText().orEmpty().contains("newer valid text"))
                 // Only the platform observation moves backwards; the accepted-write registry remains untouched.
                 manager().notify(cardKey.tag, cardKey.id, old)
-                fixture.emitUpdate(
-                    fixture.update.copy(
-                        messageIdHex = NEWER_ID,
-                        notificationKey = "startup:account-a:$NEWER_ID",
-                        previewText = "fresh valid text",
-                    ),
-                )
+                fixture.emitUpdate(fixture.updateFor(NEWER_ID, "fresh valid text"))
                 awaitShownMessage(NEWER_ID)
                 val text = activeCardText().orEmpty()
                 assertTrue(text.contains("newer valid text"))
@@ -246,35 +161,16 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
             }
         }
 
-    /** Runs the same accepted hide or subscribed deletion event used by both stale-snapshot cases. */
     private suspend fun removeOlderNotificationEntry(
         fixture: NotificationBootstrapTestFixture,
         localHide: Boolean,
     ) {
         if (localHide) {
             val hidden =
-                fixture.runOnMainLooperPumping {
-                    fixture.appState.hideMessageForMe(ACCOUNT_REF, GROUP_ID, OLDER_ID)
-                }
+                fixture.runOnMainLooperPumping { fixture.appState.hideMessageForMe(ACCOUNT_REF, GROUP_ID, OLDER_ID) }
             assertTrue(hidden)
         } else {
             fixture.emitRuntimeEvent(deletion(OLDER_ID))
-        }
-    }
-
-    /** Awaits C's own accepted card identity, rather than unrelated listener or enrichment activity. */
-    private suspend fun awaitShownMessage(messageId: String) {
-        withTimeout(AWAIT_TIMEOUT_MS) {
-            while (manager().activeNotifications.none {
-                    it.tag == cardKey.tag &&
-                        it.id == cardKey.id &&
-                        it.notification.extras
-                            .getString(LocalNotificationFormatter.EXTRA_CONVERSATION_CARD_MESSAGE_ID_HEX) == messageId
-                }
-            ) {
-                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1L))
-                delay(1L)
-            }
         }
     }
 
@@ -282,31 +178,12 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
     @Test
     fun deletionWhileTheFirstPostIsQueuedLeavesNoCard() =
         runBlocking {
-            val checking = CountDownLatch(1)
-            val release = CountDownLatch(1)
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context = context,
-                    groupIdHex = GROUP_ID,
-                    messageIdHex = MESSAGE_ID,
-                    // Holds the final read-state check open, so the deletion lands after it judged the message unread.
-                    onChatListRow = { _, _ ->
-                        checking.countDown()
-                        check(release.await(5, TimeUnit.SECONDS))
-                        null
-                    },
-                )
-            try {
-                fixture.bootstrap()
-                awaitLatch(checking)
+            withHeldReadCheck { fixture, release ->
                 fixture.appState.retractNotificationContent(
                     RemovedNotificationMessage(ACCOUNT_REF, GROUP_ID, MESSAGE_ID),
                 )
                 release.countDown()
                 assertFalse(pumpFor(NO_POST_WINDOW_MS))
-            } finally {
-                release.countDown()
-                fixture.close()
             }
         }
 
@@ -314,27 +191,9 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
     @Test
     fun queuedFirstPostWithoutDeletionStillWrites() =
         runBlocking {
-            val checking = CountDownLatch(1)
-            val release = CountDownLatch(1)
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context = context,
-                    groupIdHex = GROUP_ID,
-                    messageIdHex = MESSAGE_ID,
-                    onChatListRow = { _, _ ->
-                        checking.countDown()
-                        check(release.await(5, TimeUnit.SECONDS))
-                        null
-                    },
-                )
-            try {
-                fixture.bootstrap()
-                awaitLatch(checking)
+            withHeldReadCheck { fixture, release ->
                 release.countDown()
                 fixture.awaitNotificationPosted()
-            } finally {
-                release.countDown()
-                fixture.close()
             }
         }
 
@@ -342,11 +201,7 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
     @Test
     fun localHideRetractsTheCard() =
         runBlocking {
-            NotificationBootstrapTestFixture(
-                context = context,
-                groupIdHex = GROUP_ID,
-                messageIdHex = MESSAGE_ID,
-            ).use { fixture ->
+            retractionFixture().use { fixture ->
                 fixture.bootstrap()
                 fixture.awaitNotificationPosted()
                 val hidden =
@@ -364,10 +219,7 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
     @Test
     fun restartReconciliationRetractsADeletedCard() =
         runBlocking {
-            assertRestartReconciliationCancels(
-                timeline = { TimelinePageFfi(listOf(record(MESSAGE_ID, 12uL, deleted = true)), false, false) },
-                row = { null },
-            )
+            assertRestartReconciliationCancels(timeline = { singleMessageTimeline(deleted = true) }, row = { null })
         }
 
     /** A card left by an earlier process whose message was read meanwhile is cancelled at reconciliation. */
@@ -375,7 +227,7 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
     fun restartReconciliationCancelsAReadCard() =
         runBlocking {
             assertRestartReconciliationCancels(
-                timeline = { TimelinePageFfi(listOf(record(MESSAGE_ID, 12uL)), false, false) },
+                timeline = { singleMessageTimeline() },
                 row = { readRow(marker = MESSAGE_ID) },
             )
         }
@@ -388,50 +240,42 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
         }
 
     private suspend fun assertRepeatedStreamOpensShareTheReadStateWorker() {
-        run {
-            val entered = CountDownLatch(1)
-            val release = CountDownLatch(1)
-            val reads = AtomicInteger(0)
-            val read = AtomicBoolean(false)
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context = context,
-                    groupIdHex = GROUP_ID,
-                    messageIdHex = MESSAGE_ID,
-                    emitStartupNotification = false,
-                    onChatListRow = { _, _ ->
-                        val wasRead = read.get()
-                        reads.incrementAndGet()
-                        entered.countDown()
-                        check(release.await(30, TimeUnit.SECONDS))
-                        readRow(marker = MESSAGE_ID).takeIf { wasRead }
-                    },
-                    onTimelineMessages = { _, _ -> TimelinePageFfi(listOf(record(MESSAGE_ID, 12uL)), false, false) },
-                )
-            try {
-                assertTrue(LocalNotificationPresenter(context).show(fixture.update, shortNpub = { "sender" }))
-                fixture.bootstrap()
-                awaitLatch(entered)
-                repeat(3) {
-                    // A real event resets reconnect backoff and shares the same reconciliation worker.
-                    fixture.emitRuntimeEvent(readStateChanged())
-                    fixture.endRuntimeEventStreams()
-                    fixture.awaitRuntimeEventSubscription()
-                }
-                assertTrue(
-                    "the existing card stays visible while native state is unreadable",
-                    pumpFor(NO_POST_WINDOW_MS),
-                )
-                assertEquals("reopens and read changes must share one unfinished binding", 1, reads.get())
-                assertEquals("all assertions precede native release", 1L, release.count)
-                read.set(true)
-                release.countDown()
-                awaitCardGone()
-                assertEquals("the dirty worker must read again after the stale snapshot", 2, reads.get())
-            } finally {
-                release.countDown()
-                fixture.close()
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val reads = AtomicInteger(0)
+        val read = AtomicBoolean(false)
+        val fixture =
+            retractionFixture(
+                emitStartupNotification = false,
+                onChatListRow = { _, _ ->
+                    val wasRead = read.get()
+                    reads.incrementAndGet()
+                    entered.countDown()
+                    check(release.await(30, TimeUnit.SECONDS))
+                    readRow(marker = MESSAGE_ID).takeIf { wasRead }
+                },
+                onTimelineMessages = { _, _ -> singleMessageTimeline() },
+            )
+        try {
+            showCard(fixture.update)
+            fixture.bootstrap()
+            awaitLatch(entered)
+            repeat(3) {
+                // A real event resets reconnect backoff and shares the same reconciliation worker.
+                fixture.emitRuntimeEvent(readStateChanged())
+                fixture.endRuntimeEventStreams()
+                fixture.awaitRuntimeEventSubscription()
             }
+            assertTrue("the existing card stays visible while native state is unreadable", pumpFor(NO_POST_WINDOW_MS))
+            assertEquals("reopens and read changes must share one unfinished binding", 1, reads.get())
+            assertEquals("all assertions precede native release", 1L, release.count)
+            read.set(true)
+            release.countDown()
+            awaitCardGone()
+            assertEquals("the dirty worker must read again after the stale snapshot", 2, reads.get())
+        } finally {
+            release.countDown()
+            fixture.close()
         }
     }
 
@@ -440,15 +284,12 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
     fun readStateChangeRemovesAShownCard() =
         runBlocking {
             val read = AtomicBoolean(false)
-            NotificationBootstrapTestFixture(
-                context = context,
-                groupIdHex = GROUP_ID,
-                messageIdHex = MESSAGE_ID,
+            retractionFixture(
                 emitStartupNotification = false,
                 onChatListRow = { _, _ -> readRow(marker = MESSAGE_ID).takeIf { read.get() } },
-                onTimelineMessages = { _, _ -> TimelinePageFfi(listOf(record(MESSAGE_ID, 12uL)), false, false) },
+                onTimelineMessages = { _, _ -> singleMessageTimeline() },
             ).use { fixture ->
-                assertTrue(LocalNotificationPresenter(context).show(fixture.update, shortNpub = { "sender" }))
+                showCard(fixture.update)
                 fixture.bootstrap()
                 fixture.awaitRuntimeEventSubscription()
                 pumpFor(NO_POST_WINDOW_MS)
@@ -470,10 +311,7 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
             val writes = AtomicInteger(0)
             ConversationCardPostSynchronizer.testHook = countWrites(writes)
             val fixture =
-                NotificationBootstrapTestFixture(
-                    context = context,
-                    groupIdHex = GROUP_ID,
-                    messageIdHex = MESSAGE_ID,
+                retractionFixture(
                     onChatListRow = { _, _ ->
                         if (calls.incrementAndGet() == 1) {
                             // The first check reads the pre-read state, then waits while the read commits.
@@ -484,7 +322,7 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
                             readRow(marker = MESSAGE_ID).takeIf { read.get() }
                         }
                     },
-                    onTimelineMessages = { _, _ -> TimelinePageFfi(listOf(record(MESSAGE_ID, 12uL)), false, false) },
+                    onTimelineMessages = { _, _ -> singleMessageTimeline() },
                 )
             try {
                 fixture.bootstrap()
@@ -495,12 +333,7 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
                 pumpFor(NO_POST_WINDOW_MS)
                 release.countDown()
                 // The first write lands, and its read re-check sees the read that committed while it was in flight.
-                withTimeout(AWAIT_TIMEOUT_MS) {
-                    while (calls.get() < 2 || writes.get() < 1) {
-                        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1L))
-                        delay(1L)
-                    }
-                }
+                awaitMainLooper(AWAIT_TIMEOUT_MS) { calls.get() >= 2 && writes.get() >= 1 }
                 assertEquals("the first write landed before it was withdrawn", 1, writes.get())
                 awaitCardGone()
                 assertFalse("the stale card must not come back", pumpFor(NO_POST_WINDOW_MS))
@@ -531,7 +364,7 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
                         }
                     },
                 )
-            try {
+            fixture.use {
                 fixture.bootstrap()
                 assertTrue(
                     "the encrypted wake marker must be admitted",
@@ -540,12 +373,9 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
                 fixture.runWithMainLooperPumping { fixture.appState.runPushWakeRecoveryAttempt() }
                 fixture.awaitUpdateConsumed()
                 repeat(2) { fixture.emitUpdate(fixture.update) }
-                withTimeout(AWAIT_TIMEOUT_MS) {
-                    while (gateOutcomes.size < 3) {
-                        assertFalse("a read delivery must never post", cardActive())
-                        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1L))
-                        delay(1L)
-                    }
+                awaitMainLooper(AWAIT_TIMEOUT_MS) {
+                    assertFalse("a read delivery must never post", cardActive())
+                    gateOutcomes.size >= 3
                 }
                 assertEquals(
                     "every delivery is withheld at its gate",
@@ -554,8 +384,6 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
                 )
                 assertFalse(cardActive())
                 assertTrue(fixture.chatListRowCalls.get() >= 3)
-            } finally {
-                fixture.close()
             }
         }
 
@@ -563,61 +391,41 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
     @Test
     fun unavailableReconciliationStateKeepsTheCardAfterRetries() =
         runBlocking {
-            withShortReceiptLoopDelays { assertUnavailableReconciliationStateKeepsTheCard() }
-        }
-
-    private suspend fun assertUnavailableReconciliationStateKeepsTheCard() {
-        run {
-            NotificationBootstrapTestFixture(
-                context = context,
-                groupIdHex = GROUP_ID,
-                messageIdHex = MESSAGE_ID,
-                emitStartupNotification = false,
-                onChatListRow = { _, _ -> throw IllegalStateException("runtime unavailable") },
-            ).use { fixture ->
-                assertTrue(LocalNotificationPresenter(context).show(fixture.update, shortNpub = { "sender" }))
-                fixture.bootstrap()
-                fixture.awaitRuntimeEventSubscription()
-                // Three failed reads then a decision; the follow-up's fourth read sees that decision applied.
-                withTimeout(AWAIT_TIMEOUT_MS) {
-                    while (fixture.chatListRowCalls.get() < 4) {
-                        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1L))
-                        delay(1L)
-                    }
+            withShortReceiptLoopDelays {
+                retractionFixture(
+                    emitStartupNotification = false,
+                    onChatListRow = { _, _ -> throw IllegalStateException("runtime unavailable") },
+                ).use { fixture ->
+                    showCard(fixture.update)
+                    fixture.bootstrap()
+                    fixture.awaitRuntimeEventSubscription()
+                    // Three failed reads then a decision; the follow-up's fourth read sees that decision applied.
+                    awaitMainLooper(AWAIT_TIMEOUT_MS) { fixture.chatListRowCalls.get() >= 4 }
+                    assertTrue("an unverifiable but valid card stays shown", cardActive())
                 }
-                assertTrue("an unverifiable but valid card stays shown", cardActive())
             }
         }
-    }
 
     /** A deleted older entry beyond the candidate page is dropped at restart while the newer sibling stays. */
     @Test
     fun restartDropsADeletedOlderEntryAndKeepsTheNewerSibling() =
         runBlocking {
-            val olderId = OLDER_ID
             val filler = (1..60).map { record("%064x".format(it), 100uL + it.toULong()) }
-            NotificationBootstrapTestFixture(
-                context = context,
-                groupIdHex = GROUP_ID,
-                messageIdHex = MESSAGE_ID,
+            retractionFixture(
                 emitStartupNotification = false,
                 onTimelineMessages = { _, _ ->
-                    val rows = listOf(record(olderId, 10uL, deleted = true)) + filler + record(MESSAGE_ID, 200uL)
-                    TimelinePageFfi(rows, false, false)
+                    TimelinePageFfi(
+                        listOf(record(OLDER_ID, 10uL, deleted = true)) + filler + record(MESSAGE_ID, 200uL),
+                        false,
+                        false,
+                    )
                 },
             ).use { fixture ->
-                val presenter = LocalNotificationPresenter(context)
-                val older = fixture.update.copy(messageIdHex = olderId, previewText = "older deleted text")
-                assertTrue(presenter.show(older, shortNpub = { "sender" }))
-                assertTrue(presenter.show(fixture.update.copy(previewText = "newer valid text"), shortNpub = { "s" }))
+                showCard(fixture.update.copy(messageIdHex = OLDER_ID, previewText = "older deleted text"))
+                showCard(fixture.update.copy(previewText = "newer valid text"), shortNpub = "s")
                 fixture.bootstrap()
                 fixture.awaitRuntimeEventSubscription()
-                withTimeout(AWAIT_TIMEOUT_MS) {
-                    while (activeCardText()?.contains("older deleted text") != false) {
-                        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1L))
-                        delay(1L)
-                    }
-                }
+                awaitCardNotContaining("older deleted text")
                 assertTrue(cardActive())
                 assertTrue(activeCardText().orEmpty().contains("newer valid text"))
             }
@@ -633,9 +441,7 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
             val olderShown = AtomicBoolean(false)
             val newerProjected = AtomicBoolean(false)
             val fixture =
-                NotificationBootstrapTestFixture(
-                    context = context,
-                    groupIdHex = GROUP_ID,
+                retractionFixture(
                     messageIdHex = OLDER_ID,
                     emitStartupNotification = false,
                     onTimelineMessages = { _, _ ->
@@ -653,28 +459,19 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
                     },
                 )
             try {
-                val older = fixture.update.copy(previewText = "older valid text")
-                assertTrue(LocalNotificationPresenter(context).show(older, shortNpub = { "sender" }))
+                showCard(fixture.update.copy(previewText = "older valid text"))
                 olderShown.set(true)
                 fixture.bootstrap()
                 awaitLatch(snapshotReading)
                 newerProjected.set(true)
-                fixture.emitUpdate(
-                    fixture.update.copy(
-                        messageIdHex = MESSAGE_ID,
-                        notificationKey = "startup:account-a:$MESSAGE_ID",
-                        previewText = "newer posted during snapshot",
-                    ),
-                )
+                fixture.emitUpdate(fixture.updateFor(MESSAGE_ID, "newer posted during snapshot"))
                 awaitCardContaining("newer posted during snapshot")
                 val reconciled = observeNextCardReconciliation()
                 release.countDown()
                 awaitLatch(reconciled)
-                assertTrue(activeCardText().orEmpty().contains("newer posted during snapshot"))
-                assertTrue(activeCardText().orEmpty().contains("older valid text"))
+                assertBothTextsPresent("newer posted during snapshot", "older valid text")
                 pumpFor(NO_POST_WINDOW_MS)
-                assertTrue(activeCardText().orEmpty().contains("newer posted during snapshot"))
-                assertTrue(activeCardText().orEmpty().contains("older valid text"))
+                assertBothTextsPresent("newer posted during snapshot", "older valid text")
             } finally {
                 release.countDown()
                 ConversationCardPostSynchronizer.testHook = null
@@ -682,34 +479,119 @@ internal class NotificationContentRetractionTest : NotificationContentRetraction
             }
         }
 
-    /** Waits until the card includes the required body before releasing the stale native snapshot. */
-    private suspend fun awaitCardContaining(text: String) {
-        withTimeout(AWAIT_TIMEOUT_MS) {
-            while (activeCardText()?.contains(text) != true) {
-                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1L))
-                delay(1L)
-            }
+    private fun assertBothTextsPresent(
+        first: String,
+        second: String,
+    ) {
+        val text = activeCardText().orEmpty()
+        assertTrue(text.contains(first))
+        assertTrue(text.contains(second))
+    }
+
+    private fun retractionFixture(
+        messageIdHex: String = MESSAGE_ID,
+        emitStartupNotification: Boolean = true,
+        onChatListRow: ((String, String) -> ChatListRowFfi?)? = null,
+        onTimelineMessages: ((String, String) -> TimelinePageFfi?)? = null,
+    ) = NotificationBootstrapTestFixture(
+        context = context,
+        groupIdHex = GROUP_ID,
+        messageIdHex = messageIdHex,
+        emitStartupNotification = emitStartupNotification,
+        onChatListRow = onChatListRow,
+        onTimelineMessages = onTimelineMessages,
+    )
+
+    private fun NotificationBootstrapTestFixture.updateFor(
+        messageId: String,
+        previewText: String? = update.previewText,
+    ) = update.copy(
+        messageIdHex = messageId,
+        notificationKey = "startup:account-a:$messageId",
+        previewText = previewText,
+    )
+
+    private fun singleMessageTimeline(deleted: Boolean = false) =
+        TimelinePageFfi(
+            listOf(record(MESSAGE_ID, 12uL, deleted = deleted)),
+            false,
+            false,
+        )
+
+    private suspend fun showCard(
+        update: NotificationUpdateFfi,
+        shortNpub: String = "sender",
+    ) = assertTrue(LocalNotificationPresenter(context).show(update, shortNpub = { shortNpub }))
+
+    private suspend fun withOlderAndNewerCard(block: suspend (NotificationBootstrapTestFixture) -> Unit) {
+        NotificationBootstrapTestFixture(
+            context = context,
+            groupIdHex = GROUP_ID,
+            messageIdHex = OLDER_ID,
+            previewText = "older deleted text",
+        ).use { fixture ->
+            fixture.bootstrap()
+            fixture.awaitNotificationPosted()
+            fixture.awaitRuntimeEventSubscription()
+            fixture.emitUpdate(fixture.updateFor(MESSAGE_ID, "newer valid text"))
+            awaitCardContaining("newer valid text")
+            block(fixture)
         }
     }
+
+    private suspend fun withHeldReadCheck(run: suspend (NotificationBootstrapTestFixture, CountDownLatch) -> Unit) {
+        val checking = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val fixture =
+            retractionFixture(
+                // Holds the final read-state check open, so a concurrent retraction lands after it judged unread.
+                onChatListRow = { _, _ ->
+                    checking.countDown()
+                    check(release.await(5, TimeUnit.SECONDS))
+                    null
+                },
+            )
+        try {
+            fixture.bootstrap()
+            awaitLatch(checking)
+            run(fixture, release)
+        } finally {
+            release.countDown()
+            fixture.close()
+        }
+    }
+
+    private suspend fun awaitCardContaining(text: String) {
+        awaitMainLooper(AWAIT_TIMEOUT_MS) { activeCardText()?.contains(text) == true }
+    }
+
+    private suspend fun awaitCardNotContaining(text: String) {
+        awaitMainLooper(AWAIT_TIMEOUT_MS) { activeCardText()?.contains(text) == false }
+    }
+
+    /** Awaits C's own accepted card identity, rather than unrelated listener or enrichment activity. */
+    private suspend fun awaitShownMessage(messageId: String) =
+        awaitMainLooper(AWAIT_TIMEOUT_MS) {
+            manager().activeNotifications.any {
+                it.tag == cardKey.tag &&
+                    it.id == cardKey.id &&
+                    it.notification.extras
+                        .getString(LocalNotificationFormatter.EXTRA_CONVERSATION_CARD_MESSAGE_ID_HEX) == messageId
+            }
+        }
 
     /** Signals after the next reconciliation finishes mutating this fixture's message card. */
     private fun observeNextCardReconciliation(): CountDownLatch {
         val reconciled = CountDownLatch(1)
         ConversationCardPostSynchronizer.testHook =
             object : ConversationCardTestHook {
-                /** Ignores writes and other cards so only the targeted reconciliation completes the wait. */
                 override fun onLockReleased(
                     op: ConversationCardOp,
                     notificationTag: String,
                     notificationId: Int,
                 ) {
-                    if (
-                        op == ConversationCardOp.DISMISS_CANCEL &&
-                        notificationTag == cardKey.tag &&
-                        notificationId == cardKey.id
-                    ) {
-                        reconciled.countDown()
-                    }
+                    val isThisCard = notificationTag == cardKey.tag && notificationId == cardKey.id
+                    if (op == ConversationCardOp.DISMISS_CANCEL && isThisCard) reconciled.countDown()
                 }
             }
         return reconciled

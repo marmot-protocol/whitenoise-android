@@ -102,9 +102,11 @@ private fun AgentApprovalChoices(
     choices: List<AgentApprovalChoice>,
     actions: AgentItemActions,
 ) {
-    val primary = choices.firstOrNull { it.allows }
+    val primary = choices.firstOrNull { it.allows && !it.labelTruncated }
     val send = { choice: AgentApprovalChoice ->
-        actions.onSend(AgentRequest.Choice(choiceId = choice.id, words = choice.label))
+        if (!choice.labelTruncated && actions.canSend) {
+            actions.onSend(AgentRequest.Choice(choiceId = choice.id, words = choice.label))
+        }
     }
     if (choices.size <= 2 && choices.all { it.label.length <= SIDE_BY_SIDE_LABEL_LENGTH }) {
         FlowRow(
@@ -113,14 +115,16 @@ private fun AgentApprovalChoices(
             verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
         ) {
             (choices.filterNot { it == primary } + listOfNotNull(primary)).forEach { choice ->
-                AgentChoiceButton(choice.label, choice == primary, actions.canSend) { send(choice) }
+                val choiceEnabled = actions.canSend && !choice.labelTruncated
+                AgentChoiceButton(choice.label, choice == primary, choiceEnabled) { send(choice) }
             }
         }
     } else {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
             val others = choices.filter { it.allows && it != primary } + choices.filterNot { it.allows }
             (listOfNotNull(primary) + others).forEach { choice ->
-                AgentChoiceButton(choice.label, choice == primary, actions.canSend, Modifier.fillMaxWidth()) {
+                val choiceEnabled = actions.canSend && !choice.labelTruncated
+                AgentChoiceButton(choice.label, choice == primary, choiceEnabled, Modifier.fillMaxWidth()) {
                     send(choice)
                 }
             }

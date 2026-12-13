@@ -2030,6 +2030,7 @@
     <string name="read_code_literally">Lue koodi kirjaimellisesti</string>
     <string name="tts_bar_pause">Keskeytä lukeminen</string>
     <string name="tts_bar_play">Jatka lukemista</string>
+    <string name="tts_bar_retry">Yritä lukemista uudelleen</string>
     <string name="tts_bar_skip_previous">Edellinen lause</string>
     <string name="tts_bar_skip_next">Seuraava lause</string>
     <string name="tts_bar_previous_message">Edellinen viesti</string>
@@ -2060,6 +2061,9 @@
     <string name="tts_returning_to_passage">Palataan luettavaan kohtaan…</string>
     <string name="tts_resume_follow">Jatka ääneen luetun seuraamista</string>
     <string name="tts_bar_error">Ääneen lukeminen epäonnistui</string>
+    <string name="tts_bar_error_retry">Ääneen lukeminen epäonnistui. Yritä uudelleen napauttamalla.</string>
+    <string name="tts_bar_network_error_retry">Verkkopuhe ei ole käytettävissä. Yritä uudelleen napauttamalla.</string>
+    <string name="tts_bar_focus_error_retry">Toinen sovellus käyttää ääntä. Yritä uudelleen napauttamalla.</string>
     <string name="tts_bar_history_loading">Ladataan lisää viestejä…</string>
     <string name="tts_bar_history_error">Lisää viestejä ei voitu ladata. Yritä uudelleen napauttamalla.</string>
     <string name="tts_auto_read_title">Lue viestit ääneen</string>
@@ -2415,7 +2419,6 @@
     <string name="app_unlock">Avaa lukitus</string>
     <string name="app_unlock_checking">Tarkistetaan sovelluksen suojausta…</string>
     <string name="support_contact_title">White Noisen tuki</string>
-    <string name="support_contact_subtitle">Kysymykset, ongelmat ja ehdotukset</string>
     <string name="support_contact_explainer">Kysy kysymys, ilmoita ongelmasta tai anna palautetta White Noisen tekijöille.</string>
     <string name="support_relays_attention">Profiilin releet vaativat huomiota</string>
     <string name="support_open_relays">Avaa releet</string>
@@ -2519,6 +2522,7 @@
         <item quantity="other">%1$d keskustelurelettä</item>
     </plurals>
     <string name="profile_actions">Profiilin toiminnot</string>
+    <string name="profile_groups_section">Ryhmät</string>
     <string name="group_actions">Ryhmän toiminnot</string>
     <string name="remove_from_group">Poista ryhmästä</string>
     <string name="make_admin_question">Nimitetäänkö %1$s ylläpitäjäksi?</string>
@@ -2554,6 +2558,10 @@
     <string name="giphy_preview_loading">Ladataan esikatselua</string>
     <string name="giphy_preview_unavailable">Esikatselu ei ole saatavilla</string>
     <string name="giphy_send_result">Lähetä GIF: %1$s</string>
+    <string name="giphy_browse_trending">Selaa suosittuja GIFejä</string>
+    <string name="giphy_load_more">Lataa lisää</string>
+    <string name="giphy_load_more_failed">Lisää GIFejä ei voitu ladata</string>
+    <string name="giphy_clear_search">Tyhjennä haku</string>
     <string name="preview_media">Esikatselu</string>
     <string name="cancel_media_changes">Hylkää median muutokset</string>
     <string name="media_included">Mukana</string>
@@ -2813,6 +2821,8 @@
     <string name="public_jpeg_previews_privacy">Oletuksena pois. Blossom-JPEG-linkit voivat paljastaa IP-osoitteesi palvelimelle. Käyttää vain rajoittamatonta Wi-Fi-yhteyttä ja kuvien lataussääntöjäsi. Linkit toimivat myös, kun asetus on pois.</string>
     <string name="public_jpeg_preview_image">Linkitetyn JPEG-kuvan esikatselu</string>
     <string name="public_jpeg_preview_save_failed">Asetusta ei voitu tallentaa. Yritä uudelleen.</string>
+    <string name="remote_giphy_auto_load_title">Lataa ulkoiset GIFit automaattisesti</string>
+    <string name="remote_giphy_auto_load_privacy">Oletuksena pois. GIFien lataaminen jakaa IP-osoitteesi ja pyydetyn GIFin GIPHYlle. Käyttää kuvien lataussääntöjäsi. Kun asetus on pois päältä, lataa GIF napauttamalla sitä.</string>
     <string name="appearance_accessibility_preview">Luettavuuden esikatselu</string>
     <string name="appearance_preview_rtl">Esikatsele oikealta vasemmalle -asettelua</string>
     <string name="appearance_preview_large_text">Esikatsele suurempaa tekstiä</string>
@@ -3028,23 +3038,56 @@
     <string name="first_run_account_failed">Tilin luominen epäonnistui. Yritä uudelleen tai kirjaudu tilille, joka sinulla jo on.</string>
     <string name="first_run_search_people">Etsi ihmisiä nimellä tai npubilla</string>
     <string name="first_run_connect_agent">Yhdistä agenttisi</string>
-    <string name="first_run_greeting">Hei, %1$s!</string>
-    <string name="first_run_ready_detail">Tilisi on valmis. Ei puhelinnumeroa, ei sähköpostia, ei odottelua.</string>
+    <string name="first_run_greeting">Hei, %1$s</string>
+    <string name="first_run_instant_setup">Voit alkaa jutella. Kyllä, näin nopeasti.</string>
+    <string name="first_run_quick_tour">Tutustu sovellukseen</string>
+    <string name="first_run_learn_title">Yksityisviestit helposti</string>
+    <string name="first_run_learn_intro">Juttele ystävien kanssa tai luo ryhmä. Viestisi salataan päästä päähän. Et tarvitse puhelinnumeroa tai sähköpostiosoitetta.</string>
+    <string name="learn_example_coffee">Varaan meille pöydän.</string>
+    <string name="first_run_learn_share">Näytä kaverille QR-koodisi tai lähetä linkki profiiliisi. Näin hän voi lähettää sinulle viestejä ilman puhelinnumeroasi.</string>
+    <string name="first_run_learn_find">Napauta aloitusnäytössä ”Etsi ihmisiä”. Voit skannata QR-koodin, liittää linkin tai hakea nimellä.</string>
+    <string name="first_run_learn_groups">Suunnitteletko yllätysjuhlia? Napauta Uusi ryhmä ja valitse, kenet haluat kutsua. Vain ryhmän jäsenet voivat lukea viestit.</string>
+    <string name="first_run_learn_actions">%1$s vastataksesi. Reagoi painamalla viestiä pitkään.</string>
     <string name="first_run_change_name">Vaihda nimi</string>
-    <string name="first_run_change_name_detail">Muut näkevät tämän nimen, kun jaat yhteystietosi tai lähetät heille viestin.</string>
     <string name="first_run_find_people">Etsi ihmisiä</string>
     <string name="first_run_share_contact">Jaa yhteystietosi</string>
-    <string name="first_run_say_hi_team">Tervehdi White Noisen tiimiä</string>
-    <string name="first_run_sign_in_existing">Kirjaudu olemassa olevalla tilillä</string>
+    <string name="first_run_say_hi_team">Juttele tiimin kanssa</string>
+    <string name="first_run_sign_in_existing">Käytä nykyistä tiliä</string>
     <string name="first_run_setting_up">Tiliäsi luodaan…</string>
-    <string name="first_run_find_detail">Pyydä ystävältäsi hänen White Noise -yhteystietonsa. Liitä se tähän tai skannaa hänen QR-koodinsa.</string>
-    <string name="first_run_contact_field">Yhteystiedon linkki tai avain</string>
-    <string name="first_run_contact_invalid">Tämä ei ole White Noise -yhteystieto. Tarkista kopioimasi teksti ja yritä uudelleen.</string>
+    <string name="first_run_contact_field">Yhteystietolinkki tai julkinen avain</string>
+    <string name="first_run_contact_invalid">Tämä ei ole White Noise -yhteystieto. Kokeile toimintoa Hae nimellä.</string>
+    <string name="first_run_contact_blocked">Pidä kirjautumistietosi salassa. Käytä julkista avainta tai yhteystietolinkkiä.</string>
     <string name="first_run_search_by_name">Hae nimellä</string>
     <string name="low_data_mode_title">Vähäisen datan tila</string>
     <string name="low_data_mode_subtitle">Keskeytä automaattiset lataukset, lähetä pienempää mediaa ja ohita taustaesilataus</string>
     <string name="low_data_mode_downloads_paused">Keskeytetty vähäisen datan tilan ollessa päällä</string>
     <string name="low_data_mode_quality_capped">Rajoitettu tasoon Matala vähäisen datan tilan ollessa päällä</string>
     <string name="explanation_privacy_data_low_data_mode">Vähentää tiedonsiirtoa keskeyttämällä automaattiset medialataukset, rajoittamalla lähetettävien kuvien, ääniviestien ja kameravideoiden laadun matalaksi, poistamalla taustalla tapahtuvan profiilikuvien esilatauksen ja lykkäämällä automaattisia päivitystarkistuksia. Tallennetut asetuksesi palautuvat, kun tila poistetaan käytöstä.</string>
+    <!-- Section headings and hub titles for restructured group and chat details -->
+    <string name="chat_settings_section">Keskustelun asetukset</string>
+    <string name="chat_reading_and_language">Lukeminen ja kieli</string>
+    <string name="chat_reading_default">Oletus</string>
+    <string name="chat_reading_collapse_on">Pitkät viestit tiivistetty</string>
+    <string name="chat_reading_translate_on">Automaattinen käännös: Päällä</string>
+    <string name="chat_reading_translate_off">Automaattinen käännös: Pois</string>
+    <string name="group_management_title">Ryhmän hallinta</string>
+    <string name="group_policy_section">Ryhmän käytännöt</string>
+    <string name="group_policy_admin_only_hint">Vain ylläpitäjät voivat muuttaa ryhmän käytäntöjä.</string>
+    <string name="group_reset_device_only_subtitle">Tyhjentää historian ja salaustilan vain tältä laitteelta</string>
+    <string name="chat_abandon_device_only_subtitle">Poistaa tämän keskustelun vain tältä laitteelta; mitään ei lähetetä</string>
+    <string name="profile_mute_in_group_subtitle">Piilota ilmoitukset häneltä tässä ryhmässä</string>
+    <string name="profile_muted_in_group_subtitle">Ilmoitukset häneltä on piilotettu tässä ryhmässä</string>
+    <string name="profile_notes_saved">Muistiinpanot tallennettu</string>
+    <string name="chat_transcript_section">Keskusteluhistoria</string>
+    <string name="group_members_pending_summary">%1$s, %2$d odottaa</string>
+    <plurals name="group_member_count">
+        <item quantity="one">%1$d jäsen</item>
+        <item quantity="other">%1$d jäsentä</item>
+    </plurals>
+    <plurals name="profile_shared_group_count">
+        <item quantity="one">%1$d ryhmä</item>
+        <item quantity="other">%1$d ryhmää</item>
+    </plurals>
+    <string name="profile_contact_settings_title">Yhteystiedon asetukset</string>
 </resources>
 

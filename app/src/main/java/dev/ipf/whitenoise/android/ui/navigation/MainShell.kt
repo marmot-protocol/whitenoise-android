@@ -709,17 +709,18 @@ internal fun MainShell(
         suspend (ShareRequest, String, List<String>) -> Boolean =
         stageShare@{ request, accountRef, groupIds ->
             if (groupIds.isEmpty() || !ownsShare(request.requestId)) return@stageShare false
+            val targetsEligible = chatsController.explicitShareTargetEligibility(accountRef, groupIds)
             val staged =
                 runCatchingCancellable {
                     appState.stageInboundShareForFirstFrame(accountRef, groupIds, request.payload) {
-                        ownsShare(request.requestId)
+                        ownsShare(request.requestId) && targetsEligible?.invoke() == true
                     }
                 }.getOrElse {
                     if (ownsShare(request.requestId)) appState.present(R.string.share_import_storage)
                     return@stageShare false
                 }
             if (!staged) {
-                if (ownsShare(request.requestId)) appState.present(R.string.toast_notification_account_unavailable)
+                if (ownsShare(request.requestId)) appState.presentExplicitShareRejection(accountRef, targetsEligible)
                 return@stageShare false
             }
             openAfterStagedShare(request.requestId, accountRef, groupIds)
@@ -762,8 +763,6 @@ internal fun MainShell(
         chatsController.boundAccountRef,
         chatsController.isLoading,
         chatsController.hasLoadedLocalSnapshot,
-        chatsController.items,
-        chatsController.archivedItems,
         inboundDirectGroupId,
         shellStateHolder.pendingShareRequestId,
     ) {
@@ -787,9 +786,7 @@ internal fun MainShell(
         }
         if (appState.accounts.isEmpty()) return@LaunchedEffect
         val accountRef = appState.activeAccountRef ?: return@LaunchedEffect
-        val chatListReady =
-            chatsController.boundAccountRef == accountRef &&
-                !chatsController.isLoading
+        val chatListReady = chatsController.boundAccountRef == accountRef && !chatsController.isLoading
         if (!chatListReady) return@LaunchedEffect
         val directGroupId = inboundDirectGroupId
         if (directGroupId != null) {
@@ -799,6 +796,9 @@ internal fun MainShell(
                         accountRef = accountRef,
                         targetGroupIds = listOf(directGroupId),
                         payload = request.payload,
+                        isDestinationEligible = {
+                            shellStateHolder.areEligibleShareTargets(accountRef, appState.runtimeGeneration, it)
+                        },
                         shouldCommit = { ownsShare(request.requestId) },
                     )
                 }
@@ -807,13 +807,11 @@ internal fun MainShell(
                 openAfterStagedShare(request.requestId, accountRef, listOf(directGroupId))
             } else if (ownsShare(request.requestId)) {
                 if (shellStateHolder.promoteInboundShareRequest(request, persisted)) onShareRequestHandled(request)
-                val message =
-                    if (stagingResult.isFailure) {
-                        R.string.share_import_storage
-                    } else {
-                        R.string.toast_notification_account_unavailable
-                    }
-                appState.present(message)
+                when {
+                    stagingResult.isFailure -> appState.present(R.string.share_import_storage)
+                    shellStateHolder.isEligibleShareTarget(accountRef, appState.runtimeGeneration, directGroupId) ->
+                        appState.present(R.string.toast_notification_account_unavailable)
+                }
             }
             routingShare = false
         } else {
@@ -1798,7 +1796,7 @@ internal fun MainShell(
                     transition = routeTransition,
                     routeForwardDirection = routeForwardDirection,
                     suppressMotion = suppressConversationMotion,
-                    contentKey = { content -> content?.chat?.id ?: MAIN_SHELL_ROUTE_KEY },
+                    contentKey = { content -> content?.let { it.accountRef to it.chat.id } ?: MAIN_SHELL_ROUTE_KEY },
                     activatingBounds = { it?.openContext?.activationBounds },
                     originOwner = conversationRouteOrigin,
                 ) { animatedConversation ->

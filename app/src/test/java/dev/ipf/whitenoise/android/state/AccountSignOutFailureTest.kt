@@ -5,10 +5,14 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
+import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.marmotkit.AppGroupHydrationQuarantineReasonFfi
 import dev.ipf.marmotkit.AppQuarantinedGroupFfi
 import dev.ipf.marmotkit.RelayFailureFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.audio.VoiceDraftStore
+import dev.ipf.whitenoise.android.audio.VoiceNoteKey
+import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.notifications.CONVERSATION_CHANNEL_OWNERS_PREFS
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
 import dev.ipf.whitenoise.android.notifications.conversationShortcutId
@@ -18,6 +22,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,6 +31,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Native acknowledgement loss must never masquerade as durable local sign-out. */
@@ -277,6 +283,93 @@ internal class AccountSignOutFailureTest : ExternalSignerSignOutFixture() {
                 ownerPrefs.edit().clear().commit()
             }
         }
+
+    /** Plain sign-out reports local cleanup incomplete when session media deletion fails, while keeping drafts. */
+    @Test
+    fun failedSessionMediaDeletionDuringPlainSignOutReportsLocalCleanupIncomplete() =
+        runBlocking {
+            val state = appState()
+            markReady(state)
+            val groupHex = "ab".repeat(16)
+            state.draftStore.set(accountRef, groupHex, TextFieldValue("keep this text draft"))
+            val voiceCacheDir = File(context.cacheDir, MediaCacheDirs.VOICE).apply { mkdirs() }
+            val cachedAudio = File(voiceCacheDir, "decrypted.m4a").apply { writeText("plaintext") }
+            assertTrue(voiceCacheDir.setWritable(false))
+            val completion =
+                try {
+                    state.signOutActiveAccount()
+                } finally {
+                    assertTrue(voiceCacheDir.setWritable(true))
+                }
+            assertEquals(SignOutCompletion.SignedOutLocalCleanupIncomplete, completion)
+            assertNull(state.activeAccountRef)
+            assertTrue(state.accounts.single().signedOut)
+            assertEquals("keep this text draft", state.draftStore.get(accountRef, groupHex))
+            assertTrue("blocked session media remained on disk", cachedAudio.isFile)
+            assertTrue("a subsequent cleanup succeeds once writable", state.wipeSignedOutMedia(accountRef))
+            assertFalse(cachedAudio.exists())
+        }
+
+    /** Failed voice-draft deletion during plain sign-out reports incomplete cleanup and retries across restart. */
+    @Test
+    fun failedVoiceDraftDeletionDuringPlainSignOutRetriesAcrossRestartWithoutTouchingOtherAccounts(): Unit =
+        runBlocking {
+            val store = VoiceDraftStore(context.noBackupFilesDir.resolve("voice-drafts"))
+            val groupHex = "cd".repeat(16)
+            val departingFile = saveVoiceTake(store, accountRef, groupHex)
+            val otherFile = saveVoiceTake(store, otherAccountRef, groupHex)
+            additionalAccounts =
+                listOf(externalSignerAccount().copy(label = otherAccountRef, accountIdHex = "ee".repeat(32)))
+            val state = appState(profileReader = { null })
+            markReady(state)
+            val departingDir = checkNotNull(departingFile.parentFile)
+            assertTrue(departingDir.setWritable(false))
+            val completion =
+                try {
+                    state.signOutActiveAccount()
+                } finally {
+                    assertTrue(departingDir.setWritable(true))
+                }
+            assertEquals(SignOutCompletion.SignedOutLocalCleanupIncomplete, completion)
+            assertTrue(departingFile.isFile)
+            val recorded = state.readAccountWipeCleanup { pendingFor(accountRef) }
+            assertNotNull("sign-out must persist a voice-only retry obligation", recorded)
+            assertTrue(recorded?.voiceOnly == true)
+            assertTrue(recorded?.removed == true)
+            assertNull(recorded?.shareAccount)
+
+            // Recreate app state to simulate process restart with the departing account signed out.
+            val recreated = appState(profileReader = { null })
+            val restartedAccounts = nativeAccounts()
+            recreated.scheduleAccountResidueReconciliation(
+                restartedAccounts,
+                recreated.accountListLifetime.advance(),
+            )
+            withTimeout(10_000L) { while (departingFile.exists()) delay(10L) }
+            assertNull(recreated.readAccountWipeCleanup { pendingFor(accountRef) })
+            assertTrue("another account's voice take must survive the retry", otherFile.isFile)
+
+            // A later session's recording for the same account must never be touched after cleanup finished.
+            val laterSessionTake = saveVoiceTake(store, accountRef, groupHex)
+            recreated.scheduleAccountResidueReconciliation(
+                restartedAccounts,
+                recreated.accountListLifetime.advance(),
+            )
+            delay(50L)
+            assertTrue("completed retry must not delete a later session's voice take", laterSessionTake.isFile)
+            assertTrue(store.purgeAccount(accountRef))
+            assertTrue(store.purgeAccount(otherAccountRef))
+        }
+
+    private fun saveVoiceTake(
+        store: VoiceDraftStore,
+        account: String,
+        groupHex: String,
+    ): File {
+        val key = VoiceNoteKey(account, groupHex)
+        val capture = store.recordingDirectory(key).resolve("voice-fixture.m4a").apply { writeText("audio") }
+        return checkNotNull(store.commit(key, capture, 2_000L, stopReason = null)).file
+    }
 
     /** Fails only owner-store commits while keeping every other preference namespace operational. */
     private fun ownerSaveFailureContext(shouldFail: () -> Boolean): Context =

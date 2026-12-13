@@ -2,10 +2,14 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 
 import android.content.Context
 import androidx.compose.runtime.saveable.Saver
+import dev.ipf.whitenoise.android.audio.sweepOrphanedVoiceDraftPlaybacks
 import dev.ipf.whitenoise.android.core.ConversationTranscriptExport
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.MediaPipeline
+import dev.ipf.whitenoise.android.media.pruneMissingSharedMediaIndexEntries
+import dev.ipf.whitenoise.android.media.retireUnindexedLegacySharedAttachments
+import dev.ipf.whitenoise.android.media.revokeSharedPlaintextGrant
 import dev.ipf.whitenoise.android.media.sweepOrphanedTranscriptSaves
 import dev.ipf.whitenoise.android.share.ForeignContentSource
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -91,15 +95,19 @@ internal fun materializeReceiveContentImageUri(
         val suffix = receiveContentImageCacheSuffix(resolvedMime)
         val dir = java.io.File(context.cacheDir, MediaCacheDirs.COMPOSER_PASTE).apply { mkdirs() }
         val file = java.io.File.createTempFile("paste_", suffix, dir)
-        val copied =
-            resolver.openInputStream(uri)?.use { input ->
-                MediaPipeline.copyStreamToFileWithinCap(input, file, maxBytes)
-            } == true
-        if (!copied || file.length() <= 0L) {
-            runCatching { file.delete() }
-            null
-        } else {
-            fileProviderUri(context, file)
+        var handedOff = false
+        try {
+            val copied =
+                resolver.openInputStream(uri)?.use { input ->
+                    MediaPipeline.copyStreamToFileWithinCap(input, file, maxBytes)
+                } == true
+            if (!copied || file.length() <= 0L) {
+                null
+            } else {
+                fileProviderUri(context, file).also { handedOff = true }
+            }
+        } finally {
+            if (!handedOff) runCatching { file.delete() }
         }
     }.getOrNull()
 
@@ -142,6 +150,37 @@ internal fun clearMediaTempFiles(context: android.content.Context) {
 }
 
 /**
+ * Reaps `shared_media/` and exported transcript copies older than [maxAgeMillis], revoking FileProvider grants
+ * before unheld deletion. Safe to invoke on foreground/background transitions and periodic retention sweeps.
+ */
+internal fun sweepAgedSharedMedia(
+    context: android.content.Context,
+    maxAgeMillis: Long = SHARED_MEDIA_MAX_AGE_MS,
+) {
+    runCatching {
+        val cutoff = System.currentTimeMillis() - maxAgeMillis
+        listOf(
+            MediaCacheDirs.SHARED,
+            ConversationTranscriptExport.CacheDirName,
+        ).forEach { name ->
+            val dir = java.io.File(context.cacheDir, name)
+            if (!dir.isDirectory) return@forEach
+            dir.listFiles()?.forEach { entry ->
+                if (entry.isFile && entry.lastModified() < cutoff && !isCollectionDraftSource(entry.name)) {
+                    revokeSharedPlaintextGrant(context, entry, name) { _, _ -> }
+                    runCatching { AttachmentPlaintextCache.deleteNowOrOnRelease(entry) }
+                }
+            }
+        }
+        AttachmentPlaintextCache.trimDirectoryToByteCap(
+            java.io.File(context.cacheDir, MediaCacheDirs.SHARED),
+            AttachmentPlaintextCache.SHARED_MAX_DIRECTORY_BYTES,
+        )
+        pruneMissingSharedMediaIndexEntries(context)
+    }
+}
+
+/**
  * Delete `shared_media` files older than [maxAgeMillis]. Called once at
  * app start so transient FileProvider temps for opened/shared
  * attachments don't accumulate across sessions, without racing the
@@ -151,14 +190,14 @@ internal fun sweepStaleSharedMedia(
     context: android.content.Context,
     maxAgeMillis: Long,
 ) {
+    runCatching { retireUnindexedLegacySharedAttachments(context) }
+    sweepAgedSharedMedia(context, maxAgeMillis)
     runCatching {
         val cutoff = System.currentTimeMillis() - maxAgeMillis
         // Same age-based reaper covers the decrypted voice cache too —
         // those bytes are plaintext E2EE-decrypted audio and shouldn't
         // linger past the last MediaPlayer that opened them.
         listOf(
-            MediaCacheDirs.SHARED,
-            ConversationTranscriptExport.CacheDirName,
             MediaCacheDirs.VOICE,
             MediaCacheDirs.VIDEO,
             MediaCacheDirs.COMPOSER_PASTE,
@@ -167,7 +206,7 @@ internal fun sweepStaleSharedMedia(
             if (!dir.isDirectory) return@forEach
             dir.listFiles()?.forEach { entry ->
                 if (entry.isFile && entry.lastModified() < cutoff && !isCollectionDraftSource(entry.name)) {
-                    runCatching { entry.delete() }
+                    runCatching { AttachmentPlaintextCache.deleteNowOrOnRelease(entry) }
                 }
             }
         }
@@ -179,6 +218,7 @@ internal fun sweepStaleSharedMedia(
     runCatching { sweepOrphanedDocumentReaderFiles(context.cacheDir) }
     runCatching { sweepOrphanedNostrVideoFiles(context.cacheDir) }
     runCatching { sweepOrphanedTranscriptSaves(context.cacheDir) }
+    runCatching { sweepOrphanedVoiceDraftPlaybacks(context.cacheDir) }
 }
 
 /** Files in `shared_media` older than this are considered safe to delete —

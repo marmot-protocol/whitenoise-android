@@ -388,6 +388,13 @@ internal fun ConversationController.applyGroupState(incoming: AppGroupRecordFfi)
             confirmed
         }
     if (!inviteAcceptanceResolutionPending) inviteAcceptanceResolutionState = GroupRosterLoadState.READY
+    if (!automaticMediaBlockedByPendingInvite) {
+        appState.attachedChatList.unconfirmedInviteJoins.setUnconfirmed(
+            conversationAccountRef,
+            group.groupIdHex,
+            unconfirmed = false,
+        )
+    }
     if (freshTerminalReinvite) {
         memberRosterRefreshGeneration.advance()
         selfMembership.clearSelfLeft()

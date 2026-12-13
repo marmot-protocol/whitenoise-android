@@ -34,44 +34,88 @@ internal fun formatCoordinate(value: Double): String = String.format(Locale.US, 
 internal fun formatLocationShareText(location: SharedLocation): String =
     "Location: https://maps.google.com/maps?q=${formatCoordinate(location.latitude)},${formatCoordinate(location.longitude)}"
 
-private const val MAPS_QUERY_COORDINATE_PATTERN =
-    """https://maps\.google\.com/(?:maps)?\?q=(-?\d+(?:\.\d+)?)(?:,|%2C)(-?\d+(?:\.\d+)?)"""
-
-// A search must not consume leading whitespace: retrying that prefix at every
-// position in a whitespace run makes ordinary prose expensive to scan.
-private val MAPS_QUERY_COORDINATE = Regex(MAPS_QUERY_COORDINATE_PATTERN, RegexOption.IGNORE_CASE)
-
-private val BARE_MAPS_QUERY_COORDINATE =
-    Regex(
-        """\s*(?:Location:\s*)?$MAPS_QUERY_COORDINATE_PATTERN\s*""",
-        RegexOption.IGNORE_CASE,
-    )
+private const val HTTPS_SCHEME = "https://"
+private const val LOCATION_PREFIX = "location:"
+private const val URL_OPENING_DELIMITERS = "([<\"'"
+private const val URL_TRAILING_PUNCTUATION = ".,;:!?'\">]"
 
 /**
  * Recovers coordinates from a shared-location message so the bubble can draw a
- * map. Deliberately lenient — it accepts the `?q=` and `/maps?q=` forms and a
- * `%2C`-encoded comma, so a location shared by an older build (or another
- * client that pasted only a maps link) still renders a map instead of raw
- * text. The link may sit anywhere in the body ("Meet me here: <link>");
- * [isBareLocationShare] decides whether that prose also renders. The first
- * link with in-range coordinates wins, so a bad link cannot hide a later one.
+ * map. Supports Android's own share text alongside explicit-coordinate HTTPS
+ * links from Google Maps, Apple Maps, OpenStreetMap, and Kagi Maps without
+ * making network requests. The link may sit anywhere in the body
+ * ("Meet me here: <link>"); [isBareLocationShare] decides whether that prose
+ * also renders. The first link with in-range coordinates wins, so a bad link
+ * cannot hide a later one.
  */
 internal fun parseSharedLocationFromText(text: String): SharedLocation? {
-    val matches = MAPS_QUERY_COORDINATE.findAll(text)
-    return matches.firstNotNullOfOrNull(::locationOf)
-}
-
-private fun locationOf(match: MatchResult): SharedLocation? {
-    val lat = match.groupValues[1].toDoubleOrNull()?.takeIf { it in -90.0..90.0 }
-    val lng = match.groupValues[2].toDoubleOrNull()?.takeIf { it in -180.0..180.0 }
-    if (lat == null || lng == null) {
-        return null
+    var cursor = 0
+    var found: SharedLocation? = null
+    while (cursor < text.length && found == null) {
+        val start = text.indexOf(HTTPS_SCHEME, startIndex = cursor, ignoreCase = true)
+        if (start < 0) {
+            cursor = text.length
+        } else {
+            var wordStart = start
+            while (wordStart > 0 && !text[wordStart - 1].isWhitespace()) {
+                wordStart -= 1
+            }
+            var wordEnd = start + HTTPS_SCHEME.length
+            while (wordEnd < text.length && !text[wordEnd].isWhitespace()) {
+                wordEnd += 1
+            }
+            val prefix = text.substring(wordStart, start)
+            if (isValidUrlPrefix(prefix)) {
+                val candidate = trimTrailingUrlPunctuation(text.substring(start, wordEnd))
+                found = parseLocationUrl(candidate)
+            }
+            cursor = wordEnd
+        }
     }
-    return SharedLocation(latitude = lat, longitude = lng, accuracyMeters = null)
+    return found
 }
 
-/** True when the body is only the maps link, so the map card replaces the text. */
-internal fun isBareLocationShare(text: String): Boolean = BARE_MAPS_QUERY_COORDINATE.matches(text)
+private fun isValidUrlPrefix(prefix: String): Boolean {
+    val core = prefix.trimStart { it in "(\"<'" }
+    val hasMarkdownWrapper = core.startsWith('[') && core.endsWith("](")
+    val hasSafeLabel = !core.contains("//") && core.none { it in "?=:" }
+    val isMarkdownPrefix = hasMarkdownWrapper && hasSafeLabel
+    return prefix.all { it in URL_OPENING_DELIMITERS } ||
+        prefix.equals(LOCATION_PREFIX, ignoreCase = true) ||
+        isMarkdownPrefix
+}
+
+private fun trimTrailingUrlPunctuation(token: String): String {
+    var end = token.length
+    val openParens = token.count { it == '(' }
+    var closeParens = token.count { it == ')' }
+    while (end > 0) {
+        val last = token[end - 1]
+        if (last in URL_TRAILING_PUNCTUATION) {
+            end -= 1
+        } else if (last == ')' && closeParens > openParens) {
+            closeParens -= 1
+            end -= 1
+        } else {
+            break
+        }
+    }
+    return token.substring(0, end)
+}
+
+/** True when the body is only a single supported maps link, so the map card replaces the text. */
+internal fun isBareLocationShare(text: String): Boolean {
+    val trimmed = text.trim()
+    val afterPrefix =
+        if (trimmed.startsWith(LOCATION_PREFIX, ignoreCase = true)) {
+            trimmed.substring(LOCATION_PREFIX.length).trimStart()
+        } else {
+            trimmed
+        }
+    return afterPrefix.isNotEmpty() &&
+        afterPrefix.none { it.isWhitespace() } &&
+        parseLocationUrl(afterPrefix) != null
+}
 
 internal fun locationGrantAllowsSharing(grants: Map<String, Boolean>): Boolean =
     grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||

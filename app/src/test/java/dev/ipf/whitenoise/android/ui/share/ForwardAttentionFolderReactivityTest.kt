@@ -5,14 +5,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatListSubscriptionUpdateFfi
 import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
+import dev.ipf.whitenoise.android.state.BlockListMirror
 import dev.ipf.whitenoise.android.state.ChatFolderRule
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -139,6 +142,9 @@ class ForwardAttentionFolderReactivityTest {
             val destination = requireNotNull(destinationController)
             publishAndAwaitRevision(destination, attentionRow(GROUP_A), otherAccountRef)
             destinationChip.assertIsSelected()
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                composeRule.onAllNodesWithText("Person A").fetchSemanticsNodes().isNotEmpty()
+            }
             composeRule.onNodeWithText("Person A").assertExists()
             composeRule.onNodeWithText("Person B").assertDoesNotExist()
             publishAndAwaitRevision(destination, attentionRow(GROUP_B), otherAccountRef)
@@ -243,7 +249,9 @@ class ForwardAttentionFolderReactivityTest {
         composeRule.runOnIdle {
             previousRevision = controller.forwardTargetsRevision
             controller.publishRow(row, accountRef)
-            val published = requireNotNull(controller.forwardTargets().first { it.id == row.groupIdHex }.projection)
+            val blocks = BlockListMirror().apply { install(BlockListSnapshotFfi(0uL, emptyList()), accountRef) }
+            val target = controller.forwardTargets(blocks).first { it.id == row.groupIdHex }
+            val published = requireNotNull(target.projection)
             assertEquals(row.hasUnread, published.hasUnread)
             assertEquals(row.unreadMention, published.unreadMention)
             assertEquals(row.pinned, published.pinned)

@@ -59,17 +59,6 @@
         ]
       },
       {
-        "surface": "ChatRowTitleStatus",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRow.kt",
-        "anchor": "fun ChatRowTitleStatus(",
-        "test_ids": [
-          "CHL-002",
-          "CHL-011",
-          "CHL-016",
-          "FIND-003"
-        ]
-      },
-      {
         "surface": "EvictedLabel",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRow.kt",
         "anchor": "fun EvictedLabel(",
@@ -131,14 +120,6 @@
         ]
       },
       {
-        "surface": "R.string.chat_muted_badge",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRow.kt",
-        "anchor": "R.string.chat_muted_badge",
-        "test_ids": [
-          "CHL-002"
-        ]
-      },
-      {
         "surface": "R.string.chat_row_draft_prefix",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRow.kt",
         "anchor": "R.string.chat_row_draft_prefix",
@@ -158,14 +139,6 @@
         "surface": "R.string.chat_row_removed_description",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRow.kt",
         "anchor": "R.string.chat_row_removed_description",
-        "test_ids": [
-          "CHL-002"
-        ]
-      },
-      {
-        "surface": "R.string.disappearing_messages",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRow.kt",
-        "anchor": "R.string.disappearing_messages",
         "test_ids": [
           "CHL-002"
         ]
@@ -209,7 +182,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRow.kt",
         "anchor": "titleMetadata = {",
         "test_ids": [
-          "GRP-052"
+          "GRP-052",
+          "PRO-015"
         ]
       }
     ]

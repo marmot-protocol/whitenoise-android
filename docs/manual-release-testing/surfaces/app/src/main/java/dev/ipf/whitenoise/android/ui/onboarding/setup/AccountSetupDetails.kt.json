@@ -124,7 +124,7 @@
         ]
       },
       {
-        "surface": "Plain-language timeout heading with accessible stage progress",
+        "surface": "Plain-language timeout heading and a single stage label with the completed count available to TalkBack",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupDetails.kt",
         "anchor": "R.string.setup_relay_timeout_title",
         "test_ids": [

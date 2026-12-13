@@ -125,6 +125,7 @@ class ProfileSheetEntryPointTest {
 
     @Test fun profileWithoutSharedGroupsHasNoGroupsInCommonRow() {
         renderProfile { it.presentProfile(TARGET_NPROFILE) }
+        composeRule.onNodeWithTag("person_profile.groups_hub").performScrollTo().performClick()
         composeRule.onNodeWithTag("person_profile.add_to_group").assertExists()
         composeRule.onNodeWithTag("person_profile.groups").assertDoesNotExist()
     }
@@ -135,11 +136,14 @@ class ProfileSheetEntryPointTest {
                 attachSharedGroup(it)
                 it.presentProfile(TARGET_NPROFILE)
             }
+        composeRule.onNodeWithTag("person_profile.groups_hub").performScrollTo().performClick()
         composeRule.onNodeWithTag("person_profile.groups").performScrollTo().performClick()
         composeRule.onNodeWithTag("groups_in_common.list").assertExists()
         composeRule.onNodeWithContentDescription(app.getString(R.string.back)).performClick()
         composeRule.runOnIdle { assertEquals(TARGET_NPROFILE, state.pendingProfileNpub) }
         composeRule.onNodeWithTag("groups_in_common.list").assertDoesNotExist()
+        composeRule.onNodeWithTag("person_profile.groups").assertExists()
+        composeRule.onNodeWithContentDescription(app.getString(R.string.back)).performClick()
         composeRule.onNodeWithTag(PROFILE_FOLLOW_ACTION_TAG).assertExists()
     }
 

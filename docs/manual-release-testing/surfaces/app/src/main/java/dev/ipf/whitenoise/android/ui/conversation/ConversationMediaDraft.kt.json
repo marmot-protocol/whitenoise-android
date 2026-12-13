@@ -93,6 +93,14 @@
         "test_ids": [
           "MED-067"
         ]
+      },
+      {
+        "surface": "Saving photo editor crop and output quality edits to the native draft",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMediaDraft.kt",
+        "anchor": "fun saveEditor(",
+        "test_ids": [
+          "MED-006"
+        ]
       }
     ]
   },

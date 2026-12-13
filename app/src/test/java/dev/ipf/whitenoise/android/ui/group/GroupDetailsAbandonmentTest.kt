@@ -62,6 +62,7 @@ class GroupDetailsAbandonmentTest {
             )
         }
         val priorError = controller.lastMutationError
+        composeRule.onNodeWithTag("chat_info.group_management").performScrollTo().performClick()
         composeRule.onNodeWithTag("chat_info.reset").performScrollTo().performClick()
         val retained =
             composeRule

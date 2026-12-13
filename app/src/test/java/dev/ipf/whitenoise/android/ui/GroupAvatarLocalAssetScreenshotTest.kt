@@ -68,6 +68,7 @@ import dev.ipf.marmotkit.SelectedMessageDraftFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.AvatarLoadRecovery
+import dev.ipf.whitenoise.android.core.ChatRowAvatarPixels
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.RecipientSearch
@@ -799,6 +800,29 @@ class CachedGroupAvatarSourceTest : ShotsRobolectricTest() {
             AvatarImageLoader.clearStoredAvatars()
             AvatarImageLoader.restoreStoredAvatar(cacheKey, image, null, classification)
             assertEquals(false, AvatarImageLoader.cachedAnimationClassification(cacheKey))
+            val presentation =
+                fixture.state.durableGroupAvatarPresentation(group(), selected, ACCOUNT_REF, image, false)
+            repeat(3) { assertNull(checkNotNull(presentation.groupAnimation).readBytes()) }
+            assertEquals(0, fixture.reads.get())
+        }
+
+    /** A row-sized static entry still skips original byte reads after the full-size cache evicts its entry. */
+    @Test fun rowPixelStaticClassificationSkipsOriginalByteReadsAfterFullCacheEviction() =
+        runBlocking {
+            val fixture = AvatarLocalFixture { error("known static row pixels must not reread bytes") }
+            val selected = asset()
+            val cacheKey = checkNotNull(selected.cacheKey(ACCOUNT_REF))
+            val image = warm(cacheKey)
+            val classification = AvatarImageLoader.cachedAnimationClassification(cacheKey)
+            AvatarImageLoader.clearStoredAvatars()
+            assertNull(AvatarImageLoader.cachedAnimationClassification(cacheKey))
+            assertTrue(
+                ChatRowAvatarPixels.put(
+                    cacheKey,
+                    ChatRowAvatarPixels.Entry(image, 52, animated = classification),
+                    ChatRowAvatarPixels.epoch(),
+                ),
+            )
             val presentation =
                 fixture.state.durableGroupAvatarPresentation(group(), selected, ACCOUNT_REF, image, false)
             repeat(3) { assertNull(checkNotNull(presentation.groupAnimation).readBytes()) }

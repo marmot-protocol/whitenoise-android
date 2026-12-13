@@ -21,6 +21,7 @@ import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.AvatarAssetFfi
 import dev.ipf.marmotkit.AvatarBytesFfi
+import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListPageDirectionFfi
 import dev.ipf.marmotkit.ChatListRowFfi
@@ -403,6 +404,10 @@ internal class ReturnFixture(
             WhiteNoiseAppState::class.java.getDeclaredField("marmotRuntime").apply { isAccessible = true }.set(
                 state,
                 AppMarmotRuntime(rootPath = "test", marmot = runtime()),
+            )
+            state.runtimeMirrors.blocks.install(
+                BlockListSnapshotFfi(0uL, emptyList()),
+                accountRef = ConversationTimelineTestIds.ACCOUNT_REF,
             )
             state.liveSubscriptionOverrides.chatList =
                 ChatListLiveSubscriptions(

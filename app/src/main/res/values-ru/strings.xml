@@ -482,6 +482,10 @@
     <string name="giphy_preview_loading">Загрузка предпросмотра</string>
     <string name="giphy_preview_unavailable">Предпросмотр недоступен</string>
     <string name="giphy_send_result">Отправить GIF: %1$s</string>
+    <string name="giphy_browse_trending">Популярные GIF</string>
+    <string name="giphy_load_more">Загрузить ещё</string>
+    <string name="giphy_load_more_failed">Не удалось загрузить ещё GIF</string>
+    <string name="giphy_clear_search">Очистить поиск</string>
     <string name="copy_text">Копировать текст</string>
     <string name="select_text">Выбрать текст</string>
     <string name="open_emoji_picker">Открыть выбор эмодзи</string>
@@ -1927,6 +1931,7 @@
     <string name="tts_bar_preparing">Подготовка озвучивания…</string>
     <string name="tts_bar_pause">Приостановить чтение</string>
     <string name="tts_bar_play">Продолжить чтение</string>
+    <string name="tts_bar_retry">Повторить чтение</string>
     <string name="tts_bar_skip_previous">Предыдущее предложение</string>
     <string name="tts_bar_skip_next">Следующее предложение</string>
     <string name="tts_bar_previous_message">Предыдущее сообщение</string>
@@ -1965,6 +1970,9 @@
     <string name="tts_returning_to_passage">Возврат к озвучиваемому фрагменту…</string>
     <string name="tts_resume_follow">Возобновить следование за озвучиванием</string>
     <string name="tts_bar_error">Не удалось прочитать вслух</string>
+    <string name="tts_bar_error_retry">Не удалось прочитать вслух. Нажмите, чтобы повторить.</string>
+    <string name="tts_bar_network_error_retry">Сетевой синтез речи недоступен. Нажмите, чтобы повторить.</string>
+    <string name="tts_bar_focus_error_retry">Другое приложение использует звук. Нажмите, чтобы повторить.</string>
     <string name="tts_bar_history_loading">Загрузка других сообщений…</string>
     <string name="tts_bar_history_error">Не удалось загрузить другие сообщения. Нажмите ещё раз, чтобы повторить.</string>
     <string name="tts_auto_read_title">Читать сообщения вслух</string>
@@ -2416,7 +2424,6 @@
     <string name="app_unlock">Разблокировать</string>
     <string name="app_unlock_checking">Проверка защиты приложения…</string>
     <string name="support_contact_title">Поддержка White Noise</string>
-    <string name="support_contact_subtitle">Вопросы, проблемы и предложения</string>
     <string name="support_contact_explainer">Задайте вопрос, сообщите о проблеме или поделитесь отзывом с разработчиками White Noise.</string>
     <string name="support_relays_attention">Ретрансляторы профиля требуют внимания</string>
     <string name="support_open_relays">Открыть ретрансляторы</string>
@@ -2534,6 +2541,7 @@
         <item quantity="other">%1$d релея чата</item>
     </plurals>
     <string name="profile_actions">Действия с профилем</string>
+    <string name="profile_groups_section">Группы</string>
     <string name="group_actions">Действия с группой</string>
     <string name="remove_from_group">Удалить из группы</string>
     <string name="make_admin_question">Назначить %1$s администратором?</string>
@@ -2855,6 +2863,8 @@
     <string name="chat_batch_order_unconfirmed">Не удалось подтвердить порядок закреплённых чатов. Проверьте список чатов перед повторным перемещением.</string>
     <string name="public_jpeg_preview_image">Предпросмотр JPEG по ссылке</string>
     <string name="public_jpeg_preview_save_failed">Не удалось сохранить эту настройку. Повторите попытку.</string>
+    <string name="remote_giphy_auto_load_title">Автоматически загружать внешние GIF</string>
+    <string name="remote_giphy_auto_load_privacy">По умолчанию выключено. Загрузка GIF передаёт GIPHY ваш IP и запрошенный GIF. Используются правила загрузки фото. Если выключено, нажмите на GIF для загрузки.</string>
     <string name="appearance_accessibility_preview">Предпросмотр читаемости</string>
     <string name="appearance_preview_rtl">Предпросмотр макета справа налево</string>
     <string name="appearance_preview_large_text">Предпросмотр увеличенного текста</string>
@@ -3062,23 +3072,60 @@
     <string name="first_run_account_failed">Не удалось создать аккаунт. Повторите попытку или войдите в уже существующий аккаунт.</string>
     <string name="first_run_search_people">Найти людей по имени или npub</string>
     <string name="first_run_connect_agent">Подключить агента</string>
-    <string name="first_run_greeting">Привет, %1$s!</string>
-    <string name="first_run_ready_detail">Ваш аккаунт готов. Без номера телефона, без почты, без ожидания.</string>
+    <string name="first_run_greeting">Привет, %1$s</string>
+    <string name="first_run_instant_setup">Уже можно общаться. Да, так быстро.</string>
+    <string name="first_run_quick_tour">Краткий обзор</string>
+    <string name="first_run_learn_title">Личные сообщения без лишних хлопот</string>
+    <string name="first_run_learn_intro">Общайтесь с друзьями или создайте группу. Сообщения защищены сквозным шифрованием. Номер телефона и электронная почта не нужны.</string>
+    <string name="learn_example_coffee">Займу нам столик.</string>
+    <string name="first_run_learn_share">Покажите другу свой QR-код или отправьте ссылку на профиль. Он сможет написать вам, даже если не знает ваш номер телефона.</string>
+    <string name="first_run_learn_find">Нажмите «Найти людей» на первом экране, чтобы отсканировать QR-код, вставить ссылку или найти человека по имени.</string>
+    <string name="first_run_learn_groups">Готовите вечеринку-сюрприз? Нажмите «Новая группа» и выберите, кого пригласить. Читать сообщения могут только участники группы.</string>
+    <string name="first_run_learn_actions">%1$s для ответа. Нажмите и удерживайте сообщение, чтобы поставить реакцию.</string>
     <string name="first_run_change_name">Изменить имя</string>
-    <string name="first_run_change_name_detail">Это имя видят другие, когда вы делитесь контактом или пишете им.</string>
     <string name="first_run_find_people">Найти людей</string>
     <string name="first_run_share_contact">Поделиться контактом</string>
-    <string name="first_run_say_hi_team">Поздороваться с командой White Noise</string>
-    <string name="first_run_sign_in_existing">Войти в существующий аккаунт</string>
+    <string name="first_run_say_hi_team">Чат с командой</string>
+    <string name="first_run_sign_in_existing">Войти в свой аккаунт</string>
     <string name="first_run_setting_up">Настраиваем аккаунт…</string>
-    <string name="first_run_find_detail">Попросите у друга его контакт в White Noise. Вставьте его сюда или отсканируйте QR-код.</string>
-    <string name="first_run_contact_field">Ссылка или ключ контакта</string>
-    <string name="first_run_contact_invalid">Это не контакт White Noise. Проверьте, что вы скопировали, и попробуйте снова.</string>
+    <string name="first_run_contact_field">Ссылка на контакт или открытый ключ</string>
+    <string name="first_run_contact_invalid">Это не контакт White Noise. Выберите «Искать по имени».</string>
+    <string name="first_run_contact_blocked">Никому не сообщайте данные для входа. Используйте открытый ключ или ссылку на контакт.</string>
     <string name="first_run_search_by_name">Искать по имени</string>
     <string name="low_data_mode_title">Режим экономии трафика</string>
     <string name="low_data_mode_subtitle">Приостановить автозагрузку, отправлять компактные медиа и отключить фоновую предзагрузку</string>
     <string name="low_data_mode_downloads_paused">Приостановлено при включённой экономии трафика</string>
     <string name="low_data_mode_quality_capped">Ограничено до «Низкое» при экономии трафика</string>
     <string name="explanation_privacy_data_low_data_mode">Снижает расход трафика: приостанавливает автоматическую загрузку медиа, ограничивает качество отправляемых фото, голосовых и видео с камеры до низкого, отключает фоновую предзагрузку аватаров и откладывает автоматические проверки обновлений. Сохранённые настройки вернутся после отключения.</string>
+    <!-- Section headings and hub titles for restructured group and chat details -->
+    <string name="chat_settings_section">Настройки чата</string>
+    <string name="chat_reading_and_language">Чтение и язык</string>
+    <string name="chat_reading_default">По умолчанию</string>
+    <string name="chat_reading_collapse_on">Длинные сообщения свёрнуты</string>
+    <string name="chat_reading_translate_on">Автоперевод: Вкл.</string>
+    <string name="chat_reading_translate_off">Автоперевод: Выкл.</string>
+    <string name="group_management_title">Управление группой</string>
+    <string name="group_policy_section">Правила группы</string>
+    <string name="group_policy_admin_only_hint">Изменять правила группы могут только админы.</string>
+    <string name="group_reset_device_only_subtitle">Очищает историю и состояние шифрования только на этом устройстве</string>
+    <string name="chat_abandon_device_only_subtitle">Удаляет этот чат только на этом устройстве; ничего не отправляется</string>
+    <string name="profile_mute_in_group_subtitle">Скрыть уведомления от этого участника в этой группе</string>
+    <string name="profile_muted_in_group_subtitle">Уведомления от этого участника скрыты в этой группе</string>
+    <string name="profile_notes_saved">Заметки сохранены</string>
+    <string name="chat_transcript_section">Стенограмма</string>
+    <string name="group_members_pending_summary">%1$s, в ожидании: %2$d</string>
+    <plurals name="group_member_count">
+        <item quantity="one">%1$d участник</item>
+        <item quantity="few">%1$d участника</item>
+        <item quantity="many">%1$d участников</item>
+        <item quantity="other">%1$d участника</item>
+    </plurals>
+    <plurals name="profile_shared_group_count">
+        <item quantity="one">%1$d группа</item>
+        <item quantity="few">%1$d группы</item>
+        <item quantity="many">%1$d групп</item>
+        <item quantity="other">%1$d группы</item>
+    </plurals>
+    <string name="profile_contact_settings_title">Настройки контакта</string>
 </resources>
 

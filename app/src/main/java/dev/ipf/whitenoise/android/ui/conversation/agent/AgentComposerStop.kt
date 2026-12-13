@@ -67,7 +67,9 @@ internal fun rememberWorkingAgentTurns(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
 ): List<AgentItem> {
-    val windowTurns =
+    val account = controller.conversationAccountRef
+    val blocks = appState.runtimeMirrors.blocks
+    val rawWindowTurns =
         rememberTimelineDerived(controller) { timeline ->
             timeline.mapNotNull { row ->
                 row
@@ -75,12 +77,16 @@ internal fun rememberWorkingAgentTurns(
                     ?.let { AgentItemReader.read(it.record, it.projected) }
             }
         }
+    val windowTurns = rawWindowTurns.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
     val seenAgents = remember(controller) { mutableStateOf(emptySet<String>()) }
     val windowAgents = remember(windowTurns) { windowTurns.mapTo(HashSet()) { it.agentPubkeyHex.lowercase() } }
     if (!seenAgents.value.containsAll(windowAgents)) SideEffect { seenAgents.value += windowAgents }
-    val latestTurns by rememberLatestAgentTurns(controller, appState, seenAgents.value + windowAgents)
+    val allowedAgents =
+        (seenAgents.value + windowAgents).filterNot { blocks.isBlockedOrUnresolved(account, it) }.toSet()
+    val latestTurns by rememberLatestAgentTurns(controller, appState, allowedAgents)
+    val allowedLatest = latestTurns.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
     val canSendControls = controller.canSendMessages && !controller.group.pendingConfirmation
-    return rememberEqualInstance(composerStopTurns(mergeAgentTurns(windowTurns, latestTurns), canSendControls))
+    return rememberEqualInstance(composerStopTurns(mergeAgentTurns(windowTurns, allowedLatest), canSendControls))
 }
 
 /**

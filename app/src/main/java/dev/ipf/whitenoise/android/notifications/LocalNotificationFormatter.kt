@@ -555,7 +555,7 @@ object LocalNotificationFormatter {
     private fun clean(value: String?): String? {
         if (value == null) return null
         return ProfileSanitizer
-            .stripUnsafe(value)
+            .stripUnsafeDisplayText(value)
             .replace(whitespaceRun, " ")
             .trim()
             .takeIf { it.isNotEmpty() }

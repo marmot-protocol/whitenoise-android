@@ -3,16 +3,23 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.IntRect
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -62,19 +69,203 @@ class AgentSelectorPopupExitTest {
         rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG, useUnmergedTree = true).assertDoesNotExist()
     }
 
+    /** Outgoing menu page clears accessibility actions and ignores taps outside the entering options page. */
+    @Test fun outgoingMenuPageClearsSemanticsAndIgnoresTapsDuringTransition() {
+        val expanded = mutableStateOf(true)
+        val settingEnabled = mutableStateOf(true)
+        var chosen: String? = null
+        var detailsClicks = 0
+        renderPopup(
+            expanded = expanded,
+            settingEnabled = settingEnabled,
+            settings =
+                listOf(
+                    AgentSessionSetting(id = "model", label = "Model", value = "fast", options = listOf("fast")),
+                    AgentSessionSetting(id = "effort", label = "Effort", value = "high", options = listOf("high")),
+                ),
+            onDetails = { detailsClicks++ },
+        ) { value -> chosen = value }
+        val menuPopup = rule.onAllNodes(isPopup()).onLast()
+
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.onNodeWithText("Model").performClick()
+            rule.mainClock.advanceTimeBy(48)
+            rule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG, useUnmergedTree = true).assertDoesNotExist()
+            rule.onNodeWithText("Agent details").assertDoesNotExist()
+            val popupBounds = menuPopup.fetchSemanticsNode().boundsInRoot
+            val enteringBounds =
+                rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            val tapLocal = departingOnlyLocalPoint(popupBounds, enteringBounds)
+            menuPopup.performTouchInput { click(tapLocal) }
+            assertEquals("departing-band tap must not select an incoming option", null, chosen)
+            assertEquals("departing details row must not fire during page transition", 0, detailsClicks)
+            assertEquals("departing details tap must not dismiss popup", true, expanded.value)
+            rule.mainClock.advanceTimeBy(320)
+            rule.waitForIdle()
+            assertEquals("departing-band tap must keep chosen unset after settle", null, chosen)
+            assertEquals("departing details row must stay unfired after settle", 0, detailsClicks)
+            assertEquals("popup must remain open on options page after settle", true, expanded.value)
+            rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG, useUnmergedTree = true).assertIsDisplayed()
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+    }
+
+    /** Outgoing options page clears accessibility actions and ignores taps during back transition. */
+    @Test fun outgoingOptionsPageClearsSemanticsAndIgnoresTapsDuringBackTransition() {
+        val expanded = mutableStateOf(true)
+        val settingEnabled = mutableStateOf(true)
+        var chosen: String? = null
+        var detailsClicks = 0
+        renderPopup(
+            expanded = expanded,
+            settingEnabled = settingEnabled,
+            settings =
+                listOf(
+                    AgentSessionSetting(
+                        id = "model",
+                        label = "Model",
+                        value = "fast",
+                        options = listOf("fast", "balanced", "deep", "thorough", "max", "ultra"),
+                    ),
+                ),
+            onDetails = { detailsClicks++ },
+        ) { value -> chosen = value }
+        rule.onNodeWithText("Model").performClick()
+        rule.waitForIdle()
+        val optionsPopup = rule.onAllNodes(isPopup()).onLast()
+
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.onNodeWithText("Atlas · Model").performClick()
+            rule.mainClock.advanceTimeBy(48)
+            rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG, useUnmergedTree = true).assertDoesNotExist()
+            rule.onNodeWithText("ultra").assertDoesNotExist()
+            val popupBounds = optionsPopup.fetchSemanticsNode().boundsInRoot
+            val enteringBounds =
+                rule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            val tapLocal = departingOnlyLocalPoint(popupBounds, enteringBounds)
+            optionsPopup.performTouchInput { click(tapLocal) }
+            assertEquals("departing option row must not fire during back transition", null, chosen)
+            assertEquals("departing-band tap must not fire incoming details row", 0, detailsClicks)
+            assertEquals("departing option tap must not dismiss popup", true, expanded.value)
+            rule.mainClock.advanceTimeBy(320)
+            rule.waitForIdle()
+            assertEquals("departing option must remain unset after settle", null, chosen)
+            assertEquals("incoming details row must remain unfired after settle", 0, detailsClicks)
+            assertEquals("popup must remain open on menu page after settle", true, expanded.value)
+            rule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG, useUnmergedTree = true).assertIsDisplayed()
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+    }
+
+    /** Multi-agent drill-in guards the intermediate agent page's mention row and clears departing options on Back. */
+    @Test fun outgoingIntermediateAgentPageMentionRowAndOptionsBackAreGuarded() {
+        val expanded = mutableStateOf(true)
+        var targetedAgent: String? = null
+        var chosen: String? = null
+        var detailsClicks = 0
+        renderMultiAgentPopup(
+            expanded = expanded,
+            onTarget = { entry -> targetedAgent = entry.pubkeyHex },
+            onDetails = { detailsClicks++ },
+            onChoose = { value -> chosen = value },
+        )
+        rule.onNodeWithText("Atlas").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG, useUnmergedTree = true).assertIsDisplayed()
+        val popup = rule.onAllNodes(isPopup()).onLast()
+        val agentPopupBounds = popup.fetchSemanticsNode().boundsInRoot
+        val mentionBounds =
+            rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val mentionLocalY = mentionBounds.center.y - agentPopupBounds.top
+
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.onNodeWithText("Model").performClick()
+            rule.mainClock.advanceTimeBy(16)
+            rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertDoesNotExist()
+            rule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG, useUnmergedTree = true).assertDoesNotExist()
+            rule.onNodeWithText("Agent details").assertDoesNotExist()
+            val midPopupBounds = popup.fetchSemanticsNode().boundsInRoot
+            val enteringOptionsBounds =
+                rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            val mentionTapLocal =
+                departingRowLocalPoint(midPopupBounds, enteringOptionsBounds, mentionLocalY)
+            popup.performTouchInput { click(mentionTapLocal) }
+            assertEquals("departing mention row must not toggle target during transition", null, targetedAgent)
+            assertEquals("departing mention tap must not select an option", null, chosen)
+            assertEquals("departing mention tap must not open details", 0, detailsClicks)
+            assertEquals("departing mention tap must keep popup open", true, expanded.value)
+            rule.mainClock.advanceTimeBy(320)
+            rule.waitForIdle()
+            assertEquals("target must remain unset after settle", null, targetedAgent)
+            assertEquals("options page must remain open after settle", true, expanded.value)
+            rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG, useUnmergedTree = true).assertIsDisplayed()
+
+            rule.onNodeWithText("Atlas · Model").performClick()
+            rule.mainClock.advanceTimeBy(48)
+            rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG, useUnmergedTree = true).assertDoesNotExist()
+            rule.onNodeWithText("deep").assertDoesNotExist()
+            rule.mainClock.advanceTimeBy(320)
+            rule.waitForIdle()
+            rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG, useUnmergedTree = true).assertIsDisplayed()
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+    }
+
+    /** Picks a popup-local point on the departing row at [preferredLocalY] left of [enteringBounds], or uncovered. */
+    private fun departingRowLocalPoint(
+        popupBounds: Rect,
+        enteringBounds: Rect,
+        preferredLocalY: Float,
+    ): Offset {
+        val leftGap = enteringBounds.left - popupBounds.left
+        return if (leftGap > MIN_DEPARTING_BAND_PX && preferredLocalY in 4f..(popupBounds.height - 4f)) {
+            Offset(leftGap / 2f, preferredLocalY)
+        } else {
+            departingOnlyLocalPoint(popupBounds, enteringBounds)
+        }
+    }
+
+    /** Picks a popup-local point inside the departing page's live band outside [enteringBounds]. */
+    private fun departingOnlyLocalPoint(
+        popupBounds: Rect,
+        enteringBounds: Rect,
+    ): Offset {
+        val belowGap = popupBounds.bottom - enteringBounds.bottom
+        val aboveGap = enteringBounds.top - popupBounds.top
+        assertTrue(
+            "departing page must expose an uncovered band inside popup=$popupBounds outside entering=$enteringBounds",
+            belowGap > MIN_DEPARTING_BAND_PX || aboveGap > MIN_DEPARTING_BAND_PX,
+        )
+        val rootY =
+            if (belowGap >= aboveGap) {
+                enteringBounds.bottom + belowGap / 2f
+            } else {
+                popupBounds.top + aboveGap / 2f
+            }
+        return Offset(popupBounds.width / 2f, rootY - popupBounds.top)
+    }
+
     private fun renderPopup(
         expanded: MutableState<Boolean>,
         settingEnabled: MutableState<Boolean>,
+        settings: List<AgentSessionSetting> =
+            listOf(
+                AgentSessionSetting(id = "model", label = "Model", value = "fast", options = listOf("fast", "deep")),
+            ),
+        onDetails: (String?) -> Unit = {},
         onChoose: (String) -> Unit,
     ) {
         rule.setContent {
-            val setting =
-                AgentSessionSetting(
-                    id = "model",
-                    label = "Model",
-                    value = "fast",
-                    options = listOf("fast", "deep"),
-                )
+            val allSettings =
+                settings.map { setting ->
+                    AgentSelectorSetting(setting = setting, enabled = settingEnabled.value)
+                }
             val entry =
                 AgentSelectorEntry(
                     pubkeyHex = "a".repeat(64),
@@ -82,7 +273,7 @@ class AgentSelectorPopupExitTest {
                     pictureUrl = null,
                     status = null,
                     lab = null,
-                    settings = listOf(AgentSelectorSetting(setting = setting, enabled = settingEnabled.value)),
+                    settings = allSettings,
                     session = "sess-1",
                 )
             WhiteNoiseTheme(darkTheme = true, amoled = true) {
@@ -93,11 +284,76 @@ class AgentSelectorPopupExitTest {
                         anchor = { IntRect(20, 620, 120, 668) },
                         onDismiss = { expanded.value = false },
                         onSet = { _, _, value -> onChoose(value) },
-                        onDetails = {},
+                        onDetails = onDetails,
                     )
                 }
             }
         }
         rule.waitForIdle()
+    }
+
+    private fun renderMultiAgentPopup(
+        expanded: MutableState<Boolean>,
+        onTarget: (AgentSelectorEntry) -> Unit,
+        onDetails: (String?) -> Unit,
+        onChoose: (String) -> Unit,
+    ) {
+        rule.setContent {
+            val atlasSettings =
+                listOf(
+                    AgentSelectorSetting(
+                        AgentSessionSetting(
+                            id = "model",
+                            label = "Model",
+                            value = "fast",
+                            options = listOf("fast", "deep"),
+                        ),
+                        enabled = true,
+                    ),
+                    AgentSelectorSetting(
+                        AgentSessionSetting(id = "effort", label = "Effort", value = "high", options = listOf("high")),
+                        enabled = true,
+                    ),
+                )
+            val entries =
+                listOf(
+                    AgentSelectorEntry(
+                        pubkeyHex = "a".repeat(64),
+                        name = "Atlas",
+                        pictureUrl = null,
+                        status = null,
+                        lab = null,
+                        settings = atlasSettings,
+                        session = "sess-1",
+                    ),
+                    AgentSelectorEntry(
+                        pubkeyHex = "b".repeat(64),
+                        name = "Nova",
+                        pictureUrl = null,
+                        status = null,
+                        lab = null,
+                        settings = emptyList(),
+                        session = "sess-2",
+                    ),
+                )
+            WhiteNoiseTheme(darkTheme = true, amoled = true) {
+                CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                    AgentSelectorPopup(
+                        entries = entries,
+                        expanded = expanded.value,
+                        anchor = { IntRect(20, 620, 120, 668) },
+                        onDismiss = { expanded.value = false },
+                        onSet = { _, _, value -> onChoose(value) },
+                        onDetails = onDetails,
+                        onTarget = onTarget,
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    private companion object {
+        const val MIN_DEPARTING_BAND_PX = 8f
     }
 }

@@ -43,6 +43,9 @@ class PersonProfileScreenshotTest : ShotsComposeTest() {
     /** Existing native creation busy state remains visible without navigating away. */
     @Test fun busyMessage() = profile("busy_message", busy = true)
 
+    /** AMOLED busy state keeps the borderless profile footer treatment without a resting divider. */
+    @Test fun busyMessageAmoled() = profile("busy_message_amoled", dark = true, amoled = true, busy = true)
+
     /** A followed person's badge stays whole at the avatar's corner, because the avatar's highlight never clips it. */
     @Test fun followedBadge() = profile("followed", followed = true)
 
@@ -88,6 +91,9 @@ class PersonProfileScreenshotTest : ShotsComposeTest() {
 
     /** Confirmed empty groups offers the explicit existing Add action. */
     @Test fun emptyGroups() = groups("groups_empty", false, emptyList())
+
+    /** Empty Groups in common uses the same borderless filled AMOLED Add footer. */
+    @Test fun emptyGroupsAmoled() = groups("groups_empty_amoled", false, emptyList(), dark = true, amoled = true)
 
     @Test fun membershipActionsLight() = membershipActions("light")
 
@@ -245,6 +251,7 @@ class PersonProfileScreenshotTest : ShotsComposeTest() {
                         fromGroup = false,
                         canPromote = true,
                         showSharedGroups = true,
+                        sharedGroupCount = rows.size,
                         copied = false,
                         onBack = {},
                         onMessage = {},
@@ -271,9 +278,11 @@ class PersonProfileScreenshotTest : ShotsComposeTest() {
         name: String,
         unresolved: Boolean,
         data: List<PersonSharedGroupRow> = rows,
+        dark: Boolean = false,
+        amoled: Boolean = false,
     ) {
         composeRule.setContent {
-            WhiteNoiseTheme {
+            WhiteNoiseTheme(darkTheme = dark, amoled = amoled) {
                 PersonGroupsInCommonContent(
                     data,
                     unresolved,

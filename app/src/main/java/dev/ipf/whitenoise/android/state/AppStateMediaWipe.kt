@@ -97,29 +97,69 @@ internal suspend fun WhiteNoiseAppState.wipeDecryptedMediaFromDisk(
         reasons.takeIf { it.isNotEmpty() }?.let { WipeFailureItem(null, it.joinToString("\n")) }
     }
 
+/** Outcome of removing a wiped account's photo-editor sessions and reconciling source leases. */
+internal data class WipedAccountEditorCleanupResult(
+    val sessionsRemoved: Boolean,
+    val sourcesReconciled: Boolean,
+    val failure: WipeFailureItem? = null,
+) {
+    val complete: Boolean get() = sessionsRemoved && sourcesReconciled
+}
+
+/** Removes [wipedRef]'s photo-editor sessions and reconciles remaining source leases on the caller's thread. */
+internal fun WhiteNoiseAppState.purgeWipedAccountEditorState(wipedRef: String): WipedAccountEditorCleanupResult {
+    var sessionsRemoved = false
+    var sourcesReconciled = false
+    runCatching {
+        sessionsRemoved = editorSessionStore.removeAccount(wipedRef)
+        if (sessionsRemoved) {
+            val reconciled = editorSessionStore.sourceLeaseReferenceCounts()?.let(editorSourceStore::reconcile)
+            sourcesReconciled = reconciled != null
+        }
+    }.onFailure {
+        appStateDebug(it) { "editor purge failed after wipe: ${it.readableMessage()}" }
+    }
+    return WipedAccountEditorCleanupResult(sessionsRemoved, sourcesReconciled)
+}
+
 /** Drops the removed profile’s preview consent and key reminder, and releases its editor leases. */
 internal suspend fun WhiteNoiseAppState.purgeWipedAccountSources(
     wipedRef: String,
     wipedShareAccount: String?,
-) {
+): WipedAccountEditorCleanupResult {
     wipedShareAccount?.let { id ->
         publicJpegPreviewPreferences.removeAccount(id)
+        remoteGiphyAutoLoadPreferences.removeAccount(id)
         privateKeyReminders.forget(id)
         publicJpegPreviewLoader.clearPixels(id)
     }
-    withContext(NonCancellable + Dispatchers.IO) {
-        runCatching {
-            if (editorSessionStore.removeAccount(wipedRef)) {
-                editorSessionStore.sourceLeaseReferenceCounts()?.let(editorSourceStore::reconcile)
-            }
-        }.onFailure {
-            appStateDebug(it) { "editor purge failed after wipe: ${it.readableMessage()}" }
-        }
+    dev.ipf.whitenoise.android.media.RemoteGiphyAutoLoadSession
+        .clearAccount(wipedRef)
+    val result = withContext(NonCancellable + Dispatchers.IO) { purgeWipedAccountEditorState(wipedRef) }
+    if (!result.complete) {
+        recordWipedAccountEditorCleanup(wipedRef)
+        return result.copy(failure = WipeFailureItem(null, appContext.getString(R.string.wipe_media_cleanup_failed)))
     }
+    return result
+}
+
+/** Retains per-account remote preview consent for surviving accounts and drops removed accounts' pixels. */
+internal fun WhiteNoiseAppState.retainRemotePreviewConsent(survivingAccounts: Collection<AccountSummaryFfi>) {
+    val retainedIds = survivingAccounts.map { it.accountIdHex }
+    publicJpegPreviewPreferences.retainAccounts(retainedIds).forEach(publicJpegPreviewLoader::clearPixels)
+    remoteGiphyAutoLoadPreferences.retainAccounts(retainedIds)
+}
+
+/** Whether received remote GIPHY links may auto-load for [accountRef] under opt-in and image download rules. */
+internal fun WhiteNoiseAppState.shouldAutoDownloadRemoteGiphy(accountRef: String?): Boolean {
+    val accountId = accounts.firstOrNull { it.label == accountRef }?.accountIdHex ?: return false
+    return remoteGiphyAutoLoadPreferences.enabled(accountId) &&
+        shouldAutoDownloadMedia(MediaAutoDownloadType.Image)
 }
 
 /** Signs out the departing profile's avatar cache alongside the existing media cleanup. */
-internal suspend fun WhiteNoiseAppState.wipeSignedOutMedia(accountRef: String) {
+internal suspend fun WhiteNoiseAppState.wipeSignedOutMedia(accountRef: String): Boolean {
+    var avatarFailed = false
     withContext(NonCancellable + Dispatchers.IO) {
         runCatching {
             if (accounts.any { it.label != accountRef && !it.signedOut }) {
@@ -128,10 +168,11 @@ internal suspend fun WhiteNoiseAppState.wipeSignedOutMedia(accountRef: String) {
                 displayAvatars.clearAll()
             }
         }.onFailure { failure ->
+            avatarFailed = true
             appStateDebug { "display avatar cleanup failed: ${failure.javaClass.simpleName}" }
         }
     }
-    wipeDecryptedMediaFromDisk()
+    return !avatarFailed && wipeDecryptedMediaFromDisk() == null
 }
 
 /** Replays deferred derivative cleanup only for a successful, still-current native inventory. */

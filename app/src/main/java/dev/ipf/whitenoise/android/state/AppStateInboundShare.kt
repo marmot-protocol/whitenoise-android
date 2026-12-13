@@ -21,8 +21,10 @@ fun WhiteNoiseAppState.stageInboundShare(
     accountRef: String,
     targetGroupIds: List<String>,
     payload: SharePayload,
+    isDestinationEligible: (List<String>) -> Boolean = { true },
 ): Boolean {
-    val target = validatedInboundShareTarget(accountRef, targetGroupIds) ?: return false
+    val target = validatedInboundShareTarget(accountRef, targetGroupIds)
+    if (target == null || !isDestinationEligible(target.groupIds)) return false
     shareInboundStager.stageToChats(
         context = appContext,
         accountIdHex = target.accountIdHex,
@@ -41,10 +43,11 @@ suspend fun WhiteNoiseAppState.stageInboundShareForFirstFrame(
     accountRef: String,
     targetGroupIds: List<String>,
     payload: SharePayload,
+    isDestinationEligible: (List<String>) -> Boolean = { true },
     shouldCommit: () -> Boolean = { true },
 ): Boolean {
     val initialTarget = validatedInboundShareTarget(accountRef, targetGroupIds)
-    if (initialTarget == null || !shouldCommit()) return false
+    if (initialTarget == null || !shouldCommit() || !isDestinationEligible(initialTarget.groupIds)) return false
     val prepared = withContext(Dispatchers.IO) { shareInboundStager.prepare(appContext, payload) }
     return retainShareAtDestination(
         appContext,
@@ -52,7 +55,11 @@ suspend fun WhiteNoiseAppState.stageInboundShareForFirstFrame(
         initialTarget.groupIds,
         payload,
     ) { droppedCount ->
-        if (!shouldCommit() || validatedInboundShareTarget(accountRef, targetGroupIds) != initialTarget) {
+        val stillValid =
+            shouldCommit() &&
+                validatedInboundShareTarget(accountRef, targetGroupIds) == initialTarget &&
+                isDestinationEligible(initialTarget.groupIds)
+        if (!stillValid) {
             false
         } else {
             shareInboundStager.stagePreparedToChats(

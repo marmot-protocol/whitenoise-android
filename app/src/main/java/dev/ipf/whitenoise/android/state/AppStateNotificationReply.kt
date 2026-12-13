@@ -4,6 +4,7 @@ import android.util.Log
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.whitenoise.android.BuildConfig
+import dev.ipf.whitenoise.android.core.OutgoingSecretDetector
 import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
 import dev.ipf.whitenoise.android.notifications.NotificationReactionSendOutcome
 import dev.ipf.whitenoise.android.notifications.NotificationReplyCommitProbe
@@ -80,9 +81,9 @@ internal suspend fun WhiteNoiseAppState.sendNotificationReply(
                 }
             }
             refusalAfterRecovery()?.let { return@withGroupCommitLock it }
-            // A reply queued before the limit existed may be over it. Refuse it only now, once the
-            // probe above has ruled out an earlier attempt that already committed it.
-            if (exceedsOutgoingMessageLimit(body)) return@withGroupCommitLock NotificationReplySendOutcome.TooLong
+            // A reply queued before the limit or secret check existed is refused only now, once
+            // the probe above has ruled out an earlier attempt that already committed it.
+            outgoingNotificationReplyRefusal(body)?.let { return@withGroupCommitLock it }
 
             // A synthetic max-id cursor excludes every row in this wall-clock
             // second. Wait for the next second before asking MDK to build the
@@ -145,6 +146,14 @@ internal suspend fun WhiteNoiseAppState.sendNotificationReply(
         }
     }.getOrElse(::notificationReplySendFailureOutcome)
 }
+
+/** Returns a terminal refusal outcome when [body] violates length or outgoing-secret policy. */
+private fun outgoingNotificationReplyRefusal(body: String): NotificationReplySendOutcome? =
+    when {
+        exceedsOutgoingMessageLimit(body) -> NotificationReplySendOutcome.TooLong
+        OutgoingSecretDetector.detect(body) != null -> NotificationReplySendOutcome.ContainsSecret
+        else -> null
+    }
 
 /** Sends a notification quick reaction and reports MDK's accept disposition, not an assumed publication. */
 internal suspend fun WhiteNoiseAppState.sendNotificationReaction(

@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,7 +51,6 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -80,7 +78,6 @@ import dev.ipf.whitenoise.android.state.BubbleSide
 import dev.ipf.whitenoise.android.state.BubbleTheme
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
-import dev.ipf.whitenoise.android.state.MessageDeleteCapability
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.SwipeAction
 import dev.ipf.whitenoise.android.state.SwipeBinding
@@ -96,7 +93,6 @@ import dev.ipf.whitenoise.android.translation.MessageTranslationToggle
 import dev.ipf.whitenoise.android.translation.MessageTranslationToggleSlotWidth
 import dev.ipf.whitenoise.android.translation.translateMessage
 import dev.ipf.whitenoise.android.translation.translationSourceRevision
-import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.LocalCustomEmoji
 import dev.ipf.whitenoise.android.ui.LocalReceivedEmoji
@@ -273,12 +269,7 @@ internal fun MessageBubble(
         item.projected?.deleted == true || MessageProjector.isDeleted(record.messageIdHex, controller.deletedMessageIds)
     // The same capability model the controller re-validates on the mutation
     // path; the UI only decides what to OFFER from it, never what to permit.
-    val deleteCapability =
-        if (readOnly) {
-            MessageDeleteCapability(canDeleteForMe = false, canDeleteForEveryone = false)
-        } else {
-            controller.deleteCapabilityFor(record, alreadyDeleted = deleted, optimisticKeyOverride = item.id)
-        }
+    val deleteCapability = messageBubbleDeleteCapability(controller, record, deleted, item.id, readOnly)
     val tombstoneCleanupUnavailable = deleted && !deleteCapability.canDeleteForMe
     // Convergence reasons and local publish failures keep their content and
     // add a warning; only unknown reasons still take the error-styled
@@ -1135,7 +1126,7 @@ internal fun MessageBubble(
                             right = rightSwipe != SwipeAction.Off,
                             onDistance = { distance, direction ->
                                 swipeDirection = direction
-                                replySwipe.dragTo(distance)
+                                replySwipe.dragTo(distance, direction)
                             },
                             onRelease = { direction -> replySwipe.release { commitSwipe(direction) } },
                             onCancel = replySwipe::cancel,
@@ -1676,31 +1667,22 @@ internal fun MessageBubble(
                  */
                 val senderNameLabel: @Composable (insideBubble: Boolean) -> Unit = { insideBubble ->
                     if (showSenderName) {
-                        EmojiLabel(
-                            appState.displayName(record.sender),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color =
-                                if (insideBubble) {
-                                    bubbleContentColor
-                                } else {
-                                    groupAuthorColor(record.sender)
-                                },
-                            modifier =
-                                Modifier
-                                    .messageRowChrome(rowMerged, appState.displayName(record.sender))
-                                    .combinedClickable(
-                                        enabled = !textSelectionMode,
-                                        onClick = { appState.presentProfile(appState.npub(record.sender)) },
-                                        onLongClick = {
-                                            if (!deleted && !selectionMode && !textSelectionMode) {
-                                                pressState.longPressWindowPosition = null
-                                                pressState.selectionSeedVisibleOffset = null
-                                                pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow()
-                                                onActionMenuOpenChange(true)
-                                            }
-                                        },
-                                    ),
+                        MessageSenderNameHeader(
+                            displayName = appState.displayName(record.sender),
+                            senderAccountIdHex = record.sender,
+                            insideBubble = insideBubble,
+                            bubbleContentColor = bubbleContentColor,
+                            rowMerged = rowMerged,
+                            clickableEnabled = !textSelectionMode,
+                            onClick = { appState.presentProfile(appState.npub(record.sender)) },
+                            onLongClick = {
+                                if (!deleted && !selectionMode && !textSelectionMode) {
+                                    pressState.longPressWindowPosition = null
+                                    pressState.selectionSeedVisibleOffset = null
+                                    pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow()
+                                    onActionMenuOpenChange(true)
+                                }
+                            },
                         )
                     }
                 }

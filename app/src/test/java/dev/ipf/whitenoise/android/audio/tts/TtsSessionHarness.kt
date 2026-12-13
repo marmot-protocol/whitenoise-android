@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -57,9 +58,20 @@ internal class SessionHarness(
         controller.attachEngine(engine)
     }
 
+    val state: TtsState get() = controller.state.value
+    val speakingState: TtsState.Speaking get() = controller.state.value as TtsState.Speaking
+    val pausedState: TtsState.Paused get() = controller.state.value as TtsState.Paused
+    val edgeState: TtsHistoryEdgeState? get() = session.edgeState.value
+    val queuedIds: List<String> get() = controller.queuedMessageIds()
+
     fun loadTimeline(vararg ids: String) {
         pager.loaded += ids.map(::record)
     }
+
+    fun loadRecord(
+        id: String,
+        sentences: Int = 1,
+    ) = pager.loaded.add(record(id, sentences))
 
     /** Appends a speakable row the engine has NOT projected yet. */
     fun loadLocalOnlyRow(id: String) {
@@ -67,11 +79,43 @@ internal class SessionHarness(
         pager.loaded += record(id)
     }
 
+    fun addOlderPage(vararg ids: String) = pager.olderPages.addLast(ids.map(::record))
+
+    fun addNewerPage(vararg ids: String) = pager.newerPages.addLast(ids.map(::record))
+
+    fun addOlderSentencePage(
+        id: String,
+        sentences: Int,
+    ) = pager.olderPages.addLast(listOf(record(id, sentences)))
+
+    fun addNewerSentencePage(
+        id: String,
+        sentences: Int,
+    ) = pager.newerPages.addLast(listOf(record(id, sentences)))
+
+    fun addUnspeakableOlderPage(vararg ids: String) = pager.olderPages.addLast(ids.map(::unspeakableRecord))
+
+    fun addUnspeakableNewerPage(vararg ids: String) = pager.newerPages.addLast(ids.map(::unspeakableRecord))
+
+    fun gateOlderLoad(): CompletableDeferred<Unit> = CompletableDeferred<Unit>().also { pager.loadOlderGate = it }
+
+    fun gateNewerLoad(): CompletableDeferred<Unit> = CompletableDeferred<Unit>().also { pager.loadNewerGate = it }
+
     fun speakConversation(vararg ids: String) = speakEntries(ids.map(::entry))
+
+    fun speakEntry(
+        id: String,
+        sentences: Int = 1,
+    ) = speakEntries(listOf(entry(id, sentences)))
 
     fun speakEntries(entries: List<TtsSpeakableEntry>) {
         check(controller.speak(entries, Locale.US)) { "speak must start" }
         session.onConversationSessionStarted("account", "group")
+    }
+
+    fun completeAllSpeaking() {
+        var next = 0
+        while (controller.state.value is TtsState.Speaking) engine.complete(next++)
     }
 
     /**
@@ -82,7 +126,11 @@ internal class SessionHarness(
     fun spokenGenerations(): List<Long> = engine.spoken.map { utteranceGeneration(it.utteranceId) }
 
     /** Text of every spoken utterance, in order. */
-    fun spokenTexts(): List<String> = engine.spoken.map(FakeSessionEngine.Spoken::text)
+    fun spokenTexts(): List<String> = engine.spokenTexts()
+
+    fun lastSpokenText(): String = engine.lastSpokenText()
+
+    fun lastSpokenTexts(count: Int): List<String> = engine.lastSpokenTexts(count)
 
     fun entry(
         id: String,
@@ -249,14 +297,22 @@ internal class FakeHistoryPager : TtsHistoryPager {
     }
 }
 
-internal class FakeSessionEngine : TtsSpeechEngine {
+internal class FakeSessionEngine(
+    private val speakResult: Int = TextToSpeech.SUCCESS,
+    languageResult: Int = TextToSpeech.LANG_AVAILABLE,
+    private val scriptedEffectiveLocales: ArrayDeque<Locale>? = null,
+) : TtsSpeechEngine {
     data class Spoken(
         val text: String,
         val utteranceId: String,
     )
 
     val spoken = CopyOnWriteArrayList<Spoken>()
-    private var onDone: ((String?) -> Unit)? = null
+    var startCallback: ((String?) -> Unit)? = null
+    var completionCallback: ((String?) -> Unit)? = null
+    var errorCallback: ((String?, Int) -> Unit)? = null
+    var rangeCallback: ((String?, Int, Int, Int) -> Unit)? = null
+    var stopCallback: ((String?, Boolean) -> Unit)? = null
 
     /** The thread of each language change, in order. */
     val languageThreads = CopyOnWriteArrayList<Thread>()
@@ -281,24 +337,40 @@ internal class FakeSessionEngine : TtsSpeechEngine {
 
     /** What the engine answers to a language change. */
     @Volatile
-    var languageStatus = TextToSpeech.LANG_AVAILABLE
+    var languageStatus = languageResult
+
+    /** The last locale requested through [setLanguage]. */
+    @Volatile
+    var locale: Locale? = null
+
+    /** Speech rates applied through [setSpeechRate], in order. */
+    val appliedRates = CopyOnWriteArrayList<Float>()
 
     /** Language changes and stops, in the order the engine received them. */
     val calls = CopyOnWriteArrayList<String>()
 
-    /** The language the last accepted language change applied, as the Android adapter reports it. */
+    val stopCalls: Int get() = calls.count { it == "stop" }
+
     @Volatile
-    override var effectiveLocale: Locale? = null
+    private var appliedLocale: Locale? = null
+
+    /** The language the last accepted language change applied, as the Android adapter reports it. */
+    override var effectiveLocale: Locale?
+        get() = if (scriptedEffectiveLocales != null) scriptedEffectiveLocales.removeFirstOrNull() else appliedLocale
+        set(value) {
+            appliedLocale = value
+        }
 
     /** Answers [languageStatus], recording the calling thread and waiting on a hold from [holdNextLanguageChange]. */
     override fun setLanguage(locale: Locale): Int {
+        this.locale = locale
         calls += "language"
         languageThreads += Thread.currentThread()
         nextLanguageHold.getAndSet(null)?.let { hold ->
             hold.started.countDown()
             hold.await()
         }
-        return languageStatus.also { if (it >= TextToSpeech.LANG_AVAILABLE) effectiveLocale = locale }
+        return languageStatus.also { if (it >= TextToSpeech.LANG_AVAILABLE) appliedLocale = locale }
     }
 
     /** Waits on a hold from [holdNextSilenceWait], then applies [locale] only if [isCurrent] still allows it. */
@@ -313,7 +385,9 @@ internal class FakeSessionEngine : TtsSpeechEngine {
         return if (isCurrent()) setLanguage(locale) else TextToSpeech.ERROR
     }
 
-    override fun setSpeechRate(rate: Float) = Unit
+    override fun setSpeechRate(rate: Float) {
+        appliedRates += rate
+    }
 
     override fun setCallbacks(
         onStart: (String?) -> Unit,
@@ -322,11 +396,19 @@ internal class FakeSessionEngine : TtsSpeechEngine {
         onRangeStart: (String?, Int, Int, Int) -> Unit,
         onStop: (String?, Boolean) -> Unit,
     ) {
-        this.onDone = onDone
+        startCallback = onStart
+        completionCallback = onDone
+        errorCallback = onError
+        rangeCallback = onRangeStart
+        stopCallback = onStop
     }
 
     override fun clearCallbacks() {
-        onDone = null
+        startCallback = null
+        completionCallback = null
+        errorCallback = null
+        rangeCallback = null
+        stopCallback = null
     }
 
     override fun speak(
@@ -334,7 +416,7 @@ internal class FakeSessionEngine : TtsSpeechEngine {
         utteranceId: String,
     ): Int {
         spoken += Spoken(text, utteranceId)
-        return TextToSpeech.SUCCESS
+        return speakResult
     }
 
     /** Records the stop. */
@@ -342,12 +424,39 @@ internal class FakeSessionEngine : TtsSpeechEngine {
         calls += "stop"
     }
 
-    fun complete(index: Int) {
-        onDone?.invoke(spoken[index].utteranceId)
-    }
+    fun start(index: Int) = startCallback?.invoke(spoken[index].utteranceId) ?: Unit
+
+    fun complete(index: Int) = completionCallback?.invoke(spoken[index].utteranceId) ?: Unit
+
+    fun completeLast() = complete(spoken.lastIndex)
+
+    fun fail(
+        index: Int,
+        errorCode: Int,
+    ) = errorCallback?.invoke(spoken[index].utteranceId, errorCode) ?: Unit
+
+    fun range(
+        index: Int,
+        start: Int,
+        end: Int,
+        frame: Int = 0,
+    ) = rangeCallback?.invoke(spoken[index].utteranceId, start, end, frame) ?: Unit
+
+    fun stopped(
+        index: Int,
+        interrupted: Boolean = true,
+    ) = stopCallback?.invoke(spoken[index].utteranceId, interrupted) ?: Unit
+
+    fun spokenTexts(): List<String> = spoken.map(Spoken::text)
+
+    fun lastSpokenText(): String = spoken.last().text
+
+    fun lastSpokenTexts(count: Int): List<String> = spoken.takeLast(count).map(Spoken::text)
 }
 
-internal class FakeSessionFocus : TtsAudioFocus {
+internal class FakeSessionFocus(
+    private val acquireResults: ArrayDeque<Boolean> = ArrayDeque(),
+) : TtsAudioFocus {
     var acquires = 0
         private set
     var releases = 0
@@ -366,7 +475,7 @@ internal class FakeSessionFocus : TtsAudioFocus {
         acquires += 1
         this.onFocusLoss = onFocusLoss
         this.onOwnerSurrender = onOwnerSurrender
-        return grants
+        return acquireResults.removeFirstOrNull() ?: grants
     }
 
     override fun release() {
@@ -382,4 +491,109 @@ internal class FakeSessionFocus : TtsAudioFocus {
     fun surrender() {
         onOwnerSurrender?.invoke()
     }
+}
+
+/**
+ * Controller-level fixture pairing the real [TtsController] with fake engine and focus.
+ * Defaults to a deterministic test clock so start callbacks do not rely on Android's platform clock.
+ */
+internal class ControllerHarness(
+    val engine: FakeSessionEngine = FakeSessionEngine(),
+    val focus: FakeSessionFocus = FakeSessionFocus(),
+    maxChunkLength: Int = 4_000,
+    speechRate: () -> Float = { 1f },
+    clock: () -> Long = { 0L },
+) {
+    val controller =
+        TtsController(
+            audioFocus = focus,
+            maxChunkLength = maxChunkLength,
+            speechRate = speechRate,
+            clock = clock,
+        )
+
+    init {
+        controller.attachEngine(engine)
+    }
+
+    val state: TtsState get() = controller.state.value
+    val speakingState: TtsState.Speaking get() = controller.state.value as TtsState.Speaking
+    val pausedState: TtsState.Paused get() = controller.state.value as TtsState.Paused
+}
+
+internal fun runSessionTest(
+    preparationDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    block: suspend TestScope.(SessionHarness) -> Unit,
+) = runTest { block(SessionHarness(this, preparationDispatcher = preparationDispatcher)) }
+
+internal fun startedQueue(vararg messages: TtsQueuedMessage): TtsQueueHarness =
+    TtsQueueHarness().apply {
+        queue.start(messages.toList())
+    }
+
+internal val TtsQueueHarness.state: TtsState get() = queue.state.value
+
+internal val TtsQueueHarness.speakingState: TtsState.Speaking get() = queue.state.value as TtsState.Speaking
+
+internal val TtsQueueHarness.pausedState: TtsState.Paused get() = queue.state.value as TtsState.Paused
+
+internal val TtsQueueHarness.lastSpokenText: String get() = enqueued.last().first.text
+
+internal fun TtsQueueHarness.enqueuedIndices(): List<Int> = enqueued.map { it.first.index }
+
+internal fun TtsQueueHarness.lastEnqueuedIndices(count: Int) = enqueued.takeLast(count).map { it.first.index }
+
+internal fun TtsQueueHarness.complete(vararg positions: Int) = positions.forEach { queue.onDone(utteranceId(it)) }
+
+internal fun TtsQueueHarness.range(
+    start: Int,
+    end: Int,
+    position: Int = 0,
+    frame: Int = 0,
+) = queue.onRangeStart(utteranceId(position), start, end, frame)
+
+internal fun TtsQueueHarness.rangeHalf(position: Int = 0) {
+    val len = spokenTextLength(position)
+    range(start = len / 2, end = len, position = position)
+}
+
+internal fun TtsQueueHarness.replaceWith(
+    targetMessageIdHex: String,
+    targetSentence: TtsWindowSentenceTarget = TtsWindowSentenceTarget.First,
+    vararg window: TtsQueuedMessage,
+): Boolean =
+    queue.replaceWindow(
+        window = window.toList(),
+        targetMessageIdHex = targetMessageIdHex,
+        targetSentence = targetSentence,
+    )
+
+internal fun anonymousMessage(
+    vararg sentences: String,
+    id: String = "",
+): TtsQueuedMessage = queuedMessage("", "", id, *sentences)
+
+internal fun aliceMessage(
+    vararg sentences: String,
+    id: String = "",
+): TtsQueuedMessage = queuedMessage("alice", "Alice", id, *sentences)
+
+internal fun bobMessage(
+    vararg sentences: String,
+    id: String = "",
+): TtsQueuedMessage = queuedMessage("bob", "Bob", id, *sentences)
+
+internal fun carolMessage(
+    vararg sentences: String,
+    id: String = "",
+): TtsQueuedMessage = queuedMessage("carol", "Carol", id, *sentences)
+
+private fun queuedMessage(
+    senderKey: String,
+    senderDisplayName: String,
+    id: String,
+    vararg sentences: String,
+): TtsQueuedMessage {
+    val message = ttsMessage(senderKey, senderDisplayName, *sentences)
+    return if (id.isEmpty()) message else message.copy(messageIdHex = id)
 }

@@ -46,7 +46,6 @@ data class EmojiEntry(
 // Bundled Unicode set at assets/emoji.json plus the built-in artwork: categorized for browsing
 // and keyworded (name + CLDR annotations) for search. Parsed once and cached.
 object EmojiData {
-    const val GroupCount = 9
     private const val SearchResultLimit = 96
     private const val SearchRankBuckets = 6
     private const val SymbolsGroup = 7

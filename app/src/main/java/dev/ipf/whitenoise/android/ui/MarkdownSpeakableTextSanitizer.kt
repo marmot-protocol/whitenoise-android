@@ -74,24 +74,6 @@ private fun String.speakableWebHost(): String? =
             ?.takeIf(String::isNotEmpty)
     }.getOrNull()
 
-internal fun StringBuilder.appendSpeakableSegment(segment: String) {
-    val sentence = segment.asSpeakableSentence()
-    if (sentence.isEmpty() || length >= MARKDOWN_SPEAKABLE_MAX_LENGTH) return
-    if (isNotEmpty()) append(' ')
-    append(sentence.safeUtf16Prefix(MARKDOWN_SPEAKABLE_MAX_LENGTH - length))
-}
-
-private fun String.asSpeakableSentence(): String {
-    val normalized =
-        trim()
-            .replace(emptySpeakableDelimiters, " ")
-            .replace(speakableWhitespace, " ")
-            .replace(spaceBeforeSpeakablePunctuation, "$1")
-            .trim()
-    if (normalized.isEmpty()) return normalized
-    return if (normalized.endsWithSpeakableSentenceTerminal()) normalized else "$normalized."
-}
-
 internal fun String.safeUtf16Prefix(maxChars: Int): String =
     when {
         length <= maxChars -> this

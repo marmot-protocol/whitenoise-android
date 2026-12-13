@@ -2,8 +2,13 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.core.agent.AgentQuestionAnswer
+import dev.ipf.whitenoise.android.core.agent.AgentRequest
+import dev.ipf.whitenoise.android.core.agent.AgentRequestEncoder
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.kotlinBlockFrom
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -226,5 +231,55 @@ class LocalStoreSecurityCoverageTest {
 
         val agentRequest = appModuleSource("src/main/java/dev/ipf/whitenoise/android/core/agent/AgentRequest.kt")
         assertTrue("override fun toString(): String" in agentRequest && "<redacted>" in agentRequest)
+        val eventStart = agentRequest.indexOf("data class AgentRequestEvent(")
+        assertTrue("missing AgentRequestEvent declaration", eventStart >= 0)
+        val eventBlock =
+            agentRequest.kotlinBlockFrom(
+                openDelimiter = eventStart,
+                description = "AgentRequestEvent body",
+                searchForOpening = true,
+            )
+        assertTrue("AgentRequestEvent must override toString()", "override fun toString(): String" in eventBlock)
+        assertTrue("AgentRequestEvent.toString() must redact content/tags", "<redacted>" in eventBlock)
+    }
+
+    /** Encoded secret agent question events keep wire serialization intact while redacting toString(). */
+    @Test
+    fun encodedAgentSecretQuestionRedactsToStringWhilePreservingWireSerialization() {
+        val secretText = "sk-live-synthetic-secret-98765"
+        val secretOption = "secret-option-42"
+        val words = "Answered secretly"
+        val agentKey = "aa".repeat(32)
+        val rowId = "bb".repeat(32)
+        val request =
+            AgentRequest.Questions(
+                answers = listOf(AgentQuestionAnswer("q-secret", listOf(secretOption), secretText)),
+                words = words,
+                secret = true,
+            )
+        val encoded = AgentRequestEncoder.encode(agentKey, rowId, request)
+
+        val requestString = request.toString()
+        val encodedString = encoded.toString()
+        assertFalse(secretText in requestString)
+        assertFalse(secretOption in requestString)
+        assertFalse(words in requestString)
+        assertTrue("<redacted>" in requestString)
+
+        assertFalse(secretText in encodedString)
+        assertFalse(secretOption in encodedString)
+        assertFalse(words in encodedString)
+        assertTrue("<redacted>" in encodedString)
+
+        assertEquals(1202uL, encoded.kind)
+        assertEquals(words, encoded.content)
+        assertEquals(listOf("p", agentKey), encoded.tags[0])
+        assertEquals(listOf("e", rowId), encoded.tags.last())
+        val details = JSONObject(encoded.tags.single { it[0] == "details" }[1])
+        assertEquals("questions", details.getString("action"))
+        val encodedAnswer = details.getJSONArray("questions").getJSONObject(0)
+        assertEquals("q-secret", encodedAnswer.getString("question"))
+        assertEquals(secretOption, encodedAnswer.getJSONArray("options").getString(0))
+        assertEquals(secretText, encodedAnswer.getString("text"))
     }
 }

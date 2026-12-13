@@ -11,12 +11,13 @@ import kotlinx.coroutines.withContext
 
 private val LOCAL_GROUP_DELETE_RECONCILIATION_DELAYS_MS = listOf(0L, 5_000L, 30_000L)
 
-/** Drops UI-only composer geometry when its owning conversation is explicitly removed. */
+/** Drops UI-only composer state (expansion geometry and targeted agent) when its conversation is removed. */
 internal fun WhiteNoiseAppState.removeComposerExpansionForGroup(
     accountRef: String,
     groupIdHex: String,
 ) {
     composerExpansionStateRetention.removeGroup(accountRef, groupIdHex)
+    agentMessageTargetPreferences.clearGroup(accountRef, groupIdHex)
 }
 
 /** Schedule read-only replay after startup, live refresh or an uncertain native response. */

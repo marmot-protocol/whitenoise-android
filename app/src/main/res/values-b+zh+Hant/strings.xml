@@ -443,6 +443,10 @@
     <string name="giphy_preview_loading">正在載入預覽</string>
     <string name="giphy_preview_unavailable">無法預覽</string>
     <string name="giphy_send_result">傳送 GIF：%1$s</string>
+    <string name="giphy_browse_trending">瀏覽熱門 GIF</string>
+    <string name="giphy_load_more">載入更多</string>
+    <string name="giphy_load_more_failed">無法載入更多 GIF</string>
+    <string name="giphy_clear_search">清除搜尋</string>
     <string name="copy_text">複製文字</string>
     <string name="select_text">選取文字</string>
     <string name="open_emoji_picker">開啟表情符號選擇器</string>
@@ -1788,6 +1792,7 @@
     <string name="tts_bar_preparing">正在準備語音…</string>
     <string name="tts_bar_pause">暫停朗讀</string>
     <string name="tts_bar_play">繼續朗讀</string>
+    <string name="tts_bar_retry">重試朗讀</string>
     <string name="tts_bar_skip_previous">上一句</string>
     <string name="tts_bar_skip_next">下一句</string>
     <string name="tts_bar_previous_message">上一則訊息</string>
@@ -1814,6 +1819,9 @@
     <string name="tts_returning_to_passage">正在返回朗讀段落…</string>
     <string name="tts_resume_follow">恢復跟隨朗讀</string>
     <string name="tts_bar_error">無法朗讀</string>
+    <string name="tts_bar_error_retry">無法朗讀。點按即可重試。</string>
+    <string name="tts_bar_network_error_retry">網路語音無法使用。點按即可重試。</string>
+    <string name="tts_bar_focus_error_retry">其他應用程式正在使用音訊。點按即可重試。</string>
     <string name="tts_bar_history_loading">正在載入更多訊息…</string>
     <string name="tts_bar_history_error">無法載入更多訊息。再次點按即可重試。</string>
     <string name="tts_auto_read_title">朗讀訊息</string>
@@ -2266,7 +2274,6 @@
     <string name="app_unlock">解鎖</string>
     <string name="app_unlock_checking">正在檢查應用程式保護…</string>
     <string name="support_contact_title">White Noise 支援</string>
-    <string name="support_contact_subtitle">問題、故障和建議</string>
     <string name="support_contact_explainer">向 White Noise 的開發團隊提問、回報問題或提供意見。</string>
     <string name="support_relays_attention">個人資料中繼需要處理</string>
     <string name="support_open_relays">開啟中繼</string>
@@ -2372,6 +2379,7 @@
         <item quantity="other">%1$d 個聊天中繼</item>
     </plurals>
     <string name="profile_actions">資料操作</string>
+    <string name="profile_groups_section">群組</string>
     <string name="group_actions">群組操作</string>
     <string name="remove_from_group">移出群組</string>
     <string name="make_admin_question">將 %1$s 設為管理員？</string>
@@ -2674,6 +2682,8 @@
     <string name="chat_batch_order_unconfirmed">無法確認置頂聊天的順序。再次移動聊天前，請檢查聊天清單。</string>
     <string name="public_jpeg_preview_image">連結的 JPEG 預覽</string>
     <string name="public_jpeg_preview_save_failed">無法儲存此設定。請重試。</string>
+    <string name="remote_giphy_auto_load_title">自動載入遠端 GIF</string>
+    <string name="remote_giphy_auto_load_privacy">預設關閉。載入 GIF 會向 GIPHY 分享你的 IP 位址與所請求的 GIF。會套用你的相片下載規則。關閉時可點選 GIF 來載入。</string>
     <string name="appearance_accessibility_preview">可讀性預覽</string>
     <string name="appearance_preview_rtl">預覽由右至左的版面配置</string>
     <string name="appearance_preview_large_text">預覽更大文字</string>
@@ -2881,23 +2891,54 @@
     <string name="first_run_account_failed">無法建立帳戶。請重試，或登入你已有的帳戶。</string>
     <string name="first_run_search_people">依名稱或 npub 尋找使用者</string>
     <string name="first_run_connect_agent">連接你的代理</string>
-    <string name="first_run_greeting">你好，%1$s！</string>
-    <string name="first_run_ready_detail">你的帳戶已準備好。不需要電話號碼，不需要電子郵件，不用等待。</string>
+    <string name="first_run_greeting">你好，%1$s</string>
+    <string name="first_run_instant_setup">可以聊天了。沒錯，就是這麼快。</string>
+    <string name="first_run_quick_tour">快速導覽</string>
+    <string name="first_run_learn_title">輕鬆私聊</string>
+    <string name="first_run_learn_intro">和朋友聊天或建立群組。訊息採用端對端加密，不需要電話號碼或電子郵件地址。</string>
+    <string name="learn_example_coffee">我先去佔位子。</string>
+    <string name="first_run_learn_share">向朋友出示你的 QR 碼，或傳送你的個人檔案連結。朋友不用知道你的手機號碼，也能傳訊息給你。</string>
+    <string name="first_run_learn_find">在歡迎畫面點選「尋找聯絡人」，即可掃描 QR 碼、貼上連結或依姓名搜尋。</string>
+    <string name="first_run_learn_groups">想辦一場驚喜派對嗎？點選「新增群組」，選擇想邀請的人。只有群組成員能看到群組裡的訊息。</string>
+    <string name="first_run_learn_actions">%1$s即可回覆，長按即可加上表情回應。</string>
     <string name="first_run_change_name">修改名稱</string>
-    <string name="first_run_change_name_detail">你分享聯絡方式或傳訊息給別人時，對方會看到這個名稱。</string>
     <string name="first_run_find_people">尋找聯絡人</string>
     <string name="first_run_share_contact">分享你的聯絡方式</string>
-    <string name="first_run_say_hi_team">向 White Noise 團隊打聲招呼</string>
-    <string name="first_run_sign_in_existing">使用現有帳戶登入</string>
+    <string name="first_run_say_hi_team">與團隊聊天</string>
+    <string name="first_run_sign_in_existing">使用現有帳號</string>
     <string name="first_run_setting_up">正在設定你的帳戶…</string>
-    <string name="first_run_find_detail">向你的朋友索取他們的 White Noise 聯絡方式。貼到這裡，或掃描他們的 QR 碼。</string>
-    <string name="first_run_contact_field">聯絡方式連結或金鑰</string>
-    <string name="first_run_contact_invalid">這不是 White Noise 聯絡方式。請檢查你複製的內容後再試一次。</string>
+    <string name="first_run_contact_field">聯絡人連結或公開金鑰</string>
+    <string name="first_run_contact_invalid">這不是 White Noise 聯絡人。請試試「依名稱搜尋」。</string>
+    <string name="first_run_contact_blocked">請勿透露登入資訊。請使用公開金鑰或聯絡人連結。</string>
     <string name="first_run_search_by_name">依名稱搜尋</string>
     <string name="low_data_mode_title">低流量模式</string>
     <string name="low_data_mode_subtitle">暫停自動下載、傳送較小媒體並略過背景預先載入</string>
     <string name="low_data_mode_downloads_paused">開啟低流量模式時已暫停</string>
     <string name="low_data_mode_quality_capped">開啟低流量模式時限制為低畫質</string>
     <string name="explanation_privacy_data_low_data_mode">透過暫停自動下載媒體、將傳送的照片、語音與相機影片畫質限制為低、停用背景頭像預先載入並延後自動應用程式更新檢查來減少流量消耗。關閉後會恢復你儲存的下載與畫質設定。</string>
+    <!-- Section headings and hub titles for restructured group and chat details -->
+    <string name="chat_settings_section">聊天設定</string>
+    <string name="chat_reading_and_language">閱讀與語言</string>
+    <string name="chat_reading_default">預設</string>
+    <string name="chat_reading_collapse_on">已摺疊長訊息</string>
+    <string name="chat_reading_translate_on">自動翻譯：開</string>
+    <string name="chat_reading_translate_off">自動翻譯：關</string>
+    <string name="group_management_title">群組管理</string>
+    <string name="group_policy_section">群組原則</string>
+    <string name="group_policy_admin_only_hint">只有管理員可以變更群組原則。</string>
+    <string name="group_reset_device_only_subtitle">僅清除此裝置上的歷史記錄與加密狀態</string>
+    <string name="chat_abandon_device_only_subtitle">僅在此裝置上移除此聊天，不會傳送任何內容</string>
+    <string name="profile_mute_in_group_subtitle">隱藏對方在此群組中的通知</string>
+    <string name="profile_muted_in_group_subtitle">已隱藏對方在此群組中的通知</string>
+    <string name="profile_notes_saved">備註已儲存</string>
+    <string name="chat_transcript_section">會話記錄</string>
+    <string name="group_members_pending_summary">%1$s，%2$d 項待處理</string>
+    <plurals name="group_member_count">
+        <item quantity="other">%1$d 位成員</item>
+    </plurals>
+    <plurals name="profile_shared_group_count">
+        <item quantity="other">%1$d 個群組</item>
+    </plurals>
+    <string name="profile_contact_settings_title">聯絡人設定</string>
 </resources>
 

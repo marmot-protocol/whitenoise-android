@@ -52,11 +52,38 @@ class ComposerMentionChipScreenshotTest : ShotsComposeTest() {
             .captureRoboImage("src/test/snapshots/composer_mention_chip_action_color_dark.png")
     }
 
+    /** A shortcode-only member name renders its bundled emoji artwork inside the composer mention chip. */
+    @Test fun composerMentionEmojiChipLight() {
+        renderMentionPill(
+            TextFieldValue(MENTION_DRAFT, selection = TextRange(MENTION_DRAFT.length)),
+            darkTheme = false,
+            displayName = ":marmot:",
+        )
+        composeRule
+            .onNodeWithTag(MENTION_TAG)
+            .captureRoboImage("src/test/snapshots/composer_mention_emoji_chip_light.png")
+    }
+
+    /** Shortcode-only composer mention chips stay legible on dark surfaces. */
+    @Test fun composerMentionEmojiChipDark() {
+        renderMentionPill(
+            TextFieldValue(MENTION_DRAFT, selection = TextRange(MENTION_DRAFT.length)),
+            darkTheme = true,
+            accentArgb = NAVY_ACCENT,
+            actionColors = AccountActionColors(container = Color(NAVY_ACCENT), content = Color.White),
+            displayName = ":marmot:",
+        )
+        composeRule
+            .onNodeWithTag(MENTION_TAG)
+            .captureRoboImage("src/test/snapshots/composer_mention_emoji_chip_dark.png")
+    }
+
     private fun renderMentionPill(
         value: TextFieldValue,
         darkTheme: Boolean,
         accentArgb: Long? = null,
         actionColors: AccountActionColors? = null,
+        displayName: String = "Alice",
     ): FocusRequester {
         val focusRequester = FocusRequester()
         composeRule.setContent {
@@ -79,7 +106,7 @@ class ComposerMentionChipScreenshotTest : ShotsComposeTest() {
                                 MentionComposer.Candidate(
                                     accountIdHex = "aa".repeat(32),
                                     npub = MENTION_NPUB,
-                                    displayName = "Alice",
+                                    displayName = displayName,
                                 ),
                             ),
                     )

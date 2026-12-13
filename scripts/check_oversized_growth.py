@@ -21,8 +21,14 @@ branched from the base itself, such as a master hotfix, keeps the given base.
 """
 import argparse
 from dataclasses import dataclass
+from pathlib import Path
 import subprocess
 import sys
+
+try:
+    from scripts.check_source_size_baseline import BASELINE, parse as parse_baseline
+except ImportError:
+    from check_source_size_baseline import BASELINE, parse as parse_baseline
 
 SOURCE_ROOT = 'app/src/main/java/'
 FILE_BUDGET = 600
@@ -367,22 +373,56 @@ def _baseline(
     return None
 
 
-def change_growth(files: list[tuple[str | None, str | None, str, str]]) -> list[str]:
+def _baseline_key(path: str) -> str:
+    """Path key as SourceFileSizeBaseline.kt records it (relative to app/src/main/java/)."""
+    return path.removeprefix(SOURCE_ROOT)
+
+
+def change_growth(
+    files: list[tuple[str | None, str | None, str, str]],
+    baseline: dict[str, int] | None = None,
+) -> list[str]:
     """Problems across a change. Each entry is (base path, head path, base text, head text).
 
     A path is None when the file was added or deleted. A file present on both sides is
-    compared with its base version; functions are matched across every changed file.
+    compared with its base version; unbaselined or newly added files may not exceed
+    FILE_BUDGET (600) lines, matching SourceFileSizeRatchetTest; functions are matched
+    across every changed file.
     """
     problems: list[str] = []
     old: list[tuple[int, Function]] = []
     new: list[tuple[int, Function]] = []
     for index, (base_path, head_path, base, head) in enumerate(files):
-        if base_path and head_path:
-            before, after = line_count(base), line_count(head)
-            if before > FILE_BUDGET and after > before:
+        if head_path:
+            after = line_count(head)
+            key = _baseline_key(head_path)
+            if base_path:
+                before = line_count(base)
+                if before > FILE_BUDGET and after > before:
+                    problems.append(
+                        f'::error file={head_path}::{head_path} is over {FILE_BUDGET} lines and grew from {before} '
+                        f'to {after}. Put the new code in a topic file, or move code out of this file first.'
+                    )
+                elif after > FILE_BUDGET and (
+                    before <= FILE_BUDGET or (baseline is not None and key not in baseline)
+                ):
+                    problems.append(
+                        f'::error file={head_path}::{head_path} has {after} lines (limit {FILE_BUDGET}) '
+                        'and has no SourceFileSizeBaseline.kt entry. Put the new code in a topic file, '
+                        'or split this file first.'
+                    )
+                elif baseline is not None and key in baseline and after > baseline[key]:
+                    limit = baseline[key]
+                    problems.append(
+                        f'::error file={head_path}::{head_path} has {after} lines, exceeding its '
+                        f'SourceFileSizeBaseline.kt limit of {limit}. Put the new code in a topic file, '
+                        'or split this file first.'
+                    )
+            elif after > FILE_BUDGET:
                 problems.append(
-                    f'::error file={head_path}::{head_path} is over {FILE_BUDGET} lines and grew from {before} '
-                    f'to {after}. Put the new code in a topic file, or move code out of this file first.'
+                    f'::error file={head_path}::{head_path} is a new file with {after} lines '
+                    f'(limit {FILE_BUDGET}) and has no SourceFileSizeBaseline.kt entry. '
+                    f'Split it into focused topic files within the {FILE_BUDGET}-line budget.'
                 )
         old += [(index, f) for f in functions(base)] if base_path else []
         new += [(index, f) for f in functions(head)] if head_path else []
@@ -393,9 +433,9 @@ def change_growth(files: list[tuple[str | None, str | None, str, str]]) -> list[
     return problems
 
 
-def growth(path: str, base: str, head: str) -> list[str]:
+def growth(path: str, base: str, head: str, baseline: dict[str, int] | None = None) -> list[str]:
     """Problems in one file whose base version is `base` and head version is `head`."""
-    return change_growth([(path, path, base, head)])
+    return change_growth([(path, path, base, head)], baseline=baseline)
 
 
 def _git(*args: str) -> str:
@@ -441,7 +481,9 @@ def main(argv: list[str]) -> int:
             with open(head_path, encoding='utf-8') as handle:
                 head = handle.read()
         files.append((base_path, head_path, base, head))
-    problems = change_growth(files)
+    baseline_file = Path(BASELINE)
+    baseline = parse_baseline(baseline_file.read_text(encoding='utf-8')) if baseline_file.is_file() else None
+    problems = change_growth(files, baseline=baseline)
     for problem in problems:
         print(problem)
     return 1 if problems else 0

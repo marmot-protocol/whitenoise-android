@@ -9,7 +9,9 @@ import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
+import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
 import dev.ipf.whitenoise.android.core.isMediaReferenceRefusal
 import java.util.UUID
 
@@ -45,8 +47,20 @@ internal suspend fun MarmotInterface.sendComposerText(
  * pending row exists once it returns, so the dictation controls release with it instead of waiting
  * for relays. One token covers the logical send, so a retried admission probes MDK before sending.
  */
+@Suppress("ReturnCount")
 internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(request: ConversationDictationSendRequest): Boolean {
+    val replyTarget = request.replyToMessageIdHex?.takeIf(String::isNotBlank)
+    if (replyTarget != null && !isPublishableReplyTarget(replyTarget)) {
+        request.onDispatchRejectedBeforeTransport()
+        return false
+    }
     val pendingClear = captureDraftForSend(request.accountRef, request.groupIdHex)
+    val addressed = addressDetachedDictationForAgent(request.accountRef, request.groupIdHex, request.payload)
+    if (exceedsOutgoingMessageLimit(addressed.trim())) {
+        present(R.string.toast_message_too_long)
+        request.onDispatchRejectedBeforeTransport()
+        return false
+    }
     val clientToken = UUID.randomUUID().toString()
     val summary =
         withConversationTextSendOrder(request.accountRef, request.groupIdHex) {
@@ -56,18 +70,25 @@ internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(request: Conve
             ) { attempt ->
                 withGroupCommitLock(request.accountRef, request.groupIdHex) {
                     marmotIo(MarmotTraceSection.TEXT_SEND) {
-                        val selected = selectedDraftOrNull(request.accountRef, request.groupIdHex)
-                        if (selected != null && selected.draft?.mediaAttachments.isNullOrEmpty()) {
+                        val canAdmit =
+                            attempt > 1 ||
+                                selectedDraftOrNull(request.accountRef, request.groupIdHex)?.let { selected ->
+                                    val storedReply = selected.draft?.replyToMessageIdHex?.takeIf(String::isNotBlank)
+                                    val replyOk =
+                                        storedReply == null || storedReply.equals(replyTarget, ignoreCase = true)
+                                    selected.draft?.mediaAttachments.isNullOrEmpty() && replyOk
+                                } == true
+                        if (!canAdmit) {
+                            null
+                        } else {
                             sendComposerTextWithToken(
                                 account = request.accountRef,
                                 group = request.groupIdHex,
-                                replyTarget = null,
-                                text = request.payload,
+                                replyTarget = replyTarget,
+                                text = addressed,
                                 token = clientToken,
                                 probeExistingAdmission = attempt > 1,
                             )
-                        } else {
-                            null
                         }
                     }
                 }

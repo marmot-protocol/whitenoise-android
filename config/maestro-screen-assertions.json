@@ -719,6 +719,45 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/NativeFeedbackDialog.kt",
+      "symbol": "NativeFeedbackDialog",
+      "bindings": [
+        {
+          "case": "presentation-feedback-chat-copyable",
+          "selector": {
+            "text": "Maestro presentation feedback"
+          },
+          "scope": "Shared native feedback dialog rendered by chat relay feedback with diagnostic Copy and dismissal.",
+          "entry_assertion": {
+            "text": "Maestro presentation feedback"
+          },
+          "visible_on_entry": true
+        },
+        {
+          "case": "presentation-feedback-add-copyable",
+          "selector": {
+            "text": "Synthetic account presentation detail"
+          },
+          "scope": "Shared native feedback dialog rendered by add-profile feedback with diagnostic Copy and OK.",
+          "entry_assertion": {
+            "text": "Synthetic account presentation detail"
+          },
+          "visible_on_entry": true
+        },
+        {
+          "case": "presentation-feedback-person-informational",
+          "selector": {
+            "text": "Synthetic account presentation detail"
+          },
+          "scope": "Shared native feedback dialog rendered by informational person-profile feedback and dismissal.",
+          "entry_assertion": {
+            "text": "Synthetic account presentation detail"
+          },
+          "visible_on_entry": true
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/StartupScreens.kt",
       "symbol": "StartupFailureScreen",
       "bindings": [
@@ -2340,6 +2379,26 @@
       "second_device": ["MED-018"]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerSecretWarning.kt",
+      "symbol": "ComposerSecretSendDialog",
+      "bindings": [
+        {
+          "case": "composer-secret-warning",
+          "selector": {
+            "text": "Send anyway"
+          },
+          "scope": "Real composer draft containing an nsec opens the send-time confirmation dialog from Send, verifies Send private key? and Send anyway, cancels back to the inline warning, and strips the key via Remove key.",
+          "entry_assertion": {
+            "text": "Send private key?"
+          },
+          "opened_by": {
+            "text": "Send"
+          }
+        }
+      ],
+      "remaining": "ncryptsec wording, attachment captions, Send anyway delivery, AMOLED, and 200% RTL layouts remain covered by ComposerSecretWarningScreenshotTest, ComposerSecretGuardTest, and manual SEC-023."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/CompromiseAlert.kt",
       "symbol": "CompromiseAlert",
       "bindings": [],
@@ -2376,9 +2435,9 @@
           "selector": {
             "id": "conversation-mute-switch-row"
           },
-          "scope": "per-chat notification destination and Back.",
+          "scope": "per-chat notification destination opened from Chat settings and Back.",
           "opened_by": {
-            "text": "Sounds & notifications"
+            "text": "Notifications"
           }
         }
       ]
@@ -2825,32 +2884,32 @@
         {
           "case": "presentation-surface-onboarding-first-run-chats",
           "selector": {
-            "text": "Sign in with an existing account"
+            "text": "Use an existing account"
           },
-          "scope": "The first-run page for a prepared name greets it and shows Change name, Find people, Share your contact, Say hi to the White Noise team and Sign in with an existing account."
+          "scope": "The first-run page shows an editable greeting and Settings. Find people, Share your contact and New group appear together above Take a quick tour and Chat with the team. Use an existing account stands alone."
         }
       ],
-      "remaining": "Verify that showing the page and Sign in create nothing, that Share, the team, a saved name and a pasted or scanned contact create one account and open their destination, and exercise Retry after a failed creation."
+      "remaining": "Verify that editing the name, viewing the tour, pasting and opening Sign in create nothing. Share, New group, Chat with the team, Search by name and opening a contact each create one account and open their destination. Exercise Retry after a failed creation."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunChatsScreen.kt",
-      "symbol": "FirstRunRenameDialog",
+      "symbol": "FirstRunRenameSheet",
       "bindings": [
         {
           "case": "presentation-surface-onboarding-first-run-chats",
           "selector": {
             "text": "Save"
           },
-          "scope": "Change name opens the dialog with Save visible. Cancel dismisses it and the original greeting remains visible.",
+          "scope": "Tapping the suggested name opens Change name with Save visible. Close dismisses it and the original name remains visible.",
           "entry_assertion": {
             "text": "Save"
           },
           "opened_by": {
-            "text": "Change name"
+            "id": "first_run.change_name"
           }
         }
       ],
-      "remaining": "Verify that Save stays off and Done does nothing for the suggested name, and saving a new name creates one account under that name. FirstRunCommitTest covers Save and Done; ONB-032 covers the dialog manually."
+      "remaining": "Verify that Save stays off and Done does nothing for the suggested name, and saving a new name leaves the first-run actions visible without starting setup. FirstRunCommitTest covers Save and Done. FirstRunSettingsTest verifies that setup stays idle. ONB-032 covers the sheet manually."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingSavedAccountUi.kt",
@@ -4076,6 +4135,88 @@
           }
         }
       ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+      "symbol": "LearnDemoMenu",
+      "bindings": [
+        {
+          "case": "presentation-surface-onboarding-first-run-chats",
+          "selector": {
+            "text": "More actions"
+          },
+          "scope": "Long pressing the incoming example opens the chat menu with Reply, Copy and More actions.",
+          "entry_assertion": {
+            "text": "Reply"
+          },
+          "opened_by": {
+            "longPressOn": {
+              "text": "See you tomorrow!"
+            }
+          }
+        }
+      ],
+      "remaining": "Exercise the remaining practice actions, large text and RTL in ONB-032 and SET-071."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+      "symbol": "PracticeActionDialog",
+      "bindings": [
+        {
+          "case": "presentation-surface-onboarding-first-run-chats",
+          "selector": {
+            "text": "No other chats to forward to."
+          },
+          "scope": "Forward opens a practice-only empty list.",
+          "entry_assertion": {
+            "text": "Forward to"
+          },
+          "opened_by": {
+            "text": "Forward"
+          }
+        }
+      ],
+      "remaining": "Exercise the remaining practice actions, large text and RTL in ONB-032 and SET-071."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+      "symbol": "PracticeSelectionDialog",
+      "bindings": [
+        {
+          "case": "presentation-surface-onboarding-first-run-chats",
+          "selector": {
+            "text": "Select messages"
+          },
+          "scope": "Select opens local message selection.",
+          "entry_assertion": {
+            "text": "Select messages"
+          },
+          "opened_by": {
+            "text": "Select"
+          }
+        }
+      ],
+      "remaining": "Exercise the remaining practice actions, large text and RTL in ONB-032 and SET-071."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
+      "symbol": "PracticeTextDialog",
+      "bindings": [
+        {
+          "case": "presentation-surface-onboarding-first-run-chats",
+          "selector": {
+            "text": "Edit message"
+          },
+          "scope": "Edit opens the example text editor on an outgoing message.",
+          "entry_assertion": {
+            "text": "Edit message"
+          },
+          "opened_by": {
+            "text": "Edit"
+          }
+        }
+      ],
+      "remaining": "Exercise the remaining practice actions, large text and RTL in ONB-032 and SET-071."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationProfileEditContent.kt",
@@ -7653,6 +7794,166 @@
         }
       ],
       "remaining": "Preset tap-to-apply, in-place Custom with Back and Set, and Cancel are covered by Robolectric tests only."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
+      "symbol": "ChatReadingLanguageScreen",
+      "bindings": [
+        {
+          "case": "groups-notifications-back",
+          "selector": {
+            "text": "Collapse long messages"
+          },
+          "scope": "Layer 2 Reading & language screen opened from Chat settings and dismissed with Back.",
+          "opened_by": {
+            "text": "Reading & language"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsDangerGroup.kt",
+      "symbol": "LocalDeleteConfirmDialog",
+      "bindings": [
+        {
+          "case": "presentation-modal-group-control-delete-group",
+          "selector": {
+            "text": "Delete group\\?"
+          },
+          "scope": "Local delete group confirmation dialog; Cancel/Back/reopen/confirm with bounded callback.",
+          "entry_assertion": {
+            "text": "Delete group\\?"
+          },
+          "opened_by": {
+            "text": "Delete group"
+          }
+        },
+        {
+          "case": "presentation-modal-group-control-delete-direct",
+          "selector": {
+            "text": "Delete chat\\?"
+          },
+          "scope": "Local delete direct-chat confirmation dialog; Cancel/Back/reopen/confirm with bounded callback.",
+          "entry_assertion": {
+            "text": "Delete chat\\?"
+          },
+          "opened_by": {
+            "text": "Delete chat"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
+      "symbol": "ChatSettingsScreen",
+      "bindings": [
+        {
+          "case": "groups-notifications-back",
+          "selector": {
+            "text": "Chat settings"
+          },
+          "scope": "Layer 2 Chat settings hub opened from Group details and dismissed with Back.",
+          "opened_by": {
+            "text": "Chat settings"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
+      "symbol": "DmGroupsScreen",
+      "bindings": [
+        {
+          "case": "presentation-group-ui-dm-groups",
+          "selector": {
+            "text": "Groups in common"
+          },
+          "scope": "Layer 2 DM Groups hub showing Groups in common, Add to a group, and Start group; Back dismisses cleanly."
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",
+      "symbol": "GroupDetailsDisappearingDialog",
+      "bindings": [
+        {
+          "case": "groups-retention-cancel",
+          "selector": {
+            "text": "Disappearing messages"
+          },
+          "scope": "Disappearing timer dialog host opened from quick action and dismissed with Back.",
+          "entry_assertion": {
+            "text": "Disappearing messages"
+          },
+          "opened_by": {
+            "text": "Disappearing"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInfoScreen.kt",
+      "symbol": "GroupMlsDiagnosticsPanel",
+      "bindings": [
+        {
+          "case": "navigation-group-developer-info",
+          "selector": {
+            "text": "MLS"
+          },
+          "scope": "Developer-mode MLS diagnostics panel inside Developer tools for generated native group; Back returns without mutation.",
+          "opened_by": {
+            "text": "Developer tools"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementScreen.kt",
+      "symbol": "GroupManagementScreen",
+      "bindings": [
+        {
+          "case": "groups-relays",
+          "selector": {
+            "text": "Group management"
+          },
+          "scope": "Layer 2 Group management hub opened from Group details, routing into Group relays and returning on Back.",
+          "opened_by": {
+            "text": "Group management"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileSections.kt",
+      "symbol": "PersonProfileContactSettingsScreen",
+      "bindings": [
+        {
+          "case": "alerts-person-back",
+          "selector": {
+            "text": "Contact settings"
+          },
+          "scope": "Layer 2 Contact settings hub opened from User profile, routing into Notifications and returning on Back.",
+          "opened_by": {
+            "text": "Contact settings"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileSections.kt",
+      "symbol": "PersonProfileGroupsHubScreen",
+      "bindings": [
+        {
+          "case": "profiles-add-group-back",
+          "selector": {
+            "text": "Groups"
+          },
+          "scope": "Layer 2 Profile Groups hub opened from User profile, routing into Add to a group and returning on Back.",
+          "opened_by": {
+            "text": "Groups"
+          }
+        }
+      ]
     }
   ]
 }
