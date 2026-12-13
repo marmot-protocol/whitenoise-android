@@ -14,7 +14,6 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -35,24 +34,14 @@ import dev.ipf.whitenoise.android.media.FixtureSession
 import dev.ipf.whitenoise.android.media.HeldAttachmentCancellationProbe
 import dev.ipf.whitenoise.android.media.SenderHarness
 import dev.ipf.whitenoise.android.media.openSenderHarness
-import dev.ipf.whitenoise.android.media.pdf.PdfMetadataRefusal
-import dev.ipf.whitenoise.android.media.pdf.PdfMetadataResult
-import dev.ipf.whitenoise.android.media.pdf.PdfMetadataScrubber
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
 import dev.ipf.whitenoise.android.state.ChatListItem
-import dev.ipf.whitenoise.android.state.CollectionChunkState
-import dev.ipf.whitenoise.android.state.CollectionItem
-import dev.ipf.whitenoise.android.state.CollectionItemKind
-import dev.ipf.whitenoise.android.state.CollectionItemState
 import dev.ipf.whitenoise.android.state.CollectionOperationPhase
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
-import dev.ipf.whitenoise.android.state.PlannedCollectionItem
 import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.page
-import dev.ipf.whitenoise.android.state.planAttachmentChunks
-import dev.ipf.whitenoise.android.state.withChunkState
 import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_BOTTOM_BAR_TAG
 import dev.ipf.whitenoise.android.ui.conversation.ConversationMediaSender
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScreen
@@ -88,20 +77,9 @@ internal class PhotoCollectionRecoveryFixture(
         withRecoveryRun { run ->
             mountConversation(run)
             val registry = run.harness.state.attachmentCollections
-            val operation = pausedPdfOperation(run)
+            val operation = pausedPdfCollectionOperation(run.session.root, run.peers.sender.label, run.peers.group)
             assertTrue(withContext(Dispatchers.IO) { registry.start(operation) })
-
-            val details = rule.onNodeWithTag("conversation.attachment.collection.details")
-            rule.waitUntil(30_000) { details.isDisplayed() }
-            details.performClick()
-            rule.onNodeWithText(context.getString(R.string.attachment_collection_resume)).performClick()
-            rule.waitUntil(30_000) {
-                rule.onAllNodesWithTag(COMPOSER_PDF_METADATA_DIALOG_TAG).fetchSemanticsNodes().isNotEmpty()
-            }
-            rule.onNodeWithTag(COMPOSER_PDF_METADATA_DIALOG_TAG).assertIsDisplayed()
-            rule.onNodeWithTag("conversation.attachment.collection.panel").assertDoesNotExist()
-            rule.onNodeWithText(context.getString(R.string.cancel)).performClick()
-            rule.onNodeWithTag(COMPOSER_PDF_METADATA_DIALOG_TAG).assertDoesNotExist()
+            openAndCancelPausedPdfConsent(rule, context)
             assertEquals(operation, registry.operations.value[operation.id])
         }
 
@@ -270,36 +248,6 @@ internal class PhotoCollectionRecoveryFixture(
         }
         rule.waitUntil(30_000) { controller.hasPublishedAuthoritativeTimeline && controller.canSendMessages }
         return mounted
-    }
-
-    /** Creates the journal state after one item was accepted and a PDF with an encryption marker remains paused. */
-    private fun pausedPdfOperation(run: RecoveryRun): AttachmentCollectionOperation {
-        val id = "paused-pdf-consent"
-        val pdf =
-            File(run.session.root, "metadata-consent.pdf").apply {
-                writeText(
-                    "%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n" +
-                        "trailer << /Root 1 0 R /Encrypt 9 0 R >>\n%%EOF\n",
-                )
-            }
-        assertEquals(PdfMetadataResult.Refused(PdfMetadataRefusal.Encrypted), PdfMetadataScrubber.inspect(pdf))
-        val items =
-            listOf(
-                CollectionItem("sent-photo", "", CollectionItemKind.MEDIA),
-                CollectionItem("paused-pdf", Uri.fromFile(pdf).toString(), CollectionItemKind.DOCUMENT),
-            )
-        val chunks = planAttachmentChunks(id, items.map { PlannedCollectionItem(it.id, it.kind, null) })
-        val now = System.currentTimeMillis()
-        return AttachmentCollectionOperation(
-            id = id,
-            accountRef = run.peers.sender.label,
-            groupIdHex = run.peers.group,
-            items = items,
-            chunks = chunks,
-            createdAtMs = now,
-            updatedAtMs = now,
-            paused = true,
-        ).withChunkState(chunks.first().id, CollectionChunkState.ACCEPTED, CollectionItemState.PUBLISHED, now)
     }
 
     /** Asserts every selected chunk is still shown as a local row before the first upload settles. */
