@@ -54,8 +54,8 @@ import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.hideMessageForMe
+import dev.ipf.whitenoise.android.state.hidesTranscriptSenderAvatars
 import dev.ipf.whitenoise.android.state.usesDirectTranscriptChrome
-import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.AppDivider
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.DisclosureChevron
@@ -83,6 +83,7 @@ internal data class AgentOperationSenderPresentation(
     val seed: String,
     val avatarUrl: String?,
     val allowRemoteFetch: Boolean = true,
+    val showAvatar: Boolean = true,
 )
 
 /** Renders the native operation with the viewer's actor presentation without changing its operation data. */
@@ -118,6 +119,7 @@ internal fun AgentOperationTimelineRow(
                     seed = record.sender,
                     avatarUrl = appState.contactAvatarSource(record.sender, accountRef = accountRef),
                     allowRemoteFetch = !controller.automaticMediaBlockedFor(record.sender),
+                    showAvatar = !controller.hidesTranscriptSenderAvatars(appState),
                 )
             } else {
                 null
@@ -207,7 +209,7 @@ internal fun AgentOperationRow(
             modifier = Modifier.fillMaxWidth(AGENT_OPERATION_ROW_WIDTH_FRACTION),
             verticalAlignment = Alignment.Bottom,
         ) {
-            if (sender != null) {
+            if (sender != null && sender.showAvatar) {
                 val senderSpokenName = emojiPlainText(sender.name)
                 FollowedPersonAvatarFrame(sender.seed, WhiteNoiseSizes.AvatarSmall) {
                     Box(
@@ -240,10 +242,11 @@ internal fun AgentOperationRow(
             }
             Column(modifier = Modifier.weight(1f)) {
                 if (sender != null) {
-                    EmojiLabel(
-                        text = sender.name,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    AgentOperationSenderLabel(
+                        name = sender.name,
+                        clickable = !sender.showAvatar && onSenderClick != null,
+                        senderModifier = senderModifier,
+                        onSenderClick = senderClick,
                     )
                 }
                 AgentOperationChip(operation, expanded, { expanded = !expanded }, onRequestDelete, modifier)
