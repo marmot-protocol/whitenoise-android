@@ -12,6 +12,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -46,7 +51,7 @@ internal fun FolderMatchRow(
         Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (group.children.size == 1) {
+        if (group.children.size <= 1) {
             TextButton(
                 onClick = onToggleOptions,
                 modifier =
@@ -59,19 +64,17 @@ internal fun FolderMatchRow(
             ) { FolderButtonLabel(label, R.drawable.ic_expand_more, expanded) }
             return@Row
         }
-        if (group.children.size > 1) {
-            val all = stringResource(R.string.smart_folder_all)
-            val any = stringResource(R.string.smart_folder_any)
-            val mode = if (group.all) all else any
-            Row(Modifier.weight(1f)) {
-                FolderChoice(
-                    mode,
-                    listOf(true to all, false to any),
-                    "folder.match.$tag",
-                    Explanation(mode, stringResource(R.string.explanation_organize_group_match)),
-                    onMatchChange,
-                )
-            }
+        val all = stringResource(R.string.smart_folder_all)
+        val any = stringResource(R.string.smart_folder_any)
+        val mode = if (group.all) all else any
+        Row(Modifier.weight(1f)) {
+            FolderChoice(
+                mode,
+                listOf(true to all, false to any),
+                "folder.match.$tag",
+                Explanation(mode, stringResource(R.string.explanation_organize_group_match)),
+                onMatchChange,
+            )
         }
         IconButton(
             onClick = onToggleOptions,
@@ -114,15 +117,22 @@ internal fun FolderRuleRows(
     path: List<Int>,
     people: List<WhiteNoisePickerItem>,
     onEdit: (List<Int>, Boolean) -> Unit,
-    nested: @Composable (SmartFolderFilter.Group, List<Int>) -> Unit,
+    nested: @Composable (SmartFolderFilter.Group, List<Int>, () -> Unit) -> Unit,
 ) {
+    // Only groups own disclosure state. Rotate a deleted group's key to the unused end of the bounded pool.
+    var keys by rememberSaveable { mutableStateOf(IntArray(SmartFolderCodec.MAX_NODES) { it }) }
+    val groupIndices = group.children.indices.filter { group.children[it] is SmartFolderFilter.Group }
     var start = 0
-    group.children.forEachIndexed { index, child ->
-        if (child is SmartFolderFilter.Group) {
+    groupIndices.forEachIndexed { ordinal, index ->
+        val id = keys[ordinal]
+        key(id) {
             ConditionRows(group, start until index, path, people, onEdit)
-            nested(child, path + index)
-            start = index + 1
+            val child = group.children[index] as SmartFolderFilter.Group
+            nested(child, path + index) {
+                keys = keys.filterNot { it == id }.toIntArray() + id
+            }
         }
+        start = index + 1
     }
     ConditionRows(group, start until group.children.size, path, people, onEdit)
 }
@@ -239,7 +249,7 @@ internal fun FolderGroupOptions(
 internal fun FolderGroupFooter(
     path: List<Int>,
     root: SmartFolderFilter.Group,
-    onChange: (SmartFolderFilter.Group) -> Unit,
+    onRemove: () -> Unit,
 ) {
     if (path.isEmpty() && root.nodeCount() < SmartFolderCodec.MAX_NODES - 1) return
     Column(Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)) {
@@ -248,7 +258,7 @@ internal fun FolderGroupFooter(
         }
         if (path.isNotEmpty()) {
             TextButton(
-                onClick = { onChange(root.updateAt(path, null)) },
+                onClick = onRemove,
                 modifier =
                     Modifier.explainOnLongPress(
                         Explanation(

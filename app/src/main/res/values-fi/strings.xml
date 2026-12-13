@@ -165,7 +165,6 @@
     <string name="actions_for">Toiminnot: %1$s</string>
     <string name="chat_folder_name">Kansion nimi</string>
     <string name="folder_manual_hint">Tänne lisätyt keskustelut pysyvät, vaikka ne eivät vastaisi sääntöjä.</string>
-    <string name="folder_rules">Automaattiset säännöt</string>
     <string name="folder_keyword_hint">Vastaa keskustelujen otsikoita tai ryhmien kuvauksia sekä keskusteluja, joissa on joku valituista henkilöistä.</string>
     <string name="folder_rule_hint">Keskustelun on vastattava jotakin henkilöä tai avainsanaa ja sitten kaikkia valittuja luokkia. Ilman henkilöitä tai avainsanoja käytetään pelkkiä luokkia. Poistetut keskustelut palaavat, jos ne vastaavat yhä sääntöjä.</string>
     <string name="folder_preview">Esikatselu</string>

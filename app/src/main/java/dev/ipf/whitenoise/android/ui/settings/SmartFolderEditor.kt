@@ -87,6 +87,7 @@ internal fun SmartFolderFilter.nodeCount(): Int =
         is SmartFolderFilter.Group -> 1 + children.sumOf { it.nodeCount() }
     }
 
+/** Edits active conditions in place and shows [presets] once beside the root add action. */
 @Composable
 internal fun SmartFolderEditor(
     root: SmartFolderFilter.Group,
@@ -156,6 +157,7 @@ private fun SmartFolderGroup(
     people: List<WhiteNoisePickerItem>,
     onChange: (SmartFolderFilter.Group) -> Unit,
     onEdit: (List<Int>, Boolean) -> Unit,
+    onRemove: () -> Unit = {},
     presets: @Composable () -> Unit = {},
 ) {
     var expanded by rememberSaveable { mutableStateOf(path.isEmpty()) }
@@ -171,7 +173,7 @@ private fun SmartFolderGroup(
     ) {
         if (path.isNotEmpty()) FolderSubgroup(group, tag, expanded) { expanded = !expanded }
         if (expanded) {
-            if (group.children.isNotEmpty() || group.not) {
+            if (group.children.isNotEmpty() || group.not || optionsExpanded) {
                 FolderMatchRow(group, tag, optionsExpanded, { optionsExpanded = !optionsExpanded }) {
                     onChange(root.updateAt(path, group.copy(all = it)))
                 }
@@ -184,11 +186,22 @@ private fun SmartFolderGroup(
             if (group.children.isEmpty() && path.isNotEmpty()) {
                 SettingsExplainer(stringResource(R.string.smart_folder_empty_group))
             }
-            FolderRuleRows(group, path, people, onEdit) { child, address ->
-                SmartFolderGroup(child, address, root, people, onChange, onEdit)
+            FolderRuleRows(group, path, people, onEdit) { child, address, releaseKey ->
+                SmartFolderGroup(
+                    child,
+                    address,
+                    root,
+                    people,
+                    onChange,
+                    onEdit,
+                    onRemove = {
+                        releaseKey()
+                        onChange(root.updateAt(address, null))
+                    },
+                )
             }
             FolderAddRow(tag, onAdd = if (canAdd) ({ onEdit(path, true) }) else null, presets = presets)
-            FolderGroupFooter(path, root, onChange)
+            FolderGroupFooter(path, root, onRemove)
         }
     }
 }

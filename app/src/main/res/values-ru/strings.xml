@@ -1483,7 +1483,6 @@
     <string name="actions_for">Действия для %1$s</string>
     <string name="chat_folder_name">Имя папки</string>
     <string name="folder_manual_hint">Добавленные сюда чаты остаются, даже если не подходят под правила.</string>
-    <string name="folder_rules">Автоматические правила</string>
     <string name="folder_keyword_hint">Совпадает с названиями чатов или описаниями групп, а также с чатами любого выбранного человека.</string>
     <string name="folder_rule_hint">Чат должен подходить под любого человека или ключевое слово, затем под все выбранные категории. Без людей и ключевых слов действуют только категории. Удалённые чаты возвращаются, если по-прежнему подходят.</string>
     <string name="folder_preview">Предпросмотр</string>

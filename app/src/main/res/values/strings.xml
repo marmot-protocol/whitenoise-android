@@ -172,7 +172,6 @@
     <string name="actions_for">Actions for %1$s</string>
     <string name="chat_folder_name">Folder name</string>
     <string name="folder_manual_hint">Chats added here stay, even if they don’t match the rules.</string>
-    <string name="folder_rules">Automatic rules</string>
     <string name="folder_keyword_hint">Matches chat titles or group descriptions, plus chats with any selected person.</string>
     <string name="folder_rule_hint">A chat must match any person or keyword, then all selected categories. Without people or keywords, categories alone apply. Removed chats return if they still match.</string>
     <string name="folder_preview">Preview</string>

@@ -8,7 +8,6 @@
     <string name="smart_folder_not_hint">排除符合此群組的聊天</string>
     <string name="smart_folder_add">新增篩選條件</string>
     <string name="smart_folder_group">新增群組</string>
-    <string name="smart_folder_empty">沒有自動比對結果。請新增條件或手動加入聊天。</string>
     <string name="smart_folder_remove_group">移除群組</string>
     <string name="smart_folder_ignore">移除篩選條件</string>
     <string name="smart_folder_present">有</string>
@@ -66,21 +65,14 @@
     <string name="smart_folder_always_include">始終包含聊天</string>
     <string name="smart_folder_read_help">全部已讀並不表示代理已完成工作。</string>
   <string name="folder_show_when_empty">空資料夾仍顯示</string>
-  <string name="smart_folder_quick_start">使用快速篩選</string>
   <string name="folder_loaded_preview">預覽已載入的聊天</string>
   <string name="folder_manual_only">只包含你選取的聊天</string>
   <string name="folder_filters_help">選擇要自動加入的聊天。</string>
   <string name="folder_first_filter_hint">預設包含已接受且未封存的聊天。你可以變更這些篩選條件。</string>
-  <string name="smart_folder_quick_hint">選擇其中一項來限制聊天範圍。再次點按該項可清除此限制。儲存後套用變更。</string>
-  <string name="smart_folder_quick_accepted">僅限已接受的聊天。重設會保留此範圍；可在進階中編輯。</string>
-  <string name="smart_folder_quick_not_accepted">已接受的聊天：否。重設會保留此範圍；可在進階中編輯。</string>
-  <string name="smart_folder_quick_reset">重設快速篩選</string>
   <string name="smart_folder_quick_unread">未讀</string>
   <string name="smart_folder_quick_not_muted">未靜音</string>
   <string name="smart_folder_quick_not_pinned">未置頂</string>
   <string name="smart_folder_quick_not_archived">未封存</string>
-  <string name="smart_folder_quick_neutral">未選取任何項目</string>
-  <string name="smart_folder_quick_state">%1$s：%2$s</string>
   <string name="smart_folder_quick_expanded">已展開</string>
   <string name="smart_folder_quick_collapsed">已收合</string>
 </resources>

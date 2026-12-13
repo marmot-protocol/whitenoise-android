@@ -21,6 +21,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -51,6 +52,63 @@ class SmartFolderEditorTest {
     @get:Rule val composeRule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
+    /** Even after removing the last filter, the open group controls can be dismissed. */
+    @Test fun emptyGroupOptionsCanStillBeClosed() {
+        val root = render(SmartFolderFilter.Group(children = listOf(SmartFolderFilter.Condition(FolderField.UNREAD))))
+        composeRule.onNodeWithTag("folder.options.").performClick()
+        composeRule.onNodeWithTag("folder.condition.0").performClick()
+        composeRule.onNodeWithText(context.getString(R.string.smart_folder_ignore)).performClick()
+        composeRule.onNodeWithTag("folder.not.").assertExists()
+        composeRule.onNodeWithTag("folder.options.").performClick()
+        composeRule.onNodeWithTag("folder.not.").assertDoesNotExist()
+        composeRule.onNodeWithTag("folder.options.").assertDoesNotExist()
+        assertTrue(root.value.children.isEmpty())
+    }
+
+    /** Two equal groups must retain independent disclosure state across an index change. */
+    @Test fun deletingFirstGroupKeepsSecondGroupOptionsOpen() {
+        val child = SmartFolderFilter.Group(children = listOf(SmartFolderFilter.Condition(FolderField.UNREAD)))
+        val root = render(SmartFolderFilter.Group(children = listOf(child, child)))
+        composeRule.onNodeWithTag("folder.subgroup.1").performClick()
+        composeRule.onNodeWithTag("folder.options.1").performClick()
+        composeRule.onNodeWithTag("folder.subgroup.0").performClick()
+        composeRule.onNodeWithTag("folder.not.0").assertDoesNotExist()
+        composeRule.onAllNodesWithText(context.getString(R.string.smart_folder_remove_group))[0].performClick()
+        composeRule.onNodeWithTag("folder.not.0").assertExists()
+        composeRule.onNodeWithTag("folder.subgroup.1").assertDoesNotExist()
+        assertEquals(listOf(child), root.value.children)
+    }
+
+    /** Unsupported rules can go straight to a preset without first saving an intermediate default. */
+    @Test fun unreadableRulesCanBeReplacedDirectlyAfterConfirmation() {
+        val root = renderPanel(null, unreadable = true)
+        choosePreset(R.string.smart_folder_pending)
+        composeRule.onNodeWithText(context.getString(R.string.cancel)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.smart_folder_invalid)).assertExists()
+        assertNull(root.value)
+        choosePreset(R.string.smart_folder_pending)
+        composeRule.onNodeWithTag("folder.confirmPreset").performClick()
+        composeRule.waitForIdle()
+        assertEquals(firstFolderRule(SmartFolderFilter.Condition(FolderField.PENDING_SEND)), root.value)
+    }
+
+    /** Reset removes flat predicates together, keeping an explicit exclusion of accepted chats. */
+    @Test fun confirmedResetPreservesAcceptanceAndCancellingLeavesAllFilters() {
+        val accepted = SmartFolderFilter.Condition(FolderField.ACCEPTED, FolderMode.NONE)
+        val unread = SmartFolderFilter.Condition(FolderField.UNREAD)
+        val pinned = SmartFolderFilter.Condition(FolderField.PINNED)
+        val original = SmartFolderFilter.Group(children = listOf(accepted, unread, pinned))
+        val root = renderPanel(original)
+        choosePreset(R.string.smart_folder_start)
+        composeRule.onNodeWithText(context.getString(R.string.cancel)).performClick()
+        assertEquals(original, root.value)
+        choosePreset(R.string.smart_folder_start)
+        composeRule.onNodeWithTag("folder.confirmPreset").performClick()
+        composeRule.waitForIdle()
+        assertEquals(original.copy(children = listOf(accepted)), root.value)
+    }
+
+    /** A negative condition stays in the draft until explicitly removed. */
     @Test fun absenceAndIgnoreAreDifferentDraftEdits() {
         val root = render(SmartFolderFilter.Group(children = listOf(SmartFolderFilter.Condition(FolderField.UNREAD))))
         composeRule.onNodeWithTag("folder.condition.0").performClick()
@@ -63,6 +121,7 @@ class SmartFolderEditorTest {
         assertTrue(root.value.children.isEmpty())
     }
 
+    /** The outer match mode and a subgroup exclusion can change independently. */
     @Test fun matchAnyAndNestedNotRemainIndependent() {
         val child = SmartFolderFilter.Group(children = listOf(SmartFolderFilter.Condition(FolderField.MENTIONS)))
         val second = SmartFolderFilter.Condition(FolderField.UNREAD)
@@ -121,6 +180,7 @@ class SmartFolderEditorTest {
         assertEquals(initial, root.value)
     }
 
+    /** Cancelling a condition leaves the draft and sibling groups intact. */
     @Test fun cancelDoesNotChangeTheRuleAndTreeEditsDoNotMutateSiblingGroups() {
         val initial = defaultSmartFolder()
         val root = render(initial)
@@ -136,6 +196,7 @@ class SmartFolderEditorTest {
         assertNotEquals(child, changed.children[0])
     }
 
+    /** All read keeps the archive and acceptance constraints and checks for no unread messages. */
     @Test fun allReadPresetIncludesActiveAcceptedScopeAndManualUnreadPredicate() {
         val root = renderPanel(SmartFolderFilter.Group())
         choosePreset(R.string.smart_folder_preset_read)
@@ -154,6 +215,7 @@ class SmartFolderEditorTest {
         assertFalse(conditions.containsKey(FolderField.MUTED))
     }
 
+    /** Existing exclusions remain discoverable when group options are collapsed. */
     @Test fun extraLogicIsOptionalButAnExistingExclusionStaysVisible() {
         render(SmartFolderFilter.Group(not = true, children = listOf(SmartFolderFilter.Condition(FolderField.UNREAD))))
         composeRule.onNodeWithTag("folder.not.").assertExists()
@@ -224,6 +286,7 @@ class SmartFolderEditorTest {
         assertEquals(FolderField.MENTIONS, (root.value!!.children.last() as SmartFolderFilter.Condition).field)
     }
 
+    /** A saved rule survives a cancelled replacement and changes only after confirmation. */
     @Test fun replacingSavedFiltersRequiresConfirmationAndCancelKeepsTheOriginal() {
         val root = renderPanel(null, legacy = true)
         choosePreset(R.string.smart_folder_preset_read)
@@ -243,6 +306,7 @@ class SmartFolderEditorTest {
         assertEquals(FolderField.MENTIONS, (root.value!!.children.last() as SmartFolderFilter.Condition).field)
     }
 
+    /** New conditions can be cancelled without inserting a placeholder. */
     @Test fun addingFilterCancellationDoesNotCreateAnEmptyRuleOrOfferRemoval() {
         val root = render(SmartFolderFilter.Group())
         composeRule.onNodeWithTag("folder.add.").performClick()
@@ -255,6 +319,7 @@ class SmartFolderEditorTest {
         assertTrue(root.value.children.isEmpty())
     }
 
+    /** The chooser shows each field on a compact phone without a second disclosure. */
     @Test fun filterSheetShowsAllChoicesWithoutExpandingAndKeepsCompactTouchTargets() {
         render(SmartFolderFilter.Group())
         composeRule
@@ -270,6 +335,7 @@ class SmartFolderEditorTest {
         composeRule.onNodeWithTag("folder.moreFilters").assertDoesNotExist()
     }
 
+    /** A hidden match mode returns unchanged when a second condition is added. */
     @Test fun singleFilterHidesMatchChoiceWithoutChangingItsStoredMode() {
         val unread = SmartFolderFilter.Condition(FolderField.UNREAD)
         val root = render(SmartFolderFilter.Group(all = false, children = listOf(unread)))
@@ -281,6 +347,7 @@ class SmartFolderEditorTest {
         assertFalse(root.value.all)
     }
 
+    /** Large text in landscape still allows scrolling to the last field. */
     @Test
     @Config(qualifiers = "en-w640dp-h360dp-mdpi")
     fun shortLandscapeAtDoubleTextSizeCanReachTheLastFilter() {
@@ -405,6 +472,7 @@ class SmartFolderEditorTest {
         composeRule.onNodeWithTag("folder.condition.1").assertHasClickAction()
     }
 
+    /** Rotating during replacement keeps the confirmation open and cancellation safe. */
     @Test fun pendingLegacyReplacementSurvivesRotationAndCanStillBeCancelled() {
         val restoration = StateRestorationTester(composeRule)
         var changes = 0
@@ -441,13 +509,14 @@ class SmartFolderEditorTest {
     private fun renderPanel(
         initial: SmartFolderFilter.Group?,
         legacy: Boolean = false,
+        unreadable: Boolean = false,
     ): MutableState<SmartFolderFilter.Group?> {
         val state = mutableStateOf(initial)
         composeRule.setUiOtherContent {
             Surface {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     SmartFolderRulePanel(
-                        SmartFolderPanelState(state.value != null, state.value, legacy),
+                        SmartFolderPanelState(unreadable || state.value != null, state.value, legacy),
                         emptyList(),
                         { null },
                         onChange = { state.value = it },
@@ -459,6 +528,7 @@ class SmartFolderEditorTest {
         return state
     }
 
+    /** Renders an editable tree and returns its current draft. */
     private fun render(
         initial: SmartFolderFilter.Group,
         fontScale: Float = 1f,

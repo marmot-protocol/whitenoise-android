@@ -5,6 +5,7 @@ package dev.ipf.whitenoise.android.ui.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
@@ -15,8 +16,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -62,7 +65,7 @@ internal fun SmartFolderRulePanel(
     }
     val presets: @Composable () -> Unit = {
         val includeAll = onIncludeAll?.takeUnless { state.advanced || state.confirmSimpleReplacement }
-        SmartFolderPresetMenu(includeAll) { requestRules(firstFolderRule(it)) }
+        SmartFolderPresetMenu(includeAll, state.root, requestRules)
     }
     Column(
         Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -156,17 +159,19 @@ private fun SmartFolderAutomaticRules(
             modifier = Modifier.padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
             color = MaterialTheme.colorScheme.error,
         )
-        TextButton(
-            onClick = { requestRules(defaultSmartFolder()) },
-            modifier =
-                Modifier.explainOnLongPress(
-                    Explanation(
-                        stringResource(R.string.smart_folder_start),
-                        stringResource(R.string.explanation_organize_reset_filters),
-                    ),
-                ),
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(stringResource(R.string.smart_folder_start))
+            val label = stringResource(R.string.smart_folder_start)
+            TextButton(
+                onClick = { requestRules(defaultSmartFolder()) },
+                modifier =
+                    Modifier.weight(1f).explainOnLongPress(
+                        Explanation(label, stringResource(R.string.explanation_organize_reset_filters)),
+                    ),
+            ) { Text(label) }
+            presets()
         }
     } else {
         if (root.references(FolderField.PENDING_SEND)) {
@@ -180,7 +185,8 @@ private fun SmartFolderAutomaticRules(
 @Composable
 private fun SmartFolderPresetMenu(
     onIncludeAll: (() -> Unit)?,
-    onSelect: (SmartFolderFilter.Condition) -> Unit,
+    root: SmartFolderFilter.Group?,
+    requestRules: (SmartFolderFilter.Group) -> Unit,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
     Box {
@@ -209,16 +215,27 @@ private fun SmartFolderPresetMenu(
                     modifier = Modifier.explainOnLongPress(Explanation(label, help)),
                 )
             }
+        val cleared = remember(root) { root?.resetQuickFilters()?.takeUnless { it == root } }
+        val reset =
+            cleared?.let { rules ->
+                val label = stringResource(R.string.smart_folder_start)
+                val help = stringResource(R.string.explanation_organize_quick_reset)
+                WhiteNoiseMenuItem(
+                    label = label,
+                    onClick = { requestRules(rules) },
+                    modifier = Modifier.explainOnLongPress(Explanation(label, help)),
+                )
+            }
         WhiteNoiseDropdownMenu(
             expanded = open,
             onDismissRequest = { open = false },
             items =
-                listOfNotNull(active) +
+                listOfNotNull(active, reset) +
                     folderPresets.map { preset ->
                         val label = stringResource(preset.title)
                         WhiteNoiseMenuItem(
                             label = label,
-                            onClick = { onSelect(preset.condition) },
+                            onClick = { requestRules(firstFolderRule(preset.condition)) },
                             modifier = Modifier.explainOnLongPress(Explanation(label, stringResource(preset.help))),
                         )
                     },

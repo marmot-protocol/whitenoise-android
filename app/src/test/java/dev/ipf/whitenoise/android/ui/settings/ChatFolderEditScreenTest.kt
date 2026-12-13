@@ -53,6 +53,7 @@ class ChatFolderEditScreenTest {
     val composeRule = createComposeRule()
     private val app = ApplicationProvider.getApplicationContext<Context>()
 
+    /** Isolates each editor session from previously stored folders. */
     @Before
     fun clearFolderPreferences() {
         app
@@ -187,6 +188,7 @@ class ChatFolderEditScreenTest {
         assertEquals("After", store.folderRule(ACCOUNT_REF, id)?.keyword)
     }
 
+    /** A saved switch stays accessible when it is the last one turned off. */
     @Test fun turningOffLastSavedSwitchKeepsItAvailableToTurnOnAgain() {
         val appState = appState()
         val store = appState.chatFolderPreferences
@@ -199,6 +201,7 @@ class ChatFolderEditScreenTest {
         toggle(R.string.chat_folder_unread_only).assertIsOn()
     }
 
+    /** Adding a description leaves a new folder in manual mode. */
     @Test fun optionalDescriptionCanBeAddedAndSavedWithoutChangingManualRules() {
         val appState = appState()
         renderEditor(appState, {}, folderId = null)
@@ -212,6 +215,7 @@ class ChatFolderEditScreenTest {
         assertEquals(null, appState.chatFolderPreferences.folderRule(ACCOUNT_REF, folder.id))
     }
 
+    /** Dismissing the first condition leaves the manual draft ready to save. */
     @Test fun cancellingFirstFilterKeepsManualFolderAndOrdinaryWindow() {
         val appState = appState()
         renderEditor(appState, {}, folderId = null)
@@ -225,6 +229,7 @@ class ChatFolderEditScreenTest {
         assertEquals(null, appState.chatFolderPreferences.folderRule(ACCOUNT_REF, folder.id))
     }
 
+    /** Editing rules leaves an untouched system name free to follow the device language. */
     @Test fun savingAnUntouchedDefaultKeepsItsStoredNameBlank() {
         val appState = appState()
         appState.chatFolderPreferences.foldersFor(ACCOUNT_REF)
@@ -239,6 +244,7 @@ class ChatFolderEditScreenTest {
         assertEquals("", unread.name)
     }
 
+    /** A custom name replaces the localized system name. */
     @Test fun typingANewNamePersistsTheRename() {
         val appState = appState()
         appState.chatFolderPreferences.foldersFor(ACCOUNT_REF)
@@ -251,6 +257,7 @@ class ChatFolderEditScreenTest {
         assertEquals("Catch up", unread.name)
     }
 
+    /** Later edits preserve a restored member. */
     @Test fun restoringAnExcludedMemberThenEditingKeepsItInTheFolder() {
         val appState = appState()
         val store = appState.chatFolderPreferences
@@ -269,6 +276,7 @@ class ChatFolderEditScreenTest {
         assertEquals(emptySet<String>(), store.excludedChats(ACCOUNT_REF, folderId))
     }
 
+    /** Delete confirms the displayed folder before removing it. */
     @Test fun deleteFromEditorConfirmsExactFolder() {
         val appState = appState()
         appState.chatFolderPreferences.foldersFor(ACCOUNT_REF)
@@ -292,6 +300,7 @@ class ChatFolderEditScreenTest {
         assertTrue(remaining.none { it.name == "Renamed" })
     }
 
+    /** Back dismisses the delete prompt and leaves the folder intact. */
     @Test fun backWhileDeleteConfirmationOpenKeepsEdits() {
         val appState = appState()
         appState.chatFolderPreferences.foldersFor(ACCOUNT_REF)
@@ -306,6 +315,7 @@ class ChatFolderEditScreenTest {
         assertTrue(appState.chatFolderPreferences.foldersFor(ACCOUNT_REF).any { it.id == SYSTEM_UNREAD })
     }
 
+    /** Attention switches persist together while direct and group chats are mutually exclusive. */
     @Test fun attentionCategoriesSaveAndGroupDirectChoicesAreExclusive() {
         val appState = appState()
         appState.chatFolderPreferences.foldersFor(ACCOUNT_REF)
@@ -390,6 +400,7 @@ class ChatFolderEditScreenTest {
         assertTrue(ChatFolderPreferences(app).foldersFor(ACCOUNT_REF).none { it.name == "Draft" })
     }
 
+    /** A rename preserves unreadable rules and manual chat selections. */
     @Test fun renamingFolderPreservesUnsupportedRulesAndManualMembership() {
         val appState = appState()
         val store = appState.chatFolderPreferences
@@ -409,6 +420,7 @@ class ChatFolderEditScreenTest {
         assertEquals(manual, reloaded.membershipFor(ACCOUNT_REF, id))
     }
 
+    /** Creating a manual folder keeps the initial chat selection. */
     @Test fun newManualFolderPreservesOrdinaryWindowRulesAndIncludedChats() {
         val appState = appState()
         val manual = setOf("b".repeat(64))
@@ -537,6 +549,7 @@ class ChatFolderEditScreenTest {
         composeRule.onNodeWithTag(CHAT_FOLDER_EDIT_CONTENT_TAG).performScrollToNode(hasText(removeGroup))
     }
 
+    /** Stores and reloads a valid rule before testing the next edit. */
     private fun saveValidSmartRule(appState: WhiteNoiseAppState): ChatFolderRule {
         val store = appState.chatFolderPreferences
         store.foldersFor(ACCOUNT_REF)
@@ -602,6 +615,7 @@ class ChatFolderEditScreenTest {
         composeRule.mainClock.advanceTimeBy(1000L)
     }
 
+    /** Opens the editor for an existing folder or a new draft and waits for the initial frame. */
     private fun renderEditor(
         appState: WhiteNoiseAppState,
         onClose: () -> Unit,
@@ -625,6 +639,7 @@ class ChatFolderEditScreenTest {
         composeRule.waitForIdle()
     }
 
+    /** Creates a signed-in account for folder preference tests. */
     private fun appState() = UiOtherFixtures.appState(app, ACCOUNT_REF, accounts = listOf(activeAccount()))
 
     /** Builds the running local-signing active account summary. */

@@ -8,7 +8,6 @@
     <string name="smart_folder_not_hint">Excluir chats que coincidan con este grupo</string>
     <string name="smart_folder_add">Añadir filtro</string>
     <string name="smart_folder_group">Añadir grupo</string>
-    <string name="smart_folder_empty">Sin coincidencias automáticas. Añade una condición o incluye chats manualmente.</string>
     <string name="smart_folder_remove_group">Eliminar grupo</string>
     <string name="smart_folder_ignore">Eliminar filtro</string>
     <string name="smart_folder_present">Presente</string>
@@ -67,21 +66,14 @@
     <string name="smart_folder_always_include">Incluir chats siempre</string>
     <string name="smart_folder_read_help">Todo leído no significa que el agente haya terminado.</string>
   <string name="folder_show_when_empty">Mostrar cuando esté vacía</string>
-  <string name="smart_folder_quick_start">Usar filtros rápidos</string>
   <string name="folder_loaded_preview">Vista previa de chats cargados</string>
   <string name="folder_manual_only">Solo los chats que elijas</string>
   <string name="folder_filters_help">Elige qué chats se incluyen automáticamente.</string>
   <string name="folder_first_filter_hint">Empieza con chats aceptados sin archivar. Puedes cambiar estos filtros.</string>
-  <string name="smart_folder_quick_hint">Elige una de las dos opciones para restringir los chats. Tócala de nuevo para quitar esa restricción. Guardar aplica los cambios.</string>
-  <string name="smart_folder_quick_accepted">Solo chats aceptados. Restablecer conserva este ámbito; edítalo en Avanzado.</string>
-  <string name="smart_folder_quick_not_accepted">Chats aceptados: No. Restablecer conserva este ámbito; edítalo en Avanzado.</string>
-  <string name="smart_folder_quick_reset">Restablecer filtros rápidos</string>
   <string name="smart_folder_quick_unread">Sin leer</string>
   <string name="smart_folder_quick_not_muted">No silenciado</string>
   <string name="smart_folder_quick_not_pinned">No fijado</string>
   <string name="smart_folder_quick_not_archived">No archivado</string>
-  <string name="smart_folder_quick_neutral">Ninguna opción seleccionada</string>
-  <string name="smart_folder_quick_state">%1$s: %2$s</string>
   <string name="smart_folder_quick_expanded">Expandido</string>
   <string name="smart_folder_quick_collapsed">Contraído</string>
 </resources>

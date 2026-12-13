@@ -35,16 +35,7 @@
     <string name="explanation_organize_filter_type">匹配与一个人的私聊或群聊。你可以选择文件夹显示哪一种。</string>
     <string name="explanation_organize_filter_title">匹配标题包含你输入的关键词的聊天。匹配时不区分大小写。</string>
     <string name="explanation_organize_filter_pinned">匹配你已置顶的聊天。你可以选择文件夹显示已置顶的聊天，还是显示除它们之外的所有聊天。</string>
-    <string name="explanation_organize_quick_unread">按阅读状态限制此文件夹。选择“未读”只显示含未读消息的聊天，选择“没有未读消息”只显示已全部读完的聊天。再次点按同一侧可清除。</string>
-    <string name="explanation_organize_quick_mentions">按是否有提及你的未读消息限制此文件夹。选择其中一侧，只显示有未读提及的聊天，或只显示没有未读提及的聊天。再次点按同一侧可清除。</string>
-    <string name="explanation_organize_quick_draft">按草稿限制此文件夹。选择其中一侧，只显示你有未发送草稿的聊天，或只显示没有草稿的聊天。再次点按同一侧可清除。</string>
-    <string name="explanation_organize_quick_muted">按静音状态限制此文件夹。选择其中一侧，只显示已静音的聊天，或只显示未静音的聊天。再次点按同一侧可清除。</string>
-    <string name="explanation_organize_quick_pinned">按置顶状态限制此文件夹。选择其中一侧，只显示已置顶的聊天，或只显示未置顶的聊天。再次点按同一侧可清除。</string>
-    <string name="explanation_organize_quick_archived">按归档状态限制此文件夹。选择其中一侧，只显示已归档的聊天，或只显示未归档的聊天。再次点按同一侧可清除。</string>
-    <string name="explanation_organize_quick_type">将此文件夹限制为与一个人的私聊或群聊。再次点按同一侧可清除。</string>
-    <string name="explanation_organize_quick_reset">清除你在上方选择的快捷筛选。已接受聊天的范围会保留；你可以在“高级”中更改。保存文件夹时更改生效。</string>
-    <string name="explanation_organize_quick_start">用标准设置开启此文件夹的自动规则，它会跳过已归档的聊天，并且只包含你已加入的聊天。之后你可以调整下面的快捷筛选。</string>
-    <string name="explanation_organize_quick_advanced">显示或隐藏完整的规则编辑器。在那里你可以把筛选条件组合成组，匹配其中全部或任一部分，并排除匹配项。</string>
+    <string name="explanation_organize_quick_reset">确认后清除所有筛选条件，保留已接受聊天的设置。</string>
     <string name="explanation_organize_add_filter">打开一个列表，列出可以用来检查聊天的项目，例如人员、未读消息或类型。新条件只有在你保存时才会添加到此文件夹。</string>
     <string name="explanation_organize_group_toggle">显示或隐藏此组中的条件。组会把其中的条件合并为一项测试，文件夹规则随后可以匹配或排除它。</string>
     <string name="explanation_organize_group_match">选择此组的条件如何组合。“全部符合”要求聊天通过每一个条件；“任一符合”要求聊天至少通过一个条件。</string>

@@ -1398,7 +1398,6 @@
     <string name="actions_for">%1$s 的動作</string>
     <string name="chat_folder_name">資料夾名稱</string>
     <string name="folder_manual_hint">在此新增的聊天會保留，即使不符合規則。</string>
-    <string name="folder_rules">自動規則</string>
     <string name="folder_keyword_hint">符合聊天標題或群組說明，也包括與任一所選人員的聊天。</string>
     <string name="folder_rule_hint">聊天須符合任一人員或關鍵字，再符合所有所選類別。未選人員或關鍵字時，僅依類別。移除的聊天若仍符合會再次出現。</string>
     <string name="folder_preview">預覽</string>

@@ -86,7 +86,7 @@ internal fun SmartFolderFilter.Group.toggleQuickFilter(
     return copy(children = updated)
 }
 
-/** Reset only the visible paired predicates, retaining the explicitly disclosed accepted-chat scope. */
+/** Clear flat filters together while preserving any Accepted chats condition. */
 internal fun SmartFolderFilter.Group.resetQuickFilters(): SmartFolderFilter.Group =
     if (!supportsQuickFilters()) {
         this
