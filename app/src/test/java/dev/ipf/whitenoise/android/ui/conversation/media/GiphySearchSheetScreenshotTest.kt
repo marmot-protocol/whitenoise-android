@@ -72,8 +72,8 @@ class GiphySearchSheetScreenshotTest : ShotsComposeTest() {
         composeRule.runOnIdle { assertEquals(true, retried) }
     }
 
-    /** Idle offers opt-in trending without auto-fetching, and paginated results expose Load more. */
-    @Test fun idleOffersBrowseTrendingAndPaginatedResultsExposeLoadMore() {
+    /** Idle offers an opt-in Browse trending GIFs button and fetches nothing until it is tapped. */
+    @Test fun idleOffersOptInBrowseTrending() {
         var browsedTrending = false
         val field = TextFieldState("")
         composeRule.setContent {
