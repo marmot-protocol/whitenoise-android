@@ -18,6 +18,8 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
+private const val GROUP_LOG_PREFIX_LENGTH = 8
+
 /**
  * Strictly per-update read sharing for one [processNotificationUpdate] pass.
  *
@@ -44,6 +46,7 @@ internal class NotificationUpdateReadScope(
     ): Boolean = accountRef == targetAccountRef && groupIdHex.equals(targetGroupIdHex, ignoreCase = true)
 
     /** Runs [load] at most once for this update; concurrent callers share the in-flight read. */
+    @Suppress("TooGenericExceptionCaught")
     suspend fun memoizedGroupMembers(
         load: suspend () -> List<AppGroupMemberRecordFfi>,
     ): List<AppGroupMemberRecordFfi> {
@@ -145,7 +148,10 @@ internal fun WhiteNoiseAppState.dismissNotificationRouteCardsAsync(
                 request = request,
                 dispatcher = notificationCardCancellationDispatcher,
             )
-        }.onFailure { appStateDebug { "notification route dismiss failed group=${target.groupIdHex.take(8)}" } }
+        }.onFailure {
+            val prefix = target.groupIdHex.take(GROUP_LOG_PREFIX_LENGTH)
+            appStateDebug { "notification route dismiss failed group=$prefix" }
+        }
     }
 }
 

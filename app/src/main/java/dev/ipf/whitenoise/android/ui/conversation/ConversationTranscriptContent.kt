@@ -209,7 +209,7 @@ private fun ConversationTranscriptBody(
             !transcriptReadyToReveal ->
             // Hold empty-state copy and unverified sender chrome without flashing a spinner (#2231, #5229).
             Box(modifier = Modifier.fillMaxSize())
-        // Chat-list and notification opens stay blank here: empty-state copy waits for group state, never a spinner (#4688, #5229).
+        // Chat-list and notification opens stay blank until group state settles, never a spinner (#4688, #5229).
         renderedTimeline.isEmpty() && controller.isLoading ->
             ConversationInitialLoadingOverlay(
                 visible = !transcript.chatListOpen && notificationOpenRequestId == 0L,

@@ -33,8 +33,8 @@ internal const val NOTIFICATION_FIRST_FRAME_MAX_HOLD_MS = 6_000L
  * shell was disposed, retires the switch even where request identity alone could not.
  */
 internal class NotificationFirstFramePriority(
-    private val runtimeGeneration: () -> Int,
     private val onReleased: (Long?) -> Unit = {},
+    private val runtimeGeneration: () -> Int,
 ) {
     private var held by mutableStateOf<HeldGate?>(null)
     private var latestRouteClaim = 0L

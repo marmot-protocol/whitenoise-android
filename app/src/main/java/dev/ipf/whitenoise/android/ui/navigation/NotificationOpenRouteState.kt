@@ -301,8 +301,11 @@ internal fun NotificationRoutePlaceholderSurface() {
 /** Keeps notification account transitions spinner-free while preserving the privacy boundary. */
 @Composable
 @Suppress("FunctionNaming") // Jetpack Compose functions use UpperCamelCase.
-internal fun AccountInvalidationRouteSurface(notificationRouteActive: Boolean) {
-    if (notificationRouteActive) {
+internal fun AccountInvalidationRouteSurface(
+    routingNotification: Boolean,
+    openContext: ConversationOpenContext,
+) {
+    if (routingNotification || openContext.notificationOpenRequestId != 0L) {
         NotificationRoutePlaceholderSurface()
     } else {
         LoadingScreen()

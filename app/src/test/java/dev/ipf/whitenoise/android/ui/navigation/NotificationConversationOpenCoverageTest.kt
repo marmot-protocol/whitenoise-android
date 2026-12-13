@@ -50,7 +50,10 @@ class NotificationConversationOpenCoverageTest {
         val dismiss = commit.indexOf("appState.dismissNotificationRouteCardsAsync(")
         val recheck = commit.indexOf("if (rejectUnavailablePin(attempt)) return", dismiss)
         val navigation = commit.indexOf("shell.openRoutedConversation(")
-        assertTrue("dismissal boundary capture must precede route-state publication", dismiss >= 0 && navigation > dismiss)
+        assertTrue(
+            "dismissal boundary capture must precede route-state publication",
+            dismiss >= 0 && navigation > dismiss,
+        )
         assertTrue("pin authority is rechecked before opening", recheck in dismiss until navigation)
         val shellOpen = mainShellSource().between("override fun openRoutedConversation(", "override fun targetHandled")
         // The route owner commits the section and the selected chat together, in one event, re-lands included.

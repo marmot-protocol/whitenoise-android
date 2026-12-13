@@ -1475,7 +1475,7 @@ internal fun MainShell(
     ) { dictationControlOwner ->
         if (!navAccountStable && !quickSwitchOwnsTargetFrame) {
             // Account invalidation removes the retained route subtree immediately as a privacy boundary.
-            AccountInvalidationRouteSurface(routingNotification || selectedChatOpenContext.notificationOpenRequestId != 0L)
+            AccountInvalidationRouteSurface(routingNotification, selectedChatOpenContext)
             return@MainShellNoticeLayout
         }
         ProfileGroupForegroundCoordinator(

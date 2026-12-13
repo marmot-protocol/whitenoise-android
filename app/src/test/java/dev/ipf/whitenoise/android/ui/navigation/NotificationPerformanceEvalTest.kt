@@ -8,8 +8,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.onAllNodesWithTag
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
+import dev.ipf.marmotkit.ChatListRowFfi
+import dev.ipf.marmotkit.ChatListViewFfi
 import dev.ipf.marmotkit.NotificationSettingsFfi
 import dev.ipf.marmotkit.NotificationTriggerFfi
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.notifications.NativePushCapability
 import dev.ipf.whitenoise.android.notifications.NotificationScenario
@@ -18,17 +21,15 @@ import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
 import dev.ipf.whitenoise.android.notifications.PushTokenStore
 import dev.ipf.whitenoise.android.notifications.startNotificationRouteTrace
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
+import dev.ipf.whitenoise.android.state.MarmotWindowTestFakes
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
-import dev.ipf.whitenoise.android.state.NotificationFirstPostBudgetOutcome
 import dev.ipf.whitenoise.android.state.NotificationFirstPostTimingEvent
 import dev.ipf.whitenoise.android.state.NotificationFirstPostTimingStage
 import dev.ipf.whitenoise.android.state.NotificationOpenPriorityCoordinator
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
-import dev.ipf.whitenoise.android.state.WarmResumeLifecycleClass
 import dev.ipf.whitenoise.android.state.chatRow
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
-import dev.ipf.whitenoise.android.state.presentedChatListSnapshot
 import dev.ipf.whitenoise.android.state.projectedTimelineMessage
 import dev.ipf.whitenoise.android.state.timelineAppMessage
 import dev.ipf.whitenoise.android.state.timelinePage
@@ -117,20 +118,20 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
                     },
                 )
                 val wallMs = SystemClock.elapsedRealtime() - startWallMs
-                val content = counters.events.firstOrNull { it.stage == NotificationFirstPostTimingStage.ContentComplete }
-                val gate = counters.events.firstOrNull { it.stage == NotificationFirstPostTimingStage.CandidateGateComplete }
-                val notify = counters.events.firstOrNull { it.stage == NotificationFirstPostTimingStage.NotifyWritten }
+                val content = counters.stage(NotificationFirstPostTimingStage.ContentComplete)
+                val gate = counters.stage(NotificationFirstPostTimingStage.CandidateGateComplete)
+                val notify = counters.stage(NotificationFirstPostTimingStage.NotifyWritten)
                 println(
                     "EVAL_RECEIVE: presentedRowCalls=${counters.presentedRows.get()} " +
                         "chatRowCalls=${counters.chatRows.get()} timelineCalls=${counters.timelines.get()} " +
-                        "displayNameCalls=${counters.displayNames.get()} markdownCalls=${fixture.markdownParseCalls.get()} " +
-                        "contentOutcome=${content?.outcome} contentStageMs=${content?.stageElapsedMillis} " +
-                        "gateStageMs=${gate?.stageElapsedMillis} notifyElapsedMs=${notify?.elapsedSinceReceiptMillis} " +
-                        "wallMs=$wallMs",
+                        "displayNameCalls=${counters.displayNames.get()} " +
+                        "markdownCalls=${fixture.markdownParseCalls.get()} contentOutcome=${content?.outcome} " +
+                        "contentStageMs=${content?.stageElapsedMillis} gateStageMs=${gate?.stageElapsedMillis} " +
+                        "notifyElapsedMs=${notify?.elapsedSinceReceiptMillis} wallMs=$wallMs",
                 )
                 assertEquals("per-update scope must reuse presentedChatListRow", 1, counters.presentedRows.get())
                 assertTrue("candidate gate must reuse first-post timeline page", counters.timelines.get() <= 1)
-                assertEquals(NotificationFirstPostBudgetOutcome.COMPLETED, content?.outcome)
+                assertEquals("resolved_before_deadline", content?.outcome)
             }
         }
 
@@ -139,7 +140,7 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
         runBlocking {
             val catchUpAtMs = AtomicLong(0L)
             val syncAtMs = AtomicLong(0L)
-            val account = AccountSummaryFfi("account-a", "11".repeat(32), running = true, signedOut = false)
+            val account = evalAccount("account-a", "11".repeat(32))
             PushTokenStore.create(appContext).setToken("eval-fcm-token-123")
             NotificationBootstrapTestFixture(
                 context = appContext,
@@ -159,7 +160,7 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
             ).use { fixture ->
                 fixture.bootstrap()
                 PushTokenStore.create(appContext).recordPendingPushWakeCatchUp()
-                PushTokenStore.create(appContext).recordPendingRegistrationSync()
+                PushTokenStore.create(appContext).recordPendingNativePushRegistrationSync()
                 catchUpAtMs.set(0L)
                 syncAtMs.set(0L)
                 val wakeStartMs = SystemClock.elapsedRealtime()
@@ -179,20 +180,7 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
     @Test
     fun evalTapToOpenHasZeroLoadingScreens() {
         val routeGate = NotificationRouteGate(exactPreloadBeforeBroadBind = true, holdRoster = true)
-        val scripted =
-            ScriptedConversationLiveSubscriptions(
-                timelineScripts =
-                    listOf(
-                        ScriptedConversationTimelineSubscription(
-                            timelinePage(
-                                timelineRecord(ConversationTimelineTestIds.MESSAGE_A, 1uL, plaintext = "older"),
-                                timelineRecord(ConversationTimelineTestIds.MESSAGE_B, 2uL, plaintext = "notified body"),
-                            ),
-                        ),
-                    ),
-                group = conversationTimelineTestGroup(),
-            )
-        val appState = notificationRouteAppState(scripted, routeGate)
+        val appState = notificationRouteAppState(evalScriptedTimeline(), routeGate)
         val routed = routedTarget("bob")
         val handled = AtomicBoolean(false)
         val inboundRequestId = mutableStateOf(routed.notificationRequestId)
@@ -287,8 +275,8 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
             val presentedAccounts = CopyOnWriteArrayList<String>()
             val accounts =
                 listOf(
-                    AccountSummaryFfi("account-a", "11".repeat(32), running = true, signedOut = false),
-                    AccountSummaryFfi("account-b", "22".repeat(32), running = true, signedOut = false),
+                    evalAccount("account-a", "11".repeat(32)),
+                    evalAccount("account-b", "22".repeat(32)),
                 )
             NotificationBootstrapTestFixture(
                 context = appContext,
@@ -303,7 +291,7 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
                 val target = NotificationScenario.target(accountRef = "account-b", groupIdHex = "bb".repeat(32))
                 fixture.appState.startNotificationRouteTrace(
                     requestId = 1L,
-                    lifecycle = WarmResumeLifecycleClass.ColdStart,
+                    lifecycle = WarmResumeLifecycleClass.ColdProcessStart,
                     target = target,
                 )
                 val startMs = SystemClock.elapsedRealtime()
@@ -313,11 +301,45 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
                     "EVAL_COLD_START: activeAccount=${fixture.appState.activeAccountRef} " +
                         "presentedAccounts=$presentedAccounts bootstrapMs=$bootstrapMs",
                 )
-                assertEquals("cold start must activate tapped account directly", "account-b", fixture.appState.activeAccountRef)
+                assertEquals(
+                    "cold start must activate tapped account directly",
+                    "account-b",
+                    fixture.appState.activeAccountRef,
+                )
                 assertFalse("cold start must not preload previous account rows", "account-a" in presentedAccounts)
-                assertFalse("target-first cold start must skip broad chat-list preload", "account-b" in presentedAccounts)
+                assertFalse(
+                    "target-first cold start must skip broad chat-list preload",
+                    "account-b" in presentedAccounts,
+                )
             }
         }
+
+    private fun evalScriptedTimeline() =
+        ScriptedConversationLiveSubscriptions(
+            timelineScripts =
+                listOf(
+                    ScriptedConversationTimelineSubscription(
+                        timelinePage(
+                            timelineRecord(ConversationTimelineTestIds.MESSAGE_A, 1uL, plaintext = "older"),
+                            timelineRecord(ConversationTimelineTestIds.MESSAGE_B, 2uL, plaintext = "notified body"),
+                        ),
+                    ),
+                ),
+            group = conversationTimelineTestGroup(),
+        )
+
+    private fun evalAccount(
+        label: String,
+        id: String,
+    ) = AccountSummaryFfi(
+        label = label,
+        accountIdHex = id,
+        running = true,
+        signedOut = false,
+        localSigning = true,
+        externalSigning = false,
+        unlinked = false,
+    )
 
     private fun countTag(tag: String): Int =
         if (composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()) 1 else 0
@@ -326,15 +348,15 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
         counters: ReceiveEvalCounters,
         groupId: String,
         messageId: String,
-        row: dev.ipf.marmotkit.ChatListRowFfi,
-        record: dev.ipf.marmotkit.TimelineMessageRecordFfi,
+        row: ChatListRowFfi,
+        record: TimelineMessageRecordFfi,
     ): NotificationBootstrapTestFixture =
         NotificationBootstrapTestFixture(
             context = appContext,
             accounts =
                 listOf(
-                    AccountSummaryFfi("account-a", "11".repeat(32), running = true, signedOut = false),
-                    AccountSummaryFfi("account-b", "22".repeat(32), running = true, signedOut = false),
+                    evalAccount("account-a", "11".repeat(32)),
+                    evalAccount("account-b", "22".repeat(32)),
                 ),
             initialActiveAccountRef = "account-b",
             groupIdHex = groupId,
@@ -346,7 +368,7 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
             onPresentedRows = { _ ->
                 counters.presentedRows.incrementAndGet()
                 Thread.sleep(20L)
-                presentedChatListSnapshot(listOf(row)).rows
+                MarmotWindowTestFakes.windowSnapshot(ChatListViewFfi.CHATS, listOf(row)).rows
             },
             onChatListRow = { _, _ ->
                 counters.chatRows.incrementAndGet()
@@ -372,6 +394,9 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
         val timelines = AtomicInteger(0)
         val displayNames = AtomicInteger(0)
         val events = CopyOnWriteArrayList<NotificationFirstPostTimingEvent>()
+
+        fun stage(stage: NotificationFirstPostTimingStage): NotificationFirstPostTimingEvent? =
+            events.firstOrNull { it.stage == stage }
 
         fun reset() {
             presentedRows.set(0)

@@ -125,7 +125,10 @@ internal fun WhiteNoiseAppState.resolveStartupActivationTarget(): StartupActivat
             appLockScreenVisible = appLock.screenVisible,
             appLockEvaluationPending = appLock.evaluationPending,
         )
-    val preferred = coldTarget?.let { target -> accounts.firstOrNull { it.label == target.accountRef && !it.signedOut } }
+    val preferred =
+        coldTarget?.let { target ->
+            accounts.firstOrNull { it.label == target.accountRef && !it.signedOut }
+        }
     val account = preferred ?: startupAccount() ?: return null
     val preloadPolicy =
         if (preferred != null) {

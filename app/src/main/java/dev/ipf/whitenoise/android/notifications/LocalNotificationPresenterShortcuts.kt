@@ -7,12 +7,6 @@ import dev.ipf.marmotkit.NotificationUpdateFfi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Resolved target channel and whether Android considers it quiet, read off-main in one pass. */
-internal data class ResolvedPostChannel(
-    val channelId: String,
-    val quiet: Boolean,
-)
-
 /**
  * Publishes the conversation's identity shortcut before the first post (#3311), so even a brand-new
  * conversation's first card gets Android's conversation layout and picture without a second write. It reuses the
