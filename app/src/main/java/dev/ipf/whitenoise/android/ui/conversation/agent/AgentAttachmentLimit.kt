@@ -6,7 +6,6 @@ import androidx.compose.runtime.SideEffect
 import dev.ipf.whitenoise.android.core.agent.AgentFilesIn
 import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAgentSlot
 import dev.ipf.whitenoise.android.ui.conversation.composer.ExplainAboveComposer
 
