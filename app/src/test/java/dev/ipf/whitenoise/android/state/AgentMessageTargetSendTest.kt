@@ -323,7 +323,7 @@ class AgentMessageTargetSendTest {
             val controller =
                 ConversationController(
                     appState = appState,
-                    initialGroup = StateRecords.groupRecord(groupIdHex = GROUP, selfMembership = SelfMembershipFfi.MEMBER),
+                    initialGroup = agentGroupRecord(),
                     initialMemberSnapshot = GroupMemberSnapshot(members),
                     markdownParser = { EMPTY_MARKDOWN_DOCUMENT },
                     mediaUploader = { _, _, request ->
@@ -490,16 +490,7 @@ class AgentMessageTargetSendTest {
     ): ConversationController =
         ConversationController(
             appState = appState,
-            initialGroup =
-                StateRecords.groupRecord(
-                    groupIdHex = GROUP,
-                    profilePresent = true,
-                    name = "Agent group",
-                    admins = listOf(VIEWER),
-                    relays = listOf("wss://relay.example"),
-                    nostrGroupIdHex = "04".repeat(32),
-                    selfMembership = SelfMembershipFfi.MEMBER,
-                ),
+            initialGroup = agentGroupRecord(),
             initialMemberSnapshot = GroupMemberSnapshot(members),
             markdownParser = { EMPTY_MARKDOWN_DOCUMENT },
             textPublisher = { _, _, _, text ->
@@ -507,6 +498,18 @@ class AgentMessageTargetSendTest {
                 StateRecords.sendSummary(messageIds = listOf(CONFIRMED_ID))
             },
             messageEditPublisher = { _, _, _, text -> edited += text },
+        )
+
+    /** Creates the same group record for both text and media send fixtures. */
+    private fun agentGroupRecord() =
+        StateRecords.groupRecord(
+            groupIdHex = GROUP,
+            profilePresent = true,
+            name = "Agent group",
+            admins = listOf(VIEWER),
+            relays = listOf("wss://relay.example"),
+            nostrGroupIdHex = "04".repeat(32),
+            selfMembership = SelfMembershipFfi.MEMBER,
         )
 
     private fun dictationRequest(
