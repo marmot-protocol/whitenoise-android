@@ -45,18 +45,19 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 @Composable
 private fun NotificationStateRefresh(appState: WhiteNoiseAppState) {
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(appState.activeAccountRef) {
+    val firstRun = LocalFirstRunSettings.current != null
+    LaunchedEffect(appState.activeAccountRef, firstRun) {
         appState.refreshLocalNotificationPermission()
         appState.refreshNotificationBatteryPolicy()
-        appState.refreshLocalNotificationSettings()
+        if (!firstRun) appState.refreshLocalNotificationSettings()
     }
-    DisposableEffect(lifecycleOwner, appState) {
+    DisposableEffect(lifecycleOwner, appState, firstRun) {
         val observer =
             LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_RESUME) {
                     appState.refreshLocalNotificationPermission()
                     appState.refreshNotificationBatteryPolicy()
-                    appState.launchMutation { appState.refreshPushStorageRecovery() }
+                    if (!firstRun) appState.launchMutation { appState.refreshPushStorageRecovery() }
                 }
             }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -69,18 +70,14 @@ private fun NotificationStateRefresh(appState: WhiteNoiseAppState) {
 @Composable
 private fun NotificationPermissionPrompt(appState: WhiteNoiseAppState) {
     val context = LocalContext.current
+    val firstRun = LocalFirstRunSettings.current != null
     var permissionDenied by rememberSaveable { mutableStateOf(false) }
     val permissionLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             appState.refreshLocalNotificationPermission()
             permissionDenied = !granted
-            if (granted) {
-                appState.launchMutation {
-                    appState.refreshLocalNotificationSettings()
-                }
-            } else {
-                appState.present(R.string.toast_notification_permission_denied)
-            }
+            if (!granted) appState.present(R.string.toast_notification_permission_denied)
+            if (granted && !firstRun) appState.launchMutation { appState.refreshLocalNotificationSettings() }
         }
     if (!appState.localNotificationPermissionGranted) {
         NotificationPermissionGroup(
@@ -166,7 +163,7 @@ internal fun NotificationsScreen(
                         SettingsLink(
                             context = rowContext,
                             title = stringResource(R.string.notification_delivery_battery),
-                            value = deliveryValue,
+                            value = deliveryValue.takeIf { LocalFirstRunSettings.current == null },
                             routeKey = SettingsDetail.NotificationDelivery,
                             onClick = onOpenDelivery,
                             modifier = Modifier.testTag("notifications.delivery"),

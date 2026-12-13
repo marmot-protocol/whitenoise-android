@@ -217,6 +217,12 @@ private fun appearanceAndStorageSearchEntries(): List<SettingsSearchEntry> {
                 "9",
                 summaryRes = R.string.public_jpeg_previews_privacy,
             ),
+            CatalogRow(
+                "remote_giphy_auto_load",
+                R.string.remote_giphy_auto_load_title,
+                "9",
+                summaryRes = R.string.remote_giphy_auto_load_privacy,
+            ),
         )
 }
 

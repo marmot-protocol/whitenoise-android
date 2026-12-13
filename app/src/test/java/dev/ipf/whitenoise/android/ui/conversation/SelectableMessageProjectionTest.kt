@@ -291,7 +291,10 @@ class SelectableMessageProjectionTest {
                 startOnConstruction = true,
             )
         return try {
-            awaitConversationCondition { controller.timeline.size == records.size && controller.canSendMessages }
+            awaitConversationCondition {
+                controller.timeline.size == records.size &&
+                    (controller.canSendMessages || (group.pendingConfirmation && controller.membersVerified))
+            }
             if (edits.isNotEmpty()) controller.editsByTarget = edits
             block(controller)
         } finally {

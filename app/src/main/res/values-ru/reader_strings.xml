@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="text_attachment_reader_title">Файл</string>
+    <string name="nostr_event_view_data">Показать данные события</string>
+    <string name="nostr_event_data_title">Данные события</string>
+    <string name="nostr_event_copy_json">Копировать JSON</string>
+    <string name="nostr_event_data_id">ID события</string>
+    <string name="nostr_event_data_author">Ключ автора</string>
+    <string name="nostr_event_data_kind">Тип</string>
+    <string name="nostr_event_data_created">Создано</string>
+    <string name="nostr_event_data_signature">Подпись</string>
+    <string name="nostr_event_data_content">Содержимое</string>
+    <string name="nostr_event_data_tags">Теги (%1$d)</string>
+    <string name="nostr_event_data_empty">Нет</string>
 </resources>

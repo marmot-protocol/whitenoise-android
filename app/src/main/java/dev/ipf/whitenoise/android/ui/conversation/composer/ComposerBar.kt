@@ -911,7 +911,7 @@ internal fun ComposerBar(
                 } else {
                     automaticComposerHeightPx
                 }
-            (height.takeIf { it > 0f } ?: with(density) { 44.dp.toPx() }).coerceAtMost(automaticComposerCeilingPx)
+            (height.takeIf { it > 0f } ?: with(density) { 44.dp.toPx() }).coerceAtMost(maximumComposerHeightPx)
         }
         // A live drag can cross the gap between the compact row and the manual tool layout continuously.
         val minimumRenderedComposerHeightPx = {
@@ -949,8 +949,7 @@ internal fun ComposerBar(
             Modifier.composerMeasuredHeight(exact = !automaticViewport) {
                 val maximum = liveMaximumComposerHeight()
                 when {
-                    automaticViewport ->
-                        resolveAutomaticComposerCeiling(maximum, measuredEditorLineHeight = editorLineHeight)
+                    automaticViewport -> maximum
                     composerHeightTransitionActive && !composerHeightDragActive ->
                         composerHeightAnimation.value.toDp().coerceAtMost(maximum)
                     else -> requestedComposerHeightPx(maximum.toPx()).toDp()
@@ -1023,6 +1022,7 @@ internal fun ComposerBar(
                         ).composerExplanationEdge(),
                 fillEditorHeight = composerExpansion.mode != ComposerExpansionMode.Automatic,
                 minimumEditorHeight = with(density) { minimumManualComposerHeightPx.toDp() } - 12.dp,
+                maximumEditorHeight = { automaticEditorContentCeiling(liveMaximumComposerHeight(), editorLineHeight) },
             ) {
                 val voicePhase = voiceComposerPhase(voiceRecordingController, voiceReview)
                 val voiceReviewClip = voiceReview?.clip?.takeIf { voicePhase.showsReview }
@@ -1257,6 +1257,7 @@ internal fun ComposerBar(
                         onShareContact,
                         onCreatePoll,
                         onOpenStickers,
+                        onSearchGifs,
                     ).withUnpinnedVoiceNote(voiceRecordingController, showMicButton, settings, textState)
                 val transactionActive =
                     voicePhase != VoiceComposerPhase.Idle ||
@@ -1274,7 +1275,6 @@ internal fun ComposerBar(
                             agentCommands = agentCommands,
                             hasVoiceNote = voiceRecordingController != null,
                             editing = editingMessageId != null,
-                            hasGifSearch = onSearchGifs != null,
                         ),
                     )
                 val (liveShortcuts, hiddenAttachments, hiddenMenuShortcuts) = inventory
@@ -1357,8 +1357,7 @@ internal fun ComposerBar(
                     )
                 val commandsActive = remember(agentCommandState) { { agentCommandState.listOpen } }
                 val plusOffers =
-                    onSearchGifs != null ||
-                        dictationController.plusMenu(hiddenMenuShortcuts, dictationAccountRef, dictationGroupIdHex)
+                    dictationController.plusMenu(hiddenMenuShortcuts, dictationAccountRef, dictationGroupIdHex)
                 val toolbarBindings =
                     rememberComposerToolbarBindings(
                         onRouteOrigin = onAttachmentRouteOrigin,
@@ -1526,7 +1525,7 @@ internal fun ComposerBar(
                                     onCustomize = beginCustomization?.takeUnless { transactionActive },
                                     onCamera = plus.hidden(ComposerShortcut.Camera),
                                     onGallery = plus.hidden(ComposerShortcut.Gallery),
-                                    onSearchGifs = plus.dictationSafe(onSearchGifs),
+                                    onSearchGifs = plus.hidden(ComposerShortcut.Gif),
                                     onFiles = plus.hidden(ComposerShortcut.Files),
                                     onLocation = plus.hidden(ComposerShortcut.Location),
                                     onUser = plus.hidden(ComposerShortcut.Person),

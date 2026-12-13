@@ -252,9 +252,21 @@ private fun closeBlockListSubscription(subscription: BlockListSubscriptionInterf
     (subscription as? AutoCloseable)?.close()
 }
 
+/** Opens [accountRef]'s block-list subscription through any test override or live MarmotKit runtime. */
+@Suppress("MissingUseCall") // Caller (BlockListMirror.bind) owns closing the returned subscription.
+internal fun WhiteNoiseAppState.openBlockListSubscription(accountRef: String): BlockListSubscriptionInterface =
+    liveSubscriptionOverrides.blockList?.invoke(accountRef) ?: marmot().subscribeBlockedUsers(accountRef)
+
+/** Whether a live runtime, test override, or active mirror exists so another profile's block state must load. */
+internal fun WhiteNoiseAppState.hasBlockListSource(): Boolean {
+    val hasProvider = liveSubscriptionOverrides.blockList != null || marmotOrNull() != null
+    val hasActiveMirror = runtimeMirrors.blocks.accountRef != null || !runtimeMirrors.blocks.available
+    return hasProvider || hasActiveMirror
+}
+
 /** Binds the runtime block-list mirror to [accountRef] using the live MarmotKit subscription. */
 internal fun WhiteNoiseAppState.bindBlockListMirror(accountRef: String?) {
-    runtimeMirrors.blocks.bind(accountRef) { account -> marmot().subscribeBlockedUsers(account) }
+    runtimeMirrors.blocks.bind(accountRef, ::openBlockListSubscription)
 }
 
 /**

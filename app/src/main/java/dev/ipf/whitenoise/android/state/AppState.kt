@@ -76,6 +76,8 @@ import dev.ipf.whitenoise.android.media.editor.EditorSourceStore
 import dev.ipf.whitenoise.android.media.editor.MarmotMessageDraftGateway
 import dev.ipf.whitenoise.android.media.editor.MessageDraftMutationResult
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
+import dev.ipf.whitenoise.android.media.publicJpegPreviewPreferences
+import dev.ipf.whitenoise.android.media.remoteGiphyAutoLoadPreferences
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationRouting
 import dev.ipf.whitenoise.android.notifications.ConversationVibrationPreferences
 import dev.ipf.whitenoise.android.notifications.LocalNotificationPresenter
@@ -338,8 +340,9 @@ class WhiteNoiseAppState private constructor(
 
     internal val appContext = context.applicationContext
     internal val publicJpegPreviewPreferences =
-        dev.ipf.whitenoise.android.media
-            .PublicJpegPreviewPreferences(appContext) { id -> isLocalContactAccount(accounts, id) }
+        publicJpegPreviewPreferences(appContext) { isLocalContactAccount(accounts, it) }
+    internal val remoteGiphyAutoLoadPreferences =
+        remoteGiphyAutoLoadPreferences(appContext) { isLocalContactAccount(accounts, it) }
     internal val publicJpegPreviewLoader =
         dev.ipf.whitenoise.android.media
             .PublicJpegPreviewLoader()
@@ -3932,11 +3935,7 @@ class WhiteNoiseAppState private constructor(
                     // transient failure must not wipe every other account's mutes (#2782 follow-up).
                     refreshedAccountsResult.getOrNull()?.let { successfulAccounts ->
                         retainMemberMutesForAccounts(successfulAccounts.map(AccountSummaryFfi::label))
-                        if (retireSession) {
-                            publicJpegPreviewPreferences
-                                .retainAccounts(successfulAccounts.map(AccountSummaryFfi::accountIdHex))
-                                .forEach(publicJpegPreviewLoader::clearPixels)
-                        }
+                        if (retireSession) retainRemotePreviewConsent(successfulAccounts)
                     }
                 }
             refreshedAccountsResult.getOrNull()?.let { successfulAccounts ->

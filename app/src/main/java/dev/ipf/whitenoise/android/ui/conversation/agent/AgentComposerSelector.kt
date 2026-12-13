@@ -2,7 +2,6 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -51,8 +50,6 @@ import dev.ipf.whitenoise.android.ui.common.shapedTouchTarget
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerActionRowHeight
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAgentSlot
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerShortcutTarget
-import dev.ipf.whitenoise.android.ui.settings.StillPulse
-import dev.ipf.whitenoise.android.ui.settings.rememberTilePulse
 import kotlin.math.roundToInt
 
 /**
@@ -114,6 +111,10 @@ private fun AgentComposerSelector(
     )
 }
 
+/**
+ * The selector entries for this chat's agents and each loaded agent's request sender. Holds each agent's last mark and
+ * session for the life of the chat, so a refresh of the same session that names no model keeps the mark.
+ */
 @Composable
 private fun rememberAgentSelectorEntries(
     appState: WhiteNoiseAppState,
@@ -125,6 +126,10 @@ private fun rememberAgentSelectorEntries(
     val readOnly = !controller.canSendMessages || controller.group.pendingConfirmation
     val progress = rememberAgentRequestProgress(controller)
     val senders = HashMap<String, AgentRequestSender>()
+    // A refresh of the same session that names no model keeps the mark it already had, so the button never swaps marks;
+    // a different session starts from its own data. Written only once a composition is applied, so a discarded pass
+    // cannot leave a mark that never showed.
+    val seenMarks = remember(controller) { HashMap<String, SeenAgentMark>() }
     val entries =
         agents.map { slot ->
             val hex = slot.pubkeyHex
@@ -139,7 +144,7 @@ private fun rememberAgentSelectorEntries(
                     name,
                     picture,
                     null,
-                    null,
+                    if (slot.loading) seenMarks[hex]?.lab else null,
                     emptyList(),
                     slot.loading,
                     allowRemoteAvatarFetch = allowRemoteAvatar,
@@ -149,6 +154,17 @@ private fun rememberAgentSelectorEntries(
                     val sender = rememberAgentRequestSender(overview.session, controller, appState, progress)
                     senders[hex] = sender
                     val idle = sender.status == AgentRequestStatus.Idle
+                    val session = overview.session.session
+                    val seen = seenMarks[hex]
+                    val lab =
+                        agentLabAfterRefresh(
+                            overview.session.harness,
+                            overview.body.settings,
+                            previous = seen?.lab,
+                            hadPrevious = seen != null && seen.session == session,
+                        )
+                    // An item that names no session cannot replace the mark a named session will come back to.
+                    if (session != null) SideEffect { seenMarks[hex] = SeenAgentMark(session, lab) }
                     AgentSelectorEntry(
                         pubkeyHex = hex,
                         name = name,
@@ -157,7 +173,7 @@ private fun rememberAgentSelectorEntries(
                         session = overview.session.session,
                         label = overview.body.label,
                         promptHolders = overview.body.rights.promptHolderNames(viewer, nameOf),
-                        lab = agentLabFor(overview.session.harness, overview.body.settings),
+                        lab = lab,
                         settings = agentSelectorSettings(overview, viewer, readOnly, idle),
                         allowRemoteAvatarFetch = allowRemoteAvatar,
                     )
@@ -280,11 +296,10 @@ internal fun AgentSelectorButton(
                 contentAlignment = Alignment.Center,
             ) {
                 val breathing = if (multiUntargeted) anyWorking else entry.status == AgentStatus.Working
+                // Each shown agent breathes from its own state; a newly targeted idle agent inherits no breath.
                 val pulse =
-                    if (breathing) {
-                        rememberTilePulse(AGENT_PULSE_MILLIS, FastOutSlowInEasing)
-                    } else {
-                        StillPulse
+                    key(if (multiUntargeted) MULTI_AGENT_BREATH_KEY else entry.pubkeyHex) {
+                        rememberAgentBreath(breathing)
                     }
                 val alphaModifier = Modifier.graphicsLayer { alpha = pulse.value }
                 if (multiUntargeted) {
@@ -392,11 +407,15 @@ private val AgentStatus?.selectorDescription: Int
             null -> R.string.agent_selector_description_unknown
         }
 
+/** The mark an agent's button last showed and the session it showed it for. */
+private data class SeenAgentMark(
+    val session: String,
+    val lab: AgentLab?,
+)
+
 internal const val AGENT_SELECTOR_BUTTON_TAG = "composer.agent"
 
-/** The working agent breathes slower than loading tiles; a fast pulse reads as agitation. */
-private const val AGENT_PULSE_MILLIS = 2000
-
+private const val MULTI_AGENT_BREATH_KEY = "multi"
 private const val OPEN_STATE_ALPHA = 0.08f
 private val AgentButtonSize = 40.dp
 private val AgentAvatarSize = 28.dp
