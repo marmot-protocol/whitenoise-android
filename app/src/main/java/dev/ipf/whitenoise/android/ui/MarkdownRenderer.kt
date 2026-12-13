@@ -815,14 +815,10 @@ private fun MarkdownBlockView(
         is MarkdownBlockFfi.BlockQuote -> MarkdownBlockQuoteView(block.blocks, ctx, depth, path = "$path/q")
         is MarkdownBlockFfi.ListBlock -> MarkdownListView(block, ctx, depth, path = path)
         is MarkdownBlockFfi.Table -> MarkdownTableView(block, ctx, path = path)
-        // No math typesetting in v1 — show the raw TeX in the code treatment
-        // so it at least reads as "source", not as broken prose.
         is MarkdownBlockFfi.MathBlock ->
-            MarkdownCodeBlockView(
-                block.content,
-                ctx.useDecorativeBackgrounds,
-                leafId = "$path/math",
-            )
+            MarkdownMathBlockView(block.content, ctx.useDecorativeBackgrounds, leafId = "$path/math") {
+                MarkdownCodeBlockView(block.content, ctx.useDecorativeBackgrounds, leafId = "$path/math")
+            }
     }
 }
 

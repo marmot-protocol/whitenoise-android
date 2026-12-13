@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
@@ -11,10 +10,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.MarkdownBlockFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.whitenoise.android.ui.MarkdownMessageBody
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.mdDoc
+import dev.ipf.whitenoise.android.ui.mdParagraph
+import dev.ipf.whitenoise.android.ui.mdStrong
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -42,31 +41,17 @@ class MarkdownNativeDetailsScreenshotTest : ShotsComposeV2Test() {
 
     /** Renders a deterministic typed disclosure with extra source spacing between body paragraphs. */
     private fun render(open: Boolean) {
-        val summary = listOf(MarkdownInlineFfi.Strong(listOf(MarkdownInlineFfi.Text("Release details"))))
         val document =
-            MarkdownDocumentFfi(
-                blocks =
-                    listOf(
-                        MarkdownBlockFfi.Details(
-                            summary = summary,
-                            open = open,
-                            body =
-                                listOf(
-                                    MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text("First paragraph"))),
-                                    MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text("Second paragraph"))),
-                                ),
-                            blankLinesBefore = byteArrayOf(0, 2),
-                        ),
-                    ),
-                truncated = false,
-                blankLinesBefore = byteArrayOf(0),
-            )
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                Surface(modifier = Modifier.width(360.dp).testTag("native-details")) {
-                    MarkdownMessageBody(document)
-                }
-            }
+            mdDoc(
+                MarkdownBlockFfi.Details(
+                    summary = listOf(mdStrong("Release details")),
+                    open = open,
+                    body = listOf(mdParagraph("First paragraph"), mdParagraph("Second paragraph")),
+                    blankLinesBefore = byteArrayOf(0, 2),
+                ),
+            ).copy(blankLinesBefore = byteArrayOf(0))
+        composeRule.setThemedSurface(modifier = Modifier.width(360.dp).testTag("native-details")) {
+            MarkdownMessageBody(document)
         }
     }
 

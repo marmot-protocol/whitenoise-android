@@ -302,8 +302,8 @@ class NotificationIdentityShortcutBeforePostTest {
 
         val shortcutId = checkNotNull(conversationShortcutId(ACCOUNT, GROUP))
         val published = recorder.shortcuts.single()
-        assertTrue(
-            "A published its shortcut as a share target",
+        assertFalse(
+            "notification channel shortcuts never expose Direct Share",
             CONVERSATION_SHARE_TARGET_CATEGORY in published.categories.orEmpty(),
         )
         val kept = refreshed.single()

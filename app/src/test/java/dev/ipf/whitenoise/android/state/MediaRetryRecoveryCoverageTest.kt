@@ -1,6 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.whitenoise.android.appModuleFile
+import dev.ipf.whitenoise.android.appMainKotlinFiles
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import org.junit.Assert.assertEquals
@@ -102,13 +102,10 @@ class MediaRetryRecoveryCoverageTest {
 
     /** Main source files, by name, with a line that calls [call] rather than declaring it. */
     private fun filesCalling(call: String): List<String> =
-        appModuleFile("src/main/java")
-            .walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
+        appMainKotlinFiles()
             .filter { file -> file.readLines().any { line -> call in line && "fun " !in line } }
             .map { it.name }
             .sorted()
-            .toList()
 
     private companion object {
         const val STATE = "src/main/java/dev/ipf/whitenoise/android/state"

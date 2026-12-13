@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,7 +25,6 @@ import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.ui.common.AnchoredConfirmationBubble
 import dev.ipf.whitenoise.android.ui.common.ErrorCallout
 import dev.ipf.whitenoise.android.ui.common.InlineErrorBanner
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -38,17 +36,13 @@ class ErrorRecoveryBannerScreenshotTest : ShotsComposeTest() {
     @Test
     @Config(sdk = [36], qualifiers = "w320dp-h560dp-mdpi")
     fun allRecoveryActionsAtLargeRtl() {
-        composeRule.setContent {
-            ShotsTheme(darkTheme = true, amoled = true, fontScale = 2f, rtl = true) {
-                Surface(modifier = Modifier.fillMaxWidth().testTag(TAG)) {
-                    ErrorCallout(
-                        message = "Your messages are still available. Retry to refresh the conversation.",
-                        report = "operation=CONVERSATION_REFRESH\nerror=CONNECTIVITY",
-                        onRetry = {},
-                        onDismiss = {},
-                    )
-                }
-            }
+        composeRule.setThemedSurface(ShotsLook.AmoledLargeRtl, modifier = Modifier.fillMaxWidth().testTag(TAG)) {
+            ErrorCallout(
+                message = "Your messages are still available. Retry to refresh the conversation.",
+                report = "operation=CONVERSATION_REFRESH\nerror=CONNECTIVITY",
+                onRetry = {},
+                onDismiss = {},
+            )
         }
         composeRule.onNodeWithText("Retry").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Copy").assertIsDisplayed()
@@ -61,62 +55,54 @@ class ErrorRecoveryBannerScreenshotTest : ShotsComposeTest() {
     }
 
     private fun capture(fileName: String) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                Surface(modifier = Modifier.fillMaxWidth().testTag(TAG)) {
-                    Box(Modifier.padding(vertical = 12.dp)) {
-                        InlineErrorBanner(
-                            error =
-                                ErrorPresentation(
-                                    message =
-                                        AppText.Plain(
-                                            "Your loaded messages are still available, but they may be out of date.",
-                                        ),
-                                    report = "operation=CONVERSATION_REFRESH\nerror=CONNECTIVITY",
+        composeRule.setThemedSurface(modifier = Modifier.fillMaxWidth().testTag(TAG)) {
+            Box(Modifier.padding(vertical = 12.dp)) {
+                InlineErrorBanner(
+                    error =
+                        ErrorPresentation(
+                            message =
+                                AppText.Plain(
+                                    "Your loaded messages are still available, but they may be out of date.",
                                 ),
-                            onRetry = {},
-                        )
-                    }
-                }
+                            report = "operation=CONVERSATION_REFRESH\nerror=CONNECTIVITY",
+                        ),
+                    onRetry = {},
+                )
             }
         }
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/$fileName")
     }
 
     private fun captureConversationConfirmation(fileName: String) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                Surface(modifier = Modifier.fillMaxWidth().testTag(CONFIRMATION_TAG)) {
-                    Column {
-                        Box(
-                            modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp),
-                            contentAlignment = Alignment.CenterStart,
-                        ) {
-                            Text("Alpine group", style = MaterialTheme.typography.titleMedium)
-                        }
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(160.dp)
-                                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                        ) {
-                            Text(
-                                "Latest message remains visible",
-                                modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            AnchoredConfirmationBubble(
-                                notice =
-                                    TransientNotice(
-                                        id = 1L,
-                                        title = AppText.Plain("Admin removed"),
-                                        conversation = ConversationNoticeDestination("account-a", "group-a"),
-                                        kind = TransientNoticeKind.Confirmation,
-                                    ),
-                            )
-                        }
-                    }
+        composeRule.setThemedSurface(modifier = Modifier.fillMaxWidth().testTag(CONFIRMATION_TAG)) {
+            Column {
+                Box(
+                    modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text("Alpine group", style = MaterialTheme.typography.titleMedium)
+                }
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(160.dp)
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                ) {
+                    Text(
+                        "Latest message remains visible",
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    AnchoredConfirmationBubble(
+                        notice =
+                            TransientNotice(
+                                id = 1L,
+                                title = AppText.Plain("Admin removed"),
+                                conversation = ConversationNoticeDestination("account-a", "group-a"),
+                                kind = TransientNoticeKind.Confirmation,
+                            ),
+                    )
                 }
             }
         }

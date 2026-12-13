@@ -60,6 +60,7 @@ import dev.ipf.whitenoise.android.media.readLocalPreviewSource
 import dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
 import dev.ipf.whitenoise.android.ui.common.AppDivider
 import dev.ipf.whitenoise.android.ui.common.pressFeedbackInsideClip
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentAttachmentLimit
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAccessoryRemoveButton
 import dev.ipf.whitenoise.android.ui.theme.Radii
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
@@ -144,6 +145,8 @@ internal fun ComposerAttachmentShelf(
     preparedDocuments: Map<Uri, DraftPreparedPhoto> = emptyMap(),
     onOpenDocument: (Uri) -> Unit = {},
     pdfChoices: ComposerPdfMetadataChoices? = null,
+    agentLimits: List<AgentAttachmentLimit> = emptyList(),
+    preparedMedia: Map<String, DraftPreparedPhoto> = emptyMap(),
 ) {
     val items = remember(mediaSlots, documentUris) { stagedPreviewItems(mediaSlots, documentUris) }
     val metadata = rememberPreviewMetadata(items)
@@ -192,6 +195,7 @@ internal fun ComposerAttachmentShelf(
                 )
             }
         }
+        AgentAttachmentNotice(agentLimits, items, metadata, preparedDocuments, preparedMedia)
         if (preparing) AttachmentPreparationStatus()
         // The prototype only rules off the shelf once it carries visual media.
         if (hasVisual) AppDivider(Modifier.padding(horizontal = SHELF_DIVIDER_INSET))

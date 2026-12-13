@@ -1,10 +1,11 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.whitenoise.android.mainKotlinFiles
+import dev.ipf.whitenoise.android.mainSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class AccountSetupRecoveryTest {
     @Test
@@ -47,11 +48,7 @@ class AccountSetupRecoveryTest {
      */
     @Test
     fun appStateForwardsImportedIdentityActivation() {
-        val appState =
-            listOf(
-                File("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
-                File("app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
-            ).first(File::exists).readText()
+        val appState = mainSource("state/AppState.kt")
         assertTrue(
             "identityImport.activateImportedIdentity(summary, expectedRuntime, expectedEpoch, expectedSelection)" in
                 appState,
@@ -65,29 +62,19 @@ class AccountSetupRecoveryTest {
      */
     @Test
     fun importedIdentityActivationChecksItsRuntime() {
-        val import =
-            listOf(
-                File("src/main/java/dev/ipf/whitenoise/android/state/AppIdentityImport.kt"),
-                File("app/src/main/java/dev/ipf/whitenoise/android/state/AppIdentityImport.kt"),
-            ).first(File::exists).readText()
+        val import = mainSource("state/AppIdentityImport.kt")
         assertTrue("AccountSessionActivationRequest(summary.label, shouldActivate = ownsRuntime)" in import)
     }
 
     @Test
     fun standaloneResetApiIsNotWired() {
-        val offenders = appSources().filter { it.readText().contains("resetIncompleteAccountSetup") }.map { it.path }
+        val offenders =
+            mainKotlinFiles()
+                .filter { it.readText().contains("resetIncompleteAccountSetup") }
+                .map { it.path }
         assertTrue(
             "the one-call recovery covers this flow, so the reset API stays unwired: $offenders",
             offenders.isEmpty(),
         )
     }
-
-    // The pinned engine bindings declare the reset API, so only first-party
-    // sources are inspected for call sites.
-    private fun appSources(): List<File> =
-        listOf(File("src/main/java/dev/ipf/whitenoise/android"), File("app/src/main/java/dev/ipf/whitenoise/android"))
-            .first { it.exists() }
-            .walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .toList()
 }

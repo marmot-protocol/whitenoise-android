@@ -92,6 +92,14 @@
         ]
       },
       {
+        "surface": "Internal MainActivity actions require valid NotificationTapTokens and malformed pins are ignored without profile-link fallback",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/MainActivity.kt",
+        "anchor": "consumeInternalNavigationIntent(",
+        "test_ids": [
+          "SYS-012"
+        ]
+      },
+      {
         "surface": "Amber NIP-55 approval launcher gated on started, unlocked foreground state",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/MainActivity.kt",
         "anchor": "registerGatedAmberLauncher(appState.appLock)",

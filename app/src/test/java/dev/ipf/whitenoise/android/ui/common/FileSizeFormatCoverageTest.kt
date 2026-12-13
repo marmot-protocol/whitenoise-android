@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.common
 
-import dev.ipf.whitenoise.android.appModuleFile
+import dev.ipf.whitenoise.android.mainKotlinFiles
+import dev.ipf.whitenoise.android.mainSourceFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,11 +45,8 @@ class FileSizeFormatCoverageTest {
 
     /** Every Kotlin file under `ui/`, keyed by its path below it. */
     private fun uiSources(): Map<String, String> {
-        val root = appModuleFile(UI_ROOT)
-        return root
-            .walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .associate { it.relativeTo(root).path to it.readText() }
+        val root = mainSourceFile("ui")
+        return mainKotlinFiles("ui").associate { it.relativeTo(root).path to it.readText() }
     }
 
     /** String literals in [source] that write a size unit, ignoring comment and KDoc lines. */
@@ -62,8 +60,6 @@ class FileSizeFormatCoverageTest {
             .toList()
 
     private companion object {
-        const val UI_ROOT = "src/main/java/dev/ipf/whitenoise/android/ui"
-
         /** A double-quoted literal on one line, escapes included. */
         val STRING_LITERAL = Regex(""""(?:[^"\\]|\\.)*"""")
 

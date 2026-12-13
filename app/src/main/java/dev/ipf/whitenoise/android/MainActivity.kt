@@ -39,7 +39,6 @@ import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import dev.ipf.whitenoise.android.notifications.PinnedShortcutTapGate
 import dev.ipf.whitenoise.android.notifications.PinnedShortcutTapState
-import dev.ipf.whitenoise.android.notifications.SignInAlertNavigation
 import dev.ipf.whitenoise.android.notifications.notificationTapLifecycle
 import dev.ipf.whitenoise.android.notifications.routeInboundIntent
 import dev.ipf.whitenoise.android.notifications.startNotificationRouteTrace
@@ -68,7 +67,6 @@ import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
 import dev.ipf.whitenoise.android.ui.navigation.WarmResumeLifecycleClass
 import dev.ipf.whitenoise.android.ui.navigation.warmResumeActivityLifecycleClass
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import dev.ipf.whitenoise.android.updates.AppUpdateNavigation
 import dev.ipf.whitenoise.android.updates.AppUpdateTapState
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicLong
@@ -395,23 +393,18 @@ class MainActivity : AppCompatActivity() {
         lifecycleClass: WarmResumeLifecycleClass = warmResumeLifecycleClass,
         deliveredToRunningActivity: Boolean = false,
     ) {
-        val signInAlertAccount = SignInAlertNavigation.accountRef(intent, notificationTapTokens)
-        val opensProfileChooser = signInAlertAccount == null && notificationProfileTileRoute.accept(intent)
-        signInAlertAccount?.let {
-            SignInAlertNavigation.open(
-                it,
-                appState,
-                pinTapGate,
-                notificationInboundState,
-                foregroundConversationDismissal,
+        if (
+            consumeInternalNavigationIntent(
+                intent = intent,
+                tokens = notificationTapTokens,
+                appState = appState,
+                pinTapGate = pinTapGate,
+                notificationInboundState = notificationInboundState,
+                foregroundConversationDismissal = foregroundConversationDismissal,
+                notificationProfileTileRoute = notificationProfileTileRoute,
+                onUpdateTap = { appUpdateTaps.pending += 1 },
             )
-        }
-        if (signInAlertAccount != null || opensProfileChooser || AppUpdateNavigation.isUpdateTap(intent)) {
-            notificationInboundState.supersede()
-            if (signInAlertAccount == null && !opensProfileChooser) {
-                pinTapGate.supersede()
-                appUpdateTaps.pending += 1
-            }
+        ) {
             setIntent(Intent(this, MainActivity::class.java))
             return
         }
@@ -436,7 +429,7 @@ class MainActivity : AppCompatActivity() {
         val parsedShare = parseShareRequest(intent.takeUnless { retainedShare })
         val profileData =
             ProfileIntentData(
-                intent?.dataString.takeUnless { retainNotification },
+                inboundProfileDataString(intent, retainNotification),
                 retainPendingShareOnRecreation,
                 notificationInboundState.pendingLink,
             )

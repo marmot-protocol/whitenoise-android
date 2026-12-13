@@ -180,4 +180,8 @@
     <string name="agent_account_badge_description">AI agent</string>
     <string name="agent_setting_suggestions">Suggestions only. Availability depends on the agent.</string>
     <string name="agent_setting_no_choices">This agent hasn\'t shared any choices yet.</string>
+    <!-- Shown below staged files when a reported agent capability excludes a file. %1$s is the agent’s name. -->
+    <string name="agent_attachment_cant_read_one">%1$s can\'t read this file</string>
+    <string name="agent_attachment_cant_read_all">%1$s can\'t read all these files</string>
+    <string name="agent_attachment_some_agents_cant_read">Some agents can\'t read all these files</string>
 </resources>
