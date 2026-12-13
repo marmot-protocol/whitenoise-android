@@ -10,14 +10,20 @@ import java.io.File
 
 /** Pins shortcut and notification-channel privacy cleanup at account and conversation lifecycle boundaries. */
 class ConversationShortcutLifecycleCoverageTest {
+    /** Check both the activation callbacks and the order in which the coordinator invokes them. */
     @Test
     fun accountSwitchHidesDirectShareBeforeChangingActiveAccount() {
-        val body = appStateSection("suspend fun setActiveAccount", "private fun clearInMemoryMediaCaches")
-        val clearIndex = body.indexOf("hideConversationShortcutsFromDirectShare()")
-        val switchIndex = body.indexOf("activeAccountRef = label")
+        val app = appStateSource().readText()
+        assertTrue("hideConversationShortcutsFromDirectShare()" in app.functionBody("hidePreviousAccountShortcuts"))
+        assertTrue("activeAccountRef = label" in app.functionBody("publish"))
+        val coordinator =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppAccountSessionCoordinator.kt")
+        val publication = coordinator.functionBody("publishIfCurrent")
+        val hide = publication.indexOf("activation.hidePreviousAccountShortcuts()")
+        val publish = publication.indexOf("activation.publish(")
         assertTrue(
             "account switches must hide prior-account Direct Share targets before changing the active account",
-            clearIndex >= 0 && switchIndex > clearIndex,
+            hide >= 0 && publish > hide,
         )
     }
 
