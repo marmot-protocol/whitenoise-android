@@ -101,13 +101,17 @@ internal fun NewMessageContent(
     startingAs: StartingAccount? = null,
     inviteShareInProgress: Boolean = false,
     friendsEntry: FriendsOnMarmotEntry? = null,
+    topBarExtraActions: (@Composable () -> Unit)? = null,
 ) {
     val query = queryState.text.toString()
     val busy = creatingHex != null
     val focusSearch = LocalNewMessageLaunch.current?.searchFocus
     val searchFocus = remember { FocusRequester() }
     SettingsScaffold(
-        topBarActions = { StartingAccountIndicator(startingAs) },
+        topBarActions = {
+            StartingAccountIndicator(startingAs)
+            topBarExtraActions?.invoke()
+        },
         title = stringResource(R.string.new_message),
         onBack = { if (!busy) actions.back() },
         modifier = Modifier.imePadding().testTag("new_message.screen"),

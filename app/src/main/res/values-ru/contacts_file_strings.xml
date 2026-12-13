@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contacts_file_actions">Импорт и экспорт контактов</string>
+    <string name="contacts_import_action">Импортировать контакты</string>
+    <string name="contacts_export_csv_action">Экспортировать контакты в CSV</string>
+    <string name="contacts_export_json_action">Экспортировать контакты в JSON</string>
+    <string name="contacts_import_review_title">Импорт контактов</string>
+    <string name="contacts_import_loading_title">Чтение файла контактов</string>
+    <string name="contacts_import_loading_body">Проверка открытых ключей по текущим подпискам…</string>
+    <string name="contacts_import_account_label">Аккаунт: %1$s</string>
+    <string name="contacts_import_public_notice">Подписки Nostr этого аккаунта могут публиковаться на ретрансляторах и быть общедоступными. Имена, прозвища и статус блокировки из файла не сохраняются.</string>
+    <string name="contacts_import_metric_new">Новые подписки</string>
+    <string name="contacts_import_metric_duplicates">Дубликаты</string>
+    <string name="contacts_import_metric_invalid">Неверные строки</string>
+    <string name="contacts_import_nothing_to_add">В этом файле нет новых открытых ключей для подписки.</string>
+    <string name="contacts_import_more_contacts">И ещё %1$d</string>
+    <string name="contacts_import_in_progress_title">Импорт контактов</string>
+    <string name="contacts_import_progress_status">Подписка %1$d из %2$d…</string>
+    <string name="contacts_import_partial_title">Импорт не завершён</string>
+    <string name="contacts_import_partial_summary">Добавлено контактов: %1$d. Не удалось добавить: %2$d. Повторная попытка добавит только оставшиеся.</string>
+    <string name="contacts_import_retry_missing">Повторить оставшиеся (%1$d)</string>
+    <string name="contacts_import_error_title">Не удалось импортировать контакты</string>
+    <string name="contacts_import_error_invalid_format">Этот файл не является допустимым экспортом контактов White Noise в формате CSV или JSON.</string>
+    <string name="contacts_import_error_too_large">Файл слишком велик для импорта. Выберите файл контактов размером менее 2 МБ.</string>
+    <string name="contacts_import_error_unreadable">Не удалось прочитать выбранный файл контактов.</string>
+    <string name="contacts_export_failed">Не удалось экспортировать контакты</string>
+    <string name="contacts_export_empty">Экспортировано 0 контактов</string>
+    <string name="contacts_import_already_followed_toast">Вы уже подписаны на все действительные контакты</string>
+
+    <plurals name="contacts_import_confirm_follow">
+        <item quantity="one">Подписаться на %1$d контакт</item>
+        <item quantity="few">Подписаться на %1$d контакта</item>
+        <item quantity="many">Подписаться на %1$d контактов</item>
+        <item quantity="other">Подписаться на %1$d контакта</item>
+    </plurals>
+    <plurals name="contacts_import_completed_toast">
+        <item quantity="one">Вы подписались на %1$d контакт</item>
+        <item quantity="few">Вы подписались на %1$d контакта</item>
+        <item quantity="many">Вы подписались на %1$d контактов</item>
+        <item quantity="other">Вы подписались на %1$d контакта</item>
+    </plurals>
+    <plurals name="contacts_export_completed_toast">
+        <item quantity="one">Экспортирован %1$d контакт</item>
+        <item quantity="few">Экспортировано %1$d контакта</item>
+        <item quantity="many">Экспортировано %1$d контактов</item>
+        <item quantity="other">Экспортировано %1$d контакта</item>
+    </plurals>
+</resources>

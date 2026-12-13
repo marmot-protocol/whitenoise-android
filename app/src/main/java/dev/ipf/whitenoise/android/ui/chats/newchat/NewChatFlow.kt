@@ -708,9 +708,7 @@ private fun NewMessageAccountScreen(
         } else {
             AiAgentsScreen(
                 appState,
-                onBack = {
-                    if (session.isCurrent()) agentSettingsOpen = false
-                },
+                onBack = { if (session.isCurrent()) agentSettingsOpen = false },
                 onReviewKey = { agentKeyReviewOpen = true },
             )
         }
@@ -751,6 +749,7 @@ private fun NewMessageAccountScreen(
             identifierLookupFailed = recipientAddressLookupFailed(query, resolution.state),
             actions = actions,
             friendsEntry = friendsOnMarmotEntry(friends),
+            topBarExtraActions = { ContactsFileTopBarAction(appState, enabled = creatingHex == null) },
         )
     }
 }

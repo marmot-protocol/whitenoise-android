@@ -8,7 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/FriendsOnMarmotScreen.kt",
         "anchor": "fun FriendsOnMarmotRoute(",
         "test_ids": [
-          "NCH-011"
+          "NCH-011",
+          "NCH-015"
         ]
       },
       {

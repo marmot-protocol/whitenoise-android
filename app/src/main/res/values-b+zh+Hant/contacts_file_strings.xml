@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contacts_file_actions">匯入或匯出聯絡人</string>
+    <string name="contacts_import_action">匯入聯絡人</string>
+    <string name="contacts_export_csv_action">以 CSV 匯出聯絡人</string>
+    <string name="contacts_export_json_action">以 JSON 匯出聯絡人</string>
+    <string name="contacts_import_review_title">匯入聯絡人</string>
+    <string name="contacts_import_loading_title">正在讀取聯絡人檔案</string>
+    <string name="contacts_import_loading_body">正在將公鑰與您目前的追蹤名單比對…</string>
+    <string name="contacts_import_account_label">帳號：%1$s</string>
+    <string name="contacts_import_public_notice">此帳號的 Nostr 追蹤名單可能會發佈至中繼器並公開顯示。檔案中的名稱、暱稱與封鎖狀態不會儲存。</string>
+    <string name="contacts_import_metric_new">新增追蹤</string>
+    <string name="contacts_import_metric_duplicates">重複項目</string>
+    <string name="contacts_import_metric_invalid">無效列</string>
+    <string name="contacts_import_nothing_to_add">此檔案中沒有可追蹤的新公鑰。</string>
+    <string name="contacts_import_more_contacts">另外 %1$d 位</string>
+    <string name="contacts_import_in_progress_title">正在匯入聯絡人</string>
+    <string name="contacts_import_progress_status">正在追蹤 %1$d / %2$d…</string>
+    <string name="contacts_import_partial_title">匯入未完成</string>
+    <string name="contacts_import_partial_summary">已追蹤 %1$d 位聯絡人，另有 %2$d 位尚未完成追蹤。重試只會補上遺漏的追蹤。</string>
+    <string name="contacts_import_retry_missing">重試未完成項目（%1$d）</string>
+    <string name="contacts_import_error_title">無法匯入聯絡人</string>
+    <string name="contacts_import_error_invalid_format">此檔案不是有效的 White Noise CSV 或 JSON 聯絡人匯出檔。</string>
+    <string name="contacts_import_error_too_large">此檔案過大，無法匯入。請選擇小於 2 MB 的聯絡人檔案。</string>
+    <string name="contacts_import_error_unreadable">無法讀取所選的聯絡人檔案。</string>
+    <string name="contacts_export_failed">無法匯出聯絡人</string>
+    <string name="contacts_export_empty">已匯出 0 位聯絡人</string>
+    <string name="contacts_import_already_followed_toast">所有有效的聯絡人都已追蹤</string>
+
+    <plurals name="contacts_import_confirm_follow">
+        <item quantity="other">追蹤 %1$d 位聯絡人</item>
+    </plurals>
+    <plurals name="contacts_import_completed_toast">
+        <item quantity="other">已追蹤 %1$d 位聯絡人</item>
+    </plurals>
+    <plurals name="contacts_export_completed_toast">
+        <item quantity="other">已匯出 %1$d 位聯絡人</item>
+    </plurals>
+</resources>

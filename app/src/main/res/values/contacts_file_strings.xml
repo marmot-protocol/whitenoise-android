@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contacts_file_actions">Import or export contacts</string>
+    <string name="contacts_import_action">Import contacts</string>
+    <string name="contacts_export_csv_action">Export contacts as CSV</string>
+    <string name="contacts_export_json_action">Export contacts as JSON</string>
+    <string name="contacts_import_review_title">Import contacts</string>
+    <string name="contacts_import_loading_title">Reading contacts file</string>
+    <string name="contacts_import_loading_body">Checking public keys against your current follows…</string>
+    <string name="contacts_import_account_label">Account: %1$s</string>
+    <string name="contacts_import_public_notice">Nostr follows for this account may be published to relays and visible publicly. Names, nicknames, and block state from the file are not saved.</string>
+    <string name="contacts_import_metric_new">New follows</string>
+    <string name="contacts_import_metric_duplicates">Duplicates</string>
+    <string name="contacts_import_metric_invalid">Invalid rows</string>
+    <string name="contacts_import_nothing_to_add">No new public keys to follow in this file.</string>
+    <string name="contacts_import_more_contacts">+%1$d more</string>
+    <string name="contacts_import_in_progress_title">Importing contacts</string>
+    <string name="contacts_import_progress_status">Following %1$d of %2$d…</string>
+    <string name="contacts_import_partial_title">Import incomplete</string>
+    <string name="contacts_import_partial_summary">Followed %1$d contacts. %2$d contacts could not be followed yet. Retrying adds only the missing follows.</string>
+    <string name="contacts_import_retry_missing">Retry missing (%1$d)</string>
+    <string name="contacts_import_error_title">Could not import contacts</string>
+    <string name="contacts_import_error_invalid_format">This file is not a valid White Noise CSV or JSON contacts export.</string>
+    <string name="contacts_import_error_too_large">This file is too large to import. Choose a contacts file under 2 MB.</string>
+    <string name="contacts_import_error_unreadable">Could not read the selected contacts file.</string>
+    <string name="contacts_export_failed">Could not export contacts</string>
+    <string name="contacts_export_empty">Exported 0 contacts</string>
+    <string name="contacts_import_already_followed_toast">All valid contacts are already followed</string>
+
+    <plurals name="contacts_import_confirm_follow">
+        <item quantity="one">Follow %1$d contact</item>
+        <item quantity="other">Follow %1$d contacts</item>
+    </plurals>
+    <plurals name="contacts_import_completed_toast">
+        <item quantity="one">Followed %1$d contact</item>
+        <item quantity="other">Followed %1$d contacts</item>
+    </plurals>
+    <plurals name="contacts_export_completed_toast">
+        <item quantity="one">Exported %1$d contact</item>
+        <item quantity="other">Exported %1$d contacts</item>
+    </plurals>
+</resources>

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contacts_file_actions">Tuo tai vie yhteystietoja</string>
+    <string name="contacts_import_action">Tuo yhteystietoja</string>
+    <string name="contacts_export_csv_action">Vie yhteystiedot CSV-tiedostona</string>
+    <string name="contacts_export_json_action">Vie yhteystiedot JSON-tiedostona</string>
+    <string name="contacts_import_review_title">Tuo yhteystietoja</string>
+    <string name="contacts_import_loading_title">Luetaan yhteystietotiedostoa</string>
+    <string name="contacts_import_loading_body">Tarkistetaan julkisia avaimia nykyisiä seurattujasi vasten…</string>
+    <string name="contacts_import_account_label">Tili: %1$s</string>
+    <string name="contacts_import_public_notice">Tämän tilin Nostr-seuraamiset saatetaan julkaista välityspalvelimille ja ne voivat näkyä julkisesti. Tiedoston nimiä, lempinimiä ja estotilaa ei tallenneta.</string>
+    <string name="contacts_import_metric_new">Uudet seurattavat</string>
+    <string name="contacts_import_metric_duplicates">Kaksoiskappaleet</string>
+    <string name="contacts_import_metric_invalid">Virheelliset rivit</string>
+    <string name="contacts_import_nothing_to_add">Tässä tiedostossa ei ole uusia julkisia avaimia seurattavaksi.</string>
+    <string name="contacts_import_more_contacts">+%1$d lisää</string>
+    <string name="contacts_import_in_progress_title">Tuodaan yhteystietoja</string>
+    <string name="contacts_import_progress_status">Seurataan %1$d / %2$d…</string>
+    <string name="contacts_import_partial_title">Tuonti keskeytyi</string>
+    <string name="contacts_import_partial_summary">Seurattiin %1$d yhteystietoa. %2$d yhteystietoa ei voitu vielä seurata. Uudelleenyritys lisää vain puuttuvat.</string>
+    <string name="contacts_import_retry_missing">Yritä puuttuvat uudelleen (%1$d)</string>
+    <string name="contacts_import_error_title">Yhteystietoja ei voitu tuoda</string>
+    <string name="contacts_import_error_invalid_format">Tämä tiedosto ei ole kelvollinen White Noise CSV- tai JSON-yhteystietovienti.</string>
+    <string name="contacts_import_error_too_large">Tämä tiedosto on liian suuri tuotavaksi. Valitse alle 2 Mt:n yhteystietotiedosto.</string>
+    <string name="contacts_import_error_unreadable">Valittua yhteystietotiedostoa ei voitu lukea.</string>
+    <string name="contacts_export_failed">Yhteystietoja ei voitu viedä</string>
+    <string name="contacts_export_empty">Viety 0 yhteystietoa</string>
+    <string name="contacts_import_already_followed_toast">Kaikkia kelvollisia yhteystietoja seurataan jo</string>
+
+    <plurals name="contacts_import_confirm_follow">
+        <item quantity="one">Seuraa %1$d yhteystietoa</item>
+        <item quantity="other">Seuraa %1$d yhteystietoa</item>
+    </plurals>
+    <plurals name="contacts_import_completed_toast">
+        <item quantity="one">Seurataan %1$d yhteystietoa</item>
+        <item quantity="other">Seurataan %1$d yhteystietoa</item>
+    </plurals>
+    <plurals name="contacts_export_completed_toast">
+        <item quantity="one">Viety %1$d yhteystieto</item>
+        <item quantity="other">Viety %1$d yhteystietoa</item>
+    </plurals>
+</resources>

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contacts_file_actions">Importer ou exporter des contacts</string>
+    <string name="contacts_import_action">Importer des contacts</string>
+    <string name="contacts_export_csv_action">Exporter les contacts en CSV</string>
+    <string name="contacts_export_json_action">Exporter les contacts en JSON</string>
+    <string name="contacts_import_review_title">Importer des contacts</string>
+    <string name="contacts_import_loading_title">Lecture du fichier de contacts</string>
+    <string name="contacts_import_loading_body">Vérification des clés publiques par rapport à vos abonnements actuels…</string>
+    <string name="contacts_import_account_label">Compte : %1$s</string>
+    <string name="contacts_import_public_notice">Les abonnements Nostr de ce compte peuvent être publiés sur des relais et visibles publiquement. Les noms, surnoms et l’état de blocage du fichier ne sont pas enregistrés.</string>
+    <string name="contacts_import_metric_new">Nouveaux suivis</string>
+    <string name="contacts_import_metric_duplicates">Doublons</string>
+    <string name="contacts_import_metric_invalid">Lignes invalides</string>
+    <string name="contacts_import_nothing_to_add">Aucune nouvelle clé publique à suivre dans ce fichier.</string>
+    <string name="contacts_import_more_contacts">+%1$d autres</string>
+    <string name="contacts_import_in_progress_title">Importation des contacts</string>
+    <string name="contacts_import_progress_status">Suivi de %1$d sur %2$d…</string>
+    <string name="contacts_import_partial_title">Importation incomplète</string>
+    <string name="contacts_import_partial_summary">%1$d contacts suivis. %2$d contacts n’ont pas encore pu être suivis. Réessayer n’ajoute que les manquants.</string>
+    <string name="contacts_import_retry_missing">Réessayer les manquants (%1$d)</string>
+    <string name="contacts_import_error_title">Impossible d’importer les contacts</string>
+    <string name="contacts_import_error_invalid_format">Ce fichier n’est pas un export valide de contacts White Noise au format CSV ou JSON.</string>
+    <string name="contacts_import_error_too_large">Ce fichier est trop volumineux pour être importé. Choisissez un fichier de contacts de moins de 2 Mo.</string>
+    <string name="contacts_import_error_unreadable">Impossible de lire le fichier de contacts sélectionné.</string>
+    <string name="contacts_export_failed">Impossible d’exporter les contacts</string>
+    <string name="contacts_export_empty">0 contact exporté</string>
+    <string name="contacts_import_already_followed_toast">Tous les contacts valides sont déjà suivis</string>
+
+    <plurals name="contacts_import_confirm_follow">
+        <item quantity="one">Suivre %1$d contact</item>
+        <item quantity="other">Suivre %1$d contacts</item>
+    </plurals>
+    <plurals name="contacts_import_completed_toast">
+        <item quantity="one">%1$d contact suivi</item>
+        <item quantity="other">%1$d contacts suivis</item>
+    </plurals>
+    <plurals name="contacts_export_completed_toast">
+        <item quantity="one">%1$d contact exporté</item>
+        <item quantity="other">%1$d contacts exportés</item>
+    </plurals>
+</resources>

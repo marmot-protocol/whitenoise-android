@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contacts_file_actions">Kişileri içe veya dışa aktar</string>
+    <string name="contacts_import_action">Kişileri içe aktar</string>
+    <string name="contacts_export_csv_action">Kişileri CSV olarak dışa aktar</string>
+    <string name="contacts_export_json_action">Kişileri JSON olarak dışa aktar</string>
+    <string name="contacts_import_review_title">Kişileri içe aktar</string>
+    <string name="contacts_import_loading_title">Kişi dosyası okunuyor</string>
+    <string name="contacts_import_loading_body">Açık anahtarlar mevcut takiplerinizle karşılaştırılıyor…</string>
+    <string name="contacts_import_account_label">Hesap: %1$s</string>
+    <string name="contacts_import_public_notice">Bu hesabın Nostr takipleri aktarıcılara yayımlanabilir ve herkese açık görünebilir. Dosyadaki adlar, takma adlar ve engelleme durumu kaydedilmez.</string>
+    <string name="contacts_import_metric_new">Yeni takipler</string>
+    <string name="contacts_import_metric_duplicates">Yinelenenler</string>
+    <string name="contacts_import_metric_invalid">Geçersiz satırlar</string>
+    <string name="contacts_import_nothing_to_add">Bu dosyada takip edilecek yeni açık anahtar yok.</string>
+    <string name="contacts_import_more_contacts">+%1$d kişi daha</string>
+    <string name="contacts_import_in_progress_title">Kişiler içe aktarılıyor</string>
+    <string name="contacts_import_progress_status">%2$d kişiden %1$d takip ediliyor…</string>
+    <string name="contacts_import_partial_title">İçe aktarma tamamlanmadı</string>
+    <string name="contacts_import_partial_summary">%1$d kişi takip edildi. %2$d kişi henüz takip edilemedi. Yeniden denemek yalnızca eksikleri ekler.</string>
+    <string name="contacts_import_retry_missing">Eksikleri yeniden dene (%1$d)</string>
+    <string name="contacts_import_error_title">Kişiler içe aktarılamadı</string>
+    <string name="contacts_import_error_invalid_format">Bu dosya geçerli bir White Noise CSV veya JSON kişi dışa aktarımı değil.</string>
+    <string name="contacts_import_error_too_large">Bu dosya içe aktarmak için çok büyük. 2 MB altındaki bir kişi dosyası seçin.</string>
+    <string name="contacts_import_error_unreadable">Seçilen kişi dosyası okunamadı.</string>
+    <string name="contacts_export_failed">Kişiler dışa aktarılamadı</string>
+    <string name="contacts_export_empty">0 kişi dışa aktarıldı</string>
+    <string name="contacts_import_already_followed_toast">Geçerli kişilerin tümü zaten takip ediliyor</string>
+
+    <plurals name="contacts_import_confirm_follow">
+        <item quantity="one">%1$d kişiyi takip et</item>
+        <item quantity="other">%1$d kişiyi takip et</item>
+    </plurals>
+    <plurals name="contacts_import_completed_toast">
+        <item quantity="one">%1$d kişi takip edildi</item>
+        <item quantity="other">%1$d kişi takip edildi</item>
+    </plurals>
+    <plurals name="contacts_export_completed_toast">
+        <item quantity="one">%1$d kişi dışa aktarıldı</item>
+        <item quantity="other">%1$d kişi dışa aktarıldı</item>
+    </plurals>
+</resources>

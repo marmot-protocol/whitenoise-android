@@ -7954,6 +7954,48 @@
           }
         }
       ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsFileAction.kt",
+      "symbol": "ContactsFileMenuButton",
+      "bindings": [],
+      "remaining": "Contacts import and export invoke the Android system document picker (SAF OpenDocument and CreateDocument). Covered by ContactsFileCodecTest, ContactsImportExportTest, ContactsImportReviewDialogTest, ContactsImportScreenshotTest, ContactPickerScreenshotTest, and manual NCH-015."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+      "symbol": "ContactsImportReviewDialog",
+      "bindings": [],
+      "remaining": "Opening the contacts import review requires picking a CSV or JSON file via the Android SAF document picker. Covered by ContactsImportReviewDialogTest, ContactsImportScreenshotTest, and manual NCH-015."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+      "symbol": "ContactsImportLoadingDialog",
+      "bindings": [],
+      "remaining": "The loading dialog appears transiently while parsing a SAF-selected contacts file off-main. Covered by ContactsImportReviewDialogTest and manual NCH-015."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+      "symbol": "ContactsImportPlanDialog",
+      "bindings": [],
+      "remaining": "Reviewing valid new follows, duplicates, invalid rows, account identity, and public-follows disclosure requires a SAF-selected contacts file. Covered by ContactsImportReviewDialogTest, ContactsImportScreenshotTest, and manual NCH-015."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+      "symbol": "ContactsImportProgressDialog",
+      "bindings": [],
+      "remaining": "The progress dialog appears transiently while sequentially following imported contacts through MDK. Covered by ContactsImportExportTest and manual NCH-015."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+      "symbol": "ContactsImportPartialDialog",
+      "bindings": [],
+      "remaining": "The partial-import retry dialog appears after a partial or interrupted MDK follow batch. Covered by ContactsImportExportTest, ContactsImportReviewDialogTest, ContactsImportScreenshotTest, and manual NCH-015."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+      "symbol": "ContactsImportErrorDialog",
+      "bindings": [],
+      "remaining": "The import error dialog appears after selecting an invalid, unreadable, or oversized file via SAF. Covered by ContactsFileCodecTest, ContactsImportReviewDialogTest, and manual NCH-015."
     }
   ]
 }

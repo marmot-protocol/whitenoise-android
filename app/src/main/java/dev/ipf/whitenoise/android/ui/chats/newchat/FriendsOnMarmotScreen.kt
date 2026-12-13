@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.chats.newchat
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
@@ -57,6 +58,7 @@ internal fun FriendsOnMarmotRoute(
                 retryChat = actions.retryChat,
                 copyError = actions.copyError,
             ),
+        topBarActions = { ContactsFileTopBarAction(appState, enabled = creatingHex == null) },
     )
 }
 
@@ -124,12 +126,14 @@ internal fun FriendsOnMarmotContent(
     creatingHex: String?,
     error: StartChatErrorUiState?,
     actions: FriendsOnMarmotActions,
+    topBarActions: @Composable RowScope.() -> Unit = {},
 ) {
     val busy = creatingHex != null
     SettingsScaffold(
         title = stringResource(R.string.friends_on_marmot_title),
         onBack = { if (!busy) actions.back() },
         modifier = Modifier.testTag("friends_on_marmot.screen"),
+        topBarActions = topBarActions,
     ) {
         val quiet = state.error == null && error == null && people.isEmpty()
         val complete = state.phase == FriendsOnMarmotPhase.Done && state.missing == 0

@@ -1,0 +1,165 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsFileAction.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ContactsFileTopBarAction",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsFileAction.kt",
+        "anchor": "fun ContactsFileTopBarAction(",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "ContactsFileMenuButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsFileAction.kt",
+        "anchor": "fun ContactsFileMenuButton(",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "rememberContactsFileController",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsFileAction.kt",
+        "anchor": "fun rememberContactsFileController(",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "rememberContactsExportLauncher",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsFileAction.kt",
+        "anchor": "fun rememberContactsExportLauncher(",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "ContactsFileLifecycleFence",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsFileAction.kt",
+        "anchor": "fun ContactsFileLifecycleFence(",
+        "test_ids": [
+          "NCH-015"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:contacts_file_actions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsFileAction.kt",
+        "anchor": "R.string.contacts_file_actions",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "string:contacts_import_action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsFileAction.kt",
+        "anchor": "R.string.contacts_import_action",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "string:contacts_export_csv_action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsFileAction.kt",
+        "anchor": "R.string.contacts_export_csv_action",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "string:contacts_export_json_action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsFileAction.kt",
+        "anchor": "R.string.contacts_export_json_action",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "string:contacts_import_error_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsFileAction.kt",
+        "anchor": "R.string.contacts_import_error_title",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "string:contacts_import_error_too_large",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsFileAction.kt",
+        "anchor": "R.string.contacts_import_error_too_large",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "string:contacts_import_error_invalid_format",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsFileAction.kt",
+        "anchor": "R.string.contacts_import_error_invalid_format",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "string:contacts_import_error_unreadable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsFileAction.kt",
+        "anchor": "R.string.contacts_import_error_unreadable",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "string:contacts_import_already_followed_toast",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsFileAction.kt",
+        "anchor": "R.string.contacts_import_already_followed_toast",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "string:contacts_export_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsFileAction.kt",
+        "anchor": "R.string.contacts_export_failed",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "string:contacts_export_empty",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsFileAction.kt",
+        "anchor": "R.string.contacts_export_empty",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "plurals:contacts_import_completed_toast",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsFileAction.kt",
+        "anchor": "R.plurals.contacts_import_completed_toast",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "plurals:contacts_export_completed_toast",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsFileAction.kt",
+        "anchor": "R.plurals.contacts_export_completed_toast",
+        "test_ids": [
+          "NCH-015"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Contacts file import/export menu and account-fenced SAF pickers",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsFileAction.kt",
+        "anchor": "class ContactsFileController(",
+        "test_ids": [
+          "NCH-015"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

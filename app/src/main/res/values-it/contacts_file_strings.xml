@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contacts_file_actions">Importa o esporta contatti</string>
+    <string name="contacts_import_action">Importa contatti</string>
+    <string name="contacts_export_csv_action">Esporta contatti come CSV</string>
+    <string name="contacts_export_json_action">Esporta contatti come JSON</string>
+    <string name="contacts_import_review_title">Importa contatti</string>
+    <string name="contacts_import_loading_title">Lettura file contatti</string>
+    <string name="contacts_import_loading_body">Verifica delle chiavi pubbliche rispetto ai tuoi contatti seguiti…</string>
+    <string name="contacts_import_account_label">Account attivo: %1$s</string>
+    <string name="contacts_import_public_notice">I contatti Nostr seguiti da questo account possono essere pubblicati sui relay ed essere visibili pubblicamente. Nomi, soprannomi e stato di blocco dal file non vengono salvati.</string>
+    <string name="contacts_import_metric_new">Nuovi seguiti</string>
+    <string name="contacts_import_metric_duplicates">Duplicati</string>
+    <string name="contacts_import_metric_invalid">Righe non valide</string>
+    <string name="contacts_import_nothing_to_add">Nessuna nuova chiave pubblica da seguire in questo file.</string>
+    <string name="contacts_import_more_contacts">+%1$d altri</string>
+    <string name="contacts_import_in_progress_title">Importazione contatti</string>
+    <string name="contacts_import_progress_status">Seguo %1$d di %2$d…</string>
+    <string name="contacts_import_partial_title">Importazione incompleta</string>
+    <string name="contacts_import_partial_summary">Seguiti %1$d contatti. %2$d contatti non sono ancora stati seguiti. Riprovare aggiunge solo quelli mancanti.</string>
+    <string name="contacts_import_retry_missing">Riprova mancanti (%1$d)</string>
+    <string name="contacts_import_error_title">Impossibile importare i contatti</string>
+    <string name="contacts_import_error_invalid_format">Questo file non è un’esportazione CSV o JSON valida dei contatti di White Noise.</string>
+    <string name="contacts_import_error_too_large">Questo file è troppo grande per essere importato. Scegli un file contatti inferiore a 2 MB.</string>
+    <string name="contacts_import_error_unreadable">Impossibile leggere il file contatti selezionato.</string>
+    <string name="contacts_export_failed">Impossibile esportare i contatti</string>
+    <string name="contacts_export_empty">0 contatti esportati</string>
+    <string name="contacts_import_already_followed_toast">Tutti i contatti validi sono già seguiti</string>
+
+    <plurals name="contacts_import_confirm_follow">
+        <item quantity="one">Segui %1$d contatto</item>
+        <item quantity="other">Segui %1$d contatti</item>
+    </plurals>
+    <plurals name="contacts_import_completed_toast">
+        <item quantity="one">Hai seguito %1$d contatto</item>
+        <item quantity="other">Hai seguito %1$d contatti</item>
+    </plurals>
+    <plurals name="contacts_export_completed_toast">
+        <item quantity="one">%1$d contatto esportato</item>
+        <item quantity="other">%1$d contatti esportati</item>
+    </plurals>
+</resources>

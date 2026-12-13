@@ -223,6 +223,7 @@ internal fun ContactPickerScreen(
                 onBack = onBack,
                 navigation = navigation,
                 navigationEnabled = backEnabled,
+                actions = { ContactsFileTopBarAction(appState, enabled = !busy) },
             )
         },
         bottomBar = {

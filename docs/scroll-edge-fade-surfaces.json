@@ -2258,6 +2258,19 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "chats/newchat",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "NCH-015"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/GroupMembersReviewDialog.kt",
       "calls": {
         "fadingVerticalScroll": 1

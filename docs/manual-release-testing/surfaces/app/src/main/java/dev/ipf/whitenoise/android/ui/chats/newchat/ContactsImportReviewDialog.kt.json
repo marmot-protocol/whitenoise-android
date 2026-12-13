@@ -1,0 +1,271 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ContactsImportReviewDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+        "anchor": "fun ContactsImportReviewDialog(",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "ContactsImportLoadingDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+        "anchor": "fun ContactsImportLoadingDialog(",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "ContactsImportPlanDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+        "anchor": "fun ContactsImportPlanDialog(",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "ContactsImportPlanBody",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+        "anchor": "fun ContactsImportPlanBody(",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "ContactsImportSummaryRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+        "anchor": "fun ContactsImportSummaryRow(",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "ContactsImportMetric",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+        "anchor": "fun ContactsImportMetric(",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "ContactsImportStackedMetric",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+        "anchor": "fun ContactsImportStackedMetric(",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "ContactsImportCandidatePreviewList",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+        "anchor": "fun ContactsImportCandidatePreviewList(",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "ContactsImportProgressDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+        "anchor": "fun ContactsImportProgressDialog(",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "ContactsImportPartialDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+        "anchor": "fun ContactsImportPartialDialog(",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "ContactsImportErrorDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+        "anchor": "fun ContactsImportErrorDialog(",
+        "test_ids": [
+          "NCH-015"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:contacts_import_loading_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+        "anchor": "R.string.contacts_import_loading_title",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "string:contacts_import_loading_body",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+        "anchor": "R.string.contacts_import_loading_body",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "string:contacts_import_review_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+        "anchor": "R.string.contacts_import_review_title",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "string:contacts_import_account_label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+        "anchor": "R.string.contacts_import_account_label",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "string:contacts_import_public_notice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+        "anchor": "R.string.contacts_import_public_notice",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "string:contacts_import_nothing_to_add",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+        "anchor": "R.string.contacts_import_nothing_to_add",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "string:contacts_import_metric_new",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+        "anchor": "R.string.contacts_import_metric_new",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "string:contacts_import_metric_duplicates",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+        "anchor": "R.string.contacts_import_metric_duplicates",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "string:contacts_import_metric_invalid",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+        "anchor": "R.string.contacts_import_metric_invalid",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "string:contacts_import_more_contacts",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+        "anchor": "R.string.contacts_import_more_contacts",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "string:contacts_import_in_progress_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+        "anchor": "R.string.contacts_import_in_progress_title",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "string:contacts_import_progress_status",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+        "anchor": "R.string.contacts_import_progress_status",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "string:contacts_import_partial_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+        "anchor": "R.string.contacts_import_partial_title",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "string:contacts_import_partial_summary",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+        "anchor": "R.string.contacts_import_partial_summary",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "string:contacts_import_retry_missing",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+        "anchor": "R.string.contacts_import_retry_missing",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "string:contacts_import_error_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+        "anchor": "R.string.contacts_import_error_title",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "plurals:contacts_import_confirm_follow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+        "anchor": "R.plurals.contacts_import_confirm_follow",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "string:cancel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+        "anchor": "R.string.cancel",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "string:done",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+        "anchor": "R.string.done",
+        "test_ids": [
+          "NCH-015"
+        ]
+      },
+      {
+        "surface": "string:ok",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+        "anchor": "R.string.ok",
+        "test_ids": [
+          "NCH-015"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Scroll boundaries: ContactsImportReviewDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactsImportReviewDialog.kt",
+        "anchor": ".fadingVerticalScroll(scrollState)",
+        "test_ids": [
+          "SCR-001",
+          "SCR-002",
+          "NCH-015"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
