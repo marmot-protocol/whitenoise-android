@@ -36,6 +36,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDialogToggleRow
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 internal val MediaQuality.labelRes: Int
@@ -93,6 +94,8 @@ internal fun DataUsageScreen(
     var qualityPicker by rememberSaveable { mutableStateOf(false) }
     var stopConfirmation by rememberSaveable { mutableStateOf(false) }
     val eraseAll = remember { EraseAllAppDataUiState() }
+    // Owned by the screen, not the lazy row, so scrolling a consent row away never cancels its save.
+    val consentSaveScope = rememberCoroutineScope()
     val matrix = appState.mediaAutoDownloadMatrix
     val lowDataMode = appState.lowDataMode
     val paused = appState.automaticAttachmentDownloadsPaused()
@@ -193,7 +196,7 @@ internal fun DataUsageScreen(
                 }
             }
             item(key = "search.DataUsage.9") {
-                DataUsageRemoteMediaPreviewsGroup(appState = appState)
+                DataUsageRemoteMediaPreviewsGroup(appState = appState, scope = consentSaveScope)
             }
             item(key = "search.DataUsage.12") {
                 DataUsageLowDataModeGroup(lowDataMode = lowDataMode, onToggle = appState::updateLowDataMode)
@@ -398,7 +401,10 @@ private fun DataUsageQualityRow(
 
 /** Per-account opt-in toggles for remote inline previews and remote GIPHY loading. */
 @Composable
-private fun DataUsageRemoteMediaPreviewsGroup(appState: WhiteNoiseAppState) {
+private fun DataUsageRemoteMediaPreviewsGroup(
+    appState: WhiteNoiseAppState,
+    scope: CoroutineScope,
+) {
     val previewPreferences = appState.publicJpegPreviewPreferences
     val previewChoices by previewPreferences.state.collectAsStateWithLifecycle()
     val remoteGiphyPreferences = appState.remoteGiphyAutoLoadPreferences
@@ -410,6 +416,7 @@ private fun DataUsageRemoteMediaPreviewsGroup(appState: WhiteNoiseAppState) {
             DataUsageRemoteToggleRow(
                 context = context,
                 appState = appState,
+                scope = scope,
                 accountRef = previewAccount,
                 accountId = previewAccountId,
                 title = stringResource(R.string.public_jpeg_previews_title),
@@ -429,6 +436,7 @@ private fun DataUsageRemoteMediaPreviewsGroup(appState: WhiteNoiseAppState) {
             DataUsageRemoteToggleRow(
                 context = context,
                 appState = appState,
+                scope = scope,
                 accountRef = previewAccount,
                 accountId = previewAccountId,
                 title = stringResource(R.string.remote_giphy_auto_load_title),
@@ -446,13 +454,14 @@ private fun DataUsageRemoteMediaPreviewsGroup(appState: WhiteNoiseAppState) {
 
 /**
  * Switch row for a per-account remote-media consent: disabling calls [onBeforeDisable] first so it takes effect
- * immediately, then [onSave] persists and a false result shows a save-failed notice.
+ * immediately, then [onSave] persists in the screen-owned [scope] and a false result shows a save-failed notice.
  */
 @Composable
 @Suppress("LongParameterList")
 private fun DataUsageRemoteToggleRow(
     context: SettingsRowContext,
     appState: WhiteNoiseAppState,
+    scope: CoroutineScope,
     accountRef: String?,
     accountId: String?,
     title: String,
@@ -464,7 +473,6 @@ private fun DataUsageRemoteToggleRow(
     onBeforeDisable: (String) -> Unit,
     onSave: suspend (String, Boolean) -> Boolean,
 ) {
-    val scope = rememberCoroutineScope()
     var saving by remember(accountRef) { mutableStateOf(false) }
     SettingsSwitch(
         context = context,
