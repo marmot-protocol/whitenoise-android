@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.profile
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.ui.chats.newchat.selectedMemberAvatarUrl
 import dev.ipf.whitenoise.android.ui.chats.newchat.selectedMemberDisplayName
@@ -269,15 +270,7 @@ class ProfileParityTest {
         )
     }
 
-    private fun profileEditSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileEditScreen.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileEditScreen.kt"),
-        ).firstOrNull(File::exists) ?: error("Missing ProfileEditScreen.kt")
+    private fun profileEditSource(): File = mainSourceFile("ui/profile/ProfileEditScreen.kt")
 
-    private fun groupImageSearchSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/group/GroupImageSearch.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupImageSearch.kt"),
-        ).firstOrNull(File::exists) ?: error("Missing GroupImageSearch.kt")
+    private fun groupImageSearchSource(): File = mainSourceFile("ui/group/GroupImageSearch.kt")
 }

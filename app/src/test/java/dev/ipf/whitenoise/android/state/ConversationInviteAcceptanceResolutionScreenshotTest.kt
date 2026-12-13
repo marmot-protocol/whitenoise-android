@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import android.content.Context
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -7,7 +8,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -16,54 +16,33 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScreen
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.setFeatureShotContent
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
-import java.util.TimeZone
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Production conversation coverage for the stale-invite authority-retry surface (#1248). */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class ConversationInviteAcceptanceResolutionScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class ConversationInviteAcceptanceResolutionScreenshotTest : ShotsComposeTest() {
+    @get:Rule val clock = ShotsClockRule()
 
-    private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+    private val context = ApplicationProvider.getApplicationContext<Context>()
     private var renderedSurfaceColor = Color.Unspecified
-    private lateinit var originalTimeZone: TimeZone
-
-    /** Keeps the full-screen reader's real timestamp independent of the host time zone. */
-    @Before
-    fun useDeterministicTimeZone() {
-        originalTimeZone = TimeZone.getDefault()
-        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
-    }
-
-    /** Returns the process default to its pre-test value. */
-    @After
-    fun restoreTimeZone() {
-        TimeZone.setDefault(originalTimeZone)
-    }
 
     /** The rendered Retry re-reads membership without replaying the retired Join action. */
-    @Test
-    fun failedAuthorityReadOffersARealRetryThatNeverAcceptsAgain() {
+    @Test fun failedAuthorityReadOffersARealRetryThatNeverAcceptsAgain() {
         val rosterAvailable = AtomicBoolean(false)
         val acceptCalls = AtomicInteger(0)
         val group = pendingInviteGroup()
@@ -113,12 +92,10 @@ class ConversationInviteAcceptanceResolutionScreenshotTest {
     }
 
     /** A delayed pre-Join snapshot must not replace the actual composer with invite actions. */
-    @Test
-    fun acceptedChatKeepsComposerAfterDelayedInviteLight() = assertAcceptedChatKeepsComposer(darkTheme = false)
+    @Test fun acceptedChatKeepsComposerAfterDelayedInviteLight() = assertAcceptedChatKeepsComposer(darkTheme = false)
 
     /** The same accepted-state regression is guarded on the dark conversation surface. */
-    @Test
-    fun acceptedChatKeepsComposerAfterDelayedInviteDark() = assertAcceptedChatKeepsComposer(darkTheme = true)
+    @Test fun acceptedChatKeepsComposerAfterDelayedInviteDark() = assertAcceptedChatKeepsComposer(darkTheme = true)
 
     /** Captures the production route after native acceptance and a stale same-Welcome update. */
     private fun assertAcceptedChatKeepsComposer(darkTheme: Boolean) {
@@ -154,27 +131,25 @@ class ConversationInviteAcceptanceResolutionScreenshotTest {
     private fun showConversation(
         appState: WhiteNoiseAppState,
         controller: ConversationController,
-        group: dev.ipf.marmotkit.AppGroupRecordFfi,
+        group: AppGroupRecordFfi,
         darkTheme: Boolean = false,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme) {
-                renderedSurfaceColor = MaterialTheme.colorScheme.surface
-                ConversationScreen(
-                    appState = appState,
-                    chat =
-                        ChatListItem(
-                            group = group,
-                            latest = null,
-                            otherMemberAccount = null,
-                            memberCount = 1,
-                            memberSnapshot = conversationTimelineMemberSnapshot(),
-                            projection = pendingInviteRow(),
-                        ),
-                    controller = controller,
-                    onBack = {},
-                )
-            }
+        composeRule.setFeatureShotContent(darkTheme = darkTheme) {
+            renderedSurfaceColor = MaterialTheme.colorScheme.surface
+            ConversationScreen(
+                appState = appState,
+                chat =
+                    ChatListItem(
+                        group = group,
+                        latest = null,
+                        otherMemberAccount = null,
+                        memberCount = 1,
+                        memberSnapshot = conversationTimelineMemberSnapshot(),
+                        projection = pendingInviteRow(),
+                    ),
+                controller = controller,
+                onBack = {},
+            )
         }
         composeRule.waitForIdle()
     }

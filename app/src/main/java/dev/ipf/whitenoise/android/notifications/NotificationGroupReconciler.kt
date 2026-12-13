@@ -2,9 +2,9 @@ package dev.ipf.whitenoise.android.notifications
 
 import android.annotation.SuppressLint
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.os.Bundle
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -91,36 +91,43 @@ internal class NotificationGroupReconciler(
         }
     }
 
-    @Suppress("ReturnCount") // Refuse superseded/unknown snapshots before pacing or platform mutation.
-    private suspend fun reconcileSnapshot(expected: Long, allowEmpty: Boolean): Boolean {
+    @Suppress("ReturnCount")
+    // Refuse superseded/unknown snapshots before pacing or platform mutation.
+    private suspend fun reconcileSnapshot(
+        expected: Long,
+        allowEmpty: Boolean,
+    ): Boolean {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return false
         val summaryChannel = manager.getNotificationChannel(NotificationChannelSpec.USER_EVENT_SUMMARY.id)
         // Android owns a blocked channel's removal. Do not spend shared write slots on discarded summaries.
-        val summaryBlocked = isNotificationSummaryChannelBlocked(manager, summaryChannel)
-        if (summaryBlocked) return reconcileArtwork(manager, expected, allowEmpty)
+        if (isNotificationSummaryChannelBlocked(manager, summaryChannel)) {
+            return reconcileArtwork(manager, expected, allowEmpty)
+        }
         val compat = NotificationManagerCompat.from(context)
         val first = read(manager)
-        if (adoptLegacyCards(manager, compat, first)) return false
-        if (revision.get() != expected) return false
-        val children = first.mapNotNull(UserEventNotificationGroup::child)
-        val old = first.firstOrNull { it.tag == SUMMARY_TAG && it.id == SUMMARY_ID }
+        if (adoptLegacyCards(manager, compat, first) || revision.get() != expected) return false
+        val (children, old) = snapshotSummary(first)
         if (children.isEmpty() && !allowEmpty) return false
         val summaryDone =
             if (summaryIsCurrent(children, old)) {
                 true
             } else {
-                ensureSummaryChannel(summaryChannel)
                 // Mandatory summary work must not wait for optional artwork cleanup.
+                if (summaryChannel == null) NotificationChannels.ensureChannels(context)
                 if (revision.get() != expected) return false
                 pacer.awaitSlot()
                 synchronized(UserEventNotificationGroup.mutationLock) {
-                    if (revision.get() != expected) return@synchronized false
-                    commitSummary(manager, compat, allowEmpty)
+                    revision.get() == expected && commitSummary(manager, compat, allowEmpty)
                 }
             }
         val artworkDone = reconcileArtwork(manager, expected, allowEmpty)
         return summaryDone && artworkDone
     }
+
+    /** Splits a tray snapshot into group children and the current summary card, if any. */
+    private fun snapshotSummary(notifications: Array<StatusBarNotification>) =
+        notifications.mapNotNull(UserEventNotificationGroup::child) to
+            notifications.firstOrNull { it.tag == SUMMARY_TAG && it.id == SUMMARY_ID }
 
     private fun summaryIsCurrent(
         children: List<NotificationGroupChild>,
@@ -157,41 +164,22 @@ internal class NotificationGroupReconciler(
         }
     }
 
-    private fun ensureSummaryChannel(channel: NotificationChannel?) {
-        if (channel == null) NotificationChannels.ensureChannels(context)
-    }
-
     /** Called only under the group mutation gate, after pacing and revision validation. */
     private fun commitSummary(
         manager: NotificationManager,
         compat: NotificationManagerCompat,
         allowEmpty: Boolean,
     ): Boolean {
-        val latest = read(manager)
-        val liveChildren = latest.mapNotNull(UserEventNotificationGroup::child)
-        val liveSummary = latest.firstOrNull { it.tag == SUMMARY_TAG && it.id == SUMMARY_ID }
+        val (liveChildren, liveSummary) = snapshotSummary(read(manager))
         if (liveChildren.isEmpty()) {
             if (!allowEmpty || NotificationGroupWriteVisibility.remainingMillis(context) > 0L) return false
             if (liveSummary != null) cancel(compat, SUMMARY_TAG, SUMMARY_ID)
-        } else {
-            if (!matches(liveSummary, UserEventNotificationGroup.summaryState(liveChildren))) {
-                post(
-                    compat,
-                    SUMMARY_TAG,
-                    SUMMARY_ID,
-                    UserEventNotificationGroup.summary(context, liveChildren),
-                )
-            }
+        } else if (!matches(liveSummary, UserEventNotificationGroup.summaryState(liveChildren))) {
+            post(compat, SUMMARY_TAG, SUMMARY_ID, UserEventNotificationGroup.summary(context, liveChildren))
         }
         // A subsequent bounded read confirms asynchronous platform visibility, including cancels.
-        val after = read(manager)
-        val afterChildren = after.mapNotNull(UserEventNotificationGroup::child)
-        val afterSummary = after.firstOrNull { it.tag == SUMMARY_TAG && it.id == SUMMARY_ID }
-        return if (afterChildren.isEmpty()) {
-            afterSummary == null
-        } else {
-            matches(afterSummary, UserEventNotificationGroup.summaryState(afterChildren))
-        }
+        val (afterChildren, afterSummary) = snapshotSummary(read(manager))
+        return summaryIsCurrent(afterChildren, afterSummary)
     }
 
     private fun matches(
@@ -231,16 +219,16 @@ internal class NotificationGroupReconciler(
                         ) {
                             return@synchronized
                         }
+                        val tag = requireNotNull(live.tag)
                         val generation =
                             live.notification.extras.getString(EXTRA_GENERATION) ?: UUID.randomUUID().toString()
-                        val revision = ConversationCardPostedRegistry.newPayloadRevision()
-                        val builder = legacyCardBuilder(live)
+                        val payloadRevision = ConversationCardPostedRegistry.newPayloadRevision()
                         val adopted =
                             UserEventNotificationGroup
                                 .decorateChild(
                                     context,
-                                    builder,
-                                    NotificationGroupChild(requireNotNull(live.tag), live.id, generation),
+                                    legacyCardBuilder(live),
+                                    NotificationGroupChild(tag, live.id, generation),
                                     silent = true,
                                 ).setOnlyAlertOnce(true)
                                 .setSilent(true)
@@ -251,15 +239,15 @@ internal class NotificationGroupReconciler(
                             } else {
                                 notificationWithoutPreview(context, adopted, silent = true)
                             }
-                        payload.extras.putString(EXTRA_PAYLOAD_REVISION, revision)
-                        post(compat, requireNotNull(live.tag), live.id, payload)
+                        payload.extras.putString(EXTRA_PAYLOAD_REVISION, payloadRevision)
+                        post(compat, tag, live.id, payload)
                         NotificationGroupWriteVisibility.childWritten(context)
                         ConversationCardPostedRegistry.markPosted(
-                            requireNotNull(live.tag),
+                            tag,
                             live.id,
                             UserEventNotificationGroup.dismissalTime(live),
                             generation,
-                            payload = ConversationCardPostedRegistry.PayloadSnapshot(revision, emptySet()),
+                            payload = ConversationCardPostedRegistry.PayloadSnapshot(payloadRevision, emptySet()),
                         )
                         changed = true
                     }
@@ -270,9 +258,7 @@ internal class NotificationGroupReconciler(
 
     private fun legacyCardBuilder(live: StatusBarNotification): NotificationCompat.Builder =
         NotificationCompat.Builder(context, live.notification).addExtras(
-            android.os.Bundle().apply {
-                putLong(EXTRA_LEGACY_POST_TIME, UserEventNotificationGroup.dismissalTime(live))
-            },
+            Bundle().apply { putLong(EXTRA_LEGACY_POST_TIME, UserEventNotificationGroup.dismissalTime(live)) },
         )
 
     companion object {

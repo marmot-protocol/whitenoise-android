@@ -1,7 +1,9 @@
 package dev.ipf.whitenoise.android.ui.chats
 
-import dev.ipf.whitenoise.android.audio.kotlinFunctionBody
+import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.motionOwnerSource
+import dev.ipf.whitenoise.android.requiredSection
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,7 +19,7 @@ class ChatListProfileReturnSnapCoverageTest {
     @Test fun chatListProfileOpenCapturesVisibleFilteredHeadForReturnSnap() {
         val chatsScreen = chatsScreenSource().motionOwnerSource()
         val mainShell = mainShellSource().readText()
-        val presentProfileBody = chatsScreen.kotlinFunctionBody("presentProfileFromVisibleList")
+        val presentProfileBody = chatsScreen.functionBody("presentProfileFromVisibleList")
         assertTrue(
             "chat-list profile capture must use the filtered visible list head",
             "chatListReturnHead(visibleItems)" in presentProfileBody,
@@ -50,7 +52,7 @@ class ChatListProfileReturnSnapCoverageTest {
     /** Every list-origin open captures the pinned head and the first unpinned row (#3280). */
     @Test fun listOpensCaptureThePinnedAwareHead() {
         val chatsScreen = chatsScreenSource().motionOwnerSource()
-        val headBody = chatsScreen.kotlinFunctionBody("chatListVisibleReturnHead")
+        val headBody = chatsScreen.functionBody("chatListVisibleReturnHead")
         assertTrue(
             "list opens must capture the pinned head and first unpinned row together",
             "chatListReturnHead(visibleItems)" in headBody,
@@ -126,7 +128,7 @@ class ChatListProfileReturnSnapCoverageTest {
         assertTrue(
             "the capture must store the visible head in the flow-origin state",
             "newChatFlowOriginHead = visibleReturnHead()" in
-                chatsScreen.kotlinFunctionBody("captureNewChatFlowOriginHead"),
+                chatsScreen.functionBody("captureNewChatFlowOriginHead"),
         )
         val flowHost = chatsScreen.requiredSection(start = "NewChatFlowHost(", end = "\n        return\n")
         assertTrue(
@@ -272,58 +274,14 @@ class ChatListProfileReturnSnapCoverageTest {
         )
     }
 
-    private fun chatsScreenSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing ChatsScreen.kt source file")
+    private fun chatsScreenSource(): File = mainSourceFile("ui/chats/ChatsScreen.kt")
 
-    private fun chatRowSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRow.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRow.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing ChatRow.kt source file")
+    private fun chatRowSource(): File = mainSourceFile("ui/chats/ChatRow.kt")
 
-    private fun mainShellSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShell.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShell.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing MainShell.kt source file")
+    private fun mainShellSource(): File = mainSourceFile("ui/navigation/MainShell.kt")
 
     /** The notification-open router that owns the routed open's commit (#3309). */
-    private fun notificationOpenRouterSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/navigation/NotificationOpenRouter.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/NotificationOpenRouter.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing NotificationOpenRouter.kt source file")
+    private fun notificationOpenRouterSource(): File = mainSourceFile("ui/navigation/NotificationOpenRouter.kt")
 
-    private fun mainShellStateHolderSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShellStateHolder.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShellStateHolder.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing MainShellStateHolder.kt source file")
-
-    private fun String.requiredSection(
-        start: String,
-        end: String,
-        occurrence: Int = 0,
-    ): String {
-        var searchFrom = 0
-        repeat(occurrence + 1) {
-            val startIndex = indexOf(start, searchFrom)
-            require(startIndex >= 0) { "Missing section start: $start" }
-            if (it == occurrence) {
-                val endIndex = indexOf(end, startIndex + start.length)
-                require(endIndex >= 0) { "Missing section end: $end" }
-                return substring(startIndex, endIndex)
-            }
-            searchFrom = startIndex + start.length
-        }
-        error("unreachable")
-    }
+    private fun mainShellStateHolderSource(): File = mainSourceFile("ui/navigation/MainShellStateHolder.kt")
 }

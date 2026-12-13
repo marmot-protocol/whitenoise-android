@@ -1,8 +1,9 @@
 package dev.ipf.whitenoise.android.ui.common
 
-import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainKotlinFiles
+import dev.ipf.whitenoise.android.mainSourceFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -69,11 +70,10 @@ class DialogSurfaceCoverageTest {
 
     /** Main sources, relative to the app package, that mention [identifier] as a whole word. */
     private fun mainSourcesNaming(identifier: String): Set<String> {
-        val root = appModuleFile("src/main/java/$APP")
+        val root = mainSourceFile()
         val word = Regex("""\b${Regex.escape(identifier)}\b""")
-        return root
-            .walkTopDown()
-            .filter { it.isFile && it.extension == "kt" && word.containsMatchIn(it.readText()) }
+        return mainKotlinFiles()
+            .filter { word.containsMatchIn(it.readText()) }
             .map { it.relativeTo(root).invariantSeparatorsPath }
             .toSet()
     }

@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.theme
 
 import dev.ipf.whitenoise.android.appModuleFile
+import dev.ipf.whitenoise.android.mainKotlinFiles
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -11,9 +12,8 @@ class ElevationTokenCoverageTest {
     @Test fun featureCodeTakesEveryElevationFromTheScale() {
         val root = appModuleFile(SOURCE_ROOT)
         val literals =
-            root
-                .walkTopDown()
-                .filter { it.isFile && it.extension == "kt" && THEME_PACKAGE !in it.invariantSeparatorsPath }
+            mainKotlinFiles()
+                .filter { THEME_PACKAGE !in it.invariantSeparatorsPath }
                 .flatMap { file ->
                     val lines = file.readLines().map { it.substringBefore("//") }
                     lines.mapIndexedNotNull { index, line ->

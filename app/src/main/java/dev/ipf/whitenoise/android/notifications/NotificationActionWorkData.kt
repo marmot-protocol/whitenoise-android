@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.notifications
 import androidx.work.Data
 import androidx.work.workDataOf
 
+/** WorkManager input encoding for notification actions and their encrypted reply payloads. */
 internal object NotificationActionWorkData {
     private const val KEY_ACTION = "action"
     private const val KEY_ACCOUNT_REF = "account_ref"
@@ -12,6 +13,7 @@ internal object NotificationActionWorkData {
     private const val KEY_NOTIFICATION_TAG = "notification_tag"
     private const val KEY_NOTIFICATION_ID = "notification_id"
 
+    /** Encodes [action] and its target into WorkManager input data. */
     fun encode(action: NotificationAction): Data =
         workDataOf(
             KEY_ACTION to
@@ -28,6 +30,7 @@ internal object NotificationActionWorkData {
             KEY_NOTIFICATION_ID to action.notificationId,
         )
 
+    /** Decodes and revalidates stored action fields, or null when any field is missing or invalid. */
     fun decode(data: Data): NotificationAction? =
         NotificationActions.parseRawFields(
             action = data.getString(KEY_ACTION),
@@ -41,4 +44,31 @@ internal object NotificationActionWorkData {
 
     /** The stored owner is still readable when another field in the action is invalid. */
     fun accountRef(data: Data): String? = data.getString(KEY_ACCOUNT_REF)
+
+    /** Encodes [action] plus the encrypted reply payload stored under [ivKey] and [ciphertextKey]. */
+    fun encodeEncrypted(
+        action: NotificationAction,
+        ivKey: String,
+        ciphertextKey: String,
+        encrypted: EncryptedNotificationReply,
+        extra: Data.Builder.() -> Unit = {},
+    ): Data =
+        Data
+            .Builder()
+            .putAll(encode(action))
+            .putByteArray(ivKey, encrypted.initializationVector)
+            .putByteArray(ciphertextKey, encrypted.ciphertext)
+            .apply(extra)
+            .build()
+
+    /** Reads the encrypted reply stored under [ivKey] and [ciphertextKey], or null when either is absent. */
+    fun decodeEncrypted(
+        data: Data,
+        ivKey: String,
+        ciphertextKey: String,
+    ): EncryptedNotificationReply? {
+        val iv = data.getByteArray(ivKey)
+        val ciphertext = data.getByteArray(ciphertextKey)
+        return if (iv != null && ciphertext != null) EncryptedNotificationReply(iv, ciphertext) else null
+    }
 }

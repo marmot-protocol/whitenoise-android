@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
 import android.content.Context
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
@@ -8,11 +9,9 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.settings.AccountKeysScreen
 import dev.ipf.whitenoise.android.ui.settings.WIPE_ACTION_TAG
@@ -24,102 +23,56 @@ import org.robolectric.annotation.Config
 class AccountKeysScreenScreenshotTest : ShotsComposeTest() {
     private val app = ApplicationProvider.getApplicationContext<Context>()
 
-    @Test fun profileKeysLight() = capture("profile_keys_light", darkTheme = false)
+    @Test fun profileKeysLight() = capture("profile_keys_light")
 
     /** RTL at 200 % still reaches the terminal wipe action. */
     @Test fun profileKeysLargeRtlReachesWipe() {
-        capture(
-            "profile_keys_dark_large_rtl",
-            darkTheme = true,
-            fontScale = 2f,
-            layoutDirection = LayoutDirection.Rtl,
-            scrollToWipe = true,
-        )
+        capture("profile_keys_dark_large_rtl", ShotsLook.DarkLargeRtl, scrollTo = hasTestTag(WIPE_ACTION_TAG))
         composeRule.onNodeWithTag(WIPE_ACTION_TAG).assertIsDisplayed()
     }
 
-    @Test fun profileKeysPurposeAmoled() =
-        capture(
-            "profile_keys_purpose_amoled",
-            darkTheme = true,
-            amoled = true,
-            scrollToExport = true,
-        )
+    @Test fun profileKeysPurposeAmoled() {
+        capture("profile_keys_purpose_amoled", ShotsLook.Amoled, scrollTo = hasTestTag("profile_keys.export_raw"))
+    }
 
     /** The purpose and safety explanation stays reachable at 200 % in RTL. */
     @Test fun profileKeysPurposeLargeRtl() {
-        capture(null, darkTheme = false, fontScale = 2f, layoutDirection = LayoutDirection.Rtl, scrollToPurpose = true)
-        composeRule.onNode(hasText(app.getString(R.string.profile_private_key_use_help))).assertIsDisplayed()
+        val purpose = hasText(app.getString(R.string.profile_private_key_use_help))
+        capture(null, ShotsLook.LargeRtl, scrollTo = purpose)
+        composeRule.onNode(purpose).assertIsDisplayed()
     }
 
     /** Amber-signed account: the callout replaces the private key and export groups. */
-    @Test fun profileKeysAmberLight() = capture("profile_keys_amber_light", darkTheme = false, localSigning = false)
+    @Test fun profileKeysAmberLight() = capture("profile_keys_amber_light", localSigning = false)
 
-    @Test
-    fun noActiveAccountShowsNoKeyOrSignOutActions() = capture("profile_keys_empty", darkTheme = false, empty = true)
+    @Test fun noActiveAccountShowsNoKeyOrSignOutActions() = capture("profile_keys_empty", empty = true)
 
     private fun capture(
         snapshotName: String?,
-        darkTheme: Boolean,
-        amoled: Boolean = false,
-        fontScale: Float = 1f,
-        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
-        scrollToWipe: Boolean = false,
-        scrollToPurpose: Boolean = false,
-        scrollToExport: Boolean = false,
+        look: ShotsLook = ShotsLook.Light,
+        scrollTo: SemanticsMatcher? = null,
         localSigning: Boolean = true,
         empty: Boolean = false,
     ) {
         val appState =
             if (empty) {
-                WhiteNoiseAppState(
-                    context = app,
-                    draftStore = DraftStore.forContext(app),
-                    accountIdHexResolver = { null },
-                    accounts = emptyList(),
-                    activeAccountRef = "missing-fixture-account",
-                )
+                ShotsSettingsFixtures.settingsAppState("missing-fixture-account", context = app)
             } else {
                 accountState(localSigning)
             }
-        composeRule.setContent {
-            ShotsScaledTheme(
-                darkTheme = darkTheme,
-                amoled = amoled,
-                fontScale = fontScale,
-                layoutDirection = layoutDirection,
-            ) {
-                AccountKeysScreen(appState = appState, onBack = {})
-            }
-        }
-        if (scrollToPurpose) {
-            composeRule
-                .onNode(hasScrollAction())
-                .performScrollToNode(hasText(app.getString(R.string.profile_private_key_use_help)))
-        }
-        if (scrollToExport) {
-            composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag("profile_keys.export_raw"))
-        }
-        if (scrollToWipe) composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(WIPE_ACTION_TAG))
+        composeRule.setScaledContent(look) { AccountKeysScreen(appState = appState, onBack = {}) }
+        if (scrollTo != null) composeRule.onNode(hasScrollAction()).performScrollToNode(scrollTo)
         if (snapshotName != null) composeRule.onRoot().captureRoboImage("src/test/snapshots/$snapshotName.png")
     }
 
     private fun accountState(localSigning: Boolean): WhiteNoiseAppState {
-        val appState =
-            WhiteNoiseAppState(
-                context = app,
-                draftStore = DraftStore.forContext(app),
-                accountIdHexResolver = { null },
-                accounts =
-                    listOf(
-                        ShotsFixtures
-                            .account("personal", ACCOUNT_HEX)
-                            .copy(localSigning = localSigning, externalSigning = !localSigning),
-                    ),
-                activeAccountRef = "personal",
-            )
-        appState.profiles.npubs.put(ACCOUNT_HEX, NPUB)
-        return appState
+        val account =
+            ShotsFixtures
+                .account("personal", ACCOUNT_HEX)
+                .copy(localSigning = localSigning, externalSigning = !localSigning)
+        return ShotsSettingsFixtures.settingsAppState("personal", listOf(account), context = app).also {
+            it.profiles.npubs.put(ACCOUNT_HEX, NPUB)
+        }
     }
 
     private companion object {

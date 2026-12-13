@@ -68,7 +68,6 @@
     <ID>CyclomaticComplexMethod:PushTokenStore.kt:internal fun migrateLegacyPushTokenPreferences</ID>
     <ID>CyclomaticComplexMethod:RecipientResolution.kt:@Composable internal fun rememberRecipientResolution: RecipientResolution</ID>
     <ID>CyclomaticComplexMethod:RecipientSearch.kt:RecipientSearch$fun browse: List&lt;Candidate&gt;</ID>
-    <ID>CyclomaticComplexMethod:SourceBlockTestHelpers.kt:internal fun String.kotlinBlockFrom: String</ID>
     <ID>CyclomaticComplexMethod:Thumbhash.kt:Thumbhash$internal fun decodeRgba: DecodedRgba?</ID>
     <ID>CyclomaticComplexMethod:Thumbhash.kt:Thumbhash$internal fun encodeFromRgba: ByteArray?</ID>
     <ID>CyclomaticComplexMethod:TtsEngineResolver.kt:TtsEngineResolver$suspend fun resolve: TtsResolutionResult</ID>
@@ -273,7 +272,6 @@
     <ID>LongMethod:ProfileSheet.kt:@Composable private fun ProfileSheetAdminActions</ID>
     <ID>LongMethod:ProfileSheet.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun ProfileSheet</ID>
     <ID>LongMethod:QrScannerSheet.kt:@androidx.annotation.OptIn(ExperimentalGetImage::class) private fun bindQrScannerCamera</ID>
-    <ID>LongMethod:SourceBlockTestHelpers.kt:internal fun String.kotlinBlockFrom: String</ID>
     <ID>LongMethod:Thumbhash.kt:Thumbhash$internal fun decodeRgba: DecodedRgba?</ID>
     <ID>LongMethod:Thumbhash.kt:Thumbhash$internal fun encodeFromRgba: ByteArray?</ID>
     <ID>LongMethod:TtsEngineResolver.kt:TtsEngineResolver$suspend fun resolve: TtsResolutionResult</ID>

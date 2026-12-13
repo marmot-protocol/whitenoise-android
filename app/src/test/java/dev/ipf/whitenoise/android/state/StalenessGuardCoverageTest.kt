@@ -4,6 +4,7 @@ import dev.ipf.whitenoise.android.chatsControllerFiles
 import dev.ipf.whitenoise.android.chatsControllerSource
 import dev.ipf.whitenoise.android.conversationControllerFiles
 import dev.ipf.whitenoise.android.conversationControllerSource
+import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.notificationDeliveryControllerFiles
 import dev.ipf.whitenoise.android.notificationDeliveryControllerSource
 import org.junit.Assert.assertFalse
@@ -645,22 +646,12 @@ class StalenessGuardCoverageTest {
 
     /** Locates one production source from either the module or repository working directory. */
     private fun packageSource(fileName: String): String {
-        val packages =
-            listOf(
-                "state",
-                "audio/tts",
-                "core",
-                "media/editor",
-                "notifications",
-            )
+        val packages = listOf("state", "audio/tts", "core", "media/editor", "notifications")
+        val root = mainSourceFile()
         return packages
             .asSequence()
-            .flatMap { packageName ->
-                sequenceOf(
-                    File("src/main/java/dev/ipf/whitenoise/android/$packageName/$fileName"),
-                    File("app/src/main/java/dev/ipf/whitenoise/android/$packageName/$fileName"),
-                )
-            }.firstOrNull(File::isFile)
+            .map { packageName -> File(root, "$packageName/$fileName") }
+            .firstOrNull(File::isFile)
             ?.readText()
             ?: error("Missing production source $fileName")
     }

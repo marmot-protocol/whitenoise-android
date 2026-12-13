@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.common
 
+import dev.ipf.whitenoise.android.appMainKotlinFiles
 import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
@@ -13,9 +14,8 @@ class EmojiSheetFieldAnchorCoverageTest {
     @Test fun everyEmojiSheetFromATextFieldPassesTheFieldAnchor() {
         val root = appModuleFile("src/main/java")
         val unanchored =
-            root
-                .walkTopDown()
-                .filter { it.extension == "kt" }
+            appMainKotlinFiles()
+                .asSequence()
                 .flatMap { file ->
                     val source = file.readText()
                     if ("EmojiPickerSheet(" !in source) return@flatMap emptySequence()
