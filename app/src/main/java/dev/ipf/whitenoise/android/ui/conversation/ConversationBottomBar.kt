@@ -241,12 +241,7 @@ internal fun ConversationBottomBar(
                                 onReview = onReviewAgentItem,
                             )
                             ComposerSecretWarningHost(secretGuard, composerTextState)
-                            ComposerWithAgentFiles(
-                                appState,
-                                controller,
-                                agentActivity,
-                                hasPendingAttachments,
-                            ) { selector, limits ->
+                            ComposerWithAgentFiles(controller, agentActivity, hasPendingAttachments) { slot, limits ->
                                 ComposerBar(
                                     conversationEmoji =
                                         dev.ipf.whitenoise.android.ui
@@ -290,7 +285,7 @@ internal fun ConversationBottomBar(
                                     attachmentContent = attachmentContent?.let { { it(limits) } },
                                     hasPendingAttachments = hasPendingAttachments,
                                     agentStop = rememberComposerStopAction(workingAgents, controller, appState),
-                                    agentSelector = selector,
+                                    agentSelector = slot,
                                     attachmentsPreparing = attachmentsPreparing,
                                     onSendAttachments = secretGuard.wrapSendAttachments(onSendAttachments),
                                     editingMessageId = controller.editingMessageId,

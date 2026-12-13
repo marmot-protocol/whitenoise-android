@@ -21,13 +21,13 @@ internal data class AgentAttachmentLimit(
 @Composable
 @Suppress("FunctionNaming")
 internal fun ComposerWithAgentFiles(
-    appState: WhiteNoiseAppState,
     controller: ConversationController,
     activity: ConversationAgentActivity?,
     hasPendingAttachments: Boolean,
     content: @Composable (ComposerAgentSlot?, List<AgentAttachmentLimit>) -> Unit,
 ) {
     // An unpinned shortcut reads no sessions for the toolbar, and a pick made while pinned must not outlive it.
+    val appState = controller.appState
     val pinned = ComposerShortcut.Agent in appState.composerToolbarPreference.value.displayedShortcuts
     val known = if (pinned || hasPendingAttachments) activity?.knownAgents.orEmpty() else emptyList()
     if (!pinned && activity?.messageTarget?.agent != null) SideEffect { activity.messageTarget.clear() }
