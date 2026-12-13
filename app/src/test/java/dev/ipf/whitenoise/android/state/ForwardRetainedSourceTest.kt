@@ -3,11 +3,16 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AttachmentTransferSnapshotFfi
+import dev.ipf.marmotkit.AttachmentTransferStateFfi
+import dev.ipf.marmotkit.AttachmentTransferStatusFfi
+import dev.ipf.marmotkit.AttachmentTransferSubscription
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaDownloadResultFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
+import dev.ipf.marmotkit.NoPointer
 import dev.ipf.whitenoise.android.diagnostics.PerformanceLayer
 import dev.ipf.whitenoise.android.diagnostics.PerformanceOperation
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
@@ -37,6 +42,8 @@ import kotlin.coroutines.Continuation
 class ForwardRetainedSourceTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val downloads = AtomicInteger(0)
+    private val nativeExplicitRequests = AtomicInteger(0)
+    private val nativeReady = AtomicInteger(0)
 
     @Suppress("UNCHECKED_CAST")
     private val marmot =
@@ -54,6 +61,33 @@ class ForwardRetainedSourceTest {
                         sizeBytes = DOWNLOADED.size.toULong(),
                     )
                 }
+                "attachmentTransferSnapshot" -> {
+                    val state =
+                        if (nativeReady.get() > 0) {
+                            AttachmentTransferStateFfi.READY
+                        } else {
+                            AttachmentTransferStateFfi.NOT_REQUESTED
+                        }
+                    AttachmentTransferSnapshotFfi(
+                        items =
+                            listOf(
+                                AttachmentTransferStatusFfi(
+                                    reference = if (nativeReady.get() > 0) "native-job-id" else null,
+                                    state = state,
+                                    attempt = 1u,
+                                    received = DOWNLOADED.size.toULong(),
+                                    total = DOWNLOADED.size.toULong(),
+                                    retryAt = null,
+                                ),
+                            ),
+                    )
+                }
+                "requestExplicitAttachment" -> {
+                    nativeExplicitRequests.incrementAndGet()
+                    nativeReady.incrementAndGet()
+                    "native-job-id"
+                }
+                "subscribeAttachmentTransfers" -> allocateTransferFeed()
                 "accountUnreadSummary", "chatList" -> emptyList<Any>()
                 "toString" -> "ForwardRetainedSourceMarmotFake"
                 "hashCode" -> System.identityHashCode(proxy)
@@ -103,6 +137,36 @@ class ForwardRetainedSourceTest {
         val failing = RecordingLease(DOWNLOADED, failCopy = true)
         runCatching { runBlocking { readRetainedForwardPlaintext { failing } } }
         assertTrue("a failed copy left the lease open", failing.closed)
+    }
+
+    private class TestTransferFeed : AttachmentTransferSubscription(NoPointer) {
+        override suspend fun next(): AttachmentTransferSnapshotFfi =
+            AttachmentTransferSnapshotFfi(
+                listOf(
+                    AttachmentTransferStatusFfi(
+                        reference = null,
+                        state = AttachmentTransferStateFfi.NOT_REQUESTED,
+                        attempt = 0u,
+                        received = 0u,
+                        total = null,
+                        retryAt = null,
+                    ),
+                ),
+            )
+
+        override fun cancel() = Unit
+
+        override fun close() = Unit
+    }
+
+    /** Allocates [TestTransferFeed] without invoking UniFFI's Android SystemCleaner initializer on JVM. */
+    private fun allocateTransferFeed(): AttachmentTransferSubscription {
+        val unsafeClass = Class.forName("sun.misc.Unsafe")
+        val field = unsafeClass.getDeclaredField("theUnsafe").apply { isAccessible = true }
+        return unsafeClass.getMethod("allocateInstance", Class::class.java).invoke(
+            field.get(null),
+            TestTransferFeed::class.java,
+        ) as AttachmentTransferSubscription
     }
 
     /** Records the thread that copied it and whether it was closed, like the lease the viewer reads. */
@@ -216,6 +280,33 @@ class ForwardRetainedSourceTest {
         assertEquals("an over-cap retained source was downloaded", 0, downloads.get())
         assertNull("an over-cap lease was copied", lease.copiedOn)
         assertTrue("the rejected lease was not released", lease.closed)
+    }
+
+    /** A missing forward source with a native target uses native transfer instead of legacy downloadMedia. */
+    @Test
+    fun missingSourceWithNativeTargetUsesNativeExplicitTransferInsteadOfLegacyDownloadMedia() {
+        val appState = appState()
+        val nativeMessageId = "0f".repeat(32)
+        val nativeRequest =
+            AttachmentTransferRequest(
+                accountRef = ACCOUNT,
+                groupIdHex = SOURCE_GROUP,
+                messageIdHex = nativeMessageId,
+                attachmentIndex = 0,
+                sourceMessageIdHex = nativeMessageId,
+            )
+        val reads = AtomicInteger(0)
+        val plaintext =
+            await(
+                appState.mutationsScope.async {
+                    appState.materializeAttachmentPlaintextIsolated(nativeRequest, reference()) {
+                        if (reads.incrementAndGet() == 1) null else DOWNLOADED
+                    }
+                },
+            )
+        assertArrayEquals(DOWNLOADED, plaintext)
+        assertEquals("native explicit transfer must be requested once", 1, nativeExplicitRequests.get())
+        assertEquals("legacy downloadMedia must not be called when native transfer succeeds", 0, downloads.get())
     }
 
     /** Builds a diagnostics owner whose recorder appends only phase, result and layer. */

@@ -109,7 +109,13 @@ class ForwardProductionBoundaryCoverageTest {
         assertTrue(budgetedOpen in transportFile)
         // The read is bounded, and it and the lease delete run off the main dispatcher a forward session starts on.
         assertTrue("open()?.useClosingOffMain { lease -> lease.readWithin(maxBytes) }" in transportFile)
-        assertTrue("downloadMedia(request.accountRef, request.groupIdHex, reference)" in isolated)
+        val downloadHelper = transportFile.functionBody("WhiteNoiseAppState.downloadForwardSourcePlaintext")
+        assertTrue("downloadForwardSourcePlaintext(request, reference, readRetained)" in isolated)
+        assertTrue("requestNativeInteractiveAttachment(" in downloadHelper)
+        assertTrue("downloadMedia(request.accountRef, request.groupIdHex, reference)" in downloadHelper)
+        assertFalse("downloadAttachmentPlaintext(" in downloadHelper)
+        assertFalse("cacheMediaPlaintext(" in downloadHelper)
+        assertFalse("diskMediaCache.put" in downloadHelper)
     }
 
     /** Session policy bounds preparation and deliberately excludes timeout from automatic retry loops. */

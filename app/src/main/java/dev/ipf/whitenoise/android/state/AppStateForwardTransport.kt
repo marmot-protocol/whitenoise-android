@@ -354,8 +354,39 @@ internal suspend fun WhiteNoiseAppState.materializeAttachmentPlaintextIsolated(
         ?: retained
         ?: diagnostics
             .span(ForwardDiagnostics::sourceDownloadStart, ForwardDiagnostics::sourceDownloadReturn) {
-                marmotIo { downloadMedia(request.accountRef, request.groupIdHex, reference) }
-            }.plaintext
+                downloadForwardSourcePlaintext(request, reference, readRetained)
+            }
+}
+
+/**
+ * Acquires a missing forward source through MarmotKit's native transfer pipeline whenever a native target
+ * exists — deduplicating against active downloads, publishing transfer progress, and retaining the verified
+ * asset without touching Android's switch-sensitive UI caches. Falls back to legacy [downloadMedia] only when
+ * no native target exists.
+ */
+@Suppress("MissingUseCall") // awaitNativeAttachment owns and closes the opened NativeTransferFeed in its finally block.
+private suspend fun WhiteNoiseAppState.downloadForwardSourcePlaintext(
+    request: AttachmentTransferRequest,
+    reference: MediaAttachmentReferenceFfi,
+    readRetained: suspend (AttachmentTransferRequest) -> ByteArray?,
+): ByteArray {
+    val target = resolveNativeAttachmentTarget(request)
+    if (target != null) {
+        val resolved = request.copy(sourceMessageIdHex = target.sourceMessageIdHex)
+        val ffiTarget = target.toFfi()
+        awaitNativeAttachment(open = { openNativeAttachmentFeed(resolved, target) }) {
+            marmotIo {
+                requestNativeInteractiveAttachment(
+                    resolved.accountRef,
+                    resolved.groupIdHex,
+                    ffiTarget,
+                    AttachmentDemandIntent.Retry,
+                )
+            }
+        }
+        readRetained(resolved)?.let { return it }
+    }
+    return marmotIo { downloadMedia(request.accountRef, request.groupIdHex, reference) }.plaintext
 }
 
 /**
