@@ -128,31 +128,38 @@ An HTTP success response or “Ready to share” status is not evidence of persi
    Help Improve White Noise sheet on Chats. Create a group, add a synthetic
    member, and send one message. Background the app and resume it so MDK flushes
    its aggregate window. Note the UTC start and end of the test and the synthetic
-   group size. MDK stamps summaries with the start of their 15-minute window, so
-   a 17:08 action persists as 17:00. Give the operator the build details and the
-   test interval widened to the start of every 15-minute window it overlaps; do
-   not send the account key. The operator confirms that `mdk_session_started` and at least one of
+   group size. MDK stamps summaries with the start of their 15-minute window
+   and rounds direct events such as `mdk_session_started` down to the minute.
+   Give the operator the build details and the bounds of all UTC windows the
+   test overlaps. For a test at 17:08, query from 17:00 inclusive to 17:15
+   exclusive. Keep the account key private. The operator confirms that
+   `mdk_session_started` and at least one of
    `mdk_onboarding_step`, `mdk_account_summary` or `mdk_group_summary` persisted
-   in the staging application with Android platform, the expected app version,
-   and only catalogue properties.
-4. **Consent.** Run each phase in its own 15-minute window, during a period
-   with no other staging testing, and record each window in UTC:
-   - On the same install, revoke sharing, repeat one group action and relaunch.
-     In the next window, regrant, repeat the action, and background the app.
-   - On a fresh synthetic install, decline the sheet and perform one group
-     action. In the next window, turn on **Share usage and telemetry** in
-     Diagnostics & Improvements,
-     repeat the action, and background the app.
+   in the staging application with Android platform, the expected app version
+   without its staging suffix, and only catalogue properties.
+4. **Consent.** Run each phase in its own 15-minute window beginning on a UTC
+   quarter-hour boundary. Record both bounds for each window and use a
+   period with no other staging testing. Save each decline or revocation before
+   its measured window starts.
+   - On the same install, revoke sharing. In the measured window, repeat one
+     group action and relaunch. In a later window, regrant, repeat the action,
+     and background the app.
+   - On a fresh synthetic install, decline the sheet. In the measured window,
+     perform one group action. In a later window, turn on **Share usage and
+     telemetry** in Diagnostics & Improvements, repeat the action, and
+     background the app.
 
-   The operator confirms that events exist for both regrant windows and that
-   none carry the start of a revoked or declined window. Run
+   After both regrants, the operator queries by recorded event time from each
+   window's start (inclusive) to its end (exclusive). They confirm that both
+   regrant windows contain events and both off windows contain zero Android
+   events for the tested app version, including direct events and summaries. Run
    `HostTimingConsentDeviceTest` on a disposable emulator for the
    registry-expansion and renewed-consent cases.
 5. **Production smoke.** Agree a short window with the operator first. Repeat
-   step 3 once with a synthetic account on the production build, and widen the
-   query interval to the window starts as in step 3. The operator
-   confirms the events persisted in the production application and that no
-   staging events reached it.
+   step 3 once with a synthetic account on the production build. Calculate the
+   query's UTC bounds from the production test interval as in step 3. The
+   operator confirms the events persisted in the production application and
+   that no staging events reached it.
 6. **Operator receipt.** The operator confirms the deployed Aptabase version,
    180-day retention covering events, derived sessions, exports and backups,
    and that ingest, proxy and container logs do not retain IP addresses or app
@@ -163,8 +170,9 @@ for any check that could not run. Keep keys, account identifiers, IP addresses
 and raw event rows out of the receipt.
 
 ```text
-Aptabase qualification — <version> (<version code>, <commit>)
-MDK: <artifact-id>            Recorded: <UTC date>
+Aptabase qualification — <UTC date>
+Staging build: <version> (<version code>, <commit>) — MDK <artifact-id>
+Production build: <version> (<version code>, <commit>) — MDK <artifact-id>
 Configuration (staging / production):  pass | fail | pending
 Staging persisted events:              pass | fail | pending — <events seen>
 Consent (decline, revoke, relaunch, regrant, no replay): pass | fail | pending
