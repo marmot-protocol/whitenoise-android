@@ -73,8 +73,7 @@ internal fun initialConversationTimeline(
 }
 
 /** True when [messageIdHex] is in this device's "Delete for me" set, whose IDs may differ in hex case. */
-internal fun Set<String>.containsMessageId(messageIdHex: String): Boolean =
-    any { it.equals(messageIdHex, ignoreCase = true) }
+internal fun Set<String>.containsMessageId(messageIdHex: String): Boolean = any { it.equals(messageIdHex, ignoreCase = true) }
 
 /** True when a failed first-page load must discard the seed because no authoritative page was published. */
 internal fun shouldDiscardInitialTimelineSeedForFailure(published: Boolean): Boolean = !published
@@ -86,12 +85,10 @@ internal fun isValidMlsGroupIdHex(groupIdHex: String): Boolean =
         groupIdHex.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
 
 /** True for a preview of one or more photos. */
-private fun ChatListMessagePreviewFfi.isRenderablePhotoPreview(): Boolean =
-    attachmentKind == ChatListAttachmentKindFfi.PHOTO && attachmentCount >= 1u
+private fun ChatListMessagePreviewFfi.isRenderablePhotoPreview(): Boolean = attachmentKind == ChatListAttachmentKindFfi.PHOTO && attachmentCount >= 1u
 
 /** True for a non-blank preview without attachments. */
-private fun ChatListMessagePreviewFfi.isRenderablePlainTextPreview(): Boolean =
-    attachmentKind == null && attachmentCount == 0u && plaintext.isNotBlank()
+private fun ChatListMessagePreviewFfi.isRenderablePlainTextPreview(): Boolean = attachmentKind == null && attachmentCount == 0u && plaintext.isNotBlank()
 
 /** True when this preview is a well-formed, live kind-9 text or photo message safe to show before MDK answers. */
 private fun ChatListMessagePreviewFfi.isRenderableInitialSeed(
@@ -189,9 +186,12 @@ private fun ChatListMessagePreviewFfi.toInitialTimelineMessage(
 
 /** Nostr kind of a chat message. */
 private const val CHAT_MESSAGE_KIND = 9uL
+
 /** Upper bound on a hex-encoded MLS group id (MDK allows 1024 bytes). */
 private const val MAX_MLS_GROUP_ID_HEX_CHARS = 2048
+
 /** Most photo frames a seed row carries. */
 private const val MAX_SEEDED_PHOTO_ATTACHMENTS = 64
+
 /** Placeholder media type for seeded photo references. */
 private const val SEED_PHOTO_MEDIA_TYPE = "image/jpeg"

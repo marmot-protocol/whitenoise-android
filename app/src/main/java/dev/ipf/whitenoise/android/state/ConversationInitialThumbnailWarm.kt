@@ -180,9 +180,7 @@ internal suspend fun ConversationController.warmInitialDisplayThumbnails(targets
 }
 
 /** Claims a single-flight warm for each uncached, resolvable target that is not already warming. */
-private fun ConversationController.collectPendingInitialThumbnailWarms(
-    targets: List<InitialThumbnailTarget>,
-): List<PendingThumbnailWarm> =
+private fun ConversationController.collectPendingInitialThumbnailWarms(targets: List<InitialThumbnailTarget>): List<PendingThumbnailWarm> =
     targets.mapNotNull { target ->
         if (thumbnailEntryFor(target.messageIdHex, target.attachmentIndex) != null) return@mapNotNull null
         val warmKey = displayThumbnailWarmKey(target.messageIdHex, target.attachmentIndex)

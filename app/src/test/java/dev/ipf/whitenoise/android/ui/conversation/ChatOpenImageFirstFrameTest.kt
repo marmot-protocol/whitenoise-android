@@ -376,8 +376,11 @@ class ChatOpenImageFirstFrameTest {
     }
 
     /** Returns a solid-color square bitmap. */
-    private fun sampleBitmap(color: Int): Bitmap =
-        Bitmap.createBitmap(SAMPLE_EDGE_PX, SAMPLE_EDGE_PX, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
+    private fun sampleBitmap(color: Int): Bitmap {
+        val bitmap = Bitmap.createBitmap(SAMPLE_EDGE_PX, SAMPLE_EDGE_PX, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(color)
+        return bitmap
+    }
 
     /** Caches a solid-color thumbnail in L1 for one attachment of the message. */
     private fun seedL1Thumbnail(
