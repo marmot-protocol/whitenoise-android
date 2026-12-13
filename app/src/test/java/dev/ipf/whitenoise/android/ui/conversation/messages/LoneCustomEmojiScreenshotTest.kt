@@ -13,8 +13,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -26,6 +28,8 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.EditState
 import dev.ipf.whitenoise.android.core.EditVersion
 import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.ProfilePresentation
+import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.ui.CustomEmoji
 import dev.ipf.whitenoise.android.ui.CustomEmojiSet
 import dev.ipf.whitenoise.android.ui.LocalCustomEmoji
@@ -36,7 +40,7 @@ import org.junit.Test
 import org.robolectric.annotation.Config
 import java.io.File
 
-/** A message that is one custom emoji shows it at sticker size, while every other shape keeps its bubble. */
+/** Verifies lone custom emoji sizing and emoji nicknames in real message bubbles. */
 @Config(qualifiers = "en-rUS-w360dp-h1600dp-mdpi")
 class LoneCustomEmojiScreenshotTest : MessageBubbleV2ClockedScreenshotTest() {
     private enum class Variant { Light, Dark, LargeRtl }
@@ -49,6 +53,60 @@ class LoneCustomEmojiScreenshotTest : MessageBubbleV2ClockedScreenshotTest() {
 
     /** Lone emoji keep sticker size and mirror their alignment with large text in RTL. */
     @Test fun largeFontRtl() = capture(Variant.LargeRtl)
+
+    /** Shows native, bundled and device-local emoji nicknames in the light theme. */
+    @Test
+    fun senderNickname() = captureSenderNickname(Variant.Light)
+
+    /** Shows the same group sender nicknames in the dark theme. */
+    @Test
+    fun senderNicknameDark() = captureSenderNickname(Variant.Dark)
+
+    /** Exercises the sender labels with larger text in right-to-left layout. */
+    @Test
+    fun senderNicknameLargeRtl() = captureSenderNickname(Variant.LargeRtl)
+
+    /** Refreshes both existing labels on edit and restores the public name on clear. */
+    @Test
+    fun changingAnEmojiNicknameUpdatesTheExistingSenderAndQuoteLabels() {
+        val incoming = textTimelineMessage(6, "See you there")
+        val reply = textTimelineMessage(7, "Sounds good", mine = true, hasReply = true)
+        val sender = incoming.record.sender
+        appState.profiles.seedPresentationForTest(sender, ProfilePresentation("Dana", avatarUrl = null))
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                Column {
+                    Bubble(incoming, showSenderName = true)
+                    Bubble(reply)
+                }
+            }
+        }
+        composeRule.runOnIdle { appState.setContactNickname(sender, "Ⓜ️") }
+        composeRule.onAllNodesWithText("Ⓜ️", useUnmergedTree = true).assertCountEquals(2)
+        composeRule.runOnIdle { appState.setContactNickname(sender, "🉐") }
+        composeRule.onAllNodesWithText("Ⓜ️", useUnmergedTree = true).assertCountEquals(0)
+        composeRule.onAllNodesWithText("🉐", useUnmergedTree = true).assertCountEquals(2)
+        composeRule.runOnIdle { appState.setContactNickname(sender, "") }
+        composeRule.onAllNodesWithText("🉐", useUnmergedTree = true).assertCountEquals(0)
+        composeRule.onAllNodesWithText("Dana", useUnmergedTree = true).assertCountEquals(2)
+    }
+
+    /** Renders the nickname through the live sender name lookup in the real message bubble. */
+    private fun captureSenderNickname(variant: Variant) {
+        val nicknames = listOf("Ⓜ️", "👩🏽‍💻", ":marmot:", ":party:")
+        val messages =
+            nicknames.mapIndexed { index, nickname ->
+                val item = textTimelineMessage(index + 1, "See you there")
+                val sender = (index + 10).toString(16).repeat(64)
+                appState.setContactNickname(sender, nickname)
+                item.copy(
+                    record = item.record.copy(sender = sender),
+                    projected = item.projected?.copy(sender = sender),
+                )
+            }
+        renderGallery(messages, variant, showSenderName = true)
+        composeRule.onNodeWithTag(GALLERY).captureRoboImage("src/test/snapshots/emoji_nickname_${variant.snapshot}.png")
+    }
 
     /** Only the three lone emoji with ready artwork drop their bubble. */
     @Test fun onlyLoneEmojiWithArtworkLeaveTheBubble() {
@@ -106,7 +164,6 @@ class LoneCustomEmojiScreenshotTest : MessageBubbleV2ClockedScreenshotTest() {
 
     /** Renders six real bubbles: three lone emoji with artwork and three messages that must keep their bubble. */
     private fun render(variant: Variant) {
-        val rtl = variant == Variant.LargeRtl
         val messages =
             listOf(
                 textTimelineMessage(1, ":marmot_wave:"),
@@ -116,6 +173,16 @@ class LoneCustomEmojiScreenshotTest : MessageBubbleV2ClockedScreenshotTest() {
                 textTimelineMessage(5, ":marmot_wave: hi"),
                 textTimelineMessage(6, ":marmot:", hasReply = true),
             )
+        renderGallery(messages, variant)
+    }
+
+    /** Renders [messages] with the given [variant] and the device's custom emoji. */
+    private fun renderGallery(
+        messages: List<TimelineMessage>,
+        variant: Variant,
+        showSenderName: Boolean = false,
+    ) {
+        val rtl = variant == Variant.LargeRtl
         composeRule.setContent {
             CompositionLocalProvider(LocalCustomEmoji provides localParty()) {
                 ShotsScaledTheme(
@@ -125,7 +192,7 @@ class LoneCustomEmojiScreenshotTest : MessageBubbleV2ClockedScreenshotTest() {
                 ) {
                     Surface(Modifier.fillMaxWidth().testTag(GALLERY)) {
                         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            messages.forEach { Bubble(it) }
+                            messages.forEach { Bubble(it, showSenderName = showSenderName) }
                         }
                     }
                 }

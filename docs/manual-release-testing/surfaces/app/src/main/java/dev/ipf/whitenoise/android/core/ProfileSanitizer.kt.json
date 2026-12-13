@@ -18,6 +18,14 @@
         "test_ids": [
           "PRO-010"
         ]
+      },
+      {
+        "surface": "Emoji presentation in display names",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/core/ProfileSanitizer.kt",
+        "anchor": "private fun normalizeCompatibilityForms(",
+        "test_ids": [
+          "MSG-037"
+        ]
       }
     ]
   },

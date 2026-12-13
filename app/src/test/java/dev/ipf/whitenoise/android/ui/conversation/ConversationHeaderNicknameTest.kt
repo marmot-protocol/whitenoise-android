@@ -74,11 +74,11 @@ class ConversationHeaderNicknameTest {
         render(appState, controller)
 
         composeRule.onNodeWithText(NETWORK_NAME).assertExists()
-        composeRule.runOnIdle { appState.setContactNickname(PEER_ID, "Alex Cousin") }
-        composeRule.onNodeWithText("Alex Cousin").assertExists()
+        composeRule.runOnIdle { appState.setContactNickname(PEER_ID, "Ⓜ️") }
+        composeRule.onNodeWithText("Ⓜ️").assertExists()
         composeRule.runOnIdle { appState.setContactNickname(PEER_ID, "") }
         composeRule.onNodeWithText(NETWORK_NAME).assertExists()
-        composeRule.onNodeWithText("Alex Cousin").assertDoesNotExist()
+        composeRule.onNodeWithText("Ⓜ️").assertDoesNotExist()
     }
 
     /** A group keeps its prepared title even when a member carries a private nickname. */
