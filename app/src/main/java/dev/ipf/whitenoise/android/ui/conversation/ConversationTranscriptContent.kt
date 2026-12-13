@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppText
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ErrorPresentation
 import dev.ipf.whitenoise.android.state.isLoadingPage
 import dev.ipf.whitenoise.android.state.transcriptRosterError
@@ -166,6 +167,10 @@ private fun ConversationTranscriptBody(
     val loadFailurePlacement = transcript.search.loadFailurePlacement
     val transcriptPresentationNeedsRetry = transcript.search.transcriptPresentationNeedsRetry
     val renderedTimeline = transcript.list.renderedTimeline
+    val transcriptRowsEmpty =
+        renderedTimeline.isEmpty() &&
+            transcript.list.collectionTimeline.pendingRows
+                .isEmpty()
     val transcriptReadyToReveal = transcript.list.transcriptReadyToReveal
     val notificationOpenRequestId = transcript.notificationOpenRequestId
     val routeTransitionInProgress = transcript.routeTransitionInProgress
@@ -215,7 +220,7 @@ private fun ConversationTranscriptBody(
                 visible = !transcript.chatListOpen && notificationOpenRequestId == 0L,
                 routeTransitionInProgress = routeTransitionInProgress,
             )
-        renderedTimeline.isEmpty() &&
+        transcriptRowsEmpty &&
             controller.conversationGroupRecoveryRowVisible() ->
             EmptyConversationRecoveryContent(
                 state = conversationEmptyState(controller.group.disappearingMessageSecs),
@@ -223,34 +228,40 @@ private fun ConversationTranscriptBody(
             ) {
                 ConversationGroupRecoveryCard(controller, appState)
             }
-        renderedTimeline.isEmpty() &&
+        transcriptRowsEmpty &&
             controller.pendingMembershipActivity == null &&
             !controller.hasMoreBefore &&
             !controller.hasMoreAfterTimeline &&
             !controller.isLoadingPage &&
             !controller.isLoading &&
             navigationState.initialEmptyStateMayReveal -> {
-            if (
-                canInviteFromEmptyGroup(
-                    isSelfMember = controller.isSelfMember,
-                    isSelfAdmin = controller.isSelfAdmin,
-                    membersLoaded = controller.membersLoaded,
-                    memberCount = controller.memberCount,
-                )
-            ) {
-                EmptyGroupConversation(
-                    onAddMembers = {
-                        openAddMemberOnDetails = true
-                        showDetails = true
-                    },
-                )
-            } else {
-                ConversationEmptyMessage(
-                    conversationEmptyState(controller.group.disappearingMessageSecs),
-                )
+            EmptyConversationTranscript(controller) {
+                openAddMemberOnDetails = true
+                showDetails = true
             }
         }
         else -> ConversationMessageList(transcript, overlayPaddingState, capsuleReveal)
+    }
+}
+
+/** The transcript shown before any row exists. */
+@Suppress("FunctionNaming")
+@Composable
+private fun EmptyConversationTranscript(
+    controller: ConversationController,
+    onAddMembers: () -> Unit,
+) {
+    if (
+        canInviteFromEmptyGroup(
+            isSelfMember = controller.isSelfMember,
+            isSelfAdmin = controller.isSelfAdmin,
+            membersLoaded = controller.membersLoaded,
+            memberCount = controller.memberCount,
+        )
+    ) {
+        EmptyGroupConversation(onAddMembers = onAddMembers)
+    } else {
+        ConversationEmptyMessage(conversationEmptyState(controller.group.disappearingMessageSecs))
     }
 }
 

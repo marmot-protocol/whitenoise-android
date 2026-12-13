@@ -73,6 +73,8 @@ data class TimelineMessage(
     val isInitialSeed: Boolean = false,
     /** Display-only photo frames seeded from the chat-list preview until the authoritative page arrives. */
     val seedVisualMedia: List<dev.ipf.marmotkit.MediaAttachmentReferenceFfi> = emptyList(),
+    /** Local token on a confirmed media bridge while awaiting the native projection. */
+    val bridgedClientToken: String? = null,
 ) {
     /** A local send that is still unconfirmed, as opposed to a sent message whose edit is pending. */
     val isPendingSend: Boolean get() = status == MessageStatus.Pending && !statusFromEdit

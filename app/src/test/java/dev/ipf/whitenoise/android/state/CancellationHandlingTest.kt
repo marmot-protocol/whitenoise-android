@@ -24,6 +24,19 @@ class CancellationHandlingTest {
         assertSame(cancellation, thrown)
     }
 
+    /** Cancellation cleanup runs before the upload caller sees the original cancellation. */
+    @Test
+    fun runCatchingCancellableCleansUpBeforeRethrow() {
+        val cancellation = CancellationException("cancelled")
+        var cleanedUp = false
+        val thrown =
+            assertThrows(CancellationException::class.java) {
+                runCatchingCancellable(onCancellation = { cleanedUp = true }) { throw cancellation }
+            }
+        assertTrue(cleanedUp)
+        assertSame(cancellation, thrown)
+    }
+
     @Test
     fun runCatchingCancellableCapturesNonCancellationFailure() {
         val failure = IllegalStateException("boom")

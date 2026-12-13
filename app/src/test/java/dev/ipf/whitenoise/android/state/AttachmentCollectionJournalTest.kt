@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -7,6 +10,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 
 /** The collection journal holds bounded metadata only, scoped and expiring as #2576 requires. */
 class AttachmentCollectionJournalTest {
@@ -17,6 +22,28 @@ class AttachmentCollectionJournalTest {
 
     /** A journal under a temporary no-backup directory with a test clock. */
     private fun journal() = AttachmentCollectionJournal(folder.root, clock = { now })
+
+    /** A failed journal write rolls back without restore adopting the provisional record. */
+    @Test
+    fun admittingOperationStaysProvisionalUntilTheJournalWriteCompletes() {
+        val journal = journal()
+        val registry = AttachmentCollectionRegistry(journal)
+        val operation = operation()
+        val result =
+            synchronized(journal) {
+                val write = CompletableFuture.supplyAsync { registry.start(operation) }
+                val provisional =
+                    runBlocking {
+                        withTimeout(5_000) {
+                            registry.operations.first { operation.id in it }.getValue(operation.id)
+                        }
+                    }
+                assertTrue(provisional.admitting)
+                write
+            }
+        assertTrue(result.get(5, TimeUnit.SECONDS))
+        assertEquals(operation, registry.operations.value[operation.id])
+    }
 
     /** An operation of [count] documents whose URIs are [uriLength] characters long. */
     private fun operation(
