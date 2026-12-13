@@ -10,9 +10,10 @@ name: Android CI
 # separate workflow (see issue #247). Merge groups and full-matrix pull requests also
 # build both shipping R8 variants, unsigned, and fail on their post-R8 DEX method budgets.
 #
-# Activated queue mode uses compile/style/security PR prechecks, which also verify
-# the Zapstore screenshot goldens, and full integration suites. Unset/unknown modes
-# preserve prior PR validation.
+# Ordinary develop PRs run type checks, source style and repository contracts. Visual
+# develop PRs and activated master prechecks also compile and verify Zapstore
+# screenshot goldens. Full integration runs on develop pushes and in the master
+# queue. Unset or unknown queue modes preserve prior master PR validation.
 # ci:full opts into the complete two-distribution core matrix. Every merge group,
 # nightly and dispatch run stays full (docs/ci-request-policy.md), and so does every
 # master push except one of a commit its merge group already validated, which reuses that
@@ -21,9 +22,9 @@ name: Android CI
 #
 # Each full unit suite runs as four hash-selected shards per distribution; the
 # coverage job merges the Zapstore shards' Kover reports and checks golden
-# ownership across shards. PR, merge-group and master-push lint covers main
+# ownership across shards. PR, merge-group and branch-push lint covers main
 # sources only; nightly and dispatch lint test sources too. Compose compiler reports run on
-# master pushes, nightly and dispatch only.
+# eligible branch pushes, nightly and dispatch only.
 
 on:
   pull_request:
@@ -32,7 +33,7 @@ on:
   merge_group:
     types: [checks_requested]
   push:
-    branches: [master]
+    branches: [master, develop]
   schedule:
     - cron: '43 2 * * *'
   workflow_dispatch:
@@ -50,13 +51,24 @@ on:
 
 # Superseded PR runs retain normal cancellation. Queue integrations use their
 # run identity so two attempts for the same integration remain independent.
-# Other events retain same-ref cancellation of superseded work.
+# Develop pushes are scoped to a commit. Supersede Android Develop CI handles
+# cancellation separately after confirming the current tip and commit ancestry.
 concurrency:
-  group: android-ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'merge_group' && github.run_id || github.ref }}
+  group: >-
+    android-ci-${{ github.workflow }}-${{ github.event_name }}-${{
+      (github.event_name == 'merge_group' && github.run_id) ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/develop' && github.sha) ||
+      github.ref }}
   cancel-in-progress: ${{ github.event_name != 'merge_group' }}
 
 permissions:
   contents: read
+
+env:
+  # Pass the raw string to Python and jq for case-sensitive comparison.
+  ANDROID_CI_MODE: ${{ vars.ANDROID_CI_MODE }}
+  ANDROID_DEVELOP_CI_MODE: ${{ vars.ANDROID_DEVELOP_CI_MODE }}
+  CI_BASE_REF: ${{ github.base_ref || (github.event_name == 'push' && github.ref_name) || '' }}
 
 jobs:
   changes:
@@ -112,7 +124,6 @@ jobs:
       - name: Classify complete PR diff
         id: classify
         env:
-          ANDROID_CI_MODE: ${{ github.base_ref == 'develop' && 'legacy' || vars.ANDROID_CI_MODE }}
           CI_CURRENT_LABELS: ${{ steps.labels.outputs.labels }}
           CI_EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.merge_group.base_sha || github.event.before }}
@@ -135,7 +146,6 @@ jobs:
           CI_MODE: ${{ steps.classify.outputs.ci_mode }}
           CI_DOCS_ONLY: ${{ steps.classify.outputs.docs_only }}
           CI_HEAD_SHA: ${{ github.sha }}
-          CI_BASE_REF: ${{ github.base_ref }}
           CI_BASE_SHA: ${{ steps.classify.outputs.proof_base }}
           CI_BEFORE_SHA: ${{ github.event.before }}
           ANDROID_CI_REUSE: ${{ vars.ANDROID_CI_REUSE }}
@@ -161,7 +171,22 @@ jobs:
         # The read-only workflow token lifts the shared unauthenticated GitHub API rate limit.
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 -B scripts/check_marmotkit_stable_promotion.py
+          GH_TOKEN: ${{ github.token }}
+          PROMOTION_BASE: ${{ github.event.merge_group.base_sha || steps.classify.outputs.pr_base }}
+          RELEASE_SOURCE: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+          GIT_NO_REPLACE_OBJECTS: '1'
+        run: |
+          args=()
+          if [[ "$GITHUB_EVENT_NAME" == pull_request || "$GITHUB_EVENT_NAME" == merge_group ]]; then
+            : "${PROMOTION_BASE:?Cannot verify the production PR or merge-group base}"
+            if ! git diff --quiet "$PROMOTION_BASE" HEAD -- app/src/main/marmotkit/STABLE_PROMOTION.json; then
+              args+=(--release-source "${RELEASE_SOURCE:?Cannot verify the production candidate SHA}")
+              if [[ "$GITHUB_EVENT_NAME" == merge_group ]]; then
+                args+=(--queue-base "$PROMOTION_BASE")
+              fi
+            fi
+          fi
+          python3 -B scripts/check_marmotkit_stable_promotion.py "${args[@]}"
 
       - name: Verify Stable promotions on develop
         if: github.event.pull_request.base.ref == 'develop'
@@ -212,6 +237,7 @@ jobs:
             -r scripts/ci-permissions-requirements.txt
           "$RUNNER_TEMP/ci-permissions/bin/python" scripts/check_merge_authorization_boundary.py
           "$RUNNER_TEMP/ci-permissions/bin/python" -m unittest scripts/test_merge_authorization_boundary.py
+          "$RUNNER_TEMP/ci-permissions/bin/python" -m unittest scripts/test_android_develop_ci_supersession.py
 
       - name: Validate portable agent guidance
         run: |
@@ -399,7 +425,7 @@ jobs:
         run: >-
           python3 -m unittest scripts/test_release_pipeline.py scripts/test_keystore_gen.py
           scripts/test_check_marmotkit_stable_promotion.py scripts/test_promote_marmotkit_stable.py
-          scripts/test_tag_release.py
+          scripts/test_tag_release.py scripts/test_require_green_android_ci.py
 
       - name: Verify Android release metadata and store assets
         run: ./scripts/check-release-metadata.py
@@ -440,7 +466,7 @@ jobs:
 
   offline-zsp:
     needs: changes
-    if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.reuse == 'none'
+    if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.reuse == 'none' && needs.changes.outputs.ci_mode != 'compile-pr'
     name: Verify real ZSP v2 publishing contract
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -484,9 +510,9 @@ jobs:
       fail-fast: false
       matrix:
         # Drafts keep compile/ktlint/detekt and defer release packaging. The shipping R8
-        # phases run only where a merge is decided: every merge group and full-matrix pull
-        # requests. Master, nightly and dispatch runs leave them to release-runtime.
-        phase: ${{ fromJSON(((github.event.pull_request.draft && needs.changes.outputs.full_matrix != 'true') || needs.changes.outputs.precheck == 'true') && '["tooling"]' || ((github.event_name == 'merge_group' || (github.event_name == 'pull_request' && needs.changes.outputs.full_matrix == 'true')) && '["tooling", "baseline", "productionZapstoreRelease", "stagingZapstoreRelease"]' || '["tooling", "baseline"]')) }}
+        # phases are required for merge groups and full-matrix pull requests.
+        # Android Release Runtime Verify owns the separate runtime checks.
+        phase: ${{ fromJSON(needs.changes.outputs.ci_mode == 'compile-pr' && '["source-style"]' || ((github.event.pull_request.draft && needs.changes.outputs.full_matrix != 'true') || needs.changes.outputs.precheck == 'true') && '["tooling"]' || ((github.event_name == 'merge_group' || (github.event_name == 'pull_request' && needs.changes.outputs.full_matrix == 'true')) && '["tooling", "baseline", "productionZapstoreRelease", "stagingZapstoreRelease"]' || '["tooling", "baseline"]')) }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -566,8 +592,15 @@ jobs:
           fi
 
       - name: ktlint and detekt
-        if: matrix.phase == 'tooling'
-        run: ./gradlew :app:ktlintCheck :benchmark:ktlintCheck :app:detekt :app:detektDevZapstoreDebug --build-cache --profile --no-daemon --stacktrace
+        if: matrix.phase == 'tooling' || matrix.phase == 'source-style'
+        env:
+          BUILD_PHASE: ${{ matrix.phase }}
+        run: |
+          tasks=(:app:ktlintCheck :benchmark:ktlintCheck :app:detekt)
+          if [[ "$BUILD_PHASE" == tooling ]]; then
+            tasks+=(:app:detektDevZapstoreDebug)
+          fi
+          ./gradlew "${tasks[@]}" --build-cache --profile --no-daemon --stacktrace
 
       # The type-resolved task passes silently if it stops resolving types, so prove it still reports each rule.
       - name: Type-resolved detekt probes
@@ -740,7 +773,10 @@ jobs:
 
       - name: Stage the existing APK for optional Maestro testing
         id: maestro_stage
-        if: matrix.phase == 'baseline' && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+        if: >-
+          matrix.phase == 'baseline' &&
+          ((github.event_name == 'push' && github.ref == 'refs/heads/master') ||
+           (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
         continue-on-error: true
         env:
           APK_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -843,11 +879,11 @@ jobs:
 
       # Read existing resolutions only; retain proof without a second build.
       - name: Verify selected dependency security floors
-        if: success()
+        if: success() && matrix.phase != 'source-style'
         run: python3 scripts/verify_dependency_security.py build/reports/dependency-security
 
       - name: Export observed dependency inventory
-        if: success()
+        if: success() && matrix.phase != 'source-style'
         continue-on-error: true
         run: python3 scripts/verify_dependency_security.py build/reports/dependency-security --inventory build/reports/dependency-security/inventory/selected.json
 
@@ -860,12 +896,13 @@ jobs:
           BASE_ARTIFACT: dependency-security-build-contracts-0
         run: |
           python3 scripts/compare_ci_dependency_inventory.py --base-source "$(git rev-parse HEAD^1)" \
+            --base-branch "$CI_BASE_REF" \
             --artifact-name "$BASE_ARTIFACT" \
             --after build/reports/dependency-security/inventory/selected.json --after-source "$(git rev-parse HEAD)" \
             --output build/reports/dependency-security/inventory/base-delta.json
 
       - name: Retain selected dependency security evidence
-        if: always()
+        if: always() && matrix.phase != 'source-style'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: dependency-security-${{ github.job }}-${{ strategy.job-index || 0 }}
@@ -983,7 +1020,7 @@ jobs:
       # Isolate each distribution's compiler lifetime and keep both diagnostics.
       fail-fast: false
       matrix:
-        flavor: ${{ fromJSON(github.event_name == 'pull_request' && needs.changes.outputs.full_matrix != 'true' && needs.changes.outputs.precheck != 'true' && '["Zapstore"]' || '["Zapstore", "Play"]') }}
+        flavor: ${{ fromJSON(github.event_name == 'pull_request' && needs.changes.outputs.ci_mode == 'legacy-pr' && '["Zapstore"]' || '["Zapstore", "Play"]') }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -1030,6 +1067,7 @@ jobs:
         timeout-minutes: 25
         env:
           CI_PRECHECK: ${{ needs.changes.outputs.precheck }}
+          CI_COMPILE_PR: ${{ needs.changes.outputs.ci_mode == 'compile-pr' }}
         run: |
           tasks=(
             :app:compileDev${{ matrix.flavor }}DebugKotlin
@@ -1037,7 +1075,7 @@ jobs:
             :app:compileDev${{ matrix.flavor }}DebugUnitTestKotlin
             :app:compileDev${{ matrix.flavor }}DebugUnitTestJavaWithJavac
           )
-          if [[ "$CI_PRECHECK" == true ]]; then
+          if [[ "$CI_PRECHECK" == true || "$CI_COMPILE_PR" == true ]]; then
             tasks+=(
               :app:compileDev${{ matrix.flavor }}DebugAndroidTestKotlin
               :app:compileDev${{ matrix.flavor }}DebugAndroidTestJavaWithJavac
@@ -1049,7 +1087,7 @@ jobs:
 
       # Only entries written by this compilation; the shards already restore the master cache.
       - name: Package new build-cache entries
-        if: success() && (needs.changes.outputs.precheck != 'true' || matrix.flavor == 'Zapstore')
+        if: success() && needs.changes.outputs.ci_mode != 'compile-pr' && (needs.changes.outputs.precheck != 'true' || matrix.flavor == 'Zapstore')
         shell: bash
         run: |
           cd ~/.gradle/caches/build-cache-1
@@ -1058,7 +1096,7 @@ jobs:
           tar -tf "$RUNNER_TEMP/unit-compile-cache.tar" | wc -l
 
       - name: Share compiled outputs with the unit shards
-        if: success() && (needs.changes.outputs.precheck != 'true' || matrix.flavor == 'Zapstore')
+        if: success() && needs.changes.outputs.ci_mode != 'compile-pr' && (needs.changes.outputs.precheck != 'true' || matrix.flavor == 'Zapstore')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: unit-compile-cache-${{ matrix.flavor }}
@@ -1115,7 +1153,7 @@ jobs:
     # A reused master push still lints when lint inputs changed since the last push whose lint jobs
     # completed: pushes are the only writers of the lint cache that pull requests and merge groups
     # restore, and pushes cancel each other, so the preceding push may never have finished its lint.
-    if: needs.changes.outputs.docs_only != 'true' && (needs.changes.outputs.reuse == 'none' || (needs.changes.outputs.reuse == 'push' && needs.changes.outputs.lint_writer == 'true')) && needs.changes.outputs.precheck != 'true'
+    if: needs.changes.outputs.docs_only != 'true' && (needs.changes.outputs.reuse == 'none' || (needs.changes.outputs.reuse == 'push' && needs.changes.outputs.lint_writer == 'true')) && needs.changes.outputs.precheck != 'true' && needs.changes.outputs.ci_mode != 'compile-pr'
     name: Android lint (${{ matrix.flavor }})
     runs-on: ubuntu-latest
     # A full lint analysis without a cache hit runs 20 to 25 minutes, so 30 left no room for a slow runner.
@@ -1229,7 +1267,7 @@ jobs:
   # mismatch fails the PR instead of the merge group; coverage stays at integration.
   tests:
     needs: [changes, compile-tests]
-    if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.reuse == 'none'
+    if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.reuse == 'none' && needs.changes.outputs.ci_mode != 'compile-pr'
     name: Unit tests and screenshots (${{ matrix.flavor }}, shard ${{ matrix.shard }})
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -1336,11 +1374,16 @@ jobs:
           test_filters=()
           touched_filters=()
           if [[ "$ORG_GRADLE_PROJECT_ciTestShard" == 0 && "$CI_FULL_MATRIX" == true ]]; then
-            extra_tasks+=(:app:compileDev${{ matrix.flavor }}DebugAndroidTestKotlin)
+            extra_tasks+=(
+              :app:compileDev${{ matrix.flavor }}DebugAndroidTestKotlin
+              :app:compileDev${{ matrix.flavor }}DebugAndroidTestJavaWithJavac
+            )
           fi
           if [[ "$CI_PRECHECK" == true ]]; then
             mapfile -t test_filters < <(python3 scripts/check_screenshot_baseline_owners.py --gradle-test-args)
             (( ${#test_filters[@]} > 0 )) || { echo "The screenshot owner registry selected no tests" >&2; exit 1; }
+            test_filters+=(--tests dev.ipf.whitenoise.android.InvariantGateRegistryTest)
+            test_filters+=(--tests dev.ipf.whitenoise.android.SourceFileSizeRatchetTest)
           elif [[ "$ORG_GRADLE_PROJECT_ciTestShard" == 0 && "${{ matrix.flavor }}" == Zapstore ]]; then
             extra_tasks+=(:app:koverGenerateArtifactDevZapstoreDebug)
           fi
@@ -1474,7 +1517,7 @@ jobs:
   # golden whose capturing test is missing from the owner registry.
   coverage:
     needs: [changes, tests]
-    if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.reuse == 'none'
+    if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.reuse == 'none' && needs.changes.outputs.ci_mode != 'compile-pr'
     name: Screenshot ownership and coverage
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -1611,7 +1654,7 @@ jobs:
   # so Play-only code still fails the PR. master/nightly run Play's full suite.
   secondary-variant:
     needs: changes
-    if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.reuse == 'none' && github.event_name == 'pull_request' && needs.changes.outputs.precheck != 'true' && needs.changes.outputs.full_matrix != 'true' && !github.event.pull_request.draft
+    if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.reuse == 'none' && github.event_name == 'pull_request' && needs.changes.outputs.ci_mode == 'legacy-pr' && !github.event.pull_request.draft
     name: Compile and flavor-check Play
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -1825,28 +1868,31 @@ jobs:
           JOB_RESULTS: ${{ toJSON(needs) }}
           CI_EVENT: ${{ github.event_name }}
           PR_DRAFT: ${{ github.event.pull_request.draft == true }}
-          CI_BASE_REF: ${{ github.base_ref }}
-          ANDROID_CI_MODE: ${{ github.base_ref == 'develop' && 'legacy' || vars.ANDROID_CI_MODE }}
         shell: bash
         run: |
           set -euo pipefail
           printf '%s\n' "$JOB_RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          printf '%s\n' "$JOB_RESULTS" | jq -e --arg event "$CI_EVENT" --arg draft "$PR_DRAFT" --arg mode "$ANDROID_CI_MODE" --arg base "$CI_BASE_REF" '
+          printf '%s\n' "$JOB_RESULTS" | jq -e --arg event "$CI_EVENT" --arg draft "$PR_DRAFT" --arg mode "$ANDROID_CI_MODE" --arg developMode "${ANDROID_DEVELOP_CI_MODE:-}" --arg base "$CI_BASE_REF" '
             (.changes.outputs.full_matrix == "true") as $full |
             ($event == "pull_request" and $draft == "true" and ($full | not)) as $is_draft |
             (.changes.outputs.precheck == "true") as $precheck |
-            ($event == "pull_request" and $draft == "false" and ($precheck | not) and ($full | not)) as $is_ready |
+            (.changes.outputs.ci_mode == "compile-pr") as $compile |
+            ($event == "pull_request" and $draft == "false" and .changes.outputs.ci_mode == "legacy-pr") as $is_ready |
             .changes.outputs.reuse as $reuse |
             .changes.outputs.lint_writer as $lint |
             (["pull_request", "merge_group", "push", "schedule", "workflow_dispatch"] | index($event) != null) and
             ($draft == "true" or $draft == "false") and ($event == "pull_request" or $draft == "false") and
             (keys == ["build-contracts", "changes", "compile-tests", "compose-compiler", "coverage", "offline-zsp", "secondary-variant", "static-analysis", "tests", "tooling-contracts"]) and
             (.changes.outputs.full_matrix == "true" or .changes.outputs.full_matrix == "false") and
-            (.changes.outputs.ci_mode == (if $precheck then "precheck" elif $full then "full" else "legacy-pr" end)) and
+            (.changes.outputs.ci_mode == (if $precheck then "precheck" elif $full then "full" elif $compile then "compile-pr" else "legacy-pr" end)) and
             (($event == "pull_request") or $full) and
+            (($base != "develop" or $developMode == "" or $developMode == "compile") or $full) and
             (($full | not) or ((.changes.outputs.docs_only == "false") and ($precheck | not))) and
             (.changes.outputs.precheck == "true" or .changes.outputs.precheck == "false") and
-            (($precheck | not) or ($event == "pull_request" and $mode == "merge-queue" and .changes.outputs.supplemental_campaigns == "false")) and
+            (($precheck | not) or ($event == "pull_request" and .changes.outputs.supplemental_campaigns == "false" and
+              ($base == "develop" or ($base == "master" and $mode == "merge-queue")))) and
+            (($compile | not) or ($event == "pull_request" and $base == "develop" and
+              .changes.outputs.supplemental_campaigns == "false" and $reuse == "none")) and
             (.changes.result == "success") and
             ($reuse == "none" or $reuse == "tree" or $reuse == "push") and
             (($reuse == "none") or (.changes.outputs.docs_only == "false" and (.changes.outputs.reuse_run | test("^[0-9]+$")))) and
@@ -1854,7 +1900,7 @@ jobs:
             (($reuse == "push") or (.changes.outputs.lint_writer == "false")) and
             (($reuse != "tree") or ((.changes.outputs.ci_mode == "full" or .changes.outputs.ci_mode == "precheck") and
               ($event == "pull_request" and $draft == "false" and $base == "master"))) and
-            (($reuse != "push") or ($event == "push" and $full)) and
+            (($reuse != "push") or ($event == "push" and $base == "master" and $full)) and
             (($reuse != "none") or (."tooling-contracts".result == "success")) and
             (.changes.outputs.docs_only == "true" or .changes.outputs.docs_only == "false") and
             (.changes.outputs.supplemental_campaigns == "true" or .changes.outputs.supplemental_campaigns == "false") and
@@ -1868,6 +1914,9 @@ jobs:
                 if .key == "changes" or .key == "tooling-contracts" or .key == "build-contracts" then .value.result == "success"
                 elif .key == "compose-compiler" then .value.result == (if $campaigns == "false" then "skipped" else "success" end)
                 elif .key == "static-analysis" then .value.result == (if $lint == "true" then "success" else "skipped" end)
+                else .value.result == "skipped" end)
+              elif $compile then (
+                if .key == "changes" or .key == "tooling-contracts" or .key == "build-contracts" or .key == "compile-tests" then .value.result == "success"
                 else .value.result == "skipped" end)
               elif $precheck and (.key == "static-analysis" or .key == "secondary-variant") then .value.result == "skipped"
               elif .key == "compose-compiler" and ($campaigns == "false" or $is_draft or $event == "pull_request" or $event == "merge_group") then .value.result == "skipped"

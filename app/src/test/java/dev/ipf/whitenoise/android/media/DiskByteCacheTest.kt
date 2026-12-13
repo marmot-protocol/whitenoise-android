@@ -264,6 +264,82 @@ internal class DiskByteCacheTest : DiskByteCacheTestBase() {
         assertTrue(dir.listFiles()?.none { it.name.endsWith(".enc") } ?: true)
     }
 
+    /** Deletes a chunked envelope above a lowered entry limit instead of stranding it outside the LRU budget. */
+    @Test
+    fun hydrationDeletesChunkedEnvelopeAboveLoweredEntryLimit() {
+        val payloadBytes = 1024 * 1024 + 1
+        val file = writeChunkedEntry("chunked", payloadBytes)
+
+        val keyResolutions = AtomicInteger()
+        val tighter = chunkedCache(maxEntryBytes = payloadBytes - 1L, countingKeyProvider(keyResolutions))
+
+        assertNull(tighter.get("chunked"))
+        assertEquals(0L, tighter.residentBytes())
+        assertFalse("an over-limit chunked envelope must be deleted at hydration", file.exists())
+        assertEquals("the header check must reject before resolving the key", 0, keyResolutions.get())
+    }
+
+    /** Deletes a chunked envelope whose header declares a zero plaintext length. */
+    @Test
+    fun hydrationDeletesChunkedEnvelopeDeclaringZeroLength() {
+        val file = writeChunkedEntry("zero", 1024 * 1024 + 1)
+        val bytes = file.readBytes()
+        bytes.fill(0, fromIndex = 6, toIndex = 6 + Long.SIZE_BYTES)
+        file.writeBytes(bytes)
+
+        val keyResolutions = AtomicInteger()
+        val reopened = chunkedCache(maxEntryBytes = 2L * 1024L * 1024L, countingKeyProvider(keyResolutions))
+
+        assertNull(reopened.get("zero"))
+        assertEquals(0L, reopened.residentBytes())
+        assertFalse("a zero-length chunked envelope must be deleted at hydration", file.exists())
+        assertEquals("the header check must reject before resolving the key", 0, keyResolutions.get())
+    }
+
+    /** Control for the rejection tests: a valid chunked envelope survives hydration and reads through the key. */
+    @Test
+    fun hydrationResolvesKeyForValidChunkedEnvelope() {
+        val payloadBytes = 1024 * 1024 + 1
+        writeChunkedEntry("valid", payloadBytes)
+        val keyResolutions = AtomicInteger()
+
+        val reopened = chunkedCache(maxEntryBytes = 2L * 1024L * 1024L, countingKeyProvider(keyResolutions))
+
+        assertEquals(payloadBytes, reopened.get("valid")?.size)
+        assertTrue("a valid envelope must authenticate with the key", keyResolutions.get() > 0)
+    }
+
+    /** Writes [payloadBytes] through the chunked v3 format and returns its envelope file. */
+    private fun writeChunkedEntry(
+        key: String,
+        payloadBytes: Int,
+    ): File {
+        chunkedCache(maxEntryBytes = 2L * 1024L * 1024L).put(key, ByteArray(payloadBytes) { 7 })
+        val file = File(dir, sha256Hex(key) + ".enc")
+        assertEquals("the fixture must use the chunked format", 3, file.readBytes()[4].toInt())
+        return file
+    }
+
+    /** Counts each key resolution before delegating to the shared test key. */
+    private fun countingKeyProvider(calls: AtomicInteger) =
+        DiskByteCacheKeyProvider {
+            calls.incrementAndGet()
+            keyProvider.getOrCreate()
+        }
+
+    /** Builds a cache over [dir] with room for chunked entries and the given [maxEntryBytes]. */
+    private fun chunkedCache(
+        maxEntryBytes: Long,
+        provider: DiskByteCacheKeyProvider = keyProvider,
+    ): DiskByteCache =
+        DiskByteCache(
+            dir,
+            keyProvider = provider,
+            maxBytes = 4L * 1024L * 1024L,
+            maxEntryBytes = maxEntryBytes,
+            availablePlaintextAllocationBytes = { Long.MAX_VALUE },
+        )
+
     /** Verifies large entries use chunk authentication and materialize without whole-result allocation. */
     @Test
     fun largeEntry_usesChunkAuthenticatedEnvelopeAndRoundTrips() {
