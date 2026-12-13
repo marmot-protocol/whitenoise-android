@@ -23,6 +23,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import java.io.IOException
 
 /**
  * Builds the production [ForwardTransport] for one forwarding operation with
@@ -384,7 +385,8 @@ private suspend fun WhiteNoiseAppState.downloadForwardSourcePlaintext(
                 )
             }
         }
-        readRetained(resolved)?.let { return it }
+        return readRetained(resolved)
+            ?: throw IOException("native attachment acquisition completed without retained bytes")
     }
     return marmotIo { downloadMedia(request.accountRef, request.groupIdHex, reference) }.plaintext
 }

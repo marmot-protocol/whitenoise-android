@@ -221,7 +221,7 @@ internal class AppNetworkConnectivity(
                         networkCapabilities: android.net.NetworkCapabilities,
                     ) {
                         if (!activeDefaultNetwork.isCurrent(network.networkHandle)) return
-                        systemSaverRestrictedSnapshot = context.readSystemSaverRestrictingAutomaticDownloads()
+                        noteSystemSaverRestricted(context.readSystemSaverRestrictingAutomaticDownloads())
                         noteActiveNetworkSnapshot(
                             isOnline = true,
                             networkTypes = networkTypesFor(networkCapabilities),
@@ -235,7 +235,7 @@ internal class AppNetworkConnectivity(
                                 networkHandle = network.networkHandle,
                                 replacementNetworkHandle = replacement?.networkHandle,
                             ) ?: return
-                        systemSaverRestrictedSnapshot = context.readSystemSaverRestrictingAutomaticDownloads()
+                        noteSystemSaverRestricted(context.readSystemSaverRestrictingAutomaticDownloads())
                         noteActiveNetworkSnapshot(
                             isOnline = update.hasActiveNetwork,
                             identityChanged = update.identityChanged,
@@ -270,6 +270,8 @@ internal class AppNetworkConnectivity(
             }
         runCatchingCancellable {
             ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            // Re-read after registration to close the window between the startup seed and receiver attachment.
+            noteSystemSaverRestricted(context.readSystemSaverRestrictingAutomaticDownloads())
         }.onFailure {
             appStateDebug(it) { "system saver receiver registration failed: ${it.readableMessage()}" }
         }

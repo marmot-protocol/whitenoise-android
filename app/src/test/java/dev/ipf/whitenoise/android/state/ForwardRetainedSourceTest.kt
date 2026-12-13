@@ -31,6 +31,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.IOException
 import java.io.OutputStream
 import java.lang.reflect.Proxy
 import java.util.concurrent.atomic.AtomicInteger
@@ -307,6 +308,32 @@ class ForwardRetainedSourceTest {
         assertArrayEquals(DOWNLOADED, plaintext)
         assertEquals("native explicit transfer must be requested once", 1, nativeExplicitRequests.get())
         assertEquals("legacy downloadMedia must not be called when native transfer succeeds", 0, downloads.get())
+    }
+
+    /** Failing to read retained bytes after native READY throws instead of duplicating via downloadMedia. */
+    @Test
+    fun missingRetainedBytesAfterNativeReadyThrowsWithoutCallingLegacyDownloadMedia() {
+        val appState = appState()
+        val nativeMessageId = "0e".repeat(32)
+        val nativeRequest =
+            AttachmentTransferRequest(
+                accountRef = ACCOUNT,
+                groupIdHex = SOURCE_GROUP,
+                messageIdHex = nativeMessageId,
+                attachmentIndex = 0,
+                sourceMessageIdHex = nativeMessageId,
+            )
+        val failure =
+            runCatching {
+                await(
+                    appState.mutationsScope.async {
+                        appState.materializeAttachmentPlaintextIsolated(nativeRequest, reference()) { null }
+                    },
+                )
+            }.exceptionOrNull()
+        assertTrue("expected IOException when retained bytes are missing: $failure", failure is IOException)
+        assertEquals("native explicit transfer must be requested once", 1, nativeExplicitRequests.get())
+        assertEquals("legacy downloadMedia must not be called when a native target exists", 0, downloads.get())
     }
 
     /** Builds a diagnostics owner whose recorder appends only phase, result and layer. */
