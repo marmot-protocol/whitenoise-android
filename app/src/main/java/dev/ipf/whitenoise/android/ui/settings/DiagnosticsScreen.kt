@@ -266,7 +266,7 @@ internal fun DiagnosticsContent(
                     onDismissRequest = { showActions = false },
                     modifier = Modifier.testTag("diagnostics.actions.menu"),
                     items =
-                        listOf(
+                        listOfNotNull(
                             WhiteNoiseMenuItem(
                                 label = stringResource(R.string.diagnostics_health),
                                 icon = R.drawable.ic_bug_report,
@@ -279,7 +279,7 @@ internal fun DiagnosticsContent(
                                 onClick = onSendToSelf,
                                 enabled = state.sendToSelfEnabled,
                                 modifier = Modifier.testTag("diagnostics.action.test"),
-                            ),
+                            ).takeIf { LocalFirstRunSettings.current == null },
                             WhiteNoiseMenuItem(
                                 label = stringResource(R.string.clear),
                                 icon = R.drawable.ic_delete,
@@ -416,6 +416,7 @@ private fun DiagnosticsHealthSheet(
                 .padding(bottom = 24.dp),
         ) {
             WhiteNoiseSheetHeader(stringResource(R.string.diagnostics_health), onClose = close)
+            val canPing = LocalFirstRunSettings.current == null
             SettingsGroup {
                 row("refresh") { context ->
                     SettingsAction(
@@ -427,24 +428,22 @@ private fun DiagnosticsHealthSheet(
                         leading = { SettingsLeadingIcon(R.drawable.ic_refresh) },
                     )
                 }
-                row("send") { context ->
-                    SettingsAction(
-                        context,
-                        stringResource(R.string.send_to_self),
-                        onSendToSelf,
-                        modifier = Modifier.testTag("diagnostics.health.test"),
-                        enabled = state.sendToSelfEnabled,
-                        explanation = stringResource(R.string.explanation_privacy_diagnostics_send_to_self),
-                        leading = { SettingsLeadingIcon(R.drawable.ic_send) },
-                    )
+                if (canPing) {
+                    row("send") { context ->
+                        SettingsAction(
+                            context,
+                            stringResource(R.string.send_to_self),
+                            onSendToSelf,
+                            modifier = Modifier.testTag("diagnostics.health.test"),
+                            enabled = state.sendToSelfEnabled,
+                            explanation = stringResource(R.string.explanation_privacy_diagnostics_send_to_self),
+                            leading = { SettingsLeadingIcon(R.drawable.ic_send) },
+                        )
+                    }
                 }
             }
             if (DiagnosticsSection.Performance in state.sections) {
-                PerformanceDiagnosticsGroup(
-                    status = state.performanceStatus,
-                    onEnabledChange = onPerformanceEnabledChange,
-                    onCopy = onCopyPerformanceLogs,
-                )
+                PerformanceDiagnosticsGroup(state.performanceStatus, onPerformanceEnabledChange, onCopyPerformanceLogs)
             }
             SettingsSection(stringResource(R.string.relay_health))
             if (state.showRelayHealthEmptyState) {

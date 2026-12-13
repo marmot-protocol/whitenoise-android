@@ -20,7 +20,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -39,7 +38,10 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+
+private val ProviderLabelPadding = Modifier.padding(horizontal = WhiteNoiseSheetInset, vertical = Dimens.spaceLg)
 
 /** Re-enumerates on entry and return from provider setup. This list belongs only to this UI. */
 @Composable
@@ -123,13 +125,13 @@ internal fun DictationProviderSheet(
                 )
             }
             if (providers == null) {
-                item { Text(stringResource(R.string.dictation_provider_loading), Modifier.padding(16.dp)) }
+                item { Text(stringResource(R.string.dictation_provider_loading), ProviderLabelPadding) }
             } else if (providers.isEmpty()) {
-                item { Text(stringResource(R.string.dictation_provider_empty), Modifier.padding(16.dp)) }
+                item { Text(stringResource(R.string.dictation_provider_empty), ProviderLabelPadding) }
             } else {
                 providers.forEach { provider ->
                     item(key = provider.packageName) {
-                        Text(provider.appName, Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
+                        Text(provider.appName, ProviderLabelPadding, style = MaterialTheme.typography.titleMedium)
                     }
                     provider.choices.forEach { choice ->
                         item(key = choice.component.flattenToString()) {

@@ -8,9 +8,7 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.security.GeneralSecurityException
 import java.security.SecureRandom
-import javax.crypto.Cipher
 import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /** Keeps one wrapped software cache key in no-backup storage. All key and file work runs off main. */
@@ -25,6 +23,7 @@ internal class EnvelopeCacheKeyProvider(
     private val pendingResetMarker: File
         get() = File("${wrapped.baseFile.path}.reset-pending")
 
+    /** Returns the cached software key, unwrapping it from disk or creating/recovering it on first use. */
     @Synchronized
     fun getOrCreate(): SecretKey {
         cached?.let { return it }
@@ -47,18 +46,17 @@ internal class EnvelopeCacheKeyProvider(
     fun clear() {
         val backup = File("${wrapped.baseFile.path}.bak")
         val marker = pendingResetMarker
-        val hasEnvelope = wrapped.baseFile.exists() || backup.exists()
-        val hadKey = cached != null || hasEnvelope || marker.exists()
+        val hadKey = cached != null || wrapped.baseFile.exists() || backup.exists() || marker.exists()
         cached = null
         wrapped.delete()
         val keyReset =
             if (hadKey) {
                 runCatching {
                     resetWrappingKey()
-                    deletePendingResetMarker(marker)
-                }.onFailure { failure ->
-                    writePendingResetMarker(marker, failure)
-                }
+                    if (marker.exists() && !marker.delete()) {
+                        throw IOException("Could not clear display avatar key reset marker")
+                    }
+                }.onFailure { failure -> writePendingResetMarker(marker, failure) }
             } else {
                 Result.success(Unit)
             }
@@ -67,9 +65,8 @@ internal class EnvelopeCacheKeyProvider(
                 if (!clearDerivatives()) throw IOException("Could not clear display avatar files")
             }
         keyReset
-            .onFailure { keyFailure ->
-                diskClear.exceptionOrNull()?.let(keyFailure::addSuppressed)
-            }.getOrThrow()
+            .onFailure { keyFailure -> diskClear.exceptionOrNull()?.let(keyFailure::addSuppressed) }
+            .getOrThrow()
         diskClear.getOrThrow()
     }
 
@@ -84,18 +81,13 @@ internal class EnvelopeCacheKeyProvider(
         }.onFailure(cause::addSuppressed)
     }
 
-    /** Removes the pending-reset marker once the Keystore wrapping alias has been reset. */
-    private fun deletePendingResetMarker(marker: File) {
-        if (marker.exists() && !marker.delete()) {
-            throw IOException("Could not clear display avatar key reset marker")
-        }
-    }
-
+    /** Discards an unreadable or unauthentic envelope and creates a fresh key. */
     private fun recover(): SecretKey {
         clear()
         return create()
     }
 
+    /** Reads the exact-length key envelope, rejecting truncated or trailing bytes. */
     private fun readEnvelope(): ByteArray {
         val envelope = ByteArray(ENVELOPE_BYTES)
         DataInputStream(wrapped.openRead()).use { stream ->
@@ -105,17 +97,15 @@ internal class EnvelopeCacheKeyProvider(
         return envelope
     }
 
+    /** Validates the envelope header before using the wrapping key, then authenticates and decrypts the key. */
     private fun unwrap(): SecretKey {
         val envelope = readEnvelope()
         val header = ByteBuffer.wrap(envelope)
-        val validHeader = header.int == MAGIC && header.short == VERSION && header.short.toInt() == IV_BYTES
+        val validHeader = header.int == MAGIC && header.short == VERSION && header.short.toInt() == AES_GCM_IV_BYTES
         if (!validHeader) throw IOException("Invalid display avatar key envelope")
-        val iv = ByteArray(IV_BYTES)
-        header.get(iv)
-        val cipher = Cipher.getInstance(ALGORITHM)
-        cipher.init(Cipher.DECRYPT_MODE, wrappingKey.getOrCreate(), GCMParameterSpec(TAG_BITS, iv))
-        cipher.updateAAD(associatedData)
-        val raw = cipher.doFinal(envelope, PREFIX_BYTES + IV_BYTES, WRAPPED_BYTES)
+        val iv = ByteArray(AES_GCM_IV_BYTES).also(header::get)
+        val cipher = newAesGcmDecryptCipher(wrappingKey.getOrCreate(), iv, associatedData)
+        val raw = cipher.doFinal(envelope, PREFIX_BYTES + AES_GCM_IV_BYTES, WRAPPED_BYTES)
         return try {
             if (raw.size != KEY_BYTES) throw IOException("Invalid display avatar key size")
             SecretKeySpec(raw, "AES")
@@ -124,25 +114,23 @@ internal class EnvelopeCacheKeyProvider(
         }
     }
 
+    /** Generates a new key, commits it with fsync and read-back verification, then notifies [onCreated]. */
     private fun create(): SecretKey {
         val raw = ByteArray(KEY_BYTES)
         SecureRandom().nextBytes(raw)
         try {
-            val cipher = Cipher.getInstance(ALGORITHM)
-            cipher.init(Cipher.ENCRYPT_MODE, wrappingKey.getOrCreate())
-            cipher.updateAAD(associatedData)
-            val iv = cipher.iv
-            if (iv.size != IV_BYTES) throw IOException("Invalid display avatar key IV size")
+            val cipher = newAesGcmEncryptCipher(wrappingKey.getOrCreate(), associatedData)
             val envelope =
                 ByteBuffer
                     .allocate(ENVELOPE_BYTES)
                     .putInt(MAGIC)
                     .putShort(VERSION)
-                    .putShort(IV_BYTES.toShort())
-                    .put(iv)
+                    .putShort(AES_GCM_IV_BYTES.toShort())
+                    .put(cipher.iv)
                     .put(cipher.doFinal(raw))
                     .array()
-            commitEnvelope(envelope)
+            wrapped.writeAtomically(envelope, sync = true)
+            if (!readEnvelope().contentEquals(envelope)) throw IOException("Could not commit display avatar key")
             runCatching(onCreated)
             return SecretKeySpec(raw, "AES")
         } finally {
@@ -150,29 +138,26 @@ internal class EnvelopeCacheKeyProvider(
         }
     }
 
-    private fun commitEnvelope(envelope: ByteArray) {
-        val out = wrapped.startWrite()
-        try {
-            out.write(envelope)
-            out.fd.sync()
-            wrapped.finishWrite(out)
-        } catch (failure: IOException) {
-            wrapped.failWrite(out)
-            throw failure
-        }
-        if (!readEnvelope().contentEquals(envelope)) throw IOException("Could not commit display avatar key")
-    }
-
     private companion object {
-        const val ALGORITHM = "AES/GCM/NoPadding"
         const val MAGIC = 0x574E4441
         const val VERSION: Short = 1
         const val PREFIX_BYTES = 8
-        const val IV_BYTES = 12
         const val KEY_BYTES = 32
-        const val TAG_BITS = 128
-        const val WRAPPED_BYTES = KEY_BYTES + TAG_BITS / Byte.SIZE_BITS
-        const val ENVELOPE_BYTES = PREFIX_BYTES + IV_BYTES + WRAPPED_BYTES
+        const val WRAPPED_BYTES = KEY_BYTES + AES_GCM_TAG_BYTES
+        const val ENVELOPE_BYTES = PREFIX_BYTES + AES_GCM_IV_BYTES + WRAPPED_BYTES
         val associatedData = "whitenoise.display_avatars.dek.v1".encodeToByteArray() + byteArrayOf(0, VERSION.toByte())
     }
 }
+
+/** Binds a chunk's index and plaintext length to [payloadAad] so chunks cannot be reordered or truncated. */
+internal fun buildCacheChunkAad(
+    payloadAad: ByteArray,
+    chunkIndex: Int,
+    plaintextBytes: Int,
+): ByteArray =
+    payloadAad +
+        ByteBuffer
+            .allocate(Int.SIZE_BYTES * 2)
+            .putInt(chunkIndex)
+            .putInt(plaintextBytes)
+            .array()

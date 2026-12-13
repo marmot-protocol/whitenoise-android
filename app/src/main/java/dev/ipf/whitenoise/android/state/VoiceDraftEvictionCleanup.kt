@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.audio.VoiceDraftStore
 import dev.ipf.whitenoise.android.audio.VoiceNoteKey
+import dev.ipf.whitenoise.android.media.writeAtomically
 import dev.ipf.whitenoise.android.ui.conversation.composer.voiceReviewRecoveryOwner
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -30,7 +31,6 @@ internal class VoiceDraftEvictionJournal(
     private val directory: File,
 ) {
     /** Commits the exact account and chat under a hashed filename before the retry can be lost. */
-    @Suppress("TooGenericExceptionCaught") // Release AtomicFile's temporary output on any failed write.
     fun stage(
         key: VoiceNoteKey,
         confirmed: Boolean,
@@ -45,15 +45,7 @@ internal class VoiceDraftEvictionJournal(
                     .toString()
                     .toByteArray(Charsets.UTF_8)
             val file = fileFor(key)
-            val output = file.startWrite()
-            try {
-                output.write(data)
-                output.fd.sync()
-            } catch (failure: Throwable) {
-                file.failWrite(output)
-                throw failure
-            }
-            file.finishWrite(output)
+            file.writeAtomically(data, sync = true)
             file.readFully().contentEquals(data)
         }.getOrDefault(false)
 

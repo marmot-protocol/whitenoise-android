@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wide_group_messages">Mensajes de grupo anchos</string>
+    <string name="wide_group_messages_subtitle">Oculta las fotos del remitente junto a los mensajes de grupo para dar más ancho.</string>
+    <string name="wide_group_messages_explanation">Oculta las fotos de perfil junto a los mensajes entrantes del grupo para que las burbujas se alineen al borde con más ancho. Los nombres siguen dentro del mensaje.</string>
+    <string name="wide_group_messages_use_default_off">Usar predeterminado (Desactivado)</string>
+    <string name="wide_group_messages_use_default_on">Usar predeterminado (Activado)</string>
+    <string name="wide_group_messages_on">Activado</string>
+    <string name="wide_group_messages_off">Desactivado</string>
+    <string name="settings_search_alias_wide_group_messages">vista ancha ancho completo burbuja avatar foto grupo diseño</string>
+</resources>

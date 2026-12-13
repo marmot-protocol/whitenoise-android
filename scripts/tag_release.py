@@ -13,9 +13,11 @@ import zipfile
 if __package__:
     from . import check_marmotkit_release_channel as channel
     from . import release_bundle as bundle
+    from . import require_green_android_ci as android_ci
 else:
     import check_marmotkit_release_channel as channel
     import release_bundle as bundle
+    import require_green_android_ci as android_ci
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -109,6 +111,7 @@ def create_release_tag(
         f"Build {build_run_id} has versionCode {manifest['versionCode']}, expected {version_code}",
     )
     repro = bundle.verify_repro_passed(head)
+    android_ci.require_green("master", head)
 
     message = build_tag_message(
         version,

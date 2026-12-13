@@ -29,6 +29,7 @@
     <string name="explanation_privacy_data_queue_restart">Ottaa automaattiset lataukset taas käyttöön, jotta ne noudattavat jälleen verkkosääntöjäsi.</string>
     <string name="explanation_privacy_data_quality">Valitsee tästä eteenpäin lähettämiesi kuvien ja ääniviestien koon. Videoita ja äänitiedostoja ei koskaan koodata uudelleen, eivätkä jo lähettämäsi viestit muutu.</string>
     <string name="explanation_privacy_data_jpeg_previews">Näyttää keskusteluissa esikatselut julkisista JPEG-kuvalinkeistä. Se on oletuksena pois päältä, koska Blossom-linkki voi paljastaa IP-osoitteesi palvelimelle. Poistaminen käytöstä tyhjentää jo ladatut esikatselut, ja linkit avautuvat edelleen.</string>
+    <string name="explanation_privacy_data_remote_giphy">Hakee keskusteluissa vastaanotetut GIPHY-linkit automaattisesti. Oletuksena pois päältä, koska GIFin lataaminen jakaa IP-osoitteesi ja pyydetyn GIFin GIPHYlle. Kun asetus on pois, napauta GIF-korttia ladataksesi sen tarvittaessa.</string>
     <string name="explanation_privacy_data_manage_storage">Avaa näkymän siitä, mitä White Noise tallentaa tälle laitteelle, ja työkalut tilan vapauttamiseen.</string>
     <string name="explanation_privacy_storage_retry">Yrittää ladata tallennustilan tiedot uudelleen.</string>
     <string name="explanation_privacy_storage_largest">Avaa luettelon tämän laitteen suurimmista liitteistä suurimmasta alkaen. Voit valita niistä joitakin ja poistaa ne. Viestit säilyvät, ja voit ladata liitteet uudelleen niin kauan kuin lähettäjän kopio on saatavilla.</string>

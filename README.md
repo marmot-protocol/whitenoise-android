@@ -74,43 +74,43 @@ batch related edits into one candidate push, reuse matching results, retry diagn
 transient failures selectively, and request preview APKs only when testing needs them.
 Core code validation and final readiness/merge requirements remain mandatory.
 
-Every pull request to `master` or `develop` and every push to `master` starts
+Every pull request or push to `master` or `develop` starts
 `.github/workflows/android-ci.yml`. The workflow uses read-only credentials and public build inputs. Existing detekt findings remain frozen in
 `config/detekt/detekt-baseline.xml`.
 
-With the queue precheck switch unset, ready PRs run the complete Zapstore unit,
+With the queue precheck switch unset, ready PRs into `master` run the complete Zapstore unit,
 Roborazzi, coverage and Android lint checks. Play compilation and flavor-sensitive
 unit tests run separately. Both distributions retain Android-test Kotlin
 compilation. Tooling runs ktlint, detekt, signing/security contracts and Baseline
-Profile verification. Legacy drafts defer the heavier ready lanes. Master,
-scheduled and manual core runs execute both distributions. Separate runners
-shorten the serial path while repeating setup; compare wall time and summed
-runner minutes. Local contributors can use `-PciTestForks=3` when appropriate
-for their machine; agents run CI-covered checks on GitHub.
+Profile verification. Legacy drafts defer the heavier ready lanes. Pushes to
+`develop` and `master` and scheduled and manual core runs execute both
+distributions. Separate runners shorten the serial path while repeating setup.
+Compare wall time and summed runner minutes. Local contributors can use
+`-PciTestForks=3` when appropriate for their machine.
 
-The [CI request policy](docs/ci-request-policy.md#queue-gated-pr-feedback-and-full-integration)
-describes the opt-in `ANDROID_CI_MODE=merge-queue` mode. Ordinary PRs then use
-separate Zapstore and Play main/unit/Android-test Kotlin/Java compile jobs plus
-style, tooling and security checks, and verify Zapstore screenshot goldens by
-running only their registered owner tests. Full suites, Kover, lint and baseline
-packaging run at integration. Every merge group runs the full core matrix;
-`ci:full`, risky inputs or unknown classification evidence also select it on PRs.
-Activation remains gated on native queue enforcement, independent integration
-authorization and verified source-owner recovery; this change does not activate it.
+Ordinary `develop` PRs compile Play and Zapstore app, unit-test and instrumented-test sources
+and run static checks. Visual changes use the precheck,
+including hosted Zapstore screenshot verification. The same precheck serves
+eligible `master` PRs with `ANDROID_CI_MODE=merge-queue`. The full matrix runs on
+`develop` pushes, in every `master` merge group, and on PRs with risky inputs or
+`ci:full`. A separate workflow cancels older `develop` push runs after checking
+the current tip. Set `ANDROID_DEVELOP_CI_MODE=full` to restore the full PR
+matrix on `develop`. See the [CI request policy](docs/ci-request-policy.md#queue-gated-pr-feedback-and-full-integration).
 
 The existing `Compile, test, ktlint, detekt, Android lint` aggregate remains the
 required context. It checks explicit mode and exact expected job outcomes;
 unexpected skips, failures, cancellations and missing classification fail closed.
-Drafts use `… (draft fast lane)`; readiness requires the ready-head context. In activated mode,
-marking a draft ready starts another precheck unless full preflight is selected.
-A direct merge requires full current-base qualification. The queue requires fresh full
-integration validation plus independent authorization.
+Drafts use `… (draft fast lane)`; readiness requires the ready-head context.
+Before a `develop` PR is ready for review, run the
+[local precommit gate](docs/ci-request-policy.md#local-precommit-gate) and record
+the results in the PR.
+A direct merge into `master` requires full current-base qualification. The queue
+requires fresh full integration validation plus independent authorization.
 
 Only ordinary Markdown changes in the complete PR diff can use the docs shortcut;
 tooling/manual-guide/metadata validators still run. The complete diff retains
-earlier code changes during docs fixups. Master stays fully checked in this
-first rollout. Compose compiler reports run on `master` pushes, nightly and manual
-dispatch only; PRs and merge groups skip them. Unsigned reproduction remains a
+earlier code changes during docs fixups. Compose compiler reports run on eligible
+branch pushes, nightly and manual dispatch. Unsigned reproduction remains a
 risk-selected supplemental campaign, including on merge groups. Separate release workflows retain their
 conservative qualification policy;
 release qualification remains tied to the exact release candidate.
@@ -231,8 +231,9 @@ It also reads these repository Actions secrets:
 - `WHITENOISE_STAGING_PUSH_SERVER_PUBKEY_HEX`
 - `WHITENOISE_PUSH_RELAY_HINT`
 
-Human contributors can run these checks locally before pushing. Coding agents
-use hosted CI and the [CI request policy](docs/ci-request-policy.md):
+Use `just precommit` and scoped local tests as described in the
+[CI request policy](docs/ci-request-policy.md). The individual Gradle tasks are
+also available for focused validation.
 
 ```bash
 ./gradlew :app:compileDevZapstoreDebugKotlin :app:compileDevPlayDebugKotlin
@@ -284,13 +285,11 @@ they are not app/runtime configuration. An `IllegalAccessException` mentioning
 test-JVM flags, not a screenshot mismatch; do not re-record baselines for it.
 
 Baseline PNGs live under `app/src/test/snapshots/` and are committed to git. CI
-runs the complete dev-debug unit suite with `-Proborazzi.test.verify=true`:
-ordinary pull requests run Zapstore only, and the merge queue, master pushes and
-full-matrix runs also run Play. In the merge-queue precheck mode, pull requests
-verify Zapstore goldens by running only the tests listed in the committed-baseline
-owner registry, `config/screenshot-baseline-owners.txt`, and fail if those tests
-leave any committed golden uncompared. The registry is also a static coverage
-contract and provides focused local regeneration filters.
+runs screenshot tests with `-Proborazzi.test.verify=true`. The full matrix runs
+both Play and Zapstore, including on `develop` pushes and in the release queue.
+PR prechecks verify Zapstore goldens by running the tests listed in
+`config/screenshot-baseline-owners.txt` and fail if any committed golden goes
+uncompared. The registry also provides focused local regeneration filters.
 Tests named `*ScreenshotTest` are included automatically; a mixed-name test that
 owns committed baselines lists its golden-producing methods there.
 `scripts/check_screenshot_baseline_owners.py` fails the tooling job when a capturing

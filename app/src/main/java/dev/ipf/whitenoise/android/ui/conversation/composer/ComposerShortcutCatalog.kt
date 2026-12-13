@@ -30,6 +30,7 @@ internal val ComposerShortcut.labelRes: Int
             ComposerShortcut.Contact -> R.string.attachment_device_contact
             ComposerShortcut.Poll -> R.string.poll_create
             ComposerShortcut.Sticker -> R.string.stickers_title
+            ComposerShortcut.Gif -> R.string.giphy_search_title
             ComposerShortcut.JumpTop -> R.string.scroll_to_top
             ComposerShortcut.JumpBottom -> R.string.scroll_to_bottom
             ComposerShortcut.Commands -> R.string.composer_agent_commands
@@ -54,6 +55,7 @@ internal val ComposerShortcut.iconRes: Int
             ComposerShortcut.Contact -> R.drawable.ic_settings_person_add
             ComposerShortcut.Poll -> R.drawable.ic_description
             ComposerShortcut.Sticker -> R.drawable.ic_sticker
+            ComposerShortcut.Gif -> R.drawable.ic_gif
             ComposerShortcut.JumpTop -> R.drawable.ic_jump_to_edge
             ComposerShortcut.JumpBottom -> R.drawable.ic_jump_to_bottom
             ComposerShortcut.Commands -> R.drawable.ic_slash_command
@@ -79,6 +81,7 @@ internal val ComposerShortcut.explanationRes: Int
             ComposerShortcut.Contact -> R.string.explanation_composer_contact
             ComposerShortcut.Poll -> R.string.explanation_composer_poll
             ComposerShortcut.Sticker -> R.string.explanation_composer_sticker
+            ComposerShortcut.Gif -> R.string.giphy_search_privacy
             ComposerShortcut.JumpTop -> R.string.explanation_composer_draft_top
             ComposerShortcut.JumpBottom -> R.string.explanation_composer_draft_bottom
             ComposerShortcut.Commands -> R.string.explanation_composer_agent_commands

@@ -1,6 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.whitenoise.android.appModuleFile
+import dev.ipf.whitenoise.android.appMainKotlinFiles
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.kotlinBlockFrom
@@ -45,12 +45,9 @@ class ComposerUploadCommitLockCoverageTest {
     @Test
     fun nativeComposerUploadsHaveNoOtherCaller() {
         val lines =
-            appModuleFile(MAIN_SOURCES)
-                .walkTopDown()
-                .filter { it.extension == "kt" }
+            appMainKotlinFiles()
                 .flatMap { file -> file.readLines().map { line -> file.name to line } }
                 .filter { (_, line) -> "fun " !in line }
-                .toList()
         val wrappers = lines.filter { (_, line) -> UPLOADS.any { line.calls(it.nativeCall) } }
         assertEquals("one call site per composer upload: $wrappers", UPLOADS.size, wrappers.size)
         NATIVE_UPLOADS.forEach { (call, owner) ->
@@ -104,7 +101,6 @@ class ComposerUploadCommitLockCoverageTest {
     )
 
     private companion object {
-        const val MAIN_SOURCES = "src/main/java"
         const val STATE = "src/main/java/dev/ipf/whitenoise/android/state"
         const val FUNNEL_FILE = "$STATE/ComposerUploadCommitLock.kt"
         val FUNNELS = listOf("uploadComposerSend", "uploadOutsideCommitLock")

@@ -96,4 +96,6 @@
     <string name="agent_overview_no_session_message">此代理尚未提供工作階段控制項。你可以開啟下方的「活動」查看聊天活動。</string>
     <string name="agent_account_badge_label">代理</string>
     <string name="agent_account_badge_description">AI 代理</string>
+    <string name="agent_setting_suggestions">僅供參考。可用選項取決於代理程式。</string>
+    <string name="agent_setting_no_choices">此代理程式尚未提供選項。</string>
 </resources>

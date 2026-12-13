@@ -114,6 +114,13 @@ private fun accountAndChatsHubEntries(): List<SettingsSearchEntry> =
             CatalogRow("enter_behavior", R.string.enter_key_behavior_title, "1"),
             CatalogRow("custom_emoji", R.string.custom_emoji, "1"),
             CatalogRow(
+                "wide_group_messages",
+                R.string.wide_group_messages,
+                "1",
+                summaryRes = R.string.wide_group_messages_subtitle,
+                aliasesRes = R.string.settings_search_alias_wide_group_messages,
+            ),
+            CatalogRow(
                 "quick_account_switching",
                 R.string.quick_account_switching,
                 "1",
@@ -223,6 +230,12 @@ private fun appearanceAndStorageSearchEntries(): List<SettingsSearchEntry> {
                 R.string.public_jpeg_previews_title,
                 "9",
                 summaryRes = R.string.public_jpeg_previews_privacy,
+            ),
+            CatalogRow(
+                "remote_giphy_auto_load",
+                R.string.remote_giphy_auto_load_title,
+                "9",
+                summaryRes = R.string.remote_giphy_auto_load_privacy,
             ),
         )
 }

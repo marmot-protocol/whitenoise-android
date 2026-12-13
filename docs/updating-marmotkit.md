@@ -316,12 +316,12 @@ Android CI run so additions, removals, and signature changes are explicit.
 
 ## 3. Validate the consumer
 
-Run `git diff --check` and the manual-guide preflight locally. All CI-covered
-compilation, tests and lint run on hosted GitHub CI, including
+Run `just precommit` and affected local tests under the
+[CI request policy](ci-request-policy.md#local-precommit-gate).
+MarmotKit pin changes get full hosted CI, including
 `:app:stageMarmotKitApiSignature`, Kotlin compilation and the artifact-preparation
-contract tests. The staging command above describes the hosted review process;
-do not duplicate it locally. Local archive hashing, manifest/ELF inspection and
-static generated-source comparison remain required before changing the pin.
+contracts. Local archive hashing, manifest and ELF inspection, and static
+generated-source comparison remain required before changing the pin.
 
 In the pull request, confirm these CI paths complete:
 

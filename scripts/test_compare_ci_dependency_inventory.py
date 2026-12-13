@@ -23,7 +23,7 @@ class CiInventoryComparisonTest(unittest.TestCase):
         stream = io.BytesIO()
         with zipfile.ZipFile(stream, 'w') as archive:
             archive.writestr('inventory/selected.json', json.dumps(inventory))
-        run = {'id': 1, 'head_sha': SOURCE, 'head_branch': 'master', 'event': 'push', 'conclusion': 'success',
+        run = {'id': 1, 'head_sha': SOURCE, 'head_branch': 'develop', 'event': 'push', 'conclusion': 'success',
                'path': '.github/workflows/android-ci.yml', 'repository': {'full_name': ci.REPOSITORY},
                'head_repository': {'full_name': ci.REPOSITORY}}
         responses = [{'workflow_runs': [run]}, {'artifacts': [
@@ -32,14 +32,15 @@ class CiInventoryComparisonTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary); after = root / 'after.json'; output = root / 'delta.json'
             after.write_text(json.dumps(inventory))
-            with mock.patch.object(ci, 'api', side_effect=responses), mock.patch('sys.argv', [
-                    'compare', '--base-source', SOURCE, '--artifact-name', 'fixture',
+            with mock.patch.object(ci, 'api', side_effect=responses) as api, mock.patch('sys.argv', [
+                    'compare', '--base-source', SOURCE, '--base-branch', 'develop', '--artifact-name', 'fixture',
                     '--after', str(after), '--after-source', SOURCE, '--output', str(output)]):
                 ci.main()
             delta = json.loads(output.read_text())
             self.assertEqual(delta['status'], 'compared')
             self.assertEqual(delta['baseline'], {'run_id': 1, 'artifact_id': 2})
             self.assertEqual(delta['added'], [])
+            self.assertIn(f'&branch=develop&head_sha={SOURCE}&', api.call_args_list[0].args[0])
 
     def test_large_valid_baseline_retains_a_bounded_uncompressed_limit(self):
         """Current tooling inventories exceed 32 MiB; oversized members still fail closed."""
@@ -110,9 +111,10 @@ class CiInventoryComparisonTest(unittest.TestCase):
         """An expired/missing baseline is not an empty comparison or a selection removal."""
         with mock.patch.object(ci, 'api', return_value={'workflow_runs': []}):
             self.assertIsNone(ci.baseline(SOURCE, 'fixture')[0])
-        with mock.patch.object(ci, 'api', return_value={'workflow_runs': [{'head_sha': 'b' * 40}]}):
-            with self.assertRaisesRegex(ValueError, 'Wrong-source'):
-                ci.baseline(SOURCE, 'fixture')
+        for run in ({'head_sha': 'b' * 40}, {'head_sha': SOURCE, 'head_branch': 'master'}):
+            with self.subTest(run=run), mock.patch.object(ci, 'api', return_value={'workflow_runs': [run]}):
+                with self.assertRaisesRegex(ValueError, 'Wrong-source'):
+                    ci.baseline(SOURCE, 'fixture', branch='develop')
 
     def test_non_json_api_response_is_retrieval_unavailable(self):
         """Error pages and truncated metadata are transport gaps, not invalid retained inventories."""

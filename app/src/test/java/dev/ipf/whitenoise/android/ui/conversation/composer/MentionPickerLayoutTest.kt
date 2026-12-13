@@ -9,12 +9,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
@@ -27,7 +29,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** The mention box is a plain list of names, capped at five rows, with no heading or secondary line. */
+/** The mention box is a plain lazy list of matching names with no heading or secondary line. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 class MentionPickerLayoutTest {
@@ -45,7 +47,8 @@ class MentionPickerLayoutTest {
                 }
             }
         }
-        composeRule.onNodeWithText("Member 5").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag(MENTION_PICKER_LIST_TAG).performScrollToNode(hasText("Member 5"))
+        composeRule.onNodeWithText("Member 5").assertIsDisplayed()
         composeRule.runOnIdle { matches = (6..10).map(::candidate) }
         composeRule.onNodeWithText("Member 6").assertIsDisplayed()
     }
@@ -60,20 +63,21 @@ class MentionPickerLayoutTest {
             nip05 = "member$index@example.com",
         )
 
-    /** At most five names render, and the nip-05 subtitle is not part of a row. */
+    /** Matches beyond the fifth remain scrollable and selectable, and nip-05 subtitles stay hidden (#5201). */
     @Test
-    fun atMostFiveNamesRenderWithoutSecondaryLines() {
-        val candidates = (1..8).map(::candidate)
+    fun allMatchesRemainScrollableAndSelectableWithoutSecondaryLines() {
+        val candidates = (1..10).map(::candidate)
+        val picked = mutableListOf<String>()
         composeRule.setContent {
             WhiteNoiseTheme {
-                MentionPicker(candidates = candidates, onPick = {})
+                MentionPicker(candidates = candidates, onPick = { picked += it.displayName })
             }
         }
 
-        assertEquals(5, MENTION_PICKER_MAX_ROWS)
-        composeRule.onNodeWithText("Member 5").assertExists()
-        composeRule.onNodeWithText("Member 6").assertDoesNotExist()
         composeRule.onAllNodesWithText("member1@example.com").assertCountEquals(0)
+        composeRule.onNodeWithTag(MENTION_PICKER_LIST_TAG).performScrollToNode(hasText("Member 8"))
+        composeRule.onNodeWithText("Member 8").assertIsDisplayed().performClick()
+        assertEquals(listOf("Member 8"), picked)
     }
 
     /** Picking a row reports that candidate through the row's accessible label. */

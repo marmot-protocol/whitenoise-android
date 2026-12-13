@@ -3,7 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation.nostr
 import dev.ipf.whitenoise.android.core.nostr.NostrEvent
 
 /** Maps a verified Nostr event into the bounded presentation model used by cards and readers. */
-internal fun NostrEvent.toCardModel(): NostrEventCardModel {
+internal fun NostrEvent.toCardModel(rawJson: String? = null): NostrEventCardModel {
     val cardKind = cardKind()
     val videoMetadata = videoMetadata()
     val tagTitle =
@@ -26,6 +26,7 @@ internal fun NostrEvent.toCardModel(): NostrEventCardModel {
         imageUrls = if (cardKind == NostrEventCardKind.Git) emptyList() else imageMetadataUrls(),
         publishedAt = if (cardKind == NostrEventCardKind.Article) publishedAtSeconds() else null,
         fileSizeBytes = if (cardKind == NostrEventCardKind.File) firstSafeTag("size")?.asByteCount() else null,
+        rawEventData = toRawData(rawJson = rawJson ?: toJson()),
     )
 }
 

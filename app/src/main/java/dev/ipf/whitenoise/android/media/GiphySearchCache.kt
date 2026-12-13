@@ -3,101 +3,87 @@ package dev.ipf.whitenoise.android.media
 import android.os.SystemClock
 import java.util.Locale
 
+private enum class GiphyCacheMode { Search, Trending }
+
+private data class GiphyCacheKey(
+    val mode: GiphyCacheMode,
+    val language: String,
+    val query: String,
+    val offset: Int,
+)
+
+/** Normalizes [query], [language], and [offset] into a search key, or returns null for invalid inputs. */
+private fun giphySearchCacheKey(
+    query: String,
+    language: String,
+    offset: Int,
+): GiphyCacheKey? {
+    val normalizedQuery = query.trim().lowercase(Locale.ROOT)
+    return if (offset < 0 || normalizedQuery.isEmpty()) {
+        null
+    } else {
+        val normalizedLang = language.trim().lowercase(Locale.ROOT).ifBlank { "en" }
+        GiphyCacheKey(GiphyCacheMode.Search, normalizedLang, normalizedQuery, offset)
+    }
+}
+
+/** Builds a trending cache key for [offset], or returns null when [offset] is negative. */
+private fun giphyTrendingCacheKey(offset: Int): GiphyCacheKey? =
+    when {
+        offset < 0 -> null
+        else -> GiphyCacheKey(GiphyCacheMode.Trending, "", "", offset)
+    }
+
 /**
- * Bounded in-memory LRU + TTL cache for GIPHY search responses keyed by `(language, normalized query)`.
- * Reopening the picker or revisiting a recent query avoids repeating the JSON search call.
+ * Bounded in-memory LRU + TTL cache for GIPHY search and trending pages keyed by
+ * `(mode, language, normalized query, offset)`. Reopening the picker or revisiting a recent page
+ * avoids repeating the JSON request.
  */
 internal class GiphySearchCache(
-    private val ttlMillis: Long = DEFAULT_TTL_MILLIS,
-    private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
-    private val nowMillis: () -> Long = SystemClock::elapsedRealtime,
+    ttlMillis: Long = DEFAULT_TTL_MILLIS,
+    maxEntries: Int = DEFAULT_MAX_ENTRIES,
+    nowMillis: () -> Long = SystemClock::elapsedRealtime,
 ) {
-    private data class CacheKey(
-        val language: String,
-        val query: String,
-    )
+    private val store = BoundedTtlLruCache<GiphyCacheKey, GiphySearchPage>(ttlMillis, maxEntries, nowMillis)
 
-    private data class Entry(
-        val results: List<GiphySearchResult>,
-        val expiresAtMillis: Long,
-    )
+    /** Captures the current clear generation so in-flight requests cannot repopulate after [clear]. */
+    fun currentGeneration(): Long = store.currentGeneration()
 
-    private val lock = Any()
-    private val entries = LinkedHashMap<CacheKey, Entry>(INITIAL_CAPACITY, LOAD_FACTOR, true)
-    private var generation = 0L
-
-    /** Captures the current clear generation so in-flight searches cannot repopulate after [clear]. */
-    fun currentGeneration(): Long = synchronized(lock) { generation }
-
-    /** Returns unexpired cached results for normalized ([query], [language]), or null on miss. */
-    fun get(
+    /** Returns an unexpired cached search page for ([query], [language], [offset]), or null on miss. */
+    fun getSearchPage(
         query: String,
         language: String,
-    ): List<GiphySearchResult>? {
-        val key = keyOf(query, language) ?: return null
-        val now = nowMillis()
-        return synchronized(lock) {
-            pruneExpiredLocked(now)
-            entries[key]?.takeIf { now < it.expiresAtMillis }?.results
-        }
-    }
+        offset: Int = 0,
+    ): GiphySearchPage? = giphySearchCacheKey(query, language, offset)?.let(store::get)
 
-    /** Stores [results] for normalized ([query], [language]) if [expectedGeneration] still matches, trimming LRU. */
-    fun put(
+    /** Stores a cached search [page] if [expectedGeneration] still matches, trimming LRU entries. */
+    fun putSearchPage(
         query: String,
         language: String,
-        results: List<GiphySearchResult>,
+        offset: Int = 0,
+        page: GiphySearchPage,
         expectedGeneration: Long? = null,
     ) {
-        val key = keyOf(query, language) ?: return
-        val now = nowMillis()
-        synchronized(lock) {
-            if (expectedGeneration == null || expectedGeneration == generation) {
-                pruneExpiredLocked(now)
-                entries[key] = Entry(results, now + ttlMillis)
-                val iterator = entries.entries.iterator()
-                while (entries.size > maxEntries && iterator.hasNext()) {
-                    iterator.next()
-                    iterator.remove()
-                }
-            }
-        }
+        giphySearchCacheKey(query, language, offset)?.let { store.put(it, page, expectedGeneration) }
     }
 
-    /** Evicts all cached search responses and advances the generation fence. */
-    fun clear() {
-        synchronized(lock) {
-            generation += 1L
-            entries.clear()
-        }
+    /** Returns an unexpired cached trending page for [offset], or null on miss. */
+    fun getTrendingPage(offset: Int = 0): GiphySearchPage? = giphyTrendingCacheKey(offset)?.let(store::get)
+
+    /** Stores a cached trending [page] for [offset] if [expectedGeneration] still matches. */
+    fun putTrendingPage(
+        offset: Int = 0,
+        page: GiphySearchPage,
+        expectedGeneration: Long? = null,
+    ) {
+        giphyTrendingCacheKey(offset)?.let { store.put(it, page, expectedGeneration) }
     }
 
-    /** Normalizes [query] and [language] into a lookup key, or returns null for blank queries. */
-    private fun keyOf(
-        query: String,
-        language: String,
-    ): CacheKey? {
-        val normalizedQuery = query.trim().lowercase(Locale.ROOT)
-        if (normalizedQuery.isEmpty()) return null
-        val normalizedLang = language.trim().lowercase(Locale.ROOT).ifBlank { "en" }
-        return CacheKey(normalizedLang, normalizedQuery)
-    }
-
-    /** Drops expired entries while holding [lock]. */
-    private fun pruneExpiredLocked(nowMillis: Long) {
-        val iterator = entries.entries.iterator()
-        while (iterator.hasNext()) {
-            if (iterator.next().value.expiresAtMillis <= nowMillis) {
-                iterator.remove()
-            }
-        }
-    }
+    /** Evicts all cached search and trending responses and advances the generation fence. */
+    fun clear() = store.clear()
 
     companion object {
         val shared = GiphySearchCache()
-
-        private const val INITIAL_CAPACITY = 16
-        private const val LOAD_FACTOR = 0.75f
         const val DEFAULT_TTL_MILLIS = 5L * 60L * 1_000L
         const val DEFAULT_MAX_ENTRIES = 24
     }

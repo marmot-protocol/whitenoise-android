@@ -15,7 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.core.app.ActivityOptionsCompat
-import dev.ipf.whitenoise.android.motionOwnerSource
+import dev.ipf.whitenoise.android.mainMotionSource
 import dev.ipf.whitenoise.android.ui.conversation.share.PickContactPhoneRow
 import dev.ipf.whitenoise.android.ui.navigation.rememberProtectedShellSavedState
 import org.junit.Assert.assertEquals
@@ -26,7 +26,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
 
 /**
  * Runs the conversation's photo, document and contact launchers through the protected shell's lock
@@ -39,11 +38,7 @@ class AttachmentPickerAppLockCoverageTest {
 
     @Test
     fun conversationPickersShareTheOriginGuardedLauncher() {
-        val source =
-            sequenceOf(
-                File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt"),
-                File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt"),
-            ).first(File::isFile).motionOwnerSource()
+        val source = mainMotionSource("ui/conversation/ConversationScreen.kt")
         listOf(
             "val imagePickerLauncher =",
             "val cameraPermissionLauncher =",

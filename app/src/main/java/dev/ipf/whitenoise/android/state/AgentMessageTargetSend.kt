@@ -35,6 +35,29 @@ internal suspend fun WhiteNoiseAppState.addressGroupTextForAgent(
     return addressedToAgent(text, npub)
 }
 
+/**
+ * Addresses an attachment [caption] to the chat's targeted agent, as [addressGroupTextForAgent] does for typed text,
+ * then hands it to [send] on the main thread. With the agent's npub cached nothing suspends, so the send starts within
+ * the tap. A lookup that fails or is cancelled reports false through [onResult] and sends nothing.
+ */
+internal fun WhiteNoiseAppState.sendAgentAddressedCaption(
+    controller: ConversationController,
+    caption: String,
+    onResult: (Boolean) -> Unit,
+    send: (caption: String) -> Unit,
+) {
+    launchMutation {
+        var handedOff = false
+        try {
+            val addressed = addressGroupTextForAgent(controller, caption)
+            handedOff = true
+            send(addressed)
+        } finally {
+            if (!handedOff) onResult(false)
+        }
+    }
+}
+
 private fun WhiteNoiseAppState.currentControllerTargetHex(controller: ConversationController): String? =
     eligibleControllerTargetHex(
         controller = controller,

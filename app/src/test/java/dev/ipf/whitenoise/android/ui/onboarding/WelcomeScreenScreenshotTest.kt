@@ -1,9 +1,12 @@
 package dev.ipf.whitenoise.android.ui.onboarding
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -49,14 +52,39 @@ class WelcomeScreenScreenshotTest : ShotsComposeTest() {
 
     @Test fun signInLight() = render("sign_in_light", signIn = true)
 
-    @Test fun signInAmberBusyDark() =
+    /** First launch supplies the remote signer route. Amber appears on devices that have it installed. */
+    @Test fun signInWithSignersLight() {
+        render("sign_in_with_signers_light", signIn = true, amber = true, remoteSigner = true)
+        composeRule.onNodeWithTag("onboarding.sign_in.scan").assertIsDisplayed().assertIsEnabled()
+        composeRule.onNodeWithTag("onboarding.sign_in.remote_signer").assertIsDisplayed().assertIsEnabled()
+        composeRule.onNodeWithTag("onboarding.sign_in.amber").assertIsDisplayed().assertIsEnabled()
+        composeRule.onNodeWithTag("onboarding.sign_in.action").assertIsDisplayed()
+    }
+
+    /** The first-run signer list keeps the key field and both signer actions aligned. */
+    @Test fun signInWithSignersAmoled() =
+        render(
+            "sign_in_with_signers_amoled",
+            dark = true,
+            amoled = true,
+            signIn = true,
+            amber = true,
+            remoteSigner = true,
+        )
+
+    @Test fun signInAmberBusyDark() {
         render(
             "sign_in_amber_busy_dark",
             signIn = true,
             amber = true,
             busy = true,
             dark = true,
+            remoteSigner = true,
         )
+        composeRule.onNodeWithTag("onboarding.sign_in.amber").assertIsNotEnabled()
+        composeRule.onNodeWithTag("onboarding.sign_in.remote_signer").assertIsNotEnabled()
+        composeRule.onNodeWithTag("onboarding.sign_in.action").assertIsNotEnabled()
+    }
 
     /** Inline invalid key and outlined actions on true black. */
     @Test fun signInInvalidAmoled() =
@@ -69,7 +97,15 @@ class WelcomeScreenScreenshotTest : ShotsComposeTest() {
         )
 
     /** Form wrapping at 200% with the optional signer action. */
-    @Test fun signInRtlLargeText() = render("sign_in_rtl_200", signIn = true, amber = true, rtl = true, scale = 2f)
+    @Test fun signInRtlLargeText() =
+        render(
+            "sign_in_rtl_200",
+            signIn = true,
+            amber = true,
+            remoteSigner = true,
+            rtl = true,
+            scale = 2f,
+        )
 
     private fun render(
         name: String,
@@ -80,6 +116,7 @@ class WelcomeScreenScreenshotTest : ShotsComposeTest() {
         offline: Boolean = false,
         signIn: Boolean = false,
         amber: Boolean = false,
+        remoteSigner: Boolean = false,
         error: Boolean = false,
         rtl: Boolean = false,
         scale: Float = 1f,
@@ -98,6 +135,8 @@ class WelcomeScreenScreenshotTest : ShotsComposeTest() {
                         amberSignerAvailable = amber,
                         loggingInWithAmber = amber && busy,
                         amberSignInStage = 2,
+                        groupSignerOptions = true,
+                        onUseRemoteSigner = if (remoteSigner) ({}) else null,
                     )
                 } else {
                     OnboardingContent(

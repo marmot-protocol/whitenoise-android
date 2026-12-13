@@ -29,6 +29,7 @@
     <string name="explanation_privacy_data_queue_restart">重新开启自动下载，使其再次遵循你的网络规则。</string>
     <string name="explanation_privacy_data_quality">选择你今后发送的照片和语音消息的大小。视频和音频文件从不重新编码，已发送的消息不会改变。</string>
     <string name="explanation_privacy_data_jpeg_previews">在聊天中显示公开 JPEG 图片链接的预览。默认关闭，因为 Blossom 链接可能向其主机暴露你的 IP 地址。关闭会清除已加载的预览，链接仍可打开。</string>
+    <string name="explanation_privacy_data_remote_giphy">自动获取聊天中收到的 GIPHY 链接。默认关闭，因为加载 GIF 会向 GIPHY 分享你的 IP 地址和所请求的 GIF。关闭时，轻点任意 GIF 卡片即可按需加载。</string>
     <string name="explanation_privacy_data_manage_storage">打开一个视图，显示 White Noise 在此设备上存储的内容，并提供释放空间的工具。</string>
     <string name="explanation_privacy_storage_retry">重新尝试加载你的存储信息。</string>
     <string name="explanation_privacy_storage_largest">打开此设备上最大附件的列表，最大的排在最前。你可以选择其中一些并删除。消息会保留，只要发送者的副本仍然可用，你就可以重新下载附件。</string>

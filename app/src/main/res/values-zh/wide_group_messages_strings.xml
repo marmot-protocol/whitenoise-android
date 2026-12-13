@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wide_group_messages">宽幅群组消息</string>
+    <string name="wide_group_messages_subtitle">隐藏群组消息旁的发送者头像，以增加消息宽度。</string>
+    <string name="wide_group_messages_explanation">隐藏收到的群组消息旁的头像，让气泡贴近边缘并拥有更宽的显示空间。发送者名称仍保留在消息内。</string>
+    <string name="wide_group_messages_use_default_off">使用默认（关）</string>
+    <string name="wide_group_messages_use_default_on">使用默认（开）</string>
+    <string name="wide_group_messages_on">开</string>
+    <string name="wide_group_messages_off">关</string>
+    <string name="settings_search_alias_wide_group_messages">宽屏 宽视图 全宽 气泡 头像 群组 布局</string>
+</resources>

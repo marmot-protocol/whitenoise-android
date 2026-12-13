@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Surface
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -33,7 +32,7 @@ import dev.ipf.whitenoise.android.state.ComposerToolbarLayout
 import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
 import dev.ipf.whitenoise.android.state.ComposerVoicePlacement
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
-import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
+import dev.ipf.whitenoise.android.ui.setFeatureShotSurface
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +41,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
+import kotlin.math.abs
 
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ComposerToolbarScreenshotTest : ShotsComposeTest() {
@@ -76,24 +76,7 @@ class ComposerToolbarScreenshotTest : ShotsComposeTest() {
     @Test fun expandedAmoled() = capture("expanded_amoled", custom, dark = true, amoled = true)
 
     @Test fun wrappedRtlLargeFont() {
-        capture(
-            "wrapped_rtl_large",
-            ComposerToolbarSettings(
-                ComposerShortcut.entries,
-                ComposerToolbarLayout.AlwaysExpanded,
-                rightShortcuts =
-                    setOf(
-                        ComposerShortcut.Emoji,
-                        ComposerShortcut.Paste,
-                        ComposerShortcut.Dictation,
-                        ComposerShortcut.VoiceNote,
-                    ),
-            ),
-            dark = true,
-            amoled = true,
-            rtl = true,
-            large = true,
-        )
+        capture("wrapped_rtl_large", allWrapped, dark = true, amoled = true, rtl = true, large = true)
         assertWrappedRowsUseCompactPitch()
     }
 
@@ -148,161 +131,8 @@ class ComposerToolbarScreenshotTest : ShotsComposeTest() {
             width = 240,
         )
 
-    @Test fun shortHeightWrappedActions() =
-        capture(
-            "short_height_wrapped",
-            ComposerToolbarSettings(
-                ComposerShortcut.entries,
-                ComposerToolbarLayout.AlwaysExpanded,
-                rightShortcuts =
-                    setOf(
-                        ComposerShortcut.Emoji,
-                        ComposerShortcut.Paste,
-                        ComposerShortcut.Dictation,
-                        ComposerShortcut.VoiceNote,
-                    ),
-            ),
-            dark = true,
-            amoled = true,
-            large = true,
-            height = 180,
-        )
-
-    @Suppress("LongMethod", "LongParameterList") // One production render fixture varies only visible case inputs.
-    private fun capture(
-        name: String,
-        settings: ComposerToolbarSettings,
-        dark: Boolean = false,
-        amoled: Boolean = false,
-        rtl: Boolean = false,
-        large: Boolean = false,
-        editor: Boolean = false,
-        height: Int = if (editor) 700 else 360,
-        fontScale: Float = if (large) 1.5f else 1f,
-        width: Int = 360,
-        draft: String = "",
-        probeVoice: Boolean = false,
-        scrollToReset: Boolean = false,
-    ) {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        context
-            .getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
-            .edit()
-            .clear()
-            .putString("composer_toolbar_v1", settings.encode())
-            .commit()
-        val voiceController =
-            VoiceRecordingController(
-                context = context,
-                outputDirectory = context.cacheDir,
-                scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
-                onPermissionRequest = { true },
-                onRecordingComplete = { _, _ -> },
-                onError = {},
-            )
-        val appState = emptyAppState()
-        val textState = ComposerTextState(TextFieldValue(draft))
-        val editState = ComposerToolbarEditState(settings)
-        composeRule.setContent {
-            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = fontScale, rtl = rtl) {
-                Surface {
-                    Box(
-                        Modifier.width(width.dp).height(height.dp).testTag("toolbar.snapshot"),
-                        contentAlignment = Alignment.BottomCenter,
-                    ) {
-                        if (editor) {
-                            ComposerToolbarEditor(editState, false, { _, complete -> complete(false) }, {})
-                        } else {
-                            ComposerBar(
-                                appState = appState,
-                                replyingTo = null,
-                                messageTextCopy = MessageTextCopy.Default,
-                                onCancelReply = {},
-                                onSend = { _, _ -> },
-                                onCaptureFromCamera = {},
-                                onPickFromGallery = {},
-                                onPickDocument = {},
-                                onShareLocation = {},
-                                onShareUser = {},
-                                onShareContact = {},
-                                onCreatePoll = {},
-                                textState = textState,
-                                voiceRecordingController = voiceController.takeIf { name.startsWith("dense") },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        composeRule.waitForIdle()
-        val beforeTyping =
-            if (probeVoice) {
-                settings.shortcuts.associateWith { shortcut ->
-                    composeRule.onNodeWithTag("composer.shortcut.${shortcut.id}").fetchSemanticsNode().boundsInRoot
-                }
-            } else {
-                emptyMap()
-            }
-
-        fun assertShortcutPositions(stage: String) {
-            beforeTyping.forEach { (shortcut, before) ->
-                val after =
-                    composeRule.onNodeWithTag("composer.shortcut.${shortcut.id}").fetchSemanticsNode().boundsInRoot
-                assertEquals("$name $stage ${shortcut.id} x", before.center.x, after.center.x, 1f)
-                assertEquals("$name $stage ${shortcut.id} y", before.center.y, after.center.y, 1f)
-            }
-        }
-        if (probeVoice) {
-            composeRule.onNode(hasSetTextAction()).performTextReplacement("A draft")
-            composeRule.waitForIdle()
-            assertShortcutPositions("typed")
-        }
-        if (editor) assertEditorPreview(settings, height, width, fontScale)
-        if (scrollToReset) assertVoiceRowFitsAndResetVisible(width)
-        assertDenseToolbarGeometry(name, settings, editor)
-        composeRule.onNodeWithTag("toolbar.snapshot").captureRoboImage("src/test/snapshots/composer_toolbar_$name.png")
-        if (probeVoice) {
-            composeRule.onNode(hasSetTextAction()).performTextReplacement("")
-            composeRule.waitForIdle()
-            assertShortcutPositions("cleared")
-            composeRule.onNodeWithTag("composer.voice.launcher").assertIsDisplayed()
-        }
-    }
-
-    private fun assertDenseToolbarGeometry(
-        name: String,
-        settings: ComposerToolbarSettings,
-        editor: Boolean,
-    ) {
-        if (!name.startsWith("dense")) return
-        val ancestor =
-            if (editor) {
-                hasAnyAncestor(hasTestTag("composer.toolbar.preview"))
-            } else {
-                hasAnyAncestor(hasTestTag("toolbar.snapshot"))
-            }
-        val surface =
-            composeRule
-                .onNode(hasTestTag(COMPOSER_PILL_SURFACE_TAG) and ancestor)
-                .fetchSemanticsNode()
-                .boundsInRoot
-        val scrollToAction = name.endsWith("_short_height")
-        val centers =
-            settings.normalized().shortcuts.map { shortcut ->
-                val node = composeRule.onNode(hasTestTag("composer.shortcut.${shortcut.id}") and ancestor)
-                if (scrollToAction) node.performScrollTo().assertIsDisplayed()
-                val bounds = node.fetchSemanticsNode().boundsInRoot
-                assertTrue(
-                    "$name ${shortcut.id} center outside $surface: $bounds",
-                    bounds.center.x >= surface.left && bounds.center.x <= surface.right,
-                )
-                shortcut.id to bounds.center
-            }
-        if (scrollToAction) {
-            val first = settings.normalized().shortcuts.first()
-            composeRule.onNode(hasTestTag("composer.shortcut.${first.id}") and ancestor).performScrollTo()
-        }
-        println("Dense toolbar actual centers $name surface=$surface slots=$centers")
+    @Test fun shortHeightWrappedActions() {
+        capture("short_height_wrapped", allWrapped, dark = true, amoled = true, large = true, height = 180)
     }
 
     @Test fun denseSixLeftVoiceLive() = capture("dense_six_left_voice_live", denseVoice(6))
@@ -348,60 +178,133 @@ class ComposerToolbarScreenshotTest : ShotsComposeTest() {
             amoled = true,
         )
 
-    /** Builds a dense left-side toolbar of [count] shortcuts that includes the voice launcher. */
-    private fun denseVoice(count: Int) =
-        ComposerToolbarSettings(
-            listOf(
-                ComposerShortcut.More,
-                ComposerShortcut.Camera,
-                ComposerShortcut.Gallery,
-                ComposerShortcut.VoiceNote,
-                ComposerShortcut.Files,
-                ComposerShortcut.Location,
-            ).take(count),
-            rightShortcuts = emptySet(),
-        )
+    @Suppress("LongMethod", "LongParameterList") // One production render fixture varies only visible case inputs.
+    private fun capture(
+        name: String,
+        settings: ComposerToolbarSettings,
+        dark: Boolean = false,
+        amoled: Boolean = false,
+        rtl: Boolean = false,
+        large: Boolean = false,
+        editor: Boolean = false,
+        height: Int = if (editor) 700 else 360,
+        fontScale: Float = if (large) 1.5f else 1f,
+        width: Int = 360,
+        draft: String = "",
+        probeVoice: Boolean = false,
+        scrollToReset: Boolean = false,
+    ) {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context
+            .getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .putString("composer_toolbar_v1", settings.encode())
+            .commit()
+        val voiceController =
+            VoiceRecordingController(
+                context = context,
+                outputDirectory = context.cacheDir,
+                scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+                onPermissionRequest = { true },
+                onRecordingComplete = { _, _ -> },
+                onError = {},
+            )
+        val appState = emptyAppState()
+        val textState = ComposerTextState(TextFieldValue(draft))
+        val editState = ComposerToolbarEditState(settings)
+        composeRule.setFeatureShotSurface(darkTheme = dark, amoled = amoled, fontScale = fontScale, rtl = rtl) {
+            Box(
+                Modifier.width(width.dp).height(height.dp).testTag("toolbar.snapshot"),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                if (editor) {
+                    ComposerToolbarEditor(editState, false, { _, complete -> complete(false) }, {})
+                } else {
+                    ComposerBar(
+                        appState = appState,
+                        replyingTo = null,
+                        messageTextCopy = MessageTextCopy.Default,
+                        onCancelReply = {},
+                        onSend = { _, _ -> },
+                        onCaptureFromCamera = {},
+                        onPickFromGallery = {},
+                        onPickDocument = {},
+                        onShareLocation = {},
+                        onShareUser = {},
+                        onShareContact = {},
+                        onCreatePoll = {},
+                        textState = textState,
+                        voiceRecordingController = voiceController.takeIf { name.startsWith("dense") },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val beforeTyping =
+            if (probeVoice) {
+                settings.shortcuts.associateWith { shortcut ->
+                    composeRule.onNodeWithTag("composer.shortcut.${shortcut.id}").fetchSemanticsNode().boundsInRoot
+                }
+            } else {
+                emptyMap()
+            }
 
-    private val rightVoice =
-        ComposerToolbarSettings(
-            listOf(ComposerShortcut.More, ComposerShortcut.VoiceNote),
-            rightShortcuts = setOf(ComposerShortcut.VoiceNote),
-        )
+        fun assertShortcutPositions(stage: String) {
+            beforeTyping.forEach { (shortcut, before) ->
+                val after =
+                    composeRule.onNodeWithTag("composer.shortcut.${shortcut.id}").fetchSemanticsNode().boundsInRoot
+                assertEquals("$name $stage ${shortcut.id} x", before.center.x, after.center.x, 1f)
+                assertEquals("$name $stage ${shortcut.id} y", before.center.y, after.center.y, 1f)
+            }
+        }
+        if (probeVoice) {
+            composeRule.onNode(hasSetTextAction()).performTextReplacement("A draft")
+            composeRule.waitForIdle()
+            assertShortcutPositions("typed")
+        }
+        if (editor) assertEditorPreview(settings, height, width, fontScale)
+        if (scrollToReset) assertVoiceRowFitsAndResetVisible(width)
+        assertDenseToolbarGeometry(name, settings, editor)
+        composeRule.onNodeWithTag("toolbar.snapshot").captureRoboImage("src/test/snapshots/composer_toolbar_$name.png")
+        if (probeVoice) {
+            composeRule.onNode(hasSetTextAction()).performTextReplacement("")
+            composeRule.waitForIdle()
+            assertShortcutPositions("cleared")
+            composeRule.onNodeWithTag("composer.voice.launcher").assertIsDisplayed()
+        }
+    }
 
-    private val denseLeft =
-        ComposerToolbarSettings(
-            listOf(ComposerShortcut.More, ComposerShortcut.Camera, ComposerShortcut.Gallery, ComposerShortcut.Files),
-            rightShortcuts = emptySet(),
-        )
-
-    private val denseLeftVoice =
-        ComposerToolbarSettings(
-            listOf(
-                ComposerShortcut.More,
-                ComposerShortcut.Camera,
-                ComposerShortcut.Gallery,
-                ComposerShortcut.VoiceNote,
-            ),
-            rightShortcuts = emptySet(),
-        )
-
-    private val custom =
-        ComposerToolbarSettings(
-            listOf(
-                ComposerShortcut.Camera,
-                ComposerShortcut.Gallery,
-                ComposerShortcut.More,
-                ComposerShortcut.Emoji,
-            ),
-            ComposerToolbarLayout.AlwaysExpanded,
-            rightShortcuts =
-                setOf(
-                    ComposerShortcut.Emoji,
-                    ComposerShortcut.Paste,
-                    ComposerShortcut.Dictation,
-                    ComposerShortcut.VoiceNote,
-                ),
-        )
+    private fun assertDenseToolbarGeometry(
+        name: String,
+        settings: ComposerToolbarSettings,
+        editor: Boolean,
+    ) {
+        if (!name.startsWith("dense")) return
+        val ancestor = hasAnyAncestor(hasTestTag(if (editor) "composer.toolbar.preview" else "toolbar.snapshot"))
+        val surface =
+            composeRule
+                .onNode(hasTestTag(COMPOSER_PILL_SURFACE_TAG) and ancestor)
+                .fetchSemanticsNode()
+                .boundsInRoot
+        val scrollToAction = name.endsWith("_short_height")
+        val centers =
+            settings.normalized().shortcuts.map { shortcut ->
+                val node = composeRule.onNode(hasTestTag("composer.shortcut.${shortcut.id}") and ancestor)
+                if (scrollToAction) node.performScrollTo().assertIsDisplayed()
+                val bounds = node.fetchSemanticsNode().boundsInRoot
+                assertTrue(
+                    "$name ${shortcut.id} center outside $surface: $bounds",
+                    bounds.center.x >= surface.left && bounds.center.x <= surface.right,
+                )
+                shortcut.id to bounds.center
+            }
+        if (scrollToAction) {
+            val first = settings.normalized().shortcuts.first()
+            composeRule.onNode(hasTestTag("composer.shortcut.${first.id}") and ancestor).performScrollTo()
+        }
+        println("Dense toolbar actual centers $name surface=$surface slots=$centers")
+    }
 
     /** Send keeps its place in every placement, including a pinned voice slot. */
     private fun assertPreviewSendOnShortcutRow(
@@ -411,26 +314,20 @@ class ComposerToolbarScreenshotTest : ShotsComposeTest() {
         surface: Rect,
     ) {
         val primary =
-            composeRule
-                .onNodeWithTag("composer.toolbar.preview.primary")
-                .fetchSemanticsNode()
-                .boundsInRoot
+            composeRule.onNodeWithTag("composer.toolbar.preview.primary").fetchSemanticsNode().boundsInRoot
         // A wrapped toolbar keeps Send on one of its shortcut rows.
         val rowCenters =
-            settings
-                .normalized()
-                .shortcuts
-                .mapNotNull { shortcut ->
-                    composeRule
-                        .onAllNodes(hasTestTag("composer.shortcut.${shortcut.id}") and previewAncestor)
-                        .fetchSemanticsNodes()
-                        .firstOrNull()
-                        ?.boundsInRoot
-                        ?.center
-                        ?.y
-                }
-        assertTrue(rowCenters.any { kotlin.math.abs(it - primary.center.y) <= 1f })
-        if (rowCenters.all { kotlin.math.abs(it - firstBounds.center.y) <= 1f }) {
+            settings.normalized().shortcuts.mapNotNull { shortcut ->
+                composeRule
+                    .onAllNodes(hasTestTag("composer.shortcut.${shortcut.id}") and previewAncestor)
+                    .fetchSemanticsNodes()
+                    .firstOrNull()
+                    ?.boundsInRoot
+                    ?.center
+                    ?.y
+            }
+        assertTrue(rowCenters.any { abs(it - primary.center.y) <= 1f })
+        if (rowCenters.all { abs(it - firstBounds.center.y) <= 1f }) {
             assertEquals(firstBounds.center.y, primary.center.y, 1f)
         }
         assertTrue(primary.top >= surface.top && primary.bottom <= surface.bottom)
@@ -517,16 +414,73 @@ class ComposerToolbarScreenshotTest : ShotsComposeTest() {
         }
         if (fontScale >= 2f) {
             val choiceBounds = composeRule.onNodeWithText("Always expanded").getUnclippedBoundsInRoot()
-            val minimumChoiceWidth = minOf(96.dp * fontScale, (width - 24 - 32).dp)
-            assertTrue(choiceBounds.right - choiceBounds.left >= minimumChoiceWidth)
-            val selectedLabel =
-                composeRule.onNodeWithTag(
-                    "composer.customize.name.${firstShortcut.id}",
-                    useUnmergedTree = true,
-                )
-            val labelBounds = selectedLabel.getUnclippedBoundsInRoot()
-            val minimumLabelWidth = minOf(96.dp * fontScale, (width - 24 - 24 - 48 - 16).dp)
-            assertTrue(labelBounds.right - labelBounds.left >= minimumLabelWidth)
+            assertTrue(choiceBounds.right - choiceBounds.left >= minOf(96.dp * fontScale, (width - 24 - 32).dp))
+            val labelBounds =
+                composeRule
+                    .onNodeWithTag("composer.customize.name.${firstShortcut.id}", useUnmergedTree = true)
+                    .getUnclippedBoundsInRoot()
+            assertTrue(
+                labelBounds.right - labelBounds.left >= minOf(96.dp * fontScale, (width - 24 - 24 - 48 - 16).dp),
+            )
         }
     }
+
+    /** Builds a dense left-side toolbar of [count] shortcuts that includes the voice launcher. */
+    private fun denseVoice(count: Int) =
+        ComposerToolbarSettings(
+            listOf(
+                ComposerShortcut.More,
+                ComposerShortcut.Camera,
+                ComposerShortcut.Gallery,
+                ComposerShortcut.VoiceNote,
+                ComposerShortcut.Files,
+                ComposerShortcut.Location,
+            ).take(count),
+            rightShortcuts = emptySet(),
+        )
+
+    private val allRightShortcuts =
+        setOf(
+            ComposerShortcut.Emoji,
+            ComposerShortcut.Paste,
+            ComposerShortcut.Dictation,
+            ComposerShortcut.VoiceNote,
+        )
+
+    private val allWrapped =
+        ComposerToolbarSettings(
+            ComposerShortcut.entries,
+            ComposerToolbarLayout.AlwaysExpanded,
+            rightShortcuts = allRightShortcuts,
+        )
+
+    private val rightVoice =
+        ComposerToolbarSettings(
+            listOf(ComposerShortcut.More, ComposerShortcut.VoiceNote),
+            rightShortcuts = setOf(ComposerShortcut.VoiceNote),
+        )
+
+    private val denseLeft =
+        ComposerToolbarSettings(
+            listOf(ComposerShortcut.More, ComposerShortcut.Camera, ComposerShortcut.Gallery, ComposerShortcut.Files),
+            rightShortcuts = emptySet(),
+        )
+
+    private val denseLeftVoice =
+        ComposerToolbarSettings(
+            listOf(
+                ComposerShortcut.More,
+                ComposerShortcut.Camera,
+                ComposerShortcut.Gallery,
+                ComposerShortcut.VoiceNote,
+            ),
+            rightShortcuts = emptySet(),
+        )
+
+    private val custom =
+        ComposerToolbarSettings(
+            listOf(ComposerShortcut.Camera, ComposerShortcut.Gallery, ComposerShortcut.More, ComposerShortcut.Emoji),
+            ComposerToolbarLayout.AlwaysExpanded,
+            rightShortcuts = allRightShortcuts,
+        )
 }

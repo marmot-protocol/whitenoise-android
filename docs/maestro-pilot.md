@@ -48,8 +48,10 @@ The generated-account suites now live in the same testing change. They launch th
 
 ## Select an APK already built by CI
 
-Wait for a successful **Android CI** run on the desired source commit. Its
-existing Baseline Profile job already builds a universal dev benchmark APK.
+Wait for a successful **Android CI** run that includes the **Build contracts
+(baseline)** job on the desired source commit. That job builds a universal dev
+benchmark APK. For a pull request that uses compilation or screenshot checks,
+request `ci:full` when the pilot needs an APK from that revision.
 The job retains that same APK as
 `maestro-dev-apk-SOURCE_SHA-RUN_ID-RUN_ATTEMPT` for seven days, with its checksum
 and source/checkout/run provenance. Retention adds an upload, not compilation.

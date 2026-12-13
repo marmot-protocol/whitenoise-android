@@ -43,12 +43,11 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.sandbox.RawPausedSeekFailure
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
-import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
+import dev.ipf.whitenoise.android.ui.setFeatureShotContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -322,15 +321,13 @@ class MediaViewerVideoControlsScreenshotTest : ShotsComposeTest() {
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     ) {
         val pages = List(pageCount) { page(it) }
-        composeRule.setContent {
-            ShotsTheme(
-                darkTheme = darkTheme,
-                amoled = amoled,
-                fontScale = fontScale,
-                rtl = layoutDirection == LayoutDirection.Rtl,
-            ) {
-                VideoFrame(player, insets, pages)
-            }
+        composeRule.setFeatureShotContent(
+            darkTheme = darkTheme,
+            amoled = amoled,
+            fontScale = fontScale,
+            rtl = layoutDirection == LayoutDirection.Rtl,
+        ) {
+            VideoFrame(player, insets, pages)
         }
         settle()
     }
@@ -450,17 +447,12 @@ class MediaViewerVideoControlsScreenshotTest : ShotsComposeTest() {
             messageIdHex = "video",
             attachmentIndex = index,
             reference =
-                MediaAttachmentReferenceFfi(
-                    locators = emptyList(),
+                StateRecords.attachmentReference(
+                    fileName = "clip-$index.mp4",
+                    mediaType = "video/mp4",
                     ciphertextSha256 = "${index + 1}".repeat(64),
                     plaintextSha256 = "bb".repeat(32),
                     nonceHex = "cc".repeat(12),
-                    fileName = "clip-$index.mp4",
-                    mediaType = "video/mp4",
-                    version = EncryptedMediaVersionFfi.V1,
-                    sourceEpoch = 1uL,
-                    dim = null,
-                    thumbhash = null,
                 ),
             mine = false,
             sender = "sender",

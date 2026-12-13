@@ -274,20 +274,19 @@ private fun SettingsDetailRoute(
     openProfilePictureActionsOnEntry: Boolean,
     onProfilePictureActionsOpened: () -> Unit,
 ) {
+    val signedIn = LocalFirstRunSettings.current == null
     when (detail) {
         SettingsDetail.ShareConnect -> ShareConnectScreen(appState, onBack = onBack)
         SettingsDetail.Account -> AccountScreen(appState, onBack = onBack, onOpenDetail = onDetailChange)
         SettingsDetail.Chats -> ChatsScreen(appState, onBack = onBack, onOpenDetail = onDetailChange)
-        SettingsDetail.VoiceLanguage ->
-            VoiceLanguageScreen(appState, onBack = onBack, onOpenDetail = onDetailChange)
-        SettingsDetail.HelpSupport ->
-            HelpSupportScreen(appState, onBack = onBack, onOpenDetail = onDetailChange)
+        SettingsDetail.VoiceLanguage -> VoiceLanguageScreen(appState, onBack, onDetailChange)
+        SettingsDetail.HelpSupport -> HelpSupportScreen(appState, onBack, onDetailChange)
         SettingsDetail.Appearance ->
             AppearanceScreen(
                 appState = appState,
                 onBack = onBack,
-                onOpenActionColor = { onDetailChange(SettingsDetail.ActionColor) },
-                onOpenChatBubbleColors = { onDetailChange(SettingsDetail.ChatBubbleColors) },
+                onOpenActionColor = if (signedIn) ({ onDetailChange(SettingsDetail.ActionColor) }) else null,
+                onOpenChatBubbleColors = if (signedIn) ({ onDetailChange(SettingsDetail.ChatBubbleColors) }) else null,
             )
         SettingsDetail.Composer -> ComposerSettingsScreen(appState, onBack = onBack)
         SettingsDetail.ChatHeader -> ChatHeaderSettingsScreen(appState, onBack = onBack)
@@ -382,8 +381,8 @@ private fun SettingsDetailRoute(
         SettingsDetail.ChatFolders -> ChatFoldersScreen(appState, onBack = onBack)
         SettingsDetail.LearnWhiteNoise ->
             LearnWhiteNoiseScreen(
-                onBack = onBack,
-                onShareProfile = { onDetailChange(SettingsDetail.ShareConnect) },
+                onBack,
+                onShareProfile = if (signedIn) ({ onDetailChange(SettingsDetail.ShareConnect) }) else null,
             )
         SettingsDetail.Help ->
             HelpScreen(
@@ -457,7 +456,7 @@ private fun SettingsHomeScreen(
     var showSignOut by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val activeAccount = appState.activeAccount
+    val activeAccount = if (LocalFirstRunSettings.current == null) appState.activeAccount else null
 
     // Read the live flag on invocation as teardown can begin before the next recomposition.
 
@@ -897,12 +896,13 @@ internal fun SettingsHubSection(
     group: SettingsHomeGroup,
     onOpenDetail: (SettingsDetail) -> Unit,
 ) {
+    val access = LocalFirstRunSettings.current
     Column(
         modifier = Modifier.testTag("settings.section.${group.section.name}"),
         verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
     ) {
         SettingsGroup {
-            group.rows.forEach { entry ->
+            group.rows.filter { access?.allows(it.detail) != false }.forEach { entry ->
                 row(entry.name) { context ->
                     SettingsLink(
                         context = context,

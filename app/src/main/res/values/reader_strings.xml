@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="text_attachment_reader_title">File</string>
+    <string name="nostr_event_view_data">View event data</string>
+    <string name="nostr_event_data_title">Event data</string>
+    <string name="nostr_event_copy_json">Copy JSON</string>
+    <string name="nostr_event_data_id">Event ID</string>
+    <string name="nostr_event_data_author">Author key</string>
+    <string name="nostr_event_data_kind">Kind</string>
+    <string name="nostr_event_data_created">Created</string>
+    <string name="nostr_event_data_signature">Signature</string>
+    <string name="nostr_event_data_content">Content</string>
+    <string name="nostr_event_data_tags">Tags (%1$d)</string>
+    <string name="nostr_event_data_empty">None</string>
 </resources>
