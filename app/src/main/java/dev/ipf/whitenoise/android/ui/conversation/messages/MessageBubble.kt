@@ -239,11 +239,8 @@ internal fun MessageBubble(
         remember(controller, record.messageIdHex) {
             PollMessageActionOwner(controller.boundAccountRef, controller.group.groupIdHex, record.messageIdHex)
         }
-    // A first-frame seed carries an empty attachment reference, so it stays display-only until MDK's row replaces it.
     val actionsReadOnly =
-        readOnly ||
-            item.isInitialSeed ||
-            (isPollRecord && currentPollActionTarget(controller, pollOwner) == null)
+        readOnly || item.isInitialSeed || (isPollRecord && currentPollActionTarget(controller, pollOwner) == null)
     val protocolAttachments = rememberMessageAttachments(item)
     // NIP-30 artwork renders inline in the text, so it is not listed as a shared file.
     val receivedEmoji = LocalReceivedEmoji.current
@@ -741,16 +738,7 @@ internal fun MessageBubble(
 
     val pendingAttachmentsForRecord = controller.pendingAttachmentsList(record.messageIdHex)
     val bubbleMedia = rememberBubbleMedia(messageAttachments, pendingAttachmentsForRecord)
-    // A photo seed has no imeta tags yet, so it captions with its plaintext the way the authoritative row will.
-    val mediaCaption =
-        if (item.seedVisualMedia.isNotEmpty()) {
-            record.plaintext.takeIf { it.isNotBlank() }
-        } else {
-            MessageProjector.mediaCaption(
-                message = record,
-                body = editState?.latestText ?: record.plaintext,
-            )
-        }
+    val mediaCaption = bubbleMediaCaption(item, editState?.latestText)
     val outboundShareText =
         when {
             mediaReferences.isNotEmpty() || pendingAttachmentsForRecord.isNotEmpty() -> mediaCaption

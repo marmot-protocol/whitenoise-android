@@ -101,7 +101,7 @@ internal suspend fun WhiteNoiseAppState.readDisplayThumbnail(
 }
 
 /** Counts and traces one L2 display-thumbnail read, including first-frame and chat-list warms. */
-internal fun recordDisplayThumbnailReadOutcome(hit: Boolean) {
+internal suspend fun recordDisplayThumbnailReadOutcome(hit: Boolean) {
     recordDisplayThumbnailEvent(if (hit) DisplayThumbnailEvent.HIT else DisplayThumbnailEvent.MISS)
     displayThumbnailTracer.trace(
         if (hit) "WhiteNoise.displayThumbnail.hit" else "WhiteNoise.displayThumbnail.miss",

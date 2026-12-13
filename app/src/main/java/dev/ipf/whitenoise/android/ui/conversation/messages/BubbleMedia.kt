@@ -10,6 +10,7 @@ import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.whitenoise.android.core.IndexedAttachment
 import dev.ipf.whitenoise.android.core.IndexedRejection
 import dev.ipf.whitenoise.android.core.MessageAttachments
+import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.media.MediaReferenceSupport
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.TimelineMessage
@@ -195,3 +196,17 @@ internal fun shouldShowPendingFilePlaceholder(
         pendingAudioCount == 0 &&
         pendingVisualCount == 0 &&
         hasPendingMediaMarker
+
+/**
+ * The caption under [item]'s media. A first-frame photo seed has no imeta tags yet, so it uses its plaintext, as the
+ * authoritative row will; seeds are also display-only, which keeps their empty references out of save and share.
+ */
+internal fun bubbleMediaCaption(
+    item: TimelineMessage,
+    editedText: String?,
+): String? =
+    if (item.seedVisualMedia.isNotEmpty()) {
+        item.record.plaintext.takeIf { it.isNotBlank() }
+    } else {
+        MessageProjector.mediaCaption(message = item.record, body = editedText ?: item.record.plaintext)
+    }

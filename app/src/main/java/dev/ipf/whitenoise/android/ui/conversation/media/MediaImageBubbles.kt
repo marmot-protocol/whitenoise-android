@@ -456,6 +456,7 @@ internal fun MediaImageGridTile(
         )
 
     val retryDownload = { retryAttachmentDownload(controller, messageIdHex, attachmentIndex, load.markFailed) }
+    val requestDownload = { controller.requestAttachmentDownload(messageIdHex, attachmentIndex) }
     val ready = load.presentation != null && !load.transfer.cancelling
     Box(
         modifier =
@@ -468,15 +469,7 @@ internal fun MediaImageGridTile(
                 //   - Bytes pending: tap persists an interactive download that
                 //     decodes in place and never opens the viewer by itself.
                 // While the reader's Cancel awaits acknowledgement a tap does nothing, so it cannot restart it.
-                onClick = {
-                    handleMediaImageGridTileTap(
-                        isSeededPreview = isSeededPreview,
-                        load = load,
-                        retryDownload = retryDownload,
-                        requestDownload = { controller.requestAttachmentDownload(messageIdHex, attachmentIndex) },
-                        onTap = onTap,
-                    )
-                },
+                onClick = { handleMediaImageGridTileTap(isSeededPreview, load, retryDownload, requestDownload, onTap) },
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -513,7 +506,7 @@ internal fun MediaImageGridTile(
                     MediaCircleAction(
                         icon = Icons.Default.ArrowDownward,
                         contentDescription = stringResource(R.string.media_tap_to_download),
-                        onClick = { controller.requestAttachmentDownload(messageIdHex, attachmentIndex) },
+                        onClick = requestDownload,
                     )
                 else -> CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
             }

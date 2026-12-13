@@ -48,8 +48,6 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentOpenChatSelectionMatches
-import dev.ipf.whitenoise.android.state.conversationEntryChatListRow
-import dev.ipf.whitenoise.android.state.conversationSourceGroup
 import dev.ipf.whitenoise.android.state.currentPlaybackConversationDestination
 import dev.ipf.whitenoise.android.state.folderQueries
 import dev.ipf.whitenoise.android.state.folderQuery
@@ -58,6 +56,7 @@ import dev.ipf.whitenoise.android.state.newAttachmentOpenNavigationGeneration
 import dev.ipf.whitenoise.android.state.nextNavAccountRef
 import dev.ipf.whitenoise.android.state.observePlaybackConversationDestination
 import dev.ipf.whitenoise.android.state.observePlaybackTransportVisible
+import dev.ipf.whitenoise.android.state.openConversationController
 import dev.ipf.whitenoise.android.state.playbackSourceRetained
 import dev.ipf.whitenoise.android.state.reconcileProvisionalOpenChat
 import dev.ipf.whitenoise.android.state.recordProductObservation
@@ -1235,20 +1234,11 @@ internal fun MainShell(
                     runtimeGeneration = appState.runtimeGeneration,
                     presentationKey = conversationControllerCopy.hashCode(),
                 ) {
-                    val entryChatListRow = conversationEntryChatListRow(openChat, chatsController, accountRef)
-                    ConversationController(
-                        appState = appState,
-                        initialGroup = appState.conversationSourceGroup(openChat, accountRef),
-                        initialMemberSnapshot =
-                            openChat.memberSnapshot
-                                ?: appState.cachedGroupMemberSnapshot(accountRef, openChat.group.groupIdHex),
-                        initialChatListRow = entryChatListRow,
-                        initialInviteConfirmationUnresolved = openChat.inviteConfirmationUnresolved,
-                        initialIsDm = openChat.isDm(),
-                        initialTimelinePreview = entryChatListRow?.lastMessage,
-                        accountRefOverride = accountRef.takeIf { it != appState.activeAccountRef },
-                        startOnConstruction = true,
-                        copy = conversationControllerCopy,
+                    appState.openConversationController(
+                        openChat,
+                        chatsController,
+                        accountRef,
+                        conversationControllerCopy,
                     )
                 }
             }
