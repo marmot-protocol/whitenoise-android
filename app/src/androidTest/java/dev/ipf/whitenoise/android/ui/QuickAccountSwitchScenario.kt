@@ -8,7 +8,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
@@ -18,7 +19,6 @@ import dev.ipf.marmotkit.MarmotAndroid
 import dev.ipf.marmotkit.MarmotOptions
 import dev.ipf.marmotkit.RelayPolicyFfi
 import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
-import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.LoopbackNostrRelay
@@ -30,24 +30,21 @@ import dev.ipf.whitenoise.android.ui.navigation.MainShell
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
-import org.junit.Rule
-import org.junit.Test
 import java.io.File
 import java.util.UUID
 
 /** A real avatar tap, native handoff and first target row tap, with two disposable local identities. */
-@PullRequestDeviceSmoke
-class QuickAccountSwitchDeviceTest {
-    @get:Rule val compose = createComposeRule()
-
-    /** Pause the Compose clock on the first target list, before any reveal animation could finish. */
-    @Test
-    fun firstTargetFrameTakesTheFirstChatTap() =
+internal class QuickAccountSwitchScenario(
+    private val compose: ComposeContentTestRule,
+) {
+    /** Stop the Compose clock before selecting the account and drive it one frame at a time. */
+    fun exerciseFirstTap(usePicker: Boolean) =
         runBlocking {
             val context = InstrumentationRegistry.getInstrumentation().targetContext
             MarmotAndroid.initialize(context)
@@ -72,14 +69,14 @@ class QuickAccountSwitchDeviceTest {
                             WhiteNoiseAppState(
                                 context = context,
                                 draftStore = DraftStore.forContext(context),
-                                accountIdHexResolver = { ref -> accounts.firstOrNull { it.label == ref }?.accountIdHex },
+                                accountIdHexResolver = { id -> accounts.find { it.label == id }?.accountIdHex },
                                 accounts = accounts,
                                 activeAccountRef = source.label,
                                 initialMarmotRuntime = AppMarmotRuntime(root.path, native),
                                 schedulePushWakeRecovery = { false },
                                 preferences = context.getSharedPreferences(root.name, Context.MODE_PRIVATE),
                             )
-                        exerciseSwitch(app, target.label)
+                        exerciseSwitch(app, target.label, usePicker)
                     }
                 } finally {
                     native.shutdownAndClose()
@@ -89,16 +86,26 @@ class QuickAccountSwitchDeviceTest {
             }
         }
 
+    /** Mounts the shell, selects [target] by tap or long-press picker, and taps its first row frame by frame. */
     private suspend fun exerciseSwitch(
         app: WhiteNoiseAppState,
         target: String,
+        usePicker: Boolean,
     ) {
         var mounted by mutableStateOf(true)
         compose.setContent { if (mounted) WhiteNoiseTheme { MainShell(appState = app) } }
         try {
             awaitRow(SOURCE)
+            val avatar = compose.onNodeWithTag(otherAccountAvatarTag(target), useUnmergedTree = true)
+            val action =
+                if (usePicker) {
+                    avatar.performTouchInput { longClick() }
+                    compose.onNodeWithTag("profile_switcher.profile.$target").assertIsDisplayed()
+                } else {
+                    avatar
+                }
             compose.mainClock.autoAdvance = false
-            compose.onNodeWithTag(otherAccountAvatarTag(target), useUnmergedTree = true).performTouchInput { click() }
+            action.performTouchInput { click() }
             awaitRow(TARGET)
             assertEquals(target, app.activeAccountRef)
             compose.onNodeWithText(SOURCE).assertDoesNotExist()
@@ -113,12 +120,15 @@ class QuickAccountSwitchDeviceTest {
             compose.mainClock.autoAdvance = true
             compose.runOnIdle { mounted = false }
             compose.waitForIdle()
-            withContext(Dispatchers.Main.immediate) { app.accountSetup.close() }
-            app.stopNotificationListenerForAccountTeardown()
-            app.mutationsScope.coroutineContext[Job]?.cancelAndJoin()
+            withContext(NonCancellable) {
+                withContext(Dispatchers.Main.immediate) { app.accountSetup.close() }
+                app.stopNotificationListenerForAccountTeardown()
+                app.mutationsScope.coroutineContext[Job]?.cancelAndJoin()
+            }
         }
     }
 
+    /** Waits for a row titled [title], advancing the paused Compose clock one frame per poll. */
     private fun awaitRow(title: String) {
         compose.waitUntil(10_000) {
             if (!compose.mainClock.autoAdvance) compose.mainClock.advanceTimeByFrame()

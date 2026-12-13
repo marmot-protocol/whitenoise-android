@@ -142,6 +142,7 @@ internal fun ChatsScreen(
     // home-screen quick toggle. Isolated screens keep the legacy direct path.
     onQuickSwitchAccount: ((String) -> Unit)? = null,
     onQuickSwitchToAccount: ((String) -> Unit)? = null,
+    onPickerAccountActivated: () -> Unit = {},
     // Head rows captured when the shell opened a conversation from this list.
     // Compared once on re-entry so a background reorder while away can snap to
     // item 0 without yanking an active on-list reader (issues #1313, #3280).
@@ -187,7 +188,8 @@ internal fun ChatsScreen(
     }
     val groupTitleCopy = rememberGroupTitleCopy()
     var showNewChatFlow by rememberSaveable { mutableStateOf(false) }
-    val accountSheets = remember(appState.runtimeGeneration) { ChatListAccountSheets() }
+    val pickerActivated by rememberUpdatedState(onPickerAccountActivated)
+    val accountSheets = remember(appState.runtimeGeneration) { ChatListAccountSheets { pickerActivated() } }
     // The list head when New Message opened, the row its keyed scroll anchor holds while the
     // flow replaces it. Not saved: after process death the open falls back to the current head.
     val newChatFlowOriginHeadState =
@@ -1063,6 +1065,8 @@ internal fun ChatsScreen(
             pinnedBoundaryIndex = pinnedBoundary.takeUnless { searchActive },
             leadingItemCount = leadingChatListItemCount.takeUnless { searchActive } ?: 0,
             placementDurationMillis = rowPlacementDurationMillis,
+            accountRef = viewportOwner.accountRef,
+            runtimeGeneration = viewportOwner.runtimeGeneration,
             resumeEpoch = resumeBaseline.epoch,
         )
     val chatListInteractionsEnabled = !headReorderInProgress && !rowPlacementInProgress

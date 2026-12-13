@@ -153,6 +153,53 @@ class StartupSelfProfilePresentationTest {
             }
         }
 
+    /** A picker read started beside the chat rows must not resurrect an earlier profile picture. */
+    @Test
+    fun newerProfileUpdateWinsWhileInteractiveRowsArePending() =
+        runBlocking {
+            val hold = AtomicBoolean(false)
+            val rows = CountDownLatch(1)
+            val picker = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val fixture =
+                fixture(
+                    onRowsRead = {
+                        if (hold.get()) {
+                            rows.countDown()
+                            check(release.await(5, TimeUnit.SECONDS))
+                        }
+                    },
+                ) { id ->
+                    if (hold.get() && id == SELF) picker.countDown()
+                    profile(id)
+                }
+            try {
+                fixture.bootstrap()
+                hold.set(true)
+                val pending =
+                    async {
+                        fixture.appState.setActiveAccount(
+                            "other",
+                            preloadPolicy = AccountSwitchPreloadPolicy.INTERACTIVE_LOCAL_ROWS,
+                        )
+                    }
+                withTimeout(3_000) { while (rows.count > 0 || picker.count > 0) yield() }
+                fixture.appState.applyAccountSwitchProfileSeed(
+                    accountSwitchProfileSeed(SELF, profile(SELF).copy(displayName = "Updated", picture = null), null),
+                )
+                release.countDown()
+                assertTrue(pending.await())
+                val snapshot = checkNotNull(fixture.appState.consumeAccountSwitchLocalSnapshot("other"))
+                val seed = snapshot.profiles.single { it.accountIdHex == SELF }
+                assertEquals("Updated", seed.displayName)
+                assertNull(seed.avatarUrl)
+                assertNull(fixture.appState.avatarUrl(SELF))
+            } finally {
+                release.countDown()
+                fixture.close()
+            }
+        }
+
     /** Unknown local metadata yields an immediately usable fallback without roster enrichment. */
     @Test
     fun genuineLocalMissStillReachesReady() =

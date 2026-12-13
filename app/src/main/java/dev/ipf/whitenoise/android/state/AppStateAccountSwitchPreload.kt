@@ -62,7 +62,8 @@ internal suspend fun WhiteNoiseAppState.loadAccountSwitchLocalSnapshot(
         coroutineScope {
             // The picker identities depend only on the account list. Start their bounded read
             // alongside the target rows and discard it if the visible accounts change.
-            val topBarIds = switchTopBarIds(accountRef, plan)
+            val topBarIds = if (plan.includePresentationSeeds) emptyList() else switchTopBarIds(accountRef, plan)
+            val revisions = topBarIds.associateBy({ it.lowercase(Locale.ROOT) }, ::profileAccountRevisionForCompose)
             val topBarProfiles =
                 if (topBarIds.isEmpty()) null else async { loadSwitchProfileSeeds(topBarIds) }
             val prefetched =
@@ -76,13 +77,17 @@ internal suspend fun WhiteNoiseAppState.loadAccountSwitchLocalSnapshot(
             recordAccountSwitchPreloadStage(accountRef, "cached-chat-rows-ready", rows.size)
             val avatarsDeferred =
                 async { prewarmSwitchAvatars(accountRef, presentedRows, generation, plan, prefetched == null) }
+            val currentIds = switchTopBarIds(accountRef, plan)
+            val reusable = topBarProfiles?.takeIf { topBarIds == currentIds }
+            if (reusable == null) topBarProfiles?.cancel()
             val presentation =
                 loadAccountSwitchPresentationSeeds(
                     accountRef,
                     generation,
                     rows,
                     plan,
-                    topBarProfiles?.takeIf { topBarIds == switchTopBarIds(accountRef, plan) },
+                    currentIds,
+                    reusable,
                 )
             val firstFrameAvatars = avatarsDeferred.await()
             ensureAccountSwitchRequestIsCurrent(generation)
@@ -96,6 +101,7 @@ internal suspend fun WhiteNoiseAppState.loadAccountSwitchLocalSnapshot(
                 profiles = presentation.profiles,
                 presentedRows = presentedRows,
                 firstFrameAvatars = firstFrameAvatars,
+                pickerRevisions = if (reusable != null) revisions else emptyMap(),
             ).also { snapshot ->
                 if (plan.includePresentationSeeds) recordAccountSwitchIdentityState(accountRef, snapshot)
             }
@@ -138,22 +144,27 @@ private suspend fun WhiteNoiseAppState.prewarmSwitchAvatars(
             },
     )
 
+/** The bounded shortlist of other-account identities the top-bar picker renders. */
 private fun WhiteNoiseAppState.switchTopBarIds(
     accountRef: String,
     plan: AccountSwitchPreloadPlan,
 ): List<String> =
     if (plan.includeTopBarProfileSeeds) accountSwitchProfileSeedIds(emptyList(), accounts, accountRef) else emptyList()
 
+/**
+ * Loads the member and top-bar identity seeds for [rows]. A [prefetchedProfiles] read is reused
+ * only when it was started for the same [topBarProfileIds] shortlist.
+ */
 private suspend fun WhiteNoiseAppState.loadAccountSwitchPresentationSeeds(
     accountRef: String,
     generation: Long,
     rows: List<ChatListRowFfi>,
     plan: AccountSwitchPreloadPlan,
+    topBarProfileIds: List<String>,
     prefetchedProfiles: Deferred<List<AccountSwitchProfileSeed>>?,
 ): AccountSwitchPresentationSeeds =
     coroutineScope {
         val activeAccountIdHex = accounts.firstOrNull { it.label == accountRef }?.accountIdHex
-        val topBarProfileIds = switchTopBarIds(accountRef, plan)
         if (!plan.includePresentationSeeds) {
             recordAccountSwitchPreloadStage(accountRef, "member-derived-local-deferred", rows.size)
             // Off the main thread, and dropped wholesale if a later switch wins.
@@ -163,7 +174,7 @@ private suspend fun WhiteNoiseAppState.loadAccountSwitchPresentationSeeds(
             return@coroutineScope AccountSwitchPresentationSeeds(activeAccountIdHex, emptyList(), topBarProfiles)
         }
         // Overlap bounded top-bar reads with the identity-critical member page.
-        val topBarProfilesDeferred = prefetchedProfiles ?: async { loadSwitchProfileSeeds(topBarProfileIds) }
+        val topBarProfilesDeferred = async { loadSwitchProfileSeeds(topBarProfileIds) }
         val memberIds = loadAccountSwitchMemberIds(accountRef, rows)
         ensureAccountSwitchRequestIsCurrent(generation)
         recordAccountSwitchPreloadStage(
@@ -219,6 +230,23 @@ private suspend fun WhiteNoiseAppState.loadSwitchProfileSeeds(ids: List<String>)
             marmotIo(MarmotTraceSection.PROFILE_READ) { cachedIdentityProjections(page) }
         }
     }
+
+/** An authoritative profile edit can land while rows, avatars or shortcut removal are pending. */
+internal fun WhiteNoiseAppState.latestPickerProfiles(snapshot: AccountSwitchLocalSnapshot): AccountSwitchLocalSnapshot {
+    val revisions = snapshot.pickerRevisions
+    if (revisions.isEmpty() || revisions.all { (id, revision) -> profileAccountRevisionForCompose(id) == revision }) {
+        return snapshot
+    }
+    val profiles =
+        snapshot.profiles.map { seed ->
+            val id = seed.accountIdHex
+            val revision = revisions[id.lowercase(Locale.ROOT)]
+            val changed = revision != null && profileAccountRevisionForCompose(id) != revision
+            val newer = if (changed) userProfileCached(id) else null
+            newer?.let { accountSwitchProfileSeed(id, it, null) } ?: seed
+        }
+    return snapshot.copy(profiles = profiles)
+}
 
 internal fun WhiteNoiseAppState.stageAccountSwitchLocalSnapshot(
     label: String,

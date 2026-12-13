@@ -162,6 +162,17 @@ internal fun MainShell(
         }
     }
 
+    /** Claim only a chat-list switch. Settings, notifications and sign-out keep the normal navigation reset. */
+    fun beginChatListHandoff(
+        source: String,
+        target: String,
+    ): Long {
+        nextQuickAccountSwitchRequestId += 1L
+        val id = nextQuickAccountSwitchRequestId
+        quickAccountSwitchTransition = QuickAccountSwitchTransition(id, source, target)
+        return id
+    }
+
     /** Starts a generation-owned home-screen quick switch without delaying account activation. */
     fun requestQuickAccountSwitch(
         targetAccountRef: String,
@@ -183,14 +194,7 @@ internal fun MainShell(
             QuickAccountSwitchRequestDisposition.Start -> Unit
         }
         if (appState.accounts.none { it.label == targetAccountRef }) return
-        nextQuickAccountSwitchRequestId += 1L
-        val requestId = nextQuickAccountSwitchRequestId
-        quickAccountSwitchTransition =
-            QuickAccountSwitchTransition(
-                requestId = requestId,
-                sourceAccountRef = sourceAccountRef,
-                targetAccountRef = targetAccountRef,
-            )
+        val requestId = beginChatListHandoff(sourceAccountRef, targetAccountRef)
         appState.launchMutation {
             val activated =
                 appState.setActiveAccount(
@@ -1633,6 +1637,16 @@ internal fun MainShell(
                                     onTtsTransportBodyClick = guardedPlaybackSourceOpen,
                                     showPlaybackTransport = playbackInChatList && !conversationBesideList,
                                     onQuickSwitchAccount = { requestQuickAccountSwitch(it) },
+                                    onPickerAccountActivated = {
+                                        // The sheet owns cancellation through publication. Only its accepted
+                                        // activation can claim the first target frame, before recomposition.
+                                        val source = previousActiveAccountRef
+                                        val target = appState.activeAccountRef
+                                        val fromChats = source != target && selectedChat == null
+                                        if (fromChats && source != null && target != null) {
+                                            beginChatListHandoff(source, target)
+                                        }
+                                    },
                                     onQuickSwitchToAccount = { targetLabel ->
                                         appState.requestQuickAccountSwitchTo(targetLabel) { target ->
                                             requestQuickAccountSwitch(target)

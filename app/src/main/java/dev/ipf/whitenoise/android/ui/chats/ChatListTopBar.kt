@@ -105,7 +105,9 @@ private val CHAT_LIST_ACCOUNT_AVATAR_GAP = 8.dp
 internal fun chatListFilterChipTag(folderId: String): String = "chats.folder.$folderId"
 
 /** Account sheets keep their own content in the header and expose their visibility to Chats. */
-internal class ChatListAccountSheets {
+internal class ChatListAccountSheets(
+    val onAccountActivated: () -> Unit = {},
+) {
     var selectorOpen by mutableStateOf(false)
     var addIdentityOpen by mutableStateOf(false)
     var addIdentitySignsIn by mutableStateOf(false)
@@ -365,7 +367,10 @@ internal fun ChatListTopBar(
                 accountSheets.addIdentitySignsIn = false
                 accountSheets.addIdentityOpen = true
             },
-            onAccountSwitched = { accountSheets.selectorOpen = false },
+            onAccountSwitched = {
+                accountSheets.selectorOpen = false
+                accountSheets.onAccountActivated()
+            },
             onSettings = {
                 accountSheets.selectorOpen = false
                 onOpenSettings()

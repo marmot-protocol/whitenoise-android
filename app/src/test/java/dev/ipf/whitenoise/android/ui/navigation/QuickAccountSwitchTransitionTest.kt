@@ -58,6 +58,7 @@ class QuickAccountSwitchTransitionTest {
         )
     }
 
+    /** Builds a switch request from [ACCOUNT_A] to [target]. */
     private fun request(
         requestId: Long,
         target: String,

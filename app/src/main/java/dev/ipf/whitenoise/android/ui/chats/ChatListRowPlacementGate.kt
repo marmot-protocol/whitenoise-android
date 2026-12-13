@@ -21,6 +21,8 @@ import kotlinx.coroutines.delay
  * head. Using the exact tween duration makes the input boundary coincide with
  * settled visual geometry instead of guessing how long a spring may run
  * (#1828). A zero duration places rows without motion, so input stays open.
+ * The first layout for a different account or runtime has no previous rows to move.
+ * Keep gating changes of folder, search or archive within the same account.
  * A new [resumeEpoch] replaces a gate closed before the app was hidden (#3780).
  */
 @Composable
@@ -30,19 +32,21 @@ internal fun rememberChatListRowPlacementGate(
     leadingItemCount: Int,
     placementDurationMillis: Int = CHAT_LIST_ROW_PLACEMENT_MILLIS,
     resumeEpoch: Int = 0,
+    accountRef: String? = null,
+    runtimeGeneration: Int = 0,
 ): Boolean {
-    var firstLayoutPublished by remember { mutableStateOf(false) }
+    var firstLayoutPublished by remember(accountRef, runtimeGeneration) { mutableStateOf(false) }
     val layoutKey =
         remember(orderedRowIds, pinnedBoundaryIndex, leadingItemCount) {
             Triple(orderedRowIds, pinnedBoundaryIndex, leadingItemCount)
         }
     var placementInProgress by
-        remember(layoutKey, resumeEpoch) {
+        remember(accountRef, runtimeGeneration, layoutKey, resumeEpoch) {
             mutableStateOf(firstLayoutPublished && orderedRowIds.isNotEmpty() && placementDurationMillis > 0)
         }
 
     SideEffect { firstLayoutPublished = true }
-    LaunchedEffect(layoutKey, resumeEpoch) {
+    LaunchedEffect(accountRef, runtimeGeneration, layoutKey, resumeEpoch) {
         if (!placementInProgress) return@LaunchedEffect
         delay(placementDurationMillis.toLong())
         placementInProgress = false

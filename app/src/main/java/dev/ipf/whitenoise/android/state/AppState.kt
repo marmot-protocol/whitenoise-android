@@ -3253,12 +3253,13 @@ class WhiteNoiseAppState private constructor(
             prepared: PreparedAccountSessionActivation,
         ) {
             val currentStartupProfiles = startupSeeds(prepared.profilePresentation)
+            val currentSnapshot = prepared.snapshot?.let(::latestPickerProfiles)
             if (switchingAccounts) {
                 clearInMemoryMediaCaches()
                 clearCrossAccountCaches()
                 notificationDelivery.localNotificationSettings = null
             }
-            stageAccountSwitchLocalSnapshot(label, switchingAccounts, generation, prepared.snapshot)
+            stageAccountSwitchLocalSnapshot(label, switchingAccounts, generation, currentSnapshot)
             currentStartupProfiles.forEach(::applyAccountSwitchProfileSeed)
             activeAccountRef = label
             firstRunChats.complete(label)

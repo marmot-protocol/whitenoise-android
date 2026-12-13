@@ -270,6 +270,8 @@ internal data class AccountSwitchLocalSnapshot(
     val presentedRows: List<PresentedChatRowFfi>? = null,
     /** Stored avatars decoded for the first frame; [AccountSwitchLocalSnapshotHandoff.publish] reinstalls them. */
     val firstFrameAvatars: List<FirstFrameDurableAvatar> = emptyList(),
+    /** Starting revisions for the bounded picker read that overlaps a switch. */
+    val pickerRevisions: Map<String, ProfileAccountRevision> = emptyMap(),
 )
 
 internal data class AccountSwitchProfileSeed(
