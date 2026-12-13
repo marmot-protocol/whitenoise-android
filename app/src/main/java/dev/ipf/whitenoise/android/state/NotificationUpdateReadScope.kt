@@ -3,7 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
-import dev.ipf.marmotkit.PresentedChatListRowFfi
+import dev.ipf.marmotkit.PresentedChatRowFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.ReplyMediaKind
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
@@ -35,7 +35,7 @@ internal class NotificationUpdateReadScope(
 ) : AbstractCoroutineContextElement(Key) {
     private val lock = Any()
     private var groupMembersDeferred: Deferred<List<AppGroupMemberRecordFfi>>? = null
-    private var presentedRowDeferred: Deferred<PresentedChatListRowFfi?>? = null
+    private var presentedRowDeferred: Deferred<PresentedChatRowFfi?>? = null
 
     @Volatile
     var directConversation: Boolean? = null
@@ -67,8 +67,8 @@ internal class NotificationUpdateReadScope(
 
     /** Runs [load] at most once for this update; concurrent callers share the in-flight read. */
     suspend fun memoizedPresentedRow(
-        load: suspend () -> PresentedChatListRowFfi?,
-    ): PresentedChatListRowFfi? =
+        load: suspend () -> PresentedChatRowFfi?,
+    ): PresentedChatRowFfi? =
         singleFlight(
             get = { presentedRowDeferred },
             set = { presentedRowDeferred = it },
