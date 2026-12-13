@@ -43,7 +43,7 @@
     ],
     "source_coverage": [
       {
-        "surface": "Video tile unknown versus known-missing local file readiness",
+        "surface": "Video tile host-disk, MDK-retention, and intent-settled local readiness",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaVideo.kt",
         "anchor": "val cacheProbeReady =",
         "test_ids": [
