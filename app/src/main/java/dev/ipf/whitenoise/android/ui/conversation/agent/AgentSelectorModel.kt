@@ -32,24 +32,11 @@ internal data class AgentSelectorEntry(
 
     /**
      * Actionable quick settings for the composer popup: only changeable controls (never disabled or read-only rows),
-     * prioritizing model and reasoning effort ahead of the other choices.
+     * in the session's order, which puts model and reasoning effort first.
      */
     val quickSettings: List<AgentSelectorSetting>
-        get() =
-            settings
-                .filter { it.opensOptions }
-                .sortedBy { quickSettingPriority(it.setting.id) }
+        get() = settings.filter { it.opensOptions }
 }
-
-/** Places Model first and Reasoning effort second in the compact composer popup. */
-private fun quickSettingPriority(id: String): Int =
-    when (id) {
-        AGENT_MODEL_SETTING_ID -> 0
-        AGENT_EFFORT_SETTING_ID -> 1
-        else -> 2
-    }
-
-private const val AGENT_EFFORT_SETTING_ID = "effort"
 
 /** A session setting in the menu; [enabled] says whether the viewer may change it now. */
 @Immutable

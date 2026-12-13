@@ -174,13 +174,16 @@ internal fun AgentSessionRights?.allowsApprove(viewerPubkeyHex: String?): Boolea
         viewerPubkeyHex != null &&
         approve.includes(viewerPubkeyHex)
 
-/** A setting marked `approve` needs the right to approve; any other setting needs the right to prompt. */
+/**
+ * A setting marked `approve` needs the right to approve; any other setting needs the right to prompt. An owner-only
+ * setting with a named owner is also limited to that owner.
+ */
 internal fun AgentSessionRights?.allowsChange(
     setting: AgentSessionSetting,
     viewerPubkeyHex: String?,
 ): Boolean {
     val owner = setting.requiredOwner
-    if (owner != null && (owner.isBlank() || !owner.equals(viewerPubkeyHex, ignoreCase = true))) return false
+    if (owner != null && !owner.equals(viewerPubkeyHex, ignoreCase = true)) return false
     return if (setting.approve) allowsApprove(viewerPubkeyHex) else allowsPrompt(viewerPubkeyHex)
 }
 

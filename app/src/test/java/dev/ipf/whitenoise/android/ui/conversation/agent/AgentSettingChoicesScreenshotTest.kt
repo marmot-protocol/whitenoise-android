@@ -94,6 +94,7 @@ class AgentSettingChoicesScreenshotTest : ShotsComposeV2Test() {
         assertEquals(listOf(AgentRequest.Set("permission_mode", "plan", "Permission mode · plan")), sent)
     }
 
+    /** Captures an agent's page of the composer menu with every changeable setting. */
     private fun controls(
         entry: AgentSelectorEntry,
         name: String,
@@ -104,6 +105,7 @@ class AgentSettingChoicesScreenshotTest : ShotsComposeV2Test() {
         capture(name)
     }
 
+    /** Captures one setting's choice list and checks that no text field opens for it. */
     private fun options(
         entry: AgentSelectorEntry,
         id: String,
@@ -119,6 +121,7 @@ class AgentSettingChoicesScreenshotTest : ShotsComposeV2Test() {
         capture(name)
     }
 
+    /** Renders [content] in the screenshot theme, optionally dark or right-to-left at a larger font scale. */
     private fun render(
         dark: Boolean = false,
         rtl: Boolean = false,
@@ -133,10 +136,12 @@ class AgentSettingChoicesScreenshotTest : ShotsComposeV2Test() {
         }
     }
 
+    /** Saves the rendered choices as the `agent_choices_[name]` baseline. */
     private fun capture(name: String) {
         composeRule.onNodeWithTag("choices").captureRoboImage("src/test/snapshots/agent_choices_$name.png")
     }
 
+    /** A changeable setting with no published list, read the way a session item's setting is. */
     private fun choice(
         id: String,
         label: String,

@@ -7,7 +7,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/** How a session item's settings become the choice lists the composer, Agent details and Activity share. */
 class AgentSettingChoicesTest {
+    /** An absent or null list offers only the reporting harness's suggestions, and only for settings it exposes. */
     @Test
     fun omittedAndNullListsOfferOnlyTheReportingHarnessChoices() {
         val model = setting("model").put("value", "special")
@@ -23,6 +25,7 @@ class AgentSettingChoicesTest {
         assertTrue(read("claude", setting("folder")).single().options.isEmpty())
     }
 
+    /** A list the agent publishes replaces the suggestions, even an empty or malformed one. */
     @Test
     fun publishedChoicesWinEvenWhenEmptyOrUnusable() {
         val setting = setting("model").put("value", "old")
@@ -34,6 +37,7 @@ class AgentSettingChoicesTest {
         assertTrue(read("codex", setting.put("options", false)).single().options.isEmpty())
     }
 
+    /** Permission and sandbox choices keep their wire tokens and the approve gate the agent declared. */
     @Test
     fun permissionModesAndSandboxKeepTheWireValuesAndApprovalGate() {
         val permission = setting("permission_mode").put("approve", true)
@@ -48,6 +52,7 @@ class AgentSettingChoicesTest {
         assertTrue("on-request" in choices.last().options)
     }
 
+    /** The suggested efforts follow the session's model wherever the model appears in the list. */
     @Test
     fun fallbackEffortTracksTheSessionModelEvenWhenListedAfterEffort() {
         val model = setting("model").put("value", "gpt-6-luna")
@@ -56,8 +61,12 @@ class AgentSettingChoicesTest {
         assertTrue("ultra" in read("codex", setting("effort"), model).first().options)
     }
 
+    /**
+     * Only an owner-only setting is held to a named owner. Without one (the connector's default) it keeps its usual
+     * gate, so the owner is not locked out of the core's own settings.
+     */
     @Test
-    fun onlyOwnerRestrictedControlsRequireTheSessionOwner() {
+    fun onlyOwnerRestrictedControlsRequireANamedSessionOwner() {
         val restricted = setting("activity").put("owner_only", true)
         val ordinary = setting("model").put("owner_only", false)
         val body = JSONObject().put("settings", JSONArray().put(restricted).put(ordinary))
@@ -65,11 +74,21 @@ class AgentSettingChoicesTest {
 
         fun owners() = (AgentItemBodyParser.parse(fields) as AgentItemBody.Session).settings.map { it.requiredOwner }
 
-        assertEquals(listOf("", null), owners())
+        assertEquals(listOf(null, null), owners())
         body.put("owner", JSONObject.NULL)
-        assertEquals(listOf("", null), owners())
+        assertEquals(listOf(null, null), owners())
+        body.put("owner", " ")
+        assertEquals(listOf(null, null), owners())
         body.put("owner", "abc")
         assertEquals(listOf("abc", null), owners())
+    }
+
+    /** Entries without a valid id do not count toward the cap, and Model and Reasoning effort lead every view. */
+    @Test
+    fun invalidEntriesDoNotCountTowardTheCapAndModelLeads() {
+        val invalid = List(MAX_AGENT_SESSION_SETTINGS) { JSONObject().put("label", "no id") }
+        val settings = read("codex", *invalid.toTypedArray(), setting("mode"), setting("effort"), setting("model"))
+        assertEquals(listOf("model", "effort", "mode"), settings.map { it.id })
     }
 
     private fun setting(id: String) = JSONObject().put("id", id).put("label", id)

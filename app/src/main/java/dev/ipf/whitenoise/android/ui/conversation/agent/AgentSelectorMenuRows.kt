@@ -330,6 +330,7 @@ internal fun agentSelectorSubtitle(
     return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
 }
 
+/** The note under a setting's choices: that they are only suggestions, or that the agent has shared none. */
 internal val AgentSessionSetting.choiceNotice: Int?
     get() =
         when {

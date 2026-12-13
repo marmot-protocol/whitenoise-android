@@ -304,8 +304,8 @@ private fun PopupSurfaceMotion.closingTarget(
 }
 
 /**
- * Root popup content: for a single agent, shows its compact header, optional group target toggle, actionable quick
- * settings (max 2, no dead read-only rows) and Agent details; for several agents, shows a compact one-row-per-agent
+ * Root popup content: for a single agent, shows its compact header, optional group target toggle, every changeable
+ * setting (no dead read-only rows) and Agent details; for several agents, shows a compact one-row-per-agent
  * list that drills into any agent on tap, keeping multi-agent chats uncluttered.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)

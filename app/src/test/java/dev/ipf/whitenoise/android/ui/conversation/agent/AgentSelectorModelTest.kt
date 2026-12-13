@@ -125,9 +125,9 @@ class AgentSelectorModelTest {
         assertTrue(agentSelectorSettings(overview(rights = listed), null, false, true).none { it.enabled })
     }
 
-    /** Quick composer controls include only changeable settings, prioritizing model then effort. */
+    /** Quick composer controls include only changeable settings, in the session's order. */
     @Test
-    fun quickSettingsKeepAllActionableControlsPrioritized() {
+    fun quickSettingsKeepAllActionableControlsInOrder() {
         val entry =
             AgentSelectorEntry(
                 pubkeyHex = AGENT,
@@ -146,10 +146,6 @@ class AgentSelectorModelTest {
                             enabled = false,
                         ),
                         AgentSelectorSetting(
-                            AgentSessionSetting("mode", "Mode", "default", listOf("default", "plan")),
-                            enabled = true,
-                        ),
-                        AgentSelectorSetting(
                             AgentSessionSetting("effort", "Reasoning effort", "medium", listOf("low", "medium")),
                             enabled = true,
                         ),
@@ -157,12 +153,17 @@ class AgentSelectorModelTest {
                             AgentSessionSetting("model", "Model", "gpt-5.1", listOf("gpt-5.1", "o3")),
                             enabled = true,
                         ),
+                        AgentSelectorSetting(
+                            AgentSessionSetting("mode", "Mode", "default", listOf("default", "plan")),
+                            enabled = true,
+                        ),
                     ),
             )
-        assertEquals(listOf("model", "effort", "mode"), entry.quickSettings.map { it.setting.id })
+        assertEquals(listOf("effort", "model", "mode"), entry.quickSettings.map { it.setting.id })
         assertEquals("gpt-5.1", entry.modelValue)
     }
 
+    /** A named owner limits an owner-only control to that owner; without one, the declared right alone decides. */
     @Test
     fun ownerOnlyControlsNeedBothOwnershipAndTheDeclaredRight() {
         val setting = AgentSessionSetting("activity", "Activity", "full", approve = true, requiredOwner = VIEWER)
@@ -170,8 +171,10 @@ class AgentSelectorModelTest {
         val everyone = AgentSessionRights(AgentRightHolders.Everyone, AgentRightHolders.Everyone)
         assertTrue(everyone.allowsChange(setting, VIEWER))
         assertFalse(everyone.allowsChange(setting, OTHER))
-        assertFalse(everyone.allowsChange(setting.copy(requiredOwner = ""), VIEWER))
         assertFalse(restricted.allowsChange(setting, VIEWER))
+        val unnamed = setting.copy(requiredOwner = null)
+        assertTrue(restricted.allowsChange(unnamed, OTHER))
+        assertFalse(restricted.allowsChange(unnamed, VIEWER))
     }
 
     private val AgentSelectorAgent.key: String get() = overview.agentPubkeyHex

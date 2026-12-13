@@ -243,16 +243,15 @@ internal object AgentItemBodyParser {
         body: JSONObject,
         harness: String,
     ): AgentItemBody.Session {
-        val settings =
-            body
-                .optJSONArray("settings")
-                .objectSequence()
-                .take(MAX_AGENT_SESSION_SETTINGS)
-                .toList()
-        val model = settings.firstOrNull { it.optString("id") == "model" }?.stringOrNull("value")
+        val raw = body.optJSONArray("settings").objectSequence().toList()
+        val model = raw.firstOrNull { it.optString("id") == "model" }?.stringOrNull("value")
         val owner = body.stringOrNull("owner")
         return AgentItemBody.Session(
-            settings = settings.mapNotNull { parseAgentSetting(it, harness, owner, model) },
+            settings =
+                raw
+                    .mapNotNull { parseAgentSetting(it, harness, owner, model) }
+                    .take(MAX_AGENT_SESSION_SETTINGS)
+                    .sortedBy { settingPriority(it.id) },
             actions =
                 body
                     .optJSONArray("actions")
