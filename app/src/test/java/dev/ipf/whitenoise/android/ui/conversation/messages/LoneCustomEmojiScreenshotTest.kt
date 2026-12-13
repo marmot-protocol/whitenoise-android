@@ -31,6 +31,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.EditState
 import dev.ipf.whitenoise.android.core.EditVersion
 import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.ProfilePresentation
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.ui.CustomEmoji
 import dev.ipf.whitenoise.android.ui.CustomEmojiSet
@@ -75,6 +76,59 @@ class LoneCustomEmojiScreenshotTest : MessageBubbleFileAttachmentFixtures() {
 
     /** Lone emoji keep sticker size and mirror their alignment with large text in RTL. */
     @Test fun largeFontRtl() = capture(Variant.LargeRtl)
+
+    @Test
+    fun senderNickname() = captureSenderNickname(Variant.Light)
+
+    @Test
+    fun senderNicknameDark() = captureSenderNickname(Variant.Dark)
+
+    @Test
+    fun senderNicknameLargeRtl() = captureSenderNickname(Variant.LargeRtl)
+
+    @Test
+    fun changingAnEmojiNicknameUpdatesTheExistingSenderLabel() {
+        val message = message(5, "See you there")
+        appState.profiles.seedPresentationForTest(message.record.sender, ProfilePresentation("Dana", avatarUrl = null))
+        composeRule.setContent { WhiteNoiseTheme { Bubble(message, showSenderName = true) } }
+        composeRule.runOnIdle { appState.setContactNickname(message.record.sender, "Ⓜ️") }
+        composeRule.onNodeWithText("Ⓜ️", useUnmergedTree = true).assertExists()
+        composeRule.runOnIdle { appState.setContactNickname(message.record.sender, "🉐") }
+        composeRule.onNodeWithText("Ⓜ️", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithText("🉐", useUnmergedTree = true).assertExists()
+        composeRule.runOnIdle { appState.setContactNickname(message.record.sender, "") }
+        composeRule.onNodeWithText("🉐", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Dana", useUnmergedTree = true).assertExists()
+    }
+
+    /** Renders the nickname through the live sender name lookup in the real message bubble. */
+    private fun captureSenderNickname(variant: Variant) {
+        val nicknames = listOf("Ⓜ️", "👩🏽‍💻", ":marmot:", ":party:")
+        val messages =
+            nicknames.mapIndexed { index, nickname ->
+                val item = message(index + 1, "See you there")
+                val sender = (index + 10).toString(16).repeat(64)
+                appState.setContactNickname(sender, nickname)
+                item.copy(record = item.record.copy(sender = sender))
+            }
+        val rtl = variant == Variant.LargeRtl
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(1f, if (rtl) 1.6f else 1f),
+                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                LocalCustomEmoji provides localParty(),
+            ) {
+                WhiteNoiseTheme(darkTheme = variant == Variant.Dark) {
+                    Surface(Modifier.fillMaxWidth().testTag(GALLERY)) {
+                        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            messages.forEach { Bubble(it, showSenderName = true) }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.onNodeWithTag(GALLERY).captureRoboImage("src/test/snapshots/emoji_nickname_${variant.snapshot}.png")
+    }
 
     /** Only the three lone emoji with ready artwork drop their bubble. */
     @Test fun onlyLoneEmojiWithArtworkLeaveTheBubble() {
@@ -183,6 +237,7 @@ class LoneCustomEmojiScreenshotTest : MessageBubbleFileAttachmentFixtures() {
     private fun Bubble(
         item: TimelineMessage,
         textSelectionMode: Boolean = false,
+        showSenderName: Boolean = false,
     ) {
         MessageBubble(
             item = item,
@@ -208,6 +263,7 @@ class LoneCustomEmojiScreenshotTest : MessageBubbleFileAttachmentFixtures() {
             onActionMenuOpenChange = {},
             onQuickReactionsSave = {},
             onReplyPreviewClick = {},
+            showSenderName = showSenderName,
             showSenderAvatar = false,
             parseMarkdown = ::markdown,
         )

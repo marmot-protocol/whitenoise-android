@@ -25,6 +25,25 @@ class ProfileSanitizerTest {
     }
 
     @Test
+    fun displayNamesPreserveEmojiThatHaveCompatibilityMappings() {
+        val emoji = "‼️ ⁉️ ™️ ℹ️ Ⓜ️ ㊗️ ㊙️ 🈂️ 🈷️ 🈁 🈚 🈯 🈲 🈳 🈴 🈵 🈶 🈸 🈹 🈺 🉐 🉑"
+        for (glyph in emoji.split(' ')) {
+            assertEquals(glyph, ProfileSanitizer.displayName(glyph))
+            assertEquals("Alex $glyph Office", ProfileSanitizer.displayName("Ａlex $glyph Ｏﬃce"))
+        }
+        assertEquals("Ⓜ️🉐", ProfileSanitizer.displayName(" \u202EⓂ️🉐\u200B "))
+        assertEquals("TM M i", ProfileSanitizer.displayName("™ Ⓜ ℹ"))
+    }
+
+    @Test
+    fun displayNameLimitKeepsCompatibilityEmojiWhole() {
+        val prefix = "A".repeat(79)
+        assertEquals(prefix, ProfileSanitizer.displayName(prefix + "Ⓜ️"))
+        assertEquals(prefix, ProfileSanitizer.displayName(prefix + "🈂️"))
+        assertEquals(prefix + "🉐", ProfileSanitizer.displayName(prefix + "🉐"))
+    }
+
+    @Test
     fun displayNamesStripExtraInvisibleFormatCharsButKeepEmojiJoiners() {
         // Soft hyphen / word joiner / invisible operators are spoofing noise.
         assertEquals("Alice", ProfileSanitizer.displayName("Al­i⁠ce"))
