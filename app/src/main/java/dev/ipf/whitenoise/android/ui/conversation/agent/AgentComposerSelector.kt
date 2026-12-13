@@ -112,8 +112,8 @@ private fun AgentComposerSelector(
 }
 
 /**
- * The selector entries for this chat's agents and each loaded agent's request sender. Holds each agent's last mark for
- * the life of the chat, so a session refresh that names no model keeps it.
+ * The selector entries for this chat's agents and each loaded agent's request sender. Holds each agent's last mark and
+ * session for the life of the chat, so a refresh of the same session that names no model keeps the mark.
  */
 @Composable
 private fun rememberAgentSelectorEntries(
@@ -126,9 +126,10 @@ private fun rememberAgentSelectorEntries(
     val readOnly = !controller.canSendMessages || controller.group.pendingConfirmation
     val progress = rememberAgentRequestProgress(controller)
     val senders = HashMap<String, AgentRequestSender>()
-    // A refresh that names no model keeps the mark the agent already had, so the button never swaps marks. Written only
-    // once a composition is applied, so a discarded pass cannot leave a mark that never showed.
-    val seenLabs = remember(controller) { HashMap<String, AgentLab?>() }
+    // A refresh of the same session that names no model keeps the mark it already had, so the button never swaps marks;
+    // a different session starts from its own data. Written only once a composition is applied, so a discarded pass
+    // cannot leave a mark that never showed.
+    val seenMarks = remember(controller) { HashMap<String, SeenAgentMark>() }
     val entries =
         agents.map { slot ->
             val hex = slot.pubkeyHex
@@ -138,14 +139,12 @@ private fun rememberAgentSelectorEntries(
             val allowRemoteAvatar = !controller.automaticMediaBlockedFor(hex)
             val overview = slot.agent?.overview
             if (overview == null) {
-                // A read that settles with no session ends the retained mark; a later session starts fresh.
-                if (!slot.loading) SideEffect { seenLabs.remove(hex) }
                 AgentSelectorEntry(
                     hex,
                     name,
                     picture,
                     null,
-                    if (slot.loading) seenLabs[hex] else null,
+                    if (slot.loading) seenMarks[hex]?.lab else null,
                     emptyList(),
                     slot.loading,
                     allowRemoteAvatarFetch = allowRemoteAvatar,
@@ -155,14 +154,16 @@ private fun rememberAgentSelectorEntries(
                     val sender = rememberAgentRequestSender(overview.session, controller, appState, progress)
                     senders[hex] = sender
                     val idle = sender.status == AgentRequestStatus.Idle
+                    val session = overview.session.session
+                    val seen = seenMarks[hex]
                     val lab =
                         agentLabAfterRefresh(
                             overview.session.harness,
                             overview.body.settings,
-                            previous = seenLabs[hex],
-                            hadPrevious = hex in seenLabs,
+                            previous = seen?.lab,
+                            hadPrevious = seen != null && seen.session == session,
                         )
-                    SideEffect { seenLabs[hex] = lab }
+                    SideEffect { seenMarks[hex] = SeenAgentMark(session, lab) }
                     AgentSelectorEntry(
                         pubkeyHex = hex,
                         name = name,
@@ -404,6 +405,12 @@ private val AgentStatus?.selectorDescription: Int
             AgentStatus.Idle -> R.string.agent_selector_description_ready
             null -> R.string.agent_selector_description_unknown
         }
+
+/** The mark an agent's button last showed and the session it showed it for. */
+private data class SeenAgentMark(
+    val session: String?,
+    val lab: AgentLab?,
+)
 
 internal const val AGENT_SELECTOR_BUTTON_TAG = "composer.agent"
 
