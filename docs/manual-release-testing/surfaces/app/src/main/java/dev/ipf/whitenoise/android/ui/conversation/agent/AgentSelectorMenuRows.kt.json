@@ -101,6 +101,26 @@
         "test_ids": [
           "CON-100"
         ]
+      },
+      {
+        "surface": "R.string.agent_setting_suggestions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenuRows.kt",
+        "anchor": "R.string.agent_setting_suggestions",
+        "test_ids": [
+          "CON-060",
+          "CON-064",
+          "CON-072"
+        ]
+      },
+      {
+        "surface": "R.string.agent_setting_no_choices",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenuRows.kt",
+        "anchor": "R.string.agent_setting_no_choices",
+        "test_ids": [
+          "CON-060",
+          "CON-064",
+          "CON-072"
+        ]
       }
     ]
   },

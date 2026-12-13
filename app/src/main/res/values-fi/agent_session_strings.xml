@@ -98,4 +98,6 @@
     <string name="agent_overview_no_session_message">Istunnon ohjaimet eivät ole vielä saatavilla tälle agentille. Avaa Toiminta alta nähdäksesi keskustelun tapahtumat.</string>
     <string name="agent_account_badge_label">Agentti</string>
     <string name="agent_account_badge_description">Tekoälyagentti</string>
+    <string name="agent_setting_suggestions">Ehdotuksia. Saatavuus riippuu agentista.</string>
+    <string name="agent_setting_no_choices">Tämä agentti ei ole vielä jakanut vaihtoehtoja.</string>
 </resources>
