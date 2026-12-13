@@ -762,11 +762,12 @@ internal fun ComposerBar(
         if (editingMessageId == null) onDraftChange(value, textChanged)
     }
 
-    /** Deletes the current selection or previous code point and repairs mention tokens before publishing. */
+    val repairAndApply: (TextFieldValue, TextFieldValue) -> Unit = { old, next ->
+        applyComposerFieldValue(editorEmoji.value.repair(old, next, mentionPickerEnabled))
+    }
+
     fun deleteFromComposer() {
-        val old = textFieldValue
-        val proposed = deleteComposerSelectionOrPreviousCodePoint(old) ?: return
-        applyComposerFieldValue(editorEmoji.value.repair(old, proposed, mentionPickerEnabled))
+        deleteComposerSelectionOrPreviousCodePoint(textFieldValue)?.let { repairAndApply(textFieldValue, it) }
     }
 
     /** Switches the bottom inset to the emoji pane while retaining its measured height for the composer cap. */
@@ -1495,27 +1496,25 @@ internal fun ComposerBar(
                                     }
                                 },
                             attachmentSheetOpen = false,
-                            attachmentMenu = { bounds, textShortcuts ->
-                                ComposerAttachmentMenu(
-                                    onRouteOrigin = onAttachmentRouteOrigin,
-                                    anchorBounds = bounds,
-                                    expanded = attachmentSheetState.isOpen,
-                                    onDismiss = draftOverlays.guard(attachmentSheetState::dismiss),
-                                    textShortcuts = textShortcuts.onlyHidden(hiddenMenuShortcuts),
-                                    onCustomize = beginCustomization?.takeUnless { transactionActive },
-                                    onCamera = plus.hidden(ComposerShortcut.Camera),
-                                    onGallery = plus.hidden(ComposerShortcut.Gallery),
-                                    onSearchGifs = plus.hidden(ComposerShortcut.Gif),
-                                    onFiles = plus.hidden(ComposerShortcut.Files),
-                                    onLocation = plus.hidden(ComposerShortcut.Location),
-                                    onUser = plus.hidden(ComposerShortcut.Person),
-                                    onContact = plus.hidden(ComposerShortcut.Contact),
-                                    onPoll = plus.hidden(ComposerShortcut.Poll),
-                                    onSticker = plus.hidden(ComposerShortcut.Sticker),
-                                    onVoiceNote = plus.hidden(ComposerShortcut.VoiceNote),
-                                    overlayBackRegistrar = overlayBackRegistrar,
-                                )
-                            },
+                            attachmentMenu =
+                                rememberComposerBarAttachmentMenu(
+                                    plus,
+                                    attachmentSheetState,
+                                    draftOverlays,
+                                    hiddenMenuShortcuts,
+                                    beginCustomization?.takeUnless { transactionActive },
+                                    onAttachmentRouteOrigin,
+                                    overlayBackRegistrar,
+                                    rememberComposerTimestampPicker(
+                                        draftKey,
+                                        draftAccountRef,
+                                        draftGroupIdHex,
+                                        appState?.runtimeGeneration,
+                                        guards.canEditDraft,
+                                        textState,
+                                        repairAndApply,
+                                    ),
+                                ),
                             // Close the active popup before Back reaches the keyboard.
                             preImeBackEnabled =
                                 !openComposerOverlay && preImeHandlesBack(closeSendingIdentity, closeExplanation),

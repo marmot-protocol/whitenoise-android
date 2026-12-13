@@ -1348,6 +1348,44 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+      "symbol": "ComposerTimestampPickerSheet",
+      "bindings": [
+        {
+          "case": "conversation-attachment-cancel",
+          "selector": {
+            "text": "Display style"
+          },
+          "scope": "composer timestamp picker opens from the attachment menu, shows display styles, and cancels cleanly.",
+          "entry_assertion": {
+            "text": "Display style"
+          },
+          "opened_by": {
+            "text": "Insert date and time"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+      "symbol": "ComposerTimestampPickerContent",
+      "bindings": [
+        {
+          "case": "conversation-attachment-cancel",
+          "selector": {
+            "text": "Display style"
+          },
+          "scope": "composer timestamp picker content shows display styles and cancels cleanly from the attachment menu.",
+          "entry_assertion": {
+            "text": "Display style"
+          },
+          "opened_by": {
+            "text": "Insert date and time"
+          }
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerSendingIdentity.kt",
       "symbol": "ComposerSendingIdentity",
       "bindings": [
