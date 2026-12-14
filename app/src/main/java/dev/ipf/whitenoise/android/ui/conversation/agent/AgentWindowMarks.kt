@@ -9,12 +9,6 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.isUsableAgentSession
 
-/** The mark an agent's button last showed and the session it showed it for. */
-internal data class SeenAgentMark(
-    val session: String,
-    val lab: AgentLab?,
-)
-
 /**
  * The mark each of [agents] not yet in [seenMarks] gets from its latest session row in the chat's loaded rows, for the
  * agent button's frames before the session read lands. Only a window that reaches the chat's newest row counts: there
