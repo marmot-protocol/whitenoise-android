@@ -54,14 +54,7 @@ internal suspend fun ChatsController.readChatUpgrade(
     val record = runCatchingCancellable { read(owner.label, requestedId) }.getOrNull() ?: return null
     if (current() && record.isStitchedSuccessorOf(requestedId)) {
         appState.moveChatPreferences(owner, requestedId, record.groupIdHex)
-        if (current()) {
-            val redirects = upgrades.verified
-            val target = redirects[record.groupIdHex] ?: record.groupIdHex
-            if (target != requestedId) {
-                redirects.filterValues { it == requestedId }.keys.forEach { redirects[it] = target }
-                redirects[requestedId] = target
-            }
-        }
+        if (current()) upgrades.confirm(requestedId, record.groupIdHex)
     }
     return record.takeIf { current() }
 }
@@ -165,6 +158,17 @@ internal class ChatUpgradeProbes(
     val verified = mutableStateMapOf<String, String>()
     var read: suspend (String, String) -> AppGroupRecordFfi = { owner, id ->
         chats.appState.marmotIo { groupDetails(owner, id).group }
+    }
+
+    /** Resolve both sides of a late confirmation so foreground comparisons use one current id. */
+    fun confirm(
+        previous: String,
+        next: String,
+    ) {
+        val target = verified[next] ?: next
+        if (target == previous) return
+        verified.filterValues { it == previous }.keys.forEach { verified[it] = target }
+        verified[previous] = target
     }
 
     /** A new binding must never inherit another owner's routes or suspended reads. */
