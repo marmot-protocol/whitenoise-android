@@ -162,6 +162,23 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
         assertEquals(0, keyboardShows)
     }
 
+    @Test fun pickingACommandRequestsTheKeyboardWhenTheDraftAlreadyHasFocus() {
+        var keyboardShows = 0
+        render(
+            listOf(claude),
+            toolbar = withCommands,
+            softwareKeyboardController = countingKeyboard { keyboardShows++ },
+        )
+        type("notes")
+        composeRule.onNode(hasSetTextAction()).assertIsFocused()
+        val initialShows = keyboardShows
+        composeRule.onNodeWithTag("composer.shortcut.${ComposerShortcut.Commands.id}").performClick()
+        composeRule.waitForIdle()
+        assertEquals(initialShows, keyboardShows)
+        pick("compact", "/compact notes")
+        assertEquals(initialShows + 1, keyboardShows)
+    }
+
     /** From the Plus menu, where Commands sits by default, it types `/` and opens the list with the keyboard closed. */
     @Test fun plusMenuShortcutOpensListWithKeyboardClosed() {
         composerImePaneHeightMemory.clear()

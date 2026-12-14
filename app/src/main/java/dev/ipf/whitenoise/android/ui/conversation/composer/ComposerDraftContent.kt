@@ -65,6 +65,7 @@ internal fun ComposerSuggestions(
     conversationEmoji: ConversationEmojiPicker?,
     onValuePick: (TextFieldValue) -> Unit,
     onDismissOtherInput: () -> Unit,
+    onCommandInserted: () -> Unit,
 ) {
     val field = textState.valueState.value
     SideEffect { agentCommandState.syncDraft(field.text) }
@@ -99,6 +100,7 @@ internal fun ComposerSuggestions(
                     agentCommandState.close()
                     onValuePick(commandList.pick(textState.valueState.value.text, set, command, mentions.orEmpty()))
                     onDismissOtherInput()
+                    onCommandInserted()
                 },
                 Modifier.floatingDictationAnchor(),
                 alreadySanitized = true,

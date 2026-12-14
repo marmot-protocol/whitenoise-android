@@ -1169,6 +1169,7 @@ internal fun ComposerBar(
                         runCatching { composerFocus.requestFocus() }
                     },
                     onDismissOtherInput = closeOtherInput,
+                    onCommandInserted = { keyboardController?.show() },
                 )
                 val showDictationRecovery =
                     dictationOwnedByComposer && dictationController?.recoveryHandedToComposer == true
