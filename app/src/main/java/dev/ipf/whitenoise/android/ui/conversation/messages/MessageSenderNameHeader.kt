@@ -10,14 +10,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.unit.offset
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.AgentAccountBadge
@@ -27,10 +30,13 @@ import dev.ipf.whitenoise.android.ui.theme.Dimens
 /** Tags the whole sender header, name and any inline photo, so tests can measure it in every layout. */
 internal const val MESSAGE_SENDER_HEADER_TEST_TAG = "message-sender-header"
 
+/** Tags the inline sender photo slot, which is placed only when it leaves the name's height unchanged. */
+internal const val SENDER_INLINE_PHOTO_TEST_TAG = "message-sender-inline-photo"
+
 /**
  * Group message sender-name header: shows the sender's display name and, when the sender is a known AI agent,
  * pairs it with the compact [AgentAccountBadge] and includes the localized agent label in the merged row text.
- * A [leadingPhoto] is decorative and keeps the header one name line tall.
+ * A [leadingPhoto] is decorative and never changes the header's height.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Suppress("FunctionNaming", "LongParameterList")
@@ -61,37 +67,93 @@ internal fun MessageSenderNameHeader(
                 onLongClick = onLongClick,
             )
     val color = if (insideBubble) bubbleContentColor else groupAuthorColor(senderAccountIdHex)
-    if (!isAgent && leadingPhoto == null) {
-        EmojiLabel(
-            displayName,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = color,
-            modifier = labelModifier,
-        )
-    } else {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Dimens.spaceXs),
-            modifier = labelModifier,
-        ) {
-            if (leadingPhoto != null) {
-                // The name already labels the header, so the photo's initial is not read again.
-                Box(Modifier.clearAndSetSemantics {}) { leadingPhoto(senderNameLineHeight()) }
+    when {
+        isAgent ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Dimens.spaceXs),
+                modifier = labelModifier,
+            ) {
+                if (leadingPhoto != null) InlinePhotoSlot(leadingPhoto, senderNameLineHeight())
+                EmojiLabel(
+                    displayName,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = color,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                AgentAccountBadge(compact = true)
             }
-            // One line, as with the agent badge, so the photo's width can never wrap the name onto a second line.
+        leadingPhoto == null ->
             EmojiLabel(
                 displayName,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = color,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
+                modifier = labelModifier,
             )
-            if (isAgent) AgentAccountBadge(compact = true)
+        else -> SenderNameWithInlinePhoto(displayName, color, leadingPhoto, labelModifier)
+    }
+}
+
+/**
+ * The name with a decorative photo on its first line. The photo shows only when its width leaves the name's wrapped
+ * height unchanged, so the header is always exactly as tall as the name alone; otherwise the name lays out as if the
+ * photo were absent.
+ */
+@Composable
+@Suppress("FunctionNaming")
+private fun SenderNameWithInlinePhoto(
+    displayName: String,
+    color: Color,
+    leadingPhoto: @Composable (size: Dp) -> Unit,
+    modifier: Modifier,
+) {
+    val photoSize = senderNameLineHeight()
+    Layout(
+        content = {
+            InlinePhotoSlot(leadingPhoto, photoSize)
+            EmojiLabel(
+                displayName,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = color,
+            )
+        },
+        modifier = modifier,
+    ) { measurables, constraints ->
+        val (photo, name) = measurables
+        val firstLine = name.minIntrinsicHeight(Constraints.Infinity)
+        val side = minOf(photoSize.roundToPx(), firstLine)
+        val inset = side + Dimens.spaceXs.roundToPx()
+        val width = constraints.maxWidth
+        val fits =
+            !constraints.hasBoundedWidth ||
+                (width > inset && name.minIntrinsicHeight(width - inset) == name.minIntrinsicHeight(width))
+        if (fits) {
+            val text = name.measure(constraints.offset(horizontal = -inset))
+            val image = photo.measure(Constraints.fixed(side, side))
+            layout(inset + text.width, text.height) {
+                image.placeRelative(0, (firstLine - side) / 2)
+                text.placeRelative(inset, 0)
+            }
+        } else {
+            val text = name.measure(constraints)
+            layout(text.width, text.height) { text.placeRelative(0, 0) }
         }
     }
+}
+
+/** The photo without semantics of its own: the name already labels the header, so its initial is not read again. */
+@Composable
+@Suppress("FunctionNaming")
+private fun InlinePhotoSlot(
+    leadingPhoto: @Composable (size: Dp) -> Unit,
+    size: Dp,
+) {
+    Box(Modifier.testTag(SENDER_INLINE_PHOTO_TEST_TAG).clearAndSetSemantics {}) { leadingPhoto(size) }
 }
 
 /** Line height of the sender-name label, so the inline photo is no taller than the name it precedes. */

@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
@@ -48,6 +49,7 @@ import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
 import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_SENDER_HEADER_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageSenderNameHeader
+import dev.ipf.whitenoise.android.ui.conversation.messages.SENDER_INLINE_PHOTO_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleColumnTestTag
 import dev.ipf.whitenoise.android.ui.conversation.messages.wideBubbleSenderPhoto
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
@@ -326,23 +328,18 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
     }
 
     /**
-     * At 200% text in RTL a long name with the photo stays one line, so the header is no taller than a short name's.
-     * The photo fits that line, agents keep their badge, and an unmerged header reads the name without the initial.
+     * At 200% text in RTL each name is exactly as tall with the photo as without it, including a name that wraps.
+     * A short name shows the photo within its line, agents keep their badge, and the header reads the name once.
      */
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun inlineSenderPhotoKeepsHeaderOneLineAndReadsNameOnce() {
+    fun inlineSenderPhotoNeverChangesHeaderHeight() {
         val longName = "Alexandra Konstantinopoulou-Vanderbergh of the Northern Reading Circle"
         val agentId = "a".repeat(64)
         var photoSize = 0.dp
-        var agentPhotoSize = 0.dp
         val photo: @Composable (Dp) -> Unit = { size ->
             photoSize = size
-            Avatar(title = longName, seed = incomingSender, size = size, allowRemoteFetch = false)
-        }
-        val agentPhoto: @Composable (Dp) -> Unit = { size ->
-            agentPhotoSize = size
-            Avatar(title = longName, seed = agentId, size = size, allowRemoteFetch = false)
+            Avatar(title = SENDER_NAME, seed = incomingSender, size = size, allowRemoteFetch = false)
         }
         composeRule.setContent {
             CompositionLocalProvider(
@@ -351,21 +348,32 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
             ) {
                 WhiteNoiseTheme(fontScale = 2f) {
                     Column(Modifier.width(280.dp)) {
-                        SenderHeader(SENDER_NAME, incomingSender, null, "plain")
-                        SenderHeader(longName, incomingSender, photo, "photo")
-                        SenderHeader(longName, agentId, agentPhoto, "agent")
+                        SenderHeader(SENDER_NAME, incomingSender, null, "short")
+                        SenderHeader(SENDER_NAME, incomingSender, photo, "short-photo")
+                        SenderHeader(longName, incomingSender, null, "long")
+                        SenderHeader(longName, incomingSender, photo, "long-photo")
+                        SenderHeader(longName, agentId, photo, "agent")
                     }
                 }
             }
         }
-        val plainHeight = composeRule.onNodeWithTag("plain").getUnclippedBoundsInRoot().height
-        val photoHeader =
-            composeRule.onNode(hasTestTag(MESSAGE_SENDER_HEADER_TEST_TAG) and hasAnyAncestor(hasTestTag("photo")))
-        assertEquals(plainHeight.value, photoHeader.getUnclippedBoundsInRoot().height.value, 0.5f)
-        assertTrue("photo $photoSize exceeds the name line $plainHeight", photoSize.value <= plainHeight.value + 0.5f)
-        assertTrue("photo was not drawn", photoSize > 0.dp)
-        assertEquals(photoSize.value, agentPhotoSize.value, 0.01f)
-        photoHeader.assertTextEquals(longName)
+        fun height(tag: String) = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot().height.value
+        assertTrue("the long name should wrap at 200%", height("long") > height("short") * 1.5f)
+        assertEquals(height("short"), height("short-photo"), 0.5f)
+        assertEquals(height("long"), height("long-photo"), 0.5f)
+
+        val shortPhoto =
+            composeRule.onNode(
+                hasTestTag(SENDER_INLINE_PHOTO_TEST_TAG) and hasAnyAncestor(hasTestTag("short-photo")),
+                useUnmergedTree = true,
+            )
+        shortPhoto.assertIsDisplayed()
+        val photoBounds = shortPhoto.getUnclippedBoundsInRoot()
+        assertTrue("photo was not drawn", photoSize > 0.dp && photoBounds.height > 0.dp)
+        assertTrue("photo exceeds the name line", photoBounds.height.value <= height("short") + 0.5f)
+        composeRule
+            .onNode(hasTestTag(MESSAGE_SENDER_HEADER_TEST_TAG) and hasAnyAncestor(hasTestTag("short-photo")))
+            .assertTextEquals(SENDER_NAME)
         composeRule
             .onNode(hasContentDescription("AI agent") and hasAnyAncestor(hasTestTag("agent")), useUnmergedTree = true)
             .assertExists()
