@@ -105,6 +105,7 @@ internal class ConversationNotificationRouting(
         conversationTitle: String?,
         primaryVibrationPattern: ConversationVibrationPattern,
         accountRef: String? = null,
+        groupIdHex: String? = null,
         isWriteAllowed: () -> Boolean = { true },
     ): ConversationNotificationPostRoute {
         if (conversationShortcutId == null || channel.conversationPolicy == ConversationChannelPolicy.GLOBAL_ONLY) {
@@ -120,6 +121,7 @@ internal class ConversationNotificationRouting(
                         conversationTitle = conversationTitle,
                         vibrationPattern = primaryVibrationPattern,
                         accountRef = accountRef,
+                        groupIdHex = groupIdHex,
                         isWriteAllowed = isWriteAllowed,
                     )
                 ConversationNotificationPostRoute(
@@ -143,6 +145,7 @@ internal class ConversationNotificationRouting(
                                 conversationShortcutId = conversationShortcutId,
                                 conversationTitle = conversationTitle,
                                 accountRef = accountRef,
+                                groupIdHex = groupIdHex,
                                 isWriteAllowed = isWriteAllowed,
                             )
                         } else {

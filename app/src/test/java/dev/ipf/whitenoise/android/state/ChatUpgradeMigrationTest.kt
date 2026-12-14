@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationChannels
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationRoutingPreferences
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationScope
+import dev.ipf.whitenoise.android.notifications.ConversationVibrationPattern
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
 import dev.ipf.whitenoise.android.notifications.NotificationChannelWriteGuard
 import dev.ipf.whitenoise.android.notifications.NotificationChannels
@@ -98,6 +99,46 @@ class ChatUpgradeMigrationTest {
             prefs.set(target, category, ConversationNotificationScope.CUSTOM_FOR_THIS_CHAT)
             app.moveChatPreferences(owner, old, head)
             assertEquals(ConversationNotificationScope.CUSTOM_FOR_THIS_CHAT, prefs.get(target, category))
+        }
+
+    /** A channel created after bootstrap is the only local choice when the first background push arrives. */
+    @Test
+    fun firstHeadlessPostUsesOldChannelCreatedAfterStartup() =
+        runTest {
+            val app = appState()
+            val context = app.appContext
+            NotificationChannels.ensureChannels(context)
+            val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
+            val parent = NotificationChannelSpec.GROUP_MESSAGES
+            app.prepareChatPreferences(OTHER_ACCOUNT, old) { _, _ -> error("No predecessor yet") }
+
+            fun post(id: String) =
+                app.conversationNotificationRouting
+                    .resolveForPost(
+                        channel = parent,
+                        conversationShortcutId = checkNotNull(conversationShortcutId(OTHER_ACCOUNT, id)),
+                        conversationTitle = "Background",
+                        primaryVibrationPattern = ConversationVibrationPattern.SYSTEM_DEFAULT,
+                        accountRef = OTHER_ACCOUNT,
+                        groupIdHex = id,
+                    ).channelId
+
+            val original = post(old)
+            val quiet = checkNotNull(manager.getNotificationChannel(original))
+            quiet.importance = NotificationManager.IMPORTANCE_LOW
+            manager.createNotificationChannel(quiet)
+            assertEquals(setOf(old), ChatUpgradeResources(context).pending(OTHER_ACCOUNT))
+            assertTrue(ChatUpgradeResources(context).pending(ACCOUNT).isEmpty())
+            val reads = mutableListOf<Pair<String, String>>()
+            app.prepareChatPreferences(OTHER_ACCOUNT, head) { account, id ->
+                reads += account to id
+                head
+            }
+            assertEquals(listOf(OTHER_ACCOUNT to old), reads)
+            val child = post(head)
+            assertTrue(child != original && child != parent.id)
+            assertEquals(NotificationManager.IMPORTANCE_LOW, manager.getNotificationChannel(child).importance)
+            assertEquals(setOf(head), ChatUpgradeResources(context).pending(OTHER_ACCOUNT))
         }
 
     /** The original pin is valid across two upgrades, but its credentials die before the head is removed. */

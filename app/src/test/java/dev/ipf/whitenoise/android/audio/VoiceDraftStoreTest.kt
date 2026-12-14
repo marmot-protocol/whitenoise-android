@@ -41,37 +41,48 @@ class VoiceDraftStoreTest {
         assertEquals(3000L, (restarted.recover(next) as VoiceDraftRecovery.Ready).draft.durationMs)
     }
 
-    /** Process death between publishing the wrapped take and deleting the original cannot duplicate it. */
+    /** Simulate death just after handoff, before ciphertext cleanup and final publication. */
     @Test
-    fun replayAfterPublicationKeepsExactlyOneTake() {
-        val store = VoiceDraftStore(folder.root)
+    fun replayNeverBringsBackASentOrDiscardedTake() {
         val next = VoiceNoteKey(key.accountRef, "cd".repeat(32))
-        val original = checkNotNull(store.commit(key, recording(store, "voice-one.m4a"), 2500L, null))
-        val audio = original.file.readBytes()
-        val metadata = File(store.directory(key), "take.json")
-        val saved = metadata.readBytes()
-        assertTrue(store.moveDraft(key, next))
-        val moved = store.recover(next)
-        original.file.writeBytes(audio)
-        metadata.writeBytes(saved)
-        assertTrue(VoiceDraftStore(folder.root).moveDraft(key, next))
-        assertEquals(moved, store.recover(next))
-        assertEquals(VoiceDraftRecovery.None, store.recover(key))
+        for (send in listOf(true, false)) {
+            val store = VoiceDraftStore(folder.root)
+            val original = checkNotNull(store.commit(key, recording(store, "voice-one.m4a"), 2500L, null))
+            val sourceBytes = original.file.readBytes()
+            val blocker = File(store.recordingDirectory(next), "take.json")
+            assertTrue(blocker.mkdir())
+            assertTrue(store.moveDraft(key, next))
+            original.file.writeBytes(sourceBytes)
+            assertTrue(blocker.delete())
+            val restarted = VoiceDraftStore(folder.root)
+            assertEquals(VoiceDraftRecovery.None, restarted.recover(key))
+            val moved = (restarted.recover(next) as VoiceDraftRecovery.Ready).draft
+            assertTrue(minimalCleanM4aBytes().contentEquals(VoiceDraftStore.readAudioBytes(moved.file)))
+            assertTrue(if (send) restarted.consumeAccepted(next, moved.file) else restarted.delete(next, moved.file))
+            val retry = VoiceDraftStore(folder.root)
+            assertTrue(retry.moveDraft(key, next))
+            assertEquals(VoiceDraftRecovery.None, retry.recover(next))
+            assertEquals(VoiceDraftRecovery.None, retry.recover(key))
+        }
     }
 
-    /** A blocked journal write must leave the original usable for the next migration attempt. */
+    /** A failed handoff leaves only the original recoverable, even with the staged bytes present. */
     @Test
     fun upgradeRetriesAfterInterruptedPublication() {
         val store = VoiceDraftStore(folder.root)
         val next = VoiceNoteKey(key.accountRef, "cd".repeat(32))
         val original = checkNotNull(store.commit(key, recording(store, "voice-1.m4a"), 2500L, null))
-        val blocker = File(store.recordingDirectory(next), "take.pending.json.tmp")
+        val blocker = File(store.recordingDirectory(next), "take.pending.json")
         assertTrue(blocker.mkdir())
         assertFalse(store.moveDraft(key, next))
-        assertEquals(VoiceDraftRecovery.Ready(original), store.recover(key))
+        assertTrue(VoiceDraftCipher.rewrap(original.file, File(store.directory(next), original.file.name)))
+        val interrupted = VoiceDraftStore(folder.root)
+        assertEquals(VoiceDraftRecovery.None, interrupted.recover(next))
+        assertEquals(VoiceDraftRecovery.Ready(original), interrupted.recover(key))
         assertFalse(blocker.exists())
         assertTrue(VoiceDraftStore(folder.root).moveDraft(key, next))
         assertTrue(store.recover(next) is VoiceDraftRecovery.Ready)
+        assertEquals(VoiceDraftRecovery.None, store.recover(key))
     }
 
     @Test

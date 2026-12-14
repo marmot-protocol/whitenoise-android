@@ -7,6 +7,7 @@ import android.content.Context
 import android.os.Build
 import android.os.VibrationEffect
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.ChatUpgradeResources
 
 /**
  * Per-conversation notification channels linked via [NotificationChannel.setConversationId].
@@ -121,6 +122,7 @@ object ConversationNotificationChannels {
         vibrationPattern: ConversationVibrationPattern = ConversationVibrationPattern.SYSTEM_DEFAULT,
         sourceVibrationPattern: ConversationVibrationPattern = ConversationVibrationPattern.SYSTEM_DEFAULT,
         accountRef: String? = null,
+        groupIdHex: String? = null,
         isWriteAllowed: () -> Boolean = { true },
     ): String? {
         val writeEpoch = NotificationChannelWriteGuard.captureEpoch()
@@ -149,6 +151,12 @@ object ConversationNotificationChannels {
                 usesCustomScope = usesCustomScope,
                 customDisplayName = if (previews) customDisplayName else baseName,
                 customDescription = if (previews) customDescription else genericDescription,
+                beforeCreate = {
+                    // Only the caller knows the id behind Android's one-way shortcut hash.
+                    if (accountRef != null && groupIdHex != null) {
+                        ChatUpgradeResources(context).remember(accountRef, listOf(groupIdHex), isWriteAllowed)
+                    }
+                },
             )?.also {
                 recordConversationChannelOwner(context, accountRef, conversationShortcutId)
             }
@@ -172,6 +180,7 @@ object ConversationNotificationChannels {
         usesCustomScope: Boolean,
         customDisplayName: String?,
         customDescription: String?,
+        beforeCreate: () -> Unit,
     ): String? {
         val conversationChannelId = conversationChannelId(parentChannelId, conversationShortcutId, vibrationPattern)
         val parent = manager.getNotificationChannel(parentChannelId) ?: return null
@@ -219,6 +228,7 @@ object ConversationNotificationChannels {
                     description = displayDescription
                     copyAlertingFrom(source, parent, vibrationPattern)
                 }
+            beforeCreate()
             manager.createNotificationChannel(created)
         }
         return conversationChannelId

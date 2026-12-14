@@ -69,6 +69,7 @@ internal interface ConversationNotificationSettingsPlatform {
         conversationTitle: String,
         vibrationPattern: ConversationVibrationPattern,
         accountRef: String?,
+        groupIdHex: String,
         isWriteAllowed: () -> Boolean = { true },
     ): String?
 }
@@ -112,6 +113,7 @@ internal object AndroidConversationNotificationSettingsPlatform : ConversationNo
         conversationTitle: String,
         vibrationPattern: ConversationVibrationPattern,
         accountRef: String?,
+        groupIdHex: String,
         isWriteAllowed: () -> Boolean,
     ): String? =
         ConversationNotificationChannels.ensureConversationChannel(
@@ -121,6 +123,7 @@ internal object AndroidConversationNotificationSettingsPlatform : ConversationNo
             conversationTitle = conversationTitle,
             vibrationPattern = vibrationPattern,
             accountRef = accountRef,
+            groupIdHex = groupIdHex,
             isWriteAllowed = isWriteAllowed,
         )
 }
@@ -388,6 +391,7 @@ internal class ConversationNotificationSettingsPreparer(
                             conversationTitle = shortcut.longLabel.toString(),
                             vibrationPattern = vibrationPattern,
                             accountRef = request.accountRef,
+                            groupIdHex = request.groupIdHex,
                             isWriteAllowed = request.isWriteAllowed,
                         ),
                     ) { "The active Android notification channel is unavailable" }

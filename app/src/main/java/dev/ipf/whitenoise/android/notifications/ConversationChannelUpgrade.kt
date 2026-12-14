@@ -4,6 +4,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.ChatUpgradeResources
 
 /**
  * Android owns the old channel and its immutable settings. Copy the effective settings once to
@@ -29,9 +30,15 @@ internal fun Context.copyUpgradedChannels(
         val channels = manager.notificationChannels
         val existing = channels.mapTo(hashSetOf()) { it.id }
         val previews = NotificationPreviewPreferences.mode(this).showsNames
-        channels.forEach { source ->
-            val replacement = source.replacement(aliases, existing) ?: return@forEach
+        val replacements =
+            channels.mapNotNull { source ->
+                source.replacement(aliases, existing)?.let { source to it }
+            }
+        if (replacements.isNotEmpty()) {
+            ChatUpgradeResources(this).remember(account, listOf(current), stillCurrent)
             check(recordConversationChannelOwners(this, account, aliases.keys + aliases.values))
+        }
+        replacements.forEach { (source, replacement) ->
             val (id, parent, shortcut) = replacement
             manager.createNotificationChannel(copyChild(source, id, parent, shortcut, previews))
         }

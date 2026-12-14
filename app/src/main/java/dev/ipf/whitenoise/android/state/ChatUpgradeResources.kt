@@ -97,6 +97,7 @@ internal class ChatUpgradeResources(
     ) {
         val prefix = sha256Hex(account) + ":"
         check(store.putAllDurably(values.mapKeys { prefix + it.key }))
+        revision++
     }
 
     /** Include every old launcher id still targeting this conversation. */
@@ -119,10 +120,16 @@ internal class ChatUpgradeResources(
         synchronized(lock) {
             val all = store.readAll()
             val retained = all.filterKeys { !predicate(it) }
-            retained == all || store.replaceAllDurably(retained)
+            if (retained == all) return@synchronized true
+            store.replaceAllDurably(retained).also { if (it) revision++ }
         }
 
     companion object {
+        /** All inventory instances share a file and serialize their writes under [lock]. */
+        @Volatile
+        var revision = 0L
+            private set
+
         private const val PENDING = "pending/"
         private val lock = Any()
         private val keys = SecureStoreKeyProviderHolder("whitenoise.chat-upgrade-resources")

@@ -105,36 +105,40 @@ internal class VoiceDraftStore(
         val (first, second) = listOf(from, to).sortedBy { it.path }
         return synchronized(chatLockFor(first)) {
             synchronized(chatLockFor(second)) {
-                transferLocked(old, from, to)
+                transferLocked(from, to)
             }
         }
     }
 
-    /** Only a replay of this exact transfer may retire the source while another take exists. */
+    /**
+     * The source index is the transfer journal. Both directories share the same private filesystem.
+     * Stage only ciphertext under the same basename, then atomically move the index into the
+     * destination's pending slot. A restart can recover exactly one side of that rename, even
+     * if cleanup fails or the successor is sent or discarded before the inventory is updated.
+     */
     @Suppress("ReturnCount")
     private fun transferLocked(
-        old: VoiceNoteKey,
         from: File,
         to: File,
     ): Boolean {
         if (!finishConsumption(from) || !finishConsumption(to)) return false
-        val source = readMetadata(from, PENDING_METADATA) ?: readMetadata(from) ?: return !File(from, METADATA).exists()
-        val transfer = UUID.nameUUIDFromBytes((from.name + source.file.name).toByteArray())
-        val target = File(to, "$TAKE_PREFIX$transfer.$ENCRYPTED_EXTENSION")
-        val existing = readMetadata(to, PENDING_METADATA) ?: readMetadata(to)
-        if (existing != null && existing.file != target) return false
-        if (existing == null) {
-            if (!to.isDirectory && !to.mkdirs()) return false
-            val draft = source.copy(file = target)
-            val pending = File(to, PENDING_METADATA)
-            if (!writeMetadata(pending, draft)) return false
-            if (!VoiceDraftCipher.rewrap(source.file, target)) {
-                pending.delete()
-                return false
-            }
-            publishPending(to, draft)
+        val pending = readMetadata(from, PENDING_METADATA)
+        if (pending != null && !publishPending(from, pending)) return false
+        val original = readMetadata(from) ?: return !File(from, METADATA).exists()
+        if (readMetadata(to, PENDING_METADATA) != null || readMetadata(to) != null) return false
+        if (!to.isDirectory && !to.mkdirs()) return false
+        val source = migrateLegacyPlaintextDraft(from, original)
+        if (!VoiceDraftCipher.isEncryptedDraft(source.file) || readMetadata(from)?.file != source.file) return false
+        if (source.file.parentFile != from || !source.file.name.startsWith(TAKE_PREFIX)) return false
+        val target = File(to, source.file.name)
+        if (!VoiceDraftCipher.rewrap(source.file, target)) return false
+        if (!File(from, METADATA).renameTo(File(to, PENDING_METADATA))) {
+            target.delete()
+            return false
         }
-        return delete(old, source.file)
+        source.file.delete()
+        publishPending(to, source.copy(file = target))
+        return true
     }
 
     /** Records why capture stopped on its own, or clears it once the chat has explained it. */
@@ -389,13 +393,14 @@ internal class VoiceDraftStore(
             }.orEmpty()
             .toList()
 
+    /** A transfer must retire any older index before it can hand off the current one. */
     private fun publishPending(
         dir: File,
         draft: VoiceDraft,
-    ) {
-        if (File(dir, PENDING_METADATA).renameTo(File(dir, METADATA))) {
-            draftFiles(dir).filter { it != draft.file }.forEach { it.delete() }
-        }
+    ): Boolean {
+        if (!File(dir, PENDING_METADATA).renameTo(File(dir, METADATA))) return false
+        draftFiles(dir).filter { it != draft.file }.forEach { it.delete() }
+        return true
     }
 
     private fun writeMetadata(

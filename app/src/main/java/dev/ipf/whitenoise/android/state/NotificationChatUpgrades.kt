@@ -100,6 +100,7 @@ internal class NotificationChatUpgrades {
         val identity: ChatUpgradeOwner,
     ) {
         var preferenceIds: Set<String> = emptySet()
+        private val inventory = ChatUpgradeResources.revision
         private val members = app.memberMutePreferences.state.value
         private val modes = app.chatMutePreferences.state.value
         private val alerts = app.conversationAlertPreferences.state.value
@@ -109,6 +110,7 @@ internal class NotificationChatUpgrades {
         /** Store snapshots are immutable and replaced on edits, so the common check is constant time. */
         fun current(app: WhiteNoiseAppState): Boolean =
             identity == app.chatUpgradeOwner(identity.label) &&
+                inventory == ChatUpgradeResources.revision &&
                 members === app.memberMutePreferences.state.value &&
                 modes === app.chatMutePreferences.state.value &&
                 alerts === app.conversationAlertPreferences.state.value &&
