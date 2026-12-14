@@ -75,6 +75,22 @@
         "test_ids": [
           "CON-060"
         ]
+      },
+      {
+        "surface": "R.string.onboarding_details_collapsed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivityLine.kt",
+        "anchor": "R.string.onboarding_details_collapsed",
+        "test_ids": [
+          "CON-060"
+        ]
+      },
+      {
+        "surface": "R.string.onboarding_details_expanded",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivityLine.kt",
+        "anchor": "R.string.onboarding_details_expanded",
+        "test_ids": [
+          "CON-060"
+        ]
       }
     ]
   },
