@@ -63,7 +63,7 @@ internal fun ReceivedApkInstallConfirmation(
     val couldntOpenMessage = stringResource(R.string.media_couldnt_open)
     ReceivedApkInstallWarningDialog(
         ownerKey = "${state.messageIdHex}#${state.attachmentIndex}",
-        fileName = reference.fileName,
+        fileName = reference.displayName.ifBlank { safeDocumentDisplayName(reference.fileName) },
         senderDisplayName = senderDisplayName,
         onConfirm = {
             state.visible = false

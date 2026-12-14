@@ -5,6 +5,25 @@ Normal builds never regenerate bindings from a local MDK checkout. Maintainers
 update the reviewed pin in `app/src/main/marmotkit/MARMOT_VERSION` only after
 MDK has published the corresponding release.
 
+### Staging candidate 0.24.0-rc.1
+
+[MDK publishing run 49115071485](https://github.com/marmot-protocol/mdk/actions/runs/49115071485)
+built source `757a37eb1e06bde10802760c87320b77c330364c` with
+[`bindings.yaml`](https://github.com/marmot-protocol/mdk/blob/3410dfbce3f20ecdee17523082a2f7b5bc46c210/.github/workflows/bindings.yaml).
+The ZIP omits the feature list. The [Kotlin](https://github.com/marmot-protocol/mdk/actions/runs/49115071485/job/151110609938),
+[x86](https://github.com/marmot-protocol/mdk/actions/runs/49115071485/job/151110609959),
+[x86_64](https://github.com/marmot-protocol/mdk/actions/runs/49115071485/job/151110609980),
+[arm64-v8a](https://github.com/marmot-protocol/mdk/actions/runs/49115071485/job/151110609986) and
+[armeabi-v7a](https://github.com/marmot-protocol/mdk/actions/runs/49115071485/job/151110609997)
+jobs each set `OTLP_EXPORT=1`, `PRODUCT_ANALYTICS_EXPORT=1` and `APP_PERFORMANCE_TELEMETRY=1`.
+The [build script](https://github.com/marmot-protocol/mdk/blob/757a37eb1e06bde10802760c87320b77c330364c/crates/marmot-uniffi/kotlin-bindings.sh#L56-L65)
+maps these to `otlp-export`, `product-analytics-export` and `app-performance-telemetry`.
+Keep the White Noise deployment defaults for push registration. Follow the
+[integration notes](https://github.com/marmot-protocol/mdk/blob/ce6f389d02cafbe38659668d20216e9364727d06/rc/integration-notes.md)
+for migrations through 0257. Upgrade all readers together and keep pre-upgrade backups.
+
+### Earlier pins
+
 The [official 0.19.0 adoption](marmotkit-0.19.0.md) records Android's pin and
 consumer changes. The [official 0.18.0 adoption](marmotkit-0.18.0.md) records the
 populated upgrade baseline.

@@ -457,7 +457,6 @@ class ChatsController private constructor(
         internal set
 
     internal var accountRef: String? = initialLocalSnapshot?.accountRef ?: initialAccountRef
-        internal set
     private var pendingInitialLocalSnapshot = initialLocalSnapshot
 
     internal fun chatRowKey(groupIdHex: String): String = groupIdHex.lowercase()
@@ -473,8 +472,8 @@ class ChatsController private constructor(
     internal var selectedPresentationsByGroup = emptyMap<String, ConversationPresentationFfi>()
     internal var selectedPreviewsByGroup = emptyMap<String, SelectedChatPreviewFfi>()
     internal var selectedActionsByGroup = emptyMap<String, ChatListRowActionsFfi>()
-    internal val chatRows: Collection<ChatListRowFfi>
-        get() = chatRowsByGroup.values
+    internal val chatRows: Collection<ChatListRowFfi> get() = chatRowsByGroup.values
+    internal val upgrades = ChatUpgradeProbes(this)
     internal val invitationReads = mutableMapOf<String, InvitationSettlementRead>()
     internal var groupRecordsById by mutableStateOf(mapOf<String, AppGroupRecordFfi>())
     internal var groupRecordsLoaded = false // groupRecordsById holds the bound account's snapshot
@@ -1409,7 +1408,7 @@ class ChatsController private constructor(
                 "markAllRead",
                 command = {
                     if (lastId != null) {
-                        markTimelineMessageRead(account, gid, lastId)
+                        markTimelineMessageRead(account, gid, lastId).also { appState.retentionWakes.invalidate() }
                     } else {
                         setChatManuallyUnread(account, gid, false)
                     }
@@ -1619,6 +1618,7 @@ class ChatsController private constructor(
         groupRecordsById = emptyMap()
         groupRecordsLoaded = false
         invitationReads.clear()
+        upgrades.clear()
         activitySequenceByGroup.clear()
         nextActivitySequence = 0uL
         optimisticChatListPreviewByGroup.clear()

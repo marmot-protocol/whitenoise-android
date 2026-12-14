@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.forgetGroupLocal
+import dev.ipf.whitenoise.android.state.isRetired
 import dev.ipf.whitenoise.android.state.leaveGroup
 import dev.ipf.whitenoise.android.state.removeMember
 import dev.ipf.whitenoise.android.state.stepDownAsAdmin
@@ -288,6 +289,6 @@ internal fun GroupDetailsReviewDialogs(
 private fun ConversationController.canClaimAdministrationReview(allowDmDeparture: Boolean = false): Boolean =
     when {
         !isSelfAdmin || (isDm && !allowDmDeparture) -> false
-        group.pendingConfirmation || group.disbanding || group.disbanded -> false
+        group.pendingConfirmation || group.disbanding || group.isRetired -> false
         else -> memberAdministrationPresentable(memberRosterState, seededSelfMember)
     }

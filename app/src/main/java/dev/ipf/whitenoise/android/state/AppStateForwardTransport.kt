@@ -7,7 +7,9 @@ import dev.ipf.marmotkit.MediaUploadAttachmentRequestFfi
 import dev.ipf.marmotkit.MediaUploadRequestFfi
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.AttachmentTooLargeToPresentException
+import dev.ipf.whitenoise.android.media.UnverifiedForwardException
 import dev.ipf.whitenoise.android.media.readWithin
+import dev.ipf.whitenoise.android.media.requireForwardable
 import dev.ipf.whitenoise.android.media.useClosingOffMain
 import dev.ipf.whitenoise.android.ui.conversation.media.StagedDiskClaims
 import dev.ipf.whitenoise.android.ui.conversation.media.fileUploadCopyBytes
@@ -338,8 +340,10 @@ internal suspend fun WhiteNoiseAppState.materializeAttachmentPlaintextIsolated(
     val retained =
         if (cached == null) {
             runCatchingCancellable { readRetained(request) }
-                .onFailure { failure -> if (failure is ForwardPayloadTooLargeException) throw failure }
-                .getOrNull()
+                .onFailure { failure ->
+                    if (failure is ForwardPayloadTooLargeException) throw failure
+                    if (failure is UnverifiedForwardException) throw failure
+                }.getOrNull()
         } else {
             null
         }
@@ -355,7 +359,8 @@ internal suspend fun WhiteNoiseAppState.materializeAttachmentPlaintextIsolated(
         ?: diagnostics
             .span(ForwardDiagnostics::sourceDownloadStart, ForwardDiagnostics::sourceDownloadReturn) {
                 marmotIo { downloadMedia(request.accountRef, request.groupIdHex, reference) }
-            }.plaintext
+            }.also { it.verification.requireForwardable() }
+            .plaintext
 }
 
 /**
@@ -381,7 +386,10 @@ internal suspend fun readRetainedForwardPlaintext(
     open: suspend () -> AttachmentPlaintext?,
 ): ByteArray? =
     try {
-        open()?.useClosingOffMain { lease -> lease.readWithin(maxBytes) }
+        open()?.useClosingOffMain { lease ->
+            lease.verification?.requireForwardable()
+            lease.readWithin(maxBytes)
+        }
     } catch (_: AttachmentTooLargeToPresentException) {
         throw ForwardPayloadTooLargeException()
     }

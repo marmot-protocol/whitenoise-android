@@ -22,7 +22,7 @@
       {
         "surface": "Retention sweep follows the loaded signing-account inventory",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/WhiteNoiseApplication.kt",
-        "anchor": "DisappearingMessageSweepWorker.observeAccountInventory(",
+        "anchor": "state.retentionWakes.observe(",
         "test_ids": [
           "GRP-017"
         ]

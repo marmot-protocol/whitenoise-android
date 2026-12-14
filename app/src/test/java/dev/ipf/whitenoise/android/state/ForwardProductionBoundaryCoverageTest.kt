@@ -108,7 +108,12 @@ class ForwardProductionBoundaryCoverageTest {
         val budgetedOpen = "readRetainedForwardPlaintext(maxBytes) { openNativeAttachment(request, maxBytes) }"
         assertTrue(budgetedOpen in transportFile)
         // The read is bounded, and it and the lease delete run off the main dispatcher a forward session starts on.
-        assertTrue("open()?.useClosingOffMain { lease -> lease.readWithin(maxBytes) }" in transportFile)
+        val retained = transportFile.substringAfter("open()?.useClosingOffMain { lease ->")
+        assertTrue(retained != transportFile)
+        assertTrue("lease.verification?.requireForwardable()" in retained.substringBefore("lease.readWithin(maxBytes)"))
+        assertTrue("lease.readWithin(maxBytes)" in retained)
+        assertTrue("it.verification.requireForwardable()" in isolated)
+        assertTrue("if (failure is UnverifiedForwardException) throw failure" in isolated)
         assertTrue("downloadMedia(request.accountRef, request.groupIdHex, reference)" in isolated)
     }
 

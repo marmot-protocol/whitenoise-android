@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.projectedTimelineMessage
 import dev.ipf.whitenoise.android.state.timelineAppMessage
+import dev.ipf.whitenoise.android.ui.linkFixture
 import dev.ipf.whitenoise.android.ui.markdownSafeDisplayText
 import dev.ipf.whitenoise.android.ui.parsedOpenableMarkdownLink
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
@@ -147,7 +148,7 @@ class MediaLibraryLinkOpenCoverageTest {
                         MarkdownBlockFfi.Paragraph(
                             inlines =
                                 listOf(
-                                    MarkdownInlineFfi.Link(
+                                    linkFixture(
                                         dest = url,
                                         title = null,
                                         children = listOf(MarkdownInlineFfi.Text(url)),

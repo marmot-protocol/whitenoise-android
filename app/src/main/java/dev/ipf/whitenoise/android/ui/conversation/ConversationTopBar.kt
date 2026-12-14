@@ -424,7 +424,7 @@ internal fun ConversationTopBar(
                     )
                 }
             }
-            ConversationHeaderImpersonationBanner(appState, controller, presentedAvatarAccount)
+            ConversationHeaderWarnings(appState, controller, presentedAvatarAccount, freezeRoutePresentation)
         }
     }
 }
@@ -478,6 +478,25 @@ private fun ConversationHeaderBackButton(onBack: () -> Unit) {
         Icon(
             painterResource(R.drawable.ic_arrow_back),
             contentDescription = stringResource(R.string.back),
+        )
+    }
+}
+
+/** Keep security notices on the current route while avoiding live decisions on a frozen chat. */
+@Composable
+private fun ConversationHeaderWarnings(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    peer: String?,
+    frozen: Boolean,
+) {
+    ConversationHeaderImpersonationBanner(appState, controller, peer)
+    if (!frozen) {
+        dev.ipf.whitenoise.android.ui.common.PeerKeyWarning(
+            appState,
+            controller.boundAccountRef,
+            controller.group.groupIdHex,
+            peer?.takeIf { controller.isDm },
         )
     }
 }

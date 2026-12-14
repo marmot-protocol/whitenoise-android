@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * MDK's `LinkDestinationKind` is context only: it blocks nothing, so the app enforces it. Every production file that
+ * The Android allowlist and the MDK verdict must agree on the destination of every tap. Every production file that
  * reads an MDK link, image or autolink has a recorded decision. A file that turns the destination into a tap or a
  * fetch reads it only through the classification-aware helpers in `MarkdownLinkPolicy.kt` and
  * `core/MarkdownWebDestination.kt`. A file that only reads labels or shows text never reaches an opener or a fetch.
@@ -36,16 +36,22 @@ class MarkdownLinkClassificationCoverageTest {
         }
     }
 
+    /** Only an image can fall back to its source. All other tap targets use the MDK verdict URL. */
     @Test fun theRendererGatesEveryTapTargetOnTheClassification() {
-        val renderer = appModuleSource("$MAIN/$RENDERER")
+        val renderer = appModuleSource("$MAIN/$RENDERER").replace(Regex("""\s+"""), "")
+        val policy = appModuleSource("$MAIN/ui/MarkdownLinkVerdict.kt")
         listOf(
-            "classifiedOpenableMarkdownLink(normalizedDest, classification)",
-            "classifiedInAppMarkdownLink(normalizedDest, classification)",
-            "appendMarkdownLink(inline.dest, inline.children, inline.classification,",
-            "appendMarkdownLink(inline.dest, inline.alt, inline.classification,",
-            "classifiedInAppMarkdownLink(destination, inline.classification)",
-            "classifiedOpenableMarkdownLink(destination, inline.classification)",
+            "appendMarkdownLink(inline.dest,inline.children,inline.classification,ctx,depth+1,inline.verdict,",
+            "appendMarkdownLink(inline.dest,inline.alt,inline.classification,",
+            "verdict.inAppTarget(inline.classification)",
+            "verdict.externalTarget(inline.classification)",
         ).forEach { call -> assertTrue("$RENDERER must call $call", call in renderer) }
+        listOf(
+            "classifiedOpenableMarkdownLink(it.url, classification)",
+            "classifiedInAppMarkdownLink(it.url, classification)",
+            "classifiedOpenableMarkdownLink(source, classification)",
+            "classifiedInAppMarkdownLink(source, classification)",
+        ).forEach { call -> assertTrue("Verdict handling must call $call", call in policy) }
     }
 
     @Test fun noProductionFileBypassesTheClassificationWithTheRawAllowlist() {

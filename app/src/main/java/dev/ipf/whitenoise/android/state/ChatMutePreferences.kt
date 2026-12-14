@@ -75,6 +75,25 @@ class ChatMutePreferences(
         }
     }
 
+    /** Only an explicit choice migrates. Never overwrite a newer choice on the verified successor. */
+    internal fun moveNotifyMode(
+        account: String,
+        previousId: String,
+        currentId: String,
+    ) {
+        val from = compositeKeyOrNull(account, previousId)
+        val to = compositeKeyOrNull(account, currentId)
+        if (from != null && to != null && from != to) {
+            synchronized(mutationLock) {
+                val modes = _state.value.notificationModes.toMutableMap()
+                val mode = modes.remove(from) ?: return
+                modes.putIfAbsent(to, mode)
+                persistModes(preferences.edit(), modes).apply()
+                _state.value = ChatNotificationState(modes)
+            }
+        }
+    }
+
     /** Erases this identity's current and pending legacy choices together, retrying transient disk failures. */
     internal fun removeAccount(accountRef: String) {
         val account = accountRef.trim().takeIf(String::isNotEmpty) ?: return

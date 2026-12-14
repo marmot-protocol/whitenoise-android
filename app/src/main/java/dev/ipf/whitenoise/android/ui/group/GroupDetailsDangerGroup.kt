@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.GroupRosterLoadState
 import dev.ipf.whitenoise.android.state.deleteGroupLocal
+import dev.ipf.whitenoise.android.state.isRetired
 import dev.ipf.whitenoise.android.state.offersLocalAbandonment
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
@@ -24,7 +25,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
  * Isolated bottom danger zone for personal exit and device-local destructive actions:
- * Leave, Reset / Delete from this device, and local Delete for departed or disbanded chats.
+ * Leave, Reset / Delete from this device, and local Delete for departed or retired chats.
  */
 private data class GroupDetailsDangerVisibility(
     val showLeave: Boolean,
@@ -36,12 +37,12 @@ private data class GroupDetailsDangerVisibility(
 
 private fun resolveDangerVisibility(inputs: GroupDetailsOverviewInputs): GroupDetailsDangerVisibility {
     val controller = inputs.sheets.controller
-    val disbanded = controller.group.disbanded
-    val showLeave = controller.isSelfMember && !controller.showsBlockedLeave && !disbanded
+    val retired = controller.group.isRetired
+    val showLeave = controller.isSelfMember && !controller.showsBlockedLeave && !retired
     val showDelete =
         !inputs.readOnlyInvite &&
-            !(controller.isSelfMember && !disbanded) &&
-            (controller.membersVerified || disbanded)
+            !(controller.isSelfMember && !retired) &&
+            (controller.membersVerified || retired)
     // For healthy active groups, device-only reset lives in Group management to keep Layer 1 focused on Leave.
     // On DMs or whenever Leave is unavailable, blocked, or the roster failed to load, surface Reset/Abandon directly.
     val rosterBroken =

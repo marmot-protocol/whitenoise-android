@@ -98,7 +98,7 @@ internal fun AppGroupRecordFfi.acceptsInviteResults(): Boolean =
     selfMembership == SelfMembershipFfi.MEMBER &&
         !unrecoverable &&
         !disbanding &&
-        !disbanded
+        !isRetired
 
 /** Resolves an ambiguous row from MDK and always releases the short-lived subscription. */
 internal suspend fun ConversationLiveSubscriptions.readInviteConfirmation(

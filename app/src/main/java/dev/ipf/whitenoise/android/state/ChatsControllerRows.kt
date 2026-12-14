@@ -114,6 +114,7 @@ internal suspend fun ChatsController.validateChatListWindowRows(
                     Log.w("DMChats", "CHAT_LIST_ROW_CHECK_FAILED reason=${failure.javaClass.simpleName}")
                     return false
                 }?.row ?: continue
+        if (authoritative.replacedIn(old.groupIdHex, rows)) continue
         if (authoritative.belongsInActiveChats() && activeWindow?.shouldContain(authoritative) == true) {
             Log.w(
                 "DMChats",

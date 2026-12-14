@@ -10,6 +10,7 @@ import dev.ipf.marmotkit.MarkdownNostrEntityFfi
 import dev.ipf.marmotkit.MarkdownNostrHrpFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.whitenoise.android.ui.linkFixture
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runCurrent
@@ -182,7 +183,7 @@ class ChatListFirstFrameMarkdownPublicationTest {
                             MarkdownInlineFfi.Text(" "),
                             MarkdownInlineFfi.Code("v1"),
                             MarkdownInlineFfi.Text(" "),
-                            MarkdownInlineFfi.Link(
+                            linkFixture(
                                 dest = "https://example.com/release",
                                 title = null,
                                 children = listOf(MarkdownInlineFfi.Text("details")),

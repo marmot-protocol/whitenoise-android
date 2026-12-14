@@ -15,6 +15,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.ipf.marmotkit.MarkdownLinkConfirmationReasonFfi
+import dev.ipf.marmotkit.MarkdownLinkVerdictFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
@@ -27,6 +29,7 @@ internal fun WebLinkConfirmation(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
     showWholeDestination: Boolean = false,
+    verdict: MarkdownLinkVerdictFfi.External? = null,
 ) {
     val parsedLink = remember(url) { parsedOpenableMarkdownLink(url) }
     val currentOnConfirm by rememberUpdatedState(onConfirm)
@@ -35,16 +38,27 @@ internal fun WebLinkConfirmation(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.link_confirm_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                parsedLink?.effectiveAuthority?.let { authority ->
+            val disclose = !verdict?.confirmationReasons.isNullOrEmpty()
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = if (disclose) Modifier.heightIn(max = 240.dp).fadingVerticalScroll() else Modifier,
+            ) {
+                val host = verdict?.displayHost
+                (host?.ascii ?: parsedLink?.effectiveAuthority)?.let { authority ->
                     Text(authority, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                }
+                if (host != null && host.unicode != host.ascii) {
+                    Text(host.unicode, style = MaterialTheme.typography.titleSmall)
+                }
+                verdict?.confirmationReasons?.forEach { reason ->
+                    Text(stringResource(reason.disclosure()), style = MaterialTheme.typography.bodyMedium)
                 }
                 if (showWholeDestination) {
                     // Nothing the reader approves is hidden: the whole destination scrolls instead of clipping.
                     Text(
                         markdownSafeDisplayText(parsedLink?.destination ?: url, Int.MAX_VALUE),
                         style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.heightIn(max = 240.dp).fadingVerticalScroll(),
+                        modifier = if (disclose) Modifier else Modifier.heightIn(max = 240.dp).fadingVerticalScroll(),
                     )
                 } else {
                     Text(
@@ -72,6 +86,7 @@ internal fun MarkdownPendingLinkConfirmation(
     url: String?,
     onDismiss: () -> Unit,
     onOpen: (String) -> Unit,
+    verdict: MarkdownLinkVerdictFfi.External? = null,
 ) {
     val currentOnOpen by rememberUpdatedState(onOpen)
     url?.let { target ->
@@ -83,6 +98,19 @@ internal fun MarkdownPendingLinkConfirmation(
                 currentOnOpen(target)
             },
             showWholeDestination = true,
+            verdict = verdict,
         )
     }
 }
+
+/** A single URL can require several independent warnings, including for additional email recipients. */
+internal fun MarkdownLinkConfirmationReasonFfi.disclosure(): Int =
+    when (this) {
+        MarkdownLinkConfirmationReasonFfi.LABEL_NOT_URL -> R.string.link_reason_label
+        MarkdownLinkConfirmationReasonFfi.LABEL_HIDDEN_CHARACTERS -> R.string.link_reason_controls
+        MarkdownLinkConfirmationReasonFfi.INTERNATIONALIZED_HOST -> R.string.link_reason_international
+        MarkdownLinkConfirmationReasonFfi.IP_ADDRESS_HOST -> R.string.link_reason_address
+        MarkdownLinkConfirmationReasonFfi.NON_PUBLIC_HOST -> R.string.link_reason_private
+        MarkdownLinkConfirmationReasonFfi.USERINFO -> R.string.link_reason_credentials
+        MarkdownLinkConfirmationReasonFfi.NON_DEFAULT_PORT -> R.string.link_reason_port
+    }

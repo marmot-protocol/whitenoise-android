@@ -46,7 +46,7 @@ class MarkdownLinkClassificationTest {
         dest: String,
         classification: MarkdownLinkDestinationKindFfi,
         label: String = "label",
-    ) = MarkdownInlineFfi.Link(dest, null, listOf(MarkdownInlineFfi.Text(label)), classification)
+    ) = linkFixture(dest, null, listOf(MarkdownInlineFfi.Text(label)), classification)
 
     private fun image(
         dest: String,
@@ -57,7 +57,7 @@ class MarkdownLinkClassificationTest {
         url: String,
         classification: MarkdownLinkDestinationKindFfi,
         kind: MarkdownAutolinkKindFfi = MarkdownAutolinkKindFfi.URI,
-    ) = MarkdownInlineFfi.Autolink(url, kind, classification)
+    ) = autolinkFixture(url, kind, classification)
 
     /** The Primal worm's note: a script URL wearing an embed host is inert whatever label it carries. */
     @Test fun scriptDestinationWearingAnEmbedHostIsNeverTappable() {

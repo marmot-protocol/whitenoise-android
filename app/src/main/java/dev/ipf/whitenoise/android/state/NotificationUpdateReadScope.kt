@@ -169,7 +169,11 @@ internal suspend fun WhiteNoiseAppState.loadNotificationReceiptEligibilityInputs
             async(start = CoroutineStart.UNDISPATCHED) {
                 update.isDm || (update.trigger == NotificationTriggerFfi.NEW_MESSAGE && isStoredDirectChat(update))
             }
-        val mutesReady = async(start = CoroutineStart.UNDISPATCHED) { awaitMemberMutesReady() }
+        val mutesReady =
+            async(start = CoroutineStart.UNDISPATCHED) {
+                awaitMemberMutesReady()
+                prepareChatPreferences(update.accountRef, update.groupIdHex)
+            }
         val agentProbe = async(start = CoroutineStart.UNDISPATCHED) { rememberAgentSender(update) }
         mutesReady.await()
         agentProbe.await()

@@ -42,6 +42,10 @@ internal fun ProfileSheetStatusBanners(
     errors: ProfileSheetChatErrorActions,
 ) {
     val targetHex = target.targetHex?.takeUnless { target.targetIsSelf }
+    if (targetHex != null) {
+        dev.ipf.whitenoise.android.ui.common
+            .PeerKeyWarning(appState, accountRef, peer = targetHex)
+    }
     val brandTrustHandled =
         isOfficialOrBrandImpersonator(targetHex, target.candidateLabels.firstOrNull(), target.nip05)
     val lookalikeMatch =

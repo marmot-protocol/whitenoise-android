@@ -29,6 +29,8 @@ import java.time.format.FormatStyle
 internal const val SIGN_INS_CHECK_TAG = "sign_ins.check"
 internal const val SIGN_INS_CHECK_FAILED_TAG = "sign_ins.check_failed"
 internal const val SIGN_INS_START_FRESH_TAG = "sign_ins.start_fresh"
+internal const val SIGN_IN_LINK_TAG = "sign_in.link"
+internal const val SIGN_IN_REJECT_CONFIRM_TAG = "sign_in.reject.confirm"
 internal const val SIGN_IN_REJECT_TAG = "sign_in.reject"
 internal const val SIGN_IN_NOT_NOW_TAG = "sign_in.not_now"
 internal const val SIGN_IN_DISMISS_TAG = "sign_in.dismiss"
@@ -57,10 +59,7 @@ internal data class SignInReviewActions(
     val onDismissWarning: () -> Unit = {},
 )
 
-/**
- * The sentence for one warning item. A reason this build does not know is shown with the rejected-sign-in wording,
- * the generic of the two, as MDK asks for reasons added later.
- */
+/** Pinned bindings enumerate each reason. A new reason must be mapped before upgrading. */
 internal fun compromiseWarningText(reason: CompromiseWarningReasonFfi): Int =
     when (reason) {
         CompromiseWarningReasonFfi.REJECTED_SIGN_IN -> R.string.compromise_warning_rejected
@@ -207,6 +206,7 @@ internal fun signInSummary(
             add(stringResource(R.string.sign_in_unknown_client))
         }
         if (!signIn.signedIn) add(stringResource(R.string.sign_in_signed_out))
+        if (signIn.otherPqKey) add(stringResource(R.string.sign_in_other_key))
         signInStateLabel(signIn.state, mine)?.let { add(stringResource(it)) }
     }
 

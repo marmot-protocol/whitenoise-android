@@ -20,10 +20,12 @@ import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.holdCacheFileInUse
 import dev.ipf.whitenoise.android.media.playbackPlaintextFileName
 import dev.ipf.whitenoise.android.media.releaseCacheFileInUse
+import dev.ipf.whitenoise.android.media.requirePreview
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.downloadAttachmentSource
 import dev.ipf.whitenoise.android.state.evictCachedAttachment
+import dev.ipf.whitenoise.android.state.retainedAttachmentVerification
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -147,13 +149,19 @@ internal suspend fun <T> withMaterializedVideoFile(
     attachmentIndex: Int,
     reference: MediaAttachmentReferenceFfi,
     mine: Boolean,
-    use: suspend (java.io.File) -> T,
+    use: suspend (VideoExport) -> T,
 ): T =
     withHeldMaterializedFile(
         materialize = {
             materializeVideoAttachment(context, controller, messageIdHex, attachmentIndex, reference, mine)
         },
-        use = use,
+        use = { file ->
+            val export =
+                file.videoExport(reference, mine) {
+                    controller.retainedAttachmentVerification(messageIdHex, attachmentIndex)
+                }
+            use(export)
+        },
     )
 
 /**
@@ -177,6 +185,8 @@ internal suspend fun <T> withHeldMaterializedFile(
                 if (!withContext(Dispatchers.IO) { AttachmentPlaintextCache.isHeldFilePresent(file) }) {
                     throw java.io.IOException("materialized video was evicted before it could be held")
                 }
+            } else {
+                file = again
             }
         }
         return use(file)
@@ -236,7 +246,8 @@ internal suspend fun materializeVideoAttachment(
 }
 
 /** Publishes a closeable video source and reuses a complete stable playback file. */
-private suspend fun materializeVideoAttachmentSource(
+@VisibleForTesting
+internal suspend fun materializeVideoAttachmentSource(
     context: android.content.Context,
     messageIdHex: String,
     attachmentIndex: Int,
@@ -248,16 +259,25 @@ private suspend fun materializeVideoAttachmentSource(
     return videoMaterializations.run(file.absolutePath) {
         withContext(Dispatchers.IO) {
             file.takeIf { it.isFile && it.length() > 0L }?.also(AttachmentPlaintextCache::touch)
-        } ?: run {
-            val published =
-                AttachmentCachePublication.publishSourceAfterLoad(
-                    attachmentKey,
-                    file,
-                    ciphertextSha256 = reference.ciphertextSha256,
-                    loadSource = resolveSource,
-                )
-            if (!published) throw IOException("attachment cache publication aborted for ${file.name}")
-            file
+        } ?: publishVideoSource(attachmentKey, file, reference.ciphertextSha256, resolveSource)
+    }
+}
+
+/** Preserve the native verdict past lease closure without writing sender metadata to disk. */
+private suspend fun publishVideoSource(
+    key: String,
+    file: File,
+    ciphertextSha256: String,
+    load: suspend () -> AttachmentPlaintext,
+): File {
+    val permit = AttachmentCachePublication.capturePermit(key, ciphertextSha256) ?: throw IOException("stale video")
+    return withContext(Dispatchers.IO) {
+        load().use { source ->
+            source.requirePreview("video/*")
+            if (!AttachmentCachePublication.publishSourceWithPermit(key, file, source, permit)) {
+                throw IOException("video cache publication aborted")
+            }
+            source.verification?.let { VerifiedDocument(file, it) } ?: file
         }
     }
 }

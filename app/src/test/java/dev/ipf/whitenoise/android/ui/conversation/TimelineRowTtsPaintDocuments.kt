@@ -6,6 +6,7 @@ import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.marmotkit.MarkdownListItemFfi
 import dev.ipf.marmotkit.MarkdownListKindFfi
+import dev.ipf.whitenoise.android.ui.linkFixture
 
 /** Mirrors the shapes a tester actually reads aloud: a heading, emphasis, inline code, a link, a list, and a quote. */
 internal fun richPaintDocument() =
@@ -26,7 +27,7 @@ internal fun richPaintDocument() =
                             MarkdownInlineFfi.Text(" details with "),
                             MarkdownInlineFfi.Code("code"),
                             MarkdownInlineFfi.Text(" and "),
-                            MarkdownInlineFfi.Link(
+                            linkFixture(
                                 dest = "https://example.com/docs",
                                 title = null,
                                 children = listOf(MarkdownInlineFfi.Text("a link")),

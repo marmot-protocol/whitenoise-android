@@ -9,6 +9,8 @@ import androidx.annotation.VisibleForTesting
 import dev.ipf.whitenoise.android.core.DiagnosticErrorMetadata
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.MediaPipeline
+import dev.ipf.whitenoise.android.media.requirePreview
+import dev.ipf.whitenoise.android.media.verifiedMime
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -56,7 +58,16 @@ internal fun saveImageToGallery(
     fileName: String,
     mediaType: String,
     beforePublish: () -> Unit,
-): Boolean = saveImageToGallery(context, fileName, mediaType, beforePublish, source::copyTo)
+): Boolean {
+    source.requirePreview("image/*")
+    return saveImageToGallery(
+        context,
+        source.verification?.fileName ?: fileName,
+        source.verification?.verifiedMime ?: mediaType,
+        beforePublish,
+        source::copyTo,
+    )
+}
 
 /** Publishes one gallery image whose bytes [write] produces, with the same pending-entry and naming rules. */
 @Suppress("MaxLineLength")
@@ -120,13 +131,14 @@ internal fun saveAttachmentToMediaStore(
     mediaType: String,
     beforePublish: () -> Unit,
 ): Boolean {
-    val normalizedMime = normalizeDocumentMime(mediaType)
+    val normalizedMime = source.verification?.verifiedMime ?: normalizeDocumentMime(mediaType)
+    val name = source.verification?.fileName ?: fileName
     return when {
         normalizedMime.startsWith("image/") ->
-            saveImageToGallery(context, source, fileName, normalizedMime, beforePublish)
+            saveImageToGallery(context, source, name, normalizedMime, beforePublish)
         normalizedMime.startsWith("video/") ->
-            publishVideoToGallery(context, fileName, normalizedMime, beforePublish, write = source::copyTo)
-        else -> publishFileToDownloads(context, fileName, normalizedMime, beforePublish, write = source::copyTo)
+            publishVideoToGallery(context, name, normalizedMime, beforePublish, write = source::copyTo)
+        else -> publishFileToDownloads(context, name, normalizedMime, beforePublish, write = source::copyTo)
     }
 }
 

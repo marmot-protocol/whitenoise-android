@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="peer_key_invite_blocked">Katılmadan önce anahtar değişikliğini inceleyin.</string>
+    <string name="peer_key_retry">Anahtarları yeniden denetle</string>
+    <string name="peer_key_missing">Bir kişinin kuantum sonrası anahtarı eksik</string>
+    <string name="peer_key_changed">Bir kişinin kuantum sonrası anahtarı değişti</string>
+    <string name="peer_key_failed">Anahtar doğrulanamadı. Yeniden deneyin.</string>
+    <string name="peer_key_review">İncele</string>
+    <string name="peer_key_confirm">Doğruladım</string>
+    <string name="peer_key_hide">%1$s için bu uyarı gizlensin mi? Değişiklik kabul edilmeyecek.</string>
+    <string name="peer_key_verify_missing">%1$s ile başka bir yoldan iletişim kurun. Artık kuantum sonrası anahtarı olmadığını doğrularsa devam edin. Bu korumayı kaybetmeyi kabul edersiniz.</string>
+    <string name="peer_key_verify">%1$s ile başka bir yoldan iletişim kurun. Yalnızca bu yeni anahtar parmak izini doğrularsa kabul edin.\n\n%2$s</string>
+    <string name="peer_key_contact_blocked">Davet etmeden önce kişinin profilindeki anahtar değişikliğini inceleyin.</string>
+</resources>

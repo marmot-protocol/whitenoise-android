@@ -107,6 +107,7 @@ internal class NativeAttachmentLocalAccess(
         maxBytes: Long?,
     ): AttachmentPlaintext? {
         val reference = asset.reference ?: return null
+        val verification = asset.verification ?: throw IOException("native attachment has no byte verification")
         require(asset.byteCount <= Long.MAX_VALUE.toULong()) { "native attachment is too large for Android file APIs" }
         val declared = asset.byteCount.toLong()
         if (maxBytes != null && declared > maxBytes) return AttachmentPlaintext.Oversized(declared, maxBytes)
@@ -135,7 +136,7 @@ internal class NativeAttachmentLocalAccess(
                 }
             }
             completed = true
-            return AttachmentPlaintext.Lease(DiskByteCacheLease(file))
+            return AttachmentPlaintext.Lease(DiskByteCacheLease(file), verification)
         } finally {
             if (!completed) runCatching { file.delete() }
         }
@@ -174,11 +175,15 @@ internal suspend fun WhiteNoiseAppState.openNativeAttachment(
 }
 
 /** Returns whether MarmotKit currently owns verified readable plaintext for this exact target. */
-internal suspend fun WhiteNoiseAppState.hasNativeAttachment(request: AttachmentTransferRequest): Boolean {
-    val target = resolveNativeAttachmentTarget(request) ?: return false
+internal suspend fun WhiteNoiseAppState.hasNativeAttachment(request: AttachmentTransferRequest): Boolean =
+    retainedAsset(request) != null
+
+/** Reads the native verdict for an exact cache hit without reading or copying the payload again. */
+internal suspend fun WhiteNoiseAppState.retainedAsset(request: AttachmentTransferRequest): AttachmentLocalAssetFfi? {
+    val target = resolveNativeAttachmentTarget(request) ?: return null
     return marmotIo {
         attachmentLocalAssets(request.accountRef, request.groupIdHex, listOf(target.toFfi()))
-    }.single().reference != null
+    }.single().takeIf { it.reference != null }
 }
 
 /** Resolves legacy source-less requests through native history before local access. */

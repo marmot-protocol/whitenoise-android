@@ -78,6 +78,7 @@ import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
+import dev.ipf.marmotkit.MarkdownLinkVerdictFfi
 import dev.ipf.marmotkit.MarkdownNostrEntityFfi
 import dev.ipf.marmotkit.MarkdownTableCellFfi
 import dev.ipf.whitenoise.android.R
@@ -159,16 +160,9 @@ internal fun MarkdownMessageBody(
 ) {
     val context = LocalContext.current
     val inAppLinks = LocalInAppLinkHandler.current
-    // A tapped spoofable `[label](url)` link parks its destination here until
-    // the user confirms it in the dialog below (#273).
-    var pendingLinkUrl by remember(document, context) { mutableStateOf<String?>(null) }
-    // One listener for every link in the document; the tapped destination rides
-    // in on the annotation. Autolink URL annotations open directly because their
-    // visible text is the supplied destination; confirm-link Clickable annotations
-    // surface destinations hidden behind author-controlled labels first;
-    // nostr-profile and app-link Clickable annotations stay in-app.
+    var pendingLink by remember(document, context) { mutableStateOf<LinkAnnotation.Clickable?>(null) }
     val linkListener =
-        remember(context, onNostrProfileTap, deferLinkActivation, onWebLinkActivated, inAppLinks) {
+        remember(document, context, onNostrProfileTap, deferLinkActivation, onWebLinkActivated, inAppLinks) {
             LinkInteractionListener { annotation ->
                 val activate: () -> Unit = {
                     when (annotation) {
@@ -176,7 +170,7 @@ internal fun MarkdownMessageBody(
                         is LinkAnnotation.Clickable ->
                             when {
                                 annotation.tag.startsWith(CONFIRM_LINK_TAG_PREFIX) ->
-                                    pendingLinkUrl = annotation.tag.removePrefix(CONFIRM_LINK_TAG_PREFIX)
+                                    pendingLink = annotation
                                 annotation.tag.startsWith(NOSTR_PROFILE_LINK_TAG_PREFIX) ->
                                     onNostrProfileTap?.invoke(
                                         annotation.tag.removePrefix(NOSTR_PROFILE_LINK_TAG_PREFIX),
@@ -188,11 +182,7 @@ internal fun MarkdownMessageBody(
                         else -> Unit
                     }
                 }
-                if (deferLinkActivation != null) {
-                    deferLinkActivation(activate)
-                } else {
-                    activate()
-                }
+                if (deferLinkActivation != null) deferLinkActivation(activate) else activate()
             }
         }
     val bodyContext =
@@ -227,8 +217,9 @@ internal fun MarkdownMessageBody(
         )
     }
     MarkdownPendingLinkConfirmation(
-        url = pendingLinkUrl,
-        onDismiss = { pendingLinkUrl = null },
+        url = pendingLink?.tag?.removePrefix(CONFIRM_LINK_TAG_PREFIX),
+        verdict = pendingLink?.externalVerdict(),
+        onDismiss = { pendingLink = null },
         onOpen = { openMarkdownLink(context, it, onWebLinkActivated) },
     )
 }
@@ -1307,8 +1298,7 @@ internal const val NOSTR_PROFILE_LINK_TAG_PREFIX = "nostr-profile:"
 // `[label](url)` links (and images) carry an attacker-chosen label over a
 // possibly-different destination, so their taps route through a confirmation
 // that surfaces the real URL before leaving the app (anti-phishing, #273).
-// Autolinks show their supplied destination instead of an attacker-chosen label
-// and open directly, unless their host is non-ASCII (homoglyph risk).
+// Typed URLs also require confirmation when MDK flags the target or Android detects a non-ASCII host.
 internal const val CONFIRM_LINK_TAG_PREFIX = "confirm-link:"
 
 // `marmot://chat/…` and `marmot://profile/…` links (and their flavor schemes) open
@@ -1423,20 +1413,27 @@ private fun AnnotatedString.Builder.appendMarkdownInlines(
                     appendMarkdownInlines(inline.children, ctx, depth + 1)
                 }
             is MarkdownInlineFfi.Link ->
-                appendMarkdownLink(inline.dest, inline.children, inline.classification, ctx, depth + 1)
+                appendMarkdownLink(
+                    inline.dest,
+                    inline.children,
+                    inline.classification,
+                    ctx,
+                    depth + 1,
+                    inline.verdict,
+                )
             // Text rendering never initiates image requests. The conversation-only,
             // opt-in JPEG decoration has its own bounded admission; every URL remains
             // tappable here even when previews are disabled, rejected or unavailable.
             is MarkdownInlineFfi.Image ->
                 appendMarkdownLink(inline.dest, inline.alt, inline.classification, ctx, depth + 1)
             is MarkdownInlineFfi.Autolink -> {
-                val destination = markdownAutolinkDestination(inline.url, inline.kind)
-                val appLink = classifiedInAppMarkdownLink(destination, inline.classification)
-                val parsedLink = classifiedOpenableMarkdownLink(destination, inline.classification)
+                val verdict = inline.verdict
+                val appLink = verdict.inAppTarget(inline.classification)
+                val parsedLink = verdict.externalTarget(inline.classification)
                 if (appLink != null) {
                     appendInAppAutolink(appLink, inline.url, ctx)
                 } else if (parsedLink != null) {
-                    val annotation = markdownAutolinkAnnotation(parsedLink, inline.url, ctx.linkStyle, ctx.linkListener)
+                    val annotation = markdownAutolinkAnnotation(parsedLink, inline, ctx.linkStyle, ctx.linkListener)
                     withLink(annotation) { append(markdownSafeDisplayText(inline.url, Int.MAX_VALUE)) }
                 } else {
                     // Non-allowlisted or misclassified URIs stay visible but inert.
@@ -1605,33 +1602,18 @@ private fun AnnotatedString.Builder.appendMarkdownLink(
     classification: MarkdownLinkDestinationKindFfi,
     linkCtx: MarkdownInlineRenderContext,
     depth: Int,
+    verdict: MarkdownLinkVerdictFfi? = null,
 ) {
     // A web link labelled with a carded reference keeps its label, or it would vanish from the prose (#3317).
     val ctx = linkCtx.withoutHiding()
-    // Normalize once so the gate, the stored annotation and the eventual ACTION_VIEW agree on one string:
-    // a whitespace-padded URL would otherwise pass the (trimming) gate but lose its scheme in Uri.parse.
-    val normalizedDest = dest.trim()
-    // A label-less link (`[](url)` or an image with empty alt) would otherwise
-    // produce a zero-length, untappable annotation — show the URL itself.
-    val visible = children.ifEmpty { listOf(MarkdownInlineFfi.Text(normalizedDest)) }
-    val parsedLink = classifiedOpenableMarkdownLink(normalizedDest, classification)
-    val appLink = classifiedInAppMarkdownLink(normalizedDest, classification)
-    // The label is attacker-chosen, but only a URL-shaped label can
-    // misrepresent where the tap goes (issue #273's example). Plain-word
-    // labels open directly like autolinks; a label carrying host-shaped
-    // text that doesn't match the destination routes through the
-    // confirmation dialog that shows the real URL. An app link never
-    // leaves the app and only reaches the viewer's own chats or a profile,
-    // so it opens without the dialog.
-    val linkStyles = TextLinkStyles(style = ctx.linkStyle)
+    // Images have no verdict. A Link, including one with a blocked destination, always has one.
+    val visible = children.ifEmpty { listOf(MarkdownInlineFfi.Text(dest.trim())) }
+    if (verdict == MarkdownLinkVerdictFfi.Inert) {
+        append(markdownSafeDisplayText(markdownInlinePlainText(visible), Int.MAX_VALUE))
+        return
+    }
     val annotation =
-        when {
-            appLink != null -> LinkAnnotation.Clickable(APP_LINK_TAG_PREFIX + appLink, linkStyles, ctx.linkListener)
-            parsedLink == null -> null
-            shouldConfirmMarkdownLink(markdownInlinePlainText(visible), parsedLink.destination) ->
-                LinkAnnotation.Clickable(CONFIRM_LINK_TAG_PREFIX + parsedLink.destination, linkStyles, ctx.linkListener)
-            else -> LinkAnnotation.Url(parsedLink.destination, linkStyles, ctx.linkListener)
-        }
+        markdownLabeledLinkAnnotation(dest, classification, verdict, visible, ctx.linkStyle, ctx.linkListener)
     if (annotation != null) {
         val label = buildAnnotatedString { appendMarkdownInlines(visible, ctx, depth) }
         val start = length

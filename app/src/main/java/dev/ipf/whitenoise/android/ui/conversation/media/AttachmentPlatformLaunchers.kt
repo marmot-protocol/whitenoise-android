@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
+import dev.ipf.whitenoise.android.media.verifiedMime
 import dev.ipf.whitenoise.android.state.AttachmentOpenIntentClaim
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -199,14 +200,16 @@ internal suspend fun saveDocumentWithFallback(
     mediaType: String,
     fallback: DocumentSaveFallback?,
     beforePublish: () -> Unit,
-): Boolean =
-    try {
+): Boolean {
+    val name = source.documentVerification?.fileName ?: fileName
+    val type = source.documentVerification?.verifiedMime ?: mediaType
+    return try {
         withContext(Dispatchers.IO) {
             saveDocumentToDownloads(
                 context = context,
                 source = source,
-                fileName = fileName,
-                mediaType = mediaType,
+                fileName = name,
+                mediaType = type,
                 beforePublish = beforePublish,
             )
         }
@@ -214,9 +217,10 @@ internal suspend fun saveDocumentWithFallback(
         val selectDestination = fallback ?: throw failure
         // A source revoked while Downloads failed must not reopen the save through the picker.
         beforePublish()
-        selectDestination(source, fileName, mediaType, beforePublish)
+        selectDestination(source, name, type, beforePublish)
         true
     }
+}
 
 @Composable
 private fun <T> rememberStartActivityForResult(mapResult: (ActivityResult) -> T): suspend (Intent) -> T {

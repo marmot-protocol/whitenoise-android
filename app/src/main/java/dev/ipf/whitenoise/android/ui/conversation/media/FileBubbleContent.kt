@@ -97,7 +97,7 @@ internal fun MediaFileBubbleContent(
                 }
         }
     FileBubbleContent(
-        fileName = reference.fileName,
+        fileName = reference.displayName.ifBlank { safeDocumentDisplayName(reference.fileName) },
         presentation = presentation,
         transferState = transferState,
         openPending = openPending,

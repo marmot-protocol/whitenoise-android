@@ -52,6 +52,7 @@ class ForwardRetainedSourceTest {
                         fileName = "notes.txt",
                         mediaType = "text/plain",
                         sizeBytes = DOWNLOADED.size.toULong(),
+                        verification = verifiedTestText("notes.txt"),
                     )
                 }
                 "accountUnreadSummary", "chatList" -> emptyList<Any>()

@@ -8,7 +8,6 @@ import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.marmotkit.AttachmentEntryFfi
 import dev.ipf.marmotkit.AttachmentHistoryChangeFfi
 import dev.ipf.marmotkit.AttachmentHistoryVersion
-import dev.ipf.marmotkit.AttachmentLocalAssetFfi
 import dev.ipf.marmotkit.AttachmentLocalBytesFfi
 import dev.ipf.marmotkit.AttachmentLocalTargetFfi
 import dev.ipf.marmotkit.AttachmentPageFfi
@@ -295,8 +294,8 @@ internal class MediaDownloadIntegrationFixture(
                     targets(args!!).also { onLocalAssetProbe() }.map { target ->
                         val key = key(args[0] as String, args[1] as String, target)
                         jobs[key]?.bytes?.let {
-                            AttachmentLocalAssetFfi(key, nativeAssetDeclaredBytes ?: it.size.toULong())
-                        } ?: AttachmentLocalAssetFfi(null, 0u)
+                            localAssetFixture(key, nativeAssetDeclaredBytes ?: it.size.toULong())
+                        } ?: localAssetFixture(null, 0u)
                     }
                 "readAttachmentAsset" -> {
                     nativeAssetReads.incrementAndGet()

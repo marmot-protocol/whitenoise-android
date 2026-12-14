@@ -44,7 +44,7 @@ internal fun ConversationController.textSendAccount(
             selfLeft = selfMembership.selfLeft,
             unrecoverable = group.unrecoverable,
             disbanding = group.disbanding,
-            disbanded = group.disbanded,
+            disbanded = group.isRetired,
         ) -> {
             presentMembershipVerifyingNotice(accountRef, trimmed)
             null
@@ -66,7 +66,7 @@ private fun ConversationController.presentMembershipVerifyingNotice(
     val sendHasContent = accountRef != null && trimmed.isNotEmpty()
     val membershipUnknown = !membersVerified && !seededSelfMember && !selfMembership.selfLeft
     val groupCanEventuallySend =
-        !dmPeerBlocked && !group.pendingConfirmation && !group.unrecoverable && !group.disbanding && !group.disbanded
+        !dmPeerBlocked && !group.pendingConfirmation && !group.unrecoverable && !group.disbanding && !group.isRetired
     if (sendHasContent && membershipUnknown && groupCanEventuallySend) {
         appState.present(R.string.toast_send_membership_verifying)
     }

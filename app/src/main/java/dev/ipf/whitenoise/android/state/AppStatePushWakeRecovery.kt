@@ -31,4 +31,10 @@ internal fun WhiteNoiseAppState.releasePushWakeServiceOwner(owner: Any) = pushWa
 internal fun WhiteNoiseAppState.acceptPushWakeRecovery(): Boolean = pushWakeRecovery.acceptPushWakeRecovery()
 
 /** Runs one bounded push-wake recovery attempt shared by the service and worker owners. */
-internal suspend fun WhiteNoiseAppState.runPushWakeRecoveryAttempt() = pushWakeRecovery.runPushWakeRecoveryAttempt()
+internal suspend fun WhiteNoiseAppState.runPushWakeRecoveryAttempt() {
+    try {
+        pushWakeRecovery.runPushWakeRecoveryAttempt()
+    } finally {
+        retentionWakes.afterBackgroundChange(this)
+    }
+}

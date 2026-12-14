@@ -57,8 +57,8 @@ internal fun inAppMarkdownLink(dest: String): String? {
 }
 
 /**
- * MDK labels every link, image and autolink destination with a [MarkdownLinkDestinationKindFfi] but blocks
- * nothing, so the renderer enforces it alongside the scheme allowlist: a destination becomes actionable only
+ * After applying the MDK verdict, enforce [MarkdownLinkDestinationKindFfi] alongside Android’s scheme
+ * allowlist. A destination becomes actionable only
  * when both agree. External opens need the exact family, `Web` for http(s) and `Contact` for mailto. The app's
  * own chat and profile links need `App`, or `Unknown` for a flavor scheme MDK does not know (such as
  * `whitenoise-dev`): those are routed in-app and never handed to the OS opener. `Dangerous`, `Sensitive`,

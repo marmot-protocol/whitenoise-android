@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.media.SharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.recordSharedMediaMessageFile
 import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
+import dev.ipf.whitenoise.android.media.verifiedMime
 import dev.ipf.whitenoise.android.media.withSharedPlaintextWrite
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -130,19 +131,28 @@ internal suspend fun materializeDocumentAttachmentSource(
                     AttachmentCachePublication.capturePermit(attachmentKey, reference.ciphertextSha256)
                         ?: throw java.io.IOException("attachment cache publication unavailable")
                 resolveSource().use { source ->
+                    val artifact = file.forVerifiedDocument(source.verification)
+                    validatedAttachmentCacheFile(artifact)?.let { return@use it }
                     withSharedPlaintextWrite(writeGeneration) {
-                        if (!AttachmentCachePublication.publishSourceWithPermit(attachmentKey, file, source, permit)) {
+                        val published =
+                            AttachmentCachePublication.publishSourceWithPermit(
+                                attachmentKey,
+                                artifact,
+                                source,
+                                permit,
+                            )
+                        if (!published) {
                             throw java.io.IOException("attachment cache publication aborted")
                         }
                         recordSharedMediaMessageFile(
                             context = context,
-                            file = file,
+                            file = artifact,
                             messageIdHex = messageIdHex,
                             ciphertextSha256 = reference.ciphertextSha256,
                             attachmentIndex = attachmentIndex,
                             messageFenceGeneration = permit.messageGeneration,
                         )
-                        file
+                        artifact
                     }
                 }
             }
@@ -312,18 +322,23 @@ internal suspend fun openAttachmentExternally(
     dispatchGuard: AttachmentDispatchGuard? = null,
     isValidAndroidPackage: (java.io.File) -> Boolean = ::isValidAndroidPackageArchive,
 ): OpenAttachmentResult {
-    if (isSplitAndroidPackageFileName(fileName) ||
-        (!selfUpdateEnabled && isAndroidPackageOpenCandidate(mediaType, fileName))
-    ) {
-        return OpenAttachmentResult.InstallUnsupported
-    }
+    val verification = source.documentVerification
+    val packageCandidate = isAndroidPackageOpenCandidate(mediaType, fileName)
+    val refusal =
+        when {
+            isSplitAndroidPackageFileName(fileName) || (!selfUpdateEnabled && packageCandidate) ->
+                OpenAttachmentResult.InstallUnsupported
+            verification?.canOpenDocument(packageCandidate) == false -> OpenAttachmentResult.SaveOnly
+            else -> null
+        }
+    if (refusal != null) return refusal
     return withContext(Dispatchers.IO) { validatedAttachmentCacheFile(source) }
         ?.let { completeSource ->
             val classification =
                 withContext(Dispatchers.IO) {
                     classifyAttachmentOpen(
-                        mediaType = mediaType,
-                        fileName = fileName,
+                        mediaType = verification?.verifiedMime ?: mediaType,
+                        fileName = verification?.fileName ?: fileName,
                         selfUpdateEnabled = selfUpdateEnabled,
                         isValidAndroidPackage = { isValidAndroidPackage(completeSource) },
                     )

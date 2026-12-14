@@ -115,6 +115,20 @@ class MemberMutePreferencesTest {
         assertTrue(store.isMuted(ACCOUNT_B, GROUP_X, MEMBER_A))
     }
 
+    /** A verified upgrade moves this account’s group mutes, including on a later process start. */
+    @Test
+    fun upgradePreservesMemberMutesWithinTheAccount() {
+        val original = store()
+        original.setMuted(ACCOUNT_A, GROUP_X, MEMBER_A, muted = true)
+        original.setMuted(ACCOUNT_B, GROUP_X, MEMBER_A, muted = true)
+        original.moveMemberMutes(ACCOUNT_A, GROUP_X, GROUP_Y)
+        val restored = store()
+        assertTrue(restored.isMuted(ACCOUNT_A, GROUP_Y, MEMBER_A))
+        assertFalse(restored.isMuted(ACCOUNT_A, GROUP_X, MEMBER_A))
+        assertTrue(restored.isMuted(ACCOUNT_B, GROUP_X, MEMBER_A))
+        assertFalse(restored.isMuted(ACCOUNT_B, GROUP_Y, MEMBER_A))
+    }
+
     /** Stored keys that no longer parse are dropped rather than being treated as live mutes. */
     @Test
     fun malformedStoredKeysAreIgnored() {

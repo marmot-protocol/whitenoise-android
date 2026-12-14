@@ -18,7 +18,6 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarkdownAutolinkKindFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.MainActivity
@@ -42,6 +41,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.autolinkFixture
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -561,7 +561,7 @@ class ShellIntentReplayContractTest {
                 listOf(
                     MarkdownBlockFfi.Paragraph(
                         listOf(
-                            MarkdownInlineFfi.Autolink(
+                            autolinkFixture(
                                 url,
                                 MarkdownAutolinkKindFfi.URI,
                                 MarkdownLinkDestinationKindFfi.APP,

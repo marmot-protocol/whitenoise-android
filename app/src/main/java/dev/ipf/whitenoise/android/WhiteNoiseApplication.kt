@@ -16,7 +16,6 @@ import dev.ipf.whitenoise.android.notifications.ConversationShortcutKey
 import dev.ipf.whitenoise.android.notifications.PushWakeRecoveryScheduler
 import dev.ipf.whitenoise.android.state.AttachmentTransfers
 import dev.ipf.whitenoise.android.state.BackgroundAccountWorkerRuntime
-import dev.ipf.whitenoise.android.state.DisappearingMessageSweepWorker
 import dev.ipf.whitenoise.android.state.HistoryBackupWorker
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.applyApplicationLanguageTag
@@ -86,10 +85,7 @@ open class WhiteNoiseApplication :
                 dev.ipf.whitenoise.android.widget.ConversationWidgets
                     .observe(this, state)
                 applicationScope.launch(Dispatchers.IO) {
-                    DisappearingMessageSweepWorker.observeAccountInventory(
-                        this@WhiteNoiseApplication,
-                        state.authoritativeAccounts,
-                    )
+                    state.retentionWakes.observe(state)
                 }
                 applicationScope.launch(Dispatchers.IO) {
                     HistoryBackupWorker.observeAccountInventory(

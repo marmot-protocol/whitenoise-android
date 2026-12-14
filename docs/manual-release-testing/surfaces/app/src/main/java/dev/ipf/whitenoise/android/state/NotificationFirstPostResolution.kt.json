@@ -437,6 +437,16 @@
           "NTF-008"
         ]
       }
+    ],
+    "string_resources": [
+      {
+        "surface": "Notification for authenticated group upgrade",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NotificationFirstPostResolution.kt",
+        "anchor": "R.string.group_upgrade_event",
+        "test_ids": [
+          "GRP-057"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

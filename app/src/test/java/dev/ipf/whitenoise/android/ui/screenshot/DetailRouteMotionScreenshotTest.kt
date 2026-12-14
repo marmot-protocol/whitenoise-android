@@ -64,6 +64,7 @@ import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.awaitConversationCondition
+import dev.ipf.whitenoise.android.state.localAssetFixture
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScreen
 import dev.ipf.whitenoise.android.ui.mdAutolink
 import dev.ipf.whitenoise.android.ui.mdDoc
@@ -910,7 +911,7 @@ class DetailRouteMotionScreenshotTest : ShotsComposeV2Test() {
                     ): List<AttachmentLocalAssetFfi> {
                         check(accountRef == ACCOUNT_REF && groupIdHex == GROUP_HEX)
                         // Projected fixtures have no retained plaintext; preserve one result per target.
-                        return targets.map { AttachmentLocalAssetFfi(null, 0u) }
+                        return targets.map { localAssetFixture(null, 0u) }
                     }
 
                     override suspend fun attachmentHistoryPage(

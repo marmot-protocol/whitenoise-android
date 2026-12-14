@@ -909,10 +909,9 @@ class WhiteNoiseAppState private constructor(
         private set
 
     private val accountInventory = AccountInventory(initialAccounts)
-
-    /** The last authoritative account list, published for observers that run with no Compose runtime. */
+    internal val retentionWakes = RetentionWakeSchedule(appContext)
+    internal val peerKeyChanges = PeerKeyChanges()
     internal val authoritativeAccounts = accountInventory.authoritativeAccounts
-
     var accounts by accountInventory::accounts
         private set
 

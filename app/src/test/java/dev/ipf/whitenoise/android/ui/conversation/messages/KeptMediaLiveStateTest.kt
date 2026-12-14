@@ -12,12 +12,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AttachmentLocalAssetFfi
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.localAssetFixture
 import dev.ipf.whitenoise.android.state.mediaCacheKey
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -221,7 +221,7 @@ class KeptMediaLiveStateTest {
             KeptMediaNativeFixture(surface.appState, AttachmentTransferStateFfi.FAILED) {
                 val gate = if (probes.incrementAndGet() == 1) firstProbe else laterProbe
                 check(gate.await(10, TimeUnit.SECONDS))
-                AttachmentLocalAssetFfi("retained-fixture", 3u)
+                localAssetFixture("retained-fixture", 3u)
             }
         var presentation: KeptMessagePresentation? = null
         try {

@@ -19,6 +19,7 @@ import dev.ipf.whitenoise.android.media.forgetSharedMediaMessageFiles
 import dev.ipf.whitenoise.android.media.recordSharedMediaMessageFile
 import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
 import dev.ipf.whitenoise.android.media.sharedPlaintextSuffix
+import dev.ipf.whitenoise.android.media.verifiedMime
 import dev.ipf.whitenoise.android.media.withSharedPlaintextWrite
 import dev.ipf.whitenoise.android.share.OutboundShareStream
 import dev.ipf.whitenoise.android.share.launchOutboundShare
@@ -316,7 +317,7 @@ private suspend fun stageShareFile(
     return withContext(Dispatchers.IO) {
         val directory = File(context.cacheDir, MediaCacheDirs.SHARED).apply { mkdirs() }
         check(directory.isDirectory) { "Unable to create outbound share cache" }
-        val safeName = safeOutboundFileName(source.fileName)
+        val safeName = safeOutboundFileName(plaintext.verification?.fileName ?: source.fileName)
         val expectedBytes = plaintext.size
         val file =
             File.createTempFile(
@@ -348,7 +349,7 @@ private suspend fun stageShareFile(
             // `story.pdf` arrives as `story.pdf` rather than `message_…_story.pdf`.
             val authority = "${context.packageName}.fileprovider"
             val uri = FileProvider.getUriForFile(context, authority, file, safeName)
-            OutboundShareStream(uri, source.mediaType)
+            OutboundShareStream(uri, plaintext.verification?.verifiedMime ?: source.mediaType)
         } catch (failure: Throwable) {
             if (file !in protectedFiles) runCatching { file.delete() }
             throw failure

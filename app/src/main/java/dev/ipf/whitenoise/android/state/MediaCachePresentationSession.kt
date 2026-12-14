@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.AttachmentTooLargeToPresentException
 import dev.ipf.whitenoise.android.media.readWithin
+import dev.ipf.whitenoise.android.media.requirePreview
 import dev.ipf.whitenoise.android.media.useClosingOffMain
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -91,7 +92,11 @@ internal suspend fun WhiteNoiseAppState.readRetainedAttachmentBytes(
     accountRef: String,
     maxBytes: Long = ATTACHMENT_PRESENTATION_MAX_BYTES,
     open: suspend () -> AttachmentPlaintext?,
-): ByteArray? = useRetainedAttachment(accountRef, open) { plaintext -> plaintext.readWithin(maxBytes) }
+): ByteArray? =
+    useRetainedAttachment(accountRef, open) { plaintext ->
+        plaintext.requirePreview("image/*")
+        plaintext.readWithin(maxBytes)
+    }
 
 /**
  * Hands the plaintext [open] returns to [block], closes it off the main thread, a lease deleting its file, and returns

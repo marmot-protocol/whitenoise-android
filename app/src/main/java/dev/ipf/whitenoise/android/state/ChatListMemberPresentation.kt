@@ -6,6 +6,7 @@ import dev.ipf.marmotkit.AvatarAssetFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ConversationPresentationFfi
+import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.PresentationResolutionFfi
 import dev.ipf.marmotkit.PresentationSourceFfi
 import dev.ipf.marmotkit.SelectedAvatarFfi
@@ -57,6 +58,7 @@ internal fun chatListDisplayGroup(
                     avatarThumbhash = baseGroup.avatarThumbhash.takeIf { avatarUrl == baseGroup.avatarUrl },
                     imageHashHex = if (rowHasAvatarSignal) row.avatar?.imageHashHex else baseGroup.imageHashHex,
                     archived = row.archived,
+                    reinitialized = baseGroup.reinitialized || row.lifecycleState == GroupLifecycleStateFfi.REINITIALIZED,
                     pendingConfirmation = row.pendingConfirmation,
                     selfMembership = row.selfMembership,
                 ),

@@ -45,6 +45,23 @@ class ConversationAlertPreferencesTest {
         assertFalse(store.setEnabled("", "dm", NotificationChannelSpec.MENTIONS, false))
     }
 
+    /** A pre-index installation can recover only matching old ids from its local chat snapshot. */
+    @Test
+    fun legacyChoicesAreIndexedOnlyForTheirOwnerAndPersistAcrossRestart() {
+        val context = RuntimeEnvironment.getApplication().applicationContext
+        val storage = context.getSharedPreferences("alert-test", Context.MODE_PRIVATE)
+        store().setEnabled("account", "old", NotificationChannelSpec.REACTIONS, false)
+        val indexes = storage.all.filterValues { it is Set<*> }.keys
+        indexes.forEach { storage.edit().remove(it).apply() }
+        val choices = store()
+        assertTrue(choices.groupIdsForAccount("account").isEmpty())
+        assertTrue(choices.groupIdsForAccount("other", listOf("old")).isEmpty())
+        assertEquals(setOf("old"), choices.groupIdsForAccount("account", listOf("old", "unrelated")))
+        assertEquals(setOf("old"), store().groupIdsForAccount("account"))
+        choices.moveAlertChoices("account", "old", "new")
+        assertEquals(setOf("new"), store().groupIdsForAccount("account"))
+    }
+
     @Test
     fun accountRemovalErasesItsAlertChoicesButKeepsOtherAccounts() {
         val store = store()
@@ -55,10 +72,13 @@ class ConversationAlertPreferencesTest {
         assertEquals(false, store.choice("kept", "group", NotificationChannelSpec.MENTIONS))
         val restarted = store()
         assertNull(restarted.choice("removed", "group", NotificationChannelSpec.MENTIONS))
+        assertTrue(restarted.groupIdsForAccount("removed").isEmpty())
         assertTrue(restarted.retainAccounts(listOf("kept")))
+        assertEquals(setOf("group"), restarted.groupIdsForAccount("kept"))
         assertEquals(false, restarted.choice("kept", "group", NotificationChannelSpec.MENTIONS))
         assertTrue(restarted.retainAccounts(emptyList()))
         assertTrue(store().state.value.isEmpty())
+        assertTrue(store().groupIdsForAccount("kept").isEmpty())
     }
 
     @Test
@@ -90,6 +110,7 @@ class ConversationAlertPreferencesTest {
         assertNull(store.choice("account", "group", NotificationChannelSpec.MENTIONS))
         val restarted = ConversationAlertPreferences(context, delegate)
         assertNull(restarted.choice("account", "group", NotificationChannelSpec.MENTIONS))
+        assertTrue(restarted.groupIdsForAccount("account").isEmpty())
     }
 
     private fun store(): ConversationAlertPreferences {

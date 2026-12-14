@@ -38,6 +38,7 @@ internal fun inviteFailureDetail(
 ): AppText =
     when (throwable) {
         is StartProfileChatNoActiveAccountException -> AppText.Resource(R.string.toast_no_active_account)
+        is MarmotKitException.PeerPqKeyUnconfirmed -> AppText.Resource(R.string.peer_key_contact_blocked)
         // Only obsolete KeyPackages means the recipient must update; none at all means they still need setup.
         is MissingKeyPackage ->
             if (throwable.reason == MissingKeyPackageReasonFfi.OBSOLETE_ONLY) {

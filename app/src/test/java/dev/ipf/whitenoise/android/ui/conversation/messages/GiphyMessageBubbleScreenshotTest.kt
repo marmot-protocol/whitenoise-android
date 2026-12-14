@@ -14,6 +14,7 @@ import dev.ipf.marmotkit.MarkdownAutolinkKindFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
+import dev.ipf.whitenoise.android.ui.autolinkFixture
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -51,7 +52,7 @@ class GiphyMessageBubbleScreenshotTest : MessageBubbleV2ClockedScreenshotTest() 
                     listOf(
                         MarkdownBlockFfi.Paragraph(
                             listOf(
-                                MarkdownInlineFfi.Autolink(
+                                autolinkFixture(
                                     url = url,
                                     kind = MarkdownAutolinkKindFfi.URI,
                                     classification = MarkdownLinkDestinationKindFfi.WEB,

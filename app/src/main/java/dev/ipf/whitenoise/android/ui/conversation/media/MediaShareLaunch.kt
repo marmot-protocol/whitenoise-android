@@ -173,12 +173,12 @@ internal suspend fun shareMediaViewerAttachment(
             request.attachmentIndex,
             request.reference,
             request.mine,
-        ) { file ->
+        ) { video ->
             shareVideo(
                 context = context,
-                source = file,
-                fileName = request.reference.fileName,
-                mediaType = request.reference.mediaType,
+                source = video.file,
+                fileName = video.fileName,
+                mediaType = video.mediaType,
                 chooserTitle = chooserTitle,
                 accountRef = accountRef,
                 messageIdHex = request.messageIdHex,
