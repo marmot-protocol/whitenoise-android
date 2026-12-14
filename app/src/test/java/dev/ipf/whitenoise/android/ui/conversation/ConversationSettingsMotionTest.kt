@@ -31,6 +31,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.common.nativePageBodyPresence
 import dev.ipf.whitenoise.android.ui.common.surfaceMorphShape
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
 import dev.ipf.whitenoise.android.ui.settings.SettingsCardMorph
@@ -59,11 +60,12 @@ class ConversationSettingsMotionTest {
     fun theLiveViewportFadesInBothDirectionsAtItsNativeCoordinates() {
         val route = mutableStateOf<ConversationSettingsRoute?>(null)
         val owner = mutableStateOf("first")
+        lateinit var motion: ConversationSettingsMotion
         rule.setContent {
             WhiteNoiseTheme(darkTheme = true, amoled = true) {
                 Box(Modifier.fillMaxSize().background(Color.Black)) {
                     val morph = remember(owner.value) { SettingsCardMorph(fullScreen = true) }
-                    val motion = rememberConversationSettingsMotion(route.value, owner.value, morph, animate = true)
+                    motion = rememberConversationSettingsMotion(route.value, owner.value, morph, animate = true)
                     ConversationSettingsPage(motion, Modifier) {
                         SettingsScaffold(title = "Chat settings", onBack = { route.value = null }) {
                             Box(Modifier.size(40.dp).testTag("settings-action").clickable {})
@@ -83,6 +85,23 @@ class ConversationSettingsMotionTest {
         rule.onNodeWithTag("message").assertIsDisplayed()
         assertEquals(1f, messageRed(), 0.01f)
         rule.mainClock.autoAdvance = false
+        rule.runOnUiThread {
+            route.value = ConversationSettingsRoute.Details
+            Snapshot.sendApplyNotifications()
+        }
+        assertEquals(1f, motion.bodyAlpha, 0f)
+        repeat(40) {
+            advanceFrames(1)
+            val outgoing = motion.bodyAlpha
+            val incoming = nativePageBodyPresence(motion.progress, destination = true)
+            assertTrue("outgoing=$outgoing overlaps incoming=$incoming", outgoing == 0f || incoming == 0f)
+        }
+        rule.runOnUiThread {
+            route.value = null
+            Snapshot.sendApplyNotifications()
+        }
+        rule.mainClock.advanceTimeBy(1_000L)
+        assertEquals(1f, motion.bodyAlpha, 0f)
         rule.runOnUiThread {
             route.value = ConversationSettingsRoute.Details
             Snapshot.sendApplyNotifications()

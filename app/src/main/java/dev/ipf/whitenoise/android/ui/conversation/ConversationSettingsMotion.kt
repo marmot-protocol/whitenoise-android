@@ -98,7 +98,9 @@ internal class ConversationSettingsMotion(
         } else {
             1f
         }
-    val bodyAlpha get() = (1f - progress).coerceIn(0f, 1f)
+
+    /** Finishes fading before the incoming page's headers and body become visible (they start at the midpoint). */
+    val bodyAlpha get() = nativePageBodyPresence(progress, destination = false)
 
     /** Capture the real source before the activation dismisses the keyboard or popup. */
     fun launchFromComposer(imeBottom: Int? = null) {
