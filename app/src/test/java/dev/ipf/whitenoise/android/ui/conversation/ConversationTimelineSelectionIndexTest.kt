@@ -6,7 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
 
-/** Whole-timeline selection lookups and row content types cost an arriving message nothing until they are read (#4944). */
+/** Whole-timeline selection lookups and row content types cost an arrival nothing until they are read (#4944). */
 class ConversationTimelineSelectionIndexTest {
     /** A new index reads no row; the first selection read builds each lookup once and later reads reuse it. */
     @Test
@@ -37,7 +37,9 @@ class ConversationTimelineSelectionIndexTest {
         assertEquals(orderedIds, index.orderedTimelineIds)
         assertEquals(orderedIds.toSet(), index.timelineIdSet)
         assertEquals(
-            timeline.mapNotNull { row -> selectable[row.record.messageIdHex]?.let { row.presentationId to it } }.toMap(),
+            timeline
+                .mapNotNull { row -> selectable[row.record.messageIdHex]?.let { row.presentationId to it } }
+                .toMap(),
             index.timelineSelectionById,
         )
         assertEquals(setOf(rows[0].presentationId, rows[2].presentationId), index.selectableTimelineIds)
@@ -77,8 +79,8 @@ class ConversationTimelineSelectionIndexTest {
                 ConversationTimelineContentType.MediaSingle
             }
         val row = ConversationCoreRecords.receivedRow("pending")
-        val pending =
-            row.copy(record = row.record.copy(tags = listOf(MessageTagFfi(listOf("_media_pending", "scan.png", "image/png")))))
+        val pendingTag = MessageTagFfi(listOf("_media_pending", "scan.png", "image/png"))
+        val pending = row.copy(record = row.record.copy(tags = listOf(pendingTag)))
 
         types.typeOf(pending)
         types.typeOf(pending)
@@ -104,12 +106,14 @@ class ConversationTimelineSelectionIndexTest {
 
     private fun rows(count: Int): List<TimelineMessage> =
         List(count) { index ->
-            ConversationCoreRecords.receivedRow("m$index", recordedAt = index.toULong(), timelineOrder = index.toULong())
+            val order = index.toULong()
+            ConversationCoreRecords.receivedRow("m$index", recordedAt = order, timelineOrder = order)
         }
 
     private fun selectable(rows: List<TimelineMessage>): Map<String, BatchMessageSelection> =
         rows.associate { row ->
-            row.record.messageIdHex to testBatchSelection(row.record.messageIdHex, row.record.recordedAt, row.timelineOrder)
+            val id = row.record.messageIdHex
+            id to testBatchSelection(id, row.record.recordedAt, row.timelineOrder)
         }
 
     private companion object {

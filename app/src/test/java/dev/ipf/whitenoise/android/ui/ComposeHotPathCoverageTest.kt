@@ -167,7 +167,7 @@ class ComposeHotPathCoverageTest {
         val messageList = source("conversation/ConversationMessageList.kt").readText()
         assertTrue(
             "lazy row reuse must use the bubble shape",
-            "rememberConversationTimelineContentTypes(controller)" in messageList &&
+            "rememberTimelineContentTypes(controller)" in messageList &&
                 "contentType = { _, item -> timelineContentTypes.typeOf(item) }" in messageList,
         )
     }
@@ -207,7 +207,7 @@ class ComposeHotPathCoverageTest {
         )
         val contentTypes = source("conversation/ConversationTimelineContentType.kt").readText()
         val remembered =
-            contentTypes.substringAfter("fun rememberConversationTimelineContentTypes(").substringBefore("\n}\n")
+            contentTypes.substringAfter("fun rememberTimelineContentTypes(").substringBefore("\n}\n")
         assertFalse(
             "content types must not be resolved for the whole timeline when it changes",
             Regex("""\.(associateBy|associate|map)\b""").containsMatchIn(remembered),

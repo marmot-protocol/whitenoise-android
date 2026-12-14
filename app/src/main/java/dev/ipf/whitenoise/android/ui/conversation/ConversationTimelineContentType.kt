@@ -41,7 +41,7 @@ internal enum class ConversationTimelineContentType {
  * (#4944). Deletions and edits change every row's type, so they make a new instance and a new list lambda.
  */
 @Composable
-internal fun rememberConversationTimelineContentTypes(controller: ConversationController): ConversationTimelineContentTypes {
+internal fun rememberTimelineContentTypes(controller: ConversationController): ConversationTimelineContentTypes {
     val locallyDeletedIds = controller.deletedMessageIds
     val edits = controller.editsByTarget
     return remember(locallyDeletedIds, edits, controller) {
@@ -78,7 +78,7 @@ internal class ConversationTimelineContentTypes(
     fun typeOf(item: TimelineMessage): ConversationTimelineContentType {
         if (MessageProjector.isPendingMedia(item.record)) return resolve(item)
         byPresentationId[item.presentationId]?.let { (resolved, type) -> if (resolved === item) return type }
-        // Rows that left the timeline are never asked for again; dropping everything at a bound keeps them from piling up.
+        // Rows that left the timeline are never asked for again; clearing at a bound keeps them from piling up.
         if (byPresentationId.size >= MAX_RESOLVED_ROWS) byPresentationId.clear()
         return resolve(item).also { type -> byPresentationId[item.presentationId] = item to type }
     }

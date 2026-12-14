@@ -19,6 +19,7 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -256,18 +257,30 @@ class SelectableMessageProjectionTest {
 
     /**
      * The selection observer drops a selected row that is still rendered but can no longer join a batch, keeps a
-     * selectable one, and leaves an empty selection empty.
+     * selectable one, and leaves an empty selection empty. The rendered timeline, its projection and the invalid ids
+     * all come from the screen's own derivations, so a stale or empty lookup fails the test.
      */
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun selectionObserverDropsRenderedRowsThatStopBeingSelectable() {
         withController(
             timelineRecord(VALID, timelineAt = 1uL, plaintext = TEXT),
             timelineRecord(UNEDITED, timelineAt = 2uL, plaintext = UNEDITED_TEXT),
         ) { controller ->
-            val timeline = controller.timeline
-            val projected = projectSelectableMessages(timeline, controller, eligibilityNowSeconds = 0uL)
-            val selectable = projected - UNEDITED
-            val selected = mutableStateMapOf(VALID to projected.getValue(VALID), UNEDITED to projected.getValue(UNEDITED))
+            val before = projectSelectableMessages(controller.timeline, controller, eligibilityNowSeconds = 0uL)
+            // The row is still rendered, but as a kind that cannot join a batch.
+            val rendered =
+                controller.timeline.map { row ->
+                    if (row.record.messageIdHex != UNEDITED) return@map row
+                    row.copy(record = row.record.copy(kind = NON_CHAT_KIND))
+                }
+            val index =
+                ConversationTimelineSelectionIndex(
+                    rendered,
+                    projectSelectableMessages(rendered, controller, eligibilityNowSeconds = 0uL),
+                )
+            assertEquals(setOf(UNEDITED), index.invalidVisibleMessageIds)
+            val selected = mutableStateMapOf(VALID to before.getValue(VALID), UNEDITED to before.getValue(UNEDITED))
             val empty = mutableStateMapOf<String, BatchMessageSelection>()
             runTest {
                 val observers =
@@ -276,7 +289,7 @@ class SelectableMessageProjectionTest {
                             observeBatchSelectionCache(
                                 controller = controller,
                                 selectedMessages = selection,
-                                timeline = ConversationTimelineSelectionIndex(timeline, selectable),
+                                timeline = index,
                                 pendingTimelineRemovedMessageIds = emptySet(),
                                 eligibilityNowSeconds = 0uL,
                                 mediaCacheRevisionState = mutableLongStateOf(0L),
@@ -284,7 +297,7 @@ class SelectableMessageProjectionTest {
                         }
                     }
 
-                assertEquals(mapOf(VALID to projected.getValue(VALID)), selected.toMap())
+                assertEquals(mapOf(VALID to before.getValue(VALID)), selected.toMap())
                 assertTrue(empty.isEmpty())
                 observers.forEach { it.cancel() }
             }
@@ -352,6 +365,9 @@ class SelectableMessageProjectionTest {
         const val LOSING_BRANCH = "losing-branch"
         const val PERSISTED_FAILURE = "persisted-failure"
         const val VALID = "valid"
+
+        /** A reaction: rendered in some timelines, never a chat message a batch can hold. */
+        const val NON_CHAT_KIND = 7uL
         const val OWN_DELETED = "own-deleted"
         const val OTHER_DELETED = "other-deleted"
     }

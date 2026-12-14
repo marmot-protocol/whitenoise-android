@@ -78,7 +78,7 @@ internal fun ConversationMessageList(
     var seededTailAlignmentRetryGeneration by list.seededTailState.retryGeneration
     val stickyDayLabelState = list.stickyDayLabelState
     val rows = list.rows
-    val timelineContentTypes = rememberConversationTimelineContentTypes(controller)
+    val timelineContentTypes = rememberTimelineContentTypes(controller)
     val textSelectionMessageId by rows.textSelectionMessageIdState
     val openActionMenuId by rows.openActionMenuIdState
     val overlayPadding by overlayPaddingState
