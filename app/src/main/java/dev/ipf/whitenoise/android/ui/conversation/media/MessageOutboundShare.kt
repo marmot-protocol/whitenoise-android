@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.forgetSharedMediaMessageFiles
 import dev.ipf.whitenoise.android.media.recordSharedMediaMessageFile
+import dev.ipf.whitenoise.android.media.scheduleSharedFileCleanup
 import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
 import dev.ipf.whitenoise.android.media.sharedPlaintextSuffix
 import dev.ipf.whitenoise.android.media.verifiedMime
@@ -276,6 +277,7 @@ internal suspend fun stageMessageShareStreams(
                     withContext(NonCancellable + Dispatchers.IO) { plaintext.close() }
                 }
             }
+        if (protectedFiles.isNotEmpty()) scheduleSharedFileCleanup(context)
         val stagedFiles = protectedFiles.toList()
         withContext(NonCancellable + Dispatchers.IO) {
             protectedFiles.forEach(AttachmentPlaintextCache::finishPublication)

@@ -190,7 +190,10 @@ class MarmotKitRecoveryQualificationTest {
             close(group.receiver)
             // Sparse history may otherwise be proved by count alone, without a single comparison.
             val partial = !relay.advertiseComparison && argument("partialCommit") != "false"
-            relay.releaseWithheld(partialUntilComparison = partial)
+            relay.releaseWithheld(
+                partialUntilComparison = partial,
+                afterHistoryRead = partial && argument("partialCommit") != "immediate",
+            )
             val receiver = reopen(group.receiver)
 
             val expected = after.toSet() + tail
@@ -201,7 +204,10 @@ class MarmotKitRecoveryQualificationTest {
             val notices = runCatching { receiver.runtime.historyNotices(receiver.account.label).size }.getOrNull()
             val gapFacts =
                 "recovery_failed=${status?.automaticRecoveryFailed} incomplete=${status?.historyMayBeIncomplete} " +
-                    "notices=$notices live_group_deliveries=${relay.liveDeliveries[GROUP_MESSAGE_KIND]?.get()}"
+                    "compared_commit=${relay.compared(commit)} " +
+                    "commit_reads=${relay.queriesThatReturned(commit).size} " +
+                    "commit_held=${relay.withheldEventId() != null} notices=$notices " +
+                    "live_group_deliveries=${relay.liveDeliveries[GROUP_MESSAGE_KIND]?.get()}"
             assertEquals(
                 "the messages after the late commit must decrypt; $gapFacts; ${diagnose(receiver, group.id)}",
                 expected,
@@ -215,19 +221,25 @@ class MarmotKitRecoveryQualificationTest {
                     delay(POLL_MILLIS)
                 }
             }
-            val failures = if (relay.refuseComparison) relay.refusedComparisons() else relay.ignoredComparisons()
-            assertTrue("the relay never failed a comparison", failures > 0)
-            if (partial) assertTrue("expected a comparison for the late commit", relay.compared(commit))
-            val windows = relay.queriesThatReturned(commit)
-            assertTrue(
-                "expected only bounded group history to return the late commit",
-                windows.isNotEmpty() &&
-                    windows.all { filters ->
-                        filters.any { it.queriesKind(GROUP_MESSAGE_KIND) && it.has("#h") && it.has("limit") }
-                    },
-            )
-            Log.i(TAG, "gap_qualified refused_comparisons=${relay.refusedComparisons()} windows=${windows.size}")
+            assertBoundedCommitRecovery(commit, partial)
         }
+
+    /** Confirm a failed comparison and bounded historical delivery rather than live replay. */
+    private fun assertBoundedCommitRecovery(
+        commit: String,
+        partial: Boolean,
+    ) {
+        val failures = if (relay.refuseComparison) relay.refusedComparisons() else relay.ignoredComparisons()
+        assertTrue("the relay never failed a comparison", failures > 0)
+        if (partial) assertTrue("expected a comparison for the late commit", relay.compared(commit))
+        val windows = relay.queriesThatReturned(commit)
+        assertTrue(
+            "expected only bounded group history to return the late commit",
+            windows.isNotEmpty() &&
+                windows.all { filters -> filters.singleOrNull()?.isBoundedGroupWindow() == true },
+        )
+        Log.i(TAG, "gap_qualified refused_comparisons=${relay.refusedComparisons()} windows=${windows.size}")
+    }
 
     /**
      * Once an admin's device knows its group moved on without it, MDK refuses that admin's group change as catching up,
@@ -434,6 +446,14 @@ class MarmotKitRecoveryQualificationTest {
 
     /** True for MDK's refusal of a group change while the device may be behind its group. */
     private fun Throwable?.isCatchingUp(): Boolean = this is MarmotKitException.GroupCatchingUp
+
+    /** The same filter must cover the route and time window without an event-id shortcut. */
+    private fun JSONObject.isBoundedGroupWindow(): Boolean =
+        queriesKind(GROUP_MESSAGE_KIND) &&
+            has("#h") &&
+            !has("ids") &&
+            optLong("since", -1L) in 0L..optLong("until", -1L) &&
+            optInt("limit") in 1..RELAY_CLAMP
 
     /** True when this request filter asks for [kind]. */
     private fun JSONObject.queriesKind(kind: Int): Boolean {

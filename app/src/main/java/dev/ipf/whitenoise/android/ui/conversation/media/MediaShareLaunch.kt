@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.forgetSharedMediaMessageFiles
 import dev.ipf.whitenoise.android.media.recordSharedMediaMessageFile
 import dev.ipf.whitenoise.android.media.revokeSharedPlaintextGrant
+import dev.ipf.whitenoise.android.media.scheduleSharedFileCleanup
 import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
 import dev.ipf.whitenoise.android.media.sharedPlaintextSuffix
 import dev.ipf.whitenoise.android.media.withSharedPlaintextWrite
@@ -65,6 +66,7 @@ internal suspend fun shareVideo(
                     stagedFile = file
                     providerUri
                 }
+            scheduleSharedFileCleanup(context)
             beforeLaunch()
             requireVideoMessageFenceCurrent(messageFence, messageIdHex, ciphertextSha256)
             launchOutboundShare(

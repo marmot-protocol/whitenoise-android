@@ -1,9 +1,39 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.MarmotInterface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+
+/** Include archived conversations, which can also have an alert override from the previous release. */
+internal suspend fun WhiteNoiseAppState.indexLegacyAlertGroups(
+    localAccounts: List<AccountSummaryFfi>,
+    marmot: MarmotInterface,
+) {
+    indexLegacyAlertGroups(localAccounts) { account ->
+        marmot.chatList(account, includeArchived = true).map { it.groupIdHex }
+    }
+}
+
+/**
+ * Before network catch-up can hide a retired row, recover the ids behind pre-index alert hashes.
+ * Include signed-in background accounts. A match only authorizes a later lookup by the old id.
+ * A notification still needs MDK to resolve that id to the incoming group before moving anything.
+ */
+internal suspend fun WhiteNoiseAppState.indexLegacyAlertGroups(
+    localAccounts: List<AccountSummaryFfi>,
+    readIds: suspend (String) -> List<String>,
+) {
+    chatMuteOwner.upgrades.beginBootstrap(localAccounts, runtimeGeneration)
+    val alerts = conversationAlertPreferences
+    for (account in localAccounts) {
+        if (account.signedOut || !alerts.needsLegacyIndex(account.label)) continue
+        runCatchingCancellable { readIds(account.label) }
+            .onSuccess { ids -> alerts.groupIdsForAccount(account.label, ids) }
+    }
+}
 
 /**
  * A push can start a headless process or belong to a signed-in account with no chat list.
@@ -31,6 +61,30 @@ internal suspend fun WhiteNoiseAppState.prepareChatPreferences(
 internal class NotificationChatUpgrades {
     private val mutex = Mutex()
     private val sessions = mutableMapOf<String, Session>()
+
+    @Volatile private var starting: Map<String, ChatUpgradeOwner> = emptyMap()
+
+    /** The receiver can start before the account inventory is published in a headless process. */
+    fun beginBootstrap(
+        accounts: List<AccountSummaryFfi>,
+        generation: Int,
+    ) {
+        starting =
+            accounts.filterNot { it.signedOut }.associate {
+                it.label to ChatUpgradeOwner(it.label, it.accountIdHex, generation)
+            }
+    }
+
+    /** Never fall back to a stale inventory after activation, a failed start, or runtime disposal. */
+    fun endBootstrap() {
+        starting = emptyMap()
+    }
+
+    /** Only the cold-start notification listener may use the local inventory before its first refresh. */
+    fun startingOwner(
+        label: String?,
+        generation: Int,
+    ): ChatUpgradeOwner? = starting[label]?.takeIf { it.generation == generation }
 
     private class Session(
         app: WhiteNoiseAppState,

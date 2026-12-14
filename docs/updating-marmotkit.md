@@ -99,11 +99,15 @@ execute: no ignored recovery case can satisfy adoption.
 
 The late-commit case waits out the five-minute Welcome allowance and checks
 that the receiver has a real epoch gap before restarting it. The default
-fixture still serves no NIP-11 document. It marks the late-commit page
-incomplete with NIP-67 `more` until the receiver requests a comparison for
-that group and second. Otherwise a sparse window can be proved by count
-without exercising refusal or silence. Use `-e partialCommit false` to
-diagnose that unforced case. To reproduce the additional case of
+fixture still serves no NIP-11 document. It publishes the commit after a
+bounded history read covering its timestamp returns at least two events.
+That first complete page lets MDK measure a lower bound on the relay’s
+capacity. The fixture then marks the late-commit page incomplete with
+NIP-67 `more` until the receiver requests a comparison for that group
+and second. This keeps count-only recovery from bypassing the comparison.
+Use `-e partialCommit immediate` to probe a relay that returns partial
+pages from the start and can stall on an earlier second. Use
+`-e partialCommit false` for the unforced count-only path. To reproduce the additional case of
 a relay advertising NIP-77 and then ignoring the handshake, run that case with
 `-e advertiseComparison true -e comparison ignore`. Keep this result separate
 from the default recovery matrix.

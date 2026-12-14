@@ -697,6 +697,7 @@ class WhiteNoiseAppState private constructor(
     /** Clears only the runtime that failed and immediately fences its permission callbacks. */
     private fun clearMarmotRuntime(runtime: AppMarmotRuntime) {
         if (marmotRuntime !== runtime) return
+        chatMuteOwner.upgrades.endBootstrap()
         StartupDiagnostics.unbindNative(runtime.marmot)
         HistoryBackupConditions.detach(runtime.marmot)
         AvatarImageLoader.clearStoredAvatars()
@@ -2626,6 +2627,7 @@ class WhiteNoiseAppState private constructor(
             phase = AppPhase.Failed(bootstrapFailure(error))
             if (error is CancellationException) throw error
         } finally {
+            chatMuteOwner.upgrades.endBootstrap()
             abandonStartupChatListPrefetch()
         }
     }
@@ -2725,7 +2727,8 @@ class WhiteNoiseAppState private constructor(
                 appStateDebug { "bootstrap root=${runtime.rootPath}" }
                 startupPerformance.stage(PerformancePhase.PRIVACY_RUNTIME_CONFIGURATION) {
                     runtime.marmot.configurePrivacyRuntime()
-                    runtime.marmot.enforceAppOwnedAttachmentAcquisitionForKnownAccounts()
+                    val localAccounts = runtime.marmot.enforceAppOwnedAttachmentAcquisitionForKnownAccounts()
+                    indexLegacyAlertGroups(localAccounts, runtime.marmot)
                 }
             },
             start = { runtime ->

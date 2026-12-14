@@ -195,6 +195,48 @@ class ChatUpgradeTest {
             assertEquals(2, reads.size)
         }
 
+    /** Previous versions persisted only the hashed choice. No chat list opens for this account after sync. */
+    @Test
+    fun legacyBackgroundAlertSurvivesAReplacementOnlySnapshotAndFirstPush() =
+        runTest {
+            val context = RuntimeEnvironment.getApplication().applicationContext
+            val channel = NotificationChannelSpec.GROUP_MESSAGES
+            ConversationAlertPreferences(context).setEnabled(OTHER_ACCOUNT, previousId, channel, false)
+            val storage =
+                context.getSharedPreferences("whitenoise.conversation_alerts", android.content.Context.MODE_PRIVATE)
+            val indexes = storage.all.filterValues { it is Set<*> }.keys
+            indexes.forEach { storage.edit().remove(it).apply() }
+            val local = appState().accounts
+            val app =
+                WhiteNoiseAppState(
+                    context = context,
+                    draftStore = DraftStore(InMemoryDraftPersistence()),
+                    accountIdHexResolver = { owner -> local.single { it.label == owner }.accountIdHex },
+                    accounts = emptyList(),
+                    activeAccountRef = null,
+                )
+            val reads = mutableListOf<String>()
+            app.indexLegacyAlertGroups(local) { owner ->
+                reads += owner
+                listOf(previousId)
+            }
+            assertEquals(listOf(OTHER_ACCOUNT), reads)
+            assertEquals(setOf(previousId), ConversationAlertPreferences(context).groupIdsForAccount(OTHER_ACCOUNT))
+            val alerts = app.conversationAlertPreferences
+            assertEquals(setOf(previousId), alerts.groupIdsForAccount(OTHER_ACCOUNT, listOf(currentId)))
+            assertTrue(app.accounts.isEmpty())
+            assertNull(alerts.choice(OTHER_ACCOUNT, currentId, channel))
+            app.prepareChatPreferences(OTHER_ACCOUNT, currentId) { owner, id ->
+                if (owner == OTHER_ACCOUNT && id == previousId) currentId else null
+            }
+            assertEquals(false, alerts.choice(OTHER_ACCOUNT, currentId, channel))
+            assertEquals(false, ConversationAlertPreferences(context).choice(OTHER_ACCOUNT, currentId, channel))
+            assertNull(alerts.choice(ACCOUNT, currentId, channel))
+            assertNull(alerts.choice(OTHER_ACCOUNT, previousId, channel))
+            app.chatMuteOwner.upgrades.endBootstrap()
+            assertNull(app.chatUpgradeOwner(OTHER_ACCOUNT))
+        }
+
     /** Reusing the same label while a native notification read is suspended cannot transfer settings. */
     @Test
     fun suspendedNotificationCannotMovePreferencesAcrossReusedAccountLabels() =

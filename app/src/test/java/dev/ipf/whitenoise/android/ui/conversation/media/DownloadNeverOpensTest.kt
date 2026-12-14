@@ -124,6 +124,7 @@ class DownloadNeverOpensTest {
 
     @Test
     fun aVideoAlbumTileTapDownloadsInPlaceWithoutOpeningIt() {
+        fixture.verifyVideo()
         composeRule.setContent { WhiteNoiseTheme { VideoTile() } }
         awaitDescribed(appString(R.string.media_tap_to_download))
         composeRule.onNodeWithTag(TILE_TAG).performClick()
@@ -188,6 +189,7 @@ class DownloadNeverOpensTest {
      */
     @Test
     fun aVideoBubbleDownloadSurvivesOriginDisposalAndNeverOpens() {
+        fixture.verifyVideo()
         var shown by mutableStateOf(true)
         composeRule.setContent { WhiteNoiseTheme { if (shown) VideoBubble() } }
         awaitDescribed(appString(R.string.media_tap_to_download))
@@ -228,6 +230,7 @@ class DownloadNeverOpensTest {
 
     @Test
     fun aVoiceBubbleDownloadDoesNotPlayUntilTheNextTap() {
+        fixture.verifyOggVoice()
         val runtime = RecordingVoiceRuntime()
         composeRule.setThemed {
             CompositionLocalProvider(LocalVoiceAttachmentPresentationRuntime provides runtime) { VoiceBubble() }
@@ -278,6 +281,7 @@ class DownloadNeverOpensTest {
 
     @Test
     fun aSharedMediaVoiceRowOffersDownloadAndPlaysOnlyOnTheNextTap() {
+        fixture.verifyOggVoice()
         val row = sharedMediaRow(reference(0).copy(mediaType = "audio/ogg", fileName = "note.ogg"))
         val initialSession = VoicePlaybackController.state.value.sessionId
         composeRule.setContent {
@@ -301,6 +305,7 @@ class DownloadNeverOpensTest {
 
     @Test
     fun aSharedMediaVoiceRowForACachedClipNeverOffersDownload() {
+        fixture.verifyOggVoice()
         val row = sharedMediaRow(reference(0).copy(mediaType = "audio/ogg", fileName = "note.ogg"))
         var generation by mutableStateOf(0)
         composeRule.setThemed {
@@ -327,6 +332,7 @@ class DownloadNeverOpensTest {
 
     @Test
     fun aVideoTileWhoseFileWasEvictedDownloadsAgainInsteadOfOpening() {
+        fixture.verifyVideo()
         val clip = reference(0).copy(mediaType = "video/mp4", fileName = "clip.mp4")
         composeRule.setContent { WhiteNoiseTheme { VideoTile() } }
         awaitDescribed(appString(R.string.media_tap_to_download))
@@ -350,6 +356,7 @@ class DownloadNeverOpensTest {
 
     @Test
     fun anOverflowVideoTileOpensTheAlbumAfterAFailedDownload() {
+        fixture.verifyVideo()
         var overflow by mutableStateOf(0)
         composeRule.setContent { WhiteNoiseTheme { VideoTile(overflowCount = overflow) } }
         awaitDescribed(appString(R.string.media_tap_to_download))
@@ -365,6 +372,7 @@ class DownloadNeverOpensTest {
 
     @Test
     fun anOverflowVideoTileOpensTheAlbumAfterItsClipWasEvicted() {
+        fixture.verifyVideo()
         val clip = reference(0).copy(mediaType = "video/mp4", fileName = "clip.mp4")
         var overflow by mutableStateOf(0)
         composeRule.setContent { WhiteNoiseTheme { VideoTile(overflowCount = overflow) } }

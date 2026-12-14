@@ -135,6 +135,14 @@ class ConversationAlertPreferencesTest {
         val restarted = ConversationAlertPreferences(context, delegate)
         assertNull(restarted.choice("account", "group", NotificationChannelSpec.MENTIONS))
         assertTrue(restarted.groupIdsForAccount("account").isEmpty())
+        val channel = NotificationChannelSpec.MENTIONS
+        assertTrue(restarted.setEnabled("account", "group", channel, false))
+        val indexes = delegate.all.filterValues { it is Set<*> }.keys
+        indexes.forEach { delegate.edit().remove(it).apply() }
+        val preIndex = ConversationAlertPreferences(context, failing)
+        preIndex.groupIdsForAccount("account", listOf("group"))
+        assertTrue(preIndex.needsLegacyIndex("account"))
+        assertTrue(preIndex.groupIdsForAccount("account").isEmpty())
     }
 
     private fun store(): ConversationAlertPreferences {

@@ -16,6 +16,7 @@ import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.SharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.recordSharedMediaMessageFile
+import dev.ipf.whitenoise.android.media.scheduleSharedFileCleanup
 import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
 import dev.ipf.whitenoise.android.media.verifiedMime
 import dev.ipf.whitenoise.android.media.withSharedPlaintextWrite
@@ -124,6 +125,7 @@ internal suspend fun materializeDocumentAttachmentSource(
         }
     val attachmentKey =
         AttachmentCachePublication.attachmentKey(messageIdHex, attachmentIndex, reference.sourceEpoch)
+    scheduleSharedFileCleanup(context)
     return documentMaterializations.run(file.absolutePath) {
         withContext(Dispatchers.IO) {
             validatedAttachmentCacheFile(file) ?: run {

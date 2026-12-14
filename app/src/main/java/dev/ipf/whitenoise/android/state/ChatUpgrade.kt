@@ -23,9 +23,13 @@ internal data class ChatUpgradeOwner(
 
 /** Background notifications may belong to another signed-in account. */
 internal fun WhiteNoiseAppState.chatUpgradeOwner(label: String?): ChatUpgradeOwner? =
-    accounts
-        .singleOrNull { it.label == label && !it.signedOut }
-        ?.let { ChatUpgradeOwner(it.label, it.accountIdHex, runtimeGeneration) }
+    if (!accountListLoaded && accounts.isEmpty()) {
+        chatMuteOwner.upgrades.startingOwner(label, runtimeGeneration)
+    } else {
+        accounts
+            .singleOrNull { it.label == label && !it.signedOut }
+            ?.let { ChatUpgradeOwner(it.label, it.accountIdHex, runtimeGeneration) }
+    }
 
 /** A bind or runtime replacement invalidates the entire read, even when switching back to the same account. */
 @Suppress("ReturnCount")

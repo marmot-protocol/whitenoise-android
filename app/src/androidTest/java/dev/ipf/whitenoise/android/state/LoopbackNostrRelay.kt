@@ -75,6 +75,7 @@ internal class LoopbackNostrRelay(
     @Volatile var withholdNextPublicationOfKind: Int? = null
 
     private var withheld: JSONObject? = null
+    private var publishAfterRead = false
     private var partialCommit: JSONObject? = null
     private var comparedCommit: String? = null
     private val refusedComparisonCount = AtomicInteger()
@@ -91,14 +92,47 @@ internal class LoopbackNostrRelay(
      * Stores the withheld publication as a commit that reached the relay long after it was created: queries can
      * return it, but no live subscription receives it, because its timestamp is older than their cursors.
      */
-    fun releaseWithheld(partialUntilComparison: Boolean = false): String =
+    fun releaseWithheld(
+        partialUntilComparison: Boolean,
+        afterHistoryRead: Boolean,
+    ) {
         synchronized(lock) {
-            val event = checkNotNull(withheld) { "nothing was withheld" }
-            withheld = null
-            if (partialUntilComparison) partialCommit = event
-            events[event.getString("id")] = event
-            event.getString("id")
+            checkNotNull(withheld) { "nothing was withheld" }
+            if (afterHistoryRead) {
+                check(partialUntilComparison)
+                publishAfterRead = true
+            } else {
+                publishLateCommit(partialUntilComparison)
+            }
         }
+    }
+
+    /** Called under the relay lock so a later REQ cannot overtake the commit's arrival. */
+    private fun publishLateCommit(partial: Boolean) {
+        val event = checkNotNull(withheld)
+        withheld = null
+        publishAfterRead = false
+        if (partial) partialCommit = event
+        events[event.getString("id")] = event
+    }
+
+    /**
+     * First answer an ordinary group history read while the commit is still absent. A relay without
+     * NIP-11 reveals a lower bound on its page size only on a complete reply. With only partial pages
+     * MDK can get stuck comparing a single earlier event before it ever reaches the commit.
+     */
+    private fun publishAfterHistoryRead(
+        filters: List<JSONObject>,
+        returned: Int,
+    ) {
+        if (!publishAfterRead || returned < 2) return
+        val filter = filters.singleOrNull() ?: return
+        val event = checkNotNull(withheld)
+        val history = listOf("limit", "until", "#h", "kinds").all(filter::has)
+        if (history && !filter.has("ids") && matches(event, filter)) {
+            publishLateCommit(partial = true)
+        }
+    }
 
     /** How many NIP-77 comparisons this relay refused. */
     fun refusedComparisons(): Int = refusedComparisonCount.get()
@@ -466,6 +500,7 @@ internal class LoopbackNostrRelay(
                 val end = JSONArray().put("EOSE").put(id)
                 if (partial) end.put(JSONArray().put("more"))
                 sendJson(end)
+                publishAfterHistoryRead(filters, answered.size)
             }
         }
 

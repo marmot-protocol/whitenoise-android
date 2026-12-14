@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.scheduleSharedFileCleanup
 import dev.ipf.whitenoise.android.share.OutboundShareStream
 import dev.ipf.whitenoise.android.share.launchOutboundShare
 import dev.ipf.whitenoise.android.share.outboundShareIntent
@@ -24,6 +25,7 @@ internal suspend fun ConversationController.shareConversationTranscript(context:
     var shared = false
     try {
         runCatchingCancellable {
+            scheduleSharedFileCleanup(context)
             if (!ownsRetainedForegroundPresentation) throw CancellationException("transcript owner changed")
             val host = context.activity() ?: context
             requireOutboundShareHostStarted(host)

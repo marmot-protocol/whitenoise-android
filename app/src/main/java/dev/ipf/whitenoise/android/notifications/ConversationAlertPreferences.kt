@@ -81,6 +81,17 @@ internal class ConversationAlertPreferences(
     /** Store only ids with explicit choices, under the same hashed account prefix as the choice keys. */
     private fun indexKey(account: String): String = sha256Hex(account) + INDEX_SUFFIX
 
+    /** Only a pre-index choice justifies reading the account's local chat inventory at startup. */
+    internal fun needsLegacyIndex(account: String): Boolean =
+        synchronized(mutationLock) {
+            val prefix = sha256Hex(account) + ":"
+            val indexed = preferences.getStringSet(indexKey(account), null).orEmpty()
+            val hashes = indexed.mapNotNullTo(hashSetOf()) { conversationShortcutId(account, it) }
+            _state.value.keys.any {
+                it.startsWith(prefix) && it.removePrefix(prefix).substringBeforeLast(':') !in hashes
+            }
+        }
+
     /** Recover older hashed choices while their original group ids are still available from MDK. */
     internal fun groupIdsForAccount(
         account: String,
@@ -106,9 +117,24 @@ internal class ConversationAlertPreferences(
                     if (canonical != id && selected(id)) updated += id
                 }
             }
-            if (updated != ids) preferences.edit().putStringSet(index, updated).apply()
+            // Persist before startup can replace the only inventory containing the former id.
+            if (updated != ids && !saveIndex(index, updated)) {
+                // A failed commit also mutates SharedPreferences in memory. Restore before the retry.
+                preferences.edit().putStringSet(index, ids).apply()
+                if (!saveIndex(index, updated)) preferences.edit().putStringSet(index, ids).apply()
+            }
             updated
         }
+
+    /** Commit separately from the editor call so a failed disk write can be retried. */
+    private fun saveIndex(
+        index: String,
+        ids: Set<String>,
+    ): Boolean {
+        val editor = preferences.edit()
+        editor.putStringSet(index, ids)
+        return editor.commit()
+    }
 
     fun retainAccounts(accountRefs: Collection<String>): Boolean {
         val retained = accountRefs.map(::sha256Hex).toSet()

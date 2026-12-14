@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
+import androidx.work.WorkManager
 import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
 import dev.ipf.whitenoise.android.audio.VoiceDraftCipher
@@ -40,6 +41,9 @@ import java.io.File
 class SharedPlaintextWipeCoverageTest {
     @get:Rule
     val strategyCache = FileProviderStrategyCacheRule()
+
+    @get:Rule
+    val cleanup: org.junit.rules.TestRule = ShareCleanupRule()
 
     private val application: Context = RuntimeEnvironment.getApplication()
 
@@ -275,6 +279,37 @@ class SharedPlaintextWipeCoverageTest {
             assertFalse(shareFile.exists())
             assertTrue(shareFile.name in context.revoked)
             assertTrue(retainedFile.exists())
+        }
+
+    /** Adjacent shares coalesce, but a newer share cannot postpone cleanup of a previous reader window. */
+    @Test
+    fun sharedFileExpiryIsIndependentOfMessageDeadlines() =
+        runBlocking {
+            val manager = WorkManager.getInstance(application)
+            val now = System.currentTimeMillis() + 1_000L
+            scheduleSharedFileCleanup(application, now)
+            scheduleSharedFileCleanup(application, now)
+            scheduleSharedFileCleanup(application, now + 60_000L)
+            val timers = manager.getWorkInfosByTag(SHARED_CLEANUP_TAG).get()
+            assertEquals(2, timers.size)
+            assertTrue(timers.all { it.initialDelayMillis > AttachmentPlaintextCache.SHARED_READER_WINDOW_MILLIS })
+            assertTrue(timers.all { it.periodicityInfo == null })
+        }
+
+    /** A missing MDK runtime must not strand old transcripts or cut short a fresh reader's grant. */
+    @Test
+    fun cleanupRevokesExpiredTranscriptsAndRetriesFailedGrants() =
+        runBlocking {
+            val stale = share(ConversationTranscriptExport.CacheDirName, "expired.json")
+            val fresh = share(ConversationTranscriptExport.CacheDirName, "fresh.json")
+            val age = AttachmentPlaintextCache.SHARED_READER_WINDOW_MILLIS
+            assertTrue(stale.setLastModified(System.currentTimeMillis() - age - 5_000L))
+            assertFalse(cleanSharedFiles(RecordingRevocations(application, fail = true)))
+            assertFalse(stale.exists())
+            val retry = RecordingRevocations(application)
+            assertTrue(cleanSharedFiles(retry))
+            assertTrue(fresh.exists())
+            assertEquals(listOf(stale.name), retry.revoked)
         }
 
     /** Age-based shared_media sweep revokes grants and deletes only files older than the threshold. */
