@@ -185,7 +185,7 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
         rule.onNodeWithTag(ROOT_TAG).captureRoboImage("src/test/snapshots/agent_chrome_mention_hint_$suffix.png")
     }
 
-    /** Shows the conversation chrome with [entries] on the Agent button, [popup] open, and [placeholder] in the composer. */
+    /** Shows the conversation chrome with [entries] on the Agent button, [popup] open and [placeholder] composing. */
     private fun renderConversation(
         title: String,
         subtitle: String?,

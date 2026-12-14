@@ -312,8 +312,12 @@ private fun agentSelectorDescription(
             }
         description = stringResource(waiting, description, waitingEntry.name)
     }
-    val target = face.target ?: return description
-    return stringResource(R.string.agent_selector_description_with_target, description, target.name)
+    val target = face.target
+    return if (target == null) {
+        description
+    } else {
+        stringResource(R.string.agent_selector_description_with_target, description, target.name)
+    }
 }
 
 /** The neutral button's label, naming an agent that waits on someone. */

@@ -40,7 +40,11 @@ class AgentButtonFaceTest {
                 listOf(codex.copy(targeted = true), claudeWorking, gemini),
                 shown = claudeWorking,
             ),
-            Case("the target is shown when nobody works", listOf(codex, claudeTargeted, gemini), shown = claudeTargeted),
+            Case(
+                "the target is shown when nobody works",
+                listOf(codex, claudeTargeted, gemini),
+                shown = claudeTargeted,
+            ),
             Case(
                 "with no hold, a working target leads other workers",
                 listOf(codexWorking, claudeTargetedWorking, gemini),

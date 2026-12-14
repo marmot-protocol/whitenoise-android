@@ -26,7 +26,7 @@ class AgentButtonFaceScreenshotTest : ShotsComposeV2Test() {
     /** Single, idle-multiple, working-multiple, targeted, target-behind and same-lab faces in the light theme. */
     @Test fun statesLight() = recordStates(dark = false, rtl = false, fontScale = 1f, "light")
 
-    /** The same faces in AMOLED, right-to-left and a large font: the rear mark and its cut mirror to the other corner. */
+    /** The same faces in AMOLED, right-to-left and a large font: the rear mark and its cut move to the other side. */
     @Test fun statesAmoledRtlLarge() = recordStates(dark = true, rtl = true, fontScale = 1.3f, "amoled_rtl_large")
 
     /** The front agent stays for 1.5 s after it stops, then the button falls back to the shared mark. */
@@ -62,7 +62,7 @@ class AgentButtonFaceScreenshotTest : ShotsComposeV2Test() {
         assertButton("Codex, working. Agent options. Also working: Claude Code")
     }
 
-    /** When the front's hold ends while the rear agent pauses, the rear agent moves to the front, then the hold ends. */
+    /** When the front's hold ends while the rear agent pauses, the rear agent moves to the front until its own ends. */
     @Test fun staggeredPausesKeepAnAgentShown() {
         var entries by mutableStateOf(listOf(codexWorking, claudeWorking))
         setSelector { entries }

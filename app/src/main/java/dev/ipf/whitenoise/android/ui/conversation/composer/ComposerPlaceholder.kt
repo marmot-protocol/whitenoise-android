@@ -6,7 +6,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 
-/** The empty composer's hint when the chat has a more useful one than the usual "Message", such as how to ask an agent. */
+/** The empty composer's hint when the chat has a better one than the usual "Message", such as how to ask an agent. */
 internal val LocalComposerPlaceholder = compositionLocalOf<String?> { null }
 
 /** The hint the empty composer shows. */

@@ -248,8 +248,8 @@ internal fun AgentSelectorTargetRow(
 }
 
 /**
- * The agent list's first group while the viewer's messages mention an agent: one checked row naming it, which clears the
- * choice. Picking another agent stays on that agent's page.
+ * The agent list's first group while the viewer's messages mention an agent: one checked row naming it, which clears
+ * the choice. Picking another agent stays on that agent's page.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable

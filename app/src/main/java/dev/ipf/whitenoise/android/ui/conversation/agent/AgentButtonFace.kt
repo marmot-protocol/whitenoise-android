@@ -31,10 +31,10 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
 /**
- * What the collapsed agent button shows. [shown] is the agent whose mark it carries, or null for the shared Agents mark
- * when several agents are idle and none is targeted. [behind] is the smaller mark behind it, [alsoWorking] are the other
- * agents working at the same time, and [target] is the agent the viewer's messages mention, which can differ from
- * [shown] while another agent works. [sharedLabs] are the labs behind more than one agent in the chat.
+ * What the collapsed agent button shows. [shown] is the agent whose mark it carries, or null for the shared Agents
+ * mark when several agents are idle and none is targeted. [behind] is the smaller mark behind it, [alsoWorking] are
+ * the other agents working at the same time, and [target] is the agent the viewer's messages mention, which can
+ * differ from [shown] while another agent works. [sharedLabs] are the labs behind more than one agent in the chat.
  */
 @Immutable
 internal data class AgentButtonFace(
@@ -45,15 +45,15 @@ internal data class AgentButtonFace(
     val sharedLabs: Set<AgentLab> = emptySet(),
 )
 
-/** Whether [entry] can carry its lab's mark: another agent from the same lab would look identical, so it gets its own. */
+/** Whether [entry] can carry its lab's mark: an agent sharing its lab would look identical, so each gets its own. */
 internal fun AgentButtonFace.showsLabMark(entry: AgentSelectorEntry): Boolean = entry.lab !in sharedLabs
 
 /**
- * Picks the button's face from [entries]. [held] keeps the agent already in front while it works and for a moment after,
- * so the visible choice stays stable; otherwise a working target comes first, then any working agent. With nobody
- * working the button keeps a held rear agent for that moment, then shows the target, then a lone agent, then the shared
- * mark. Behind it goes a working target, so its ring stays visible, then the held rear agent, unless it has paused
- * while another agent works, then any other worker.
+ * Picks the button's face from [entries]. [held] keeps the agent already in front while it works and for a moment
+ * after, so the visible choice stays stable; otherwise a working target comes first, then any working agent. With
+ * nobody working the button keeps a held rear agent for that moment, then shows the target, then a lone agent, then
+ * the shared mark. Behind it goes a working target, so its ring stays visible, then the held rear agent, unless it has
+ * paused while another agent works, then any other worker.
  */
 internal fun agentButtonFace(
     entries: List<AgentSelectorEntry>,
@@ -74,7 +74,13 @@ internal fun agentButtonFace(
     val keptBehind =
         find(heldBehind)?.takeIf { it.pubkeyHex != shown?.pubkeyHex && (it in alsoWorking || alsoWorking.isEmpty()) }
     val behind = alsoWorking.firstOrNull { it.targeted } ?: keptBehind ?: alsoWorking.firstOrNull()
-    val sharedLabs = entries.mapNotNull { it.lab }.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
+    val sharedLabs =
+        entries
+            .mapNotNull { it.lab }
+            .groupingBy { it }
+            .eachCount()
+            .filterValues { it > 1 }
+            .keys
     return AgentButtonFace(shown, alsoWorking, target, behind, sharedLabs)
 }
 
@@ -145,7 +151,8 @@ internal fun AgentFaceMarks(
                     RingedMark(face, other, StackedBackSize - SelectedRingWidth, Modifier.align(Alignment.TopStart))
                 } else {
                     val inset = Modifier.padding(start = StackedBackInset, top = StackedBackInset)
-                    AgentLabAvatar(other, StackedBackSize, Modifier.align(Alignment.TopStart).then(inset), face.showsLabMark(other))
+                    val place = Modifier.align(Alignment.TopStart).then(inset)
+                    AgentLabAvatar(other, StackedBackSize, place, face.showsLabMark(other))
                 }
             }
         }
@@ -155,13 +162,17 @@ internal fun AgentFaceMarks(
             RingedMark(face, shown, frontSize, align) { pulse.value }
         } else {
             Box(align.size(frontSize + ring * 2), contentAlignment = Alignment.Center) {
-                AgentLabAvatar(shown, frontSize, Modifier.graphicsLayer { alpha = pulse.value }, face.showsLabMark(shown))
+                val breathing = Modifier.graphicsLayer { alpha = pulse.value }
+                AgentLabAvatar(shown, frontSize, breathing, face.showsLabMark(shown))
             }
         }
     }
 }
 
-/** [entry]'s mark at [size] inside the selected ring, which marks the agent the viewer's messages mention; [alpha] is read at draw time. */
+/**
+ * [entry]'s mark at [size] inside the selected ring, which marks the agent the viewer's messages mention. [alpha] is
+ * read at draw time.
+ */
 @Composable
 private fun RingedMark(
     face: AgentButtonFace,

@@ -57,7 +57,9 @@ internal fun agentsAwaitingMention(
 /**
  * Whether the session answers only messages that mention the agent or reply to it. A session that names no choice
  * predates the setting and answers that way, and `default` is the connector's own default of mentions and replies
- * unless its operator changed it. Only `every_message`, or a value this app does not know, turns the hint off.
+ * unless its operator changed it. Only `every_message`, or a value this app does not know, turns the hint off. The
+ * send hold's `answersUnaddressed` reads `default` the cautious way instead, because a wrong guess there sends an
+ * unwanted reply, while a wrong guess here only suggests a mention the agent did not need.
  */
 internal val AgentItemBody.Session.answersOnlyAddressed: Boolean
     get() =
