@@ -180,6 +180,12 @@ private fun ChatListConnectionState.sessionIdentityOrNull(): ChatListConnectionS
  * hasValidatedInternet input is foreground route availability, not OS probe validation.
  */
 @Suppress("TooManyFunctions") // Readiness transitions and their diagnostics share one fenced owner.
+/** The account and runtime whose reconnect has not yet seen message recovery settle. */
+internal data class ChatListPendingRecovery(
+    val accountRef: String?,
+    val runtimeGeneration: Int,
+)
+
 internal class ChatListConnectionOwner(
     private val runtimeGeneration: () -> Int,
     private val hasValidatedInternet: () -> Boolean,
@@ -204,6 +210,12 @@ internal class ChatListConnectionOwner(
 
     var state by mutableStateOf(ChatListConnectionState())
         private set
+
+    /**
+     * The reconnect whose message recovery the chat list still shows as catching up. It lives here rather than in the
+     * list's composition so leaving the list (Settings) and returning keeps showing it until recovery settles.
+     */
+    var pendingRecovery: ChatListPendingRecovery? = null
 
     /** Starts a new bind lifetime and clears readiness inherited from the previous account. */
     fun reset(
@@ -386,6 +398,7 @@ internal class ChatListConnectionOwner(
         readinessJob?.cancel()
         scope.cancel()
         diagnostics?.clear()
+        pendingRecovery = null
         state = ChatListConnectionState()
     }
 }

@@ -174,6 +174,34 @@ class GroupSyncStatusTest {
             )
         }
 
+    /** A read that was running when recovery changed is stale, so its idle result cannot settle the floor. */
+    @Test
+    fun readRunningWhenRecoveryChangesIsNotEvidence() =
+        runTest {
+            val reads = Channel<CompletableDeferred<AccountRecoveryStatusFfi>>(Channel.UNLIMITED)
+            backgroundScope.launch {
+                status.runReads(ALICE) {
+                    val read = CompletableDeferred<AccountRecoveryStatusFfi>()
+                    reads.send(read)
+                    read.await()
+                }
+            }
+            runCurrent()
+            val floor = status.requestRecoveryRead()
+            reads.receive().complete(recovery())
+            runCurrent()
+            val floorRead = reads.receive()
+
+            status.onRuntimeEvent(MarmotEventFfi.RecoveryStatusChanged(ACCOUNT_ID, ALICE))
+            floorRead.complete(recovery())
+            runCurrent()
+            assertEquals(MessageRecoveryEvidence.Unknown, status.factsFor(ALICE).messageRecovery(floor))
+
+            reads.receive().complete(recovery(catchingUp = listOf(GROUP)))
+            runCurrent()
+            assertEquals(MessageRecoveryEvidence.Outstanding, status.factsFor(ALICE).messageRecovery(floor))
+        }
+
     /** The inbox catching up keeps recovery outstanding and rereads on the catching-up cadence. */
     @Test
     fun inboxCatchingUpIsOutstanding() =

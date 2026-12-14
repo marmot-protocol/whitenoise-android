@@ -252,18 +252,22 @@ internal class GroupSyncStatus(
         }
     }
 
-    /** Applies notices and catch-up only while this read still belongs to the visible account. */
+    /**
+     * Applies notices only while this read still belongs to the visible account. Catch-up applies only while no newer
+     * read was requested during the read, because a recovery change or reconnect after it began makes its result stale.
+     */
     private fun applyRead(
         owner: ReadOwner,
         status: AccountRecoveryStatusFfi,
         request: Long,
     ) {
         update(owner.accountRef, owner) { facts ->
-            facts.copy(
-                noticeGroups = status.notices.mapNotNullTo(mutableSetOf()) { it.groupIdHex?.lowercase() },
-                catchingUp = status.isCatchingUp(),
-                readRequest = request,
-            )
+            val notices = status.notices.mapNotNullTo(mutableSetOf()) { it.groupIdHex?.lowercase() }
+            if (readRequests.value == request) {
+                facts.copy(noticeGroups = notices, catchingUp = status.isCatchingUp(), readRequest = request)
+            } else {
+                facts.copy(noticeGroups = notices)
+            }
         }
     }
 

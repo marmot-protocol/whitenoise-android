@@ -199,6 +199,21 @@ class ChatListConnectivityBannerTest {
         }
     }
 
+    /** A reconnect still catching up when the list left composition is restored as catching up, needing a new read. */
+    @Test fun restoredPendingReconnectStaysCatchingUp() {
+        val connected = initialConnectivityBannerState(ConnectivityBannerTarget.Connected, recoveryPending = true)
+        assertEquals(ConnectivityBannerState.CatchingUp, connected.displayed)
+        assertEquals(MessageRecoveryEvidence.Unknown, connected.recovery)
+        assertTrue(connected.needsRecoveryRead)
+        val noAttempt = initialConnectivityBannerState(ConnectivityBannerTarget.NoAttempt, recoveryPending = true)
+        assertEquals(ConnectivityBannerState.Hidden, noAttempt.displayed)
+        assertTrue(noAttempt.recoveryPending)
+        assertEquals(
+            ConnectivityBannerState.Hidden,
+            initialConnectivityBannerState(ConnectivityBannerTarget.Connected).displayed,
+        )
+    }
+
     /** Without a pending reconnect, routine history recovery never shows in the top bar (#4753). */
     @Test fun steadyConnectedNeverShowsRoutineCatchingUp() {
         val steady =

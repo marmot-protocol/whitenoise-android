@@ -32,8 +32,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
+import dev.ipf.whitenoise.android.state.ChatListConnectionOwner
 import dev.ipf.whitenoise.android.state.ChatListConnectionPhase
 import dev.ipf.whitenoise.android.state.ChatListConnectionState
+import dev.ipf.whitenoise.android.state.ChatListPendingRecovery
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.MessageRecoveryEvidence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -68,7 +70,8 @@ internal enum class ConnectivityBannerTarget { Offline, NoAttempt, Connecting, C
 /**
  * [recovery] is the message-recovery input this presentation was reduced from. [recoveryReadFloor] is the recovery
  * status read requested once the current reconnect reached [ConnectivityBannerTarget.Connected]; only reads that
- * began at or after it can settle the reconnect.
+ * began at or after it can settle the reconnect. [recoveryReadAttempt] is the connection attempt that requested it, so
+ * a later attempt never inherits the floor even when no other target was rendered between them.
  */
 internal data class ConnectivityBannerPresentation(
     val displayed: ConnectivityBannerState,
@@ -76,6 +79,7 @@ internal data class ConnectivityBannerPresentation(
     val target: ConnectivityBannerTarget,
     val recovery: MessageRecoveryEvidence = MessageRecoveryEvidence.Settled,
     val recoveryReadFloor: Long? = null,
+    val recoveryReadAttempt: Long? = null,
 ) {
     /** Whether a pending reconnect has reached readiness without requesting its own recovery status read yet. */
     val needsRecoveryRead: Boolean
@@ -151,6 +155,7 @@ internal fun connectivityBannerNext(
                 target = target,
                 recovery = recovery,
                 recoveryReadFloor = null,
+                recoveryReadAttempt = null,
             )
         ConnectivityBannerTarget.Connected ->
             when {
@@ -176,7 +181,14 @@ internal fun connectivityBannerNext(
             }
     }
 
-internal fun initialConnectivityBannerState(target: ConnectivityBannerTarget): ConnectivityBannerPresentation =
+/**
+ * The first presentation for a composition. [recoveryPending] restores a reconnect that was still catching up when the
+ * list left composition; its recovery is unknown until a fresh read.
+ */
+internal fun initialConnectivityBannerState(
+    target: ConnectivityBannerTarget,
+    recoveryPending: Boolean = false,
+): ConnectivityBannerPresentation =
     when (target) {
         ConnectivityBannerTarget.Offline ->
             ConnectivityBannerPresentation(
@@ -194,9 +206,14 @@ internal fun initialConnectivityBannerState(target: ConnectivityBannerTarget): C
         ConnectivityBannerTarget.Connected,
         ->
             ConnectivityBannerPresentation(
-                ConnectivityBannerState.Hidden,
-                recoveryPending = false,
+                if (recoveryPending && target == ConnectivityBannerTarget.Connected) {
+                    ConnectivityBannerState.CatchingUp
+                } else {
+                    ConnectivityBannerState.Hidden
+                },
+                recoveryPending = recoveryPending,
                 target = target,
+                recovery = if (recoveryPending) MessageRecoveryEvidence.Unknown else MessageRecoveryEvidence.Settled,
             )
     }
 
@@ -284,10 +301,9 @@ internal fun rememberChatListConnectivityState(
             target = target,
             recoveryEvidence = { groupSync.factsFor(activeAccountRef).messageRecovery(it) },
             requestRecoveryRead = groupSync::requestRecoveryRead,
+            connection = controller.connectionOwner,
+            foregroundEpoch = foregroundEpoch,
         )
-    LaunchedEffect(controller, target, renderedPresentation.displayed, foregroundEpoch) {
-        controller.noteConnectionPresentation(renderedPresentation.displayed.diagnosticPhase())
-    }
     // Built once per appState rather than invoking map{} directly in the composable body, which
     // would construct a new Flow on every recomposition (FlowOperatorInvokedInComposition).
     val relaysConnectedFlow = remember(appState) { appState.connectivitySignals.map { it.relaysConnected } }
@@ -331,7 +347,10 @@ internal fun rememberChatListConnectivityState(
  * Retains the production banner transition and success-flash owner across ordinary foreground edges. When a
  * reconnect reaches readiness, it asks [requestRecoveryRead] once for a fresh MDK recovery status read and passes the
  * returned floor to [recoveryEvidence], so a read from before the reconnect cannot settle it. The owner, account and
- * runtime key the state, so another account or runtime never inherits a pending reconnect or its reads.
+ * runtime key the state, so another account or runtime never inherits a pending reconnect or its reads. [connection]
+ * keeps a pending reconnect while the list is out of composition, so returning shows it again and requests a fresh
+ * read. Its evidence epoch identifies the connection attempt, so each attempt requests its own read. It also records
+ * each rendered state in its diagnostics.
  */
 @Composable
 @Suppress("LongParameterList") // Each input is one independently owned fact.
@@ -342,25 +361,39 @@ internal fun rememberConnectivityBannerPresentation(
     target: ConnectivityBannerTarget,
     recoveryEvidence: (readFloor: Long?) -> MessageRecoveryEvidence = { MessageRecoveryEvidence.Settled },
     requestRecoveryRead: () -> Long = { 0L },
+    connection: ChatListConnectionOwner? = null,
+    foregroundEpoch: Int = 0,
 ): ConnectivityBannerPresentation {
+    val recoveryKey = ChatListPendingRecovery(accountRef, runtimeGeneration)
     var presentation by
         remember(owner, accountRef, runtimeGeneration) {
-            mutableStateOf(initialConnectivityBannerState(target))
+            mutableStateOf(initialConnectivityBannerState(target, connection?.pendingRecovery == recoveryKey))
         }
-    val recovery = recoveryEvidence(presentation.recoveryReadFloor)
-    val renderedPresentation =
-        if (presentation.target == target && presentation.recovery == recovery) {
+    val attempt = connection?.state?.evidenceEpoch
+    val current =
+        if (presentation.recoveryReadFloor == null || presentation.recoveryReadAttempt == attempt) {
             presentation
         } else {
-            connectivityBannerNext(presentation, target, recovery)
+            presentation.copy(recoveryReadFloor = null, recoveryReadAttempt = null)
+        }
+    val recovery = recoveryEvidence(current.recoveryReadFloor)
+    val renderedPresentation =
+        if (current.target == target && current.recovery == recovery) {
+            current
+        } else {
+            connectivityBannerNext(current, target, recovery)
         }
     SideEffect {
         if (presentation != renderedPresentation) presentation = renderedPresentation
+        connection?.pendingRecovery = recoveryKey.takeIf { renderedPresentation.recoveryPending }
+    }
+    LaunchedEffect(connection, target, renderedPresentation.displayed, foregroundEpoch) {
+        connection?.notePresentation(renderedPresentation.displayed.diagnosticPhase())
     }
     val readNeeded = renderedPresentation.needsRecoveryRead
-    LaunchedEffect(owner, accountRef, runtimeGeneration, readNeeded) {
+    LaunchedEffect(owner, accountRef, runtimeGeneration, readNeeded, attempt) {
         if (readNeeded && presentation.needsRecoveryRead) {
-            presentation = presentation.copy(recoveryReadFloor = requestRecoveryRead())
+            presentation = presentation.copy(recoveryReadFloor = requestRecoveryRead(), recoveryReadAttempt = attempt)
         }
     }
     LaunchedEffect(owner, accountRef, runtimeGeneration, renderedPresentation) {

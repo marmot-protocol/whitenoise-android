@@ -442,11 +442,7 @@ class ChatListConnectivityLifecycleTest {
     @Test fun accountSwitchDuringCatchingUpNeedsTheNewAccountsOwnRead() {
         val fixture = RecoveryFixture()
         composeRule.setContent { fixture.Content() }
-        composeRule.runOnUiThread {
-            fixture.owner.beginSessionAttempt(ACCOUNT, bindEpoch = 1L)
-            fixture.owner.noteLiveUpdate(fixture.owner.state)
-        }
-        composeRule.waitForIdle()
+        fixture.reconnect(ACCOUNT, bindEpoch = 1L)
         fixture.assertCatchingUp()
 
         composeRule.runOnUiThread {
@@ -455,25 +451,100 @@ class ChatListConnectivityLifecycleTest {
         }
         composeRule.waitForIdle()
         assertEquals(ConnectivityBannerState.Hidden, fixture.renderedStates.last())
+        fixture.reconnect(OTHER_ACCOUNT, bindEpoch = 2L)
+        fixture.assertCatchingUp()
+
+        fixture.settleWithFreshRead()
+    }
+
+    /**
+     * A recovery change during the reconnect's own read makes that read stale: its idle result cannot flash Connected
+     * and clear the reconnect before the read that follows the change reports MDK still catching up.
+     */
+    @Test fun readInFlightWhenRecoveryChangesCannotSettleTheReconnect() {
+        val fixture = RecoveryFixture()
+        composeRule.setContent { fixture.Content() }
+        fixture.reconnect(ACCOUNT, bindEpoch = 1L)
+        // The read running since startup is stale; the next one is the reconnect's own read.
+        composeRule.runOnUiThread { fixture.takeRead().complete(recoveryStatus(catchingUp = false)) }
+        composeRule.waitForIdle()
+        val reconnectRead = fixture.takeRead()
+
         composeRule.runOnUiThread {
-            fixture.owner.beginSessionAttempt(OTHER_ACCOUNT, bindEpoch = 2L)
-            fixture.owner.noteLiveUpdate(fixture.owner.state)
+            fixture.groupSync.onRuntimeEvent(MarmotEventFfi.RecoveryStatusChanged("account-id", ACCOUNT))
+            reconnectRead.complete(recoveryStatus(catchingUp = false))
         }
+        composeRule.waitForIdle()
+        fixture.assertCatchingUp()
+        composeRule.runOnUiThread { fixture.takeRead().complete(recoveryStatus(catchingUp = true)) }
         composeRule.waitForIdle()
         fixture.assertCatchingUp()
 
         fixture.settleWithFreshRead()
     }
 
+    /**
+     * A fast same-account reconnect that reaches readiness before the list renders Connecting gets its own read: the
+     * previous attempt's read, still in flight, cannot settle it.
+     */
+    @Test fun fastReconnectDoesNotInheritThePreviousAttemptsRead() {
+        val fixture = RecoveryFixture()
+        composeRule.setContent { fixture.Content() }
+        fixture.reconnect(ACCOUNT, bindEpoch = 1L)
+        composeRule.runOnUiThread { fixture.takeRead().complete(recoveryStatus(catchingUp = false)) }
+        composeRule.waitForIdle()
+        val firstAttemptRead = fixture.takeRead()
+        val requestsBeforeSecondAttempt = fixture.recoveryReadRequests
+
+        composeRule.runOnUiThread {
+            fixture.owner.beginSessionAttempt(ACCOUNT, bindEpoch = 1L)
+            fixture.owner.noteLiveUpdate(fixture.owner.state)
+        }
+        composeRule.waitForIdle()
+        fixture.assertCatchingUp()
+        assertEquals(requestsBeforeSecondAttempt + 1, fixture.recoveryReadRequests)
+
+        composeRule.runOnUiThread { firstAttemptRead.complete(recoveryStatus(catchingUp = false)) }
+        composeRule.waitForIdle()
+        fixture.assertCatchingUp()
+
+        fixture.settleWithFreshRead()
+    }
+
+    /** The list leaves composition under Settings; on return it still shows catching up and reads afresh. */
+    @Test fun leavingTheListWhileCatchingUpKeepsItAfterReturning() {
+        val fixture = RecoveryFixture()
+        composeRule.setContent { fixture.Content() }
+        fixture.reconnect(ACCOUNT, bindEpoch = 1L)
+        fixture.assertCatchingUp()
+        val requestsBeforeLeaving = fixture.recoveryReadRequests
+
+        composeRule.runOnUiThread { fixture.listShown = false }
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread { fixture.listShown = true }
+        composeRule.waitForIdle()
+        fixture.assertCatchingUp()
+        assertEquals(requestsBeforeLeaving + 1, fixture.recoveryReadRequests)
+
+        fixture.settleWithFreshRead()
+        composeRule.runOnUiThread { fixture.listShown = false }
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread { fixture.listShown = true }
+        composeRule.waitForIdle()
+        assertEquals(ConnectivityBannerState.Hidden, fixture.renderedStates.last())
+    }
+
     /** A real readiness owner and recovery status reader behind the production banner presentation. */
     private inner class RecoveryFixture {
         var online by mutableStateOf(true)
         var accountRef by mutableStateOf(ACCOUNT)
+        var listShown by mutableStateOf(true)
         var catchUpRequests = 0
-        private var recoveryReadRequests = 0
+        var recoveryReadRequests = 0
+            private set
 
-        /** Each running read, with how many reconnects had asked for a read when it began. */
-        private val reads = ArrayDeque<Pair<CompletableDeferred<AccountRecoveryStatusFfi>, Int>>()
+        /** Each running recovery status read, oldest first. */
+        private val reads = ArrayDeque<CompletableDeferred<AccountRecoveryStatusFfi>>()
         val renderedStates = mutableListOf<ConnectivityBannerState>()
         val groupSync = GroupSyncStatus(clock = { 0L })
         val owner =
@@ -495,10 +566,16 @@ class ChatListConnectivityLifecycleTest {
             LaunchedEffect(account) {
                 groupSync.runReads(account) {
                     val read = CompletableDeferred<AccountRecoveryStatusFfi>()
-                    reads.addLast(read to recoveryReadRequests)
+                    reads.addLast(read)
                     read.await()
                 }
             }
+            if (listShown) Banner(account)
+        }
+
+        @Composable
+        @Suppress("FunctionNaming")
+        private fun Banner(account: String) {
             val target =
                 connectivityBannerTarget(
                     hasValidatedInternet = online,
@@ -517,16 +594,27 @@ class ChatListConnectivityLifecycleTest {
                         recoveryReadRequests += 1
                         groupSync.requestRecoveryRead()
                     },
+                    connection = owner,
                 ).displayed
             SideEffect { renderedStates.add(displayed) }
             WhiteNoiseTheme { ChatListInlineConnectivityIndicator(displayed) }
         }
 
-        /** The oldest recovery status read still waiting for MDK. */
-        fun takeRead(): CompletableDeferred<AccountRecoveryStatusFfi> = takeReadWithStart().first
+        /** Starts a session attempt, lets the list show Connecting, then proves the connection with a live update. */
+        fun reconnect(
+            account: String,
+            bindEpoch: Long,
+        ) {
+            composeRule.runOnUiThread { owner.beginSessionAttempt(account, bindEpoch) }
+            composeRule.waitForIdle()
+            assertEquals(ConnectivityBannerState.Connecting, renderedStates.last())
+            composeRule.runOnUiThread { owner.noteLiveUpdate(owner.state) }
+            composeRule.waitForIdle()
+        }
 
-        private fun takeReadWithStart(): Pair<CompletableDeferred<AccountRecoveryStatusFfi>, Int> {
-            var read: Pair<CompletableDeferred<AccountRecoveryStatusFfi>, Int>? = null
+        /** The oldest recovery status read still waiting for MDK. */
+        fun takeRead(): CompletableDeferred<AccountRecoveryStatusFfi> {
+            var read: CompletableDeferred<AccountRecoveryStatusFfi>? = null
             composeRule.runOnUiThread { read = reads.removeFirstOrNull() }
             return checkNotNull(read) { "no recovery status read is running" }
         }
@@ -540,26 +628,27 @@ class ChatListConnectivityLifecycleTest {
         }
 
         /**
-         * MDK reports nothing catching up. Reads that began before the latest reconnect asked for one leave the list
-         * catching up; the first read that began after it flashes Connected and then clears.
+         * MDK reports a recovery change and then nothing catching up. Reads that began before the change leave the list
+         * catching up; the first read that began after it flashes Connected, which clears after the flash.
          */
         fun settleWithFreshRead() {
+            var readsBeforeChange = 0
             composeRule.runOnUiThread {
+                readsBeforeChange = reads.size
                 groupSync.onRuntimeEvent(MarmotEventFfi.RecoveryStatusChanged("account-id", accountRef))
             }
             composeRule.waitForIdle()
-            repeat(MAX_READS_TO_SETTLE) {
-                val (read, requestsAtStart) = takeReadWithStart()
-                composeRule.runOnUiThread { read.complete(recoveryStatus(catchingUp = false)) }
+            repeat(readsBeforeChange) {
+                composeRule.runOnUiThread { takeRead().complete(recoveryStatus(catchingUp = false)) }
                 composeRule.waitForIdle()
-                if (requestsAtStart == recoveryReadRequests) {
-                    assertTrue(ConnectivityBannerState.JustConnected in renderedStates)
-                    assertEquals(ConnectivityBannerState.Hidden, renderedStates.last())
-                    return
-                }
                 assertCatchingUp()
             }
-            error("no recovery status read began after the reconnect")
+            composeRule.runOnUiThread { takeRead().complete(recoveryStatus(catchingUp = false)) }
+            composeRule.waitForIdle()
+            assertTrue(ConnectivityBannerState.JustConnected in renderedStates)
+            composeRule.mainClock.advanceTimeBy(CONNECTIVITY_BANNER_FLASH_MILLIS + FLASH_MARGIN_MILLIS)
+            composeRule.waitForIdle()
+            assertEquals(ConnectivityBannerState.Hidden, renderedStates.last())
         }
     }
 
@@ -653,6 +742,6 @@ class ChatListConnectivityLifecycleTest {
         const val ACCOUNT = "personal"
         const val OTHER_ACCOUNT = "work"
         const val RUNTIME_GENERATION = 9
-        const val MAX_READS_TO_SETTLE = 4
+        const val FLASH_MARGIN_MILLIS = 100L
     }
 }
