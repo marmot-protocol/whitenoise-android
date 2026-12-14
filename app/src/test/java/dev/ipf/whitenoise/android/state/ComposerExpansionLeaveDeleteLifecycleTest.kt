@@ -507,7 +507,8 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
             fixture.withChats { controller ->
                 withTimeout(10_000L) {
                     while (controller.items.isEmpty()) settleMain()
-                    assertEquals(GROUP_ID, controller.items.single().group.groupIdHex)
+                    val initialRow = controller.items.single()
+                    assertEquals(GROUP_ID, initialRow.group.groupIdHex)
 
                     val deleteStarted = CompletableDeferred<Unit>()
                     val finishDelete = CountDownLatch(1)
