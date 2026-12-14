@@ -18,7 +18,10 @@ internal fun waitUntil(
     return condition()
 }
 
-/** Executes a bounded fixture shell command, drains its descriptor, and returns its UTF-8 output. */
+/**
+ * Executes a bounded fixture shell command, drains its descriptor, and returns its UTF-8 output.
+ * Pass an explicit `--user` to user-scoped package manager queries so they inspect the test's profile.
+ */
 internal fun Instrumentation.runShellCommand(command: String): String =
     ParcelFileDescriptor
         .AutoCloseInputStream(uiAutomation.executeShellCommand(command))
