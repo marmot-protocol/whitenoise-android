@@ -1,0 +1,27 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/FileCardNativeProgress.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "rememberFileCardNativeProgress",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/FileCardNativeProgress.kt",
+        "anchor": "fun rememberFileCardNativeProgress(",
+        "test_ids": [
+          "MED-086"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "File cards close native transfer subscriptions once Available and for undelivered own sends",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/FileCardNativeProgress.kt",
+        "anchor": "fun fileCardObservesNativeProgress(",
+        "test_ids": [
+          "MED-086"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -50,6 +50,7 @@ import java.lang.reflect.Proxy
 import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.spec.SecretKeySpec
 
@@ -101,6 +102,9 @@ internal class MediaDownloadIntegrationFixture(
 
     /** Native progress feeds actually opened, distinct from one-shot metadata probes. */
     val nativeSubscriptions = AtomicInteger()
+
+    /** Native progress feeds currently open (decremented on cancel/close). */
+    val activeNativeSubscriptions = AtomicInteger()
 
     /** The retained asset's byte verdict is independent of the sender's attachment label. */
     @Volatile private var nativeVerification = verifiedTestPhoto()
@@ -355,6 +359,7 @@ internal class MediaDownloadIntegrationFixture(
                 }
                 "subscribeAttachmentTransfers" -> {
                     nativeSubscriptions.incrementAndGet()
+                    activeNativeSubscriptions.incrementAndGet()
                     subscription(key(args!![0] as String, args[1] as String, targets(args).single()))
                 }
                 "requestAutomaticAttachment", "requestExplicitAttachment", "downloadAttachmentAgain" -> {
@@ -519,6 +524,10 @@ internal class MediaDownloadIntegrationFixture(
             var pauseDelivered = false
             var resumeDelivered = false
             var readyDelivered = initialSnapshot.items.single().state == AttachmentTransferStateFfi.READY
+            val released = AtomicBoolean(false)
+            it.onRelease = {
+                if (released.compareAndSet(false, true)) activeNativeSubscriptions.decrementAndGet()
+            }
             it.nextSnapshot = {
                 if (initial) {
                     initial = false
@@ -558,6 +567,7 @@ internal class MediaDownloadIntegrationFixture(
     /** Scripted feed allocated without running UniFFI's Android native-cleaner constructor. */
     private class FixtureTransferFeed : AttachmentTransferSubscription(NoPointer) {
         lateinit var nextSnapshot: suspend () -> AttachmentTransferSnapshotFfi?
+        var onRelease: (() -> Unit)? = null
         private var closed = false
 
         /** Observes completion without acquiring or cancelling native work. */
@@ -569,11 +579,13 @@ internal class MediaDownloadIntegrationFixture(
         /** Cancels observation only, preserving the fixture's native job. */
         override fun cancel() {
             closed = true
+            onRelease?.invoke()
         }
 
         /** Releases only the observation lifetime. */
         override fun close() {
             closed = true
+            onRelease?.invoke()
         }
     }
 

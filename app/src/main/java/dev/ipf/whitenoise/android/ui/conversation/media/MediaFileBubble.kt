@@ -42,7 +42,6 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentCancellationState
 import dev.ipf.whitenoise.android.state.attachmentDownloadWorkState
 import dev.ipf.whitenoise.android.state.attachmentFilePresentationState
-import dev.ipf.whitenoise.android.state.attachmentNativeProgress
 import dev.ipf.whitenoise.android.state.attachmentRetryPending
 import dev.ipf.whitenoise.android.state.attachmentTransferRequest
 import dev.ipf.whitenoise.android.state.automaticAttachmentDownloadSuppressed
@@ -140,9 +139,6 @@ internal fun MediaFileBubble(
     val retryPending by remember(controller, pillKey) {
         controller.attachmentRetryPending(messageIdHex, attachmentIndex)
     }.collectAsStateWithLifecycle(initialValue = false)
-    val nativeProgress by remember(controller, pillKey, reference.ciphertextSha256, reference.sourceEpoch) {
-        controller.attachmentNativeProgress(messageIdHex, attachmentIndex)
-    }.collectAsStateWithLifecycle(initialValue = null)
     val cancellationState by remember(controller, pillKey) {
         controller.attachmentCancellationState(messageIdHex, attachmentIndex)
     }.collectAsStateWithLifecycle()
@@ -179,7 +175,9 @@ internal fun MediaFileBubble(
         }
     // Own-file metadata remains visible while its verified local source is being resolved.
     // A stale native failure must not flash Retry during the outgoing cache handoff.
-    val presentationProgress = if (mine && !firstFrameCacheResolved) null else nativeProgress
+    val observeNative = fileCardObservesNativeProgress(firstFrameCacheResolved, hostTransferState, awaitingDelivery)
+    val presentationProgress =
+        rememberFileCardNativeProgress(controller, messageIdHex, attachmentIndex, reference, observeNative)
     val presentedState = attachmentFilePresentationState(hostTransferState, presentationProgress, cancellationState)
     val heldUntilDelivered = ownFileHeldUntilDelivered(presentedState, awaitingDelivery)
     val transferState = if (heldUntilDelivered) AttachmentTransferState.Resolving else presentedState

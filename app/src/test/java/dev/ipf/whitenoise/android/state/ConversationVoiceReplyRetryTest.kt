@@ -8,14 +8,18 @@ import dev.ipf.marmotkit.MediaUploadAttachmentResultFfi
 import dev.ipf.marmotkit.MediaUploadRequestFfi
 import dev.ipf.marmotkit.MediaUploadResultFfi
 import dev.ipf.marmotkit.MediaUploadSubmissionFfi
+import dev.ipf.marmotkit.MessageDraftRevisionFfi
 import dev.ipf.marmotkit.ProductRecordResultFfi
+import dev.ipf.marmotkit.SelectedMessageDraftFfi
 import dev.ipf.whitenoise.android.audio.minimalCleanM4aBytes
 import dev.ipf.whitenoise.android.core.TimelineProjector
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.mediaReference
+import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.mediaReplyRevisionStub
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.projectedMediaMessage
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.voiceRetryController
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.voiceRetryReview
 import dev.ipf.whitenoise.android.ui.conversation.ConversationMediaSender
+import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.share.SharedContact
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -133,6 +137,64 @@ class ConversationVoiceReplyRetryTest {
             }
         }
 
+    /**
+     * A captured composer-shelf photo and file reply admits via sendPreparedMediaReplyWithClientToken passing its
+     * captured draft revision as consumingDraft, so Retry still succeeds to the original target after a failed upload
+     * unlocks the composer and the user moves to another reply or draft (#4902).
+     */
+    @Test
+    fun capturedPhotoAndFileReplyRetriesAfterComposerDraftChanges() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            val state = mediaSendReconciliationAppState()
+            val target = "f1".repeat(32)
+            val reference = mediaReference().copy(fileName = "photo.jpg", mediaType = "image/jpeg")
+            val capturedRevision = mediaReplyRevisionStub()
+            val harness =
+                DraftlessReplyBoundary(
+                    expectedTarget = target,
+                    reference = reference,
+                    failFirstUpload = true,
+                    capturedRevision = capturedRevision,
+                )
+            installRuntime(state, harness.engine)
+            val controller = voiceRetryController(state)
+            val sender = ConversationMediaSender(state, controller, ApplicationProvider.getApplicationContext()) {}
+            val photoUri = android.net.Uri.parse("content://test/photo.jpg")
+            val docUri = android.net.Uri.parse("content://test/notes.txt")
+            val slot = PendingMediaSlot(id = "slot-1", uri = photoUri)
+            val preparedPhoto = PendingAttachment(byteArrayOf(1, 2, 3), "image/jpeg", "photo.jpg")
+            val preparedDoc = PendingAttachment("hello".toByteArray(), "text/plain", "notes.txt")
+            try {
+                controller.retryMembers()
+                assertTrue(controller.canSendMessages)
+                controller.replyingTo = replyRecord(target, reference)
+                sender.sendStagedAttachments(
+                    imageSlots = listOf(slot),
+                    documentUris = listOf(docUri),
+                    caption = "see attached",
+                    preparedImageAttachments = mapOf(slot.id to preparedPhoto),
+                    preparedDocumentAttachments = mapOf(docUri to preparedDoc),
+                )
+                joinMutations(state)
+                assertEquals(1, harness.uploads)
+                val failed = controller.timeline.single()
+                assertEquals(MessageStatus.Failed, failed.status)
+                // Simulate the unlocked composer moving to another reply target before Retry.
+                controller.replyingTo = replyRecord("f2".repeat(32), reference)
+                controller.retryFailedSend(failed)
+                assertEquals(2, harness.uploads)
+                assertEquals(1, harness.calls.count { it == "sendPreparedMediaReplyWithClientToken" })
+                assertFalse(harness.calls.contains("sendMessageDraftWithClientToken"))
+                assertEquals(target, harness.admittedReplyTarget)
+                assertEquals("see attached", harness.admittedCaption)
+                assertTrue(harness.admittedConsumingDraft === capturedRevision)
+            } finally {
+                finishMediaFixture(controller, state)
+                Dispatchers.resetMain()
+            }
+        }
+
     /** Installs a fake [MarmotInterface] on [state] for this test run. */
     private fun installRuntime(
         state: WhiteNoiseAppState,
@@ -164,11 +226,13 @@ class ConversationVoiceReplyRetryTest {
         private val expectedTarget: String,
         private val reference: MediaAttachmentReferenceFfi,
         private val failFirstUpload: Boolean,
+        private val capturedRevision: MessageDraftRevisionFfi? = null,
     ) {
         val calls = mutableListOf<String>()
         var uploads = 0
         var admittedReplyTarget: String? = null
         var admittedCaption: String? = null
+        var admittedConsumingDraft: MessageDraftRevisionFfi? = null
 
         /** Returns any composer-draft call made against this boundary. */
         fun draftCalls(): List<String> = calls.filter { it.contains("Draft", ignoreCase = true) }
@@ -186,19 +250,35 @@ class ConversationVoiceReplyRetryTest {
                     "equals" -> proxy === args?.firstOrNull()
                     "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
                     "localSendStatus" -> null
+                    "selectedMessageDraft" -> {
+                        val rev = requireNotNull(capturedRevision) { "Draftless reply must not read drafts" }
+                        SelectedMessageDraftFfi(rev, null)
+                    }
+                    "saveMessageDraftIfRevision" -> {
+                        val rev = requireNotNull(capturedRevision) { "Draftless reply must not write drafts" }
+                        SelectedMessageDraftFfi(rev, null)
+                    }
                     "uploadMediaWithClientToken" -> {
                         val request = args!![2] as MediaUploadRequestFfi
                         uploads++
                         if (failFirstUpload && uploads == 1) error("controlled upload failure")
+                        val uploaded =
+                            request.attachments.map {
+                                MediaUploadAttachmentResultFfi(
+                                    reference.copy(fileName = it.fileName, mediaType = it.mediaType),
+                                    4uL,
+                                )
+                            }
                         MediaUploadSubmissionFfi(
-                            upload = MediaUploadResultFfi(listOf(MediaUploadAttachmentResultFfi(reference, 4uL)), null),
+                            upload = MediaUploadResultFfi(uploaded, null),
                             acceptance = if (request.send) LocalSendAcceptanceFfi(args[3] as String, "sent") else null,
                         )
                     }
                     "sendPreparedMediaReplyWithClientToken" -> {
                         admittedReplyTarget = args!![2] as String
                         admittedCaption = args[4] as String?
-                        assertEquals("draftless reply must consume no draft", null, args[6])
+                        admittedConsumingDraft = args[6] as MessageDraftRevisionFfi?
+                        assertEquals(capturedRevision, admittedConsumingDraft)
                         assertEquals(expectedTarget, admittedReplyTarget)
                         LocalSendAcceptanceFfi(args[5] as String, "confirmed-reply")
                     }
