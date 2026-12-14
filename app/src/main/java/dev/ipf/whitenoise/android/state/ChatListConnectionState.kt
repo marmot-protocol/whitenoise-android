@@ -243,18 +243,26 @@ internal class ChatListConnectionOwner(
             }
     }
 
-    /** Starts a new bind lifetime and clears readiness inherited from the previous account. */
+    /**
+     * Starts a new bind lifetime and clears readiness inherited from the previous account. The evidence epoch keeps
+     * counting, so an attempt after the rebind never shares an epoch with one before it and cannot inherit its
+     * recovery read or catching-up cap.
+     */
     fun reset(
         accountRef: String?,
         bindEpoch: Long,
     ) {
         readinessJob?.cancel()
+        catchingUpCapJob?.cancel()
+        catchingUpCapAttempt = null
+        catchingUpCapReached = null
         diagnostics?.clear()
         state =
             ChatListConnectionState(
                 accountRef = accountRef,
                 runtimeGeneration = runtimeGeneration(),
                 bindEpoch = bindEpoch,
+                evidenceEpoch = state.evidenceEpoch + 1L,
             )
     }
 

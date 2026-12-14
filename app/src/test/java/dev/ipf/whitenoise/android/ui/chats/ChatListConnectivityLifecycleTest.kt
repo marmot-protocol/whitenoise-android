@@ -619,6 +619,7 @@ class ChatListConnectivityLifecycleTest {
             if (listShown) Banner(account)
         }
 
+        /** The production banner presentation for [account], recording every committed state. */
         @Composable
         @Suppress("FunctionNaming")
         private fun Banner(account: String) {
