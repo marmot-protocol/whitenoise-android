@@ -123,13 +123,11 @@ class VideoTileCacheProbeReadinessTest {
         composeRule.mainClock.autoAdvance = false
         try {
             composeRule.setContent { if (mounted) WhiteNoiseTheme { MountedTile(fixture) } }
-            composeRule.mainClock.advanceTimeByFrame()
-            assertTrue("Disk probe did not start", fixture.entered.await(10, TimeUnit.SECONDS))
-            nodes(R.string.media_tap_to_download).assertCountEquals(0)
+            awaitSignalWhileSteppingFrames(fixture.entered, "Disk probe did not start")
             fixture.release.countDown()
             assertTrue("Disk probe did not finish", fixture.diskProbeReturned.await(10, TimeUnit.SECONDS))
             if (holdMdkProbe) {
-                assertTrue("MDK probe did not start", fixture.mdkEntered.await(10, TimeUnit.SECONDS))
+                awaitSignalWhileSteppingFrames(fixture.mdkEntered, "MDK probe did not start")
                 repeat(5) {
                     composeRule.mainClock.advanceTimeByFrame()
                     nodes(R.string.media_tap_to_download).assertCountEquals(0)
@@ -158,6 +156,20 @@ class VideoTileCacheProbeReadinessTest {
             composeRule.waitForIdle()
             fixture.close()
         }
+    }
+
+    /** Pumps Compose frames while waiting for an off-main signal so IO->Main hops never stall with autoAdvance off. */
+    private fun awaitSignalWhileSteppingFrames(
+        signal: CountDownLatch,
+        message: String,
+    ) {
+        val deadline = System.currentTimeMillis() + 10_000L
+        while (signal.count > 0L && System.currentTimeMillis() < deadline) {
+            composeRule.mainClock.advanceTimeByFrame()
+            nodes(R.string.media_tap_to_download).assertCountEquals(0)
+            Thread.sleep(10)
+        }
+        assertTrue(message, signal.count == 0L)
     }
 
     private fun nodes(resource: Int) =

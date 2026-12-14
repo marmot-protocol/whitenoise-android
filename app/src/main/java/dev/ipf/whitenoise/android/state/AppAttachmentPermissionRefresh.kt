@@ -90,6 +90,7 @@ internal class AppAttachmentPermissionRefresh(
             hasActiveNetwork = appState.network.hasActiveNetworkSnapshot,
             hasValidatedInternet = appState.hasValidatedInternet(),
             networkTypes = appState.activeNetworkTypes().toSet(),
+            systemSaverRestricted = appState.systemSaverRestrictsAutoDownloads,
         )
 
     /**
@@ -151,6 +152,7 @@ internal class AppAttachmentPermissionRefresh(
                             evaluatedNetwork?.networkTypes ?: appState.activeNetworkTypes(),
                             evaluatedNetwork?.hasValidatedInternet ?: appState.hasValidatedInternet(),
                             appState.isAutomaticDownloadPausedForAccount(account),
+                            evaluatedNetwork?.systemSaverRestricted ?: appState.systemSaverRestrictsAutoDownloads,
                         )
                     }
                 }

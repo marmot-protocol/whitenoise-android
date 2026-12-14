@@ -128,4 +128,14 @@ class AttachmentDownloadWorkerTest {
         assertTrue(shouldRetryAttachmentDownloadWork(false, AttachmentPermissionPendingException()))
         assertFalse(shouldRetryAttachmentDownloadWork(true, AttachmentPermissionPendingException()))
     }
+
+    /** Automatic background work requires battery-not-low; explicit user taps bypass that constraint. */
+    @Test
+    fun automaticWorkRequiresBatteryNotLowWhileInteractiveDoesNot() {
+        val request = AttachmentTransferRequest("account-a", "ab".repeat(16), "cd".repeat(32), 0)
+        val automatic = AttachmentDownloadWorker.buildRequest(request, AttachmentDownloadPriority.Automatic)
+        val interactive = AttachmentDownloadWorker.buildRequest(request, AttachmentDownloadPriority.Interactive)
+        assertTrue(automatic.workSpec.constraints.requiresBatteryNotLow())
+        assertFalse(interactive.workSpec.constraints.requiresBatteryNotLow())
+    }
 }

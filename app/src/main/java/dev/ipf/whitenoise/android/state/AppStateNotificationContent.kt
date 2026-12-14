@@ -99,28 +99,6 @@ private suspend fun WhiteNoiseAppState.scheduleIncomingAttachmentDownloads(updat
     )
 }
 
-/**
- * [accountRef]'s automatic-download inputs right now. Receipt scheduling and durable work both decide with
- * this, and [AutomaticAttachmentPolicy.allowedNow] matches the native permission exactly.
- */
-
-internal fun WhiteNoiseAppState.automaticAttachmentPolicy(accountRef: String): AutomaticAttachmentPolicy {
-    val account = accounts.firstOrNull { it.label == accountRef }
-    return AutomaticAttachmentPolicy(
-        account =
-            when {
-                !accountListLoaded -> AutomaticPolicyAccount.Unloaded
-                account == null -> AutomaticPolicyAccount.Unknown
-                account.signedOut -> AutomaticPolicyAccount.SignedOut
-                else -> AutomaticPolicyAccount.SignedIn
-            },
-        paused = isAutomaticDownloadPausedForAccount(accountRef),
-        matrix = settings.loadMediaAutoDownloadMatrix(accountRef),
-        networks = activeNetworkTypes(),
-        validatedInternet = hasValidatedInternet(),
-    )
-}
-
 /** The stored timeline row for a notification's message, or null when it has no id or the read fails. */
 internal suspend fun WhiteNoiseAppState.notificationTimelineRecord(update: NotificationUpdateFfi) =
     update.messageIdHex?.let { id ->
