@@ -92,6 +92,17 @@ class ApkEvidenceTest(unittest.TestCase):
         metrics, events, _ = evidence("Zapstore")
         self.assertFalse(check_apk(metrics, events, "Play")["passed"])
 
+    def test_a_file_named_apk_is_a_package_whatever_its_mime(self):
+        """Pin the #5004 rows literally, since the evidence above is built from the same tables."""
+        expected = {
+            ("Zapstore", "conflict", "allowed"): (("Opened",), True),
+            ("Play", "conflict", "n/a"): (("InstallUnsupported",), False),
+            ("Play", "no-manifest", "any"): (("InstallUnsupported",), False),
+            ("Play", "truncated", "any"): (("InstallUnsupported",), False),
+        }
+        for (distribution, case, permission), outcome in expected.items():
+            self.assertEqual(outcome, table_for(distribution)[(case, permission)])
+
     def test_evidence_from_an_unselected_gap_fails_and_a_selected_gap_needs_its_evidence(self):
         """Interruption, payload or no-installer rows cannot pass without their selection, nor a selection without them."""
         for distribution in ("Play", "Zapstore"):
