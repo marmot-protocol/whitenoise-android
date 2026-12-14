@@ -9,10 +9,16 @@ package dev.ipf.whitenoise.android.core.agent
 internal fun addressedToAgent(
     text: String,
     agentNpub: String?,
+): String = if (isPickedCommand(text)) text else withAgentMention(text, agentNpub)
+
+/** An explicit answer goes to the asking agent, independently of a command already in the draft. */
+internal fun withAgentMention(
+    text: String,
+    agentNpub: String?,
 ): String {
     val named = agentNpub.isNullOrBlank() || namesNpub(text, agentNpub)
     val separator = if (BlockStart.containsMatchIn(text)) "\n\n" else " "
-    return if (named || text.isBlank() || isPickedCommand(text)) text else "@$agentNpub$separator$text"
+    return if (named || text.isBlank()) text else "@$agentNpub$separator$text"
 }
 
 /** Whether [text] holds [npub] as a whole word, not inside a longer token. */

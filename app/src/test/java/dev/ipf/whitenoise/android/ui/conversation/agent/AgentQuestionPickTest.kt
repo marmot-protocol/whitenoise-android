@@ -57,11 +57,49 @@ class AgentQuestionPickTest {
         assertNull(agentDraftInserted("  ", "hi"))
     }
 
+    /** The question author gets one leading mention in groups. DMs keep the plain label. */
+    @Test
+    fun tappedOptionAddressesTheAskingAgentInGroupsOnly() {
+        assertEquals("@npub1agent Option 0", tapInto("", "npub1agent"))
+        assertEquals("Hello @npub1agent\nOption 0", tapInto("Hello @npub1agent", "npub1agent"))
+        assertEquals("Option 0", tapInto("", null))
+        assertEquals("Draft Option 0", tapInto("Draft ", null))
+        assertNull(tapInto("Draft", ""))
+    }
+
+    /** An unrelated mention or a longer npub must not suppress the intended recipient. */
+    @Test
+    fun keepsDraftFormattingWhenAddingAnAddress() {
+        assertEquals("@npub1agent hello\nOption 0", tapInto("hello", "npub1agent"))
+        assertEquals("@npub1agent @npub1agent2\nOption 0", tapInto("@npub1agent2", "npub1agent"))
+        assertEquals("@npub1agent @npub1other /help\nOption 0", tapInto("@npub1other /help", "npub1agent"))
+        assertEquals("@npub1agent\n\n- List\nOption 0", tapInto("- List", "npub1agent"))
+        assertEquals("nostr:npub1agent Option 0", tapInto("nostr:npub1agent ", "npub1agent"))
+    }
+
+    /** Route a real option tap through draft insertion. Neither selection nor immediate send is allowed. */
+    private fun tapInto(
+        current: String,
+        agentNpub: String?,
+    ): String? {
+        val question = asked()
+        val body = body(question).copy(answerViaMessage = true)
+        var draft: String? = null
+        tapOption(
+            AgentOptionTap(AgentOptionPick.InsertDraft, body, question, "o0", emptyMap()),
+            send = { error("An option must not send before review") },
+            insertDraft = { draft = agentDraftInserted(it, current, agentNpub) },
+            select = { error("An option should fill the composer") },
+        )
+        return draft
+    }
+
     @Test
     fun insertingFromTheSheetClosesIt() {
         val seen = mutableListOf<String>()
-        closingAfterInsert({ seen += "insert:$it" }, { seen += "close" })!!("Yes")
-        assertEquals(listOf("insert:Yes", "close"), seen)
+        val insert = closingAfterInsert({ label, address -> seen += "$address:$label" }, { seen += "close" })
+        requireNotNull(insert)("Yes", "npub1agent")
+        assertEquals(listOf("npub1agent:Yes", "close"), seen)
         assertNull(closingAfterInsert(null) {})
     }
 }

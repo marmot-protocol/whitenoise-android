@@ -156,7 +156,7 @@ private fun rememberTimelineActions(
         secretAnswers = secretAnswersFor(controller, agentItem),
         onSendSecret = rememberSecretCheckedSend(controller, agentItem, requests),
         viewerPubkeyHex = controller.conversationAccountIdHex,
-    ).withDraftContext(controller)
+    ).withDraftContext(controller, agentItem.agentPubkeyHex)
 }
 
 @Composable
