@@ -26,8 +26,11 @@ internal class ForwardPlaintext(
     }
 }
 
-/** An over-budget sentinel carries no lease or verdict and must retain its typed size refusal. */
+/** An over-budget sentinel carries no lease or verdict and must retain its typed size refusal off Main. */
 internal fun AttachmentPlaintext.forwardVerification(maxBytes: Long): AttachmentVerificationFfi {
-    if (size > maxBytes) throw ForwardPayloadTooLargeException()
+    val oversized =
+        this is AttachmentPlaintext.Oversized ||
+            (this is AttachmentPlaintext.Bytes && size > maxBytes)
+    if (oversized) throw ForwardPayloadTooLargeException()
     return verification ?: throw UnverifiedForwardException()
 }

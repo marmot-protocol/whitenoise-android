@@ -143,11 +143,13 @@ internal suspend fun ChatsController.prepareChatListDeparture(groupIdHex: String
     val row = appState.marmotIo { chatListRow(account, groupIdHex) }
     binding.requireCurrent()
     check(row?.leaveRequestPending != true) { "Departure is awaiting native confirmation" }
-    if (row?.selfMembership?.isNonMember() == true) return emptyList()
+    if (row?.selfMembership?.isNonMember() == true || row?.lifecycleState?.isRetired == true) return emptyList()
     val details = chatDepartureGroupDetails(account, groupIdHex)
     binding.requireCurrent()
     return if (details == null) {
         check(row == null) { "Native group changed during departure preparation" }
+        emptyList()
+    } else if (details.group.isRetired) {
         emptyList()
     } else {
         val resolution = requireDepartureRoster(details, groupIdHex, activeId)
@@ -245,6 +247,14 @@ internal suspend fun ChatsController.departCapturedChat(
                 attempt.onStage(ChatDepartureStage.LEFT)
                 true
             }
+            row.lifecycleState.isRetired -> {
+                foldChatRow(row)
+                if (deleteAfterLeave) {
+                    attempt.cleanupOnly = true
+                    attempt.onStage(ChatDepartureStage.LEFT)
+                }
+                deleteAfterLeave
+            }
             else -> departJoinedChat(attempt, deleteAfterLeave)
         }
     }
@@ -298,17 +308,24 @@ internal suspend fun ChatsController.departResolvedChat(
     resolution: GroupRosterResolution,
 ): Boolean {
     val group = resolution.applied.group
-    if (group.leaveRequestPending) {
-        appState.presentTransient(
-            R.string.toast_leave_not_confirmed_history_kept,
-            kind = TransientNoticeKind.Information,
-        )
-        return false
-    }
     attempt.members = resolution.applied.members
     val count = resolution.uniqueMemberCount
     val sole = GroupProjector.shouldDissolveAsSoleMember(attempt.members, attempt.activeAccountId)
     return when {
+        group.leaveRequestPending -> {
+            appState.presentTransient(
+                R.string.toast_leave_not_confirmed_history_kept,
+                kind = TransientNoticeKind.Information,
+            )
+            false
+        }
+        group.isRetired -> {
+            if (deleteAfterLeave) {
+                attempt.cleanupOnly = true
+                attempt.onStage(ChatDepartureStage.LEFT)
+            }
+            deleteAfterLeave
+        }
         !chatListDepartureAllowed(group, attempt.activeAccountId, count, sole) -> false
         sole -> {
             removeSoleMemberChat(attempt, deleteAfterLeave)
@@ -472,7 +489,9 @@ internal suspend fun ChatsController.confirmChatListDeparture(
     if (!isCurrent()) return false
     departureRow?.let { foldChatRow(it) }
     val confirmed =
-        departureRow != null && !departureRow.leaveRequestPending && departureRow.selfMembership.isNonMember()
+        departureRow != null &&
+            !departureRow.leaveRequestPending &&
+            (departureRow.selfMembership.isNonMember() || departureRow.lifecycleState.isRetired)
     if (!confirmed) {
         appState.presentTransient(
             R.string.toast_leave_not_confirmed_history_kept,

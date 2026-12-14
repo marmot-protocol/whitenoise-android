@@ -7,6 +7,7 @@ import android.content.pm.ResolveInfo
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -96,6 +97,10 @@ class ConversationTranscriptShareCoverageTest {
         composeRule.runOnUiThread { fixture.appState.updateDeveloperMode(true) }
         composeRule.setUiOtherContent {
             GroupDetailsScreen(fixture.appState, fixture.controller, onBack = {}, onLeft = {})
+        }
+        // Let documentHistoryRuntime()'s async shared-content lookup settle before scrolling to Developer tools.
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("chat_info.shared_media").fetchSemanticsNodes().size == 1
         }
         return fixture
     }

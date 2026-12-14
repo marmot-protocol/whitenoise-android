@@ -101,6 +101,17 @@ internal suspend fun ConversationController.retainedAttachmentVerification(
     return appState.retainedAsset(request)?.verification
 }
 
+/** Checks only Android's memory and hydrated disk upload caches without consulting MDK retention. */
+internal suspend fun ConversationController.hasHostCachedAttachmentAfterHydration(
+    messageIdHex: String,
+    attachmentIndex: Int,
+): Boolean {
+    val account = boundAccountRef ?: return false
+    return appState.hasHostCachedAttachmentAfterHydration(
+        attachmentSourceRequest(account, messageIdHex, attachmentIndex),
+    )
+}
+
 /** The durable identity of one attachment slot, keyed by its native source message when the projection has one. */
 private fun ConversationController.attachmentSourceRequest(
     account: String,
