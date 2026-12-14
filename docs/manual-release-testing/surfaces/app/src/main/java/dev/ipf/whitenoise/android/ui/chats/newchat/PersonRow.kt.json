@@ -8,7 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/PersonRow.kt",
         "anchor": "fun PersonRow(",
         "test_ids": [
-          "NCH-001"
+          "NCH-001",
+          "GRP-005"
         ]
       },
       {
