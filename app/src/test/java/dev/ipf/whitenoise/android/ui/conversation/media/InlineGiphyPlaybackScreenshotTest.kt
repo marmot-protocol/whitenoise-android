@@ -77,7 +77,10 @@ class InlineGiphyPlaybackScreenshotTest : ShotsComposeV2Test() {
                 }
             }
         }
-        composeRule.waitUntil(5_000) { transport.animations.size == 1 }
+        // The transport publishes the drawable before the card attaches and starts it on the UI thread.
+        composeRule.waitUntil(5_000) {
+            composeRule.runOnIdle { transport.animations.singleOrNull()?.isRunning == true }
+        }
         composeRule.runOnIdle {
             val animation = transport.animations.single()
             assertTrue(animation.isRunning)
