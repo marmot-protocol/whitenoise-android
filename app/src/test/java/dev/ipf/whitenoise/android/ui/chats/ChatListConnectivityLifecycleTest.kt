@@ -543,8 +543,8 @@ class ChatListConnectivityLifecycleTest {
     }
 
     /**
-     * MDK can keep a route catching up for a long time. Each attempt shows catching up for at most the cap, timed by the
-     * connection owner so leaving the list and returning does not restart it, and then shows Connected (#4753).
+     * MDK can keep a route catching up for a long time. Each attempt shows catching up for at most the cap, timed by
+     * the connection owner so leaving the list and returning does not restart it, and then shows Connected (#4753).
      */
     @Test fun catchingUpGivesWayToConnectedAtTheCap() {
         val fixture = RecoveryFixture()

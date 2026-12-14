@@ -177,11 +177,6 @@ private fun ChatListConnectionState.sessionIdentityOrNull(): ChatListConnectionS
     accountRef?.let { ChatListConnectionSessionIdentity(it, runtimeGeneration, bindEpoch, sessionAttemptId) }
 
 /**
- * Owns observable readiness and stale-result fences. The compatibility-named
- * hasValidatedInternet input is foreground route availability, not OS probe validation.
- */
-@Suppress("TooManyFunctions") // Readiness transitions and their diagnostics share one fenced owner.
-/**
  * How long one reconnect attempt may show "Catching up…" before the list shows Connected anyway. MDK can keep a route
  * catching up for a long time, and a healthy list must never look stuck (#4753).
  */
@@ -193,6 +188,11 @@ internal data class ChatListPendingRecovery(
     val runtimeGeneration: Int,
 )
 
+/**
+ * Owns observable readiness and stale-result fences. The compatibility-named
+ * hasValidatedInternet input is foreground route availability, not OS probe validation.
+ */
+@Suppress("TooManyFunctions") // Readiness transitions and their diagnostics share one fenced owner.
 internal class ChatListConnectionOwner(
     private val runtimeGeneration: () -> Int,
     private val hasValidatedInternet: () -> Boolean,
