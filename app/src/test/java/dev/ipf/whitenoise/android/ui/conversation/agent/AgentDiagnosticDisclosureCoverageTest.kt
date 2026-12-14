@@ -143,8 +143,8 @@ class AgentDiagnosticDisclosureCoverageTest : ShotsComposeV2Test() {
         composeRule.onAllNodes(hasClickAction()).assertCountEquals(1)
         composeRule.onNode(collapsed).performClick()
         composeRule.onNode(expanded).assertExists()
-        // The open warning reads in full once, without its clipped preview above it.
-        composeRule.onAllNodesWithText(LONG_LINE).assertCountEquals(1)
+        // The open warning reads in full once in the merged tree TalkBack reads, without its clipped preview above it.
+        composeRule.onAllNodesWithText(LONG_LINE, substring = true).assertCountEquals(1)
         composeRule.onNodeWithText("Copy details").performClick()
         assertEquals(LONG_LINE, clip())
         composeRule.onNode(expanded).performClick()
