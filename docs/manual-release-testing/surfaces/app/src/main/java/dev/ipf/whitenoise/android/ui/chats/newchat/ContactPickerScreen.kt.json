@@ -127,6 +127,14 @@
         ]
       },
       {
+        "surface": "Heading above checked people when contacts remain below",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
+        "anchor": "R.string.selected",
+        "test_ids": [
+          "GRP-005"
+        ]
+      },
+      {
         "surface": "Checked group invitees appear above contacts with their review identity",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
         "anchor": "contactPickerSelectedRows(appState, selection, busy, addingMembers, ::toggle)",

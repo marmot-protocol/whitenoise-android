@@ -34,6 +34,7 @@ import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.SectionHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
@@ -206,7 +207,8 @@ internal fun ContactPickerScreen(
         if (selected.removeAll { it.accountIdHex.equals(hex, ignoreCase = true) }) {
             if (addingMembers && identifierQuery) queryState.replaceRecipientText("")
         } else {
-            selected.add(if (addingMembers) 0 else selected.size, candidate)
+            val picked = if (addingMembers) candidate.forGroupSelection(appState) else candidate
+            selected.add(if (addingMembers) 0 else selected.size, picked)
             if (addingMembers) listState.requestScrollToItem(0)
             queryState.replaceRecipientText("")
         }
@@ -285,6 +287,9 @@ internal fun ContactPickerScreen(
                 val pinMembers = addingMembers && query.isBlank() && selectedHexes.isNotEmpty()
                 val matches = if (pinMembers) directory.withoutPickedMembers(selectedHexes) else directory
                 if (showingSelected || pinMembers) {
+                    if (!showingSelected && matches.isNotEmpty()) {
+                        item { SectionHeader(stringResource(R.string.selected)) }
+                    }
                     contactPickerSelectedRows(appState, selection, busy, addingMembers, ::toggle)
                     if (showingSelected || matches.isEmpty()) return@WhiteNoiseLazyColumn
                 }
@@ -468,6 +473,13 @@ internal fun candidateKeyPlacement(
     )
 }
 
+/** Keep private nicknames out of the saved display name. The row reads them live from the active account. */
+private fun RecipientSearch.Candidate.forGroupSelection(appState: WhiteNoiseAppState): RecipientSearch.Candidate {
+    if (appState.contactNickname(accountIdHex) == null) return this
+    val name = reviewMemberPublicName(searchProfile?.name) ?: reviewMemberPublicName(searchProfile?.displayName)
+    return copy(displayName = name.orEmpty())
+}
+
 /** A selected contact already has a keyed row above the directory. */
 private fun List<RecipientSearch.Candidate>.withoutPickedMembers(selectedHexes: Set<String>) =
     filterNot { it.accountIdHex.lowercase(Locale.ROOT) in selectedHexes }
@@ -509,8 +521,11 @@ private fun LazyListScope.contactPickerSelectedRows(
             if (person == null) {
                 selectedMemberDisplayName(member, appState)
             } else {
-                person.publicName ?: shortKey.ifBlank { stringResource(R.string.unknown) }
+                person.publicName
+                    ?: reviewMemberPublicName(member.displayName)?.takeIf { person.nickname == null }
+                    ?: shortKey.ifBlank { stringResource(R.string.unknown) }
             }
+        val nickname = person?.let { groupReviewNicknameLabel(it) }
         val keys = candidateKeyPlacement(name, npub, keySubtitle = true)
         val (profileModifier, profileClick) = rememberCandidateProfileClick(appState, member)
         PersonRow(
@@ -519,6 +534,7 @@ private fun LazyListScope.contactPickerSelectedRows(
             count = members.size,
             title = name,
             subtitle = shortKey.takeIf { it.isNotBlank() && keys.showKeySubtitle },
+            secondaryContent = nickname?.let { label -> { EmojiLabel(label) } },
             publicKey = keys.publicKey,
             publicKeyInTitle = keys.inTitle,
             wrapPublicKey = addingMembers,
