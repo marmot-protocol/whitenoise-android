@@ -21,6 +21,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
@@ -61,6 +62,8 @@ internal fun rememberConversationAgentActivity(
         remember(timeline) { timeline.mapNotNull { row -> row.projected?.takeIf { it.agentItem != null }?.sender } }
     val seen = remember(windowAgents, agents.value) { seenAgents(agents.value, windowAgents) }
     if (seen != agents.value) SideEffect { agents.value = seen }
+    // Readers get this composition's agents, so the composer's agent button appears in the frame its rows load.
+    val shownAgents = rememberUpdatedState(seen)
     val account = controller.conversationAccountRef
     LaunchedEffect(account, seen) {
         if (account != null && seen.isNotEmpty()) controller.appState.rememberKnownAgents(account, seen)
@@ -78,7 +81,7 @@ internal fun rememberConversationAgentActivity(
         ConversationAgentActivity(
             controller = controller,
             showShortcut = showShortcut,
-            agents = agents,
+            agents = shownAgents,
             open = open,
             logOpen = logOpen,
             threadPath = threadPath,
