@@ -1,0 +1,67 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ExternalAttachmentOpenConfirmation.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "rememberExternalAttachmentOpenConfirmation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ExternalAttachmentOpenConfirmation.kt",
+        "anchor": "fun rememberExternalAttachmentOpenConfirmation(",
+        "test_ids": [
+          "MED-089"
+        ]
+      },
+      {
+        "surface": "ExternalAttachmentOpenDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ExternalAttachmentOpenConfirmation.kt",
+        "anchor": "fun ExternalAttachmentOpenDialog(",
+        "test_ids": [
+          "MED-089"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "External attachment open confirmation dialog title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ExternalAttachmentOpenConfirmation.kt",
+        "anchor": "R.string.media_external_open_confirm_title",
+        "test_ids": [
+          "MED-089"
+        ]
+      },
+      {
+        "surface": "External attachment open confirmation message",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ExternalAttachmentOpenConfirmation.kt",
+        "anchor": "R.string.media_external_open_confirm_message",
+        "test_ids": [
+          "MED-089"
+        ]
+      },
+      {
+        "surface": "External attachment open confirmation verified MIME type label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ExternalAttachmentOpenConfirmation.kt",
+        "anchor": "R.string.media_external_open_confirm_type_with_mime",
+        "test_ids": [
+          "MED-089"
+        ]
+      },
+      {
+        "surface": "External attachment open confirmation fallback MIME label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ExternalAttachmentOpenConfirmation.kt",
+        "anchor": "R.string.media_external_open_confirm_type",
+        "test_ids": [
+          "MED-089"
+        ]
+      },
+      {
+        "surface": "External attachment open confirmation Open action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ExternalAttachmentOpenConfirmation.kt",
+        "anchor": "R.string.media_external_open_confirm_action",
+        "test_ids": [
+          "MED-089"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

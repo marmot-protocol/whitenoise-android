@@ -1,13 +1,21 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import android.app.Application
+import android.content.Intent
 import android.os.Looper
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AttachmentDeclaredMatchFfi
+import dev.ipf.marmotkit.AttachmentKindFfi
+import dev.ipf.marmotkit.AttachmentOpenClassFfi
+import dev.ipf.marmotkit.AttachmentVerificationFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -18,6 +26,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -27,11 +37,12 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.File
 
 /**
  * Shared Media and the attachment library open files through [rememberInstallWarningAttachmentOpener]: an Android
- * package reaches the installer checks only after the reader confirms the install warning, and other files open
- * without it. The file here is not a valid package, so reaching the real opener shows up as `InvalidPackage`.
+ * package reaches the installer checks only after the reader confirms the install warning, and ordinary files confirm
+ * with their verified type before dispatching `ACTION_VIEW`. Refused `SaveOnly` files skip confirmation altogether.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
@@ -75,10 +86,101 @@ class InstallWarningAttachmentOpenerTest {
         composeRule.onNodeWithTag(RECEIVED_APK_INSTALL_CANCEL_TAG).assertDoesNotExist()
     }
 
-    @Test fun ordinaryFilesOpenWithoutTheWarning() {
-        val result = open("notes.txt", "text/plain")
-        await(result)
+    @Test fun ordinaryFilesConfirmWithVerifiedTypeInsteadOfApkWarning() {
+        val verifiedPdf =
+            verifiedSource(
+                fileName = "report.pdf",
+                kind = AttachmentKindFfi.PDF,
+                declaredMatch = AttachmentDeclaredMatchFfi.MATCHES,
+                openClass = AttachmentOpenClassFfi.DOCUMENT,
+            )
+        val result = open("spoof.html", "application/octet-stream", source = verifiedPdf)
+        awaitTag(EXTERNAL_OPEN_CONFIRM_TAG)
         composeRule.onNodeWithTag(RECEIVED_APK_INSTALL_CONFIRM_TAG).assertDoesNotExist()
+        composeRule.onNodeWithText("report.pdf").assertExists()
+        composeRule.onNodeWithText("PDF document (application/pdf)", substring = true).assertExists()
+        assertFalse(result.isCompleted)
+        assertNull(shadowApplication().peekNextStartedActivity())
+
+        composeRule.onNodeWithTag(EXTERNAL_OPEN_CONFIRM_TAG).answer()
+        assertEquals(OpenAttachmentResult.Opened, await(result))
+        val launched = shadowApplication().nextStartedActivity
+        assertNotNull(launched)
+        assertEquals(Intent.ACTION_VIEW, launched.action)
+        assertEquals("application/pdf", launched.type)
+    }
+
+    @Test fun cancellingExternalOpenConfirmationLeavesFileUnopened() {
+        val verifiedText =
+            verifiedSource(
+                fileName = "notes.txt",
+                kind = AttachmentKindFfi.PLAIN_TEXT,
+                declaredMatch = AttachmentDeclaredMatchFfi.MATCHES,
+                openClass = AttachmentOpenClassFfi.DOCUMENT,
+            )
+        val result = open("notes.txt", "text/plain", source = verifiedText)
+        awaitTag(EXTERNAL_OPEN_CANCEL_TAG)
+        composeRule.onNodeWithText("Text (text/plain)", substring = true).assertExists()
+
+        composeRule.onNodeWithTag(EXTERNAL_OPEN_CANCEL_TAG).answer()
+        assertEquals(OpenAttachmentResult.DestinationNotVisible, await(result))
+        assertNull(shadowApplication().peekNextStartedActivity())
+    }
+
+    @Test fun refusedSaveOnlyFileSkipsExternalOpenConfirmation() {
+        val archive =
+            verifiedSource(
+                fileName = "bundle.zip",
+                kind = AttachmentKindFfi.ZIP,
+                declaredMatch = AttachmentDeclaredMatchFfi.MATCHES,
+                openClass = AttachmentOpenClassFfi.ARCHIVE,
+            )
+        val result = open("bundle.zip", "application/zip", source = archive)
+        assertEquals(OpenAttachmentResult.SaveOnly, await(result))
+        composeRule.onNodeWithTag(EXTERNAL_OPEN_CONFIRM_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(RECEIVED_APK_INSTALL_CONFIRM_TAG).assertDoesNotExist()
+        assertNull(shadowApplication().peekNextStartedActivity())
+    }
+
+    @Test fun hiddenApkRefusesAsSaveOnlyWithoutOrdinaryConfirmation() {
+        val hiddenApk =
+            verifiedSource(
+                fileName = "invoice.pdf",
+                kind = AttachmentKindFfi.APK,
+                declaredMatch = AttachmentDeclaredMatchFfi.DIFFERS,
+                openClass = AttachmentOpenClassFfi.RUNS_CODE,
+                declaredMediaType = "application/pdf",
+            )
+        val result = open("invoice.pdf", "application/pdf", source = hiddenApk)
+        assertEquals(OpenAttachmentResult.SaveOnly, await(result))
+        composeRule.onNodeWithTag(EXTERNAL_OPEN_CONFIRM_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(RECEIVED_APK_INSTALL_CONFIRM_TAG).assertDoesNotExist()
+        assertNull(shadowApplication().peekNextStartedActivity())
+    }
+
+    @Test fun aSecondOrdinaryOpenDeclinesTheUnansweredFirst() {
+        val first = open("first.txt", "text/plain")
+        awaitTag(EXTERNAL_OPEN_CONFIRM_TAG)
+        val second = start("second.txt", "text/plain")
+        assertEquals(OpenAttachmentResult.DestinationNotVisible, await(first))
+        awaitTag(EXTERNAL_OPEN_CANCEL_TAG)
+        assertFalse(second.isCompleted)
+
+        composeRule.onNodeWithTag(EXTERNAL_OPEN_CANCEL_TAG).answer()
+        assertEquals(OpenAttachmentResult.DestinationNotVisible, await(second))
+        composeRule.onNodeWithTag(EXTERNAL_OPEN_CANCEL_TAG).assertDoesNotExist()
+    }
+
+    @Test fun hiddenDestinationSuppressesExternalOpenConfirmation() {
+        val result =
+            open(
+                fileName = "notes.txt",
+                mediaType = "text/plain",
+                dispatchGuard = AttachmentDispatchGuard(canDispatch = { false }),
+            )
+        assertEquals(OpenAttachmentResult.DestinationNotVisible, await(result))
+        composeRule.onNodeWithTag(EXTERNAL_OPEN_CONFIRM_TAG).assertDoesNotExist()
+        assertNull(shadowApplication().peekNextStartedActivity())
     }
 
     private lateinit var opener: AttachmentOpener
@@ -91,6 +193,8 @@ class InstallWarningAttachmentOpenerTest {
         fileName: String,
         mediaType: String,
         sender: String? = null,
+        source: File? = null,
+        dispatchGuard: AttachmentDispatchGuard? = null,
     ): Deferred<OpenAttachmentResult> {
         composeRule.setContent {
             WhiteNoiseTheme {
@@ -102,18 +206,47 @@ class InstallWarningAttachmentOpenerTest {
             }
         }
         composeRule.waitForIdle()
-        return start(fileName, mediaType)
+        return start(fileName, mediaType, source, dispatchGuard)
     }
 
     private fun start(
         fileName: String,
         mediaType: String,
+        source: File? = null,
+        dispatchGuard: AttachmentDispatchGuard? = null,
     ): Deferred<OpenAttachmentResult> {
-        val source = folder.newFile().apply { writeText("not a package") }
-        val result = scope.async { opener(source, mediaType, fileName, null, null) }
+        val file = source ?: sharedCacheFile(fileName)
+        val result = scope.async { opener(file, mediaType, fileName, null, dispatchGuard) }
         composeRule.waitForIdle()
         return result
     }
+
+    private fun sharedCacheFile(fileName: String): File {
+        val sharedDir = File(ApplicationProvider.getApplicationContext<Application>().cacheDir, "shared_media")
+        sharedDir.mkdirs()
+        return File(sharedDir, "test_${System.nanoTime()}_$fileName").apply { writeText("content") }
+    }
+
+    private fun verifiedSource(
+        fileName: String,
+        kind: AttachmentKindFfi,
+        declaredMatch: AttachmentDeclaredMatchFfi,
+        openClass: AttachmentOpenClassFfi,
+        declaredMediaType: String = "application/octet-stream",
+    ): File =
+        VerifiedDocument(
+            file = sharedCacheFile(fileName),
+            verification =
+                AttachmentVerificationFfi(
+                    kind = kind,
+                    declaredMatch = declaredMatch,
+                    openClass = openClass,
+                    declaredMediaType = declaredMediaType,
+                    fileName = fileName,
+                ),
+        )
+
+    private fun shadowApplication() = shadowOf(ApplicationProvider.getApplicationContext<Application>())
 
     /**
      * Runs the button's click action directly. A synthesized touch depends on where the dialog window lands, and on CI
@@ -121,6 +254,17 @@ class InstallWarningAttachmentOpenerTest {
      */
     private fun SemanticsNodeInteraction.answer() {
         performSemanticsAction(SemanticsActions.OnClick)
+    }
+
+    private fun awaitTag(tag: String) {
+        val deadline = System.nanoTime() + AWAIT_TIMEOUT_NANOS
+        while (composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty() && System.nanoTime() < deadline) {
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(AWAIT_POLL_MILLIS)
+        }
+        composeRule.onNodeWithTag(tag).assertExists()
     }
 
     /**

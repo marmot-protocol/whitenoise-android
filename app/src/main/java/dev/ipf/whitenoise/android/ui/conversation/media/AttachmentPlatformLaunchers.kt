@@ -64,47 +64,52 @@ internal data class AttachmentDispatchGuard(
 internal class DocumentDestinationCancelledException : CancellationException("document destination cancelled")
 
 /**
- * Opens an attachment and, for Zapstore APKs, resumes the same tap after the
- * per-source package-install permission screen returns.
+ * Opens an attachment after confirming ordinary non-installable handoffs with the verified file type, and for
+ * Zapstore APKs resumes the same tap after the per-source package-install permission screen returns.
  */
 @Composable
 internal fun rememberAttachmentOpener(): AttachmentOpener {
     val context = LocalContext.current
+    val confirmExternalOpen = rememberExternalAttachmentOpenConfirmation()
     val requestInstallPermission =
         rememberStartActivityForResult { _ ->
             runCatching { context.packageManager.canRequestPackageInstalls() }.getOrDefault(false)
         }
-    return remember(context, requestInstallPermission) {
+    return remember(context, confirmExternalOpen, requestInstallPermission) {
         { source, mediaType, fileName, persistence, dispatchGuard ->
-            val open: ExternalAttachmentOpen = { requestedSource, requestedMediaType, requestedFileName ->
-                openAttachmentExternally(
-                    context,
-                    requestedSource,
-                    requestedMediaType,
-                    requestedFileName,
-                    dispatchGuard = dispatchGuard,
-                )
-            }
-            val requestPermission: InstallPermissionRequester = {
-                requestInstallPermission(androidPackageInstallPermissionIntent(context))
-            }
-            if (persistence == null) {
-                openAttachmentWithInstallerPermission(
-                    source = source,
-                    mediaType = mediaType,
-                    fileName = fileName,
-                    open = open,
-                    requestInstallPermission = requestPermission,
-                )
+            if (!confirmExternalOpen(source, mediaType, fileName, dispatchGuard)) {
+                OpenAttachmentResult.DestinationNotVisible
             } else {
-                openAttachmentWithPersistedInstallerPermission(
-                    source = source,
-                    mediaType = mediaType,
-                    fileName = fileName,
-                    open = open,
-                    requestInstallPermission = requestPermission,
-                    persistence = persistence,
-                )
+                val open: ExternalAttachmentOpen = { requestedSource, requestedMediaType, requestedFileName ->
+                    openAttachmentExternally(
+                        context,
+                        requestedSource,
+                        requestedMediaType,
+                        requestedFileName,
+                        dispatchGuard = dispatchGuard,
+                    )
+                }
+                val requestPermission: InstallPermissionRequester = {
+                    requestInstallPermission(androidPackageInstallPermissionIntent(context))
+                }
+                if (persistence == null) {
+                    openAttachmentWithInstallerPermission(
+                        source = source,
+                        mediaType = mediaType,
+                        fileName = fileName,
+                        open = open,
+                        requestInstallPermission = requestPermission,
+                    )
+                } else {
+                    openAttachmentWithPersistedInstallerPermission(
+                        source = source,
+                        mediaType = mediaType,
+                        fileName = fileName,
+                        open = open,
+                        requestInstallPermission = requestPermission,
+                        persistence = persistence,
+                    )
+                }
             }
         }
     }

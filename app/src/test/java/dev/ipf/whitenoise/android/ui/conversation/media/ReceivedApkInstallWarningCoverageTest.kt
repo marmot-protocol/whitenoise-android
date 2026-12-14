@@ -55,9 +55,33 @@ class ReceivedApkInstallWarningCoverageTest {
         assertTrue("ReceivedApkInstallConfirmation(apkInstallConfirmation," in bubble)
     }
 
+    /** Every non-APK external attachment open confirms with the verified MIME before dispatching `ACTION_VIEW`. */
+    @Test fun everyExternalAttachmentOpenConfirmsWithVerifiedType() {
+        val root = mainSourceFile()
+        val externalOpenCallers =
+            mainKotlinFiles()
+                .filter { file ->
+                    file.readText().lines().any { line ->
+                        "openAttachmentExternally(" in line && "fun openAttachmentExternally(" !in line
+                    }
+                }.map { it.relativeTo(root).invariantSeparatorsPath }
+                .toSortedSet()
+        assertEquals(sortedSetOf(LAUNCHERS), externalOpenCallers)
+        val launchers = appModuleSource("$MAIN/$LAUNCHERS")
+        assertTrue("rememberExternalAttachmentOpenConfirmation()" in launchers)
+        assertTrue("if (!confirmExternalOpen(source, mediaType, fileName, dispatchGuard))" in launchers)
+        val confirmation = appModuleSource("$MAIN/$EXTERNAL_CONFIRMATION")
+        assertTrue("source.documentVerification" in confirmation)
+        assertTrue("canOpenDocument(requestedInstaller = false)" in confirmation)
+        assertTrue("verification?.verifiedMime" in confirmation)
+        assertTrue("AttachmentPlaintextCache.protectPublicationFile(source)" in confirmation)
+    }
+
     private companion object {
         const val MAIN = "src/main/java/dev/ipf/whitenoise/android"
         const val HANDOFF_CALL = "requestAttachmentInstallerHandoff("
+        const val LAUNCHERS = "ui/conversation/media/AttachmentPlatformLaunchers.kt"
+        const val EXTERNAL_CONFIRMATION = "ui/conversation/media/ExternalAttachmentOpenConfirmation.kt"
         const val WARNING = "ui/conversation/media/ReceivedApkInstallConfirmation.kt"
         const val BUBBLE = "ui/conversation/media/MediaFileBubble.kt"
         const val RAW_OPENER = "rememberAttachmentOpener()"
@@ -65,7 +89,7 @@ class ReceivedApkInstallWarningCoverageTest {
         /** Screens outside a chat use `rememberInstallWarningAttachmentOpener` instead. */
         val RAW_OPENER_HOLDERS =
             mapOf(
-                "ui/conversation/media/AttachmentPlatformLaunchers.kt" to "defines the raw opener",
+                LAUNCHERS to "defines the raw opener",
                 WARNING to "wraps it behind the install warning",
                 "ui/conversation/media/AttachmentInstallerHandoffEffect.kt" to "runs only after the warning's handoff",
                 BUBBLE to "routes received APKs to the warning first; only the reader's own APKs open directly",
