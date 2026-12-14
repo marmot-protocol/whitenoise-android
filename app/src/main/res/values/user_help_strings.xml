@@ -30,7 +30,7 @@
     <!-- Accessibility state of the topic the tour is showing. -->
     <string name="learn_topic_current">Current topic</string>
     <!-- Topics of a chapter seen in this tour, then the chapter's topic count. Example: "2/6". -->
-    <string name="learn_chapter_seen">%1$d/%2$d</string>
+    <string name="learn_chapter_seen" translatable="false">%1$d/%2$d</string>
     <string name="learn_chapter_basics">The basics</string>
     <string name="learn_chapter_messaging">Messaging</string>
     <string name="learn_chapter_voice_language">Voice &amp; language</string>

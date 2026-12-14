@@ -25,7 +25,6 @@
     <string name="learn_open_setting">Ayarlarda aç</string>
     <string name="learn_topic_seen">Görüldü</string>
     <string name="learn_topic_current">Geçerli konu</string>
-    <string name="learn_chapter_seen">%1$d/%2$d</string>
     <string name="learn_chapter_basics">Temel bilgiler</string>
     <string name="learn_chapter_messaging">Mesajlaşma</string>
     <string name="learn_chapter_voice_language">Ses ve dil</string>

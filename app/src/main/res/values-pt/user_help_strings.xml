@@ -25,7 +25,6 @@
     <string name="learn_open_setting">Abrir em Configurações</string>
     <string name="learn_topic_seen">Visto</string>
     <string name="learn_topic_current">Tema atual</string>
-    <string name="learn_chapter_seen">%1$d/%2$d</string>
     <string name="learn_chapter_basics">O básico</string>
     <string name="learn_chapter_messaging">Mensagens</string>
     <string name="learn_chapter_voice_language">Voz e idioma</string>

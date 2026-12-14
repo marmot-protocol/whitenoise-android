@@ -17,6 +17,8 @@ import dev.ipf.whitenoise.android.state.RecordingIdentityLoginCalls
 import dev.ipf.whitenoise.android.state.signInTestAppState
 import dev.ipf.whitenoise.android.ui.common.WHITE_NOISE_TOP_BAR_BACK_TAG
 import dev.ipf.whitenoise.android.ui.settings.FirstRunSettingsAccess
+import dev.ipf.whitenoise.android.ui.settings.LEARN_NEXT_BUTTON_TAG
+import dev.ipf.whitenoise.android.ui.settings.learnTopics
 import dev.ipf.whitenoise.android.ui.settings.settingsSearchCatalog
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -76,8 +78,9 @@ class FirstRunSettingsTest {
         rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.onNodeWithText("Hello, Cedar Wren").assertIsDisplayed()
         rule.onNodeWithTag("first_run.learn").performClick()
-        repeat(5) {
-            rule.onNodeWithText("Next").performClick()
+        // Walk every topic, across chapter ends, to Done.
+        repeat(learnTopics(firstRun = true).size - 1) {
+            rule.onNodeWithTag(LEARN_NEXT_BUTTON_TAG).performClick()
             rule.mainClock.advanceTimeBy(600)
         }
         rule.onNodeWithText("Done").performClick()

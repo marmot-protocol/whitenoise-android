@@ -68,6 +68,23 @@ internal const val LEARN_CLOSE_BUTTON_TAG = "learn.close"
 internal const val LEARN_OPEN_SETTING_TAG = "learn.openSetting"
 internal const val LEARN_NEXT_BUTTON_TAG = "learn.next"
 
+/** Settings entry for the tour. Before setup, only pages that work without an account open from it. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun LearnWhiteNoiseRoute(
+    onBack: () -> Unit,
+    onDetailChange: (SettingsDetail) -> Unit,
+) {
+    val firstRun = LocalFirstRunSettings.current
+    LearnWhiteNoiseScreen(
+        onBack,
+        onShareProfile = if (firstRun == null) ({ onDetailChange(SettingsDetail.ShareConnect) }) else null,
+        openSetting = { target ->
+            if (firstRun == null || firstRun.allows(target)) ({ onDetailChange(target) }) else null
+        },
+    )
+}
+
 /**
  * One tour through every topic. Next walks all of it in order, All topics jumps to any topic, and Close or
  * Android Back leaves from any page. Without [onShareProfile] the tour is the offline first-run version,

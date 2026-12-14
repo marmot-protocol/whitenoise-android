@@ -25,7 +25,6 @@
     <string name="learn_open_setting">在設定中開啟</string>
     <string name="learn_topic_seen">已看過</string>
     <string name="learn_topic_current">目前主題</string>
-    <string name="learn_chapter_seen">%1$d/%2$d</string>
     <string name="learn_chapter_basics">基礎知識</string>
     <string name="learn_chapter_messaging">訊息</string>
     <string name="learn_chapter_voice_language">語音與語言</string>

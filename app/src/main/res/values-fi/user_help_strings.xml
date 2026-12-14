@@ -25,7 +25,6 @@
     <string name="learn_open_setting">Avaa asetuksissa</string>
     <string name="learn_topic_seen">Katsottu</string>
     <string name="learn_topic_current">Nykyinen aihe</string>
-    <string name="learn_chapter_seen">%1$d/%2$d</string>
     <string name="learn_chapter_basics">Perusteet</string>
     <string name="learn_chapter_messaging">Viestit</string>
     <string name="learn_chapter_voice_language">Ääni ja kieli</string>
