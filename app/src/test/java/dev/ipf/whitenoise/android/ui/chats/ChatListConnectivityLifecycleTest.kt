@@ -10,6 +10,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -664,7 +667,15 @@ class ChatListConnectivityLifecycleTest {
         fun assertCatchingUp() {
             assertEquals(ConnectivityBannerState.CatchingUp, renderedStates.last())
             assertFalse(ConnectivityBannerState.JustConnected in renderedStates)
-            composeRule.onNodeWithText(context.getString(R.string.connectivity_catching_up)).assertExists()
+            val text =
+                composeRule
+                    .onNodeWithText(context.getString(R.string.connectivity_catching_up), useUnmergedTree = true)
+                    .fetchSemanticsNode()
+            val announced =
+                generateSequence(text) { it.parent }.any {
+                    it.config.getOrNull(SemanticsProperties.LiveRegion) == LiveRegionMode.Polite
+                }
+            assertTrue("catching up is announced through a polite live region", announced)
             composeRule.onNodeWithText(context.getString(R.string.connectivity_connected)).assertDoesNotExist()
         }
 

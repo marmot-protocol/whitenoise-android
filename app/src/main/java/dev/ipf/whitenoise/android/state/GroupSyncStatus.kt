@@ -211,7 +211,8 @@ internal class GroupSyncStatus(
 
     /**
      * Reads [accountRef]'s recovery status now, again on each change event, every [GROUP_SYNC_REREAD_MS] while a
-     * group is catching up, and [GROUP_SYNC_READ_RETRY_MS] after a failure. A failed read keeps the last notices.
+     * group or the inbox is catching up, and [GROUP_SYNC_READ_RETRY_MS] after a failure. A failed read keeps the
+     * last notices.
      */
     suspend fun runReads(
         accountRef: String,
