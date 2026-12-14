@@ -51,7 +51,7 @@ internal suspend fun loadMediaThumbnailCacheBudget(
  * The thumbnail bytes a memory trim keeps. Hiding the UI keeps half the floor, the warm share of the former fixed
  * budget, and a background trim keeps none. The RAM-scaled share is therefore held only while the app is visible: a
  * process kept alive by its connection service may get only the UI-hidden trim, so halving the larger budget would
- * keep up to 128 MiB of thumbnails in the background.
+ * keep up to 48 MiB of thumbnails in the background.
  */
 internal fun mediaThumbnailTrimTargetBytes(trim: dev.ipf.whitenoise.android.media.PresentationMemoryTrim): Long =
     trim.targetBytes(MEDIA_THUMBNAIL_CACHE_MIN_BYTES)
