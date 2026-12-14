@@ -11,7 +11,10 @@ class LearnCatalogTest {
     fun everyChapterIsOneUnbrokenRunInChapterOrder() {
         for (firstRun in listOf(true, false)) {
             val topics = learnTopics(firstRun)
-            val runs = topics.map { it.chapter }.fold(listOf<LearnChapter>()) { acc, c -> if (acc.lastOrNull() == c) acc else acc + c }
+            val runs =
+                topics.map { it.chapter }.fold(listOf<LearnChapter>()) { acc, chapter ->
+                    if (acc.lastOrNull() == chapter) acc else acc + chapter
+                }
             assertEquals(LearnChapter.entries, runs)
         }
     }

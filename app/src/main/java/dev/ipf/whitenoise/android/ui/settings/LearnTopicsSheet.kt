@@ -7,9 +7,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 
@@ -38,6 +39,7 @@ internal fun learnTopicRowTag(topic: LearnTopic) = "learn.topic.${topic.name}"
  * Every topic grouped by chapter, opened at the reader's chapter. Choosing a topic jumps there; the tour
  * continues in order from it.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Suppress("FunctionNaming", "LongMethod")
 @Composable
 internal fun LearnTopicsSheet(
@@ -58,7 +60,7 @@ internal fun LearnTopicsSheet(
     val currentLabel = stringResource(R.string.learn_topic_current)
     WhiteNoiseModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.testTag(LEARN_TOPICS_SHEET_TAG)) {
         WhiteNoiseSheetHeader(title = stringResource(R.string.learn_all_topics), onClose = onDismiss)
-        LazyColumn(state = list, modifier = Modifier.fillMaxWidth().testTag(LEARN_TOPICS_LIST_TAG)) {
+        WhiteNoiseLazyColumn(state = list, modifier = Modifier.fillMaxWidth().testTag(LEARN_TOPICS_LIST_TAG)) {
             chapters.forEach { (chapter, chapterTopics) ->
                 item(key = chapter.name) {
                     Row(
@@ -104,15 +106,15 @@ internal fun LearnTopicsSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        val tint =
-                            if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        val colors = MaterialTheme.colorScheme
+                        val tint = if (isCurrent) colors.primary else colors.onSurfaceVariant
                         Icon(painterResource(topic.icon), contentDescription = null, tint = tint)
                         Text(
                             stringResource(topic.title),
                             modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = if (isCurrent) FontWeight.SemiBold else null,
-                            color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            color = if (isCurrent) colors.primary else colors.onSurface,
                         )
                         if (isSeen && !isCurrent) {
                             Icon(

@@ -20,9 +20,9 @@
         ]
       },
       {
-        "surface": "LearnTopicBadge",
+        "surface": "LearnTopicArt",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
-        "anchor": "fun LearnTopicBadge(",
+        "anchor": "fun LearnTopicArt(",
         "test_ids": [
           "SET-101"
         ]

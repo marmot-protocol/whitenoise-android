@@ -144,6 +144,11 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithText("Demo contact").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/first_run_learn_reply_amoled.png")
         composeRule.onNodeWithContentDescription("Cancel reply").performClick()
+        continueToTheLastTopic()
+    }
+
+    /** Past the basics the tour continues by chapter, and the topic list reaches the last topic directly. */
+    private fun continueToTheLastTopic() {
         composeRule.onNodeWithText("Next: Messaging").performClick()
         composeRule.mainClock.advanceTimeBy(600)
         composeRule.onNodeWithText("Edit or delete a message").assertIsDisplayed()

@@ -151,7 +151,9 @@ internal fun LearnWhiteNoiseScreen(
 private val SeenTopicsSaver =
     Saver<Set<LearnTopic>, ArrayList<String>>(
         save = { seen -> ArrayList(seen.map { it.name }) },
-        restore = { names -> names.mapNotNullTo(mutableSetOf()) { name -> LearnTopic.entries.find { it.name == name } } },
+        restore = { names ->
+            names.mapNotNullTo(mutableSetOf()) { name -> LearnTopic.entries.find { it.name == name } }
+        },
     )
 
 private val LightBackgroundArtwork =
@@ -164,7 +166,6 @@ private fun LearnTopicPage(
     onShareProfile: (() -> Unit)?,
     onOpenSetting: (() -> Unit)?,
 ) {
-    val lightBackground = MaterialTheme.colorScheme.surfaceContainerLow.luminance() > 0.5f
     Column(
         Modifier
             .fillMaxSize()
@@ -173,30 +174,7 @@ private fun LearnTopicPage(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
     ) {
-        val artwork = topic.artwork
-        if (artwork != null) {
-            Image(
-                painter = painterResource(artwork),
-                contentDescription = null,
-                modifier =
-                    Modifier.fillMaxWidth().heightIn(
-                        max =
-                            when (topic) {
-                                LearnTopic.Actions -> 104.dp
-                                LearnTopic.Welcome -> 120.dp
-                                else -> 220.dp
-                            },
-                    ),
-                colorFilter =
-                    when {
-                        topic == LearnTopic.Welcome -> ColorFilter.tint(MaterialTheme.colorScheme.onSurface)
-                        lightBackground -> LightBackgroundArtwork
-                        else -> null
-                    },
-            )
-        } else {
-            LearnTopicBadge(topic)
-        }
+        LearnTopicArt(topic)
         Text(
             stringResource(topic.title),
             modifier = Modifier.semantics { heading() },
@@ -234,23 +212,47 @@ private fun LearnTopicPage(
     }
 }
 
-/** Topics without artwork show their feature icon, the same one the topic list uses. */
+/** The topic's artwork, or its feature icon in a ring when it has none; the topic list uses the same icon. */
 @Suppress("FunctionNaming")
 @Composable
-private fun LearnTopicBadge(topic: LearnTopic) {
-    Box(
-        Modifier
-            .size(96.dp)
-            .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            painterResource(topic.icon),
-            contentDescription = null,
-            modifier = Modifier.size(44.dp),
-            tint = MaterialTheme.colorScheme.primary,
-        )
+private fun LearnTopicArt(topic: LearnTopic) {
+    val artwork = topic.artwork
+    if (artwork == null) {
+        Box(
+            Modifier
+                .size(96.dp)
+                .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(topic.icon),
+                contentDescription = null,
+                modifier = Modifier.size(44.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
+        return
     }
+    val lightBackground = MaterialTheme.colorScheme.surfaceContainerLow.luminance() > 0.5f
+    Image(
+        painter = painterResource(artwork),
+        contentDescription = null,
+        modifier =
+            Modifier.fillMaxWidth().heightIn(
+                max =
+                    when (topic) {
+                        LearnTopic.Actions -> 104.dp
+                        LearnTopic.Welcome -> 120.dp
+                        else -> 220.dp
+                    },
+            ),
+        colorFilter =
+            when {
+                topic == LearnTopic.Welcome -> ColorFilter.tint(MaterialTheme.colorScheme.onSurface)
+                lightBackground -> LightBackgroundArtwork
+                else -> null
+            },
+    )
 }
 
 /**
