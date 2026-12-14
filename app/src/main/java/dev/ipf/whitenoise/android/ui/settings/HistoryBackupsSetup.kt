@@ -52,7 +52,7 @@ import kotlinx.coroutines.delay
 /** How long revealed recovery words stay visible before hiding automatically. */
 internal const val RECOVERY_WORDS_REVEAL_TIMEOUT_MILLIS = 60_000L
 
-/** The recovery-words setup flow of History backups (#3655): show the twelve words once, then confirm two. */
+/** The recovery-words setup flow of History backups (#3655): show the recovery words once, then confirm two. */
 @Suppress("FunctionNaming", "LongMethod")
 @Composable
 internal fun RecoveryWordsSetupContent(
@@ -205,7 +205,7 @@ private fun RecoveryWordsControls(
     }
 }
 
-/** The twelve words in reading order, two columns of six, numbered as the user writes them down. */
+/** The words in reading order, two columns, numbered as the user writes them down. */
 @Suppress("FunctionNaming")
 @Composable
 private fun RecoveryWordsGrid(
