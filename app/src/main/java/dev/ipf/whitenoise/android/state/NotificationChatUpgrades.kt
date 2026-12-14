@@ -32,11 +32,13 @@ internal suspend fun WhiteNoiseAppState.indexLegacyAlertGroups(
     for (account in localAccounts) {
         if (account.signedOut) continue
         val owner = account.label
+        val generation = runtimeGeneration
         val legacy = alerts.needsLegacyIndex(owner)
         runCatchingCancellable {
             val ids = if (legacy || inventory?.needsIds() == true) readIds(owner) else emptyList()
             if (legacy) alerts.groupIdsForAccount(owner, ids)
-            inventory?.remember(owner, ids)
+            val identity = ChatUpgradeOwner(owner, account.accountIdHex, generation)
+            inventory?.remember(owner, ids) { chatUpgradeOwner(owner) == identity }
         }.onFailure { appStateDebug(it) { "chat upgrade inventory unavailable" } }
     }
 }

@@ -32,10 +32,31 @@ class VoiceDraftStoreTest {
         assertTrue(VoiceDraftStore.isEncryptedDraft(moved.file))
         assertTrue(minimalCleanM4aBytes().contentEquals(VoiceDraftStore.readAudioBytes(moved.file)))
         assertEquals(VoiceDraftRecovery.None, restarted.recover(key))
-        checkNotNull(store.commit(key, recording(store, "voice-two.m4a"), 3000L, null))
-        assertTrue(store.moveDraft(key, next))
+        val other = checkNotNull(store.commit(key, recording(store, "voice-two.m4a"), 3000L, null))
+        assertFalse(store.moveDraft(key, next))
         assertEquals(VoiceDraftRecovery.Ready(moved), restarted.recover(next))
-        assertEquals(VoiceDraftRecovery.None, restarted.recover(key))
+        assertEquals(VoiceDraftRecovery.Ready(other), restarted.recover(key))
+        assertTrue(restarted.delete(next, moved.file))
+        assertTrue(restarted.moveDraft(key, next))
+        assertEquals(3000L, (restarted.recover(next) as VoiceDraftRecovery.Ready).draft.durationMs)
+    }
+
+    /** Process death between publishing the wrapped take and deleting the original cannot duplicate it. */
+    @Test
+    fun replayAfterPublicationKeepsExactlyOneTake() {
+        val store = VoiceDraftStore(folder.root)
+        val next = VoiceNoteKey(key.accountRef, "cd".repeat(32))
+        val original = checkNotNull(store.commit(key, recording(store, "voice-one.m4a"), 2500L, null))
+        val audio = original.file.readBytes()
+        val metadata = File(store.directory(key), "take.json")
+        val saved = metadata.readBytes()
+        assertTrue(store.moveDraft(key, next))
+        val moved = store.recover(next)
+        original.file.writeBytes(audio)
+        metadata.writeBytes(saved)
+        assertTrue(VoiceDraftStore(folder.root).moveDraft(key, next))
+        assertEquals(moved, store.recover(next))
+        assertEquals(VoiceDraftRecovery.None, store.recover(key))
     }
 
     /** A blocked journal write must leave the original usable for the next migration attempt. */

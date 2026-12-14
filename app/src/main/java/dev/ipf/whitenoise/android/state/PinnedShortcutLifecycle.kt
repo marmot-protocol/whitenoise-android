@@ -52,11 +52,20 @@ internal suspend fun WhiteNoiseAppState.removePinnedConversationShortcuts(
     groupIdHex: String,
 ) {
     withContext(Dispatchers.IO) {
+        val inventory = conversationAlertPreferences.resources
+        val earlier = inventory.predecessors(accountRef, groupIdHex)
+        val pending = earlier.intersect(inventory.pending(accountRef))
+        val captures =
+            pending.map { id ->
+                runCatchingCancellable {
+                    withContext(Dispatchers.Main.immediate) { check(retireCaptureTarget(accountRef, id)) }
+                }
+            }
         synchronized(UserEventNotificationGroup.mutationLock) {
-            val inventory = conversationAlertPreferences.resources
-            val targets = inventory.predecessors(accountRef, groupIdHex) + groupIdHex
+            val targets = earlier + groupIdHex
             val results = targets.map { id -> runCatching { cleanPlatformChat(accountRef, id) } }
             results.forEach { it.getOrThrow() }
+            captures.forEach { it.getOrThrow() }
             check(inventory.forget(accountRef, targets))
         }
     }

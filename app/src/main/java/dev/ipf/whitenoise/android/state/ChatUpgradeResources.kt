@@ -26,37 +26,67 @@ internal class ChatUpgradeResources(
             rollbackOnFailedCommit = true,
         )
 
-    /** Read only this account's encrypted inventory, including any incomplete move. */
+    /** Candidate and retry state share one encrypted transaction with the cleanup alias. */
+    private fun read(account: String): Map<String, String> {
+        val prefix = sha256Hex(account) + ":"
+        return store.readAll().filterKeys { it.startsWith(prefix) }.mapKeys { it.key.removePrefix(prefix) }
+    }
+
+    /** Include interrupted moves for removal and shortcut presentation, even while a recorder is busy. */
     fun entries(account: String): Map<String, String> =
         synchronized(lock) {
-            val prefix = sha256Hex(account) + ":"
-            store.readAll().filterKeys { it.startsWith(prefix) }.mapKeys { it.key.removePrefix(prefix) }
+            read(account).mapValues { it.value.removePrefix(PENDING) }
+        }
+
+    /** Unverified candidates and interrupted migrations both require a fresh native read on startup. */
+    fun pending(account: String): Set<String> =
+        synchronized(lock) {
+            read(account).filter { (id, value) -> value == id || value.startsWith(PENDING) }.keys
         }
 
     /** Capture known source ids before a local snapshot can hide the old rows. */
     fun remember(
         account: String,
         ids: Collection<String>,
+        stillCurrent: () -> Boolean,
     ) {
         if (ids.isEmpty()) return
         synchronized(lock) {
-            val existing = entries(account)
+            val existing = read(account)
             val additions = ids.filterNot(existing::containsKey).associateWith { it }
-            if (additions.isNotEmpty()) save(account, additions)
+            if (additions.isNotEmpty() && stillCurrent()) save(account, additions)
         }
     }
 
-    /** Flatten previous moves for cleanup. Never use this index to grant access to the destination. */
-    fun record(
+    /** Flatten both directions, even when the second retirement finished before the first probe. */
+    fun begin(
         account: String,
         old: String,
         head: String,
+        stillCurrent: () -> Boolean,
+    ): Boolean =
+        synchronized(lock) {
+            val entries = read(account)
+            val target = entries[head]?.removePrefix(PENDING) ?: head
+            if (target == old || !stillCurrent()) return@synchronized false
+            val moved =
+                entries
+                    .filterValues { it.removePrefix(PENDING) == old }
+                    .mapValues { if (it.value.startsWith(PENDING)) PENDING + target else target }
+            val value = if (entries[old] == target) target else PENDING + target
+            if (entries[old] != value || moved.isNotEmpty()) save(account, moved + (old to value))
+            target == head
+        }
+
+    /** A late completion must never restore a deleted alias or undo a later replacement. */
+    fun complete(
+        account: String,
+        old: String,
+        head: String,
+        stillCurrent: () -> Boolean,
     ) {
         synchronized(lock) {
-            val entries = entries(account)
-            if (entries[old] == head) return
-            val moved = entries.filterValues { it == old }.mapValues { head } + (old to head)
-            save(account, moved)
+            if (read(account)[old] == PENDING + head && stillCurrent()) save(account, mapOf(old to head))
         }
     }
 
@@ -93,6 +123,7 @@ internal class ChatUpgradeResources(
         }
 
     companion object {
+        private const val PENDING = "pending/"
         private val lock = Any()
         private val keys = SecureStoreKeyProviderHolder("whitenoise.chat-upgrade-resources")
 
@@ -126,12 +157,13 @@ internal class ChatUpgradeInventory(
     fun remember(
         owner: String,
         known: Collection<String>,
+        stillCurrent: () -> Boolean,
     ) {
         val ids =
             known.filter { id ->
                 drafts.chatName(VoiceNoteKey(owner, id)) in names ||
                     groupChannelShortcutIds(owner, listOf(id)).any { it in channels || it in routes }
             }
-        ChatUpgradeResources(context).remember(owner, ids + pins[owner].orEmpty())
+        ChatUpgradeResources(context).remember(owner, ids + pins[owner].orEmpty(), stillCurrent)
     }
 }

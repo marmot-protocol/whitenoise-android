@@ -53,7 +53,11 @@ internal suspend fun ChatsController.readChatUpgrade(
     val record = runCatchingCancellable { read(owner.label, requestedId) }.getOrNull() ?: return null
     if (current() && record.isStitchedSuccessorOf(requestedId)) {
         appState.moveChatPreferences(owner, requestedId, record.groupIdHex)
-        if (current()) upgrades.verified[requestedId] = record.groupIdHex
+        if (current()) {
+            val redirects = upgrades.verified
+            redirects.filterValues { it == requestedId }.keys.forEach { redirects[it] = record.groupIdHex }
+            redirects[requestedId] = redirects[record.groupIdHex] ?: record.groupIdHex
+        }
     }
     return record.takeIf { current() }
 }
@@ -66,37 +70,59 @@ internal suspend fun WhiteNoiseAppState.moveChatPreferences(
 ) {
     withContext(Dispatchers.IO) {
         val account = owner.label
-        if (chatUpgradeOwner(account) != owner) return@withContext
+        val current = { chatUpgradeOwner(account) == owner }
         val resources = conversationAlertPreferences.resources
-        val platform =
-            runCatchingCancellable {
-                resources.remember(account, listOf(previousId))
-                appContext.copyUpgradedChannels(account, previousId, currentId, conversationNotificationRouting) {
-                    chatUpgradeOwner(account) == owner
-                }
-            }.onFailure { appStateDebug(it) { "chat platform upgrade pending" } }
-        if (chatUpgradeOwner(account) != owner) return@withContext
-        chatMutePreferences.moveNotifyMode(account, previousId, currentId)
-        conversationAlertPreferences.moveAlertChoices(account, previousId, currentId)
-        conversationVibrationPreferences.moveVibrationPattern(account, previousId, currentId)
-        memberMutePreferences.moveMemberMutes(account, previousId, currentId)
-        chatFolderPreferences.moveChatFolders(account, previousId, currentId)
-        ttsAutoReadPreferences.moveConversationOverride(account, previousId, currentId)
-        val old = VoiceNoteKey(account, previousId)
-        val head = VoiceNoteKey(account, currentId)
-        val store = voiceDraftEvictions.draftStore
-        val hasDirectory = store.directory(old).isDirectory
-        if (hasDirectory) {
-            withContext(Dispatchers.Main.immediate) {
-                if (chatUpgradeOwner(account) == owner) {
-                    voiceNotes.moveDraft(old, head) { chatUpgradeOwner(account) == owner }
-                }
+        if (!current()) return@withContext
+        runCatchingCancellable {
+            if (!resources.begin(account, previousId, currentId, current)) return@runCatchingCancellable
+            val platform =
+                runCatchingCancellable {
+                    appContext.copyUpgradedChannels(
+                        account,
+                        previousId,
+                        currentId,
+                        conversationNotificationRouting,
+                        current,
+                    )
+                }.onFailure { appStateDebug(it) { "chat platform upgrade pending" } }
+            if (!current()) return@runCatchingCancellable
+            chatMutePreferences.moveNotifyMode(account, previousId, currentId)
+            conversationAlertPreferences.moveAlertChoices(account, previousId, currentId)
+            conversationVibrationPreferences.moveVibrationPattern(account, previousId, currentId)
+            memberMutePreferences.moveMemberMutes(account, previousId, currentId)
+            chatFolderPreferences.moveChatFolders(account, previousId, currentId)
+            ttsAutoReadPreferences.moveConversationOverride(account, previousId, currentId)
+            moveVoiceTake(VoiceNoteKey(account, previousId), VoiceNoteKey(account, currentId), current) {
+                if (platform.isSuccess) resources.complete(account, previousId, currentId, current)
             }
-        }
-        val voicePending = hasDirectory && store.chatName(old) in store.draftDirectories()
-        if (platform.isSuccess && !voicePending && chatUpgradeOwner(account) == owner) {
-            runCatching { resources.record(account, previousId, currentId) }
-                .onFailure { appStateDebug(it) { "chat inventory update pending" } }
+        }.onFailure { appStateDebug(it) { "chat preferences upgrade pending" } }
+    }
+}
+
+/** A failed transfer can resume within this process, or from the encrypted inventory at next launch. */
+private suspend fun WhiteNoiseAppState.moveVoiceTake(
+    old: VoiceNoteKey,
+    head: VoiceNoteKey,
+    current: () -> Boolean,
+    complete: () -> Unit,
+) {
+    if (!voiceDraftEvictions.draftStore.directory(old).isDirectory) {
+        complete()
+        return
+    }
+    withContext(Dispatchers.Main.immediate) {
+        if (!current()) return@withContext
+        val recorder = voiceNotes
+
+        suspend fun attempt(): Boolean =
+            runCatchingCancellable {
+                val moved = recorder.moveDraft(old, head, current)
+                if (moved) withContext(Dispatchers.IO) { complete() }
+                moved
+            }.onFailure { appStateDebug(it) { "voice draft upgrade pending" } }.getOrDefault(false)
+
+        if (!attempt() && current()) {
+            recorder.upgrades.defer(old, head, { recorder.upgradeBusy(old, head) }, current, ::attempt)
         }
     }
 }
@@ -218,10 +244,7 @@ internal suspend fun WhiteNoiseAppState.notificationPreferenceIds(
 /** Only pending inventory entries need a fresh native read. Completed aliases exist solely for cleanup. */
 private fun WhiteNoiseAppState.pendingResourceIds(owner: String): Set<String> =
     runCatching {
-        conversationAlertPreferences.resources
-            .entries(owner)
-            .filter { (id, head) -> id == head }
-            .keys
+        conversationAlertPreferences.resources.pending(owner)
     }.getOrDefault(emptySet())
 
 /** A restart can skip retirement. Only compare ids against complete group snapshots, never a viewport. */

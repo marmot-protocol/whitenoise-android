@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
+import kotlin.coroutines.suspendCoroutine
+
 /** An exclusion alone can be the only surviving reference to a retired chat. */
 internal fun ChatFolderPreferences.upgradeCandidates(account: String): Set<String> =
     synchronized(mutationLock) {
@@ -11,7 +13,7 @@ internal fun ChatFolderPreferences.upgradeCandidates(account: String): Set<Strin
     }
 
 /** Persist both maps in one encrypted transaction, preserving any decision already made for the head. */
-internal fun ChatFolderPreferences.moveChatFolders(
+internal suspend fun ChatFolderPreferences.moveChatFolders(
     account: String,
     previousId: String,
     currentId: String,
@@ -19,14 +21,30 @@ internal fun ChatFolderPreferences.moveChatFolders(
     val old = normalizedLowerHex(previousId)
     val head = normalizedLowerHex(currentId)
     if (old == null || head == null || old == head) return
-    synchronized(mutationLock) {
-        val current = loadAccount(account)
-        val updated =
-            current.copy(
-                membership = current.membership.replaceChat(old, head, current.exclusions),
-                exclusions = current.exclusions.replaceChat(old, head, current.membership),
-            )
-        if (current != updated) persistFolders(account, updated)
+    // Serialize behind earlier Main-thread edits so they cannot resurrect the retired id on disk.
+    suspendCoroutine<Unit> { continuation ->
+        secureStore.enqueueWrite {
+            continuation.resumeWith(runCatching { replaceFolderEntries(account, old, head) })
+        }
+    }
+}
+
+/** Take the same lock order as warm and wipe, publishing only a durably committed replacement. */
+private fun ChatFolderPreferences.replaceFolderEntries(
+    account: String,
+    old: String,
+    head: String,
+) {
+    synchronized(diskWriteLock) {
+        synchronized(mutationLock) {
+            val current = loadAccount(account)
+            val updated =
+                current.copy(
+                    membership = current.membership.replaceChat(old, head, current.exclusions),
+                    exclusions = current.exclusions.replaceChat(old, head, current.membership),
+                )
+            if (current != updated) persistFolders(account, updated, durable = true)
+        }
     }
 }
 

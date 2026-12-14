@@ -110,7 +110,7 @@ internal class VoiceDraftStore(
         }
     }
 
-    /** An existing successor take wins. Never retire the source until a successor is recoverable. */
+    /** Only a replay of this exact transfer may retire the source while another take exists. */
     @Suppress("ReturnCount")
     private fun transferLocked(
         old: VoiceNoteKey,
@@ -118,11 +118,13 @@ internal class VoiceDraftStore(
         to: File,
     ): Boolean {
         if (!finishConsumption(from) || !finishConsumption(to)) return false
-        val source = readMetadata(from, PENDING_METADATA) ?: readMetadata(from) ?: return false
+        val source = readMetadata(from, PENDING_METADATA) ?: readMetadata(from) ?: return !File(from, METADATA).exists()
+        val transfer = UUID.nameUUIDFromBytes((from.name + source.file.name).toByteArray())
+        val target = File(to, "$TAKE_PREFIX$transfer.$ENCRYPTED_EXTENSION")
         val existing = readMetadata(to, PENDING_METADATA) ?: readMetadata(to)
+        if (existing != null && existing.file != target) return false
         if (existing == null) {
             if (!to.isDirectory && !to.mkdirs()) return false
-            val target = File(to, "$TAKE_PREFIX${System.nanoTime()}.$ENCRYPTED_EXTENSION")
             val draft = source.copy(file = target)
             val pending = File(to, PENDING_METADATA)
             if (!writeMetadata(pending, draft)) return false

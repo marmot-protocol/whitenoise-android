@@ -126,6 +126,27 @@ class ChatUpgradeMigrationTest {
             }
         }
 
+    /** Cleanup must follow the final head even if an older transfer is waiting for the recorder. */
+    @Test
+    fun pendingAliasesSurviveOutOfOrderReadsButNeverReturnAfterWipe() {
+        val index = ChatUpgradeResources(appState().appContext)
+        val final = "ccee"
+        index.remember(ACCOUNT, listOf(old)) { false }
+        assertTrue(index.entries(ACCOUNT).isEmpty())
+        assertTrue(index.begin(ACCOUNT, head, final) { true })
+        assertFalse(index.begin(ACCOUNT, old, head) { true })
+        assertEquals(setOf(old, head), index.predecessors(ACCOUNT, final))
+        assertEquals(setOf(old, head), index.pending(ACCOUNT))
+        index.complete(ACCOUNT, old, head) { true }
+        assertTrue(old in index.pending(ACCOUNT))
+        index.complete(ACCOUNT, old, final) { true }
+        assertEquals(setOf(head), index.pending(ACCOUNT))
+        assertTrue(index.forget(ACCOUNT, setOf(old, head)))
+        index.complete(ACCOUNT, head, final) { true }
+        assertFalse(index.begin(ACCOUNT, old, final) { false })
+        assertTrue(index.entries(ACCOUNT).isEmpty())
+    }
+
     /** Either folder map alone must be enough to find a retired id. */
     @Test
     fun exclusionsAndManualChatsAreDiscoverableAfterRestart() =

@@ -1,0 +1,53 @@
+package dev.ipf.whitenoise.android.audio
+
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/** Deferred moves are process-scoped and cancellable at both account and conversation boundaries. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ChatUpgradeRetryTest {
+    private val old = VoiceNoteKey("one", "aaaa")
+    private val head = VoiceNoteKey("one", "bbbb")
+
+    /** Wait for the recording, then retry a transient publication failure without another native read. */
+    @Test
+    fun retryAfterRecordingAndTransientFailure() =
+        runTest {
+            val queue = VoiceDraftUpgrades(this)
+            val recording = mutableStateOf(true)
+            var attempts = 0
+            queue.defer(old, head, { recording.value }, { true }) { ++attempts == 2 }
+            advanceUntilIdle()
+            assertEquals(0, attempts)
+            recording.value = false
+            Snapshot.sendApplyNotifications()
+            advanceUntilIdle()
+            assertEquals(2, attempts)
+        }
+
+    /** Delete, sign-out and a replaced runtime all invalidate an outstanding retry. */
+    @Test
+    fun removalCancelsBothDirections() =
+        runTest {
+            val queue = VoiceDraftUpgrades(this)
+            var attempts = 0
+            for (id in listOf(null, head.groupIdHex, old.groupIdHex)) {
+                queue.defer(old, head, { false }, { true }) {
+                    attempts++
+                    true
+                }
+                queue.cancel(old.accountRef, id)
+            }
+            queue.defer(old, head, { false }, { false }) {
+                attempts++
+                true
+            }
+            advanceUntilIdle()
+            assertEquals(0, attempts)
+        }
+}
