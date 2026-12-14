@@ -1149,6 +1149,13 @@
     <string name="media_cancelling_download">Annullamento del download</string>
     <string name="media_cancel_unconfirmed">Impossibile confermare l\'annullamento</string>
     <string name="media_download_queued">In coda per il download</string>
+    <string name="media_queued_short">In coda</string>
+    <string name="media_retrying_short">Nuovo tentativo</string>
+    <string name="media_paused_short">In pausa</string>
+    <string name="media_removed_short">Rimosso</string>
+    <string name="media_unavailable_short">Non disponibile</string>
+    <string name="media_cancelling_short">Annullamento</string>
+    <string name="media_cancel_failed_short">Annullamento non riuscito</string>
     <string name="media_download_body_known">%1$s di %2$s</string>
     <string name="media_download_body_unknown">%1$s ricevuti</string>
     <string name="media_upload_preparing_body">Preparazione: %1$s di %2$s</string>
@@ -3003,5 +3010,7 @@
         <item quantity="other">%1$d gruppi</item>
     </plurals>
     <string name="profile_contact_settings_title">Impostazioni contatto</string>
+    <string name="document_save_cancelled">Salvataggio annullato</string>
+    <string name="document_save_folder_unavailable">La cartella salvata non è più disponibile. Scegli un\'altra destinazione.</string>
 </resources>
 

@@ -1348,6 +1348,44 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+      "symbol": "ComposerTimestampPickerSheet",
+      "bindings": [
+        {
+          "case": "conversation-attachment-cancel",
+          "selector": {
+            "text": "Display style"
+          },
+          "scope": "composer timestamp picker opens from the attachment menu, shows display styles, and cancels cleanly.",
+          "entry_assertion": {
+            "text": "Display style"
+          },
+          "opened_by": {
+            "text": "Insert date and time"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+      "symbol": "ComposerTimestampPickerContent",
+      "bindings": [
+        {
+          "case": "conversation-attachment-cancel",
+          "selector": {
+            "text": "Display style"
+          },
+          "scope": "composer timestamp picker content shows display styles and cancels cleanly from the attachment menu.",
+          "entry_assertion": {
+            "text": "Display style"
+          },
+          "opened_by": {
+            "text": "Insert date and time"
+          }
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerSendingIdentity.kt",
       "symbol": "ComposerSendingIdentity",
       "bindings": [
@@ -2377,6 +2415,13 @@
       "bindings": [],
       "remaining": "The warning requires an APK received from another installation. MED-018 covers the warning from a chat, Shared Media and the attachment library, Cancel, and Continue into the installer checks.",
       "second_device": ["MED-018"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/UnsupportedEventDetailsHost.kt",
+      "symbol": "UnsupportedEventDetailsSheet",
+      "bindings": [],
+      "remaining": "Receiving an unsupported event kind inside an encrypted chat requires a peer client or fixture publishing an unfamiliar event kind. CON-001, UnsupportedEventFallbackTest, and UnsupportedEventScreenshotTest cover the fallback card, inert details sheet, copy action, deletion, eviction, and expiry dismissal.",
+      "second_device": ["CON-001"]
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerSecretWarning.kt",
@@ -4454,6 +4499,25 @@
             "text": "Keep media"
           },
           "visible_on_entry": true
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StorageDocumentDestination.kt",
+      "symbol": "StorageDocumentDestinationDialog",
+      "bindings": [
+        {
+          "case": "settings-manage-storage",
+          "selector": {
+            "text": "Ask each time"
+          },
+          "scope": "Document save destination dialog opened from Manage storage and dismissed with Cancel.",
+          "entry_assertion": {
+            "text": "Ask each time"
+          },
+          "opened_by": {
+            "text": "Save documents to"
+          }
         }
       ]
     },
@@ -7511,6 +7575,65 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyWarning.kt",
+      "symbol": "PeerKeyDialog",
+      "bindings": [
+        {
+          "case": "presentation-modal-trust-peer",
+          "selector": {
+            "text": "I verified this",
+            "id": "confirmation.confirm"
+          },
+          "scope": "Review a changed contact key, cancel without granting trust, reopen and confirm only the observed key in a disposable callback.",
+          "entry_assertion": {
+            "text": "I verified this",
+            "id": "confirmation.confirm"
+          },
+          "opened_by": {
+            "text": "Review"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
+      "symbol": "UpgradeComposerNotice",
+      "bindings": [
+        {
+          "case": "presentation-modal-trust-upgrade",
+          "selector": {
+            "text": "Stop waiting for this chat\\?"
+          },
+          "scope": "Open the missing successor confirmation, cancel and reopen, then record dismissal without changing a real group.",
+          "entry_assertion": {
+            "text": "Stop waiting for this chat\\?"
+          },
+          "opened_by": {
+            "text": "Dismiss"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt",
+      "symbol": "SignInKeyDecision",
+      "bindings": [
+        {
+          "case": "presentation-modal-trust-signin",
+          "selector": {
+            "id": "sign_in.reject.confirm"
+          },
+          "scope": "Review a simulated different-key sign-in, cancel rejection and return to review before confirming. No real sign-in response is sent.",
+          "entry_assertion": {
+            "id": "sign_in.reject.confirm"
+          },
+          "opened_by": {
+            "id": "sign_in.reject"
+          }
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt",
       "symbol": "SignInReviewDialog",
       "bindings": [],
@@ -7960,6 +8083,13 @@
           }
         }
       ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListBulkLeaveUi.kt",
+      "symbol": "ChatDepartureProgressView",
+      "bindings": [],
+      "remaining": "Exercising multi-member bulk departure progress and mixed completed/pending/blocked outcomes requires live multi-member groups with peers. CHL-026 covers the full mixed departure and retry flow.",
+      "second_device": ["CHL-026"]
     }
   ]
 }

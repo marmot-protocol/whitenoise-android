@@ -11,4 +11,15 @@ name: conversation-attachment-cancel
 - back
 - assertNotVisible:
     text: "Camera"
+- tapOn: "Add attachment"
+- scrollUntilVisible:
+    element:
+      text: "Insert date and time"
+    direction: DOWN
+- tapOn: "Insert date and time"
+- assertVisible:
+    text: "Display style"
+- tapOn: "Cancel"
+- assertNotVisible:
+    text: "Display style"
 - runFlow: ../fixtures/assert-fixture-conversation.yaml

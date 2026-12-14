@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.scheduleSharedFileCleanup
 import dev.ipf.whitenoise.android.share.OutboundShareStream
 import dev.ipf.whitenoise.android.share.launchOutboundShare
 import dev.ipf.whitenoise.android.share.outboundShareIntent
@@ -20,7 +21,10 @@ import java.io.File
 
 /** Stages one transcript and lets the recipient read it after the chooser has closed. */
 internal suspend fun ConversationController.shareConversationTranscript(context: Context) {
-    val file = exportConversationTranscriptFile(context.cacheDir) ?: return
+    val file =
+        exportConversationTranscriptFile(context.cacheDir) {
+            scheduleSharedFileCleanup(context)
+        } ?: return
     var shared = false
     try {
         runCatchingCancellable {

@@ -60,16 +60,21 @@ internal fun ConversationController.conversationGroupRecoveryRowVisible(): Boole
 internal fun conversationTimelineTrailingRowCount(
     hasBottomError: Boolean,
     hasPendingMembership: Boolean = false,
-): Int = (if (hasBottomError) 1 else 0) + (if (hasPendingMembership) 1 else 0)
+    pendingAttachmentCount: Int = 0,
+): Int = pendingAttachmentCount + (if (hasBottomError) 1 else 0) + (if (hasPendingMembership) 1 else 0)
 
 /** Counts the controller's rows currently rendered below its newest message. */
-internal fun ConversationController.conversationTrailingRowCount(renderedTimelineSize: Int): Int =
+internal fun ConversationController.conversationTrailingRowCount(
+    renderedTimelineSize: Int,
+    pendingAttachmentCount: Int = liveCollectionTimeline().pendingRows.size,
+): Int =
     conversationTimelineTrailingRowCount(
         hasBottomError =
             renderedTimelineSize > 0 &&
                 error != null &&
                 errorEdge == ConversationLoadFailureEdge.BOTTOM,
         hasPendingMembership = pendingMembershipActivity != null,
+        pendingAttachmentCount = pendingAttachmentCount,
     )
 
 /**
@@ -82,13 +87,13 @@ internal fun conversationTimelineTailListIndex(
     timelineSize: Int,
     trailingRowCount: Int,
     hasPendingMembership: Boolean = false,
+    hasPendingAttachments: Boolean = false,
 ): Int? =
-    if (hasPendingMembership) {
-        (trailingRowCount - 1).coerceAtLeast(0)
-    } else if (timelineSize > 0) {
-        trailingRowCount
-    } else {
-        null
+    when {
+        hasPendingAttachments -> 0
+        hasPendingMembership -> (trailingRowCount - 1).coerceAtLeast(0)
+        timelineSize > 0 -> trailingRowCount
+        else -> null
     }
 
 /**

@@ -106,4 +106,22 @@
     <string name="storage_select_named">Select %1$s</string>
     <string name="storage_open_failed">Couldn\'t open this attachment</string>
     <string name="storage_action_failed">Couldn\'t free up space. Try again.</string>
+    <string name="storage_saved_documents">Saved documents</string>
+    <string name="storage_document_destination_title">Save documents to</string>
+    <string name="storage_document_destination_downloads">Downloads</string>
+    <string name="storage_document_destination_downloads_subtitle" translatable="false">Download/White Noise</string>
+    <string name="storage_document_destination_chosen_folder">Chosen folder</string>
+    <string name="storage_document_destination_choose_folder">Choose folder…</string>
+    <string name="storage_document_destination_choose_folder_subtitle">Pick a writable folder on this device</string>
+    <!-- Shown under the Choose folder option when a custom document folder is already set. %1$s: folder display name, such as "Projects". -->
+    <string name="storage_document_destination_current_folder">Current folder: %1$s</string>
+    <string name="storage_document_destination_folder_subtitle">Applies when you save chat documents</string>
+    <string name="storage_document_destination_ask">Ask each time</string>
+    <string name="storage_document_destination_ask_subtitle">Choose a location each time you save a document</string>
+    <string name="storage_document_destination_help">Applies when you save documents from chats or Media &amp; files. Photos and videos still save to your gallery.</string>
+    <string name="storage_document_destination_folder_unavailable_value">Folder unavailable</string>
+    <string name="storage_document_destination_folder_unavailable_subtitle">Access was lost or the folder was removed. Choose another destination.</string>
+    <string name="storage_document_destination_saved">Document save location updated</string>
+    <string name="storage_document_destination_cancelled">Folder selection cancelled</string>
+    <string name="storage_document_destination_folder_failed">Couldn\'t use that folder. Choose another writable folder.</string>
 </resources>

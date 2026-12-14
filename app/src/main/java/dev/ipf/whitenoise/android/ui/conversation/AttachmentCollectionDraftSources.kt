@@ -21,6 +21,7 @@ import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.captureDraftSource
 import dev.ipf.whitenoise.android.state.consumeCollectionDraftFiles
 import dev.ipf.whitenoise.android.state.deferRestoredTaggedCaptionCleanup
+import dev.ipf.whitenoise.android.state.isRetired
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.sendOwnedDraftIds
 import dev.ipf.whitenoise.android.ui.conversation.media.FILE_BACKED_DISK_RESERVE_BYTES
@@ -77,7 +78,7 @@ internal suspend fun WhiteNoiseAppState.reconcileDraftSends(
     controller: ConversationController,
 ) {
     val group = controller.group
-    if (!group.disbanded && !group.unrecoverable) {
+    if (!group.isRetired && !group.unrecoverable) {
         restoreCollectionOperations(account, group.groupIdHex, readable = { canReadCollectionUri(appContext, it) })
     }
 }

@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.AttachmentTooLargeToPresentException
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.emptyMarkdownDocument
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.markdownDocumentOf
+import dev.ipf.whitenoise.android.ui.linkFixture
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -99,7 +100,7 @@ class TextAttachmentReaderPolicyTest {
                     markdownDocumentOf(
                         MarkdownBlockFfi.Paragraph(
                             listOf(
-                                MarkdownInlineFfi.Link(
+                                linkFixture(
                                     dest = "https://example.com/private",
                                     title = null,
                                     children = listOf(MarkdownInlineFfi.Text("documentation")),

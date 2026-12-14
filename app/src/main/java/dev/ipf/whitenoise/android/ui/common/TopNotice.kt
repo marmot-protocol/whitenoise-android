@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.common
 
+import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -26,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.AccessibilityManager
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -128,6 +130,8 @@ internal fun topNoticeFor(
 internal class TopNoticeSlotState(
     private val host: TopNoticeHost?,
     private val claim: TopNoticeClaim,
+    val overlayInformation: Boolean = false,
+    private val context: Context? = null,
 ) {
     /** True while this slot presents the banners. Without a host, as in previews, every slot does. */
     val owns: Boolean
@@ -160,7 +164,7 @@ internal class TopNoticeSlotState(
         val partial = host?.partial?.invoke()
         if (notice == null && partial == null && snackbar == null) return false
         val owner = owns
-        return topNoticeFor(notice, owner, scope)?.kind?.let { it != TransientNoticeKind.Confirmation } == true ||
+        return topNoticeFor(notice, owner, scope)?.rendersAsAnchoredOverlay(overlayInformation, context) == false ||
             topNoticeFor(partial, owner, scope) != null ||
             (owner && snackbar != null)
     }
@@ -168,14 +172,17 @@ internal class TopNoticeSlotState(
 
 /** Claims a top slot for as long as the calling screen stays composed. */
 @Composable
-internal fun rememberTopNoticeSlot(): TopNoticeSlotState {
+internal fun rememberTopNoticeSlot(overlayInformation: Boolean = false): TopNoticeSlotState {
     val host = LocalTopNoticeHost.current
+    val context = LocalContext.current
     val claim = remember { TopNoticeClaim() }
     DisposableEffect(host, claim) {
         host?.claim(claim)
         onDispose { host?.release(claim) }
     }
-    return remember(host, claim) { TopNoticeSlotState(host, claim) }
+    return remember(host, claim, overlayInformation, context) {
+        TopNoticeSlotState(host, claim, overlayInformation, context)
+    }
 }
 
 /** Measures actionable/status notices and layers a compact confirmation above the destination. */
@@ -189,9 +196,11 @@ internal fun TopNoticeRegion(
     confirmationNeedsStatusInset: Boolean = false,
 ) {
     if (!slot.owns) return
+    val context = LocalContext.current
     val shown = topNoticeFor(notice, owner = true, scope = scope)
     val snackbarHostState = slot.snackbarHostState?.takeIf { it.currentSnackbarData != null }
-    val inlineNotice = shown?.takeUnless { it.kind == TransientNoticeKind.Confirmation }
+    val inlineNotice = shown?.takeUnless { it.rendersAsAnchoredOverlay(slot.overlayInformation, context) }
+    val overlayNotice = shown?.takeIf { it.rendersAsAnchoredOverlay(slot.overlayInformation, context) }
     val partialNotice = slot.partialNotice(scope)
     val hasMeasuredNotice = inlineNotice != null || partialNotice != null || snackbarHostState != null
     val bubbleNeedsInset = confirmationNeedsStatusInset && !hasMeasuredNotice
@@ -221,7 +230,7 @@ internal fun TopNoticeRegion(
         key(scope) {
             val inset = if (bubbleNeedsInset) Modifier.statusBarsPadding() else Modifier
             AnchoredConfirmationBubble(
-                notice = shown?.takeIf { it.kind == TransientNoticeKind.Confirmation },
+                notice = overlayNotice,
                 modifier = inset.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
             )
         }
@@ -235,8 +244,9 @@ internal fun TopNoticeSlot(
     modifier: Modifier = Modifier,
     notice: TransientNotice? = null,
     scope: ConversationNoticeDestination? = LocalTopNoticeScope.current,
+    overlayInformation: Boolean = false,
 ) {
-    val slot = rememberTopNoticeSlot()
+    val slot = rememberTopNoticeSlot(overlayInformation = overlayInformation)
     TopNoticeRegion(slot = slot, modifier = modifier, notice = notice ?: slot.hostNotice, scope = scope)
 }
 

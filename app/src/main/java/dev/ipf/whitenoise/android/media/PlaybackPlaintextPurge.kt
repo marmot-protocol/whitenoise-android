@@ -11,7 +11,7 @@ internal val PlaybackPlaintextDirectories: List<String> = listOf(MediaCacheDirs.
 private val CiphertextSha256Pattern = Regex("^[0-9a-fA-F]{64}$")
 
 /**
- * The one name format every voice and video playback copy uses, so a purge can find copies by message id or, when
+ * Only v2 playback copies passed the native preview checks. Purge also recognizes legacy copies by message id or, when
  * it knows only an expired attachment, by [ciphertextSha256] (written lowercase; ignored unless 64 hex digits).
  */
 internal fun playbackPlaintextFileName(
@@ -22,7 +22,7 @@ internal fun playbackPlaintextFileName(
     ciphertextSha256: String? = null,
 ): String {
     val hash = ciphertextSha256?.takeIf(CiphertextSha256Pattern::matches)?.lowercase()
-    return "$messageIdHex-$attachmentIndex-$sourceEpoch${hash?.let { "-$it" }.orEmpty()}.$extension"
+    return "$messageIdHex-$attachmentIndex-$sourceEpoch${hash?.let { "-$it" }.orEmpty()}.v2.$extension"
 }
 
 /** One playback copy, or a publication's temp file for it, identified from its name. */
@@ -38,7 +38,7 @@ internal data class PlaybackPlaintextName(
 // negative) can never be read back as part of the id. The id is the shortest that fits, so a hash made only of
 // decimal digits is read as the hash, not as an epoch with the real index and epoch pulled into the id.
 private val PlaybackPlaintextNamePattern =
-    Regex("""^([^.]+?)-(\d+)-(\d+)(?:-([0-9a-fA-F]{64}))?\.[A-Za-z0-9]+(?:\.cache-[0-9-]+\.tmp)?$""")
+    Regex("""^([^.]+?)-(\d+)-(\d+)(?:-([0-9a-fA-F]{64}))?(?:\.v2)?\.[A-Za-z0-9]+(?:\.cache-[0-9-]+\.tmp)?$""")
 
 /** Parses a [playbackPlaintextFileName] or its publication temp file; anything else is not a playback copy. */
 internal fun parsePlaybackPlaintextName(fileName: String): PlaybackPlaintextName? {

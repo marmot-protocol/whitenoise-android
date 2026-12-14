@@ -10,6 +10,13 @@ import org.junit.Test
 import java.io.IOException
 
 class SendFailureMessageTest {
+    /** The same MDK refusal can mean a real disband or an upgrade still in flight. */
+    @Test
+    fun terminalGroupDoesNotPromiseAnAutomaticRetry() {
+        val refused = MarmotKitException.GroupDisbanding("ab")
+        assertEquals(R.string.toast_group_changing, sendFailureMessageRes(refused))
+    }
+
     /** A native staging refusal needs free-space guidance without exposing the engine's disk details. */
     @Test
     fun aStorageFullSendExplainsThatSpaceMustBeFreedBeforeRetry() {

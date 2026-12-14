@@ -17,12 +17,14 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -503,10 +505,30 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
         runWithMainLoop {
             val fixture = fixture(failDelete = true)
             fixture.withChats { controller ->
-                assertFalse(controller.leaveAndDeleteFromChatList(GROUP_ID))
-                assertEquals(listOf("leave", "delete"), fixture.calls.order)
-                settleMain() // The failed delete restored the hidden row and queued its publication.
-                assertTrue(controller.items.single().removedFromGroup(ACCOUNT_ID))
+                withTimeout(10_000L) {
+                    while (controller.items.isEmpty()) settleMain()
+                    val initialRow = controller.items.single()
+                    assertEquals(GROUP_ID, initialRow.group.groupIdHex)
+
+                    val deleteStarted = CompletableDeferred<Unit>()
+                    val finishDelete = CountDownLatch(1)
+                    fixture.calls.onDeleteAttempt = {
+                        deleteStarted.complete(Unit)
+                        finishDelete.await()
+                    }
+                    val deletion = async { controller.leaveAndDeleteFromChatList(GROUP_ID) }
+                    try {
+                        deleteStarted.await()
+                        // Wait for the optimistic removal to publish before returning the rejection.
+                        while (controller.items.isNotEmpty()) settleMain()
+                    } finally {
+                        finishDelete.countDown()
+                    }
+                    assertFalse(deletion.await())
+                    assertEquals(listOf("leave", "delete"), fixture.calls.order)
+                    while (controller.items.isEmpty()) settleMain()
+                    assertTrue(controller.items.single().removedFromGroup(ACCOUNT_ID))
+                }
             }
         }
 

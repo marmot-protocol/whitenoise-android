@@ -100,4 +100,20 @@
     <string name="storage_deselect">Auswahl aufheben</string>
     <string name="storage_select_named">%1$s auswählen</string>
     <string name="storage_open_failed">Anhang konnte nicht geöffnet werden</string>
+    <string name="storage_saved_documents">Gespeicherte Dokumente</string>
+    <string name="storage_document_destination_title">Dokumente speichern unter</string>
+    <string name="storage_document_destination_downloads">Downloads</string>
+    <string name="storage_document_destination_chosen_folder">Ausgewählter Ordner</string>
+    <string name="storage_document_destination_choose_folder">Ordner auswählen…</string>
+    <string name="storage_document_destination_choose_folder_subtitle">Wähle einen beschreibbaren Ordner auf diesem Gerät</string>
+    <string name="storage_document_destination_current_folder">Aktueller Ordner: %1$s</string>
+    <string name="storage_document_destination_folder_subtitle">Gilt beim Speichern von Chat-Dokumenten</string>
+    <string name="storage_document_destination_ask">Jedes Mal fragen</string>
+    <string name="storage_document_destination_ask_subtitle">Bei jedem Speichern eines Dokuments einen Speicherort wählen</string>
+    <string name="storage_document_destination_help">Gilt beim Speichern von Dokumenten aus Chats oder Medien &amp; Dateien. Fotos und Videos werden weiterhin in deiner Galerie gespeichert.</string>
+    <string name="storage_document_destination_folder_unavailable_value">Ordner nicht verfügbar</string>
+    <string name="storage_document_destination_folder_unavailable_subtitle">Der Zugriff ging verloren oder der Ordner wurde entfernt. Wähle einen anderen Speicherort.</string>
+    <string name="storage_document_destination_saved">Speicherort für Dokumente aktualisiert</string>
+    <string name="storage_document_destination_cancelled">Ordnerauswahl abgebrochen</string>
+    <string name="storage_document_destination_folder_failed">Dieser Ordner konnte nicht verwendet werden. Wähle einen anderen beschreibbaren Ordner.</string>
 </resources>

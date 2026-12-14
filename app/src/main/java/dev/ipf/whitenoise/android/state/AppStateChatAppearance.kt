@@ -143,6 +143,7 @@ fun WhiteNoiseAppState.setConversationVibrationPattern(
                             conversationTitle = conversationTitle,
                             vibrationPattern = pattern,
                             sourceVibrationPattern = previous,
+                            groupIdHex = groupIdHex,
                             accountRef = accountRef,
                             isWriteAllowed = canWriteChannel,
                         )

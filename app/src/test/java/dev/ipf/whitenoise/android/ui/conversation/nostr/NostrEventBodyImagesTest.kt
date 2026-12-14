@@ -4,6 +4,7 @@ import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
+import dev.ipf.whitenoise.android.ui.linkFixture
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -114,7 +115,7 @@ class NostrEventBodyImagesTest {
         )
 
     private fun link(url: String) =
-        MarkdownInlineFfi.Link(
+        linkFixture(
             dest = url,
             title = null,
             children = listOf(MarkdownInlineFfi.Text("Original link")),

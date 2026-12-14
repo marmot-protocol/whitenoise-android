@@ -39,6 +39,9 @@ class SharedMediaPurgeTest {
     @get:Rule
     val strategyCache = FileProviderStrategyCacheRule()
 
+    @get:Rule
+    val cleanup: org.junit.rules.TestRule = ShareCleanupRule()
+
     private val application: Context = RuntimeEnvironment.getApplication()
 
     /** Pending-send shares rebound on confirmation are purged by canonical message ID and ciphertext hash. */

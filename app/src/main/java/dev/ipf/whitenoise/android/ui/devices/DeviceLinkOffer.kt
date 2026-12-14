@@ -6,6 +6,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -39,6 +41,13 @@ private fun WhiteNoiseAppState.linkOfferAccount(): String? {
     return account?.accountIdHex
 }
 
+/** Each host observes changes on its own snapshot, including stages written by another screen. */
+@Composable
+private fun DeviceLinkOffers.observedStage(accountIdHex: String): DeviceLinkOfferStage? {
+    val revision by stageRevision.collectAsState()
+    return remember(this, accountIdHex, revision) { stage(accountIdHex) }
+}
+
 /**
  * Offers to link this device once after a sign-in that found the account on another installation, and shows the
  * linking steps over the app when the offer or the chat list's reminder asks for them. [blocked] holds both back
@@ -55,9 +64,10 @@ internal fun DeviceLinkOfferHost(
     val accountsRead = appState.accountListLoaded
     LaunchedEffect(accountIds, accountsRead) { if (accountsRead) offers.retainAccounts(accountIds) }
     val accountIdHex = appState.linkOfferAccount()?.takeUnless { blocked } ?: return
-    if (offers.linkingFor == accountIdHex) {
+    val linkingFor by offers.linkingAccount.collectAsState()
+    if (linkingFor == accountIdHex) {
         DeviceLinkOfferSteps(appState, offers)
-    } else if (offers.stage(accountIdHex) == DeviceLinkOfferStage.Offer) {
+    } else if (offers.observedStage(accountIdHex) == DeviceLinkOfferStage.Offer) {
         DeviceLinkOfferDialog(
             onLink = { offers.openLinking(accountIdHex) },
             onNotNow = { offers.postpone(accountIdHex) },
@@ -157,7 +167,7 @@ internal fun DeviceLinkOfferDialog(
 internal fun DeviceLinkReminder(appState: WhiteNoiseAppState) {
     val accountIdHex = appState.linkOfferAccount()?.takeIf { linkedDevicesAvailable() } ?: return
     val offers = remember { DeviceLinkOffers.shared(appState.appContext) }
-    if (offers.stage(accountIdHex) == DeviceLinkOfferStage.Reminder) {
+    if (offers.observedStage(accountIdHex) == DeviceLinkOfferStage.Reminder) {
         DeviceLinkReminderBanner(
             onLink = { offers.openLinking(accountIdHex) },
             onDismiss = { offers.clear(accountIdHex) },

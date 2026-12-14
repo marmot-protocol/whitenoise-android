@@ -120,7 +120,11 @@ private fun LinkedDevicesPages(
                 health = linkedDevicesHealthWithMissed(appState, controller, management),
             )
     }
-    val onRepaired: () -> Unit = { scope.launch { controller.refreshLink() } }
+    val onRepaired: () -> Unit = {
+        appState.presentTransient(R.string.device_repair_done)
+        scope.launch { controller.refreshLink() }
+        scope.launch { controller.refreshRoster() }
+    }
     LinkedDevicesDialogs(management, auth, mine, controller.canLink, reviewingSlot, repairing, onRepaired) {
         reviewingSlot = null
         repairing = false
@@ -199,7 +203,7 @@ internal fun LinkedDevicesDialogs(
             },
         )
     }
-    if (repairing) {
+    if (repairing && canLink) {
         RepairDeviceLinkDialog(
             onRepair = {
                 onClose()
@@ -239,7 +243,7 @@ private fun linkedDevicesHealth(
     management: DeviceManagement,
     mine: Set<String>,
 ): LinkedDevicesHealth {
-    val busy = management.devices.running != null || management.signIns.running != null
+    val busy = controller.running != null || management.devices.running != null || management.signIns.running != null
     return LinkedDevicesHealth(
         counts = management.devices.counts,
         keyPackageRefreshOverdue = management.devices.keyPackageRefreshOverdue,

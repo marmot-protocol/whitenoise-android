@@ -109,7 +109,7 @@ internal fun ChatListBodyFrame(
     Column(modifier) {
         ttsTransport()
         // Temporary banners follow the list's bars and playback strip and precede its persistent notices (#3312).
-        TopNoticeSlot()
+        TopNoticeSlot(overlayInformation = true)
         notice()
         Box(
             modifier =

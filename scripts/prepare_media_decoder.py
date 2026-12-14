@@ -36,6 +36,8 @@ DECODERS = (
 )
 DEMUXERS = ("mov", "matroska", "ogg", "wav", "mp3", "aac", "flac", "amr")
 PARSERS = ("h264", "hevc", "vp8", "vp9", "av1", "aac", "aac_latm", "opus", "vorbis", "mpegaudio", "flac")
+# The JNI link can discard unused functions and data from the static codec libraries.
+DECODER_SECTION_FLAGS = ("-ffunction-sections", "-fdata-sections")
 ALLOWED_NEEDED = {"libc.so", "libm.so", "libdl.so"}
 # Wheel script location in the exact Ninja 1.13.2 archive pinned by lock.json.
 NINJA_RELATIVE_PATH = Path("ninja-1.13.2.data/scripts/ninja")
@@ -208,7 +210,8 @@ def configuration(ndk, abi, lock, build, prefix, dav1d_prefix, pkg_config):
         "--nm=" + str(binary / "llvm-nm"), "--ranlib=" + str(binary / "llvm-ranlib"),
         "--strip=" + str(binary / "llvm-strip"), "--sysroot=" + str(binary.parent / "sysroot"),
         "--prefix=" + str(prefix), "--pkg-config=" + str(pkg_config),
-        "--extra-cflags=" + flags, "--extra-ldflags=-Wl,-z,max-page-size=16384", "--optflags=-O2",
+        "--extra-cflags=" + " ".join((flags, *DECODER_SECTION_FLAGS)),
+        "--extra-ldflags=-Wl,-z,max-page-size=16384", "--optflags=-O2",
         "--disable-everything", "--disable-autodetect", "--disable-programs", "--disable-doc",
         "--disable-debug", "--disable-shared", "--enable-static", "--enable-pic", "--enable-small",
         "--disable-avdevice", "--disable-avfilter", "--disable-network", "--disable-protocols",
@@ -307,7 +310,8 @@ def build_abi(ndk, abi, lock, sources, tools, output, jobs, command=run):
             "[binaries]\nc = " + repr(str(compiler)) + "\nar = " + repr(str(binary / "llvm-ar")) +
             "\nstrip = " + repr(str(binary / "llvm-strip")) + "\n[host_machine]\nsystem = 'android'\n" +
             "cpu_family = " + repr(arch) + "\ncpu = " + repr(cpu) + "\nendian = 'little'\n" +
-            "[properties]\nneeds_exe_wrapper = true\n[built-in options]\nc_args = " + repr(flags.split()) +
+            "[properties]\nneeds_exe_wrapper = true\n[built-in options]\nc_args = " +
+            repr([*flags.split(), *DECODER_SECTION_FLAGS]) +
             "\nc_link_args = ['-Wl,-z,max-page-size=16384']\n")
         env = {key: value for key, value in os.environ.items()
                if key not in {"CFLAGS", "CXXFLAGS", "CPPFLAGS", "LDFLAGS", "PKG_CONFIG_PATH", "PYTHONPATH", "PYTHONHOME"}}
@@ -329,7 +333,7 @@ def build_abi(ndk, abi, lock, sources, tools, output, jobs, command=run):
         library = work / "libmedia_decoder.so"
         command([str(compiler) + "++", "-std=c++17", *flags.split(), "-fvisibility=hidden", "-shared",
                  "-static-libstdc++", "-Wl,-z,max-page-size=16384", "-Wl,-z,relro,-z,now,--no-undefined",
-                 "-Wl,-soname,libmedia_decoder.so",
+                 "-Wl,-soname,libmedia_decoder.so", "-Wl,--gc-sections",
                  "-Wl,--version-script=" + str(NATIVE / "exports.map"), "-I" + str(install / "include"),
                  NATIVE / "media_decoder.cpp", "-o", library, "-Wl,--start-group",
                  *[install / ("lib/lib" + name + ".a") for name in ("avformat", "avcodec", "swscale", "swresample", "avutil")],

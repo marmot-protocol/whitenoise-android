@@ -26,11 +26,12 @@ class MediaBubbleAspectRatioTest {
         assertEquals(RoundedCornerShape(10.dp), ConversationMediaTileShape)
     }
 
-    /** A landscape photo fills the 256 dp frame width and derives its height; a portrait keeps the frame height. */
+    /** Landscape fills 256 dp width; portrait keeps 256 dp height and a readable min width. */
     @Test
     fun singleMediaFrameFollowsThePrototypeExtents() {
         assertEquals(256f to 256f, singleMediaSizeDp(ratio = 1.5f))
         assertEquals(192f to 256f, singleMediaSizeDp(ratio = 0.75f))
+        assertEquals(144f to 256f, singleMediaSizeDp(ratio = 9f / 20f))
         assertEquals(256f to 256f, singleMediaSizeDp(ratio = null))
     }
 

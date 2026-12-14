@@ -1,0 +1,89 @@
+package dev.ipf.whitenoise.android.ui.conversation.media
+
+import dev.ipf.marmotkit.AttachmentDeclaredMatchFfi
+import dev.ipf.marmotkit.AttachmentKindFfi
+import dev.ipf.marmotkit.AttachmentOpenClassFfi
+import dev.ipf.whitenoise.android.media.UnverifiedForwardException
+import dev.ipf.whitenoise.android.media.permitsPreview
+import dev.ipf.whitenoise.android.media.requireForwardable
+import dev.ipf.whitenoise.android.media.verifiedMime
+import dev.ipf.whitenoise.android.state.verifiedTestPhoto
+import dev.ipf.whitenoise.android.state.verifiedTestText
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Verifies that a sender's declaration alone cannot choose a decoder or the Android installer. */
+class VerifiedAttachmentTest {
+    /** Select the decoder family with the native byte kind, even under a generic declaration. */
+    @Test
+    fun genericDeclarationsDoNotAuthorizeUnrelatedDecoders() {
+        val photo = verifiedTestPhoto().copy(declaredMediaType = GENERIC_BINARY_MIME)
+        assertTrue(photo.permitsPreview("image/*"))
+        assertFalse(photo.permitsPreview("text/plain"))
+        assertFalse(photo.permitsPreview("video/*"))
+        assertFalse(photo.permitsPreview("application/pdf"))
+        assertEquals("image/png", photo.verifiedMime)
+        val text = verifiedTestText("readme.txt")
+        assertFalse(text.permitsPreview("image/*"))
+        assertTrue(text.permitsPreview("text/plain"))
+    }
+
+    /** A mismatch is neither an image decoder input nor a valid file for opening or forwarding as claimed. */
+    @Test
+    fun mismatchedOrUnknownTypesCannotBeOpenedOrForwardedAsDeclared() {
+        for (match in listOf(AttachmentDeclaredMatchFfi.DIFFERS, AttachmentDeclaredMatchFfi.UNRECOGNIZED)) {
+            val mismatch = verifiedTestPhoto().copy(declaredMatch = match)
+            assertFalse(mismatch.permitsPreview("image/png"))
+            assertFalse(mismatch.canOpenDocument(requestedInstaller = false))
+            assertThrows(UnverifiedForwardException::class.java) { mismatch.requireForwardable() }
+        }
+    }
+
+    /** Only an explicit APK request with an APK byte signature can reach the existing install checks. */
+    @Test
+    fun installerRequiresBothTheExplicitRequestAndTheVerifiedKind() {
+        val apk =
+            verifiedTestPhoto().copy(
+                kind = AttachmentKindFfi.APK,
+                openClass = AttachmentOpenClassFfi.RUNS_CODE,
+                declaredMediaType = ANDROID_PACKAGE_MIME,
+                fileName = "signed.apk",
+            )
+        assertTrue(apk.canOpenDocument(requestedInstaller = true))
+        assertFalse(apk.canOpenDocument(requestedInstaller = false))
+        assertFalse(apk.permitsPreview("image/png"))
+        assertFalse(verifiedTestPhoto().canOpenDocument(requestedInstaller = true))
+        for (other in listOf(AttachmentKindFfi.ZIP, AttachmentKindFfi.EXECUTABLE, AttachmentKindFfi.UNKNOWN)) {
+            assertFalse(apk.copy(kind = other).canOpenDocument(requestedInstaller = true))
+        }
+    }
+
+    /** Only the safe native document name selects an EPUB or Office viewer for verified ZIP content. */
+    @Test
+    fun zipDocumentsUseTheNativeExtensionWithoutUnpacking() {
+        val doc = verifiedTestText("notes.docx").copy(kind = AttachmentKindFfi.ZIP)
+        assertEquals("application/vnd.openxmlformats-officedocument.wordprocessingml.document", doc.verifiedMime)
+        assertEquals("application/epub+zip", doc.copy(fileName = "book.epub").verifiedMime)
+        assertTrue(doc.canOpenDocument(requestedInstaller = false))
+        assertEquals("application/zip", doc.copy(openClass = AttachmentOpenClassFfi.ARCHIVE).verifiedMime)
+        val active = doc.copy(openClass = AttachmentOpenClassFfi.RUNS_CODE)
+        assertEquals("application/zip", active.verifiedMime)
+        assertFalse(active.canOpenDocument(requestedInstaller = false))
+        assertThrows(UnverifiedForwardException::class.java) { active.requireForwardable() }
+    }
+
+    /** A document can be benign by signature while its extension or container still carries additional risk. */
+    @Test
+    fun activeContentAndArchivesAreSaveOnly() {
+        val text = verifiedTestText("readme.txt")
+        assertTrue(text.canOpenDocument(requestedInstaller = false))
+        for (risk in listOf(AttachmentOpenClassFfi.RUNS_CODE, AttachmentOpenClassFfi.ARCHIVE)) {
+            val file = text.copy(openClass = risk)
+            assertFalse(file.canOpenDocument(requestedInstaller = false))
+            assertFalse(file.permitsPreview("text/plain"))
+        }
+    }
+}

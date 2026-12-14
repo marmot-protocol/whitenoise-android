@@ -43,6 +43,7 @@ import dev.ipf.whitenoise.android.ui.common.NameWithReadyToChat
 import dev.ipf.whitenoise.android.ui.common.OfficialVerifiedBadge
 import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseListItemDefaults
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseListItemDefaults.segmentedShapes
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectionCheckbox
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.isFollowedPerson
@@ -50,7 +51,7 @@ import dev.ipf.whitenoise.android.ui.common.isKnownAgentAccount
 import dev.ipf.whitenoise.android.ui.settings.rememberSettingsNativeSurface
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing.CompactScreenMargin
 import dev.ipf.whitenoise.android.ui.theme.amoledSurfaceBorder
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 
@@ -71,6 +72,7 @@ import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
  * row passes [dev.ipf.whitenoise.android.core.AvatarImageLoader.publicProfiles], a group row its presentation's.
  * [publicKey] is the person's complete canonical npub: when the subtitle, or with [publicKeyInTitle] the nameless
  * title, displays that key, its own text copies the whole value while the row keeps its action (#3565).
+ * [wrapPublicKey] keeps both ends of a short key visible at large font sizes, in either title or subtitle.
  * [publicKeyCopyEnabled] defaults to [enabled]; a row that refuses selection can still offer its key for copying,
  * and then the key takes its own keyboard focus, since the disabled row cannot. A row without [onClick] is read-only.
  * [nativeDestination] registers the card as an outlined destination of the settings card morph.
@@ -106,6 +108,7 @@ internal fun PersonRow(
     publicKey: String? = null,
     publicKeyInTitle: Boolean = false,
     publicKeyCopyEnabled: Boolean = enabled,
+    wrapPublicKey: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
     titleMaxLines: Int = 1,
     groupAnimation: GroupAvatarAnimation? = null,
@@ -121,8 +124,7 @@ internal fun PersonRow(
     // The key takes its own focus stop only when the row offers none, so a selectable row keeps one stop.
     val keyFocusable = publicKeyCopyEnabled && (onClick == null || !enabled)
     val clickRole = role ?: if (selectionState == null) Role.Button else Role.Checkbox
-    val shapes =
-        if (segmented) WhiteNoiseListItemDefaults.segmentedShapes(index, count) else WhiteNoiseListItemDefaults.shapes()
+    val shapes = if (segmented) segmentedShapes(index, count) else WhiteNoiseListItemDefaults.shapes()
     val surface = if (segmented) MaterialTheme.colorScheme.surfaceContainerLowest else Color.Transparent
     val colors = ListItemDefaults.colors(containerColor = surface)
     val rowModifier =
@@ -153,7 +155,7 @@ internal fun PersonRow(
             agentAccount = agentAccount,
             publicKey = publicKey,
             publicKeyInTitle = publicKeyInTitle,
-            titleMaxLines = titleMaxLines,
+            titleMaxLines = if (wrapPublicKey && publicKeyInTitle) Int.MAX_VALUE else titleMaxLines,
             publicKeyCopyEnabled = publicKeyCopyEnabled,
             keyFocusable = keyFocusable,
         )
@@ -171,14 +173,14 @@ internal fun PersonRow(
                             publicKey = publicKey?.takeUnless { publicKeyInTitle },
                             enabled = publicKeyCopyEnabled,
                             keyboardFocusable = keyFocusable,
+                            wrapPublicKey = wrapPublicKey,
                         )
                     }
                     secondaryContent?.invoke()
                 }
             }
         }
-    val margin = if (segmented) WhiteNoiseSpacing.CompactScreenMargin else 0.dp
-    Column(Modifier.fillMaxWidth().padding(horizontal = margin)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = if (segmented) CompactScreenMargin else 0.dp)) {
         if (onClick == null) {
             Surface(shape = shapes.shape, color = surface) {
                 ListItem(

@@ -688,6 +688,10 @@ class LocalizationResourceTest {
                         // "Agent" is the German word for the composer's agent shortcut and agent badge.
                         "agent_composer_shortcut",
                         "agent_account_badge_label",
+                        // "Downloads" is the standard German folder name on Android.
+                        "storage_document_destination_downloads",
+                        // "Minute" is the German word for the time-picker minute field label.
+                        "composer_timestamp_minute_label",
                     ),
                 "values-es" to
                     setOf(
@@ -722,12 +726,14 @@ class LocalizationResourceTest {
                         "sticker_pack_count",
                         // "Date" is also the French word for the date-format group label.
                         "date_time_format_date",
-                        // "minute"/"minutes" is the French word for the spoken read-aloud unit.
+                        // "minute"/"minutes" is the French word for the spoken read-aloud unit and minute input.
                         "tts_bar_spoken_minutes",
+                        "composer_timestamp_minute_label",
                         // "Messages" is also the French plural.
                         "conversation_search_messages",
                         // Source is also the standard French provenance label.
                         "developer_package_source",
+                        "nostr_highlight_source_label",
                         // "Agent" / "Agents" are the French words for the agent shortcuts and agent badge.
                         "agent_composer_shortcut",
                         "agent_account_badge_label",
@@ -802,6 +808,8 @@ class LocalizationResourceTest {
                         "media_counted_format",
                         // "Emoji" is the standard Portuguese loan word.
                         "group_image_source_emoji",
+                        // "Downloads" is the standard Brazilian Portuguese folder name on Android.
+                        "storage_document_destination_downloads",
                     ),
                 "values-fi" to
                     setOf(

@@ -9,11 +9,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
@@ -31,6 +31,13 @@ import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 private val FallbackBubbleCornerRadius = 16.dp
 private val FallbackBubbleHorizontalInset = 12.dp
 private val FallbackBubbleVerticalInset = 8.dp
+
+/** Returns a modifier recording the composer's pre-scroll editor viewport bounds for landing clip. */
+@Composable
+internal fun rememberEditEditorViewportModifier(): Modifier {
+    val editMotion = LocalComposerEditMotion.current ?: return Modifier
+    return Modifier.onGloballyPositioned { editMotion.editorViewport = it }
+}
 
 /** Remembers one non-reactive capture holder for the open focused action menu. */
 @Composable
@@ -78,7 +85,7 @@ internal fun Modifier.captureFocusedEditFrame(
     return onGloballyPositioned { coords ->
         val origin = coords.positionOnScreen()
         val size = coords.size.toSize()
-        if (isValidScreenRect(origin, size)) {
+        if (!size.isEmpty() && origin.x.isFinite() && origin.y.isFinite()) {
             capture.frameBoundsOnScreen = Rect(origin, size)
             capture.cornerRadiusPx =
                 (shape as? CornerBasedShape)?.topStart?.toPx(size, density) ?: fallbackRadiusPx
@@ -96,24 +103,47 @@ internal fun Modifier.captureFocusedEditText(layout: TextLayoutResult?): Modifie
     return onGloballyPositioned { coords ->
         val origin = coords.positionOnScreen()
         val size = coords.size.toSize()
-        if (isValidScreenRect(origin, size)) {
+        if (!size.isEmpty() && origin.x.isFinite() && origin.y.isFinite()) {
             capture.textBoundsOnScreen = Rect(origin, size)
         }
     }
 }
 
-private fun isValidScreenRect(
-    origin: Offset,
-    size: Size,
-): Boolean {
-    val positiveSize = size.width > 0f && size.height > 0f
-    val finiteOrigin = origin.x.isFinite() && origin.y.isFinite()
-    return positiveSize && finiteOrigin
+/** Records reaction rail or action menu into host-owned layers so popup teardown never interrupts edit motion. */
+@Composable
+internal fun Modifier.captureFocusedEditChrome(
+    isReaction: Boolean,
+    active: Boolean,
+): Modifier {
+    val editMotion = LocalComposerEditMotion.current
+    val layer = editMotion?.let { if (isReaction) it.reactionChromeLayer else it.menuChromeLayer }
+    if (editMotion == null || layer == null) return this
+    return onGloballyPositioned { coords ->
+        if (!active) return@onGloballyPositioned
+        val origin = coords.positionOnScreen()
+        val size = coords.size.toSize()
+        if (!size.isEmpty() && origin.x.isFinite() && origin.y.isFinite()) {
+            val rect = Rect(origin, size)
+            if (isReaction) editMotion.reactionChromeBounds = rect else editMotion.menuChromeBounds = rect
+        }
+    }.drawWithContent {
+        val canRecord = active && !layer.isReleased
+        if (!canRecord || size.isEmpty()) {
+            drawContent()
+        } else {
+            layer.alpha = 1f
+            layer.scaleX = 1f
+            layer.scaleY = 1f
+            layer.record { this@drawWithContent.drawContent() }
+            drawLayer(layer)
+        }
+    }
 }
 
 /**
- * Returns the edit handoff callback for [FocusedMessageActions]: hides the lifted popup copy,
- * moves the fading backdrop scrim behind the flying bubble, and lets the menu fade out smoothly.
+ * Returns the edit handoff callback for [FocusedMessageActions]: transfers the lifted bubble,
+ * backdrop scrim, and recorded chrome layers to [LocalComposerEditMotion] and unmounts the popup
+ * window immediately so WindowManager teardown finishes well before Gboard rises.
  */
 @Composable
 internal fun rememberFocusedEditHandoff(
@@ -125,8 +155,12 @@ internal fun rememberFocusedEditHandoff(
     val scrimColor = MaterialTheme.colorScheme.surfaceContainerLowest
     return {
         lift.handoffToOverlay()
-        editMotion?.attachHandoffScrim(scrimColor)
-        popupMotion.close(onDismiss)
+        if (editMotion != null) {
+            editMotion.attachHandoffScrim(scrimColor)
+            onDismiss()
+        } else {
+            popupMotion.close(onDismiss)
+        }
     }
 }
 
@@ -177,19 +211,22 @@ internal fun rememberMessageEditHandoff(
     }
 }
 
-/** Accelerates chrome fade-out during an edit handoff so the action panel clears before the bubble glides past it. */
+/**
+ * Computes reaction-rail and action-menu opacity as a fallback bound during edit handoff so chrome
+ * finishes clearing well before the gliding bubble reaches the composer even on fast flights.
+ */
 internal fun editChromeAlpha(
     presence: Float,
     handedOff: Boolean,
+    handoffProgress: Float = 1f,
 ): Float =
     if (handedOff) {
-        ((presence - HANDOFF_CHROME_FADE_FLOOR) / HANDOFF_CHROME_FADE_SPAN).coerceIn(0f, 1f)
+        (1f - handoffProgress / EDIT_CHROME_EXIT_END).coerceIn(0f, 1f)
     } else {
         presence
     }
 
-private const val HANDOFF_CHROME_FADE_FLOOR = 0.65f
-private const val HANDOFF_CHROME_FADE_SPAN = 0.35f
+internal const val EDIT_CHROME_EXIT_END = 0.48f
 
 /** Resolves optional origin-aware click handlers for message actions without inflating [MessageActionMenu]. */
 internal fun messageActionClickAt(

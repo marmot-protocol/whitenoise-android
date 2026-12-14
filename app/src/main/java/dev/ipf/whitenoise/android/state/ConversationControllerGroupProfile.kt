@@ -37,9 +37,9 @@ internal suspend fun ConversationController.runLocalGroupRemoval(
     operationCode: String,
     removal: suspend (account: String) -> Int,
 ): Boolean =
-    withMutationLockResult(false) {
+    mutationPresentation.runIfIdle(false) {
         lastMutationError = null
-        val account = conversationAccountRef ?: return@withMutationLockResult false
+        val account = conversationAccountRef ?: return@runIfIdle false
         runCatchingCancellable {
             val success = removal(account)
             val sameRuntime = appState.runtimeGeneration == conversationRuntimeGeneration

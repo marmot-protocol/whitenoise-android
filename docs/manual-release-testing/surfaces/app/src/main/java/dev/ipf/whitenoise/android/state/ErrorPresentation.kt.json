@@ -26,6 +26,31 @@
         "test_ids": [
           "SET-066"
         ]
+      },
+      {
+        "surface": "Retry after an unanswered signer request",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ErrorPresentation.kt",
+        "anchor": "R.string.remote_signer_error_timeout",
+        "test_ids": [
+          "ONB-012",
+          "ONB-027"
+        ]
+      },
+      {
+        "surface": "Invitation waits for a key decision",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ErrorPresentation.kt",
+        "anchor": "R.string.peer_key_invite_blocked",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "Group unavailable while moving or disbanding",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ErrorPresentation.kt",
+        "anchor": "R.string.toast_group_changing",
+        "test_ids": [
+          "GRP-057"
+        ]
       }
     ]
   },

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nostr_event_type_highlight">高亮摘录</string>
+    <string name="nostr_highlight_quote_label">引文</string>
+    <string name="nostr_highlight_context_label">上下文</string>
+    <string name="nostr_highlight_comment_label">评论</string>
+    <string name="nostr_highlight_author_label">署名作者</string>
+    <string name="nostr_highlight_source_label">来源</string>
+    <string name="nostr_highlight_open_source">打开来源</string>
+    <string name="nostr_highlight_copy_source">复制来源</string>
+    <string name="nostr_highlight_read_action">阅读高亮摘录</string>
+</resources>

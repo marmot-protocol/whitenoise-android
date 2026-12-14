@@ -40,6 +40,9 @@ def evidence(distribution, cancel_retry=False, large=False, no_installer=False):
         metrics.append(cancellation_row())
     for (case, permission), (allowed, installer) in table_for(distribution, large, no_installer).items():
         metrics.append({"phase": "apk-dispatch", "case": case, "permission": permission, "result": allowed[0],
+                        "intent_attempt_count": int(installer or permission == NO_INSTALLER_PERMISSION),
+                        "intent_action": "android.intent.action.INSTALL_PACKAGE" if installer else None,
+                        "intent_type": "application/vnd.android.package-archive" if installer else None,
                         "installer_shown": installer, "installer_observed_ms": 150 if installer else 1000,
                         "installer_settled": installer, "installer_progress_seen": installer,
                         "installer_staging_ms": 400 if installer else 0,
@@ -134,8 +137,29 @@ class ApkEvidenceTest(unittest.TestCase):
                     self.assertFalse(check_apk(altered, events, distribution, **mode)["passed"],
                                      (distribution, mode, index, field))
 
+    def test_received_conflicting_and_malformed_apks_never_dispatch(self):
+        """A blocked result alone cannot prove even a short-lived external handoff was prevented."""
+        for distribution, expected in (("Zapstore", "SaveOnly"), ("Play", "InstallUnsupported")):
+            metrics, events, _ = evidence(distribution)
+            for case in ("conflict", "no-manifest", "truncated"):
+                row = next(m for m in metrics if m["phase"] == "apk-dispatch" and m["case"] == case)
+                row["result"] = expected
+                self.assertTrue(check_apk(metrics, events, distribution)["passed"], (distribution, case))
+                for field, value in (("result", "Opened"), ("result", "NoHandler"), ("result", "InvalidPackage"),
+                                     ("intent_attempt_count", 1), ("intent_attempt_count", False),
+                                     ("intent_action", "android.intent.action.VIEW"), ("intent_type", "image/png")):
+                    with self.subTest(distribution=distribution, case=case, field=field, value=value):
+                        original = row[field]
+                        row[field] = value
+                        self.assertFalse(check_apk(metrics, events, distribution)["passed"])
+                        row[field] = original
+                for field in ("intent_attempt_count", "intent_action", "intent_type"):
+                    original = row.pop(field)
+                    self.assertFalse(check_apk(metrics, events, distribution)["passed"], (distribution, case, field))
+                    row[field] = original
+
     def test_an_installer_behind_any_status_fails_qualification(self):
-        """A launch that returns InvalidPackage, InstallPermissionRequired or InstallUnsupported is still a launch."""
+        """A launch that returns SaveOnly, InstallPermissionRequired or InstallUnsupported is still a launch."""
         for distribution in ("Play", "Zapstore"):
             metrics, events, _ = evidence(distribution)
             for index, row in enumerate(metrics):

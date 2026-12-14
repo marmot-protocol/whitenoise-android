@@ -434,11 +434,6 @@ internal class ReturnFixture(
             arrayOf(MarmotInterface::class.java),
         ) { proxy, method, args ->
             when (method.name.substringBefore('-')) {
-                "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
-                "onboardingRecoveryRequired" -> false
-                "onboardingSnapshot" -> null
-                "subscribeAccountAttention" -> MarmotWindowTestFakes.accountAttention()
-                "subscribeBlockedUsers" -> MarmotWindowTestFakes.blockList()
                 "groupRoster" -> conversationTimelineGroupRoster()
                 "groupMembers" ->
                     listOf(
@@ -468,9 +463,25 @@ internal class ReturnFixture(
                     avatarRequests.incrementAndGet()
                     emptyList<AvatarAssetFfi>()
                 }
-                else -> objectMethod(proxy, method.name, args)
+                else -> shellRead(proxy, method.name, args)
             }
         } as MarmotInterface
+
+    /** Idle account services for the shell while the conversation fixture is in focus. */
+    private fun shellRead(
+        proxy: Any,
+        name: String,
+        args: Array<out Any?>?,
+    ): Any? =
+        when (name.substringBefore('-')) {
+            "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
+            "peerPqKeyAlerts" -> emptyList<dev.ipf.marmotkit.PeerPqKeyAlertFfi>()
+            "onboardingRecoveryRequired" -> false
+            "onboardingSnapshot" -> null
+            "subscribeAccountAttention" -> MarmotWindowTestFakes.accountAttention()
+            "subscribeBlockedUsers" -> MarmotWindowTestFakes.blockList()
+            else -> objectMethod(proxy, name, args)
+        }
 
     private fun searchMessages(search: String?) =
         if (search == null) {

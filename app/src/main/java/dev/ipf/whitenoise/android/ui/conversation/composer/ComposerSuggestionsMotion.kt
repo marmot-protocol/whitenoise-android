@@ -41,8 +41,8 @@ internal const val COMPOSER_SUGGESTION_OPEN_MILLIS = 240
 internal const val COMPOSER_SUGGESTION_CLOSE_MILLIS = 180
 internal const val COMPOSER_SUGGESTION_FILTER_RESIZE_MILLIS = 180
 
-// Cold Android keyboard startup can take ~350-400ms before target IME insets arrive.
-internal const val COMPOSER_COMMANDS_IME_PENDING_TIMEOUT_MILLIS = 420L
+// Short sync window catches Android 11+ IME target arrival without freezing cold or floating keyboards.
+internal const val COMPOSER_COMMANDS_IME_PENDING_TIMEOUT_MILLIS = 120L
 private const val NANOS_PER_MILLI = 1_000_000L
 private const val COMPOSER_SUGGESTION_START_SCALE = 0.97f
 private const val COMMANDS_PENDING_IME_MAX_SHARE = 0.45f

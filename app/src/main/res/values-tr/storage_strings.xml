@@ -100,4 +100,20 @@
     <string name="storage_deselect">Seçimi kaldır</string>
     <string name="storage_select_named">%1$s öğesini seç</string>
     <string name="storage_open_failed">Bu ek açılamadı</string>
+    <string name="storage_saved_documents">Kaydedilen belgeler</string>
+    <string name="storage_document_destination_title">Belgeleri şuraya kaydet</string>
+    <string name="storage_document_destination_downloads">İndirilenler</string>
+    <string name="storage_document_destination_chosen_folder">Seçilen klasör</string>
+    <string name="storage_document_destination_choose_folder">Klasör seç…</string>
+    <string name="storage_document_destination_choose_folder_subtitle">Bu cihazda yazılabilir bir klasör seçin</string>
+    <string name="storage_document_destination_current_folder">Geçerli klasör: %1$s</string>
+    <string name="storage_document_destination_folder_subtitle">Sohbet belgelerini kaydederken geçerlidir</string>
+    <string name="storage_document_destination_ask">Her seferinde sor</string>
+    <string name="storage_document_destination_ask_subtitle">Her belge kaydedişinizde bir konum seçin</string>
+    <string name="storage_document_destination_help">Sohbetlerden veya Medya ve dosyalar ekranından belge kaydederken geçerlidir. Fotoğraflar ve videolar galerinize kaydedilmeye devam eder.</string>
+    <string name="storage_document_destination_folder_unavailable_value">Klasör kullanılamıyor</string>
+    <string name="storage_document_destination_folder_unavailable_subtitle">Erişim kayboldu veya klasör kaldırıldı. Başka bir hedef seçin.</string>
+    <string name="storage_document_destination_saved">Belge kaydetme konumu güncellendi</string>
+    <string name="storage_document_destination_cancelled">Klasör seçimi iptal edildi</string>
+    <string name="storage_document_destination_folder_failed">Bu klasör kullanılamadı. Başka bir yazılabilir klasör seçin.</string>
 </resources>

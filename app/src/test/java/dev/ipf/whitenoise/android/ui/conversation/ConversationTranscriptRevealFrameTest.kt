@@ -34,6 +34,7 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.ui.autolinkFixture
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.Job
@@ -175,7 +176,7 @@ class ConversationTranscriptRevealFrameTest {
                         listOf(
                             MarkdownBlockFfi.Paragraph(
                                 listOf(
-                                    MarkdownInlineFfi.Autolink(
+                                    autolinkFixture(
                                         url,
                                         MarkdownAutolinkKindFfi.URI,
                                         MarkdownLinkDestinationKindFfi.WEB,

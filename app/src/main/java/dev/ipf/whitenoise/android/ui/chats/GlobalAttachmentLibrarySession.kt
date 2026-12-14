@@ -21,6 +21,7 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.whitenoise.android.core.GlobalAttachmentItem
 import dev.ipf.whitenoise.android.core.MessageSearchConstraints
+import dev.ipf.whitenoise.android.media.attachmentLabel
 import dev.ipf.whitenoise.android.search.GlobalSearchContentKind
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
@@ -92,7 +93,7 @@ internal data class GlobalAttachmentLibraryQuery(
             (senders.isEmpty() || entry.entry.sender.lowercase(Locale.ROOT) in senders) &&
             (
                 needle.isEmpty() ||
-                    accepted.reference.fileName
+                    accepted.reference.attachmentLabel
                         .lowercase(Locale.ROOT)
                         .contains(needle)
             )
@@ -188,7 +189,7 @@ internal fun AccountAttachmentEntryFfi.toLibraryItem(chatTitle: (String) -> Stri
         messageIdHex = entry.messageIdHex,
         attachmentIndex = accepted.attachmentIndex.toInt(),
         mediaType = mediaType,
-        label = reference.fileName.ifBlank { mediaType },
+        label = reference.attachmentLabel.ifBlank { mediaType },
         timelineAt = entry.timelineAt,
         sender = entry.sender,
         sourceMessageIdHex = entry.sourceMessageIdHex,

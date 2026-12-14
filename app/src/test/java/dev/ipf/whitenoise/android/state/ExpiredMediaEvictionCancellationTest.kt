@@ -16,8 +16,12 @@ import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.playbackPlaintextFileName
+import dev.ipf.whitenoise.android.notifications.ConversationCardOp
+import dev.ipf.whitenoise.android.notifications.ConversationCardPostSynchronizer
 import dev.ipf.whitenoise.android.notifications.ConversationCardPostedRegistry
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
+import dev.ipf.whitenoise.android.notifications.NotificationGroupChild
+import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +44,7 @@ import org.robolectric.shadows.ShadowSystemClock
 import java.io.File
 import java.lang.reflect.Proxy
 import java.time.Duration
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -436,21 +441,29 @@ class ExpiredMediaEvictionCancellationTest {
         val shadowNow = ShadowSystem.currentTimeMillis()
         val postedAtMillis = maxOf(System.currentTimeMillis(), shadowNow) + LATER_MESSAGE_MARGIN_MS
         ShadowSystemClock.advanceBy(Duration.ofMillis(postedAtMillis - shadowNow))
-        postConversationCard(notifications)
-        // As the app's publisher records it.
-        ConversationCardPostedRegistry.markPosted(card.tag, card.id, recordedAtMs = postedAtMillis)
+        postConversationCard(notifications, postedAtMillis)
     }
 
-    private fun postConversationCard(notifications: NotificationManager) {
+    /** Give each card its own generation so a delayed legacy reconciliation cannot republish the first card. */
+    private fun postConversationCard(
+        notifications: NotificationManager,
+        recordedAtMs: Long? = null,
+    ) {
         notifications.createNotificationChannel(
             NotificationChannel(TEST_CHANNEL, "Test", NotificationManager.IMPORTANCE_DEFAULT),
         )
-        val notification =
-            NotificationCompat
-                .Builder(context, TEST_CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
-                .build()
-        notifications.notify(card.tag, card.id, notification)
+        val child = NotificationGroupChild(card.tag, card.id, UUID.randomUUID().toString())
+        val builder = NotificationCompat.Builder(context, TEST_CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info)
+        val notification = UserEventNotificationGroup.decorateChild(context, builder, child, silent = true).build()
+        ConversationCardPostSynchronizer.withLock(card.tag, card.id, ConversationCardOp.SHOW_NOTIFY) {
+            synchronized(UserEventNotificationGroup.mutationLock) {
+                notifications.notify(card.tag, card.id, notification)
+                // The original card is platform-only. Only the later card has a current-process write receipt.
+                if (recordedAtMs != null) {
+                    ConversationCardPostedRegistry.markPosted(card.tag, card.id, recordedAtMs, child.generation)
+                }
+            }
+        }
     }
 
     /** An engine whose sweep commits a prune on entry and hands back its report only once [reported] opens. */

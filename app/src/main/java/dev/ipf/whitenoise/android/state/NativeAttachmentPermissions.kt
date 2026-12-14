@@ -210,13 +210,17 @@ internal fun AttachmentAutomaticPermissionFfi.allows(type: MediaAutoDownloadType
         MediaAutoDownloadType.Document -> files
     }
 
-/** Denies unvalidated connections and user-paused accounts before applying the restrictive network matrix. */
+/** Denies unvalidated connections, system savers, and paused accounts before applying the network matrix. */
 internal fun MediaAutoDownloadMatrix.nativePermission(
     networkTypes: Set<MediaAutoDownloadNetwork>,
     validated: Boolean,
     paused: Boolean,
+    systemSaverRestricted: Boolean = false,
 ): AttachmentAutomaticPermissionFfi {
-    fun allowed(type: MediaAutoDownloadType): Boolean = validated && !paused && shouldAutoDownload(type, networkTypes)
+    fun allowed(type: MediaAutoDownloadType): Boolean {
+        if (!validated || paused || systemSaverRestricted) return false
+        return shouldAutoDownload(type, networkTypes)
+    }
     return AttachmentAutomaticPermissionFfi(
         images = allowed(MediaAutoDownloadType.Image),
         videos = allowed(MediaAutoDownloadType.Video),
@@ -232,4 +236,5 @@ internal data class AttachmentPermissionNetworkSnapshot(
     val hasActiveNetwork: Boolean,
     val hasValidatedInternet: Boolean,
     val networkTypes: Set<MediaAutoDownloadNetwork>,
+    val systemSaverRestricted: Boolean = false,
 )

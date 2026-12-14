@@ -162,12 +162,15 @@ then allowed, which the **host** toggles between stages because changing it kill
 installer and must answer `InstallUnsupported`. `apk_checker.py` requires, per distribution, the exact
 `OpenAttachmentResult` and whether the system installer actually reached the screen. The probe watches the active
 window for the package that handles APK installs after **every** dispatch, whatever status it returned: it waits for an
-installer where one is expected, and otherwise watches for a full second so a launch behind `InvalidPackage`,
+installer where one is expected, and otherwise watches for a full second so a launch behind `SaveOnly`,
 `InstallPermissionRequired` or `InstallUnsupported` is still seen. Each row records `installer_observed_ms`, and the
 checker rejects a row that was not watched long enough. An installer that did appear is dismissed with Back. Nothing is
-ever installed. The server
-ledger must show exactly one acquisition per case across all stages, so a denied or blocked dispatch reuses the
-completed download. Invalid packages must be rejected before any installer launch on every distribution.
+ever installed. The server ledger must show one acquisition per distinct content hash across the base run. The five
+uploads share three hashes, so denied or blocked requests reuse the completed download.
+
+On Zapstore, a conflicting declaration, missing manifest or truncated package must return `SaveOnly` under native
+byte verification. Play blocks all five APK requests with `InstallUnsupported` before archive validation. For every
+blocked request, including a permission denial, the probe must record zero intent attempts and null action and type.
 
 ```bash
 bash scripts/run-controlled-attachment-fixture.sh emulator-5554 Zapstore reference-api30-arm64 controller-apk

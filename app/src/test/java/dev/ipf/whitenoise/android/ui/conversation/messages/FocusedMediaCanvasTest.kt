@@ -61,7 +61,7 @@ class FocusedMediaCanvasTest {
     @Test
     fun portraitLargeFontRtlKeepsFullSizeFooterAndUnscaledFileSibling() {
         render(ratio = 0.5f, dark = true, fontScale = 2f, rtl = true)
-        assertNativeCanvasTransition(128f, 256f, "focused_media_canvas_portrait_large_rtl")
+        assertNativeCanvasTransition(144f, 256f, "focused_media_canvas_portrait_large_rtl")
     }
 
     @Test

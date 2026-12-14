@@ -35,6 +35,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class InviteFailurePresentationTest {
+    /** Direct-chat creation must not instruct the user to retry the network for an unconfirmed key. */
+    @Test
+    fun changedKeyPointsToTheProfile() {
+        val failure = MarmotKitException.PeerPqKeyUnconfirmed()
+        val expected = AppText.Resource(R.string.peer_key_contact_blocked)
+        assertEquals(expected, startProfileChatFailureDetail(failure) { "Alice" })
+        assertEquals(expected, inviteFailureDetail(failure, { "Alice" }))
+    }
+
     /** An all-skipped report names everyone or no one, so an unnamed recipient is never left out of a named list. */
     @Test fun foundingFailureNamesEveryoneOrNoOne() {
         val report = allSkipped(MISSING_KEY_PACKAGE, MISSING_KEY_PACKAGE)

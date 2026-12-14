@@ -30,9 +30,11 @@ import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.ChatListIdentifierSearch
+import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.SectionHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
@@ -171,7 +173,7 @@ internal fun ContactPickerScreen(
     val userSearch by rememberRecipientUserSearchState(directoryQuery, appState, searchRetry)
     val discovered = userSearch.candidates
     val followedIds = userSearch.followedAccountIds
-    val matches =
+    val directory =
         remember(query, resolution.resolvedHex, candidates, discovered, followedIds, activeHex, excludeAccountIdHexes) {
             recipientDirectoryMatches(
                 query = query,
@@ -184,7 +186,8 @@ internal fun ContactPickerScreen(
                 accountIdHex = appState::accountIdHexForMention,
             )
         }
-    val selectedHexes = selected.map { it.accountIdHex.lowercase(Locale.ROOT) }.toSet()
+    val selection = selected.toList()
+    val selectedHexes = selection.map { it.accountIdHex.lowercase(Locale.ROOT) }.toSet()
     val canConfirm = (allowEmptyConfirm || selected.isNotEmpty()) && !busy
     // Selected (N) narrows the list to the picked people; an emptied selection returns to the whole list.
     var showSelectedFilter by rememberSelectedFilterState(
@@ -195,13 +198,18 @@ internal fun ContactPickerScreen(
     )
     val showingSelected = showSelectedFilter && selected.isNotEmpty()
 
+    val listState = rememberLazyListState()
+    val addingMembers = reviewGroup != null
+
     /** Toggles an eligible candidate in the selection owned by this picker. */
     fun toggle(candidate: RecipientSearch.Candidate) {
-        val hex = candidate.accountIdHex.lowercase(Locale.ROOT)
-        if (hex in selectedHexes) {
-            selected.removeAll { it.accountIdHex.lowercase(Locale.ROOT) == hex }
+        val hex = candidate.accountIdHex
+        if (selected.removeAll { it.accountIdHex.equals(hex, ignoreCase = true) }) {
+            if (addingMembers && identifierQuery) queryState.replaceRecipientText("")
         } else {
-            selected.add(candidate)
+            val picked = if (addingMembers) candidate.forGroupSelection(appState) else candidate
+            selected.add(if (addingMembers) 0 else selected.size, picked)
+            if (addingMembers) listState.requestScrollToItem(0)
             queryState.replaceRecipientText("")
         }
     }
@@ -271,15 +279,19 @@ internal fun ContactPickerScreen(
                 tagPrefix = "contact_picker.filter",
             )
             // The bar's tint follows the list position, so a search that shrinks the list to the top clears it.
-            val listState = rememberLazyListState()
             WhiteNoiseLazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth().trackWhiteNoiseHeader(listState),
                 state = listState,
                 contentPadding = PaddingValues(bottom = Dimens.spaceXl),
             ) {
-                if (showingSelected) {
-                    contactPickerSelectedRows(appState, selected.toList(), busy, ::toggle)
-                    return@WhiteNoiseLazyColumn
+                val pinMembers = addingMembers && query.isBlank() && selectedHexes.isNotEmpty()
+                val matches = if (pinMembers) directory.withoutPickedMembers(selectedHexes) else directory
+                if (showingSelected || pinMembers) {
+                    if (!showingSelected && matches.isNotEmpty()) {
+                        item { SectionHeader(stringResource(R.string.selected)) }
+                    }
+                    contactPickerSelectedRows(appState, selection, busy, addingMembers, ::toggle)
+                    if (showingSelected || matches.isEmpty()) return@WhiteNoiseLazyColumn
                 }
                 if (recipientAddressLookupFailed(query, resolution.state)) {
                     item { RecipientAddressLookupFeedback(busy) { searchRetry++ } }
@@ -348,24 +360,13 @@ internal fun ContactPickerScreen(
                             onLongClick = profileClick,
                             publicKey = keys.publicKey,
                             publicKeyInTitle = keys.inTitle,
+                            wrapPublicKey = addingMembers,
                             publicKeyCopyEnabled = !busy,
                             avatarDomain = AvatarImageLoader.publicProfiles(),
                         )
                     }
                 } else if (matches.isEmpty()) {
-                    item {
-                        when {
-                            userSearch.isSearching ->
-                                UserSearchStatusRow(R.string.user_search_searching, showProgress = true)
-                            userSearch.failed -> UserSearchStatusRow(R.string.user_search_failed)
-                            userSearch.isIncomplete -> UserSearchStatusRow(R.string.user_search_incomplete)
-                            else ->
-                                WhiteNoiseEmptyState(
-                                    stringResource(R.string.no_matches),
-                                    if (query.isBlank()) stringResource(R.string.recipient_search_empty_hint) else null,
-                                )
-                        }
-                    }
+                    contactPickerEmptyState(userSearch, query.isBlank())
                 } else {
                     item { SectionHeader(stringResource(R.string.contacts)) }
                     itemsIndexed(matches, key = { _, person -> person.accountIdHex }) { index, candidate ->
@@ -392,6 +393,7 @@ internal fun ContactPickerScreen(
                                 },
                             publicKey = keys.publicKey,
                             publicKeyInTitle = keys.inTitle,
+                            wrapPublicKey = addingMembers,
                             avatarSeed = candidate.accountIdHex,
                             avatarUrl =
                                 appState.contactAvatarSource(candidate.accountIdHex)
@@ -471,17 +473,59 @@ internal fun candidateKeyPlacement(
     )
 }
 
-/** The Selected (N) view: every picked person, checked, so a tap unchecks them in place. */
+/** Keep private nicknames out of the saved display name. The row reads them live from the active account. */
+private fun RecipientSearch.Candidate.forGroupSelection(appState: WhiteNoiseAppState): RecipientSearch.Candidate {
+    if (appState.contactNickname(accountIdHex) == null) return this
+    val name = reviewMemberPublicName(searchProfile?.name) ?: reviewMemberPublicName(searchProfile?.displayName)
+    return copy(displayName = name.orEmpty())
+}
+
+/** A selected contact already has a keyed row above the directory. */
+private fun List<RecipientSearch.Candidate>.withoutPickedMembers(selectedHexes: Set<String>) =
+    filterNot { it.accountIdHex.lowercase(Locale.ROOT) in selectedHexes }
+
+/** Show search status only when neither a selection nor a result is visible. */
+private fun LazyListScope.contactPickerEmptyState(
+    userSearch: RecipientUserSearchState,
+    blankQuery: Boolean,
+) {
+    item {
+        when {
+            userSearch.isSearching ->
+                UserSearchStatusRow(R.string.user_search_searching, showProgress = true)
+            userSearch.failed -> UserSearchStatusRow(R.string.user_search_failed)
+            userSearch.isIncomplete -> UserSearchStatusRow(R.string.user_search_incomplete)
+            else ->
+                WhiteNoiseEmptyState(
+                    stringResource(R.string.no_matches),
+                    if (blankQuery) stringResource(R.string.recipient_search_empty_hint) else null,
+                )
+        }
+    }
+}
+
+/** Checked rows in Selected and above contacts in Add member. Match the public identity in the review. */
 private fun LazyListScope.contactPickerSelectedRows(
     appState: WhiteNoiseAppState,
     members: List<RecipientSearch.Candidate>,
     busy: Boolean,
+    addingMembers: Boolean,
     onToggle: (RecipientSearch.Candidate) -> Unit,
 ) {
     itemsIndexed(members, key = { _, member -> member.accountIdHex }) { index, member ->
         val hex = member.accountIdHex
-        val npub = appState.npubForDisplay(hex)
-        val name = selectedMemberDisplayName(member, appState)
+        val person = if (addingMembers) rememberGroupReviewPerson(appState, member) else null
+        val npub = person?.identifier ?: appState.npubForDisplay(hex)
+        val shortKey = IdentityFormatter.short(npub, prefix = 10, suffix = 8)
+        val name =
+            if (person == null) {
+                selectedMemberDisplayName(member, appState)
+            } else {
+                person.publicName
+                    ?: reviewMemberPublicName(member.displayName)?.takeIf { person.nickname == null }
+                    ?: shortKey.ifBlank { stringResource(R.string.unknown) }
+            }
+        val nickname = person?.let { groupReviewNicknameLabel(it) }
         val keys = candidateKeyPlacement(name, npub, keySubtitle = true)
         val (profileModifier, profileClick) = rememberCandidateProfileClick(appState, member)
         PersonRow(
@@ -489,12 +533,19 @@ private fun LazyListScope.contactPickerSelectedRows(
             index = index,
             count = members.size,
             title = name,
-            subtitle = appState.shortNpub(hex).takeIf { it.isNotBlank() && keys.showKeySubtitle },
+            subtitle = shortKey.takeIf { it.isNotBlank() && keys.showKeySubtitle },
+            secondaryContent = nickname?.let { label -> { EmojiLabel(label) } },
             publicKey = keys.publicKey,
             publicKeyInTitle = keys.inTitle,
+            wrapPublicKey = addingMembers,
             avatarSeed = hex,
             avatarUrl =
-                appState.contactAvatarSource(hex) ?: ProfileSanitizer.protocolImageUrl(member.searchProfile?.picture),
+                if (person != null) {
+                    person.picture
+                } else {
+                    appState.contactAvatarSource(hex)
+                        ?: ProfileSanitizer.protocolImageUrl(member.searchProfile?.picture)
+                },
             followedAccount = hex,
             readyAccount = hex,
             selectionState = true,

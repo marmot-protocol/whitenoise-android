@@ -31,6 +31,30 @@ import java.util.UUID
 @RunWith(AndroidJUnit4::class)
 @MdkAdoptionDeviceAcceptance
 class DirectMessageAdminFfiIntegrationTest {
+    /** A real native store distinguishes an idle account from a closed chat with a sent message due. */
+    @Test
+    fun sentMessageArmsNativeExpiryWithoutOpeningTheConversation() =
+        runBlocking {
+            withParticipants { alice, bob ->
+                val label = alice.account.label
+                val before = System.currentTimeMillis().toULong()
+                assertEquals(null, alice.native.nextRetentionSweepDue(label, before).dueAtMs)
+                val chat = alice.startDirectChat(bob, 300L)
+                bob.acceptWelcome(chat)
+                val sending = System.currentTimeMillis().toULong()
+                alice.native.sendText(label, chat, "expires in five minutes")
+                val now = System.currentTimeMillis().toULong()
+                val deadline = checkNotNull(alice.native.nextRetentionSweepDue(label, now).dueAtMs)
+                // MDK pins creation to whole seconds and adds five seconds of sweep skew tolerance.
+                val earliest = sending / 1_000uL * 1_000uL + 305_000uL
+                assertTrue("unexpected native deadline $deadline at $now", deadline in earliest..(now + 305_000uL))
+                alice.native.sweepExpiredRetention(label, deadline - 1uL)
+                assertEquals(deadline, alice.native.nextRetentionSweepDue(label, deadline - 1uL).dueAtMs)
+                alice.native.sweepExpiredRetention(label, deadline)
+                assertEquals(null, alice.native.nextRetentionSweepDue(label, deadline).dueAtMs)
+            }
+        }
+
     /** Both devices get the founding roles and timer, and each can publish its own timer change. */
     @Test
     fun bothFoundingAdminsCanChangeTheTimer() =
@@ -113,6 +137,20 @@ class DirectMessageAdminFfiIntegrationTest {
             }
         }
 
+    /** Exercise the Android hand-off against a joined, live group from the pinned runtime. */
+    @Test
+    fun verifiedReplacementCarriesDeviceState() =
+        runBlocking {
+            withParticipants { alice, bob ->
+                val group = alice.startDirectChat(bob, 0L)
+                bob.acceptWelcome(group)
+                val joined = alice.native.groupDetails(alice.account.label, group).group
+                verifyChatUpgradeOnDevice(alice.state, joined)
+                verifyBackgroundChannelUpgrade(bob.state, group)
+                bob.native.sendText(bob.account.label, group, "message after migration")
+            }
+        }
+
     /** Gives each participant its own store and key material with a shared, local-only relay. */
     private suspend fun withParticipants(test: suspend (Participant, Participant) -> Unit) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -184,7 +222,7 @@ class DirectMessageAdminFfiIntegrationTest {
     private class Participant(
         val native: Marmot,
         val account: AccountSummaryFfi,
-        private val state: WhiteNoiseAppState,
+        val state: WhiteNoiseAppState,
     ) {
         /** Uses the same Android helper as New message and Start DM from a profile. */
         suspend fun startDirectChat(

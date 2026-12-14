@@ -335,6 +335,7 @@ private fun card(kind: NostrEventCardKind): NostrEventCardModel =
                 NostrEventCardKind.Release -> 30_063
                 NostrEventCardKind.File -> 1_063
                 NostrEventCardKind.Git -> 1618
+                NostrEventCardKind.Highlight -> KIND_HIGHLIGHT
                 NostrEventCardKind.Generic -> 9_001
             },
         title =

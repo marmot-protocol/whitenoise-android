@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="peer_key_invite_blocked">Проверьте смену ключа перед вступлением.</string>
+    <string name="peer_key_retry">Проверить ключи ещё раз</string>
+    <string name="peer_key_missing">У контакта отсутствует постквантовый ключ</string>
+    <string name="peer_key_changed">Постквантовый ключ контакта изменился</string>
+    <string name="peer_key_failed">Не удалось проверить ключ. Повторите попытку.</string>
+    <string name="peer_key_review">Проверить</string>
+    <string name="peer_key_confirm">Проверено</string>
+    <string name="peer_key_hide">Скрыть предупреждение для %1$s? Изменение не будет принято.</string>
+    <string name="peer_key_verify_missing">Свяжитесь с %1$s другим способом. Продолжайте, только если контакт подтвердит отсутствие постквантового ключа. Вы согласитесь потерять эту защиту.</string>
+    <string name="peer_key_verify">Свяжитесь с %1$s другим способом. Примите изменение, только если контакт подтвердит этот новый отпечаток ключа.\n\n%2$s</string>
+    <string name="peer_key_contact_blocked">Проверьте смену ключа в профиле контакта перед приглашением.</string>
+</resources>

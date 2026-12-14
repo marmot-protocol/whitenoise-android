@@ -7,6 +7,8 @@ import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.marmotkit.MarkdownNostrEntityFfi
 import dev.ipf.marmotkit.MarkdownNostrHrpFfi
+import dev.ipf.whitenoise.android.ui.autolinkFixture
+import dev.ipf.whitenoise.android.ui.linkFixture
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -130,13 +132,13 @@ class NostrEventReferenceTest {
                                 MarkdownInlineFfi.NostrUri(
                                     MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NOTE, note),
                                 ),
-                                MarkdownInlineFfi.Link(
+                                linkFixture(
                                     dest = "https://example.com/p/$nevent?ref=$note",
                                     title = null,
                                     children = listOf(MarkdownInlineFfi.Text("event")),
                                     classification = MarkdownLinkDestinationKindFfi.WEB,
                                 ),
-                                MarkdownInlineFfi.Autolink(
+                                autolinkFixture(
                                     url = "https://example.com/?pointer=$naddr",
                                     kind = MarkdownAutolinkKindFfi.URI,
                                     classification = MarkdownLinkDestinationKindFfi.WEB,
@@ -260,7 +262,7 @@ class NostrEventReferenceTest {
         listOf(
             nostrLink("nostr:$NOTE", MarkdownInlineFfi.Text("the whole thread")),
             autolink("https://njump.me/$NEVENT", MarkdownLinkDestinationKindFfi.WEB),
-            MarkdownInlineFfi.Link(
+            linkFixture(
                 "https://njump.me/$NEVENT",
                 null,
                 listOf(MarkdownInlineFfi.Text(NEVENT)),
@@ -383,13 +385,13 @@ class NostrEventReferenceTest {
     private fun nostrLink(
         dest: String,
         vararg label: MarkdownInlineFfi,
-    ) = MarkdownInlineFfi.Link(dest, null, label.toList(), MarkdownLinkDestinationKindFfi.NOSTR)
+    ) = linkFixture(dest, null, label.toList(), MarkdownLinkDestinationKindFfi.NOSTR)
 
     /** An autolink to [url] classified as [kind]. */
     private fun autolink(
         url: String,
         kind: MarkdownLinkDestinationKindFfi,
-    ) = MarkdownInlineFfi.Autolink(url, MarkdownAutolinkKindFfi.URI, kind)
+    ) = autolinkFixture(url, MarkdownAutolinkKindFfi.URI, kind)
 
     /** [NOTE] wrapped in [levels] of bold, deeper than any authored message nests. */
     private fun nestedBold(levels: Int): MarkdownInlineFfi =

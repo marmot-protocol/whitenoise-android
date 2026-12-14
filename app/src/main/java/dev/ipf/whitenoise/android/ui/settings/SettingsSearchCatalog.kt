@@ -214,6 +214,13 @@ private fun appearanceAndStorageSearchEntries(): List<SettingsSearchEntry> {
                 rowKey = "keep",
                 summaryRes = R.string.storage_keep_media_help,
             ),
+            CatalogRow(
+                "document_destination",
+                R.string.storage_document_destination_title,
+                "7",
+                rowKey = "document_destination",
+                summaryRes = R.string.storage_document_destination_ask_subtitle,
+            ),
         ) +
         dataSection.entries(
             CatalogRow("reset", R.string.download_reset, "2", summaryRes = R.string.download_reset_help),

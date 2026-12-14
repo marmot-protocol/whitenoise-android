@@ -100,4 +100,20 @@
     <string name="storage_deselect">Deseleziona</string>
     <string name="storage_select_named">Seleziona %1$s</string>
     <string name="storage_open_failed">Impossibile aprire questo allegato</string>
+    <string name="storage_saved_documents">Documenti salvati</string>
+    <string name="storage_document_destination_title">Salva i documenti in</string>
+    <string name="storage_document_destination_downloads">Download</string>
+    <string name="storage_document_destination_chosen_folder">Cartella scelta</string>
+    <string name="storage_document_destination_choose_folder">Scegli cartella…</string>
+    <string name="storage_document_destination_choose_folder_subtitle">Scegli una cartella scrivibile su questo dispositivo</string>
+    <string name="storage_document_destination_current_folder">Cartella attuale: %1$s</string>
+    <string name="storage_document_destination_folder_subtitle">Si applica quando salvi documenti dalle chat</string>
+    <string name="storage_document_destination_ask">Chiedi ogni volta</string>
+    <string name="storage_document_destination_ask_subtitle">Scegli una posizione ogni volta che salvi un documento</string>
+    <string name="storage_document_destination_help">Si applica quando salvi documenti dalle chat o da Media e file. Foto e video continuano a essere salvati nella galleria.</string>
+    <string name="storage_document_destination_folder_unavailable_value">Cartella non disponibile</string>
+    <string name="storage_document_destination_folder_unavailable_subtitle">L\'accesso è andato perso o la cartella è stata rimossa. Scegli un\'altra destinazione.</string>
+    <string name="storage_document_destination_saved">Posizione di salvataggio dei documenti aggiornata</string>
+    <string name="storage_document_destination_cancelled">Selezione della cartella annullata</string>
+    <string name="storage_document_destination_folder_failed">Impossibile usare questa cartella. Scegli un\'altra cartella scrivibile.</string>
 </resources>

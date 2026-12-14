@@ -31,6 +31,7 @@ internal fun presentSendFailure(
     when (throwable) {
         is MarmotKitException.GroupSendQueueFull,
         is MarmotKitException.GroupHydrationPending,
+        is MarmotKitException.GroupDisbanding,
         -> appState.present(message)
         else -> appState.presentFailure(message, "MESSAGE_SEND", throwable, sendAttempt = attempt)
     }
@@ -65,6 +66,7 @@ internal fun WhiteNoiseAppState.dismissSendFailureNotice(attempt: SendFailureAtt
 internal fun sendFailureMessageRes(throwable: Throwable): Int =
     when (throwable) {
         is MarmotKitException.GroupSendQueueFull -> R.string.toast_send_queue_full
+        is MarmotKitException.GroupDisbanding -> R.string.toast_group_changing
         is MarmotKitException.GroupHydrationPending -> R.string.toast_chat_still_loading
         is MarmotKitException.StorageFull -> R.string.toast_send_storage_full
         is UploadStagingStorageFullException -> R.string.toast_send_storage_full

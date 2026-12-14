@@ -12,6 +12,7 @@ import androidx.core.graphics.drawable.IconCompat
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.state.ChatUpgradeResources
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -222,11 +223,12 @@ internal class PinnedConversationShortcuts(
             if (!isCurrent()) return@synchronized false
             val pinned = platform.shortcuts().filter { it.isPinned && pinCapability(it)?.accountRef == accountRef }
             if (pinned.isEmpty()) return@synchronized true
+            val heads = runCatching { ChatUpgradeResources(context).entries(accountRef) }.getOrDefault(emptyMap())
             val revoked = mutableListOf<String>()
             val prepared =
                 pinned.mapNotNull { original ->
                     val capability = checkNotNull(pinCapability(original))
-                    val presentation = presentations[capability.groupIdHex]
+                    val presentation = presentations.forPinnedId(heads, capability.groupIdHex)
                     if (!tokens.isValid(capability)) {
                         revoked += original.id
                         BuiltPin(genericNotificationShortcut(context, original))
@@ -503,3 +505,21 @@ private fun PinnedShortcutPlatform.groupShortcuts(
             (keyedBaseId != null && (id == keyedBaseId || id.startsWith("$keyedBaseId-pin-")))
     }
 }
+
+/** Never change the authority on the installed intent. Only the displayed presentation follows its head. */
+private fun Map<String, PinnedConversationPresentation>.forPinnedId(
+    heads: Map<String, String>,
+    id: String,
+): PinnedConversationPresentation? = get(heads[id] ?: id) ?: get(id)
+
+/** Read existing launcher destinations for reconciliation without issuing new credentials. */
+internal fun Context.pinnedGroupIds(): Map<String, List<String>> =
+    synchronized(UserEventNotificationGroup.mutationLock) {
+        val tokens = PinnedConversationTokens.create(this)
+        AndroidPinnedShortcutPlatform(this)
+            .shortcuts()
+            .filter { it.isPinned }
+            .mapNotNull { PinnedConversationNavigation.launcherInventoryCapability(it.intent, it.id, this) }
+            .filter(tokens::isValid)
+            .groupBy({ it.accountRef }, { it.groupIdHex })
+    }

@@ -269,7 +269,7 @@ class MarkdownMessageBodyTest {
                 MarkdownBlockFfi.Paragraph(
                     listOf(
                         MarkdownInlineFfi.Text("needle in the text "),
-                        MarkdownInlineFfi.Autolink(
+                        autolinkFixture(
                             "https://example.com",
                             MarkdownAutolinkKindFfi.URI,
                             MarkdownLinkDestinationKindFfi.WEB,

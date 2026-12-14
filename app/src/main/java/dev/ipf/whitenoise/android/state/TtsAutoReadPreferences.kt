@@ -93,6 +93,26 @@ class TtsAutoReadPreferences(
         }
     }
 
+    /** Retain explicit OFF as well as ON, and prefer a choice made after the upgrade. */
+    internal fun moveConversationOverride(
+        accountRef: String,
+        previousId: String,
+        currentId: String,
+    ) {
+        val old = compositeKeyOrNull(accountRef, previousId)
+        val head = compositeKeyOrNull(accountRef, currentId)
+        if (old == null || head == null || old == head) return
+        synchronized(mutationLock) {
+            val current = _state.value
+            val choice = current.overrides[old] ?: return
+            val overrides = current.overrides.toMutableMap()
+            overrides.remove(old)
+            overrides.putIfAbsent(head, choice)
+            persistOverridesLocked(overrides, durable = true)
+            publishLocked(current.copy(overrides = overrides))
+        }
+    }
+
     internal fun preferencesForTest(): SharedPreferences = preferences
 
     private fun loadStateLocked(): TtsAutoReadPreferenceState {

@@ -1149,6 +1149,13 @@
     <string name="media_cancelling_download">Annulation du téléchargement</string>
     <string name="media_cancel_unconfirmed">Impossible de confirmer l\'annulation</string>
     <string name="media_download_queued">En attente de téléchargement</string>
+    <string name="media_queued_short">En attente</string>
+    <string name="media_retrying_short">Nouvel essai</string>
+    <string name="media_paused_short">En pause</string>
+    <string name="media_removed_short">Supprimé</string>
+    <string name="media_unavailable_short">Indisponible</string>
+    <string name="media_cancelling_short">Annulation</string>
+    <string name="media_cancel_failed_short">Échec d’annulation</string>
     <string name="media_download_body_known">%1$s sur %2$s</string>
     <string name="media_download_body_unknown">%1$s reçus</string>
     <string name="media_upload_preparing_body">Préparation : %1$s sur %2$s</string>
@@ -3003,5 +3010,7 @@
         <item quantity="other">%1$d groupes</item>
     </plurals>
     <string name="profile_contact_settings_title">Paramètres du contact</string>
+    <string name="document_save_cancelled">Enregistrement annulé</string>
+    <string name="document_save_folder_unavailable">Le dossier enregistré n\'est plus disponible. Choisissez une autre destination.</string>
 </resources>
 

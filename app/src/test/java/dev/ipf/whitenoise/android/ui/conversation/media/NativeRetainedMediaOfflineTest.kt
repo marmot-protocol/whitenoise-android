@@ -125,13 +125,22 @@ class NativeRetainedMediaOfflineTest {
     }
 
     @Test
-    fun theTileMaterializerReadsTheRetainedBytesOffline() = assertProductionReadsRetainedBytes { VideoTile() }
+    fun theTileMaterializerReadsTheRetainedBytesOffline() {
+        fixture.verifyVideo()
+        assertProductionReadsRetainedBytes { VideoTile() }
+    }
 
     @Test
-    fun theBubbleMaterializerReadsTheRetainedBytesOffline() = assertProductionReadsRetainedBytes { VideoBubble() }
+    fun theBubbleMaterializerReadsTheRetainedBytesOffline() {
+        fixture.verifyVideo()
+        assertProductionReadsRetainedBytes { VideoBubble() }
+    }
 
     @Test
-    fun theVoiceMaterializerReadsTheRetainedBytesOffline() = assertProductionReadsRetainedBytes { VoiceBubble() }
+    fun theVoiceMaterializerReadsTheRetainedBytesOffline() {
+        fixture.verifyM4aVoice()
+        assertProductionReadsRetainedBytes { VoiceBubble() }
+    }
 
     private fun assertProductionReadsRetainedBytes(surface: @androidx.compose.runtime.Composable () -> Unit) {
         productionMaterializer = true

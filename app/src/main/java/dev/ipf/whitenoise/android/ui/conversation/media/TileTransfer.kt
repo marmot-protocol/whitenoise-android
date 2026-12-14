@@ -3,6 +3,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -67,6 +68,7 @@ private val TileTransferRingInset = 8.dp
 private val TileTransferGlyphSize = 22.dp
 private val TileTransferCaptionCorner = 10.dp
 private val TileTransferCaptionPadding = 6.dp
+private val TileTransferCaptionOuterPadding = 8.dp
 private val TileTransferCaptionGap = 6.dp
 
 /**
@@ -130,6 +132,9 @@ internal class TileTransfer(
 
     /** Determinate only while the engine reports a trustworthy total for the body being received. */
     val fraction: Float? get() = progress?.fraction?.takeIf { unobstructed }
+
+    /** Queued, paused, or waiting for a retry window rather than actively transferring bytes. */
+    val waiting: Boolean get() = active && progress?.phase in WAITING_TRANSFER_PHASES
 }
 
 /**
@@ -328,14 +333,17 @@ internal fun TileTransferControl(
         ) {
             TileTransferGlyph(transfer, TILE_TRANSFER_CONTROL_SIZE, Color.White)
         }
-        if (showCaption) TileTransferCaption(description)
+        if (showCaption) {
+            compactTileTransferCaption(transfer)?.let { TileTransferCaption(it) }
+        }
     }
 }
 
 /**
  * The ring and glyph for the current step, drawn at [ringSize] in [color]: a determinate ring only while the engine
- * reports a trustworthy total, an indeterminate one otherwise, with Close while Cancel is available, a download arrow
- * after a confirmed Cancel and a refresh arrow after a failure.
+ * reports a trustworthy total, a calm static ring while queued/paused/waiting to retry, an indeterminate one while
+ * actively moving or cancelling, with Close while Cancel is available, a download arrow after a confirmed Cancel or
+ * local removal, and a refresh arrow after a failure.
  */
 @Composable
 internal fun TileTransferGlyph(
@@ -354,6 +362,13 @@ internal fun TileTransferGlyph(
                 color = color,
                 trackColor = color.copy(alpha = RING_TRACK_ALPHA),
             )
+        } else if (transfer.waiting) {
+            Box(
+                modifier =
+                    Modifier
+                        .size(ringSize - TileTransferRingInset)
+                        .border(TileTransferRingStroke, color.copy(alpha = RING_TRACK_ALPHA), CircleShape),
+            )
         } else {
             CircularProgressIndicator(
                 modifier = Modifier.size(ringSize - TileTransferRingInset),
@@ -371,7 +386,7 @@ internal fun TileTransferGlyph(
     Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(glyphSize))
 }
 
-/** Step and byte text for sighted readers; the spoken description lives on the control itself. */
+/** Compact byte or blocker text for sighted readers; the full spoken description lives on the control itself. */
 @Composable
 internal fun TileTransferCaption(text: String) {
     Text(
@@ -383,6 +398,7 @@ internal fun TileTransferCaption(text: String) {
         overflow = TextOverflow.Ellipsis,
         modifier =
             Modifier
+                .padding(horizontal = TileTransferCaptionOuterPadding)
                 .clip(RoundedCornerShape(TileTransferCaptionCorner))
                 .background(Color.Black.copy(alpha = ScrimAlpha.AFFORDANCE))
                 .padding(horizontal = TileTransferCaptionPadding, vertical = TileTransferCaptionPadding / 2),

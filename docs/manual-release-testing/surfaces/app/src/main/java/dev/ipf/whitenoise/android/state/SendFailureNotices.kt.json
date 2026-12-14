@@ -72,6 +72,16 @@
           "MED-003"
         ]
       }
+    ],
+    "string_resources": [
+      {
+        "surface": "Send refused during a chat upgrade",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/SendFailureNotices.kt",
+        "anchor": "R.string.toast_group_changing",
+        "test_ids": [
+          "GRP-057"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

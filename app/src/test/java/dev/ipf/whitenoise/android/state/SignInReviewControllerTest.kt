@@ -267,6 +267,7 @@ class SignInReviewControllerTest {
                 state = UnrecognizedSignInStateFfi.PROMPT,
                 linkedBySlotIdHex = null,
                 previouslyLinkedHere = false,
+                otherPqKey = false,
             )
     }
 }

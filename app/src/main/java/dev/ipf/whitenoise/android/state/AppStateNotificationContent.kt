@@ -99,28 +99,6 @@ private suspend fun WhiteNoiseAppState.scheduleIncomingAttachmentDownloads(updat
     )
 }
 
-/**
- * [accountRef]'s automatic-download inputs right now. Receipt scheduling and durable work both decide with
- * this, and [AutomaticAttachmentPolicy.allowedNow] matches the native permission exactly.
- */
-
-internal fun WhiteNoiseAppState.automaticAttachmentPolicy(accountRef: String): AutomaticAttachmentPolicy {
-    val account = accounts.firstOrNull { it.label == accountRef }
-    return AutomaticAttachmentPolicy(
-        account =
-            when {
-                !accountListLoaded -> AutomaticPolicyAccount.Unloaded
-                account == null -> AutomaticPolicyAccount.Unknown
-                account.signedOut -> AutomaticPolicyAccount.SignedOut
-                else -> AutomaticPolicyAccount.SignedIn
-            },
-        paused = isAutomaticDownloadPausedForAccount(accountRef),
-        matrix = settings.loadMediaAutoDownloadMatrix(accountRef),
-        networks = activeNetworkTypes(),
-        validatedInternet = hasValidatedInternet(),
-    )
-}
-
 /** The stored timeline row for a notification's message, or null when it has no id or the read fails. */
 internal suspend fun WhiteNoiseAppState.notificationTimelineRecord(update: NotificationUpdateFfi) =
     update.messageIdHex?.let { id ->
@@ -958,12 +936,8 @@ internal suspend fun WhiteNoiseAppState.runMutedChatReceiptLoop(
                 runCatchingCancellable { requestActiveCardReconciliation(readReconciliations) }
                     .onFailure { appStateDebug(it) { "notification reconcile failed" } }
                 // A chat whose restore failed before this stream opened still tells the user to restart.
-                launch {
-                    rewindRestoreFailuresOnOpen(marmot).forEach { failure ->
-                        launch(Dispatchers.Main) { presentRewindRestoreFailure(failure) }
-                    }
-                }
-                // A sign-in MDK found while no stream listened is still announced.
+                launch { presentRestoreFailuresAfterReconnect(marmot) }
+                refreshRetentionAndKeys(streamNotices, marmot)
                 launch { runCatchingCancellable { refreshAllSignInAlerts() } }
                 launch(Dispatchers.Main) { refreshAllMissedDeviceLinkAttempts() }
                 // A group change MDK gave up while no stream listened still tells the user, once.

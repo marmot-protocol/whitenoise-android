@@ -7,12 +7,10 @@ import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.marmotkit.MediaUploadAttachmentRequestFfi
 import dev.ipf.marmotkit.MediaUploadRequestFfi
-import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MessageAttachments
-import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
 import dev.ipf.whitenoise.android.state.ConversationController.Companion.HEX_MESSAGE_ID
@@ -56,34 +54,6 @@ internal fun ConversationController.canQueueMediaForAccount(
             appState.mediaUploadSessionEpoch(),
         )
 
-/** Builds the optimistic pending record that carries staged attachments until the send confirms. */
-internal suspend fun ConversationController.pendingAttachmentRecord(
-    tempId: String,
-    body: String,
-    attachments: List<PendingAttachment>,
-    now: ULong,
-    replyTarget: String?,
-): AppMessageRecordFfi =
-    AppMessageRecordFfi(
-        invalidated = false,
-        messageIdHex = tempId,
-        direction = "sent",
-        groupIdHex = group.groupIdHex,
-        sender = conversationAccountIdHex ?: "",
-        plaintext = body,
-        contentTokens = markdownParser(body),
-        kind = 9uL,
-        tags =
-            attachments.map { MessageTagFfi(listOf("_media_pending", it.fileName, it.mediaType)) } +
-                replyTarget?.let { listOf(MessageProjector.eventTag(it), MessageProjector.quoteTag(it)) }.orEmpty(),
-        sourceEpoch = null,
-        retentionSeconds = null,
-        retentionExpiresAt = null,
-        recordedAt = now,
-        receivedAt = now,
-        sticker = null,
-    )
-
 /**
  * Shared upload→publish path for both first send and retry. Reads the
  * compressed bytes from [retainedMediaUploads] (keyed by [key]) so it
@@ -100,7 +70,8 @@ internal suspend fun ConversationController.performMediaUpload(
     optimistic: AppMessageRecordFfi,
 ) {
     val sendHostAttempt = appState.beginHostPerformance(HostPerformanceOperationFfi.MESSAGE_SEND)
-    val retentionAtSendSeconds = optimisticMessages[key]?.retentionAtSendSeconds
+    val pending = optimisticMessages[key]
+    val retentionAtSendSeconds = pending?.retentionAtSendSeconds
     val uploadJob = appState.trackInFlightMediaUpload(conversationAccountRef, group.groupIdHex, key)
     val diagnostics = appState.pendingSendDiagnostics
     try {
@@ -133,14 +104,7 @@ internal suspend fun ConversationController.performMediaUpload(
                 // Bytes are gone (evicted under cap, or process death) — can't
                 // retry without a re-attach. Leave the bubble Failed and drop
                 // the in-flight marker so a future dispose can clean up.
-                optimisticMessages[key] =
-                    TimelineMessage(
-                        key,
-                        optimistic,
-                        MessageStatus.Failed,
-                        timelineOrder = order,
-                        retentionAtSendSeconds = retentionAtSendSeconds,
-                    )
+                optimisticMessages[key] = failedMediaItem(key, optimistic, order, pending)
                 optimisticSendPhases[key] = OptimisticSendPhase.FAILED
                 activeUploadKeys.remove(key)
                 failOptimisticChatListPreview(tempId)
@@ -401,7 +365,8 @@ internal suspend fun ConversationController.performMediaUpload(
                             MessageStatus.Sent,
                             timelineOrder = order,
                             retentionAtSendSeconds = retentionAtSendSeconds,
-                            presentationId = key,
+                            presentationId = pending?.presentationId ?: key,
+                            bridgedClientToken = tempId,
                         )
                     // Register the bridge through the same tracked preserve path
                     // as text sends so orphan cleanup can release its overrides
@@ -475,14 +440,7 @@ internal suspend fun ConversationController.performMediaUpload(
             retained.forgetUploadAfter(throwable)
             // A failed bubble offers Retry, not the bytes of the attempt that failed.
             retained.clearTransferProgress()
-            optimisticMessages[key] =
-                TimelineMessage(
-                    key,
-                    optimistic,
-                    MessageStatus.Failed,
-                    timelineOrder = order,
-                    retentionAtSendSeconds = retentionAtSendSeconds,
-                )
+            optimisticMessages[key] = failedMediaItem(key, optimistic, order, pending)
             optimisticSendPhases[key] = OptimisticSendPhase.FAILED
             failOptimisticChatListPreview(tempId)
             // Failed bubble shown but bytes are retained for a possible

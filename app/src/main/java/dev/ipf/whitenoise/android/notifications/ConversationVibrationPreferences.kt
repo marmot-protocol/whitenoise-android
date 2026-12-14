@@ -59,6 +59,25 @@ class ConversationVibrationPreferences(
         }
     }
 
+    /** Carry the selected pattern only. Android channel ownership continues to follow the current shortcut. */
+    internal fun moveVibrationPattern(
+        account: String,
+        previousId: String,
+        currentId: String,
+    ) {
+        val from = compositeKeyOrNull(account, previousId)
+        val to = compositeKeyOrNull(account, currentId)
+        if (from != null && to != null && from != to) {
+            synchronized(mutationLock) {
+                val selections = readSelections(preferences).toMutableMap()
+                val pattern = selections.remove(from) ?: return
+                selections.putIfAbsent(to, pattern)
+                preferences.edit().putStringSet(KEY_SELECTIONS, encodeSelections(selections)).apply()
+                _state.value = selections
+            }
+        }
+    }
+
     fun groupIdsForAccount(accountRef: String): Set<String> {
         val account = normalizedTrimmed(accountRef) ?: return emptySet()
         val prefix = "$account|"

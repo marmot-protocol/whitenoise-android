@@ -54,10 +54,14 @@ internal fun ConversationController.confirmedReplyTarget(selected: String): Stri
     if (isPublishableReplyTarget(selected)) return selected
     val localSendKey = LOCAL_SEND_KEY_PREFIX + selected
     return timeline
-        .firstOrNull { it.presentationId == localSendKey || it.projected?.clientToken == selected }
-        ?.record
+        .firstOrNull {
+            val matchesToken =
+                it.presentationId == localSendKey ||
+                    it.projected?.clientToken == selected ||
+                    it.bridgedClientToken == selected
+            matchesToken && isPublishableReplyTarget(it.record.messageIdHex)
+        }?.record
         ?.messageIdHex
-        ?.takeIf(::isPublishableReplyTarget)
         ?: acceptedPendingTextOptimisticIds.entries
             .firstOrNull { it.value == selected }
             ?.key

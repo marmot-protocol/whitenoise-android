@@ -358,10 +358,6 @@ internal class NotificationReadStateGateTest : NotificationContentRetractionTest
                 fixture.emitUpdate(fixture.update)
                 awaitStalledReadLatch(entered, startedUptimeMillis, started)
                 trace.record("entered_observed")
-                if (checkNextConversation) {
-                    trace.record("emit_second")
-                    fixture.emitUpdate(fixture.update.copy(groupIdHex = nextGroup))
-                }
                 withTimeout(STALLED_READ_BOUND_MS) { awaitStalledReadLatch(completed, startedUptimeMillis, started) }
                 val elapsed = (completedAtNanos.get() - started) / 1_000_000
                 assertTrue(
@@ -370,8 +366,12 @@ internal class NotificationReadStateGateTest : NotificationContentRetractionTest
                 )
                 assertFalse(manager().activeNotifications.any { it.tag == cardKey.tag && it.id == cardKey.id })
                 if (checkNextConversation) {
+                    // The deadline probe has finished, and the first binding stays blocked during normal posting.
+                    notificationCandidateTimeoutMillis = productionAttemptMillis
+                    trace.record("emit_second")
+                    fixture.emitUpdate(fixture.update.copy(groupIdHex = nextGroup))
                     val nextKey = LocalNotificationFormatter.conversationDismissalKey(ACCOUNT_REF, nextGroup)
-                    withTimeout(2_000L) {
+                    withTimeout(AWAIT_TIMEOUT_MS) {
                         while (manager().activeNotifications.none { it.tag == nextKey.tag && it.id == nextKey.id }) {
                             pumpStalledReadMain(startedUptimeMillis, started)
                             delay(1L)
@@ -414,7 +414,8 @@ internal class NotificationReadStateGateTest : NotificationContentRetractionTest
             try {
                 if (group == GROUP_ID) {
                     entered.countDown()
-                    check(release.await(AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS))
+                    // The test releases the binding only after checking the second conversation.
+                    release.await()
                 }
                 null
             } catch (failure: Throwable) {

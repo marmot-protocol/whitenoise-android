@@ -8,7 +8,7 @@ import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.marmotkit.AttachmentEntryFfi
 import dev.ipf.marmotkit.AttachmentHistoryChangeFfi
 import dev.ipf.marmotkit.AttachmentHistoryVersion
-import dev.ipf.marmotkit.AttachmentLocalAssetFfi
+import dev.ipf.marmotkit.AttachmentKindFfi
 import dev.ipf.marmotkit.AttachmentLocalBytesFfi
 import dev.ipf.marmotkit.AttachmentLocalTargetFfi
 import dev.ipf.marmotkit.AttachmentPageFfi
@@ -101,6 +101,39 @@ internal class MediaDownloadIntegrationFixture(
 
     /** Native progress feeds actually opened, distinct from one-shot metadata probes. */
     val nativeSubscriptions = AtomicInteger()
+
+    /** The retained asset's byte verdict is independent of the sender's attachment label. */
+    @Volatile private var nativeVerification = verifiedTestPhoto()
+
+    /** Make the fake MDK report the container actually exercised by a playback test. */
+    fun verifyVideo() {
+        nativeVerification =
+            verifiedTestPhoto().copy(
+                kind = AttachmentKindFfi.MP4,
+                declaredMediaType = "video/mp4",
+                fileName = "clip.mp4",
+            )
+    }
+
+    /** Voice notes in the download tests are Ogg, while retained clips are MPEG-4 audio. */
+    fun verifyOggVoice() {
+        nativeVerification =
+            verifiedTestPhoto().copy(
+                kind = AttachmentKindFfi.OGG,
+                declaredMediaType = "audio/ogg",
+                fileName = "note.ogg",
+            )
+    }
+
+    /** Verify the offline materializer with a retained MPEG-4 audio clip. */
+    fun verifyM4aVoice() {
+        nativeVerification =
+            verifiedTestPhoto().copy(
+                kind = AttachmentKindFfi.M4A,
+                declaredMediaType = "audio/mp4",
+                fileName = "clip.m4a",
+            )
+    }
 
     /** Overrides retained-asset length to exercise bounded presentation without allocating a large fixture. */
     var nativeAssetDeclaredBytes: ULong? = null
@@ -295,8 +328,8 @@ internal class MediaDownloadIntegrationFixture(
                     targets(args!!).also { onLocalAssetProbe() }.map { target ->
                         val key = key(args[0] as String, args[1] as String, target)
                         jobs[key]?.bytes?.let {
-                            AttachmentLocalAssetFfi(key, nativeAssetDeclaredBytes ?: it.size.toULong())
-                        } ?: AttachmentLocalAssetFfi(null, 0u)
+                            localAssetFixture(key, nativeAssetDeclaredBytes ?: it.size.toULong(), nativeVerification)
+                        } ?: localAssetFixture(null, 0u)
                     }
                 "readAttachmentAsset" -> {
                     nativeAssetReads.incrementAndGet()

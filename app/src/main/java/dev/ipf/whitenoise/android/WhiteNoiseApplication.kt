@@ -11,12 +11,12 @@ import dev.ipf.whitenoise.android.core.prewarmNativeLibrary
 import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
+import dev.ipf.whitenoise.android.media.reconcileSharedFileExpiry
 import dev.ipf.whitenoise.android.media.recoverSharedPlaintextWipes
 import dev.ipf.whitenoise.android.notifications.ConversationShortcutKey
 import dev.ipf.whitenoise.android.notifications.PushWakeRecoveryScheduler
 import dev.ipf.whitenoise.android.state.AttachmentTransfers
 import dev.ipf.whitenoise.android.state.BackgroundAccountWorkerRuntime
-import dev.ipf.whitenoise.android.state.DisappearingMessageSweepWorker
 import dev.ipf.whitenoise.android.state.HistoryBackupWorker
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.applyApplicationLanguageTag
@@ -86,10 +86,7 @@ open class WhiteNoiseApplication :
                 dev.ipf.whitenoise.android.widget.ConversationWidgets
                     .observe(this, state)
                 applicationScope.launch(Dispatchers.IO) {
-                    DisappearingMessageSweepWorker.observeAccountInventory(
-                        this@WhiteNoiseApplication,
-                        state.authoritativeAccounts,
-                    )
+                    state.retentionWakes.observe(state)
                 }
                 applicationScope.launch(Dispatchers.IO) {
                     HistoryBackupWorker.observeAccountInventory(
@@ -217,6 +214,11 @@ open class WhiteNoiseApplication :
             }
             recoverSharedPlaintextWipes(this@WhiteNoiseApplication) { _, _ ->
                 Log.w("WhiteNoiseApplication", "shared plaintext cleanup will retry")
+            }
+            runCatchingCancellable {
+                reconcileSharedFileExpiry(this@WhiteNoiseApplication)
+            }.onFailure {
+                Log.w("WhiteNoiseApplication", "shared file expiry will retry on next startup")
             }
         }
         pushWakeRecoveryStart.attach(this)

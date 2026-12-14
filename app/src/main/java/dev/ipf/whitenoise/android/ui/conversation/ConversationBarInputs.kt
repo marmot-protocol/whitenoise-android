@@ -131,7 +131,6 @@ internal data class ConversationComposerAttachments(
     private val previewIndexState: MutableState<Int?>,
     val draftState: ConversationMediaDraftState,
     val sender: ConversationMediaSender,
-    val collectionPanels: (@Composable () -> Unit)?,
     val sendClaim: StagedAttachmentSendClaim,
     val imageDropImport: ComposerImageDropImport,
     val imageDropImporting: Boolean,

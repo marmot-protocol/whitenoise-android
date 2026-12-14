@@ -241,7 +241,7 @@ class AccountSwitchLocalSnapshotOrderingTest {
                 .find(mainShell)
                 ?.range
                 ?.first ?: -1
-        val quickSwitchEnd = mainShell.indexOf("shellStateHolder.restoreConversationIfReady", quickSwitchStart)
+        val quickSwitchEnd = mainShell.indexOf("shellStateHolder.RestoreChatOnLaunch", quickSwitchStart)
         check(quickSwitchStart >= 0 && quickSwitchEnd > quickSwitchStart) {
             "Missing requestQuickAccountSwitch section"
         }

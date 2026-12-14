@@ -4,6 +4,7 @@ import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.LinkInteractionListener
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
+import dev.ipf.marmotkit.MarkdownLinkVerdictFfi
 
 private const val ASCII_LIMIT = 0x7F
 
@@ -23,16 +24,18 @@ internal fun markdownAutolinkHostIsNonAscii(typed: String): Boolean {
     return authority.any { it.code > ASCII_LIMIT }
 }
 
-/** Direct-open annotation for an autolink, or the confirm annotation when its typed host is non-ASCII. */
+/** An Android host check can require confirmation in addition to MDK’s reasons. */
 internal fun markdownAutolinkAnnotation(
     parsedLink: ParsedOpenableMarkdownLink,
-    typed: String,
+    url: String,
+    verdict: MarkdownLinkVerdictFfi.External,
     linkStyle: SpanStyle,
     listener: LinkInteractionListener?,
 ): LinkAnnotation {
     val styles = TextLinkStyles(style = linkStyle)
-    return if (parsedLink.effectiveAuthority != null && markdownAutolinkHostIsNonAscii(typed)) {
-        LinkAnnotation.Clickable(CONFIRM_LINK_TAG_PREFIX + parsedLink.destination, styles, listener)
+    val nonAscii = parsedLink.effectiveAuthority != null && markdownAutolinkHostIsNonAscii(url)
+    return if (verdict.confirmationReasons.isNotEmpty() || nonAscii) {
+        confirmedLinkAnnotation(parsedLink.destination, styles, listener, verdict)
     } else {
         LinkAnnotation.Url(parsedLink.destination, styles, listener)
     }
