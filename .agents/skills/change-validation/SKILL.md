@@ -17,6 +17,8 @@ Load the policy for the part of the change that needs it.
 
 - When adding a `scripts/test_*.py` suite, wire it into a workflow step and check the registration
   before pushing with `python3 -m unittest scripts.test_tooling_tests_are_wired`.
+- An `androidTest` change outside the `pull_request` paths of `android-instrumented.yml` never runs on the PR.
+  Before marking it ready, dispatch that workflow on the branch and cite the run's per-test result at the head.
 - Bug fixes use a [registered invariant or supported exemption](../../../docs/invariant-gates.md).
 - Update the [permanent manual scenario and source fragments](../../../docs/manual-release-testing/README.md) for user-visible behavior.
   Rendering changes also use [screenshot coverage](../../../README.md#screenshot-tests). Commit intentional

@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.translation
 import android.os.Bundle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.ipf.whitenoise.android.runShellCommand
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -49,6 +50,7 @@ class MentionTranslationDeviceTest {
         .getInstrumentation()
         .sendStatus(REPORT_STATUS, Bundle().apply { putString("mention.$key", value) })
 
+    /** Fails on any call, because a mention alone must never reach an engine. */
     private val noEngine =
         object : TranslationEngine {
             override val identity = TranslationEngineIdentity("none", "none", 0L)
@@ -61,11 +63,17 @@ class MentionTranslationDeviceTest {
             ): String = throw AssertionError("a mention alone reached the engine")
         }
 
-    private fun translatorInstalled(): Boolean =
-        runCatching { discoverOfflineTranslator(context) }
-            .exceptionOrNull()
-            .let { it !is TranslationException || it.failure != TranslationFailure.MISSING_ENGINE }
+    /**
+     * Decides skip versus run from the shell, which package visibility does not limit, and a literal package name,
+     * so a lost manifest query or a drifted constant fails discovery in the test instead of skipping it.
+     */
+    private fun translatorInstalledOnDevice(): Boolean =
+        InstrumentationRegistry
+            .getInstrumentation()
+            .runShellCommand("pm path dev.davidv.translator")
+            .startsWith("package:")
 
+    /** Translates [text] through the privacy gate with [engine], reporting each engine call and the final output. */
     private fun run(
         text: String,
         target: String,
@@ -83,9 +91,10 @@ class MentionTranslationDeviceTest {
         return out
     }
 
+    /** Every protected span survives a real EN to ES and DE translation, in order, on a device with the translator. */
     @Test
     fun mentionsLinksCodeAndShortcodesSurviveRealTranslation() {
-        assumeTrue("Requires the Offline Translator with EN to ES and DE downloaded", translatorInstalled())
+        assumeTrue("Requires the Offline Translator with EN to ES and DE downloaded", translatorInstalledOnDevice())
         val cases =
             listOf(
                 "Hello @$npub, how are you today?",
@@ -107,6 +116,7 @@ class MentionTranslationDeviceTest {
         }
     }
 
+    /** A message that is only a mention comes back unchanged without calling any engine. */
     @Test
     fun aMentionAloneNeedsNoEngine() {
         assertEquals("@$npub", run("@$npub", "es", noEngine))
