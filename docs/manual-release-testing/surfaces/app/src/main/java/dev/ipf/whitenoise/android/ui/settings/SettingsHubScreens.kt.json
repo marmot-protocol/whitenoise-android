@@ -245,11 +245,12 @@
         ]
       },
       {
-        "surface": "R.string.wide_group_messages_subtitle",
+        "surface": "R.string.wide_group_messages_device_subtitle",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsHubScreens.kt",
-        "anchor": "R.string.wide_group_messages_subtitle",
+        "anchor": "R.string.wide_group_messages_device_subtitle",
         "test_ids": [
-          "SET-100"
+          "SET-100",
+          "SET-102"
         ]
       },
       {
