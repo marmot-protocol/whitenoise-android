@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
@@ -52,9 +53,9 @@ class ComposerEditStartCoverageTest {
         val sendMotion = ComposerSendMotion()
         val editingId = mutableStateOf<String?>(null)
         val observed = mutableListOf<ComposerEditFlightGeometry>()
-        val (motion, layout) = mountColdKeyboardHost(sendMotion, editingId, observed)
+        val (motion, layout) = mountEditHost(sendMotion, editingId, observed)
         val frame = Rect(120f, 120f, 340f, 190f)
-        val source = coldEditSource(frame, layout)
+        val source = editSource(frame, layout)
         sendMotion.sourceFill = Color.DarkGray
         sendMotion.sourceTopRadius = 24f
         sendMotion.sourceBottomRadius = 24f
@@ -86,6 +87,36 @@ class ComposerEditStartCoverageTest {
         assertTrue("Scrim softens within three frames", drawn.scrimAlpha < EDIT_HANDOFF_SCRIM_ALPHA)
     }
 
+    /** The menu's reserved height and target inset cannot start descent before the real keyboard rises. */
+    @Test
+    fun editFlightWaitsForLiveImeWhenMenuHoldsKeyboardHeight() {
+        val sendMotion = ComposerSendMotion()
+        val editingId = mutableStateOf<String?>(null)
+        val heldBottom = 220
+        val liveBottom = mutableIntStateOf(0)
+        val imeTarget = mutableIntStateOf(0)
+        val (motion, layout) = mountEditHost(sendMotion, editingId, mutableListOf(), heldBottom)
+        val source = editSource(Rect(120f, 120f, 340f, 190f), layout)
+        motion.imeMetricsProvider = {
+            EditImeMetrics(liveBottom.intValue, imeTarget.intValue, navBottomPx = 0, presentedImeBottomPx = heldBottom)
+        }
+        composeRule.runOnIdle {
+            editingId.value = source.messageIdHex
+            assertTrue(motion.start(source))
+        }
+        composeRule.mainClock.advanceTimeBy(64)
+        assertTrue("The menu starts clearing while the keyboard is hidden", motion.chromeDismissProgress > 0f)
+        assertEquals("The reserved height does not start descent", 0f, motion.handoffProgress, 0f)
+
+        composeRule.runOnIdle { imeTarget.intValue = heldBottom }
+        composeRule.mainClock.advanceTimeBy(64)
+        assertEquals("The target alone does not start descent", 0f, motion.handoffProgress, 0f)
+
+        composeRule.runOnIdle { liveBottom.intValue = 40 }
+        composeRule.mainClock.advanceTimeBy(64)
+        assertTrue("The live keyboard starts descent", motion.handoffProgress > 0f)
+    }
+
     /** The horizontal lead starts at the lead-in fraction on frame 0 and converges with the flight at 1. */
     @Test
     fun horizontalLeadConvergesWithFlight() {
@@ -102,11 +133,12 @@ class ComposerEditStartCoverageTest {
         }
     }
 
-    /** Mounts the motion host over a dark transcript with a bottom composer and no keyboard inset. */
-    private fun mountColdKeyboardHost(
+    /** Mounts the motion host over a dark transcript with a bottom composer and an optional held keyboard inset. */
+    private fun mountEditHost(
         sendMotion: ComposerSendMotion,
         editingId: MutableState<String?>,
         observed: MutableList<ComposerEditFlightGeometry>,
+        heldBottom: Int = 0,
     ): Pair<ComposerEditMotion, TextLayoutResult> {
         var editMotion: ComposerEditMotion? = null
         var layout: TextLayoutResult? = null
@@ -129,6 +161,7 @@ class ComposerEditStartCoverageTest {
                             Box(
                                 Modifier
                                     .align(Alignment.BottomCenter)
+                                    .padding(bottom = heldBottom.dp)
                                     .fillMaxWidth()
                                     .height(72.dp)
                                     .onGloballyPositioned {
@@ -146,7 +179,7 @@ class ComposerEditStartCoverageTest {
     }
 
     /** An LTR bubble at [frame] with a blue fill, as the long-press menu hands it to the edit flight. */
-    private fun coldEditSource(
+    private fun editSource(
         frame: Rect,
         layout: TextLayoutResult,
     ): ComposerEditSource =

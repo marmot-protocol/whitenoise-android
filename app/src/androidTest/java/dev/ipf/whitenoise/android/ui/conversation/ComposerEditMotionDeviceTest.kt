@@ -41,8 +41,8 @@ import org.junit.runner.RunWith
 
 /**
  * Clockless real-device verification of message-edit flight: long-pressing an outgoing message
- * and tapping Edit glides the message bubble and text straight into the rising composer as one
- * smooth 60 fps animation on AMOLED.
+ * and tapping Edit glides the message bubble and text into the composer with the keyboard
+ * initially closed and with it open before the message menu.
  */
 @ManualDeviceFixture
 @RunWith(AndroidJUnit4::class)
@@ -76,20 +76,46 @@ class ComposerEditMotionDeviceTest {
             assertTrue("Back should dismiss keyboard after cancel", waitForIme(visible = false))
             SystemClock.sleep(INSPECTION_PAUSE_MS)
 
-            val shortMsg =
-                checkNotNull(device.wait(Until.findObject(By.textContains("Quick update ready")), TIMEOUT_MS))
-            longPress(device, shortMsg.visibleBounds)
-            val secondEdit = checkNotNull(device.wait(Until.findObject(By.text("Edit")), TIMEOUT_MS))
-            SystemClock.sleep(MENU_HOLD_MS)
-
-            secondEdit.click()
-            SystemClock.sleep(FLIGHT_OBSERVATION_MS)
-            assertNotNull(device.wait(Until.findObject(By.res(COMPOSER_EDIT_CANCEL_TAG)), TIMEOUT_MS))
-            assertTrue("keyboard should open on second edit handoff", waitForIme(visible = true))
-            SystemClock.sleep(INSPECTION_PAUSE_MS)
+            editWithKeyboardInitiallyOpen(device)
         } finally {
             scenario.scenario.onActivity { controller.onCleared() }
         }
+    }
+
+    /** Exercises the menu's keyboard hold with an unsent draft and then cancels the edit. */
+    private fun editWithKeyboardInitiallyOpen(device: UiDevice) {
+        val editor = checkNotNull(device.wait(Until.findObject(By.clazz("android.widget.EditText")), TIMEOUT_MS))
+        editor.click()
+        assertTrue("keyboard should open before the second message menu", waitForIme(visible = true))
+        editor.text = "Unsent draft"
+        SystemClock.sleep(INSPECTION_PAUSE_MS)
+
+        val shortMsg =
+            checkNotNull(device.wait(Until.findObject(By.textContains("Quick update ready")), TIMEOUT_MS))
+        longPress(device, shortMsg.visibleBounds)
+        val secondEdit = checkNotNull(device.wait(Until.findObject(By.text("Edit")), TIMEOUT_MS))
+        assertTrue("the message menu should hide the warm keyboard", waitForIme(visible = false))
+        SystemClock.sleep(MENU_HOLD_MS)
+
+        secondEdit.click()
+        SystemClock.sleep(FLIGHT_OBSERVATION_MS)
+        assertNotNull(device.wait(Until.findObject(By.res(COMPOSER_EDIT_CANCEL_TAG)), TIMEOUT_MS))
+        assertTrue("keyboard should return on the second edit handoff", waitForIme(visible = true))
+        assertEditText(device, "Quick update ready to refine in the composer.")
+        SystemClock.sleep(INSPECTION_PAUSE_MS)
+
+        checkNotNull(device.findObject(By.res(COMPOSER_EDIT_CANCEL_TAG))).click()
+        assertTrue(device.wait(Until.gone(By.res(COMPOSER_EDIT_CANCEL_TAG)), TIMEOUT_MS))
+        assertEditText(device, "Unsent draft")
+    }
+
+    /** Checks the live editor once the traveling text has handed off. */
+    private fun assertEditText(
+        device: UiDevice,
+        expected: String,
+    ) {
+        val editor = By.clazz("android.widget.EditText").text(expected)
+        assertNotNull("Expected composer text: $expected", device.wait(Until.findObject(editor), TIMEOUT_MS))
     }
 
     private fun longPress(
