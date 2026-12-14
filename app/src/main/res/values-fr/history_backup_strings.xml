@@ -26,7 +26,7 @@
     <string name="history_backups_confirm_message">Saisissez le mot %1$d et le mot %2$d de votre liste. Si vous ne les avez pas notés, annulez et recommencez pour obtenir de nouveaux mots.</string>
     <string name="history_backups_word_label">Mot %1$d</string>
     <string name="history_backups_restore_words">Mots de récupération</string>
-    <string name="history_backups_restore_words_help">Rejoignez d’abord les discussions sur cet appareil. Saisissez ensuite les 12 mots, séparés par des espaces.</string>
+    <string name="history_backups_restore_words_help">Rejoignez d’abord les discussions sur cet appareil. Saisissez ensuite tous les mots, séparés par des espaces.</string>
     <string name="history_backups_restore">Restaurer l’historique</string>
     <string name="history_backups_restoring">Démarrage de la restauration</string>
     <string name="history_backups_cancel_restore">Annuler la restauration</string>
@@ -39,7 +39,7 @@
     <string name="history_backups_problem_wrong_words">Ces mots ne correspondent pas. Vérifiez votre liste et réessayez.</string>
     <string name="history_backups_problem_busy">Votre compte traite une autre modification. Réessayez dans un instant.</string>
     <string name="history_backups_problem_roster">Impossible de lire les appareils de votre compte. Réessayez plus tard.</string>
-    <string name="history_backups_problem_restore_words">Ces mots de récupération ne sont pas valides. Vérifiez l’orthographe et saisissez les 12 mots.</string>
+    <string name="history_backups_problem_restore_words">Ces mots de récupération ne sont pas valides. Vérifiez l’orthographe et saisissez tous les mots.</string>
     <string name="history_backups_problem_restore_busy">Une restauration est déjà en cours.</string>
     <string name="history_backups_problem_expired">Ces mots ne sont plus valides. Recommencez pour obtenir de nouveaux mots.</string>
     <string name="history_backups_problem_failed">Une erreur s’est produite. Réessayez.</string>

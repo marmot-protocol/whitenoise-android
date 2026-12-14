@@ -323,7 +323,7 @@ private fun HistoryRestoreGroup(
             val starting = state.running == HistoryBackupAction.BeginRestore
             WhiteNoiseButton(
                 onClick = { actions.onRestore(words.text.toString()) },
-                enabled = state.running == null && hasTwelveRecoveryWords(words.text),
+                enabled = state.running == null && hasRestorableWordCount(words.text),
                 loading = starting,
                 loadingLabel = stringResource(R.string.history_backups_restoring),
                 modifier = Modifier.fillMaxWidth().testTag("history_backups.restore"),
@@ -332,13 +332,14 @@ private fun HistoryRestoreGroup(
     }
 }
 
-private const val RECOVERY_WORD_COUNT = 12
+/** Current phrases have 24 words; 12 words are legacy phrases that older backups still use. */
+private val RESTORE_WORD_COUNTS = setOf(12, 24)
 
 /** MDK validates spelling and checksum. Keep incomplete entries on the form. */
-private fun hasTwelveRecoveryWords(text: CharSequence): Boolean =
+internal fun hasRestorableWordCount(text: CharSequence): Boolean =
     text.indices.count { index ->
         !text[index].isWhitespace() && (index == 0 || text[index - 1].isWhitespace())
-    } == RECOVERY_WORD_COUNT
+    } in RESTORE_WORD_COUNTS
 
 /** Selects the localized label for the current backup status. */
 internal fun historyBackupStatusText(status: HistoryBackupStatus): Int =

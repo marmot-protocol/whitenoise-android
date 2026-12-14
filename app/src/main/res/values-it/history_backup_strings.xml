@@ -26,7 +26,7 @@
     <string name="history_backups_confirm_message">Digita la parola %1$d e la parola %2$d dal tuo elenco. Se non le hai annotate, annulla e ricomincia per ottenere nuove parole.</string>
     <string name="history_backups_word_label">Parola %1$d</string>
     <string name="history_backups_restore_words">Parole di recupero</string>
-    <string name="history_backups_restore_words_help">Prima entra nelle chat su questo dispositivo. Poi inserisci tutte le 12 parole, separate da spazi.</string>
+    <string name="history_backups_restore_words_help">Prima entra nelle chat su questo dispositivo. Poi inserisci tutte le parole, separate da spazi.</string>
     <string name="history_backups_restore">Ripristina cronologia</string>
     <string name="history_backups_restoring">Avvio del ripristino</string>
     <string name="history_backups_cancel_restore">Annulla ripristino</string>
@@ -39,7 +39,7 @@
     <string name="history_backups_problem_wrong_words">Queste parole non corrispondono. Controlla l’elenco e riprova.</string>
     <string name="history_backups_problem_busy">Il tuo account è occupato con un’altra modifica. Riprova tra poco.</string>
     <string name="history_backups_problem_roster">Impossibile leggere i dispositivi del tuo account. Riprova più tardi.</string>
-    <string name="history_backups_problem_restore_words">Queste non sono parole di recupero valide. Controlla l’ortografia e inserisci tutte le 12 parole.</string>
+    <string name="history_backups_problem_restore_words">Queste non sono parole di recupero valide. Controlla l’ortografia e inserisci tutte le parole.</string>
     <string name="history_backups_problem_restore_busy">Un ripristino è già in corso.</string>
     <string name="history_backups_problem_expired">Queste parole non sono più valide. Ricomincia per ottenere nuove parole.</string>
     <string name="history_backups_problem_failed">Qualcosa è andato storto. Riprova.</string>

@@ -26,7 +26,7 @@
     <string name="history_backups_confirm_message">Введите слово %1$d и слово %2$d из своего списка. Если вы их не записали, отмените и начните заново, чтобы получить новые слова.</string>
     <string name="history_backups_word_label">Слово %1$d</string>
     <string name="history_backups_restore_words">Слова восстановления</string>
-    <string name="history_backups_restore_words_help">Сначала присоединитесь к чатам на этом устройстве. Затем введите все 12 слов через пробел.</string>
+    <string name="history_backups_restore_words_help">Сначала присоединитесь к чатам на этом устройстве. Затем введите все слова через пробел.</string>
     <string name="history_backups_restore">Восстановить историю</string>
     <string name="history_backups_restoring">Запуск восстановления</string>
     <string name="history_backups_cancel_restore">Отменить восстановление</string>
@@ -39,7 +39,7 @@
     <string name="history_backups_problem_wrong_words">Слова не совпадают. Проверьте список и попробуйте ещё раз.</string>
     <string name="history_backups_problem_busy">Аккаунт занят другим изменением. Попробуйте чуть позже.</string>
     <string name="history_backups_problem_roster">Не удалось прочитать устройства аккаунта. Попробуйте позже.</string>
-    <string name="history_backups_problem_restore_words">Это неверные слова восстановления. Проверьте написание и введите все 12 слов.</string>
+    <string name="history_backups_problem_restore_words">Это неверные слова восстановления. Проверьте написание и введите все слова.</string>
     <string name="history_backups_problem_restore_busy">Восстановление уже идёт.</string>
     <string name="history_backups_problem_expired">Эти слова больше не действуют. Начните заново, чтобы получить новые.</string>
     <string name="history_backups_problem_failed">Что-то пошло не так. Попробуйте ещё раз.</string>
