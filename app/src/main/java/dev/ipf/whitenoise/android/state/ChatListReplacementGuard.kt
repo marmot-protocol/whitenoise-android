@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatListWindowSnapshotFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import java.util.Locale
@@ -39,6 +38,14 @@ internal fun ChatListRowFfi.evictedFrom(window: ChatListWindowSnapshotFfi?): Boo
     return belongsInActiveChats() && !bounded.shouldContain(this)
 }
 
+/** A lookup by the missing predecessor id can resolve to an already displayed successor. */
+internal fun ChatListRowFfi.replacedIn(
+    previousId: String,
+    incoming: List<PresentedChatRowFfi>,
+): Boolean =
+    !groupIdHex.equals(previousId, ignoreCase = true) &&
+        incoming.any { it.row.groupIdHex.equals(groupIdHex, ignoreCase = true) }
+
 /** The keyed MDK row is authoritative for archive, leave and deletion transitions. */
 internal fun ChatListRowFfi.belongsInActiveChats(): Boolean =
     !archived &&
@@ -46,7 +53,7 @@ internal fun ChatListRowFfi.belongsInActiveChats(): Boolean =
         selfMembership == SelfMembershipFfi.MEMBER &&
         !leaveRequestPending &&
         !disbanding &&
-        lifecycleState != GroupLifecycleStateFfi.DISBANDED
+        !lifecycleState.isRetired
 
 /**
  * Whether [row] ranks inside this window's retained span in MDK's order. A window holding the true head has no

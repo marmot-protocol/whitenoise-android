@@ -1,0 +1,27 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+name: presentation-modal-trust-peer
+---
+- runFlow: ../fixtures/emulator-interruption.yaml
+- assertVisible:
+    text: "Review"
+- tapOn:
+    text: "Review"
+- assertVisible:
+    text: "I verified this"
+    id: "confirmation.confirm"
+- tapOn:
+    id: "confirmation.cancel"
+- assertNotVisible:
+    text: "I verified this"
+    id: "confirmation.confirm"
+- assertVisible:
+    text: "Review"
+- tapOn:
+    text: "Review"
+- assertVisible:
+    text: "I verified this"
+    id: "confirmation.confirm"
+- tapOn:
+    id: "confirmation.confirm"
+- assertVisible:
+    id: "presentation.complete"

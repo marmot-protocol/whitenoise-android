@@ -136,11 +136,20 @@ class AppStateSendLockCoverageTest {
         val body = appStateFunctionBody("sendNotificationReply", notificationReplySource())
         val sendIndex = body.indexOf("sendText(account, group, body)")
         val persistIndex = body.indexOf("completionStore.markCommittedMessage", startIndex = sendIndex)
-        val acceptedPendingIndex = body.indexOf("NotificationReplySendOutcome.AcceptedPending", startIndex = sendIndex)
+        val guard = "if (!committed) return@withGroupCommitLock NotificationReplySendOutcome.RetryableFailure"
+        val guardIndex = body.indexOf(guard, startIndex = persistIndex)
+        val outcomeIndex = body.indexOf("committedReplyOutcome(summary.acceptDisposition)", startIndex = guardIndex)
         assertTrue(
             "an accepted-pending reply must persist MDK's canonical id before reporting " +
                 "success, so crash recovery cannot resend it",
-            sendIndex >= 0 && persistIndex > sendIndex && acceptedPendingIndex > persistIndex,
+            sendIndex >= 0 && persistIndex > sendIndex && guardIndex > persistIndex && outcomeIndex > guardIndex,
+        )
+        val source = notificationReplySource().motionOwnerSource()
+        val outcome = functionBodyIn(source, "committedReplyOutcome", includeDeclaration = true)
+        assertTrue(
+            "the committed pending disposition must be reported as accepted",
+            "disposition == SendAcceptDispositionFfi.ACCEPTED_PENDING" in outcome &&
+                "NotificationReplySendOutcome.AcceptedPending" in outcome,
         )
     }
 

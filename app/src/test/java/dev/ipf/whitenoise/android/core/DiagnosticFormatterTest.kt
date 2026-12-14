@@ -198,6 +198,7 @@ class DiagnosticFormatterTest {
     fun laterDeviceGroupEventsNameOnlyTheAccount() {
         val expected =
             mapOf(
+                MarmotEventFfi.PeerPqKeyAlertsChanged("account-id", "alice") to "peer key alerts changed",
                 MarmotEventFfi.UnrecognizedSignInsChanged("account-id", "alice") to "unrecognized sign-ins changed",
                 MarmotEventFfi.CompromiseWarningChanged("account-id", "alice") to "compromise warning changed",
                 MarmotEventFfi.DeviceLinkChanged("account-id", "alice") to "device link changed",
@@ -385,6 +386,7 @@ class DiagnosticFormatterTest {
         assertFalse(DiagnosticFormatter.isNotReady(MarmotKitException.ChatWindowQuery("x")))
     }
 
+    /** Preserve typed failure categories without relying on the exception text or its private fields. */
     @Test
     fun typedMarmotFailuresUseStableCategories() {
         val cases =
@@ -394,6 +396,9 @@ class DiagnosticFormatterTest {
                 MarmotKitException.InvalidIdentity("bad") to "INVALID_INPUT",
                 MarmotKitException.UnknownGroup("a".repeat(64)) to "NOT_FOUND",
                 MarmotKitException.ExternalSignerRejected() to "CANCELLED",
+                MarmotKitException.ExternalSignerUnanswered("account") to "TIMEOUT",
+                MarmotKitException.PeerPqKeyUnconfirmed() to "PERMISSION_DENIED",
+                MarmotKitException.GroupDisbanding("group") to "RESOURCE_BUSY",
                 MarmotKitException.KeystoreUnavailable("locked") to "PLATFORM_UNAVAILABLE",
                 MarmotKitException.Io("disk") to "IO",
                 MarmotKitException.EncryptionFailed("cipher") to "CRYPTO_FAILURE",

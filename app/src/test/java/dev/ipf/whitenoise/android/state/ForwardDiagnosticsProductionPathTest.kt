@@ -71,6 +71,7 @@ class ForwardDiagnosticsProductionPathTest {
                         fileName = SOURCE_FILE,
                         mediaType = "text/plain",
                         sizeBytes = 4uL,
+                        verification = verifiedTestText(SOURCE_FILE),
                     )
                 "uploadMedia" ->
                     MediaUploadResultFfi(

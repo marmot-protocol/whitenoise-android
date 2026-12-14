@@ -25,6 +25,8 @@ class DeviceLinkRequestsTest {
                 DeviceLinkPromptStateFfi.CompetingRequests,
                 DeviceLinkPromptStateFfi.RateLimited(1u),
                 DeviceLinkPromptStateFfi.CannotLink(emptyList()),
+                DeviceLinkPromptStateFfi.UpdateNewDevice,
+                DeviceLinkPromptStateFfi.UpdateThisDevice,
                 DeviceLinkPromptStateFfi.TooManyDevices,
                 DeviceLinkPromptStateFfi.Linking,
             )

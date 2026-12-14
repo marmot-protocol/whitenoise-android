@@ -44,6 +44,7 @@ import dev.ipf.whitenoise.android.state.cancelBlockedLeave
 import dev.ipf.whitenoise.android.state.conversationNotifyMode
 import dev.ipf.whitenoise.android.state.conversationVibrationPattern
 import dev.ipf.whitenoise.android.state.inviteProfileToGroups
+import dev.ipf.whitenoise.android.state.isRetired
 import dev.ipf.whitenoise.android.state.offersLocalAbandonment
 import dev.ipf.whitenoise.android.state.profileAddableGroupsState
 import dev.ipf.whitenoise.android.ui.chats.newchat.DangerActionRow
@@ -207,8 +208,7 @@ internal fun GroupDetailsScreen(
         var showFolderCreate by showFolderCreateState
         val addingDmPeerToGroupsState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
         var addingDmPeerToGroups by addingDmPeerToGroupsState
-        // A requested picker stays closed until the roster is authoritative. This
-        // avoids excluding candidates against a stale or empty member snapshot.
+        // Wait for the roster so a stale or empty snapshot cannot exclude candidates.
         val showAddMemberState =
             rememberSaveable(controller.group.groupIdHex, appState.activeAccountRef) {
                 mutableStateOf(false)
@@ -264,7 +264,7 @@ internal fun GroupDetailsScreen(
         val clipboard = rememberClipboardCopier()
         val readOnlyInvite = controller.group.pendingConfirmation
         val isDm = controller.isDm
-        val groupTerminal = controller.group.disbanding || controller.group.disbanded
+        val groupTerminal = controller.group.disbanding || controller.group.isRetired
         val rosterReady = controller.memberRosterState == GroupRosterLoadState.READY
         val canEdit = controller.canEditGroupSettings
         // Presentation-only: a warm member seed plus the admin list on the group

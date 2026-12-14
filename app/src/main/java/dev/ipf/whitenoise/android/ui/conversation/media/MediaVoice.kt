@@ -743,8 +743,8 @@ private fun VoiceActionCircle(
     ) {
         sendingOverlay()
         Surface(
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            color = voiceActionContainerColor(action, actionVisual),
+            contentColor = voiceActionContentColor(action, actionVisual),
             shape = CircleShape,
             modifier = Modifier.size(40.dp),
         ) {
@@ -882,8 +882,7 @@ private fun voiceTimeText(
     }
 
 /**
- * Voice attachments need a file on disk for MediaPlayer; reuse the
- * downloaded plaintext to populate a stable per-message cache file so
+ * Reuse downloaded voice bytes in a stable per-message MediaPlayer file so
  * subsequent plays are instant. Own outgoing sends short-circuit through
  * the still-retained source bytes from the pending-attachments list while
  * the Blossom upload is in flight.
@@ -950,6 +949,7 @@ internal suspend fun materializeVoiceAttachmentSource(
                         attachmentKey,
                         file,
                         ciphertextSha256 = reference.ciphertextSha256,
+                        previewMediaType = "audio/*",
                         loadSource = resolveSource,
                     )
                 if (!published) throw java.io.IOException("attachment cache publication aborted for ${file.name}")

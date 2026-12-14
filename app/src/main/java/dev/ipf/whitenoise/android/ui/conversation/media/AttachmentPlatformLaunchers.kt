@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
+import dev.ipf.whitenoise.android.media.verifiedMime
 import dev.ipf.whitenoise.android.state.AttachmentOpenIntentClaim
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -222,6 +223,8 @@ internal suspend fun saveDocumentWithFallback(
     onFolderUnavailable: (() -> Unit)? = null,
     treeAccess: DocumentTreeAccess = AndroidDocumentTreeAccess,
 ): Boolean {
+    val name = source.documentVerification?.fileName ?: fileName
+    val type = source.documentVerification?.verifiedMime ?: mediaType
     val resolvedPreference =
         destinationPreference ?: withContext(Dispatchers.IO) { DocumentSaveDestinationPreferences.read(context) }
     val reportFolderUnavailable = {
@@ -234,8 +237,8 @@ internal suspend fun saveDocumentWithFallback(
             saveDocumentToDefaultDownloadsOrFallback(
                 context = context,
                 source = source,
-                fileName = fileName,
-                mediaType = mediaType,
+                fileName = name,
+                mediaType = type,
                 fallback = fallback,
                 beforePublish = beforePublish,
             )
@@ -243,7 +246,7 @@ internal suspend fun saveDocumentWithFallback(
             val selectDestination =
                 fallback ?: throw AttachmentSaveException(AttachmentSaveStage.DOCUMENT_DESTINATION_OPEN)
             beforePublish()
-            selectDestination(source, fileName, mediaType, beforePublish)
+            selectDestination(source, name, type, beforePublish)
             true
         }
         DocumentSaveDestinationMode.CHOSEN_FOLDER ->
@@ -251,8 +254,8 @@ internal suspend fun saveDocumentWithFallback(
                 context = context,
                 treeUri = resolvedPreference.parsedFolderTreeUri,
                 source = source,
-                fileName = fileName,
-                mediaType = mediaType,
+                fileName = name,
+                mediaType = type,
                 fallback = fallback,
                 beforePublish = beforePublish,
                 reportFolderUnavailable = reportFolderUnavailable,

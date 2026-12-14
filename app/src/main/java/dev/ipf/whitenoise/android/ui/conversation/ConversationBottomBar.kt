@@ -42,9 +42,9 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerSecretWarningHost
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
-import dev.ipf.whitenoise.android.ui.conversation.composer.DisbandedGroupComposerNotice
 import dev.ipf.whitenoise.android.ui.conversation.composer.FrozenGroupComposerNotice
 import dev.ipf.whitenoise.android.ui.conversation.composer.RemovedMemberComposerNotice
+import dev.ipf.whitenoise.android.ui.conversation.composer.TerminalGroupComposerNotice
 import dev.ipf.whitenoise.android.ui.conversation.composer.VoiceRecordingReview
 import dev.ipf.whitenoise.android.ui.conversation.composer.composerDraftOwnerKey
 import dev.ipf.whitenoise.android.ui.conversation.composer.rememberComposerSecretGuard
@@ -202,7 +202,7 @@ internal fun ConversationBottomBar(
                         )
                     ComposerGate.FROZEN -> FrozenGroupComposerNotice()
                     ComposerGate.DISBANDED ->
-                        DisbandedGroupComposerNotice(disbanded = controller.group.disbanded)
+                        TerminalGroupComposerNotice(controller)
                     ComposerGate.INVITE ->
                         ConversationInviteActions(
                             appState = appState,

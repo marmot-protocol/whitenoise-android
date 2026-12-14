@@ -1147,6 +1147,13 @@
     <string name="media_cancelling_download">Download wird abgebrochen</string>
     <string name="media_cancel_unconfirmed">Abbruch konnte nicht bestätigt werden</string>
     <string name="media_download_queued">In der Warteschlange für den Download</string>
+    <string name="media_queued_short">Wartend</string>
+    <string name="media_retrying_short">Wird wiederholt</string>
+    <string name="media_paused_short">Pausiert</string>
+    <string name="media_removed_short">Entfernt</string>
+    <string name="media_unavailable_short">Nicht verfügbar</string>
+    <string name="media_cancelling_short">Wird abgebrochen</string>
+    <string name="media_cancel_failed_short">Abbruch fehlgeschlagen</string>
     <string name="media_download_body_known">%1$s von %2$s</string>
     <string name="media_download_body_unknown">%1$s empfangen</string>
     <string name="media_upload_preparing_body">Wird vorbereitet: %1$s von %2$s</string>

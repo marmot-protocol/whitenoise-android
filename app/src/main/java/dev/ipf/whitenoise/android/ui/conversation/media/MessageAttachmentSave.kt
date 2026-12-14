@@ -108,13 +108,13 @@ private suspend fun saveMessageVideoAttachment(
             attachmentIndex = attachmentIndex,
             reference = reference,
             mine = context.mine,
-        ) { file ->
+        ) { video ->
             withContext(Dispatchers.IO) {
                 saveVideoToGallery(
                     context = context.androidContext,
-                    source = file,
-                    fileName = reference.fileName,
-                    mediaType = reference.mediaType,
+                    source = video.file,
+                    fileName = video.fileName,
+                    mediaType = video.mediaType,
                     beforePublish = context.requireOwner,
                 )
             }

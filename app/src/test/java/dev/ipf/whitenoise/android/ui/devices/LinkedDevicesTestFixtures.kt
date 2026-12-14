@@ -92,4 +92,5 @@ internal fun signIn(
     state = UnrecognizedSignInStateFfi.PROMPT,
     linkedBySlotIdHex = null,
     previouslyLinkedHere = false,
+    otherPqKey = false,
 )

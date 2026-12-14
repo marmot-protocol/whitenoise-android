@@ -66,7 +66,11 @@ internal fun deviceLinkRequestStep(
                 secondary = DeviceLinkAction.Close,
             )
         is DeviceLinkPromptStateFfi.CannotLink ->
+            DeviceLinkStep(title, R.string.link_request_missing_capability, secondary = DeviceLinkAction.Close)
+        DeviceLinkPromptStateFfi.UpdateNewDevice ->
             DeviceLinkStep(title, R.string.link_request_cannot_link, secondary = DeviceLinkAction.Close)
+        DeviceLinkPromptStateFfi.UpdateThisDevice ->
+            DeviceLinkStep(title, R.string.link_request_update_this, secondary = DeviceLinkAction.Close)
         DeviceLinkPromptStateFfi.TooManyDevices ->
             DeviceLinkStep(title, R.string.link_request_too_many, secondary = DeviceLinkAction.Close)
         DeviceLinkPromptStateFfi.Linking ->

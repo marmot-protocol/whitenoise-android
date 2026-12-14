@@ -14,11 +14,11 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarkdownAutolinkKindFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.whitenoise.android.media.PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.autolinkFixture
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.share.testAccount
 import kotlinx.coroutines.runBlocking
@@ -101,7 +101,7 @@ class PublicJpegMessagePreviewsFirstFrameTest {
                 listOf(
                     MarkdownBlockFfi.Paragraph(
                         listOf(
-                            MarkdownInlineFfi.Autolink(
+                            autolinkFixture(
                                 url,
                                 MarkdownAutolinkKindFfi.URI,
                                 MarkdownLinkDestinationKindFfi.WEB,

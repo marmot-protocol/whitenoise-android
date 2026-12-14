@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
@@ -12,6 +11,7 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isNonMember
+import dev.ipf.whitenoise.android.state.isRetired
 import dev.ipf.whitenoise.android.state.leaveKeepHistoryFromChatList
 import dev.ipf.whitenoise.android.state.prepareBulkLeaveKeepHistory
 
@@ -36,8 +36,8 @@ private fun ChatListItem.isAlreadyInactiveGroup(): Boolean =
     removed ||
         group.selfMembership.isNonMember() ||
         projection?.selfMembership?.isNonMember() == true ||
-        projection?.lifecycleState == GroupLifecycleStateFfi.DISBANDED ||
-        group.disbanded ||
+        projection?.lifecycleState?.isRetired == true ||
+        group.isRetired ||
         group.disbanding ||
         projection?.disbanding == true
 

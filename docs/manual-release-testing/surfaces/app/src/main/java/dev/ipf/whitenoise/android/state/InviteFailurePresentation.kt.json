@@ -194,6 +194,14 @@
         "test_ids": [
           "NCH-006"
         ]
+      },
+      {
+        "surface": "R.string.peer_key_contact_blocked",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/InviteFailurePresentation.kt",
+        "anchor": "R.string.peer_key_contact_blocked",
+        "test_ids": [
+          "SEC-025"
+        ]
       }
     ],
     "source_coverage": [

@@ -14,6 +14,7 @@ import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.media.holdCacheFileInUse
+import dev.ipf.whitenoise.android.media.permitsPreview
 import dev.ipf.whitenoise.android.media.releaseCacheFileInUse
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
@@ -242,9 +243,10 @@ private suspend fun decodeStoredPhoto(
         account,
         open = { appState.openNativeAttachment(request, ATTACHMENT_PRESENTATION_MAX_BYTES) },
     ) { plaintext ->
-        (plaintext as? AttachmentPlaintext.Lease)?.let { lease ->
+        val lease = plaintext as? AttachmentPlaintext.Lease
+        lease?.takeIf { it.verification?.permitsPreview("image/*") == true }?.let { image ->
             withContext(Dispatchers.IO + MediaTrustScope.element(domain)) {
-                decoder.decode(lease.file, STORED_THUMBNAIL_EDGE_PX)
+                decoder.decode(image.file, STORED_THUMBNAIL_EDGE_PX)
             }
         }
     }

@@ -6,6 +6,9 @@ import dev.ipf.marmotkit.GroupEventKindFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 /** A chat MDK quarantined because returning it to its latest state failed, which only a full restart can retry. */
 internal data class RewindRestoreFailure(
@@ -62,3 +65,11 @@ internal fun WhiteNoiseAppState.presentRewindRestoreFailure(failure: RewindResto
         AppText.Resource(R.string.quarantine_rewind_restore),
     )
 }
+
+/** On reconnect, show retained restore failures even if the event arrived between subscriptions. */
+internal suspend fun WhiteNoiseAppState.presentRestoreFailuresAfterReconnect(marmot: MarmotInterface) =
+    coroutineScope {
+        rewindRestoreFailuresOnOpen(marmot).forEach { failure ->
+            launch(Dispatchers.Main) { presentRewindRestoreFailure(failure) }
+        }
+    }

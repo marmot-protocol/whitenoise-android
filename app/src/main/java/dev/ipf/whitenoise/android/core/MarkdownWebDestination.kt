@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.core
 
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
+import dev.ipf.marmotkit.MarkdownLinkVerdictFfi
 
 /**
  * The destination of an MDK link, image or autolink that MDK labels `Web`, for code that fetches or lists it
@@ -9,8 +10,14 @@ import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
  */
 internal fun MarkdownInlineFfi.webDestinationOrNull(): String? =
     when (this) {
-        is MarkdownInlineFfi.Link -> dest.takeIf { classification == MarkdownLinkDestinationKindFfi.WEB }
+        is MarkdownInlineFfi.Link -> verdict.previewUrl(classification)
         is MarkdownInlineFfi.Image -> dest.takeIf { classification == MarkdownLinkDestinationKindFfi.WEB }
-        is MarkdownInlineFfi.Autolink -> url.takeIf { classification == MarkdownLinkDestinationKindFfi.WEB }
+        is MarkdownInlineFfi.Autolink -> verdict.previewUrl(classification)
         else -> null
     }
+
+/** Never extract or fetch the source of a blocked link, or bypass confirmation via a preview. */
+private fun MarkdownLinkVerdictFfi.previewUrl(classification: MarkdownLinkDestinationKindFfi): String? =
+    (this as? MarkdownLinkVerdictFfi.External)
+        ?.takeIf { classification == MarkdownLinkDestinationKindFfi.WEB && it.confirmationReasons.isEmpty() }
+        ?.url

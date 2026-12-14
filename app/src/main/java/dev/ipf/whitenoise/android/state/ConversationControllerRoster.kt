@@ -366,7 +366,7 @@ private fun ConversationController.reconcileBlockedLeaveReadback(
             !group.selfMembership.isGroupEviction()
     val settled =
         incoming.selfMembership.isGroupEviction() ||
-            incoming.disbanded ||
+            incoming.isRetired ||
             (freshLeaveReadback && incoming.hasSettledDeparture() && !resolution.containsLocalMember)
     if (restored || settled) {
         observedBlockedLeave = false

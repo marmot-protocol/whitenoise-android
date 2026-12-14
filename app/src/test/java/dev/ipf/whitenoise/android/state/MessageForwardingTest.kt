@@ -686,7 +686,7 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
                     resolveAuthoritativeReference = { authoritative },
                     downloadPlaintext = { reference ->
                         downloadedReference = reference
-                        sourceCacheBytes
+                        ForwardPlaintext(sourceCacheBytes)
                     },
                 )
             assertEquals(authoritative, downloadedReference)
@@ -710,7 +710,7 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
                     resolved = true
                     null
                 },
-                downloadPlaintext = { byteArrayOf(1) },
+                downloadPlaintext = { ForwardPlaintext(byteArrayOf(1)) },
             )
             assertFalse(resolved)
             var downloaded = false
@@ -720,7 +720,7 @@ internal class MessageForwardingTest : MessageForwardingTestBase() {
                     resolveAuthoritativeReference = { null },
                     downloadPlaintext = {
                         downloaded = true
-                        byteArrayOf(1)
+                        ForwardPlaintext(byteArrayOf(1))
                     },
                 )
                 fail("Expected unresolved optimistic reference to fail")

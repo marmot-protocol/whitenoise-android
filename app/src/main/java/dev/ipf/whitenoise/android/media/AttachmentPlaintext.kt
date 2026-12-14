@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.media
 
+import dev.ipf.marmotkit.AttachmentVerificationFfi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
@@ -12,6 +13,10 @@ import java.io.OutputStream
 /** Plaintext attachment data that may be memory-backed or an authenticated private-file lease. */
 internal interface AttachmentPlaintext : Closeable {
     val size: Long
+
+    /** Only native assets have a byte verdict. Pending sends and Android’s own draft caches do not. */
+    val verification: AttachmentVerificationFfi?
+        get() = null
 
     /** Streams the complete plaintext into [output] without transferring resource ownership. */
     fun copyTo(output: OutputStream)
@@ -32,6 +37,7 @@ internal interface AttachmentPlaintext : Closeable {
 
     class Lease internal constructor(
         private val lease: DiskByteCacheLease,
+        override val verification: AttachmentVerificationFfi? = null,
     ) : AttachmentPlaintext {
         val file: File
             get() = lease.file

@@ -1,0 +1,97 @@
+package dev.ipf.whitenoise.android.ui.navigation
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.ChatsController
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.applyGroupState
+import dev.ipf.whitenoise.android.state.isStitchedSuccessorOf
+import dev.ipf.whitenoise.android.state.readChatUpgrade
+
+/**
+ * Reopen a stitched conversation under its real identity so the timeline, drafts and actions use a fresh
+ * controller. An unstitched predecessor is re-read on open because the notice can age without a stream event.
+ */
+@Suppress("FunctionNaming")
+@Composable
+internal fun MainShellStateHolder.FollowChatUpgrade(
+    controller: ConversationController?,
+    chats: ChatsController,
+) {
+    if (controller == null || !controller.ownsRetainedForegroundPresentation) return
+    val selected = selectedChat.value ?: return
+    val previousId = selected.id
+    val live = controller.group
+    val cached = chats.groupRecordsById[previousId]
+    val successor = live.successorGroupIdHex ?: cached?.successorGroupIdHex
+    val verified = chats.upgrades.verified[previousId]
+    val known = successor != null && successor in chats.groupRecordsById
+    val retired = live.reinitialized || cached?.reinitialized == true || selected.group.reinitialized
+    if (retired || verified != null || live.isStitchedSuccessorOf(previousId)) {
+        LaunchedEffect(controller, previousId, live.groupIdHex, known, verified, chats.boundAccountRef) {
+            refreshSelectedChatUpgrade(controller, chats, previousId)
+        }
+    }
+}
+
+/** Keep the existing route for an unjoined group and never replace a more recent selection. */
+private suspend fun MainShellStateHolder.refreshSelectedChatUpgrade(
+    controller: ConversationController,
+    chats: ChatsController,
+    previousId: String,
+) {
+    val before = controller.group
+    val record = chats.readChatUpgrade(previousId) ?: return
+    if (!controller.ownsRetainedForegroundPresentation || selectedChat.value?.id != previousId) return
+    if (record.isStitchedSuccessorOf(previousId)) {
+        val item =
+            chats.chatItemForGroup(record.groupIdHex)
+                ?: ChatListItem(
+                    group = record,
+                    latest = null,
+                    otherMemberAccount = null,
+                    memberCount = 0,
+                    memberSnapshot = null,
+                )
+        dispatchShellNav(ShellNavEvent.OpenConversation(conversationRoute(item, selectedChatOpenContext.value)))
+    } else if (record.reinitialized && controller.group == before && before != record) {
+        controller.applyGroupState(record)
+    }
+}
+
+/** Keep immediate restoration for visible rows, deferring only the missing-id lookup to the effect. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun MainShellStateHolder.RestoreChatOnLaunch(
+    chats: ChatsController,
+    account: String?,
+) {
+    val owner = account ?: return
+    val previous = restoreConversationIfReady(chats, owner) ?: return
+    LaunchedEffect(chats, owner, previous, chats.bindEpoch, chats.appState.runtimeGeneration) {
+        resolveSavedUpgrade(chats, owner, previous)
+    }
+}
+
+/** Only the same route, owner and runtime may consume the authenticated replacement after process death. */
+internal suspend fun MainShellStateHolder.resolveSavedUpgrade(
+    chats: ChatsController,
+    owner: String,
+    previous: String,
+) {
+    val revision = shellNavigator.revision
+    val epoch = chats.bindEpoch
+    val generation = chats.appState.runtimeGeneration
+    val record = chats.readChatUpgrade(previous)
+    val current =
+        chats.isActiveBindEpoch(epoch) &&
+            chats.boundAccountRef == owner &&
+            chats.appState.activeAccountRef == owner &&
+            chats.appState.runtimeGeneration == generation &&
+            shellNavigator.revision == revision
+    if (current) {
+        val replacement = record?.takeIf { it.isStitchedSuccessorOf(previous) }?.groupIdHex
+        finishSavedChat(previous, owner, replacement?.let(chats::chatItemForGroup))
+    }
+}

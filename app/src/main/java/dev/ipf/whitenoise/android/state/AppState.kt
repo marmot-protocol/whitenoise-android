@@ -697,6 +697,7 @@ class WhiteNoiseAppState private constructor(
     /** Clears only the runtime that failed and immediately fences its permission callbacks. */
     private fun clearMarmotRuntime(runtime: AppMarmotRuntime) {
         if (marmotRuntime !== runtime) return
+        chatMuteOwner.upgrades.endBootstrap()
         StartupDiagnostics.unbindNative(runtime.marmot)
         HistoryBackupConditions.detach(runtime.marmot)
         AvatarImageLoader.clearStoredAvatars()
@@ -909,10 +910,9 @@ class WhiteNoiseAppState private constructor(
         private set
 
     private val accountInventory = AccountInventory(initialAccounts)
-
-    /** The last authoritative account list, published for observers that run with no Compose runtime. */
+    internal val retentionWakes = RetentionWakeSchedule(appContext)
+    internal val peerKeyChanges = PeerKeyChanges()
     internal val authoritativeAccounts = accountInventory.authoritativeAccounts
-
     var accounts by accountInventory::accounts
         private set
 
@@ -2627,6 +2627,7 @@ class WhiteNoiseAppState private constructor(
             phase = AppPhase.Failed(bootstrapFailure(error))
             if (error is CancellationException) throw error
         } finally {
+            chatMuteOwner.upgrades.endBootstrap()
             abandonStartupChatListPrefetch()
         }
     }
@@ -2685,16 +2686,14 @@ class WhiteNoiseAppState private constructor(
 
     /** Binds the consent projection before configuring and starting the process-owned native runtime. */
     @Suppress("LongMethod", "ThrowsCount") // Native startup stages share one terminal telemetry boundary.
-    private suspend fun startBootstrapRuntime(): AppMarmotRuntime =
-        withAccountLifetime {
-            startBootstrapRuntimeLocked()
-        }
+    private suspend fun startBootstrapRuntime(): AppMarmotRuntime = withAccountLifetime { startBootstrapRuntimeLocked() }
 
     private suspend fun startBootstrapRuntimeLocked(): AppMarmotRuntime {
         val startedAtElapsedMs = SystemClock.elapsedRealtime()
         return try {
             val opened = openBootstrapRuntimeLocked()
             publishMarmotRuntime(opened)
+            peerKeyChanges.invalidate()
             recordHostPerformanceSince(HostPerformanceOperationFfi.RUNTIME_INIT, startedAtElapsedMs)
             opened
         } catch (error: Throwable) {
@@ -2728,7 +2727,8 @@ class WhiteNoiseAppState private constructor(
                 appStateDebug { "bootstrap root=${runtime.rootPath}" }
                 startupPerformance.stage(PerformancePhase.PRIVACY_RUNTIME_CONFIGURATION) {
                     runtime.marmot.configurePrivacyRuntime()
-                    runtime.marmot.enforceAppOwnedAttachmentAcquisitionForKnownAccounts()
+                    val localAccounts = runtime.marmot.enforceAppOwnedAttachmentAcquisitionForKnownAccounts()
+                    indexLegacyAlertGroups(localAccounts, runtime.marmot)
                 }
             },
             start = { runtime ->

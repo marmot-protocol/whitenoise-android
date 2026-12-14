@@ -250,6 +250,9 @@ class AppStateImpersonationTest {
             leaveBlocked = false,
             disbanding = spec.disbanding,
             disbanded = spec.lifecycle == GroupLifecycleStateFfi.DISBANDED,
+            reinitialized = spec.lifecycle == GroupLifecycleStateFfi.REINITIALIZED,
+            successorGroupIdHex = null,
+            successorStatus = null,
             disbandRequest = null,
         )
 

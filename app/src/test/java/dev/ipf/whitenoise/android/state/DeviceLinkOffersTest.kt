@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.DeviceLinkSnapshotFfi
@@ -27,6 +28,31 @@ import java.lang.reflect.Proxy
 class DeviceLinkOffersTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val preferences = context.getSharedPreferences("device-link-offers-test", Context.MODE_PRIVATE)
+
+    /** An offer created during a speculative composition must remain usable by an already open app host. */
+    @Test
+    fun appHostReadsOffersEvenWhenTheCreatingCompositionWasDiscarded() {
+        val host = Snapshot.takeSnapshot()
+        try {
+            val creator = Snapshot.takeMutableSnapshot()
+            val offers =
+                try {
+                    creator.enter { DeviceLinkOffers(preferences) }
+                } finally {
+                    creator.dispose()
+                }
+            offers.recordSignIn(ACCOUNT, otherInstallationFound = true)
+            offers.openLinking(ACCOUNT)
+            host.enter {
+                assertEquals(ACCOUNT, offers.linkingFor)
+                assertEquals(DeviceLinkOfferStage.Reminder, offers.stage(ACCOUNT))
+            }
+            assertTrue(offers.takeStartRequest())
+            assertFalse(offers.takeStartRequest())
+        } finally {
+            host.dispose()
+        }
+    }
 
     /** Only MDK finding another installation counts; nothing found, an unchecked result and no notice do not. */
     @Test

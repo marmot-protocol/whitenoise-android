@@ -27,6 +27,8 @@ internal fun DeviceLinkPromptStateFfi.isUnanswered(): Boolean =
         DeviceLinkPromptStateFfi.CompetingRequests,
         is DeviceLinkPromptStateFfi.RateLimited,
         is DeviceLinkPromptStateFfi.CannotLink,
+        DeviceLinkPromptStateFfi.UpdateNewDevice,
+        DeviceLinkPromptStateFfi.UpdateThisDevice,
         DeviceLinkPromptStateFfi.TooManyDevices,
         -> true
         DeviceLinkPromptStateFfi.Linking,

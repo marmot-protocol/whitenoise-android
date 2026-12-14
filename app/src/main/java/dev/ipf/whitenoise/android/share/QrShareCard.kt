@@ -21,6 +21,7 @@ import dev.ipf.whitenoise.android.media.APP_INVITE_CARD_PREFIX
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.SharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
+import dev.ipf.whitenoise.android.media.scheduleSharedFileCleanup
 import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
 import dev.ipf.whitenoise.android.media.withSharedPlaintextWrite
 import kotlinx.coroutines.Dispatchers
@@ -123,7 +124,7 @@ internal object QrShareCardRenderer {
             withContext(Dispatchers.IO) { stageToFile(context, spec, APP_INVITE_CARD_PREFIX) }
         }
 
-    private fun stageToFile(
+    private suspend fun stageToFile(
         context: Context,
         spec: QrShareCardSpec,
         filePrefix: String,
@@ -144,6 +145,7 @@ internal object QrShareCardRenderer {
                 rendered.recycle()
             }
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            scheduleSharedFileCleanup(context)
             completed = true
             return StagedQrShareCard(OutboundShareStream(uri, "image/png"), file)
         } finally {

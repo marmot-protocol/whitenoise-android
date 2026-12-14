@@ -124,9 +124,10 @@ class AmberSignerController(
         return result
     }
 
+    /** Before the public key is known, an unanswered prompt has no account to attach to the timeout. */
     private fun approvalFailure(outcome: AmberActivityCoordinator.Outcome): MarmotKitException =
         when (outcome) {
-            AmberActivityCoordinator.Outcome.TimedOut -> MarmotKitException.ExternalSignerRejected()
+            AmberActivityCoordinator.Outcome.TimedOut -> MarmotKitException.ExternalSignerUnanswered("")
             AmberActivityCoordinator.Outcome.NoForegroundActivity,
             AmberActivityCoordinator.Outcome.AdmissionUnavailable,
             -> MarmotKitException.ExternalSignerUnavailable("")

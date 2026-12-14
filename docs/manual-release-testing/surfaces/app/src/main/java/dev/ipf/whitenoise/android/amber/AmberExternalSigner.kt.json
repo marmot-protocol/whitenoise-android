@@ -10,6 +10,14 @@
         "test_ids": [
           "ONB-012"
         ]
+      },
+      {
+        "surface": "Sign request timed out after launch",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/amber/AmberExternalSigner.kt",
+        "anchor": "MarmotKitException.ExternalSignerUnanswered(accountPubkey)",
+        "test_ids": [
+          "ONB-012"
+        ]
       }
     ]
   },

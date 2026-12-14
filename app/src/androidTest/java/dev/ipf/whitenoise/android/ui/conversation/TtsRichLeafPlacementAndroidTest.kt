@@ -12,6 +12,7 @@ import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
+import dev.ipf.marmotkit.MarkdownLinkVerdictFfi
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -180,6 +181,12 @@ class TtsRichLeafPlacementAndroidTest {
                                     title = null,
                                     children = listOf(MarkdownInlineFfi.Text(OMITTED_URL)),
                                     classification = MarkdownLinkDestinationKindFfi.WEB,
+                                    verdict =
+                                        MarkdownLinkVerdictFfi.External(
+                                            OMITTED_URL,
+                                            null,
+                                            emptyList(),
+                                        ),
                                 ),
                                 MarkdownInlineFfi.Text(" for $WORD_AFTER_URL."),
                             ),

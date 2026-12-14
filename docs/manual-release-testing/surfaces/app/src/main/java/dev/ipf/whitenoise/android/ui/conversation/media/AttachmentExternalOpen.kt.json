@@ -28,9 +28,9 @@
         ]
       },
       {
-        "surface": "Handoff copy takes the declared type's extension when the name disagrees",
+        "surface": "The file handed to another app uses its verified type and excludes risky or mismatched files",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentExternalOpen.kt",
-        "anchor": "internal fun documentHandoffExtension(",
+        "anchor": "verification?.canOpenDocument(",
         "test_ids": [
           "MED-089"
         ]

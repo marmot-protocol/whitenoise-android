@@ -42,6 +42,17 @@ internal fun ConversationController.recordMembershipProjectionArrival(change: Ti
     }
 }
 
+/** A committed local send can introduce the first retention deadline even before its relay echo. */
+private fun ConversationController.prepareForProjection(
+    messageId: String,
+    localSend: Boolean,
+) {
+    if (messageId in pendingTimelineRemovedMessageIds) {
+        pendingTimelineRemovedMessageIds = pendingTimelineRemovedMessageIds - messageId
+    }
+    if (localSend) appState.retentionWakes.invalidate()
+}
+
 /** Installs a native row; peer receipts reconcile only exact send ownership, never same-content legacy guesses. */
 internal fun ConversationController.upsertProjectedRecord(
     record: TimelineMessageRecordFfi,
@@ -50,12 +61,8 @@ internal fun ConversationController.upsertProjectedRecord(
     preparedAction: AppMessageRecordFfi? = null,
 ): AppMessageRecordFfi {
     val reconcilesSend = reconcileOptimistic || record.recipientConfirmed
-    if (record.messageIdHex in pendingTimelineRemovedMessageIds) {
-        pendingTimelineRemovedMessageIds = pendingTimelineRemovedMessageIds - record.messageIdHex
-    }
-    // Defensive guard against the Rust core re-emitting an identical
-    // record (own-publish + own-relay-echo both fire
-    // `timeline_changes_for_event` for the same kind-9). Without this,
+    prepareForProjection(record.messageIdHex, reconcileOptimistic)
+    // A publish and its echo can emit the same record. Without this guard,
     // the remove-then-reinsert pair below briefly empties the bubble
     // from the timeline and Compose renders the "vanished + reappeared"
     // frame as a visible duplicate flash on large media bubbles.

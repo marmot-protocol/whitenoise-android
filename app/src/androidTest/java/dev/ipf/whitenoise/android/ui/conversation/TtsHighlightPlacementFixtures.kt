@@ -27,6 +27,7 @@ import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
+import dev.ipf.marmotkit.MarkdownLinkVerdictFfi
 import dev.ipf.marmotkit.MarkdownListItemFfi
 import dev.ipf.marmotkit.MarkdownListKindFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
@@ -205,6 +206,12 @@ internal object TtsHighlightPlacementFixtures {
                                     title = null,
                                     children = listOf(MarkdownInlineFfi.Text("a link")),
                                     classification = MarkdownLinkDestinationKindFfi.WEB,
+                                    verdict =
+                                        MarkdownLinkVerdictFfi.External(
+                                            "https://example.com/docs",
+                                            null,
+                                            emptyList(),
+                                        ),
                                 ),
                                 MarkdownInlineFfi.Text("."),
                             ),
@@ -319,6 +326,9 @@ internal object TtsHighlightPlacementFixtures {
             disbanding = false,
             disbandRequest = null,
             disbanded = false,
+            reinitialized = false,
+            successorGroupIdHex = null,
+            successorStatus = null,
             welcomerAccountIdHex = null,
             viaWelcomeMessageIdHex = null,
         )
