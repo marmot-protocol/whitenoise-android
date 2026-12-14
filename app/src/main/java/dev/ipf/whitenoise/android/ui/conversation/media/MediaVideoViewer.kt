@@ -333,7 +333,8 @@ internal fun VideoViewerUnavailable(
     }
 }
 
-private fun shouldLoadVideoViewerFile(
+@VisibleForTesting
+internal fun shouldLoadVideoViewerFile(
     isCurrent: Boolean,
     localFile: java.io.File?,
     playbackInvalidated: Boolean,
@@ -368,8 +369,9 @@ private suspend fun resolveVideoViewerFileSafely(
         null
     }
 
+@VisibleForTesting
 @Suppress("TooGenericExceptionCaught", "SwallowedException", "LongParameterList")
-private fun retryVideoPlaybackInViewer(
+internal fun retryVideoPlaybackInViewer(
     controller: ConversationController,
     scope: kotlinx.coroutines.CoroutineScope,
     playbackRecoveryJob: androidx.compose.runtime.MutableState<Job?>,
@@ -379,6 +381,16 @@ private fun retryVideoPlaybackInViewer(
     reference: MediaAttachmentReferenceFfi,
     mine: Boolean,
     onStateChange: (cacheInvalidating: Boolean, playbackInvalidated: Boolean, recovered: java.io.File?) -> Unit,
+    recover: suspend () -> java.io.File? = {
+        recoverVideoViewerFileAfterPlaybackFailure(
+            context = context,
+            controller = controller,
+            messageIdHex = messageIdHex,
+            attachmentIndex = attachmentIndex,
+            reference = reference,
+            mine = mine,
+        )
+    },
 ) {
     controller.retryAttachmentTransfer(
         messageIdHex,
@@ -387,16 +399,12 @@ private fun retryVideoPlaybackInViewer(
             onStateChange(true, true, null)
             playbackRecoveryJob.value =
                 scope.launch {
-                    val recovered =
-                        recoverVideoViewerFileAfterPlaybackFailure(
-                            context = context,
-                            controller = controller,
-                            messageIdHex = messageIdHex,
-                            attachmentIndex = attachmentIndex,
-                            reference = reference,
-                            mine = mine,
-                        )
-                    onStateChange(false, recovered == null, recovered)
+                    var recovered: java.io.File? = null
+                    try {
+                        recovered = recover()
+                    } finally {
+                        onStateChange(false, recovered == null, recovered)
+                    }
                 }
         },
         onFailure = { onStateChange(false, true, null) },
