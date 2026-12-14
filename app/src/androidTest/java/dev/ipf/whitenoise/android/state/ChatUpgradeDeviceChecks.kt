@@ -71,6 +71,29 @@ internal suspend fun verifyChatUpgradeOnDevice(
     assertFalse(tokens.isValid(pin))
 }
 
+/** Exercise the first push on the other participant with no bound chat list or app mute settings. */
+internal suspend fun verifyBackgroundChannelUpgrade(
+    app: WhiteNoiseAppState,
+    head: String,
+) {
+    val account = checkNotNull(app.activeAccountRef)
+    val old = UUID.randomUUID().toString().replace("-", "")
+    try {
+        app.prepareChatPreferences(account, old) { _, _ -> null }
+        seedChannel(app, account, old)
+        val seen = mutableListOf<String>()
+        app.prepareChatPreferences(account, head) { owner, id ->
+            seen += id
+            head.takeIf { owner == account && id == old }
+        }
+        assertTrue(old in seen)
+        verifyChannel(app, account, head)
+    } finally {
+        app.removePinnedConversationShortcuts(account, head)
+        app.removePinnedConversationShortcuts(account, old)
+    }
+}
+
 /** Replay the same authenticated answer, as a second full snapshot or a late notification would. */
 private suspend fun resolveReplacement(
     app: WhiteNoiseAppState,
@@ -116,7 +139,9 @@ private fun seedChannel(
     val shortcut = checkNotNull(conversationShortcutId(account, id))
     val parent = ConversationNotificationChannels.primaryMessageParent(true).id
     val channels = ConversationNotificationChannels
-    checkNotNull(channels.ensureConversationChannel(app.appContext, parent, shortcut, accountRef = account))
+    checkNotNull(
+        channels.ensureConversationChannel(app.appContext, parent, shortcut, accountRef = account, groupIdHex = id),
+    )
 }
 
 /** Read back the new child from the system service rather than an in-memory route. */

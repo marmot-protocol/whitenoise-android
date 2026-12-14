@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import dev.ipf.whitenoise.android.media.sandbox.installLocalStoreTestKeys
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationChannels
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationRoutingPreferences
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationScope
@@ -100,6 +101,33 @@ class ChatUpgradeMigrationTest {
             app.moveChatPreferences(owner, old, head)
             assertEquals(ConversationNotificationScope.CUSTOM_FOR_THIS_CHAT, prefs.get(target, category))
         }
+
+    /** Losing the optional migration index cannot suppress an otherwise deliverable message. */
+    @Test
+    fun channelCreationSurvivesAnUnavailableInventoryKey() {
+        val context = appState().appContext
+        NotificationChannels.ensureChannels(context)
+        val shortcut = checkNotNull(conversationShortcutId(OTHER_ACCOUNT, old))
+        val parent = NotificationChannelSpec.GROUP_MESSAGES.id
+        try {
+            ChatUpgradeResources.installKeyProvider(
+                object : SecureStoreKeyProvider {
+                    override fun secretKey(): Nothing = throw java.security.ProviderException("unavailable")
+                },
+            )
+            val child =
+                ConversationNotificationChannels.ensureConversationChannel(
+                    context,
+                    parent,
+                    shortcut,
+                    accountRef = OTHER_ACCOUNT,
+                    groupIdHex = old,
+                )
+            assertEquals(ConversationNotificationChannels.conversationChannelId(parent, shortcut), child)
+        } finally {
+            installLocalStoreTestKeys()
+        }
+    }
 
     /** A channel created after bootstrap is the only local choice when the first background push arrives. */
     @Test

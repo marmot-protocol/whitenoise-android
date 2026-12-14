@@ -125,11 +125,10 @@ internal class VoiceDraftStore(
         val pending = readMetadata(from, PENDING_METADATA)
         if (pending != null && !publishPending(from, pending)) return false
         val original = readMetadata(from) ?: return !File(from, METADATA).exists()
-        if (readMetadata(to, PENDING_METADATA) != null || readMetadata(to) != null) return false
+        // A stale index must not become readable as soon as the staged file appears.
+        if (File(to, PENDING_METADATA).isFile || File(to, METADATA).isFile) return false
         if (!to.isDirectory && !to.mkdirs()) return false
-        val source = migrateLegacyPlaintextDraft(from, original)
-        if (!VoiceDraftCipher.isEncryptedDraft(source.file) || readMetadata(from)?.file != source.file) return false
-        if (source.file.parentFile != from || !source.file.name.startsWith(TAKE_PREFIX)) return false
+        val source = indexedTransferSource(from, original) ?: return false
         val target = File(to, source.file.name)
         if (!VoiceDraftCipher.rewrap(source.file, target)) return false
         if (!File(from, METADATA).renameTo(File(to, PENDING_METADATA))) {
@@ -139,6 +138,16 @@ internal class VoiceDraftStore(
         source.file.delete()
         publishPending(to, source.copy(file = target))
         return true
+    }
+
+    /** Only hand off an index that names the final encrypted take in its own directory. */
+    private fun indexedTransferSource(
+        from: File,
+        original: VoiceDraft,
+    ): VoiceDraft? {
+        if (original.file.parentFile != from || !original.file.name.startsWith(TAKE_PREFIX)) return null
+        val source = migrateLegacyPlaintextDraft(from, original)
+        return source.takeIf { VoiceDraftCipher.isEncryptedDraft(it.file) && readMetadata(from)?.file == it.file }
     }
 
     /** Records why capture stopped on its own, or clears it once the chat has explained it. */
@@ -151,8 +160,12 @@ internal class VoiceDraftStore(
         return synchronized(chatLockFor(dir)) {
             val updated = draft.copy(stopReason = reason)
             if (draft.file.isFile && consumptionMarkers(dir).none(File::isFile)) {
-                val index = if (readMetadata(dir, PENDING_METADATA)?.file == draft.file) PENDING_METADATA else METADATA
-                writeMetadata(File(dir, index), updated)
+                // A callback from a retired owner must never re-index leftover ciphertext.
+                val pending = readMetadata(dir, PENDING_METADATA)
+                if ((pending ?: readMetadata(dir))?.file == draft.file) {
+                    val index = if (pending == null) METADATA else PENDING_METADATA
+                    writeMetadata(File(dir, index), updated)
+                }
             }
             updated
         }

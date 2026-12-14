@@ -146,6 +146,7 @@ class DirectMessageAdminFfiIntegrationTest {
                 bob.acceptWelcome(group)
                 val joined = alice.native.groupDetails(alice.account.label, group).group
                 verifyChatUpgradeOnDevice(alice.state, joined)
+                verifyBackgroundChannelUpgrade(bob.state, group)
                 bob.native.sendText(bob.account.label, group, "message after migration")
             }
         }

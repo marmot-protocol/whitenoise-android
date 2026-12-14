@@ -53,6 +53,7 @@ class VoiceDraftStoreTest {
             assertTrue(blocker.mkdir())
             assertTrue(store.moveDraft(key, next))
             original.file.writeBytes(sourceBytes)
+            store.withStopReason(key, original, VoiceRecordingStopReason.LimitReached)
             assertTrue(blocker.delete())
             val restarted = VoiceDraftStore(folder.root)
             assertEquals(VoiceDraftRecovery.None, restarted.recover(key))

@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.VibrationEffect
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatUpgradeResources
+import dev.ipf.whitenoise.android.state.appStateDebug
 
 /**
  * Per-conversation notification channels linked via [NotificationChannel.setConversationId].
@@ -154,7 +155,9 @@ object ConversationNotificationChannels {
                 beforeCreate = {
                     // Only the caller knows the id behind Android's one-way shortcut hash.
                     if (accountRef != null && groupIdHex != null) {
-                        ChatUpgradeResources(context).remember(accountRef, listOf(groupIdHex), isWriteAllowed)
+                        runCatching {
+                            ChatUpgradeResources(context).remember(accountRef, listOf(groupIdHex), isWriteAllowed)
+                        }.onFailure { appStateDebug(it) { "channel upgrade inventory unavailable" } }
                     }
                 },
             )?.also {
