@@ -18,6 +18,41 @@ class VoiceDraftStoreTest {
     @get:Rule val folder = TemporaryFolder()
     private val key = VoiceNoteKey("account-label", "ab".repeat(32))
 
+    /** The encryption binds each take to its account and chat path, even after process death. */
+    @Test
+    fun upgradeRewrapsTheDraftAndRespectsNewerTakes() {
+        val store = VoiceDraftStore(folder.root)
+        val next = VoiceNoteKey(key.accountRef, "cd".repeat(32))
+        val original = checkNotNull(store.commit(key, recording(store, "voice-one.m4a"), 2500L, null))
+        assertFalse(store.moveDraft(key, next.copy(accountRef = "other")))
+        assertTrue(store.moveDraft(key, next))
+        val restarted = VoiceDraftStore(folder.root)
+        val moved = (restarted.recover(next) as VoiceDraftRecovery.Ready).draft
+        assertFalse(original.file.exists())
+        assertTrue(VoiceDraftStore.isEncryptedDraft(moved.file))
+        assertTrue(minimalCleanM4aBytes().contentEquals(VoiceDraftStore.readAudioBytes(moved.file)))
+        assertEquals(VoiceDraftRecovery.None, restarted.recover(key))
+        checkNotNull(store.commit(key, recording(store, "voice-two.m4a"), 3000L, null))
+        assertTrue(store.moveDraft(key, next))
+        assertEquals(VoiceDraftRecovery.Ready(moved), restarted.recover(next))
+        assertEquals(VoiceDraftRecovery.None, restarted.recover(key))
+    }
+
+    /** A blocked journal write must leave the original usable for the next migration attempt. */
+    @Test
+    fun upgradeRetriesAfterInterruptedPublication() {
+        val store = VoiceDraftStore(folder.root)
+        val next = VoiceNoteKey(key.accountRef, "cd".repeat(32))
+        val original = checkNotNull(store.commit(key, recording(store, "voice-1.m4a"), 2500L, null))
+        val blocker = File(store.recordingDirectory(next), "take.pending.json.tmp")
+        assertTrue(blocker.mkdir())
+        assertFalse(store.moveDraft(key, next))
+        assertEquals(VoiceDraftRecovery.Ready(original), store.recover(key))
+        assertFalse(blocker.exists())
+        assertTrue(VoiceDraftStore(folder.root).moveDraft(key, next))
+        assertTrue(store.recover(next) is VoiceDraftRecovery.Ready)
+    }
+
     @Test
     fun committedTakeIsRenamedAndRecoveredAfterRestart() {
         val store = VoiceDraftStore(folder.root)

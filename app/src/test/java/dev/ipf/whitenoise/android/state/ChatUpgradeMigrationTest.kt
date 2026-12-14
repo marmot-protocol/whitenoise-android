@@ -1,0 +1,141 @@
+package dev.ipf.whitenoise.android.state
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import dev.ipf.whitenoise.android.notifications.ConversationNotificationChannels
+import dev.ipf.whitenoise.android.notifications.ConversationNotificationRoutingPreferences
+import dev.ipf.whitenoise.android.notifications.ConversationNotificationScope
+import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
+import dev.ipf.whitenoise.android.notifications.NotificationChannels
+import dev.ipf.whitenoise.android.notifications.OverridableConversationNotificationCategory
+import dev.ipf.whitenoise.android.notifications.PinnedConversationTokens
+import dev.ipf.whitenoise.android.notifications.conversationShortcutId
+import dev.ipf.whitenoise.android.notifications.setPinnedConversationTestKey
+import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.ACCOUNT
+import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.OTHER_ACCOUNT
+import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.appState
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import javax.crypto.spec.SecretKeySpec
+
+/** A complete snapshot may be the first time this installation sees the successor. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class ChatUpgradeMigrationTest {
+    private val old = "aa11"
+    private val head = "bb22"
+
+    /** Retry between store writes, including a newer head preference and a second account. */
+    @Test
+    fun interruptedMigrationResumesFromRemainingChoices() =
+        runTest {
+            val app = appState()
+            val folders = app.chatFolderPreferences
+            val manual = checkNotNull(folders.createFolder(ACCOUNT, "Manual")).id
+            val smart = checkNotNull(folders.createFolder(ACCOUNT, "Smart")).id
+            val newer = checkNotNull(folders.createFolder(ACCOUNT, "Newer")).id
+            folders.setChatInFolder(ACCOUNT, manual, old, true)
+            folders.excludeChat(ACCOUNT, smart, old)
+            folders.setChatInFolder(ACCOUNT, newer, old, true)
+            folders.excludeChat(ACCOUNT, newer, head)
+            val speech = app.ttsAutoReadPreferences
+            speech.setConversationOverride(ACCOUNT, old, TtsAutoReadOverride.ON)
+            speech.setConversationOverride(OTHER_ACCOUNT, old, TtsAutoReadOverride.OFF)
+            folders.moveChatFolders(ACCOUNT, old, head)
+            val restarted = appState()
+            assertTrue(old in restarted.chatPreferenceIds(ACCOUNT, emptyList()))
+            val owner = checkNotNull(restarted.chatUpgradeOwner(ACCOUNT))
+            restarted.moveChatPreferences(owner, old, head)
+            restarted.ttsAutoReadPreferences.setConversationOverride(ACCOUNT, head, TtsAutoReadOverride.OFF)
+            restarted.moveChatPreferences(owner, old, head)
+            val persisted = ChatFolderPreferences(app.appContext)
+            assertEquals(setOf(head), persisted.membershipFor(ACCOUNT, manual))
+            assertEquals(setOf(head), persisted.excludedChats(ACCOUNT, smart))
+            assertEquals(setOf(head), persisted.excludedChats(ACCOUNT, newer))
+            assertTrue(persisted.membershipFor(ACCOUNT, newer).isEmpty())
+            val overrides = TtsAutoReadPreferences(app.appContext)
+            assertNull(overrides.overrideFor(ACCOUNT, old))
+            assertEquals(TtsAutoReadOverride.OFF, overrides.overrideFor(ACCOUNT, head))
+            assertEquals(TtsAutoReadOverride.OFF, overrides.overrideFor(OTHER_ACCOUNT, old))
+        }
+
+    /** Explicit inheritance must survive even if Android retains a dormant custom channel. */
+    @Test
+    fun platformSettingsSurviveReplayAndRespectNewerChoices() =
+        runTest {
+            val app = appState()
+            val context = app.appContext
+            NotificationChannels.ensureChannels(context)
+            val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
+            val source = checkNotNull(conversationShortcutId(ACCOUNT, old))
+            val target = checkNotNull(conversationShortcutId(ACCOUNT, head))
+            val category = OverridableConversationNotificationCategory.REACTIONS
+            val parent = NotificationChannelSpec.REACTIONS.id
+            val original = ConversationNotificationChannels.conversationChannelId(parent, source)
+            val replacement = ConversationNotificationChannels.conversationChannelId(parent, target)
+            val channel = NotificationChannel(original, "Source", NotificationManager.IMPORTANCE_LOW)
+            channel.setConversationId(parent, source)
+            channel.setShowBadge(false)
+            manager.createNotificationChannel(channel)
+            val prefs = ConversationNotificationRoutingPreferences(context)
+            prefs.set(source, category, ConversationNotificationScope.USE_GLOBAL_DEFAULT)
+            val owner = checkNotNull(app.chatUpgradeOwner(ACCOUNT))
+            app.moveChatPreferences(owner, old, head)
+            val child = checkNotNull(manager.getNotificationChannel(replacement))
+            assertEquals(NotificationManager.IMPORTANCE_LOW, child.importance)
+            assertFalse(child.canShowBadge())
+            assertEquals(ConversationNotificationScope.USE_GLOBAL_DEFAULT, prefs.get(target, category))
+            assertNull(prefs.get(source, category))
+            prefs.set(target, category, ConversationNotificationScope.CUSTOM_FOR_THIS_CHAT)
+            app.moveChatPreferences(owner, old, head)
+            assertEquals(ConversationNotificationScope.CUSTOM_FOR_THIS_CHAT, prefs.get(target, category))
+        }
+
+    /** The original pin is valid across two upgrades, but its credentials die before the head is removed. */
+    @Test
+    fun oldLauncherAuthorityIsNeverRetargetedAndIsRevokedOnRemoval() =
+        runTest {
+            setPinnedConversationTestKey(SecretKeySpec(ByteArray(32) { it.toByte() }, "AES"))
+            try {
+                val app = appState()
+                val tokens = PinnedConversationTokens.create(app.appContext)
+                val first = old.repeat(8)
+                val second = head.repeat(8)
+                val last = "cc33".repeat(8)
+                val pin = checkNotNull(tokens.issue(ACCOUNT, first))
+                val peer = checkNotNull(tokens.issue(OTHER_ACCOUNT, first))
+                val owner = checkNotNull(app.chatUpgradeOwner(ACCOUNT))
+                app.moveChatPreferences(owner, first, second)
+                app.moveChatPreferences(owner, second, last)
+                val index = ChatUpgradeResources(app.appContext)
+                assertEquals(setOf(first, second), index.predecessors(ACCOUNT, last))
+                assertTrue(tokens.isValid(pin))
+                app.withRevokedPinnedTarget(ACCOUNT, last) { assertFalse(tokens.isValid(pin)) }
+                app.removePinnedConversationShortcuts(ACCOUNT, last)
+                assertTrue(index.entries(ACCOUNT).isEmpty())
+                assertTrue(tokens.isValid(peer))
+            } finally {
+                setPinnedConversationTestKey(null)
+            }
+        }
+
+    /** Either folder map alone must be enough to find a retired id. */
+    @Test
+    fun exclusionsAndManualChatsAreDiscoverableAfterRestart() =
+        runTest {
+            val app = appState()
+            val folders = app.chatFolderPreferences
+            val id = checkNotNull(folders.createFolder(ACCOUNT, "Example")).id
+            folders.excludeChat(ACCOUNT, id, old)
+            folders.setChatInFolder(ACCOUNT, id, head, true)
+            assertEquals(setOf(old, head), appState().chatPreferenceIds(ACCOUNT, emptyList()))
+            assertTrue(app.chatPreferenceIds(OTHER_ACCOUNT, emptyList()).isEmpty())
+        }
+}

@@ -104,6 +104,24 @@ internal object VoiceDraftCipher {
         }
     }
 
+    /** The chat directory is authenticated. Re-seal a verified take in memory for its new location. */
+    fun rewrap(
+        source: File,
+        target: File,
+    ): Boolean {
+        val temp = File(target.parentFile, "${target.name}.tmp")
+        return runCatching {
+            val bytes = readAudioBytes(source) ?: return false
+            try {
+                EncryptedFileEnvelope.writeEncryptedFile(temp, bytes, keyProvider, aadFor(target))
+                temp.renameTo(target)
+            } finally {
+                bytes.fill(0)
+                temp.delete()
+            }
+        }.getOrDefault(false)
+    }
+
     /** Returns plaintext M4A bytes for [file], decrypting in memory when [file] is an encrypted draft. */
     @Suppress("ReturnCount")
     fun readAudioBytes(file: File): ByteArray? {

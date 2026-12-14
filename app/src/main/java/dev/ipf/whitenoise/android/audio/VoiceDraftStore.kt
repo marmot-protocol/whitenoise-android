@@ -91,6 +91,50 @@ internal class VoiceDraftStore(
         }
     }
 
+    /**
+     * Lock in path order so two concurrent upgrades cannot deadlock. Only finished takes participate.
+     * A complete pending index is recoverable after process death, even if its final rename fails.
+     */
+    fun moveDraft(
+        old: VoiceNoteKey,
+        head: VoiceNoteKey,
+    ): Boolean {
+        if (old.accountRef != head.accountRef || old == head) return false
+        val from = directory(old)
+        val to = directory(head)
+        val (first, second) = listOf(from, to).sortedBy { it.path }
+        return synchronized(chatLockFor(first)) {
+            synchronized(chatLockFor(second)) {
+                transferLocked(old, from, to)
+            }
+        }
+    }
+
+    /** An existing successor take wins. Never retire the source until a successor is recoverable. */
+    @Suppress("ReturnCount")
+    private fun transferLocked(
+        old: VoiceNoteKey,
+        from: File,
+        to: File,
+    ): Boolean {
+        if (!finishConsumption(from) || !finishConsumption(to)) return false
+        val source = readMetadata(from, PENDING_METADATA) ?: readMetadata(from) ?: return false
+        val existing = readMetadata(to, PENDING_METADATA) ?: readMetadata(to)
+        if (existing == null) {
+            if (!to.isDirectory && !to.mkdirs()) return false
+            val target = File(to, "$TAKE_PREFIX${System.nanoTime()}.$ENCRYPTED_EXTENSION")
+            val draft = source.copy(file = target)
+            val pending = File(to, PENDING_METADATA)
+            if (!writeMetadata(pending, draft)) return false
+            if (!VoiceDraftCipher.rewrap(source.file, target)) {
+                pending.delete()
+                return false
+            }
+            publishPending(to, draft)
+        }
+        return delete(old, source.file)
+    }
+
     /** Records why capture stopped on its own, or clears it once the chat has explained it. */
     fun withStopReason(
         key: VoiceNoteKey,

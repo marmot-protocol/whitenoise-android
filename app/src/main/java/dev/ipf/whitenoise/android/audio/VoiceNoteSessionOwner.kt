@@ -319,6 +319,49 @@ internal class VoiceNoteSessionOwner(
         }
     }
 
+    /** Fence both recorder paths while moving a finished take. Recovery never runs over live capture. */
+    @Suppress("ReturnCount")
+    suspend fun moveDraft(
+        old: VoiceNoteKey,
+        head: VoiceNoteKey,
+        stillCurrent: () -> Boolean,
+    ) {
+        val keys = listOf(old, head)
+        for (key in keys) {
+            pendingCommits[key]?.job?.join()
+            recoveries[key]?.job?.join()
+        }
+        if (!stillCurrent() || keys.any { !availableForUpgrade(it) }) return
+        purgingChats.addAll(keys)
+        try {
+            withContext(kotlinx.coroutines.NonCancellable) {
+                if (withContext(io) { store.moveDraft(old, head) }) {
+                    drafts.remove(old)
+                    restoredFiles.remove(old)
+                    sendOnArrival.remove(old)
+                    invalidateDraftIndex()
+                    recovered.remove(head)
+                }
+            }
+        } finally {
+            keys.forEach { purgingChats.remove(it) }
+            val bound = head in controllers && head !in drafts
+            if (bound && stillCurrent() && recovered.add(head)) recover(head)
+            reloadDraftIndex()
+        }
+    }
+
+    /** Check the eviction fence on its owner thread, including captures which started during a join. */
+    private fun availableForUpgrade(key: VoiceNoteKey): Boolean {
+        val controller = controllers[key]
+        return !isPurging(key) &&
+            store.canRecord(key) &&
+            key !in recoveries &&
+            key !in pendingCommits &&
+            controller?.isRecording != true &&
+            controller?.isFinalizing != true
+    }
+
     fun foregroundRecorder(token: String): VoiceRecordingController? {
         val (key, requestedToken) = foregroundRequest ?: return null
         return controllers[key].takeIf { token == requestedToken }

@@ -88,6 +88,9 @@ internal class ConversationNotificationRouting(
     val state: StateFlow<Map<ConversationNotificationRoutingKey, ConversationNotificationScope>> =
         preferences.state
 
+    /** Move explicit global defaults as well as custom choices so old child channels stay inactive. */
+    fun moveScopes(aliases: Map<String, String>) = preferences.moveScopes(aliases)
+
     /** Forgets per-chat category choices for a wiped account's [shortcutIds]. */
     fun forgetShortcuts(shortcutIds: Set<String>) = preferences.forgetShortcuts(shortcutIds)
 
@@ -330,6 +333,20 @@ internal class ConversationNotificationRoutingPreferences(
             }
             persist(current + (key to scope))
         }
+
+    /** Merge from disk under the same lock as setting a choice or wiping a conversation. */
+    fun moveScopes(aliases: Map<String, String>) {
+        synchronized(mutationLock) {
+            val current = read(preferences)
+            val next = current.toMutableMap()
+            for ((key, scope) in current) {
+                val id = aliases[key.shortcutId] ?: continue
+                next.remove(key)
+                next.putIfAbsent(key.copy(shortcutId = id), scope)
+            }
+            if (next != current) check(persist(next)) { "chat notification scopes not saved" }
+        }
+    }
 
     /** Drops every category choice for [shortcutIds], such as a wiped account's conversations. */
     fun forgetShortcuts(shortcutIds: Set<String>) {

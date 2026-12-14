@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.state
 import androidx.compose.runtime.mutableStateMapOf
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
+import dev.ipf.whitenoise.android.audio.VoiceNoteKey
+import dev.ipf.whitenoise.android.notifications.copyUpgradedChannels
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -65,10 +67,37 @@ internal suspend fun WhiteNoiseAppState.moveChatPreferences(
     withContext(Dispatchers.IO) {
         val account = owner.label
         if (chatUpgradeOwner(account) != owner) return@withContext
+        val resources = conversationAlertPreferences.resources
+        val platform =
+            runCatchingCancellable {
+                resources.remember(account, listOf(previousId))
+                appContext.copyUpgradedChannels(account, previousId, currentId, conversationNotificationRouting) {
+                    chatUpgradeOwner(account) == owner
+                }
+            }.onFailure { appStateDebug(it) { "chat platform upgrade pending" } }
+        if (chatUpgradeOwner(account) != owner) return@withContext
         chatMutePreferences.moveNotifyMode(account, previousId, currentId)
         conversationAlertPreferences.moveAlertChoices(account, previousId, currentId)
         conversationVibrationPreferences.moveVibrationPattern(account, previousId, currentId)
         memberMutePreferences.moveMemberMutes(account, previousId, currentId)
+        chatFolderPreferences.moveChatFolders(account, previousId, currentId)
+        ttsAutoReadPreferences.moveConversationOverride(account, previousId, currentId)
+        val old = VoiceNoteKey(account, previousId)
+        val head = VoiceNoteKey(account, currentId)
+        val store = voiceDraftEvictions.draftStore
+        val hasDirectory = store.directory(old).isDirectory
+        if (hasDirectory) {
+            withContext(Dispatchers.Main.immediate) {
+                if (chatUpgradeOwner(account) == owner) {
+                    voiceNotes.moveDraft(old, head) { chatUpgradeOwner(account) == owner }
+                }
+            }
+        }
+        val voicePending = hasDirectory && store.chatName(old) in store.draftDirectories()
+        if (platform.isSuccess && !voicePending && chatUpgradeOwner(account) == owner) {
+            runCatching { resources.record(account, previousId, currentId) }
+                .onFailure { appStateDebug(it) { "chat inventory update pending" } }
+        }
     }
 }
 
@@ -166,14 +195,34 @@ internal suspend fun WhiteNoiseAppState.chatPreferenceIds(
     knownIds: Collection<String>,
 ): Set<String> =
     withContext(Dispatchers.IO) {
+        val speech = ttsAutoReadPreferences.state.value.overrides.keys
+        val spoken = speech.filter { it.substringBeforeLast('|') == owner }.map { it.substringAfterLast('|') }
+        notificationPreferenceIds(owner, knownIds) + chatFolderPreferences.upgradeCandidates(owner) + spoken
+    }
+
+/** A headless push needs only preferences that affect notification delivery. */
+internal suspend fun WhiteNoiseAppState.notificationPreferenceIds(
+    owner: String,
+    knownIds: Collection<String>,
+): Set<String> =
+    withContext(Dispatchers.IO) {
         memberMutePreferences.awaitReady()
         val modes = chatMutePreferences.state.value.notificationModes
         val modeIds = modes.keys.filter { it.substringBeforeLast('|') == owner }.map { it.substringAfterLast('|') }
         memberMutePreferences.groupIdsForAccount(owner) +
             conversationVibrationPreferences.groupIdsForAccount(owner) +
             conversationAlertPreferences.groupIdsForAccount(owner, knownIds) +
-            modeIds
+            modeIds + pendingResourceIds(owner)
     }
+
+/** Only pending inventory entries need a fresh native read. Completed aliases exist solely for cleanup. */
+private fun WhiteNoiseAppState.pendingResourceIds(owner: String): Set<String> =
+    runCatching {
+        conversationAlertPreferences.resources
+            .entries(owner)
+            .filter { (id, head) -> id == head }
+            .keys
+    }.getOrDefault(emptySet())
 
 /** A restart can skip retirement. Only compare ids against complete group snapshots, never a viewport. */
 internal suspend fun ChatsController.restoreChatUpgrades(previous: Map<String, AppGroupRecordFfi>) {

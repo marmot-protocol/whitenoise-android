@@ -79,7 +79,10 @@ internal fun WhiteNoiseAppState.shouldPostNotification(
         LocalNotificationPolicy.shouldPost(
             update = update,
             appInForeground = visibility.conversationHostInForeground,
-            activeConversationGroupIdHex = visibility.activeConversationGroupIdHex,
+            activeConversationGroupIdHex =
+                visibility.activeConversationGroupIdHex?.let { id ->
+                    boundChats(visibility.activeConversationAccountRef)?.upgrades?.verified?.get(id) ?: id
+                },
             activeConversationAccountRef = visibility.activeConversationAccountRef,
             appLockScreenVisible = appLock.screenVisible,
             conversationNotifyMode = chatMutePreferences::mode,

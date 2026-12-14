@@ -53,29 +53,41 @@ internal suspend fun WhiteNoiseAppState.removePinnedConversationShortcuts(
 ) {
     withContext(Dispatchers.IO) {
         synchronized(UserEventNotificationGroup.mutationLock) {
-            // Channels go first so shortcut removal cannot soft-delete one with its private name intact. If they
-            // fail, revoke credentials and relabel shortcuts until the journal retry deletes channels first.
-            val channelsResult =
-                runCatching {
-                    check(deleteConversationNotificationChannels(appContext, accountRef, groupIdHex)) {
-                        "Conversation notification channel cleanup incomplete"
-                    }
-                }
-            val shortcutsResult =
-                if (channelsResult.isSuccess) {
-                    runCatching { PinnedConversationShortcuts(appContext).removeGroup(accountRef, groupIdHex) }
-                } else {
-                    val revocationResult =
-                        runCatching { PinnedConversationTokens.create(appContext).revokeGroup(accountRef, groupIdHex) }
-                    runCatching { PinnedConversationShortcuts(appContext).relabelGroup(accountRef, groupIdHex) }
-                        .onFailure { appStateDebug(it) { "conversation shortcut relabel failed" } }
-                    revocationResult
-                }
-            forgetNotificationConversationShortcut(accountRef, groupIdHex)
-            shortcutsResult.getOrThrow()
-            channelsResult.getOrThrow()
+            val inventory = conversationAlertPreferences.resources
+            val targets = inventory.predecessors(accountRef, groupIdHex) + groupIdHex
+            val results = targets.map { id -> runCatching { cleanPlatformChat(accountRef, id) } }
+            results.forEach { it.getOrThrow() }
+            check(inventory.forget(accountRef, targets))
         }
     }
+}
+
+/** Run under the notification mutation lock, including the original launcher ids for a replaced chat. */
+private fun WhiteNoiseAppState.cleanPlatformChat(
+    accountRef: String,
+    groupIdHex: String,
+) {
+    // Channels go first so shortcut removal cannot soft-delete one with its private name intact. If they
+    // fail, revoke credentials and relabel shortcuts until the journal retry deletes channels first.
+    val channelsResult =
+        runCatching {
+            check(deleteConversationNotificationChannels(appContext, accountRef, groupIdHex)) {
+                "Conversation notification channel cleanup incomplete"
+            }
+        }
+    val shortcutsResult =
+        if (channelsResult.isSuccess) {
+            runCatching { PinnedConversationShortcuts(appContext).removeGroup(accountRef, groupIdHex) }
+        } else {
+            val revocationResult =
+                runCatching { PinnedConversationTokens.create(appContext).revokeGroup(accountRef, groupIdHex) }
+            runCatching { PinnedConversationShortcuts(appContext).relabelGroup(accountRef, groupIdHex) }
+                .onFailure { appStateDebug(it) { "conversation shortcut relabel failed" } }
+            revocationResult
+        }
+    forgetNotificationConversationShortcut(accountRef, groupIdHex)
+    shortcutsResult.getOrThrow()
+    channelsResult.getOrThrow()
 }
 
 /**
@@ -206,4 +218,16 @@ internal suspend fun <T> WhiteNoiseAppState.withRevokedPinnedTarget(
     accountRef: String,
     groupIdHex: String? = null,
     remove: suspend () -> T,
-): T = PinnedConversationTokens.create(appContext).withRemovalRevoked(accountRef, groupIdHex, remove)
+): T {
+    val tokens = PinnedConversationTokens.create(appContext)
+    return tokens.withRemovalRevoked(accountRef, groupIdHex) {
+        if (groupIdHex != null) {
+            withContext(Dispatchers.IO) {
+                conversationAlertPreferences.resources
+                    .predecessors(accountRef, groupIdHex)
+                    .forEach { tokens.revokeGroup(accountRef, it) }
+            }
+        }
+        remove()
+    }
+}

@@ -28,10 +28,16 @@ internal suspend fun WhiteNoiseAppState.indexLegacyAlertGroups(
 ) {
     chatMuteOwner.upgrades.beginBootstrap(localAccounts, runtimeGeneration)
     val alerts = conversationAlertPreferences
+    val inventory = runCatching { ChatUpgradeInventory(appContext) }.getOrNull()
     for (account in localAccounts) {
-        if (account.signedOut || !alerts.needsLegacyIndex(account.label)) continue
-        runCatchingCancellable { readIds(account.label) }
-            .onSuccess { ids -> alerts.groupIdsForAccount(account.label, ids) }
+        if (account.signedOut) continue
+        val owner = account.label
+        val legacy = alerts.needsLegacyIndex(owner)
+        runCatchingCancellable {
+            val ids = if (legacy || inventory?.needsIds() == true) readIds(owner) else emptyList()
+            if (legacy) alerts.groupIdsForAccount(owner, ids)
+            inventory?.remember(owner, ids)
+        }.onFailure { appStateDebug(it) { "chat upgrade inventory unavailable" } }
     }
 }
 
@@ -144,7 +150,7 @@ internal class NotificationChatUpgrades {
             val session =
                 sessions[owner]?.takeIf { it.current(app) }
                     ?: Session(app, identity).also {
-                        it.preferenceIds = app.chatPreferenceIds(owner, listOf(incomingId))
+                        it.preferenceIds = app.notificationPreferenceIds(owner, listOf(incomingId))
                         sessions[owner] = it
                     }
             session.reconcile(app, incomingId, resolve)
