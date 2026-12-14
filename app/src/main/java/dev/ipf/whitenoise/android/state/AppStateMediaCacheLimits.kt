@@ -19,7 +19,8 @@ internal const val MEDIA_PLAINTEXT_CACHE_MAX_ENTRY_BYTES: Long = 8L * 1024L * 10
 // Decoded thumbnails (sampled to <=1280px): the floor keeps visible bubbles spinner-free on a low-memory device, the
 // ceiling bounds what a long photo chat keeps decoded while it is scrolled back through. An entry evicted past the
 // ceiling reloads from its persisted display thumbnail when one was written and is still kept; otherwise the row shows
-// its placeholder while the original decodes in the isolated worker.
+// its placeholder, and the original decodes in the isolated worker when its bytes are available and materialization is
+// allowed.
 internal const val MEDIA_THUMBNAIL_CACHE_MIN_BYTES: Long = 48L * 1024L * 1024L
 internal const val MEDIA_THUMBNAIL_CACHE_MAX_BYTES: Long = 96L * 1024L * 1024L
 private const val MEDIA_THUMBNAIL_CACHE_MEMORY_SHARE = 16L
