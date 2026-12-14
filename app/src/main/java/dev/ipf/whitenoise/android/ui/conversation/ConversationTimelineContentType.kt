@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.media.MediaReferenceSupport
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.TimelineMessage
+import java.lang.ref.WeakReference
 
 /** Lazy list reuse buckets, independent of row keys, scroll position, and attachment download state. */
 internal enum class ConversationTimelineContentType {
@@ -68,23 +69,25 @@ internal fun rememberTimelineContentTypes(controller: ConversationController): C
 /**
  * Content types of timeline rows, resolved on first request and kept while the row's [TimelineMessage] instance is
  * unchanged. A pending media row is resolved on every request because its type also reads the uploads it holds.
- * Read on the main thread, by lazy list measurement and prefetch.
+ * Rows are held weakly, so a row the timeline has dropped is not kept alive here. Read on the main thread, by lazy list
+ * measurement and prefetch.
  */
 internal class ConversationTimelineContentTypes(
     private val resolve: (TimelineMessage) -> ConversationTimelineContentType,
 ) {
-    private val byPresentationId = HashMap<String, Pair<TimelineMessage, ConversationTimelineContentType>>()
+    private val byPresentationId =
+        HashMap<String, Pair<WeakReference<TimelineMessage>, ConversationTimelineContentType>>()
 
     fun typeOf(item: TimelineMessage): ConversationTimelineContentType {
         if (MessageProjector.isPendingMedia(item.record)) return resolve(item)
-        val kept = byPresentationId[item.presentationId]?.takeIf { (resolved, _) -> resolved === item }
+        val kept = byPresentationId[item.presentationId]?.takeIf { (resolved, _) -> resolved.get() === item }
         return kept?.second ?: resolveAndKeep(item)
     }
 
     private fun resolveAndKeep(item: TimelineMessage): ConversationTimelineContentType {
         // Rows that left the timeline are never asked for again; clearing at a bound keeps them from piling up.
         if (byPresentationId.size >= MAX_RESOLVED_ROWS) byPresentationId.clear()
-        return resolve(item).also { type -> byPresentationId[item.presentationId] = item to type }
+        return resolve(item).also { type -> byPresentationId[item.presentationId] = WeakReference(item) to type }
     }
 
     private companion object {

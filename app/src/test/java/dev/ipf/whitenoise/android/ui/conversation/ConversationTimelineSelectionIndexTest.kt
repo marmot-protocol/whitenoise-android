@@ -88,22 +88,6 @@ class ConversationTimelineSelectionIndexTest {
         assertEquals(2, resolved)
     }
 
-    /** Counts row reads, so a test can see whether a pass over the timeline ran. */
-    private class CountingTimeline(
-        val rows: List<TimelineMessage>,
-    ) : AbstractList<TimelineMessage>() {
-        var reads = 0
-            private set
-
-        override val size: Int
-            get() = rows.size
-
-        override fun get(index: Int): TimelineMessage {
-            reads += 1
-            return rows[index]
-        }
-    }
-
     private fun rows(count: Int): List<TimelineMessage> =
         List(count) { index ->
             val order = index.toULong()
@@ -118,5 +102,21 @@ class ConversationTimelineSelectionIndexTest {
 
     private companion object {
         const val ROW_COUNT = 3
+    }
+}
+
+/** Counts row reads, so a test can see whether a pass over the timeline ran. */
+internal class CountingTimeline(
+    val rows: List<TimelineMessage>,
+) : AbstractList<TimelineMessage>() {
+    var reads = 0
+        private set
+
+    override val size: Int
+        get() = rows.size
+
+    override fun get(index: Int): TimelineMessage {
+        reads += 1
+        return rows[index]
     }
 }

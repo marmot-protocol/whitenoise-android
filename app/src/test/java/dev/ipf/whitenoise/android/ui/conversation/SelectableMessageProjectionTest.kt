@@ -304,6 +304,33 @@ class SelectableMessageProjectionTest {
         }
     }
 
+    /** With nothing selected the observer reads no timeline row, so an arrival builds no selection lookup (#4944). */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun anEmptySelectionLeavesTheTimelineLookupsUnbuilt() {
+        withController(timelineRecord(VALID, timelineAt = 1uL, plaintext = TEXT)) { controller ->
+            val timeline = CountingTimeline(controller.timeline)
+            val selectable = projectSelectableMessages(controller.timeline, controller, eligibilityNowSeconds = 0uL)
+            val index = ConversationTimelineSelectionIndex(timeline, selectable)
+            runTest {
+                val observer =
+                    launch(UnconfinedTestDispatcher(testScheduler)) {
+                        observeBatchSelectionCache(
+                            controller = controller,
+                            selectedMessages = mutableStateMapOf(),
+                            timeline = index,
+                            pendingTimelineRemovedMessageIds = emptySet(),
+                            eligibilityNowSeconds = 0uL,
+                            mediaCacheRevisionState = mutableLongStateOf(0L),
+                        )
+                    }
+
+                assertEquals(0, timeline.reads)
+                observer.cancel()
+            }
+        }
+    }
+
     /** The text forward payload a message in the fixture group carries. */
     private fun textPayload(
         messageId: String,
