@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.LocalSendAcceptanceFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
@@ -19,13 +18,11 @@ import dev.ipf.whitenoise.android.ui.conversation.media.uploadSourcesDirectory
 import dev.ipf.whitenoise.android.ui.conversation.media.usableSpaceFor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import java.io.IOException
 
 /**
  * Builds the production [ForwardTransport] for one forwarding operation with
@@ -357,135 +354,8 @@ internal suspend fun WhiteNoiseAppState.materializeAttachmentPlaintextIsolated(
         ?: retained
         ?: diagnostics
             .span(ForwardDiagnostics::sourceDownloadStart, ForwardDiagnostics::sourceDownloadReturn) {
-                downloadForwardSourcePlaintext(request, reference, readRetained)
-            }
-}
-
-private val PRESERVED_EXISTING_NATIVE_STATES =
-    setOf(
-        AttachmentTransferStateFfi.QUEUED,
-        AttachmentTransferStateFfi.DOWNLOADING,
-        AttachmentTransferStateFfi.VERIFYING_CIPHERTEXT,
-        AttachmentTransferStateFfi.DECRYPTING,
-        AttachmentTransferStateFfi.VERIFYING_PLAINTEXT,
-        AttachmentTransferStateFfi.RETRY_SCHEDULED,
-        AttachmentTransferStateFfi.PAUSED,
-        AttachmentTransferStateFfi.STORAGE_BLOCKED,
-        AttachmentTransferStateFfi.POLICY_BLOCKED,
-        AttachmentTransferStateFfi.READY,
-    )
-
-/**
- * Tracks in-flight forward preparations sharing one attachment key so a cancelled or timed-out forward
- * releases a native demand it created only when no other forward or host caller still needs it.
- */
-internal class ForwardAttachmentDemandTracker {
-    private class Entry(
-        var waiters: Int = 0,
-        var createdByForward: Boolean = false,
-    )
-
-    private val lock = Any()
-    private val entries = mutableMapOf<String, Entry>()
-
-    fun enter(key: String) {
-        synchronized(lock) { entries.getOrPut(key, ::Entry).waiters += 1 }
-    }
-
-    fun markCreated(key: String) {
-        synchronized(lock) { entries[key]?.createdByForward = true }
-    }
-
-    fun clearCreated(key: String) {
-        synchronized(lock) { entries[key]?.createdByForward = false }
-    }
-
-    /** Leaves [key] and returns true only when the last forward waiter exits incomplete owning the demand. */
-    fun leave(
-        key: String,
-        completed: Boolean,
-    ): Boolean =
-        synchronized(lock) {
-            val entry = entries[key] ?: return false
-            entry.waiters -= 1
-            if (entry.waiters > 0) return false
-            entries.remove(key)
-            !completed && entry.createdByForward
-        }
-}
-
-private fun WhiteNoiseAppState.hasOtherAttachmentDemand(request: AttachmentTransferRequest): Boolean {
-    val cacheKey = request.cacheKey()
-    return hasActiveAttachmentAcquisition(cacheKey) ||
-        hasInteractive(request) ||
-        cacheKey in attachmentUserActions.pendingRetries.value
-}
-
-/**
- * Acquires a missing forward source through MarmotKit's native transfer pipeline whenever a native target
- * exists — deduplicating against active downloads, publishing transfer progress, and retaining the verified
- * asset without touching Android's switch-sensitive UI caches. If preparation creates the native demand and
- * is cancelled or times out before completing, it cancels that demand unless another caller now holds it.
- * Falls back to legacy [downloadMedia] only when no native target exists.
- */
-@Suppress("MissingUseCall") // awaitNativeAttachment owns and closes the opened NativeTransferFeed in its finally block.
-private suspend fun WhiteNoiseAppState.downloadForwardSourcePlaintext(
-    request: AttachmentTransferRequest,
-    reference: MediaAttachmentReferenceFfi,
-    readRetained: suspend (AttachmentTransferRequest) -> ByteArray?,
-): ByteArray {
-    val target = resolveNativeAttachmentTarget(request)
-    if (target != null) {
-        val resolved = request.copy(sourceMessageIdHex = target.sourceMessageIdHex)
-        awaitForwardNativeAttachment(resolved, target)
-        return readRetained(resolved)
-            ?: throw IOException("native attachment acquisition completed without retained bytes")
-    }
-    return marmotIo { downloadMedia(request.accountRef, request.groupIdHex, reference) }.plaintext
-}
-
-/** Runs one native forward acquisition with cancellable ownership of any demand it creates. */
-@Suppress("MissingUseCall") // awaitNativeAttachment owns and closes the opened NativeTransferFeed in its finally block.
-private suspend fun WhiteNoiseAppState.awaitForwardNativeAttachment(
-    resolved: AttachmentTransferRequest,
-    target: NativeAttachmentTarget,
-) {
-    val cacheKey = resolved.cacheKey()
-    val ffiTarget = target.toFfi()
-    val tracker = downloads.forwardAttachmentDemands
-    tracker.enter(cacheKey)
-    var completed = false
-    try {
-        awaitNativeAttachment(open = { openNativeAttachmentFeed(resolved, target) }) {
-            marmotIo {
-                val before =
-                    attachmentTransferSnapshot(resolved.accountRef, resolved.groupIdHex, listOf(ffiTarget))
-                        .items
-                        .singleOrNull()
-                        ?.state
-                val preservedExisting =
-                    before in PRESERVED_EXISTING_NATIVE_STATES || hasOtherAttachmentDemand(resolved)
-                if (!preservedExisting) tracker.markCreated(cacheKey)
-                val state =
-                    requestNativeInteractiveAttachment(
-                        resolved.accountRef,
-                        resolved.groupIdHex,
-                        ffiTarget,
-                        AttachmentDemandIntent.Retry,
-                    )
-                if (state == AttachmentTransferStateFfi.READY) tracker.clearCreated(cacheKey)
-                state
-            }
-        }
-        completed = true
-    } finally {
-        val shouldCancel = tracker.leave(cacheKey, completed)
-        if (shouldCancel && !hasOtherAttachmentDemand(resolved)) {
-            withContext(NonCancellable) {
-                cancelNativeAttachmentBounded(resolved, resolvedTarget = target)
-            }
-        }
-    }
+                marmotIo { downloadMedia(request.accountRef, request.groupIdHex, reference) }
+            }.plaintext
 }
 
 /**

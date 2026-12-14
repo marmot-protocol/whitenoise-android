@@ -10,13 +10,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 private const val NATIVE_ATTACHMENT_CANCEL_TIMEOUT_MILLIS = 5_000L
 
 /** Sends native cancellation only for an explicit user action, bounded independently of caller cancellation. */
-internal suspend fun WhiteNoiseAppState.cancelNativeAttachmentBounded(
-    request: AttachmentTransferRequest,
-    resolvedTarget: NativeAttachmentTarget? = null,
-): Boolean =
+internal suspend fun WhiteNoiseAppState.cancelNativeAttachmentBounded(request: AttachmentTransferRequest): Boolean =
     withContext(NonCancellable) {
         withTimeoutOrNull(NATIVE_ATTACHMENT_CANCEL_TIMEOUT_MILLIS) {
-            runCatching { cancelNativeAttachment(request, resolvedTarget) }.getOrDefault(false)
+            runCatching { cancelNativeAttachment(request) }.getOrDefault(false)
         } ?: false
     }
 

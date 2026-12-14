@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -21,6 +22,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowNetwork
 import org.robolectric.shadows.ShadowNetworkCapabilities
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** The usable-internet recovery edge and relay sampling that [AppNetworkConnectivity] owns. */
 @RunWith(RobolectricTestRunner::class)
@@ -240,6 +244,68 @@ class AppNetworkConnectivityTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertFalse(connectivity.isSystemSaverRestrictingAutomaticDownloads())
         assertEquals(baselineRefreshes + 2, host.permissionRefreshes)
+    }
+
+    /** A connectivity callback racing ACTION_BATTERY_LOW cannot publish a stale unrestricted snapshot. */
+    @Test
+    fun connectivityRefreshCannotOverwriteConcurrentBatteryLowRestriction() {
+        val baseContext = ApplicationProvider.getApplicationContext<Context>()
+        val manager = baseContext.getSystemService(ConnectivityManager::class.java)
+        val enteredConnectivityRead = CountDownLatch(1)
+        val releaseConnectivityRead = CountDownLatch(1)
+        val blockNextConnectivityRead = AtomicBoolean(false)
+        val gatedContext =
+            object : ContextWrapper(baseContext) {
+                override fun getSystemService(name: String): Any? {
+                    if (name == Context.POWER_SERVICE && blockNextConnectivityRead.compareAndSet(true, false)) {
+                        enteredConnectivityRead.countDown()
+                        assertTrue(releaseConnectivityRead.await(5, TimeUnit.SECONDS))
+                    }
+                    return super.getSystemService(name)
+                }
+            }
+        val racedHost = RecordingHost()
+        val racedConnectivity =
+            AppNetworkConnectivity(
+                context = gatedContext,
+                host = racedHost,
+                recoveryScope = CoroutineScope(StandardTestDispatcher(recoveryClock)),
+                reportHistoryBackupConditions = { backupReports++ },
+            )
+        racedConnectivity.registerActiveNetworkListener()
+        val callbacks = shadowOf(manager).networkCallbacks.toList()
+        val wifi = ShadowNetwork.newInstance(WIFI_NET_ID)
+        val wifiCapabilities =
+            ShadowNetworkCapabilities.newInstance().also { capabilities ->
+                shadowOf(capabilities).addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                shadowOf(capabilities).addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+                shadowOf(capabilities).addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING)
+            }
+        callbacks.forEach { it.onAvailable(wifi) }
+        callbacks.forEach { it.onCapabilitiesChanged(wifi, wifiCapabilities) }
+        assertFalse(racedConnectivity.isSystemSaverRestrictingAutomaticDownloads())
+
+        blockNextConnectivityRead.set(true)
+        val connectivityThread =
+            Thread {
+                callbacks.forEach { it.onCapabilitiesChanged(wifi, wifiCapabilities) }
+            }.apply { start() }
+        assertTrue(enteredConnectivityRead.await(5, TimeUnit.SECONDS))
+
+        val batteryLowFinished = CountDownLatch(1)
+        val batteryThread =
+            Thread {
+                racedConnectivity.noteBatteryLow(true)
+                batteryLowFinished.countDown()
+            }.apply { start() }
+
+        assertFalse(batteryLowFinished.await(100, TimeUnit.MILLISECONDS))
+        releaseConnectivityRead.countDown()
+        connectivityThread.join(5_000L)
+        batteryThread.join(5_000L)
+        assertFalse(connectivityThread.isAlive)
+        assertFalse(batteryThread.isAlive)
+        assertTrue(racedConnectivity.isSystemSaverRestrictingAutomaticDownloads())
     }
 
     /** Records recovery callbacks with the generation visible at each one and serves a fully disconnected pool. */

@@ -119,6 +119,8 @@ internal class AppNetworkConnectivity(
     @Volatile
     private var batteryLowSnapshot = false
 
+    private val systemSaverLock = Any()
+
     internal val activeDefaultNetwork = ActiveDefaultNetworkTracker()
     internal val validatedInternetNetworks = ValidatedInternetNetworkTracker()
     internal val usableValidatedInternetRecovery = UsableValidatedInternetRecoveryTracker()
@@ -257,16 +259,30 @@ internal class AppNetworkConnectivity(
 
     /** Seeds the startup Battery Saver, low-battery, and metered Data Saver snapshots off Main. */
     private fun seedSystemSaverSnapshot() {
-        batteryLowSnapshot = context.readBatteryLow()
-        systemSaverRestrictedSnapshot =
-            context.readSystemSaverRestrictingAutomaticDownloads(batteryLow = batteryLowSnapshot)
+        synchronized(systemSaverLock) {
+            batteryLowSnapshot = context.readBatteryLow()
+            systemSaverRestrictedSnapshot =
+                context.readSystemSaverRestrictingAutomaticDownloads(batteryLow = batteryLowSnapshot)
+        }
     }
 
     /** Re-evaluates Battery Saver and metered Data Saver while preserving the live low-battery snapshot. */
     private fun refreshSystemSaverFromLiveState() {
-        noteSystemSaverRestricted(
-            context.readSystemSaverRestrictingAutomaticDownloads(batteryLow = batteryLowSnapshot),
-        )
+        synchronized(systemSaverLock) {
+            publishSystemSaverRestrictedLocked(
+                context.readSystemSaverRestrictingAutomaticDownloads(batteryLow = batteryLowSnapshot),
+            )
+        }
+    }
+
+    /** Re-reads low-battery and saver state on one lane after receiver registration closes the startup window. */
+    private fun reseedSystemSaverAfterRegistration() {
+        synchronized(systemSaverLock) {
+            batteryLowSnapshot = context.readBatteryLow()
+            publishSystemSaverRestrictedLocked(
+                context.readSystemSaverRestrictingAutomaticDownloads(batteryLow = batteryLowSnapshot),
+            )
+        }
     }
 
     /** Tracks OS Battery Saver, low-battery, and Data Saver toggles so native automatic permissions stay current. */
@@ -294,22 +310,30 @@ internal class AppNetworkConnectivity(
         runCatchingCancellable {
             ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
             // Re-read after registration to close the window between the startup seed and receiver attachment.
-            noteBatteryLow(context.readBatteryLow())
+            reseedSystemSaverAfterRegistration()
         }.onFailure {
             appStateDebug(it) { "system saver receiver registration failed: ${it.readableMessage()}" }
         }
     }
 
     /** Updates the low-battery snapshot and refreshes native automatic permissions when restriction changes. */
-    @Synchronized
     internal fun noteBatteryLow(low: Boolean) {
-        batteryLowSnapshot = low
-        noteSystemSaverRestricted(context.readSystemSaverRestrictingAutomaticDownloads(batteryLow = low))
+        synchronized(systemSaverLock) {
+            batteryLowSnapshot = low
+            publishSystemSaverRestrictedLocked(
+                context.readSystemSaverRestrictingAutomaticDownloads(batteryLow = low),
+            )
+        }
     }
 
     /** Updates the Battery Saver / low-battery / metered Data Saver snapshot and refreshes native permissions. */
-    @Synchronized
     internal fun noteSystemSaverRestricted(restricted: Boolean) {
+        synchronized(systemSaverLock) {
+            publishSystemSaverRestrictedLocked(restricted)
+        }
+    }
+
+    private fun publishSystemSaverRestrictedLocked(restricted: Boolean) {
         if (systemSaverRestrictedSnapshot == restricted) return
         systemSaverRestrictedSnapshot = restricted
         host.requestNetworkPermissionRefresh()

@@ -81,7 +81,6 @@ internal class AppAttachmentDownloads(
     // `failed` before the user has a chance to see the media.
     internal val attachmentDownloadGate = AttachmentDownloadGate()
     internal val inFlightAttachmentAcquisitions = InFlightAttachmentAcquisitions(mutationsScope, attachmentDownloadGate)
-    internal val forwardAttachmentDemands = ForwardAttachmentDemandTracker()
 
     /**
      * Cancels every in-flight download (their Deferred may hold plaintext or a retained-media outcome) and drops
