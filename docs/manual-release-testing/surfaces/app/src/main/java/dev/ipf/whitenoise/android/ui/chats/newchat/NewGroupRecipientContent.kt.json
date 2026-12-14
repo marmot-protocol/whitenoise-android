@@ -4,6 +4,14 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "Selected people stay at the top of the group picker",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupRecipientContent.kt",
+        "anchor": "val browseRows =",
+        "test_ids": [
+          "NCH-002"
+        ]
+      },
+      {
         "surface": "NewGroupRecipientContent",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupRecipientContent.kt",
         "anchor": "fun NewGroupRecipientContent(",

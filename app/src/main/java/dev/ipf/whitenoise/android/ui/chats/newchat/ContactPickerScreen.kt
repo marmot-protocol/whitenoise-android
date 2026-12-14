@@ -209,7 +209,7 @@ internal fun ContactPickerScreen(
         } else {
             val picked = if (addingMembers) candidate.forGroupSelection(appState) else candidate
             selected.add(if (addingMembers) 0 else selected.size, picked)
-            if (addingMembers) listState.requestScrollToItem(0)
+            listState.requestScrollToItem(0)
             queryState.replaceRecipientText("")
         }
     }
@@ -284,9 +284,9 @@ internal fun ContactPickerScreen(
                 state = listState,
                 contentPadding = PaddingValues(bottom = Dimens.spaceXl),
             ) {
-                val pinMembers = addingMembers && query.isBlank() && selectedHexes.isNotEmpty()
-                val matches = if (pinMembers) directory.withoutPickedMembers(selectedHexes) else directory
-                if (showingSelected || pinMembers) {
+                val pinSelection = query.isBlank() && selectedHexes.isNotEmpty()
+                val matches = if (pinSelection) directory.withoutPickedMembers(selectedHexes) else directory
+                if (showingSelected || pinSelection) {
                     if (!showingSelected && matches.isNotEmpty()) {
                         item { SectionHeader(stringResource(R.string.selected)) }
                     }
@@ -504,7 +504,7 @@ private fun LazyListScope.contactPickerEmptyState(
     }
 }
 
-/** Checked rows in Selected and above contacts in Add member. Match the public identity in the review. */
+/** Checked rows in Selected and above contacts in All. Match the public identity in group review. */
 private fun LazyListScope.contactPickerSelectedRows(
     appState: WhiteNoiseAppState,
     members: List<RecipientSearch.Candidate>,
@@ -512,7 +512,9 @@ private fun LazyListScope.contactPickerSelectedRows(
     addingMembers: Boolean,
     onToggle: (RecipientSearch.Candidate) -> Unit,
 ) {
-    itemsIndexed(members, key = { _, member -> member.accountIdHex }) { index, member ->
+    // Display the latest pick first, preserving the share caller's send order.
+    val visible = if (addingMembers) members else members.asReversed()
+    itemsIndexed(visible, key = { _, member -> member.accountIdHex }) { index, member ->
         val hex = member.accountIdHex
         val person = if (addingMembers) rememberGroupReviewPerson(appState, member) else null
         val npub = person?.identifier ?: appState.npubForDisplay(hex)

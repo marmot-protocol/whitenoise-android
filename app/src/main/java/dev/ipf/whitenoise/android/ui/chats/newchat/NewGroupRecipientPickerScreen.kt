@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
@@ -69,6 +70,7 @@ private fun NewGroupRecipientAccountScreen(
             }
         }
     DisposableEffect(owner) { onDispose { owner.dispose() } }
+    val listState = rememberLazyListState()
     val queryState = rememberTextFieldState()
     val query = queryState.text.toString()
     var retry by remember { mutableIntStateOf(0) }
@@ -106,25 +108,6 @@ private fun NewGroupRecipientAccountScreen(
             )
         }
 
-    /** Maps a search candidate to a selectable group person with its resolved display name. */
-    fun person(
-        candidate: RecipientSearch.Candidate,
-        addressMatch: Boolean = false,
-    ) = GroupCreationPerson(
-        candidate.copy(
-            displayName = selectedMemberDisplayName(candidate, appState),
-            npub = appState.npubForDisplay(candidate.accountIdHex).ifBlank { candidate.npub },
-        ),
-        when {
-            addressMatch -> addressResultLabel
-            candidate.isFollowing -> followedLabel
-            candidate.searchProfile != null -> resultLabel
-            else -> appState.shortNpub(candidate.accountIdHex).takeIf { it.isNotBlank() }
-        },
-        appState.contactAvatarSource(candidate.accountIdHex)
-            ?: ProfileSanitizer.protocolImageUrl(candidate.searchProfile?.picture),
-    )
-
     /** Adds or removes a candidate, never the active account itself. */
     fun toggle(candidate: RecipientSearch.Candidate) {
         if (!owner.isCurrent() || candidate.accountIdHex.equals(activeHex, true)) return
@@ -132,6 +115,7 @@ private fun NewGroupRecipientAccountScreen(
             selected.removeAll { it.accountIdHex.equals(candidate.accountIdHex, true) }
         } else {
             selected.add(candidate)
+            listState.requestScrollToItem(0)
             queryState.replaceRecipientText("")
         }
     }
@@ -151,8 +135,22 @@ private fun NewGroupRecipientAccountScreen(
     }
     NewGroupRecipientContent(
         queryState,
-        matches.map { person(it, addressFallback) },
-        selected.map { person(it) },
+        people =
+            matches.map { candidate ->
+                val subtitle =
+                    when {
+                        addressFallback -> addressResultLabel
+                        candidate.isFollowing -> followedLabel
+                        candidate.searchProfile != null -> resultLabel
+                        else -> appState.shortNpub(candidate.accountIdHex).takeIf { it.isNotBlank() }
+                    }
+                groupPickerPerson(appState, candidate, subtitle)
+            },
+        selected =
+            selected.asReversed().map { candidate ->
+                groupPickerPerson(appState, candidate, appState.shortNpub(candidate.accountIdHex).takeIf { it.isNotBlank() })
+            },
+        listState = listState,
         startingAs = startingAccount(appState, account, runtime),
         searching = resolution.state == RecipientPreviewState.Resolving || search.isSearching,
         failed = search.failed,
@@ -208,3 +206,18 @@ private fun applyRecipientQrScan(
         else -> appState.present(R.string.error_qr_not_valid_npub_or_public_key, copyable = true)
     }
 }
+
+/** Uses the latest cached identity details for both a search match and a checked row. */
+private fun groupPickerPerson(
+    appState: WhiteNoiseAppState,
+    candidate: RecipientSearch.Candidate,
+    subtitle: String?,
+) = GroupCreationPerson(
+    candidate.copy(
+        displayName = selectedMemberDisplayName(candidate, appState),
+        npub = appState.npubForDisplay(candidate.accountIdHex).ifBlank { candidate.npub },
+    ),
+    subtitle,
+    appState.contactAvatarSource(candidate.accountIdHex)
+        ?: ProfileSanitizer.protocolImageUrl(candidate.searchProfile?.picture),
+)
