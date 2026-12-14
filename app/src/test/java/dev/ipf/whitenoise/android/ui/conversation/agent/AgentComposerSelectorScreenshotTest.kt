@@ -53,7 +53,9 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
     @Test fun buttonLoading() {
         setThemed(dark = false) {
             Row(Modifier.padding(8.dp).testTag(TAG)) {
-                listOf(codex, local).forEach { AgentSelectorButton(it.loading(), expanded = false, onClick = {}) }
+                listOf(codex, local).forEach {
+                    AgentSelectorButton(agentButtonFace(listOf(it.loading())), expanded = false, onClick = {})
+                }
             }
         }
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/agent_selector_button_loading.png")
@@ -88,17 +90,58 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/agent_selector_options_light.png")
     }
 
-    /** Multi-agent button: neutral Agents mark + count badge when untargeted, lab mark + @ when targeted. */
+    /**
+     * Multi-agent button without badges: the neutral Agents mark while nobody works and nothing is targeted, the
+     * working agent's own mark, two working agents stacked, the targeted agent ringed, and the working agent shown
+     * while another agent stays targeted.
+     */
     @Test fun buttonMultiLight() {
+        val idle = codex.copy(status = AgentStatus.Idle)
+        val faces =
+            listOf(
+                listOf(idle, claude),
+                listOf(codex, claude),
+                listOf(codex, claude.copy(status = AgentStatus.Working)),
+                listOf(idle, claude.copy(targeted = true)),
+                listOf(codex, claude.copy(targeted = true)),
+                listOf(codex.copy(targeted = true), claude.copy(status = AgentStatus.Working)),
+            )
         setThemed(dark = false) {
             Row(Modifier.padding(8.dp).testTag(TAG)) {
-                AgentSelectorButton(codex, expanded = false, onClick = {}, agentCount = 2)
-                AgentSelectorButton(codex, expanded = false, onClick = {}, agentCount = 4)
-                AgentSelectorButton(codex, expanded = false, onClick = {}, agentCount = 12)
-                AgentSelectorButton(claude.copy(targeted = true), expanded = false, onClick = {}, agentCount = 3)
+                faces.forEach { entries ->
+                    AgentSelectorButton(agentButtonFace(entries), expanded = false, onClick = {}, agentCount = 2)
+                }
             }
         }
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/agent_selector_button_multi_light.png")
+    }
+
+    /** TalkBack names the working agent, any other worker, and the agent the viewer's messages mention. */
+    @Test fun multiAgentTalkBackNamesTheWorkerAndTarget() {
+        var entries by mutableStateOf(listOf(codex, claude.copy(targeted = true)))
+        setThemed(dark = false) {
+            Box(Modifier.padding(top = 600.dp, start = 16.dp)) {
+                AgentComposerSelector(entries, onSet = { _, _, _ -> }, onDetails = {})
+            }
+        }
+        composeRule
+            .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
+            .assertContentDescriptionEquals("Codex, working. Agent options. Your messages mention Claude Code")
+        composeRule.onNodeWithTag(AGENT_SELECTOR_SELECTED_TAG, useUnmergedTree = true).assertDoesNotExist()
+
+        entries = listOf(codex, claude.copy(status = AgentStatus.Working))
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
+            .assertContentDescriptionEquals("Codex, working. Agent options. Also working: Claude Code")
+        composeRule.onNodeWithTag(AGENT_SELECTOR_ALSO_WORKING_TAG, useUnmergedTree = true).assertExists()
+
+        entries = listOf(codex.copy(status = AgentStatus.Idle), claude.copy(targeted = true))
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
+            .assertContentDescriptionEquals("Claude Code, ready. Agent options. Your messages mention Claude Code")
+        composeRule.onNodeWithTag(AGENT_SELECTOR_SELECTED_TAG, useUnmergedTree = true).assertExists()
     }
 
     /** Single-agent popup: shows only actionable quick controls (Model, Reasoning effort and Mode) + Agent details. */
@@ -147,7 +190,7 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
         setThemed(dark = false) {
             Box(Modifier.padding(top = 600.dp, start = 16.dp)) {
                 AgentComposerSelector(
-                    entries = listOf(codex, claude),
+                    entries = listOf(codex.copy(status = AgentStatus.Idle), claude),
                     onSet = { entry, setting, value -> sets += Triple(entry.name, setting.id, value) },
                     onDetails = {},
                     onAgentDetails = { detailAgents += it },
@@ -267,10 +310,10 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
         entries = listOf(claude.copy(status = AgentStatus.WaitingForYou), codex)
         composeRule.waitForIdle()
         assertEquals(listOf("Codex", "Claude Code"), menuOrder())
-        // Untargeted multi-agent button keeps its neutral mark while announcing any waiting agent to TalkBack.
+        // The button names the working agent and still announces another agent waiting for the viewer.
         composeRule
             .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
-            .assertContentDescriptionEquals("2 agents in this chat, Claude Code waiting for you. Agent options")
+            .assertContentDescriptionEquals("Codex, working. Agent options. Claude Code waiting for you")
         // Closing and reopening the menu takes the new order.
         composeRule.onNodeWithText("Agent details").performClick()
         composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertDoesNotExist()
@@ -280,6 +323,7 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
 
     /** Untargeted multi-agent TalkBack labels keep waiting-agent status and prioritize WaitingForYou over Waiting. */
     @Test fun multiAgentUntargetedTalkBackAnnouncesWaitingAgent() {
+        val codex = codex.copy(status = AgentStatus.Idle)
         var entries by mutableStateOf(listOf(codex, local))
         setThemed(dark = false) {
             Box(Modifier.padding(top = 600.dp, start = 16.dp)) {
@@ -393,7 +437,8 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
         setThemed(dark) {
             Row(Modifier.padding(8.dp).testTag(TAG)) {
                 listOf(codex, claude, gemini, antigravity, local).forEach { entry ->
-                    AgentSelectorButton(entry.copy(status = status), expanded = false, onClick = {})
+                    val face = agentButtonFace(listOf(entry.copy(status = status)))
+                    AgentSelectorButton(face, expanded = false, onClick = {})
                 }
             }
         }

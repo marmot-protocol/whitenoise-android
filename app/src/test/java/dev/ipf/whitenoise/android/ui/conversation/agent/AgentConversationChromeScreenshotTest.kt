@@ -18,6 +18,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,6 +26,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -36,6 +38,7 @@ import dev.ipf.whitenoise.android.ui.chats.ChatRowPortFixtures
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAgentSlot
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
+import dev.ipf.whitenoise.android.ui.conversation.composer.LocalComposerPlaceholder
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -67,7 +70,7 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
         rule.onNodeWithTag(ROOT_TAG).captureRoboImage("src/test/snapshots/agent_chrome_single_light.png")
     }
 
-    /** Multi-agent group (untargeted): clean top bar + neutral Agents icon with count badge + compact 3-row list. */
+    /** Multi-agent group (untargeted): clean top bar, the working Codex's mark with no badge, compact 3-row list. */
     @Test fun multiAgentChromeLight() {
         renderConversation(
             title = "Engineering",
@@ -85,7 +88,7 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
         rule.onNodeWithTag(ROOT_TAG).captureRoboImage("src/test/snapshots/agent_chrome_multi_light.png")
     }
 
-    /** Multi-agent group (targeted): bottom-left switches to Claude + @ badge; drill-in shows Mention + Model. */
+    /** Multi-agent group (targeted): the button keeps the working Codex; drill-in shows Mention + Model. */
     @Test fun multiAgentTargetedDrillInLight() {
         val targetedClaude = claude.copy(targeted = true)
         renderConversation(
@@ -105,20 +108,99 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
         rule.onNodeWithTag(ROOT_TAG).captureRoboImage("src/test/snapshots/agent_chrome_multi_targeted_light.png")
     }
 
+    /** Two agents working at once: the button keeps one agent's mark with the other behind it; the list names both. */
+    @Test fun multiAgentTwoWorkingLight() {
+        val entries = listOf(codex, claude.copy(status = AgentStatus.Working), gemini.copy(status = AgentStatus.Idle))
+        renderConversation(
+            title = "Engineering",
+            subtitle = "5 members",
+            entries = entries,
+            popup = { AgentSelectorMenuContent(entries, onSetting = { _, _ -> }, onDetails = {}, onTarget = {}) },
+        )
+        rule.onNodeWithTag(ROOT_TAG).captureRoboImage("src/test/snapshots/agent_chrome_two_working_light.png")
+    }
+
+    /** The first menu view names the agent the viewer's messages go to, checked, while another agent works. */
+    @Test fun multiAgentTargetedRootLight() = recordTargetedRoot(dark = false, "light")
+
+    /** The same targeted first menu view in the AMOLED theme. */
+    @Test fun multiAgentTargetedRootDark() = recordTargetedRoot(dark = true, "dark")
+
+    /** A group with one agent the viewer's messages mention: the button marks the choice without a corner badge. */
+    @Test fun singleAgentGroupTargetedLight() {
+        val entries = listOf(claude.copy(targeted = true))
+        renderConversation(
+            title = "Design review",
+            subtitle = "3 members",
+            entries = entries,
+            popup = { AgentSelectorMenuContent(entries, onSetting = { _, _ -> }, onDetails = {}, onTarget = {}) },
+        )
+        rule.onNodeWithTag(ROOT_TAG).captureRoboImage("src/test/snapshots/agent_chrome_single_group_targeted_light.png")
+    }
+
+    /** A group whose agent answers only mentions and replies says how to ask it in the empty composer. */
+    @Test fun mentionHintLight() = recordMentionHint(dark = false, "light")
+
+    /** The mention hint in the AMOLED theme. */
+    @Test fun mentionHintDark() = recordMentionHint(dark = true, "dark")
+
+    /** Without a hint the empty composer keeps its usual Message placeholder. */
+    @Test fun noHintKeepsTheMessagePlaceholder() {
+        renderConversation(title = "Design review", subtitle = "3 members", entries = listOf(claude), popup = {})
+        rule.onNodeWithText("Message", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("Mention Claude Code to ask it", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    private fun recordTargetedRoot(
+        dark: Boolean,
+        suffix: String,
+    ) {
+        val entries = listOf(codex, claude.copy(targeted = true), gemini)
+        renderConversation(
+            title = "Engineering",
+            subtitle = "5 members",
+            entries = entries,
+            popup = { AgentSelectorMenuContent(entries, onSetting = { _, _ -> }, onDetails = {}, onTarget = {}) },
+            dark = dark,
+        )
+        rule.onNodeWithTag(ROOT_TAG).captureRoboImage("src/test/snapshots/agent_chrome_targeted_root_$suffix.png")
+    }
+
+    private fun recordMentionHint(
+        dark: Boolean,
+        suffix: String,
+    ) {
+        renderConversation(
+            title = "Design review",
+            subtitle = "3 members",
+            entries = listOf(claude),
+            popup = {},
+            dark = dark,
+            placeholder = "Mention Claude Code to ask it",
+        )
+        rule.onNodeWithText("Mention Claude Code to ask it", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("Message", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithTag(ROOT_TAG).captureRoboImage("src/test/snapshots/agent_chrome_mention_hint_$suffix.png")
+    }
+
     private fun renderConversation(
         title: String,
         subtitle: String?,
         entries: List<AgentSelectorEntry>,
         popup: @Composable () -> Unit,
+        dark: Boolean = false,
+        placeholder: String? = null,
     ) {
         rule.setContent {
-            ShotsTheme(darkTheme = false, amoled = false) {
-                ConversationChromePreview(
-                    title = title,
-                    subtitle = subtitle,
-                    entries = entries,
-                    popup = popup,
-                )
+            ShotsTheme(darkTheme = dark, amoled = dark) {
+                CompositionLocalProvider(LocalComposerPlaceholder provides placeholder) {
+                    ConversationChromePreview(
+                        title = title,
+                        subtitle = subtitle,
+                        entries = entries,
+                        popup = popup,
+                    )
+                }
             }
         }
         rule.waitForIdle()

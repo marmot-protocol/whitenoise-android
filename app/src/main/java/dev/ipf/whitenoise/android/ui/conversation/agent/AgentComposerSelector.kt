@@ -3,16 +3,13 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -24,7 +21,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -177,9 +173,9 @@ internal fun rememberAgentSelectorEntries(
 }
 
 /**
- * The agent button and its menu. With one agent or a targeted agent, the button shows that agent; with several
- * untargeted agents, it shows the shared Agents mark with a count badge so the icon stays steady. A single agent opens
- * directly on its quick controls; several agents open on a compact agent list that slides into any agent's controls.
+ * The agent button and its menu. The button shows the agent that is working, then the targeted agent, then a lone
+ * agent; several idle untargeted agents share the Agents mark. A single agent opens directly on its quick controls;
+ * several agents open on a compact agent list that slides into any agent's controls.
  */
 @Composable
 @Suppress("LongParameterList") // The menu's content, its actions and the toolbar slot's inputs.
@@ -193,8 +189,8 @@ internal fun AgentComposerSelector(
     onTarget: ((AgentSelectorEntry) -> Unit)? = null,
     onAgentDetails: (String?) -> Unit = { onDetails() },
 ) {
-    val shown = entries.firstOrNull { it.targeted } ?: entries.firstOrNull() ?: return
-    val anyWorking = entries.any { it.status == AgentStatus.Working }
+    if (entries.isEmpty()) return
+    val face = rememberAgentButtonFace(entries)
     val waitingEntry =
         entries.firstOrNull { it.status == AgentStatus.WaitingForYou }
             ?: entries.firstOrNull { it.status == AgentStatus.Waiting }
@@ -204,11 +200,10 @@ internal fun AgentComposerSelector(
     SideEffect { if (!enabled) expanded = false }
     Box {
         AgentSelectorButton(
-            entry = shown,
+            face = face,
             expanded = expanded,
             enabled = enabled,
             agentCount = entries.size,
-            anyWorking = anyWorking,
             waitingEntry = waitingEntry,
             onClick = {
                 if (expanded) {
@@ -243,25 +238,23 @@ internal fun AgentComposerSelector(
 }
 
 /**
- * The collapsed button: a single agent (or targeted group agent) shows its lab/contact avatar, breathing calmly while
- * working and carrying at most one corner badge (@ when targeted). Several untargeted agents show the neutral Agents
- * icon with a subtle count badge so the button never morphs between agents.
+ * The collapsed button: the face's agent mark, breathing calmly while that agent works, with the selected ring while
+ * the viewer's messages mention it and a second mark behind it while another agent works too. Several idle untargeted
+ * agents share the neutral Agents mark, so the button never morphs between them. The size never changes.
  */
 @Composable
 @Suppress("LongParameterList")
 internal fun AgentSelectorButton(
-    entry: AgentSelectorEntry,
+    face: AgentButtonFace,
     expanded: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     agentCount: Int = 1,
-    anyWorking: Boolean = entry.status == AgentStatus.Working,
     waitingEntry: AgentSelectorEntry? =
-        entry.takeIf { it.status == AgentStatus.WaitingForYou || it.status == AgentStatus.Waiting },
+        face.shown?.takeIf { it.status == AgentStatus.WaitingForYou || it.status == AgentStatus.Waiting },
 ) {
-    val multiUntargeted = agentCount > 1 && !entry.targeted
-    val description = agentSelectorDescription(entry, agentCount, multiUntargeted, waitingEntry)
+    val description = agentSelectorDescription(face, agentCount, waitingEntry)
     val press = remember { MutableInteractionSource() }
     Box(
         modifier
@@ -288,58 +281,53 @@ internal fun AgentSelectorButton(
                     .background(if (expanded) openTint else Color.Transparent),
                 contentAlignment = Alignment.Center,
             ) {
-                val breathing = if (multiUntargeted) anyWorking else entry.status == AgentStatus.Working
-                // Each shown agent breathes from its own state; a newly targeted idle agent inherits no breath.
-                val pulse =
-                    key(if (multiUntargeted) MULTI_AGENT_BREATH_KEY else entry.pubkeyHex) {
-                        rememberAgentBreath(breathing)
-                    }
-                val alphaModifier = Modifier.graphicsLayer { alpha = pulse.value }
-                if (multiUntargeted) {
-                    MultiAgentDisc(AgentAvatarSize, alphaModifier)
-                } else {
-                    AgentLabAvatar(entry, AgentAvatarSize, alphaModifier)
-                }
-            }
-            when {
-                entry.targeted -> AgentTargetBadge(Modifier.align(Alignment.BottomEnd))
-                multiUntargeted -> AgentCountBadge(agentCount, Modifier.align(Alignment.BottomEnd))
+                if (face.shown == null) MultiAgentDisc(AgentAvatarSize) else AgentFaceMarks(face)
             }
         }
     }
 }
 
-/** Builds the collapsed button's TalkBack label, preserving waiting-agent cues across untargeted multi-agent slots. */
+/**
+ * Builds the collapsed button's TalkBack label: the shown agent and its status, any other working agents by name, an
+ * agent waiting on someone, and the agent the viewer's messages mention. Several idle untargeted agents are counted.
+ */
 @Composable
 private fun agentSelectorDescription(
-    entry: AgentSelectorEntry,
+    face: AgentButtonFace,
     agentCount: Int,
-    multiUntargeted: Boolean,
+    waitingEntry: AgentSelectorEntry?,
+): String {
+    val shown = face.shown ?: return severalAgentsDescription(agentCount, waitingEntry)
+    var description = stringResource(shown.status.selectorDescription, shown.name)
+    if (face.alsoWorking.isNotEmpty()) {
+        val others = listNames(face.alsoWorking.map { it.name })
+        description = stringResource(R.string.agent_selector_description_also_working, description, others)
+    }
+    if (waitingEntry != null && waitingEntry.pubkeyHex != shown.pubkeyHex) {
+        val waiting =
+            if (waitingEntry.status == AgentStatus.WaitingForYou) {
+                R.string.agent_selector_description_other_waiting_for_you
+            } else {
+                R.string.agent_selector_description_other_waiting
+            }
+        description = stringResource(waiting, description, waitingEntry.name)
+    }
+    val target = face.target ?: return description
+    return stringResource(R.string.agent_selector_description_with_target, description, target.name)
+}
+
+/** The neutral button's label, naming an agent that waits on someone. */
+@Composable
+private fun severalAgentsDescription(
+    agentCount: Int,
     waitingEntry: AgentSelectorEntry?,
 ): String =
-    if (multiUntargeted) {
-        when (waitingEntry?.status) {
-            AgentStatus.WaitingForYou ->
-                stringResource(
-                    R.string.agent_selector_description_several_waiting_for_you,
-                    agentCount,
-                    waitingEntry.name,
-                )
-            AgentStatus.Waiting ->
-                stringResource(
-                    R.string.agent_selector_description_several_waiting,
-                    agentCount,
-                    waitingEntry.name,
-                )
-            else -> stringResource(R.string.agent_selector_description_several, agentCount)
-        }
-    } else {
-        val status = stringResource(entry.status.selectorDescription, entry.name)
-        if (entry.targeted) {
-            stringResource(R.string.agent_selector_description_with_target, status, entry.name)
-        } else {
-            status
-        }
+    when (waitingEntry?.status) {
+        AgentStatus.WaitingForYou ->
+            stringResource(R.string.agent_selector_description_several_waiting_for_you, agentCount, waitingEntry.name)
+        AgentStatus.Waiting ->
+            stringResource(R.string.agent_selector_description_several_waiting, agentCount, waitingEntry.name)
+        else -> stringResource(R.string.agent_selector_description_several, agentCount)
     }
 
 /** Neutral Agents glyph on the shared 28 dp circle when several untargeted agents share the chat. */
@@ -358,24 +346,6 @@ private fun MultiAgentDisc(
             modifier = Modifier.size(MultiAgentIconSize),
             tint = MaterialTheme.colorScheme.onSurface,
         )
-    }
-}
-
-/** Compact count pill on the button's corner when several untargeted agents share the chat. */
-@Composable
-private fun AgentCountBadge(
-    count: Int,
-    modifier: Modifier,
-) {
-    val label = if (count > MAX_AGENT_COUNT_BADGE) "$MAX_AGENT_COUNT_BADGE+" else count.toString()
-    Badge(
-        modifier
-            .border(1.dp, MaterialTheme.colorScheme.surfaceContainerLow, CircleShape)
-            .testTag(AGENT_SELECTOR_COUNT_BADGE_TAG),
-        containerColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        contentColor = MaterialTheme.colorScheme.surface,
-    ) {
-        Text(label, style = MaterialTheme.typography.labelSmall)
     }
 }
 
@@ -402,26 +372,8 @@ private val AgentStatus?.selectorDescription: Int
 
 internal const val AGENT_SELECTOR_BUTTON_TAG = "composer.agent"
 
-private const val MULTI_AGENT_BREATH_KEY = "multi"
 private const val OPEN_STATE_ALPHA = 0.08f
 private val AgentButtonSize = 40.dp
 private val AgentAvatarSize = 28.dp
 
-/** The small @ on the button's corner while the viewer's messages go to the shown agent. */
-@Composable
-private fun AgentTargetBadge(modifier: Modifier) {
-    Badge(
-        modifier.size(AgentTargetBadgeSize).testTag(AGENT_SELECTOR_TARGET_BADGE_TAG),
-        containerColor = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary,
-    ) {
-        Icon(painterResource(R.drawable.ic_alternate_email), null, Modifier.size(AgentTargetIconSize))
-    }
-}
-
-internal const val AGENT_SELECTOR_TARGET_BADGE_TAG = "composer.agent.target"
-internal const val AGENT_SELECTOR_COUNT_BADGE_TAG = "composer.agent.count"
-private val AgentTargetBadgeSize = 16.dp
-private val AgentTargetIconSize = 12.dp
 private val MultiAgentIconSize = 16.dp
-private const val MAX_AGENT_COUNT_BADGE = 9
