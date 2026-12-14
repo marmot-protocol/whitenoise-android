@@ -29,7 +29,7 @@ import kotlin.concurrent.write
  *                                   → FFI download → store in both, return
  *
  * Files live under [cacheDir] — typically `context.cacheDir/decrypted-media/` which Android does not back up to
- * cloud by default. Each entry is a single versioned AES-256-GCM envelope under `sha256(key).enc`; the original
+ * cloud by default. Each entry is a versioned AES-256-GCM envelope under `sha256(namespace + key).enc`; the
  * key is not recoverable from disk (no stable account/group/messageId leak via `ls`).
  *
  * The envelope optionally embeds the attachment's ciphertext SHA-256 so the disappearing-message sweep can evict
@@ -68,11 +68,11 @@ internal class DiskByteCache(
     private val maxInMemoryEntryBytes: Long = LEGACY_SINGLE_PAYLOAD_MAX_BYTES.toLong(),
     private val afterLeasePlaintextWritten: () -> Unit = {},
     private val durableSync: Boolean = true,
+    private val entryNamespace: String = "",
 ) {
     /** Returns the private cache root shared by encrypted entries and ephemeral leases. */
     internal fun siblingCacheRoot(): File = cacheDir.parentFile ?: cacheDir
 
-    // accessOrder = true → LinkedHashMap iterates in LRU order for eviction.
     private val index = LinkedHashMap<String, Entry>(8, 0.75f, true)
 
     // Hydration-time transient auth failures leave valid envelopes on disk but
@@ -1141,7 +1141,7 @@ internal class DiskByteCache(
                 fileNameMemo[key]?.let { return it }
                 fileNameMemoLifetime.capture()
             }
-        val fileName = sha256(key.toByteArray(Charsets.UTF_8)).toHex() + SUFFIX
+        val fileName = sha256((entryNamespace + key).toByteArray(Charsets.UTF_8)).toHex() + SUFFIX
         afterFileNameHashed()
         synchronized(fileNameMemo) {
             if (fileNameMemoLifetime.isCurrent(epochAtLookup)) {

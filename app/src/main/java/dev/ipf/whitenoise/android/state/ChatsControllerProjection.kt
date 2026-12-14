@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.ui.chats.newchat.directChatPreferenceOrder
+import kotlinx.coroutines.launch
 
 /** Folds an authoritative or locally committed group record even when no conversation is mounted. */
 internal fun ChatsController.foldGroup(
@@ -22,11 +23,16 @@ internal fun ChatsController.foldGroup(
     // underneath the row; [chatListDisplayGroup] falls back to this record's name. A locally
     // committed record is the edit itself, so it neither needs the fence nor counts as the
     // record stream agreeing with it.
-    val folded = if (fromSubscription) withRetainedName(record) else record
-    appState.releaseEvictedCapture(accountRef, groupRecordsById[record.groupIdHex], folded)
+    val previous = groupRecordsById[record.groupIdHex]
+    val retained = record.retainUpgrade(previous)
+    val folded = if (fromSubscription) withRetainedName(retained) else retained
+    appState.releaseEvictedCapture(accountRef, previous, folded)
     // An identical record from the stream would only copy the whole account map and re-run the projection.
-    val unchanged = fromSubscription && groupRecordsById[record.groupIdHex] == folded
-    if (!unchanged) groupRecordsById = groupRecordsById + (record.groupIdHex to folded)
+    val unchanged = fromSubscription && previous == folded
+    if (!unchanged) {
+        groupRecordsById = groupRecordsById + (record.groupIdHex to folded)
+        if (fromSubscription) upgrades.changed(folded, previous)
+    }
     if (fromSubscription) {
         if (!folded.pendingConfirmation) {
             appState.attachedChatList.unconfirmedInviteJoins.setUnconfirmed(
@@ -45,12 +51,16 @@ internal fun ChatsController.foldGroup(
 
 /** Restores the account's group projection, including groups outside the retained chat windows. */
 internal fun ChatsController.installGroupRecordSnapshot(groups: Map<String, AppGroupRecordFfi>) {
+    val previous = groupRecordsById
     groupRecordsById =
         groups.mapValues { (groupId, record) ->
-            appState.releaseEvictedCapture(accountRef, groupRecordsById[groupId], record)
-            withRetainedName(record)
+            val retained = record.retainUpgrade(previous[groupId])
+            appState.releaseEvictedCapture(accountRef, previous[groupId], retained)
+            withRetainedName(retained)
         }
+    recomputeScope.launch { restoreChatUpgrades(previous) }
     groupRecordsById.values.forEach { record ->
+        if (record.reinitialized || previous.isNotEmpty()) upgrades.changed(record, previous[record.groupIdHex])
         if (!record.pendingConfirmation) {
             appState.attachedChatList.unconfirmedInviteJoins.setUnconfirmed(
                 accountRef,

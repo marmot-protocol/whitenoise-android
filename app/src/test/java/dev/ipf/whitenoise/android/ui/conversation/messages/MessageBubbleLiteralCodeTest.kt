@@ -12,6 +12,7 @@ import dev.ipf.marmotkit.MarkdownTableCellFfi
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.ui.MARKDOWN_SPEAKABLE_MAX_LENGTH
+import dev.ipf.whitenoise.android.ui.linkFixture
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -286,7 +287,7 @@ class MessageBubbleLiteralCodeTest {
                         listOf(
                             MarkdownTableCellFfi(
                                 listOf(
-                                    MarkdownInlineFfi.Link(
+                                    linkFixture(
                                         dest = "https://example.com",
                                         title = null,
                                         children = listOf(MarkdownInlineFfi.Code("n!")),

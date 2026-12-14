@@ -59,7 +59,7 @@ class MarkdownInlineTextTest {
                     MarkdownInlineFfi.SoftBreak,
                     MarkdownInlineFfi.Code("sha\u2066-256"),
                     MarkdownInlineFfi.Text(" "),
-                    MarkdownInlineFfi.Autolink(
+                    autolinkFixture(
                         "https://example.com/\u202Egpj.exe",
                         MarkdownAutolinkKindFfi.URI,
                         MarkdownLinkDestinationKindFfi.WEB,
@@ -126,7 +126,7 @@ class MarkdownInlineTextTest {
         val annotated =
             build(
                 listOf(
-                    MarkdownInlineFfi.Link(
+                    linkFixture(
                         dest = "https://example.com/page",
                         title = null,
                         children = listOf(MarkdownInlineFfi.Text("example")),
@@ -147,7 +147,7 @@ class MarkdownInlineTextTest {
         val annotated =
             build(
                 listOf(
-                    MarkdownInlineFfi.Link(
+                    linkFixture(
                         dest = "https://evil.example/phish",
                         title = null,
                         children = listOf(MarkdownInlineFfi.Text("https://your-bank.example/login")),
@@ -165,7 +165,7 @@ class MarkdownInlineTextTest {
             val annotated =
                 build(
                     listOf(
-                        MarkdownInlineFfi.Link(
+                        linkFixture(
                             dest = url,
                             title = null,
                             children = listOf(MarkdownInlineFfi.Text(url)),
@@ -183,7 +183,7 @@ class MarkdownInlineTextTest {
         val annotated =
             build(
                 listOf(
-                    MarkdownInlineFfi.Link(
+                    linkFixture(
                         dest = "https://myblog.example/post",
                         title = null,
                         children = listOf(MarkdownInlineFfi.Text("https://myblog.example/post")),
@@ -391,7 +391,7 @@ class MarkdownInlineTextTest {
         val explicit =
             build(
                 listOf(
-                    MarkdownInlineFfi.Link(
+                    linkFixture(
                         dest = unicodeUrl,
                         title = null,
                         children = listOf(MarkdownInlineFfi.Text("international domain")),
@@ -406,7 +406,7 @@ class MarkdownInlineTextTest {
         val autolink =
             build(
                 listOf(
-                    MarkdownInlineFfi.Autolink(
+                    autolinkFixture(
                         unicodeUrl,
                         MarkdownAutolinkKindFfi.URI,
                         MarkdownLinkDestinationKindFfi.WEB,
@@ -433,7 +433,7 @@ class MarkdownInlineTextTest {
         val annotated =
             build(
                 listOf(
-                    MarkdownInlineFfi.Link(
+                    linkFixture(
                         dest = "javascript:alert(1)",
                         title = null,
                         children = listOf(MarkdownInlineFfi.Text("sneaky")),
@@ -449,7 +449,7 @@ class MarkdownInlineTextTest {
         val annotated =
             build(
                 listOf(
-                    MarkdownInlineFfi.Autolink(
+                    autolinkFixture(
                         "https://example.com",
                         MarkdownAutolinkKindFfi.URI,
                         MarkdownLinkDestinationKindFfi.WEB,
@@ -467,7 +467,7 @@ class MarkdownInlineTextTest {
         val annotated =
             build(
                 listOf(
-                    MarkdownInlineFfi.Autolink(
+                    autolinkFixture(
                         "  https://example.com  ",
                         MarkdownAutolinkKindFfi.URI,
                         MarkdownLinkDestinationKindFfi.WEB,
@@ -485,7 +485,7 @@ class MarkdownInlineTextTest {
         val annotated =
             build(
                 listOf(
-                    MarkdownInlineFfi.Autolink(
+                    autolinkFixture(
                         "user@example.com",
                         MarkdownAutolinkKindFfi.EMAIL,
                         MarkdownLinkDestinationKindFfi.CONTACT,
@@ -599,7 +599,7 @@ class MarkdownInlineTextTest {
     }
 
     private fun httpAutolink(typed: String) =
-        MarkdownInlineFfi.Autolink(
+        autolinkFixture(
             typed,
             MarkdownAutolinkKindFfi.URI,
             MarkdownLinkDestinationKindFfi.WEB,
@@ -607,7 +607,7 @@ class MarkdownInlineTextTest {
 
     /** Builds the AST node MDK emits for a scheme-less `www.` address. */
     private fun wwwAutolink(typed: String) =
-        MarkdownInlineFfi.Autolink(
+        autolinkFixture(
             typed,
             MarkdownAutolinkKindFfi.WWW,
             MarkdownLinkDestinationKindFfi.WEB,
@@ -653,14 +653,14 @@ class MarkdownInlineTextTest {
         val annotated =
             build(
                 listOf(
-                    MarkdownInlineFfi.Link(
+                    linkFixture(
                         dest = "mailto:user@example.com",
                         title = null,
                         children = listOf(MarkdownInlineFfi.Text("mail")),
                         classification = MarkdownLinkDestinationKindFfi.CONTACT,
                     ),
                     MarkdownInlineFfi.Text(" "),
-                    MarkdownInlineFfi.Link(
+                    linkFixture(
                         dest = "tel:+15551234567",
                         title = null,
                         children = listOf(MarkdownInlineFfi.Text("call")),
@@ -687,7 +687,7 @@ class MarkdownInlineTextTest {
         val annotated =
             build(
                 listOf(
-                    MarkdownInlineFfi.Link(
+                    linkFixture(
                         dest = "  https://example.com  ",
                         title = null,
                         children = listOf(MarkdownInlineFfi.Text("padded")),
@@ -704,7 +704,7 @@ class MarkdownInlineTextTest {
         val inert =
             build(
                 listOf(
-                    MarkdownInlineFfi.Link(
+                    linkFixture(
                         dest = " javascript:alert(1)",
                         title = null,
                         children = listOf(MarkdownInlineFfi.Text("sneaky")),
@@ -1064,7 +1064,7 @@ class MarkdownInlineTextTest {
         val annotated =
             build(
                 listOf(
-                    MarkdownInlineFfi.Link(
+                    linkFixture(
                         dest = "whitenoise://chat/00112233aabbccdd",
                         title = null,
                         children = listOf(MarkdownInlineFfi.Text("https://example.com")),
@@ -1095,6 +1095,6 @@ class MarkdownInlineTextTest {
 
     private fun appAutolink(url: String): MarkdownInlineFfi.Autolink {
         val kind = MarkdownLinkDestinationKindFfi.APP
-        return MarkdownInlineFfi.Autolink(url, MarkdownAutolinkKindFfi.URI, kind)
+        return autolinkFixture(url, MarkdownAutolinkKindFfi.URI, kind)
     }
 }

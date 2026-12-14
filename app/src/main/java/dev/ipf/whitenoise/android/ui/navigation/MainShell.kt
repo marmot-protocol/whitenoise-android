@@ -212,7 +212,7 @@ internal fun MainShell(
             }
         }
     }
-    shellStateHolder.restoreConversationIfReady(chatsController, appState.activeAccountRef)
+    shellStateHolder.RestoreChatOnLaunch(chatsController, appState.activeAccountRef)
     // The route is read from the single route owner and changed only through `shellNav` events.
     val sectionName = shellStateHolder.sectionState.sectionName
     var firstRunHelpRoot by rememberSaveable(appState.activeAccountRef) { mutableStateOf<SettingsDetail?>(null) }
@@ -1107,10 +1107,8 @@ internal fun MainShell(
     }
 
     val conversationControllerCopy = rememberConversationControllerCopy()
-    // A notification-routed early open pins the conversation to the target
-    // account while its switch is still landing (#586). Keying and constructing
-    // on the pinned ref keeps the controller correct before the flip and stops
-    // it from being torn down and rebuilt when the active ref catches up.
+    // Pin an early notification open to the target while the account switch lands (#586).
+    // Using that identity keeps the controller alive when the active account catches up.
     val accountOwnedExitingConversationContent =
         exitingConversationContent?.takeIf { content ->
             retainedConversationContentBelongsToRoute(
@@ -1181,9 +1179,7 @@ internal fun MainShell(
         conversationAccountRef,
         navAccountStable,
     ) {
-        if (selectedChat == null || navAccountStable) {
-            shellStateHolder.persistConversationRoute(conversationAccountRef)
-        }
+        if (selectedChat == null || navAccountStable) shellStateHolder.persistConversationRoute(conversationAccountRef)
     }
     val controllerChat =
         selectedChat?.takeIf { navAccountStable && conversationAccountRef != null }
@@ -1209,6 +1205,7 @@ internal fun MainShell(
     val conversationController =
         selectedConversationController
             ?: accountOwnedExitingConversationContent?.controller
+    shellStateHolder.FollowChatUpgrade(selectedConversationController, chatsController)
     val selectedConversationSurfaceState =
         rememberConversationSurfaceState(
             controllerIdentity = selectedConversationController,

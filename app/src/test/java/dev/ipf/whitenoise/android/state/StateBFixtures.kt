@@ -128,6 +128,9 @@ internal fun stateBGroupRecord(): AppGroupRecordFfi =
         disbanding = false,
         disbandRequest = null,
         disbanded = false,
+        reinitialized = false,
+        successorGroupIdHex = null,
+        successorStatus = null,
         welcomerAccountIdHex = null,
         viaWelcomeMessageIdHex = null,
     )

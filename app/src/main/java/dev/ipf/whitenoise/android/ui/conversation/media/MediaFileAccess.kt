@@ -5,6 +5,7 @@ import android.util.Log
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.readWithin
+import dev.ipf.whitenoise.android.media.requirePreview
 import dev.ipf.whitenoise.android.media.useClosingOffMain
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -163,7 +164,10 @@ internal suspend fun loadTextReaderBytes(
  * Reads one byte past the reader's preview limit, enough for the decoder to tell an over-limit file apart, and
  * never more, so a large or misreported source is never copied whole onto the heap.
  */
-internal suspend fun readForTextReader(source: AttachmentPlaintext): ByteArray = source.readWithin(TEXT_READ_MAX_BYTES)
+internal suspend fun readForTextReader(source: AttachmentPlaintext): ByteArray {
+    source.requirePreview("text/plain")
+    return source.readWithin(TEXT_READ_MAX_BYTES)
+}
 
 /** One byte past [TEXT_ATTACHMENT_PREVIEW_MAX_BYTES], the most the text reader ever reads from a source. */
 private const val TEXT_READ_MAX_BYTES = TEXT_ATTACHMENT_PREVIEW_MAX_BYTES + 1L

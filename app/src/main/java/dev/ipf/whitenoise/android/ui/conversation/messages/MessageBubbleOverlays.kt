@@ -6,6 +6,7 @@ import androidx.compose.runtime.NonRestartableComposable
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.MediaReferenceSupport
+import dev.ipf.whitenoise.android.media.attachmentLabel
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ReportOutcome
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -231,7 +232,7 @@ private fun MessageBubbleInfoHost(
         allowSenderRemoteAvatarFetch = !controller.automaticMediaBlockedFor(record.sender),
         reactions = controller.reactions[record.messageIdHex].orEmpty(),
         recipients = messageDetailsRecipients(controller, appState, mine),
-        attachmentLabels = inputs.mediaReferences.map { it.fileName.ifBlank { it.mediaType } },
+        attachmentLabels = inputs.mediaReferences.map { it.attachmentLabel.ifBlank { it.mediaType } },
         onDismissRequest = { surfaces.infoSheetOpen = false },
         onCopy = { value -> clipboard.copy(value) },
         mentionDisplayName = appState::mentionDisplayName,
@@ -253,4 +254,4 @@ internal fun messageDetailsSenderAvatarUrl(
 internal fun messageDetailsAttachmentLabels(record: AppMessageRecordFfi): List<String> =
     MediaReferenceSupport
         .parseAllImetaTags(record.tags, record.sourceEpoch ?: 0uL)
-        .map { it.fileName.ifBlank { it.mediaType } }
+        .map { it.attachmentLabel.ifBlank { it.mediaType } }

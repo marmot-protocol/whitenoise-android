@@ -111,6 +111,7 @@ internal suspend fun ConversationController.submitVisibleReadUpTo(
         runCatching {
             appState.marmotIo { markTimelineMessageRead(account, group.groupIdHex, trimmed) }
         }
+    appState.retentionWakes.invalidate()
     pendingReadRequestIds -= requestId
     val markReadFailure = markReadResult.exceptionOrNull()
     if (markReadFailure != null) {

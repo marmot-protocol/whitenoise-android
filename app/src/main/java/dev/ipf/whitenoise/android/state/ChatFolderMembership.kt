@@ -5,7 +5,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.ChatListViewQueryFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.core.chatFolderChatIds
@@ -296,7 +295,7 @@ internal fun ChatListItem.inLeftScope(): Boolean {
     val row = projection
     val groupLeft =
         group.selfMembership != SelfMembershipFfi.MEMBER ||
-            group.disbanded ||
+            group.isRetired ||
             group.disbanding ||
             group.disbandRequest != null ||
             group.leaveRequestPending
@@ -306,7 +305,7 @@ internal fun ChatListItem.inLeftScope(): Boolean {
                 row.selfMembership != SelfMembershipFfi.MEMBER ||
                     row.leaveRequestPending ||
                     row.disbanding ||
-                    row.lifecycleState == GroupLifecycleStateFfi.DISBANDED
+                    row.lifecycleState.isRetired
             )
     return groupLeft || rowLeft
 }

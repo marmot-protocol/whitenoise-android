@@ -9,6 +9,7 @@ import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork
+import dev.ipf.whitenoise.android.ui.autolinkFixture
 import dev.ipf.whitenoise.android.ui.conversation.messages.publicJpegPreviewOwnerCurrent
 import dev.ipf.whitenoise.android.ui.conversation.messages.publicJpegPreviewUrls
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
@@ -128,7 +129,7 @@ class PublicJpegPreviewsTest {
     @Test
     fun hashtagParagraphAndBlankLineDoNotHideTheFollowingImageLink() {
         val url = "https://images.example/$digest.jpg"
-        val link = MarkdownInlineFfi.Autolink(url, MarkdownAutolinkKindFfi.URI, MarkdownLinkDestinationKindFfi.WEB)
+        val link = autolinkFixture(url, MarkdownAutolinkKindFfi.URI, MarkdownLinkDestinationKindFfi.WEB)
         val document =
             MarkdownDocumentFfi(
                 listOf(

@@ -28,6 +28,7 @@ data class GroupRenameDiffNames(
  * convergence reorg where the committer isn't resolved).
  */
 data class GroupSystemCopy(
+    val upgraded: String,
     val memberAddedFormat: String,
     val memberAddedPassiveFormat: String,
     val memberRemovedFormat: String,
@@ -82,6 +83,7 @@ data class GroupSystemCopy(
     companion object {
         val Default =
             GroupSystemCopy(
+                upgraded = "This chat was upgraded",
                 memberAddedFormat = "%1\$s added %2\$s",
                 memberAddedPassiveFormat = "%1\$s was added",
                 memberRemovedFormat = "%1\$s removed %2\$s",
@@ -294,6 +296,18 @@ object GroupSystemEvents {
             ?.takeIf { it != newName }
             ?.let { oldName -> GroupRenameDiffNames(oldName = oldName, newName = newName) }
 
+    /** Names the actor only when the authenticated projection provides one. */
+    private fun avatarSummary(
+        copy: GroupSystemCopy,
+        actorName: String?,
+        actorIsSelf: Boolean,
+    ): String =
+        when {
+            actorIsSelf -> copy.youAvatarChanged
+            actorName != null -> String.format(copy.avatarChangedFormat, actorName)
+            else -> copy.avatarChangedPassive
+        }
+
     /**
      * One-line summary rendered from `system_type` + `data` per the spec —
      * the embedded `text` is a last-resort fallback only, since synthesized
@@ -383,12 +397,8 @@ object GroupSystemEvents {
                         else -> String.format(copy.renamedPassiveFormat, name)
                     }
                 } ?: copy.fallback
-            TypeGroupAvatarChanged ->
-                when {
-                    actorIsSelf -> copy.youAvatarChanged
-                    actorName != null -> String.format(copy.avatarChangedFormat, actorName)
-                    else -> copy.avatarChangedPassive
-                }
+            "group_reinitialized" -> copy.upgraded
+            TypeGroupAvatarChanged -> avatarSummary(copy, actorName, actorIsSelf)
             TypeDisappearingTimerChanged -> {
                 // Off only when the new window is explicitly 0; a null (absent or
                 // malformed payload) must fall back, not render as "turned off".

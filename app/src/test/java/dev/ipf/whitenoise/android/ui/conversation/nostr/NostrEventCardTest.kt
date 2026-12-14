@@ -28,6 +28,7 @@ import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.ui.linkFixture
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
@@ -101,7 +102,7 @@ class NostrEventCardTest {
                                 listOf(
                                     MarkdownBlockFfi.Paragraph(
                                         listOf(
-                                            MarkdownInlineFfi.Link(
+                                            linkFixture(
                                                 fallback,
                                                 null,
                                                 listOf(MarkdownInlineFfi.Text("Video")),

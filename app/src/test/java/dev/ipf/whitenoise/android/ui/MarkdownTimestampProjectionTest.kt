@@ -48,7 +48,7 @@ class MarkdownTimestampProjectionTest {
         val rendered =
             markdownInlinesToAnnotatedString(
                 listOf(
-                    MarkdownInlineFfi.Link(
+                    linkFixture(
                         "https://example.com",
                         null,
                         listOf(MarkdownInlineFfi.Text("at "), timestamp, MarkdownInlineFfi.Text(" here")),

@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.state.BlockOutcome
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.dmPeerAccount
+import dev.ipf.whitenoise.android.state.isRetired
 import dev.ipf.whitenoise.android.state.isUserBlocked
 import dev.ipf.whitenoise.android.state.setUserBlocked
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
@@ -32,7 +33,7 @@ internal fun conversationControllerComposerGate(
         assumeMemberUntilVerified = notificationOpenRequestId != 0L,
         unrecoverable = controller.group.unrecoverable,
         disbanding = controller.group.disbanding,
-        disbanded = controller.group.disbanded,
+        disbanded = controller.group.isRetired,
         leaveBlocked = controller.showsBlockedLeave,
     )
 

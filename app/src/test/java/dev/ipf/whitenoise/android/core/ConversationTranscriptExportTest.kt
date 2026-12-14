@@ -499,6 +499,9 @@ class ConversationTranscriptExportTest {
         leaveBlocked = false,
         disbanding = false,
         disbanded = false,
+        reinitialized = false,
+        successorGroupIdHex = null,
+        successorStatus = null,
         disbandRequest = null,
     )
 

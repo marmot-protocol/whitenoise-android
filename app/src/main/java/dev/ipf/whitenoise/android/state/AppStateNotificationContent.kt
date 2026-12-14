@@ -936,12 +936,8 @@ internal suspend fun WhiteNoiseAppState.runMutedChatReceiptLoop(
                 runCatchingCancellable { requestActiveCardReconciliation(readReconciliations) }
                     .onFailure { appStateDebug(it) { "notification reconcile failed" } }
                 // A chat whose restore failed before this stream opened still tells the user to restart.
-                launch {
-                    rewindRestoreFailuresOnOpen(marmot).forEach { failure ->
-                        launch(Dispatchers.Main) { presentRewindRestoreFailure(failure) }
-                    }
-                }
-                // A sign-in MDK found while no stream listened is still announced.
+                launch { presentRestoreFailuresAfterReconnect(marmot) }
+                refreshRetentionAndKeys(streamNotices, marmot)
                 launch { runCatchingCancellable { refreshAllSignInAlerts() } }
                 launch(Dispatchers.Main) { refreshAllMissedDeviceLinkAttempts() }
                 // A group change MDK gave up while no stream listened still tells the user, once.

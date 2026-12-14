@@ -35,6 +35,18 @@ class ErrorPresentationTest {
         assertFalse(presentation.report.contains(secret))
     }
 
+    /** An unanswered signer request can be retried. An unconfirmed peer key needs review before inviting. */
+    @Test
+    fun signerAndPeerKeyErrorsHaveDifferentRemedies() {
+        val retry = AppText.Resource(R.string.error_try_again)
+        val unanswered = MarmotKitException.ExternalSignerUnanswered("private account")
+        assertEquals(AppText.Resource(R.string.remote_signer_error_timeout), failureDetail(unanswered, retry))
+        val transitioning = MarmotKitException.GroupDisbanding("private group")
+        assertEquals(AppText.Resource(R.string.toast_group_changing), failureDetail(transitioning, retry))
+        val unconfirmed = MarmotKitException.PeerPqKeyUnconfirmed()
+        assertEquals(AppText.Resource(R.string.peer_key_invite_blocked), failureDetail(unconfirmed, retry))
+    }
+
     /** An unrelated signer failure keeps the generic visible retry detail. */
     @Test
     fun unrelatedAmberFailureKeepsGenericErrorPresentation() {

@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.media.DiskByteCache
 import dev.ipf.whitenoise.android.media.DiskByteCacheKeyProvider
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.localAssetFixture
 import kotlinx.coroutines.channels.Channel
 import java.lang.reflect.Proxy
 import java.nio.file.Files
@@ -22,7 +23,7 @@ import javax.crypto.spec.SecretKeySpec
 internal class KeptMediaNativeFixture(
     state: WhiteNoiseAppState,
     initial: AttachmentTransferStateFfi,
-    localAsset: () -> AttachmentLocalAssetFfi = { AttachmentLocalAssetFfi(null, 0u) },
+    localAsset: () -> AttachmentLocalAssetFfi = { localAssetFixture(null, 0u) },
 ) {
     private val feeds = CopyOnWriteArrayList<Channel<AttachmentTransferSnapshotFfi>>()
     private lateinit var latest: AttachmentTransferSnapshotFfi

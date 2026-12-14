@@ -33,7 +33,7 @@ internal fun AppGroupRecordFfi.isDeviceRemovedCopy(): Boolean = selfMembership =
  * either never finishes. Group Details and the chat list share this one rule.
  */
 internal fun AppGroupRecordFfi.offersLocalAbandonment(): Boolean {
-    val confirmedNonMember = selfMembership.isNonMember() || disbanded
+    val confirmedNonMember = selfMembership.isNonMember() || isRetired
     return !pendingConfirmation && !confirmedNonMember
 }
 

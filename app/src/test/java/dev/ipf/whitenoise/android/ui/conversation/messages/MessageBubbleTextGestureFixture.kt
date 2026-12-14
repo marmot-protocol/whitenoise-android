@@ -42,6 +42,7 @@ import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.ui.autolinkFixture
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.MsgMediaBubble
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.appMessageRecord
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.conversationAppState
@@ -322,7 +323,7 @@ abstract class MessageBubbleTextGestureFixture {
                                 inlines =
                                     listOf(
                                         MarkdownInlineFfi.Text("First sentence. Read "),
-                                        MarkdownInlineFfi.Autolink(
+                                        autolinkFixture(
                                             url = "https://example.com",
                                             kind = MarkdownAutolinkKindFfi.URI,
                                             classification = MarkdownLinkDestinationKindFfi.WEB,

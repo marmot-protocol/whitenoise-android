@@ -14,8 +14,11 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.Instant
 
-/** Exports a transcript to a temporary file owned by the originating account. */
-internal suspend fun ConversationController.exportConversationTranscriptFile(cacheDir: File): File? {
+/** Shares arm expiry after reading the timeline, under the same lock as the first plaintext write. */
+internal suspend fun ConversationController.exportConversationTranscriptFile(
+    cacheDir: File,
+    beforeWrite: suspend () -> Unit = {},
+): File? {
     val account = conversationAccountRef?.takeIf { ownsRetainedForegroundPresentation } ?: return null
     // One timestamp for the whole export so the JSON `exported_at` and the
     // file name stamp match instead of drifting across two now() reads.
@@ -45,6 +48,7 @@ internal suspend fun ConversationController.exportConversationTranscriptFile(cac
                 ConversationTranscriptExport.encodeJson(document)
             }
         withSharedPlaintextWrite(writePermit) {
+            beforeWrite()
             ConversationTranscriptExport.writeTemporaryFile(
                 cacheDir = cacheDir,
                 prefixes =

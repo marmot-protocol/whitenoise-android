@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import android.os.Looper
 import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.AttachmentLocalAssetFfi
 import dev.ipf.marmotkit.AttachmentTransferSnapshotFfi
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.AttachmentTransferStatusFfi
@@ -180,7 +179,7 @@ class ConversationMediaSendReconciliationIntegrationTest {
                         "hashCode" -> System.identityHashCode(proxy)
                         "equals" -> proxy === args?.firstOrNull()
                         "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
-                        "attachmentLocalAssets" -> listOf(AttachmentLocalAssetFfi(null, 0u))
+                        "attachmentLocalAssets" -> listOf(localAssetFixture(null, 0u))
                         "attachmentTransferSnapshot" ->
                             AttachmentTransferSnapshotFfi(
                                 listOf(AttachmentTransferStatusFfi("native-job", nativeState, 1u, 0u, null, null)),
@@ -820,7 +819,7 @@ class ConversationAttachmentRetryRecoveryTest {
                 "hashCode" -> System.identityHashCode(proxy)
                 "equals" -> proxy === args?.firstOrNull()
                 "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
-                "attachmentLocalAssets" -> listOf(AttachmentLocalAssetFfi(null, 0u))
+                "attachmentLocalAssets" -> listOf(localAssetFixture(null, 0u))
                 "attachmentTransferSnapshot" -> {
                     reads.incrementAndGet()
                     val held = onRead.getAndSet(null)?.also { it() }

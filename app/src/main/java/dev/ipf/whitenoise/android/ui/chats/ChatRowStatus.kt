@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.chatListItemEvicted
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.isRetired
 
 /**
  * Native membership facts keep disband, removal, voluntary leave, pending leave and a removed device distinct.
@@ -34,7 +35,7 @@ internal fun chatRowMembershipStatus(
 
 /** Whether the group is disbanding or gone, or this account's leave is pending or blocked. */
 private fun ChatListItem.groupEnding(leaveBlocked: Boolean): Boolean {
-    val ending = group.disbanded || group.disbanding
+    val ending = group.isRetired || group.disbanding
     return ending || group.leaveRequestPending || leaveBlocked
 }
 
@@ -47,6 +48,8 @@ private fun ChatListItem.hasSelfMembership(state: SelfMembershipFfi): Boolean =
 @StringRes
 private fun chatRowTerminalGroupStatus(item: ChatListItem): Int? =
     when {
+        item.group.reinitialized || item.projection?.lifecycleState == GroupLifecycleStateFfi.REINITIALIZED ->
+            R.string.group_upgrade_history
         item.group.disbanded || item.projection?.lifecycleState == GroupLifecycleStateFfi.DISBANDED ->
             R.string.conversation_disbanded_notice
         item.group.disbanding || item.projection?.disbanding == true -> R.string.conversation_disbanding_notice

@@ -21,6 +21,7 @@ import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.markdownDocumentOf
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
+import dev.ipf.whitenoise.android.ui.linkFixture
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -43,7 +44,7 @@ class FocusedMessagePreviewTest {
                 MarkdownBlockFfi.Paragraph(
                     listOf(
                         MarkdownInlineFfi.Strong(listOf(MarkdownInlineFfi.Text("Bold "))),
-                        MarkdownInlineFfi.Link(
+                        linkFixture(
                             dest = "https://example.com",
                             title = null,
                             children = listOf(MarkdownInlineFfi.Text("link")),

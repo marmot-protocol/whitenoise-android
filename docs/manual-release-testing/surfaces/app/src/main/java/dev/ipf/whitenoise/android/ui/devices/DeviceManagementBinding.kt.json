@@ -63,6 +63,14 @@
         "test_ids": [
           "SET-065"
         ]
+      },
+      {
+        "surface": "No device group to reset",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceManagementBinding.kt",
+        "anchor": "R.string.device_repair_not_needed",
+        "test_ids": [
+          "SET-065"
+        ]
       }
     ],
     "source_coverage": [

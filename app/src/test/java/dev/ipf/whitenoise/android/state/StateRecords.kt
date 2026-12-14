@@ -296,6 +296,9 @@ internal object StateRecords {
             disbanding = disbanding,
             disbandRequest = disbandRequest,
             disbanded = disbanded,
+            reinitialized = false,
+            successorGroupIdHex = null,
+            successorStatus = null,
             welcomerAccountIdHex = welcomerAccountIdHex,
             viaWelcomeMessageIdHex = viaWelcomeMessageIdHex,
         )

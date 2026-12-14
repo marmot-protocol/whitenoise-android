@@ -211,22 +211,13 @@ private fun ForwardTransport.cancelStalledMaterializationBestEffort() {
 internal suspend fun materializeForwardAttachment(
     source: ForwardAttachmentSource,
     resolveAuthoritativeReference: suspend () -> MediaAttachmentReferenceFfi?,
-    downloadPlaintext: suspend (MediaAttachmentReferenceFfi) -> ByteArray,
+    downloadPlaintext: suspend (MediaAttachmentReferenceFfi) -> ForwardPlaintext,
 ): PendingAttachment {
     val reference =
         source.reference.takeIf { it.sourceEpoch != 0uL }
             ?: resolveAuthoritativeReference()?.takeIf { it.sourceEpoch != 0uL }
             ?: throw AttachmentReferenceNotReadyException()
-    val plaintext = downloadPlaintext(reference)
-    return PendingAttachment(
-        // The download path may return its in-memory cache buffer. Forwarding
-        // owns and later clears this copy without corrupting the source cache.
-        plaintextBytes = plaintext.copyOf(),
-        mediaType = reference.mediaType,
-        fileName = reference.fileName,
-        dim = reference.dim,
-        thumbhash = reference.thumbhash,
-    )
+    return downloadPlaintext(reference).prepare(reference)
 }
 
 private const val FORWARD_PAYLOAD_TOO_LARGE_MESSAGE = "forward payload exceeds the retained-byte limit"

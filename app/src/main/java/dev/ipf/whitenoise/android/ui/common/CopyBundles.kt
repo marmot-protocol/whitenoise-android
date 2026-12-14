@@ -107,6 +107,7 @@ internal fun rememberMessageTextCopy(): MessageTextCopy = currentCopy(messageTex
 private val groupSystemCopy =
     ConfigurationCopy { resources, _ ->
         GroupSystemCopy(
+            upgraded = resources.getString(R.string.group_upgrade_event),
             memberAddedFormat = resources.getString(R.string.group_system_member_added),
             memberAddedPassiveFormat = resources.getString(R.string.group_system_member_added_passive),
             memberRemovedFormat = resources.getString(R.string.group_system_member_removed),

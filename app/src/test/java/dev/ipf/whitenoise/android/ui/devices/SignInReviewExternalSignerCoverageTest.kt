@@ -113,13 +113,29 @@ class SignInReviewExternalSignerCoverageTest {
         )
     }
 
+    /** A changed key adds a pairing action only for local signers. Recognition must still work without it. */
+    @Test
+    fun externalSignerCanRecognizeAnotherKeyWithoutPairing() {
+        val slot = "slot-changed"
+        val fixture = mountExternalSignerDialogs(listOf(signIn(slot).copy(otherPqKey = true)), slot)
+
+        compose.onNodeWithTag(SIGN_IN_LINK_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(SIGN_IN_NOT_NOW_TAG).assertExists()
+        compose.onNodeWithTag(SIGN_IN_REJECT_TAG).assertExists()
+        compose.onNodeWithTag(SIGN_IN_MINE_TAG).performClick()
+        compose.waitForIdle()
+        fixture.publish()
+        assertEquals(setOf(slot), fixture.alerts.mine(ACCOUNT_ID))
+        assertEquals(listOf(slot to SignInResponseFfi.NOT_NOW), fixture.native.sent)
+    }
+
     @Test
     fun routePassesCanLinkIntoDialogWithoutBlockingLocalReviewAnswers() {
         val routeSource = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesRoute.kt")
         val pagesBody = routeSource.functionBody("LinkedDevicesPages")
         val dialogsBody = routeSource.functionBody("LinkedDevicesDialogs")
         val dialogSource = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt")
-        val dialogBody = dialogSource.functionBody("SignInReviewDialog")
+        val dismissals = dialogSource.functionBody("SignInReviewDismissals")
 
         assertTrue(
             "LinkedDevicesPages must forward controller.canLink to LinkedDevicesDialogs",
@@ -132,8 +148,8 @@ class SignInReviewExternalSignerCoverageTest {
         assertFalse("LinkedDevicesRoute must not pass readOnlyReview", "readOnlyReview" in routeSource)
         assertFalse("SignInReviewDialog must not gate local answers on readOnly", "readOnly" in dialogSource)
         assertFalse(
-            "SignInReviewDialog buttons must not be gated on canLink",
-            "canLink &&" in dialogBody || "!canLink" in dialogBody || "if (canLink)" in dialogBody,
+            "Local review answers must not depend on the separate pairing permission",
+            "canLink" in dismissals,
         )
     }
 

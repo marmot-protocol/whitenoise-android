@@ -100,6 +100,8 @@ object DiagnosticFormatter {
             // The device-group events below carry only the account — their state is re-read from the
             // runtime, never copied here. This MDK build holds them back: device groups sit behind their test
             // gate, and recovery status waits for MDK's recovery runner to own its debt.
+            is MarmotEventFfi.PeerPqKeyAlertsChanged ->
+                "[${identity.accountLabel(event.accountLabel, event.accountIdHex)}] peer key alerts changed"
             is MarmotEventFfi.UnrecognizedSignInsChanged ->
                 "[${identity.accountLabel(event.accountLabel, event.accountIdHex)}] unrecognized sign-ins changed"
             is MarmotEventFfi.CompromiseWarningChanged ->
@@ -247,6 +249,8 @@ object DiagnosticFormatter {
             chain.any { it is java.util.concurrent.CancellationException } -> "CANCELLED"
             diagnosticError != null -> stableCode(diagnosticError.diagnosticErrorCode)
             marmotError is MarmotKitException.ExternalSignerRejected -> "CANCELLED"
+            marmotError is MarmotKitException.ExternalSignerUnanswered -> "TIMEOUT"
+            marmotError is MarmotKitException.PeerPqKeyUnconfirmed -> "PERMISSION_DENIED"
             marmotError is MarmotKitException.DuplicateIdentity -> "ALREADY_EXISTS"
             marmotError is MarmotKitException.InvalidChatPin ||
                 marmotError is MarmotKitException.InvalidMessageDraft ||
@@ -265,11 +269,7 @@ object DiagnosticFormatter {
                 marmotError is MarmotKitException.SecretNotFound -> "NOT_FOUND"
             marmotError is MarmotKitException.StorageFull -> "STORAGE_FULL"
             marmotError is MarmotKitException.FollowListTooLarge -> "FOLLOW_LIST_TOO_LARGE"
-            marmotError is MarmotKitException.AccountWorkerBusy ||
-                marmotError is MarmotKitException.RuntimeBusy ||
-                marmotError is MarmotKitException.AccountSessionBusy ||
-                marmotError is MarmotKitException.StorageBusy ||
-                marmotError is MarmotKitException.GroupSendQueueFull -> "RESOURCE_BUSY"
+            isBusy(error = marmotError) -> "RESOURCE_BUSY"
             windowCode != null -> windowCode
             marmotError is MarmotKitException.NotGroupAdmin ||
                 marmotError is MarmotKitException.AdminCannotSelfRemove ||
@@ -353,3 +353,12 @@ internal fun Throwable?.isMediaReferenceRefusal(): Boolean =
     this is MarmotKitException.InvalidMediaReference ||
         this is MarmotKitException.MediaReferenceStaleEpoch ||
         this is MarmotKitException.MediaReferenceEpochUnsettled
+
+/** Terminal group changes temporarily block publishing just like other busy native workers. */
+private fun isBusy(error: MarmotKitException?): Boolean =
+    error is MarmotKitException.GroupDisbanding ||
+        error is MarmotKitException.AccountWorkerBusy ||
+        error is MarmotKitException.RuntimeBusy ||
+        error is MarmotKitException.AccountSessionBusy ||
+        error is MarmotKitException.StorageBusy ||
+        error is MarmotKitException.GroupSendQueueFull

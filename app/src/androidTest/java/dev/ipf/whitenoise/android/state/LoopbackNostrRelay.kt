@@ -65,6 +65,9 @@ internal class LoopbackNostrRelay(
     /** Clamps every filter's result count, as deployed strfry silently clamps REQ limits to 500. */
     @Volatile var requestLimitClamp: Int? = null
 
+    /** Advertise comparison support for a relay which then refuses or drops the actual handshake. */
+    @Volatile var advertiseComparison: Boolean = false
+
     /** Answers NIP-77 history comparison with NEG-ERR; when false the request goes unanswered, as without NIP-77. */
     @Volatile var refuseComparison: Boolean = false
 
@@ -72,9 +75,15 @@ internal class LoopbackNostrRelay(
     @Volatile var withholdNextPublicationOfKind: Int? = null
 
     private var withheld: JSONObject? = null
+    private var publishAfterRead = false
+    private var partialCommit: JSONObject? = null
+    private var comparedCommit: String? = null
     private val refusedComparisonCount = AtomicInteger()
     private val ignoredComparisonCount = AtomicInteger()
     private val deliveriesBySubscription = ConcurrentHashMap<String, MutableSet<String>>()
+
+    /** The partial page is complete only after this group and second actually reached NEG-OPEN. */
+    fun compared(eventId: String): Boolean = synchronized(lock) { comparedCommit == eventId }
 
     /** The id of the publication currently withheld, if any. */
     fun withheldEventId(): String? = synchronized(lock) { withheld?.getString("id") }
@@ -83,13 +92,47 @@ internal class LoopbackNostrRelay(
      * Stores the withheld publication as a commit that reached the relay long after it was created: queries can
      * return it, but no live subscription receives it, because its timestamp is older than their cursors.
      */
-    fun releaseWithheld(): String =
+    fun releaseWithheld(
+        partialUntilComparison: Boolean,
+        afterHistoryRead: Boolean,
+    ) {
         synchronized(lock) {
-            val event = checkNotNull(withheld) { "nothing was withheld" }
-            withheld = null
-            events[event.getString("id")] = event
-            event.getString("id")
+            checkNotNull(withheld) { "nothing was withheld" }
+            if (afterHistoryRead) {
+                check(partialUntilComparison)
+                publishAfterRead = true
+            } else {
+                publishLateCommit(partialUntilComparison)
+            }
         }
+    }
+
+    /** Called under the relay lock so a later REQ cannot overtake the commit's arrival. */
+    private fun publishLateCommit(partial: Boolean) {
+        val event = checkNotNull(withheld)
+        withheld = null
+        publishAfterRead = false
+        if (partial) partialCommit = event
+        events[event.getString("id")] = event
+    }
+
+    /**
+     * First answer an ordinary group history read while the commit is still absent. A relay without
+     * NIP-11 reveals a lower bound on its page size only on a complete reply. With only partial pages
+     * MDK can get stuck comparing a single earlier event before it ever reaches the commit.
+     */
+    private fun publishAfterHistoryRead(
+        filters: List<JSONObject>,
+        returned: Int,
+    ) {
+        if (!publishAfterRead || returned < 2) return
+        val filter = filters.singleOrNull() ?: return
+        val event = checkNotNull(withheld)
+        val history = listOf("limit", "until", "#h", "kinds").all(filter::has)
+        if (history && !filter.has("ids") && matches(event, filter)) {
+            publishLateCommit(partial = true)
+        }
+    }
 
     /** How many NIP-77 comparisons this relay refused. */
     fun refusedComparisons(): Int = refusedComparisonCount.get()
@@ -256,7 +299,8 @@ internal class LoopbackNostrRelay(
             input.readHttpLine() ?: return
             val headers = generateSequence { input.readHttpLine()?.takeIf(String::isNotEmpty) }.toList()
             val key = headers.headerValue("sec-websocket-key")
-            val info = advertisedMaxLimit?.takeIf { headers.headerValue("accept")?.contains(NIP11_TYPE) == true }
+            val limit = if (advertiseComparison) requestLimitClamp else advertisedMaxLimit
+            val info = limit?.takeIf { headers.headerValue("accept")?.contains(NIP11_TYPE) == true }
             when {
                 key != null -> Client(socket, input, output).run(key)
                 info != null -> output.write(relayInformation(info))
@@ -265,11 +309,11 @@ internal class LoopbackNostrRelay(
         }
     }
 
-    /** A NIP-11 response that advertises only the REQ result limit, as MDK's own limited test relay does. */
+    /** A NIP-11 response with the REQ limit and optional NIP-77 capability. */
     private fun relayInformation(maxLimit: Int): ByteArray {
         val body =
             JSONObject()
-                .put("supported_nips", JSONArray())
+                .put("supported_nips", if (advertiseComparison) JSONArray().put(77) else JSONArray())
                 .put("limitation", JSONObject().put("max_limit", maxLimit))
                 .toString()
                 .toByteArray()
@@ -350,6 +394,14 @@ internal class LoopbackNostrRelay(
 
         /** Refuses a NIP-77 comparison with NEG-ERR, or ignores it as a relay without NIP-77 does. */
         private fun handleComparison(message: JSONArray) {
+            synchronized(lock) {
+                val event = partialCommit
+                val filter = message.optJSONObject(2)
+                if (event != null && filter != null && comparesCommit(event, filter)) {
+                    comparedCommit = event.getString("id")
+                    partialCommit = null
+                }
+            }
             if (refuseComparison) {
                 refusedComparisonCount.incrementAndGet()
                 sendJson(JSONArray().put("NEG-ERR").put(message.getString(1)).put("blocked: comparison unsupported"))
@@ -434,11 +486,21 @@ internal class LoopbackNostrRelay(
                 val query = "$id#${queryCounter.incrementAndGet()}"
                 answeredFilters[query] = filters.map { JSONObject(it.toString()) }
                 val answered = deliveriesBySubscription.getOrPut(query) { ConcurrentHashMap.newKeySet() }
+                val pending = partialCommit?.getString("id")
+                var partial = false
                 stored(filters).forEach {
+                    if (it.getString("id") == pending) {
+                        partial = true
+                        return@forEach
+                    }
                     answered += it.getString("id")
                     sendJson(JSONArray().put("EVENT").put(id).put(it))
                 }
-                sendJson(JSONArray().put("EOSE").put(id))
+                // NIP-67: an incomplete page must not count as proof that the whole window was read.
+                val end = JSONArray().put("EOSE").put(id)
+                if (partial) end.put(JSONArray().put("more"))
+                sendJson(end)
+                publishAfterHistoryRead(filters, answered.size)
             }
         }
 
@@ -536,6 +598,19 @@ internal class LoopbackNostrRelay(
         const val LENGTH_16 = 126
         const val LENGTH_64 = 127
         const val BYTE_MASK = 0xff
+
+        /** A comparison for another account, route, or larger interval cannot satisfy the gap probe. */
+        fun comparesCommit(
+            event: JSONObject,
+            filter: JSONObject,
+        ): Boolean {
+            val timestamp = event.getLong("created_at")
+            return filter.has("#h") &&
+                filter.has("kinds") &&
+                filter.optLong("since", -1L) == timestamp &&
+                filter.optLong("until", -1L) == timestamp &&
+                matches(event, filter)
+        }
 
         /** Applies the Nostr filter fields generated identities use, as `fixture_relay.py` does. */
         @Suppress("ReturnCount")
