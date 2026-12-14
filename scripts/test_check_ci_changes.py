@@ -124,7 +124,14 @@ class CiChangesTest(unittest.TestCase):
             ('pull_request', [], entry('app/src/main/res/values/strings.xml'), 'precheck'),
             ('pull_request', [], entry('app/src/main/java/example/MainActivityWindowTheme.kt'), 'precheck'),
             ('pull_request', [], entry('app/src/test/java/example/ScreenScreenshotTest.kt'), 'precheck'),
+            ('pull_request', [], entry('app/src/test/java/example/ui/screenshot/ScreenshotHarness.kt'), 'precheck'),
+            ('pull_request', [], entry('app/src/test/java/example/ui/conversation/media/VideoTileCacheProbeReadinessTest.kt'),
+             'compile-pr'),
             ('pull_request', [], entry('app/src/test/java/example/state/PendingSendDraftPresentationTest.kt'),
+             'precheck'),
+            ('pull_request', [], entry('config/maestro-screen-assertions.json'), 'compile-pr'),
+            ('pull_request', [],
+             entry('app/src/main/java/example/ui/Screen.kt') + entry('config/maestro-screen-assertions.json'),
              'precheck'),
             ('pull_request', [], entry('app/src/androidTest/java/example/DeviceTest.kt'), 'full'),
             ('pull_request', [], entry('app/src/androidTestPlay/java/example/DeviceTest.kt'), 'full'),
@@ -169,7 +176,8 @@ class CiChangesTest(unittest.TestCase):
 
     def test_required_test_metadata_is_not_docs_only_but_can_use_precheck(self):
         source = entry('app/src/main/java/example/Screen.kt')
-        for path in ('docs/invariant-gates.md', 'docs/manual-release-testing-surfaces.json',
+        for path in ('config/maestro-screen-assertions.json', 'docs/invariant-gates.md',
+                     'docs/manual-release-testing-surfaces.json',
                      'docs/manual-release-testing/surfaces/app/src/main/java/example/Screen.kt.json'):
             for raw in (entry(path), source + entry(path)):
                 values = cli_outputs('pull_request', 'merge-queue', [], raw)

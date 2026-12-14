@@ -17,7 +17,11 @@ BUILD_INPUT_DOCS = {
 
 # Validated metadata changes affect tests but do not alter build/tool execution.
 # They must never qualify as docs-only; their validators remain unconditional.
-TEST_METADATA = {'docs/invariant-gates.md', 'docs/manual-release-testing-surfaces.json'}
+TEST_METADATA = {
+    'config/maestro-screen-assertions.json',
+    'docs/invariant-gates.md',
+    'docs/manual-release-testing-surfaces.json',
+}
 
 
 def test_metadata_path(path):
@@ -170,10 +174,14 @@ def screenshot_inputs_diff(raw):
         if len(parts) < 5 or parts[:2] != [b'app', b'src']:
             continue
         name = parts[-1]
-        if parts[2].startswith(b'test') and name.endswith((b'.kt', b'.java')):
+        is_jvm_test = parts[2].startswith(b'test')
+        if is_jvm_test and name.endswith((b'.kt', b'.java')):
             touched_tests.add(name.rsplit(b'.', 1)[0].decode('utf-8'))
         if (parts[3] in {b'res', b'snapshots'}
-                or any(part in {b'ui', b'widget', b'translation', b'share', b'notifications'} for part in parts[4:-1])
+                or b'screenshot' in parts[4:-1]
+                or (not is_jvm_test
+                    and any(part in {b'ui', b'widget', b'translation', b'share', b'notifications'}
+                            for part in parts[4:-1]))
                 or name.startswith(b'MainActivity')
                 or name in {b'TtsTrustWarning.kt', b'AppStateTtsDestination.kt', b'AppLockBackgroundSecureFlag.kt'}
                 or name.endswith((b'Activity.kt', b'Activity.java', b'ScreenshotTest.kt', b'ScreenshotTest.java'))):
