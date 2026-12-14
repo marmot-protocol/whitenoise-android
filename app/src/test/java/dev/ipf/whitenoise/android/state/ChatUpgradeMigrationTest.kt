@@ -126,6 +126,23 @@ class ChatUpgradeMigrationTest {
             }
         }
 
+    /** A slow first probe can finish after the second replacement has already been verified. */
+    @Test
+    fun lateFirstProbeMovesChoicesAllTheWayToLatestChat() =
+        runTest {
+            val app = appState()
+            val owner = checkNotNull(app.chatUpgradeOwner(ACCOUNT))
+            val folder = checkNotNull(app.chatFolderPreferences.createFolder(ACCOUNT, "Late")).id
+            app.chatFolderPreferences.setChatInFolder(ACCOUNT, folder, old, true)
+            app.ttsAutoReadPreferences.setConversationOverride(ACCOUNT, old, TtsAutoReadOverride.ON)
+            val latest = "cc33"
+            app.moveChatPreferences(owner, head, latest)
+            app.moveChatPreferences(owner, old, head)
+            assertEquals(setOf(latest), ChatFolderPreferences(app.appContext).membershipFor(ACCOUNT, folder))
+            assertTrue(TtsAutoReadPreferences(app.appContext).isConversationAutoRead(ACCOUNT, latest))
+            assertTrue(ChatUpgradeResources(app.appContext).pending(ACCOUNT).isEmpty())
+        }
+
     /** Cleanup must follow the final head even if an older transfer is waiting for the recorder. */
     @Test
     fun pendingAliasesSurviveOutOfOrderReadsButNeverReturnAfterWipe() {
@@ -133,8 +150,8 @@ class ChatUpgradeMigrationTest {
         val final = "ccee"
         index.remember(ACCOUNT, listOf(old)) { false }
         assertTrue(index.entries(ACCOUNT).isEmpty())
-        assertTrue(index.begin(ACCOUNT, head, final) { true })
-        assertFalse(index.begin(ACCOUNT, old, head) { true })
+        assertEquals(final, index.begin(ACCOUNT, head, final) { true })
+        assertEquals(final, index.begin(ACCOUNT, old, head) { true })
         assertEquals(setOf(old, head), index.predecessors(ACCOUNT, final))
         assertEquals(setOf(old, head), index.pending(ACCOUNT))
         index.complete(ACCOUNT, old, head) { true }
@@ -143,7 +160,7 @@ class ChatUpgradeMigrationTest {
         assertEquals(setOf(head), index.pending(ACCOUNT))
         assertTrue(index.forget(ACCOUNT, setOf(old, head)))
         index.complete(ACCOUNT, head, final) { true }
-        assertFalse(index.begin(ACCOUNT, old, final) { false })
+        assertNull(index.begin(ACCOUNT, old, final) { false })
         assertTrue(index.entries(ACCOUNT).isEmpty())
     }
 

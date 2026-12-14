@@ -16,10 +16,7 @@ import org.junit.Test
  */
 class AccountResidueCoverageTest {
     private sealed interface Decision {
-        /**
-         * Cleared through `accountResidueStores()` or the wipe-only steps of
-         * the residue cleaner, which call [call].
-         */
+        /** Cleared by [call] in `accountResidueStores()` or in the residue cleaner's wipe-only steps. */
         data class Registry(
             val call: String,
         ) : Decision
@@ -53,6 +50,7 @@ class AccountResidueCoverageTest {
     private val preferenceFiles: Map<String, Decision> =
         mapOf(
             "amber_signer_prefs" to Decision.Registry("Nip55.removeAccountBindings("),
+            "chat_upgrade_resources.keystore" to Decision.Own("resources.remove(remove)"),
             "conversation_widget_choices" to
                 Decision.Registry("ConversationWidgetConfiguration(appContext).removeAccounts("),
             "conversation_widget_choices.keystore" to

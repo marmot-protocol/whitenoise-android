@@ -28,7 +28,7 @@ internal suspend fun WhiteNoiseAppState.indexLegacyAlertGroups(
 ) {
     chatMuteOwner.upgrades.beginBootstrap(localAccounts, runtimeGeneration)
     val alerts = conversationAlertPreferences
-    val inventory = runCatching { ChatUpgradeInventory(appContext) }.getOrNull()
+    val inventory = runCatching { ChatUpgradeInventory(appContext, voiceDraftEvictions.draftStore) }.getOrNull()
     for (account in localAccounts) {
         if (account.signedOut) continue
         val owner = account.label

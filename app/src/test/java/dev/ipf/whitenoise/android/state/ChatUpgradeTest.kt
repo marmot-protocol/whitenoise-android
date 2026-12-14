@@ -43,6 +43,20 @@ class ChatUpgradeTest {
     @After
     fun release() = owners.release()
 
+    /** Late confirmations must update every foreground reference to the final known head. */
+    @Test
+    fun confirmedRedirectsFlattenAcrossALateMiddleHop() =
+        runTest {
+            val chats = owners.track(ChatsController(appState(), ACCOUNT) { _, _ -> emptyList() })
+            val first = "dd44"
+            val last = "cc33"
+            chats.readChatUpgrade(first) { _, _ -> original }
+            chats.readChatUpgrade(currentId) { _, _ -> original.copy(groupIdHex = last) }
+            chats.readChatUpgrade(previousId) { _, _ -> successor }
+            assertEquals(last, chats.upgrades.verified[first])
+            assertEquals(last, chats.upgrades.verified[previousId])
+        }
+
     /** A hint is insufficient, a verified old-id read moves preferences once, and newer choices win. */
     @Test
     fun preferencesMoveOnlyWhenNativeReadsReturnTheSuccessor() =

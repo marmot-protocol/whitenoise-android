@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.audio.VoiceNoteKey
 import dev.ipf.whitenoise.android.notifications.copyUpgradedChannels
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -55,8 +56,11 @@ internal suspend fun ChatsController.readChatUpgrade(
         appState.moveChatPreferences(owner, requestedId, record.groupIdHex)
         if (current()) {
             val redirects = upgrades.verified
-            redirects.filterValues { it == requestedId }.keys.forEach { redirects[it] = record.groupIdHex }
-            redirects[requestedId] = redirects[record.groupIdHex] ?: record.groupIdHex
+            val target = redirects[record.groupIdHex] ?: record.groupIdHex
+            if (target != requestedId) {
+                redirects.filterValues { it == requestedId }.keys.forEach { redirects[it] = target }
+                redirects[requestedId] = target
+            }
         }
     }
     return record.takeIf { current() }
@@ -74,26 +78,28 @@ internal suspend fun WhiteNoiseAppState.moveChatPreferences(
         val resources = conversationAlertPreferences.resources
         if (!current()) return@withContext
         runCatchingCancellable {
-            if (!resources.begin(account, previousId, currentId, current)) return@runCatchingCancellable
-            val platform =
-                runCatchingCancellable {
-                    appContext.copyUpgradedChannels(
-                        account,
-                        previousId,
-                        currentId,
-                        conversationNotificationRouting,
-                        current,
-                    )
-                }.onFailure { appStateDebug(it) { "chat platform upgrade pending" } }
-            if (!current()) return@runCatchingCancellable
-            chatMutePreferences.moveNotifyMode(account, previousId, currentId)
-            conversationAlertPreferences.moveAlertChoices(account, previousId, currentId)
-            conversationVibrationPreferences.moveVibrationPattern(account, previousId, currentId)
-            memberMutePreferences.moveMemberMutes(account, previousId, currentId)
-            chatFolderPreferences.moveChatFolders(account, previousId, currentId)
-            ttsAutoReadPreferences.moveConversationOverride(account, previousId, currentId)
-            moveVoiceTake(VoiceNoteKey(account, previousId), VoiceNoteKey(account, currentId), current) {
-                if (platform.isSuccess) resources.complete(account, previousId, currentId, current)
+            resources.transfers.withLock {
+                val target = resources.begin(account, previousId, currentId, current) ?: return@withLock
+                val platform =
+                    runCatchingCancellable {
+                        appContext.copyUpgradedChannels(
+                            account,
+                            previousId,
+                            target,
+                            conversationNotificationRouting,
+                            current,
+                        )
+                    }.onFailure { appStateDebug(it) { "chat platform upgrade pending" } }
+                if (!current()) return@withLock
+                chatMutePreferences.moveNotifyMode(account, previousId, target)
+                conversationAlertPreferences.moveAlertChoices(account, previousId, target)
+                conversationVibrationPreferences.moveVibrationPattern(account, previousId, target)
+                memberMutePreferences.moveMemberMutes(account, previousId, target)
+                chatFolderPreferences.moveChatFolders(account, previousId, target)
+                ttsAutoReadPreferences.moveConversationOverride(account, previousId, target)
+                moveVoiceTake(VoiceNoteKey(account, previousId), VoiceNoteKey(account, target), current) { movedTo ->
+                    if (platform.isSuccess) resources.complete(account, previousId, movedTo.groupIdHex, current)
+                }
             }
         }.onFailure { appStateDebug(it) { "chat preferences upgrade pending" } }
     }
@@ -104,25 +110,39 @@ private suspend fun WhiteNoiseAppState.moveVoiceTake(
     old: VoiceNoteKey,
     head: VoiceNoteKey,
     current: () -> Boolean,
-    complete: () -> Unit,
+    complete: (VoiceNoteKey) -> Unit,
 ) {
     if (!voiceDraftEvictions.draftStore.directory(old).isDirectory) {
-        complete()
+        complete(head)
         return
     }
     withContext(Dispatchers.Main.immediate) {
         if (!current()) return@withContext
         val recorder = voiceNotes
+        var destination = head
 
         suspend fun attempt(): Boolean =
             runCatchingCancellable {
-                val moved = recorder.moveDraft(old, head, current)
-                if (moved) withContext(Dispatchers.IO) { complete() }
+                val moved = recorder.moveDraft(old, destination, current)
+                if (moved) withContext(Dispatchers.IO) { complete(destination) }
                 moved
             }.onFailure { appStateDebug(it) { "voice draft upgrade pending" } }.getOrDefault(false)
 
         if (!attempt() && current()) {
-            recorder.upgrades.defer(old, head, { recorder.upgradeBusy(old, head) }, current, ::attempt)
+            val resources = conversationAlertPreferences.resources
+            recorder.upgrades.defer(old, head, { recorder.upgradeBusy(old, destination) }, current) {
+                resources.transfers.withLock {
+                    // A later verified replacement may have superseded the original destination.
+                    val target =
+                        withContext(Dispatchers.IO) {
+                            runCatching { resources.entries(old.accountRef)[old.groupIdHex] }
+                        }
+                    if (target.isFailure) return@withLock false
+                    val latest = target.getOrNull() ?: return@withLock true
+                    destination = head.copy(groupIdHex = latest)
+                    attempt()
+                }
+            }
         }
     }
 }

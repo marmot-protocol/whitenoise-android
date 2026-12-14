@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.notifications.conversationChannelShortcutId
 import dev.ipf.whitenoise.android.notifications.groupChannelShortcutIds
 import dev.ipf.whitenoise.android.notifications.pinnedGroupIds
 import dev.ipf.whitenoise.android.notifications.sha256Hex
+import kotlinx.coroutines.sync.Mutex
 
 /**
  * Reconciliation inventory for resources whose paths or platform ids are one-way hashes.
@@ -18,6 +19,8 @@ import dev.ipf.whitenoise.android.notifications.sha256Hex
 internal class ChatUpgradeResources(
     private val context: Context,
 ) {
+    /** UI and headless probes must finish a transfer before the next link in the chain starts. */
+    val transfers = Mutex()
     private val store =
         KeystoreSecureStore(
             context.applicationContext,
@@ -64,18 +67,18 @@ internal class ChatUpgradeResources(
         old: String,
         head: String,
         stillCurrent: () -> Boolean,
-    ): Boolean =
+    ): String? =
         synchronized(lock) {
             val entries = read(account)
             val target = entries[head]?.removePrefix(PENDING) ?: head
-            if (target == old || !stillCurrent()) return@synchronized false
+            if (target == old || !stillCurrent()) return@synchronized null
             val moved =
                 entries
                     .filterValues { it.removePrefix(PENDING) == old }
                     .mapValues { if (it.value.startsWith(PENDING)) PENDING + target else target }
             val value = if (entries[old] == target) target else PENDING + target
             if (entries[old] != value || moved.isNotEmpty()) save(account, moved + (old to value))
-            target == head
+            target
         }
 
     /** A late completion must never restore a deleted alias or undo a later replacement. */
@@ -135,8 +138,8 @@ internal class ChatUpgradeResources(
 /** Match directory and channel hashes against local groups once, before the native sync starts. */
 internal class ChatUpgradeInventory(
     private val context: Context,
+    private val drafts: VoiceDraftStore,
 ) {
-    private val drafts = VoiceDraftStore(context.noBackupFilesDir.resolve("voice-drafts"))
     private val names = drafts.draftDirectories()
     private val channels =
         context

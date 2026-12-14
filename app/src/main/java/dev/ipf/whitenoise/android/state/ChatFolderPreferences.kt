@@ -108,7 +108,8 @@ class ChatFolderPreferences(
         }
     }
 
-    @VisibleForTesting internal fun awaitPendingWrites() = secureStore.drainPendingWrites()
+    @VisibleForTesting
+    internal fun awaitPendingWrites() = secureStore.drainPendingWrites()
 
     private fun isAsyncMainThread(): Boolean = asyncOnMain && Looper.myLooper() == Looper.getMainLooper()
 
@@ -539,7 +540,7 @@ class ChatFolderPreferences(
         durable: Boolean = false,
     ) {
         val normalized = updated.copy(folders = updated.folders.sortedBy { it.order })
-        val changes =
+        val edits =
             buildMap<String, String?> {
                 put(folderKey(account, "folders"), encodeChatFolderList(normalized.folders))
                 normalized.membership.forEach { (id, chats) ->
@@ -549,11 +550,7 @@ class ChatFolderPreferences(
                     put(folderKey(account, "x", id), secureStore.encodeStringSet(chats))
                 }
             }
-        if (durable) {
-            check(secureStore.commitSnapshotMigrationLocked(changes, emptySet()))
-        } else {
-            writeChangesLocked(changes)
-        }
+        if (durable) check(secureStore.commitSnapshotMigrationLocked(edits, emptySet())) else writeChangesLocked(edits)
         _state.value = _state.value + (account to normalized)
     }
 
