@@ -20,6 +20,7 @@ internal fun ContactRowSubtitle(
     publicKey: String?,
     enabled: Boolean,
     keyboardFocusable: Boolean = false,
+    wrapPublicKey: Boolean = false,
 ) {
     val style = MaterialTheme.typography.bodyMedium
     val color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -29,6 +30,7 @@ internal fun ContactRowSubtitle(
             publicKey,
             style = style,
             color = color,
+            maxLines = if (wrapPublicKey) Int.MAX_VALUE else 1,
             enabled = enabled,
             keyboardFocusable = keyboardFocusable,
         )

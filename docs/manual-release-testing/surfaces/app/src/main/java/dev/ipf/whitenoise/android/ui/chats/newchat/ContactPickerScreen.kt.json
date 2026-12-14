@@ -79,6 +79,14 @@
           "NCH-002",
           "ACC-017"
         ]
+      },
+      {
+        "surface": "string:unknown",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
+        "anchor": "R.string.unknown",
+        "test_ids": [
+          "GRP-005"
+        ]
       }
     ],
     "source_coverage": [
@@ -116,6 +124,14 @@
         "anchor": "navigation: WhiteNoiseTopBarNavigation",
         "test_ids": [
           "MED-013"
+        ]
+      },
+      {
+        "surface": "Checked group invitees appear above contacts with their review identity",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
+        "anchor": "contactPickerSelectedRows(appState, selection, busy, addingMembers, ::toggle)",
+        "test_ids": [
+          "GRP-005"
         ]
       }
     ]
