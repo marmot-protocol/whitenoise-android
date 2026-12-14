@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.TimelineProjector
 import dev.ipf.whitenoise.android.core.agent.AgentItem
+import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
@@ -162,6 +163,31 @@ internal fun windowAgentItems(
                 record.messageIdHex !in deletedMessageIds
         if (usable) AgentItemReader.read(row.record, record) else null
     }
+
+/**
+ * The lab of [agent]'s newest session row among the loaded [timeline] rows, or null when none is loaded. A cheap,
+ * synchronous stand-in for the first composer frame, before the session read lands; it reads at most
+ * [AGENT_TIMELINE_LAB_SCAN] of the agent's newest rows.
+ */
+internal fun timelineAgentLab(
+    timeline: List<TimelineMessage>,
+    deletedMessageIds: Set<String>,
+    agent: String,
+): AgentLab? {
+    var scanned = 0
+    for (row in timeline.asReversed()) {
+        val record = row.projected ?: continue
+        if (record.agentItem == null || !record.sender.equals(agent, ignoreCase = true)) continue
+        if (record.deleted || record.invalidationStatus != null || record.messageIdHex in deletedMessageIds) continue
+        val item = AgentItemReader.read(row.record, record)
+        val session = item?.body as? AgentItemBody.Session
+        if (session != null) return agentLabFor(item.harness, session.settings)
+        if (++scanned >= AGENT_TIMELINE_LAB_SCAN) return null
+    }
+    return null
+}
+
+private const val AGENT_TIMELINE_LAB_SCAN = 24
 
 /** An agent's latest session and turn, and when the newer of the two landed. */
 internal class AgentSelectorRead(

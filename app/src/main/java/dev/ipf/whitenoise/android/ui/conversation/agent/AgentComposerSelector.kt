@@ -134,7 +134,12 @@ private fun rememberAgentSelectorEntries(
                     name,
                     picture,
                     null,
-                    if (slot.loading) seenMarks[hex]?.lab else null,
+                    if (slot.loading) {
+                        seenMarks[hex]?.lab
+                            ?: timelineAgentLab(controller.timeline, controller.deletedMessageIds, hex)
+                    } else {
+                        null
+                    },
                     emptyList(),
                     slot.loading,
                     allowRemoteAvatarFetch = allowRemoteAvatar,

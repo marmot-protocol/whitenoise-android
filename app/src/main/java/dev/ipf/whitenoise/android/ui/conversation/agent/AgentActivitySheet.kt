@@ -56,9 +56,10 @@ internal fun rememberConversationAgentActivity(
     val showShortcut = windowHasActivity || hasActivity.value
     val target = rememberAgentMessageTarget(appState, controller)
     // The entry keeps every agent it has seen while the viewport moves past their rows, so a picked agent stays known.
-    val agents = remember(controller) { mutableStateOf(emptyList<String>()) }
     val windowAgents =
         remember(timeline) { timeline.mapNotNull { row -> row.projected?.takeIf { it.agentItem != null }?.sender } }
+    // Seeded from the rows already loaded, so the composer's agent button is there on the first frame.
+    val agents = remember(controller) { mutableStateOf(windowAgents.distinct()) }
     val seen = remember(windowAgents, agents.value) { seenAgents(agents.value, windowAgents) }
     if (seen != agents.value) SideEffect { agents.value = seen }
     val account = controller.conversationAccountRef
