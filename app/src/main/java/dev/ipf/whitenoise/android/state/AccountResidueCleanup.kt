@@ -76,6 +76,7 @@ internal fun WhiteNoiseAppState.scheduleAccountResidueReconciliation(
 ) {
     scheduleDisplayAvatarAccountReconciliation(accounts, accountListToken)
     retryAccountWipeCleanup(accounts, accountListToken)
+    scheduleScopedSettingsMigration(accounts, accountListToken)
     val absent = AccountResidueMatch.absentFrom(accounts)
     mutationsScope.launch(Dispatchers.IO) {
         accountResidueStores().forEach { store ->

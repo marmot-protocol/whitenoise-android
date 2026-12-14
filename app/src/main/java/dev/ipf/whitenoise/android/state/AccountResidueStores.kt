@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.translation.TRANSLATION_PREFERENCES_NAME
 import dev.ipf.whitenoise.android.ui.conversation.WAVE_DISMISSAL_PREFERENCES_NAME
 import dev.ipf.whitenoise.android.widget.ConversationWidgetConfiguration
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 /**
  * Which stored account keys belong to accounts that left the device. Every comparison is exact: a label never
@@ -22,6 +23,8 @@ internal class AccountResidueMatch private constructor(
     private val accountIds: Set<String>,
     /** True for Sign Out & Wipe, which may also drop records written before they carried an owner. */
     val departed: Boolean,
+    /** Live label and normalized account ID pairs, for owner-bound records during retention. */
+    private val owners: Set<Pair<String, String>> = emptySet(),
 ) {
     private val trimmedLabels by lazy { labels.mapTo(mutableSetOf(), String::trim) }
     private val lowercaseLabels by lazy {
@@ -53,6 +56,20 @@ internal class AccountResidueMatch private constructor(
         return (normalized in normalizedAccountIds) == departed
     }
 
+    /**
+     * A record bound to both the exact [label] and [accountId], as scoped settings store it. Wipe matches the label;
+     * retention keeps only a live label and ID pair, so a reused label never inherits a departed account's values.
+     */
+    fun owner(
+        label: String,
+        accountId: String,
+    ): Boolean =
+        if (departed) {
+            label in labels
+        } else {
+            (label to accountId.trim().lowercase(java.util.Locale.ROOT)) !in owners
+        }
+
     /** An attachment intent's account token, the digest of the label. */
     fun labelToken(stored: String): Boolean = (stored in labelTokens) == departed
 
@@ -69,6 +86,7 @@ internal class AccountResidueMatch private constructor(
                 accounts.mapTo(mutableSetOf(), AccountSummaryFfi::label),
                 accounts.mapTo(mutableSetOf(), AccountSummaryFfi::accountIdHex),
                 departed = false,
+                accounts.mapTo(mutableSetOf()) { it.label to it.accountIdHex.trim().lowercase(java.util.Locale.ROOT) },
             )
     }
 }
@@ -126,6 +144,10 @@ internal fun WhiteNoiseAppState.accountResidueStores(): List<AccountResidueStore
             )
         },
         AccountResidueStore { match -> preferences.removeKeys { key -> mainPreferenceAccountKey(key, match) } },
+        // Callers run off Main; the store serializes this with every other scoped settings commit.
+        AccountResidueStore { match ->
+            runBlocking { scopedSettings.removeOwners { match.owner(it.label, it.accountIdHex) } }.getOrThrow()
+        },
     )
 
 /**

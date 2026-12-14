@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_defaults">聊天默认设置</string>
+    <string name="setting_source_device">使用设备设置</string>
+    <string name="setting_source_account">使用此账户的设置</string>
+    <string name="scoped_setting_save_failed">无法保存设置，请重试。</string>
+    <plurals name="setting_customized_in_chats">
+        <item quantity="other">已在 %1$d 个聊天中自定义</item>
+    </plurals>
+</resources>

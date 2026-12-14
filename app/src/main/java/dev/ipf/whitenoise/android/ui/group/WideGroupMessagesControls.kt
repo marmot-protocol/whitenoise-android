@@ -9,11 +9,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ResolvedSetting
+import dev.ipf.whitenoise.android.state.SettingSource
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.WideGroupMessagesOverride
-import dev.ipf.whitenoise.android.state.updateWideGroupMessagesOverrideInGroup
-import dev.ipf.whitenoise.android.state.wideGroupMessagesGlobalDefault
-import dev.ipf.whitenoise.android.state.wideGroupMessagesOverrideInGroup
+import dev.ipf.whitenoise.android.state.updateWideGroupMessagesInGroup
+import dev.ipf.whitenoise.android.state.wideGroupMessagesForAccount
+import dev.ipf.whitenoise.android.state.wideGroupMessagesForChat
+import dev.ipf.whitenoise.android.state.wideGroupMessagesForDevice
 import dev.ipf.whitenoise.android.ui.common.ChoiceDialog
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroupScope
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
@@ -21,46 +23,41 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 
 internal const val WIDE_GROUP_MESSAGES_CHAT_ROW_TAG = "chat_info.wide_group_messages"
 
-/** Three-way per-group selection mapped onto the nullable override store. */
+/** Default/On/Off selection at one account or chat; Default stores nothing so the level inherits. */
 internal enum class WideGroupMessagesChoice(
-    val override: WideGroupMessagesOverride?,
+    val value: Boolean?,
 ) {
     Default(null),
-    On(WideGroupMessagesOverride.ON),
-    Off(WideGroupMessagesOverride.OFF),
+    On(true),
+    Off(false),
 }
 
-/** Converts a stored per-group override into the corresponding picker choice. */
-internal fun wideGroupMessagesChoiceFor(override: WideGroupMessagesOverride?): WideGroupMessagesChoice =
-    when (override) {
-        null -> WideGroupMessagesChoice.Default
-        WideGroupMessagesOverride.ON -> WideGroupMessagesChoice.On
-        WideGroupMessagesOverride.OFF -> WideGroupMessagesChoice.Off
-    }
+/** The picker choice for an explicit stored value, or Default when the level inherits. */
+internal fun wideGroupMessagesChoiceFor(explicit: Boolean?): WideGroupMessagesChoice =
+    WideGroupMessagesChoice.entries.first { it.value == explicit }
 
-/** Returns the localized summary label for a group's wide-messages choice. */
+/** The label for [explicit] at one level, naming the [inherited] value on Default. */
 @StringRes
 internal fun wideGroupMessagesLabelRes(
-    override: WideGroupMessagesOverride?,
-    globalDefaultEnabled: Boolean,
+    explicit: Boolean?,
+    inherited: Boolean,
 ): Int =
-    when (override) {
+    when (explicit) {
         null ->
-            if (globalDefaultEnabled) {
-                R.string.wide_group_messages_use_default_on
-            } else {
-                R.string.wide_group_messages_use_default_off
-            }
-        WideGroupMessagesOverride.ON -> R.string.wide_group_messages_on
-        WideGroupMessagesOverride.OFF -> R.string.wide_group_messages_off
+            if (inherited) R.string.wide_group_messages_use_default_on else R.string.wide_group_messages_use_default_off
+        true -> R.string.wide_group_messages_on
+        false -> R.string.wide_group_messages_off
     }
 
-/** Precomputes localized choice labels for the per-group [ChoiceDialog]. */
-@Composable
-internal fun wideGroupMessagesChoiceLabels(globalDefaultEnabled: Boolean): Map<WideGroupMessagesChoice, String> =
-    WideGroupMessagesChoice.entries.associateWith { choice ->
-        stringResource(wideGroupMessagesLabelRes(choice.override, globalDefaultEnabled))
-    }
+/** The row summary of a resolved level: its own choice, or Default with the value it inherits. */
+@StringRes
+internal fun wideGroupMessagesSummaryRes(resolved: ResolvedSetting<Boolean>): Int =
+    wideGroupMessagesLabelRes(resolved.explicitValue, resolved.value)
+
+/** Where a level's Default comes from, given its [parent]'s resolved value. */
+@StringRes
+internal fun inheritedSourceRes(parent: ResolvedSetting<*>): Int =
+    if (parent.source == SettingSource.Account) R.string.setting_source_account else R.string.setting_source_device
 
 /** Adds the per-group Wide group messages row inside Chat settings. */
 internal fun SettingsGroupScope.wideGroupMessagesRow(
@@ -80,7 +77,35 @@ internal fun SettingsGroupScope.wideGroupMessagesRow(
     }
 }
 
-/** Per-group Default/On/Off picker; reads and writes the override for the chat's bound account. */
+/** Default/On/Off picker for one level whose Default inherits [parent], naming where that value comes from. */
+@Composable
+internal fun WideGroupMessagesChoiceDialog(
+    explicit: Boolean?,
+    parent: ResolvedSetting<Boolean>,
+    onDismiss: () -> Unit,
+    onSelect: (Boolean?) -> Unit,
+) {
+    val labels =
+        WideGroupMessagesChoice.entries.associateWith {
+            stringResource(wideGroupMessagesLabelRes(it.value, parent.value))
+        }
+    val source = stringResource(inheritedSourceRes(parent))
+    ChoiceDialog(
+        title = stringResource(R.string.wide_group_messages),
+        values = WideGroupMessagesChoice.entries,
+        selected = wideGroupMessagesChoiceFor(explicit),
+        label = labels::getValue,
+        supportingText = stringResource(R.string.wide_group_messages_subtitle),
+        subtitle = { if (it == WideGroupMessagesChoice.Default) source else null },
+        onDismiss = onDismiss,
+        onSelect = { choice ->
+            onDismiss()
+            onSelect(choice.value)
+        },
+    )
+}
+
+/** Per-chat picker; its Default follows the chat's account, or the device before that account loads. */
 @Composable
 internal fun WideGroupMessagesPickerDialog(
     appState: WhiteNoiseAppState,
@@ -89,18 +114,10 @@ internal fun WideGroupMessagesPickerDialog(
 ) {
     val groupIdHex = controller.group.groupIdHex
     val accountRef = controller.boundAccountRef
-    val labels = wideGroupMessagesChoiceLabels(appState.wideGroupMessagesGlobalDefault)
-    val currentOverride = appState.wideGroupMessagesOverrideInGroup(groupIdHex, accountRef = accountRef)
-    ChoiceDialog(
-        title = stringResource(R.string.wide_group_messages),
-        values = WideGroupMessagesChoice.entries,
-        selected = wideGroupMessagesChoiceFor(currentOverride),
-        label = labels::getValue,
-        supportingText = stringResource(R.string.wide_group_messages_subtitle),
+    WideGroupMessagesChoiceDialog(
+        explicit = appState.wideGroupMessagesForChat(groupIdHex, accountRef).explicitValue,
+        parent = appState.wideGroupMessagesForAccount(accountRef) ?: appState.wideGroupMessagesForDevice(),
         onDismiss = onDismiss,
-        onSelect = { choice ->
-            onDismiss()
-            appState.updateWideGroupMessagesOverrideInGroup(groupIdHex, choice.override, accountRef = accountRef)
-        },
+        onSelect = { appState.updateWideGroupMessagesInGroup(groupIdHex, it, accountRef) },
     )
 }

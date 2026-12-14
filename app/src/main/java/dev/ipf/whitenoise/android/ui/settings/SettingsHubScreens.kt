@@ -15,8 +15,8 @@ import dev.ipf.whitenoise.android.state.SignInAlertTier
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.quickAccountSwitching
 import dev.ipf.whitenoise.android.state.updateQuickAccountSwitching
-import dev.ipf.whitenoise.android.state.updateWideGroupMessagesGlobalDefault
-import dev.ipf.whitenoise.android.state.wideGroupMessagesGlobalDefault
+import dev.ipf.whitenoise.android.state.updateWideGroupMessagesDeviceDefault
+import dev.ipf.whitenoise.android.state.wideGroupMessagesForDevice
 import dev.ipf.whitenoise.android.ui.common.ChoiceDialog
 import dev.ipf.whitenoise.android.ui.devices.DevicesRowTrailing
 import dev.ipf.whitenoise.android.ui.devices.LinkedDevicesScreen
@@ -62,6 +62,7 @@ internal fun AccountScreen(
                     devicesTier = appState.devicesRowTier(),
                 )
             }
+            accountChatDefaultsItems(appState)
         }
     }
 }
@@ -254,10 +255,10 @@ private fun SettingsGroupScope.wideGroupMessagesRow(appState: WhiteNoiseAppState
             context = context,
             title = stringResource(R.string.wide_group_messages),
             explanation = stringResource(R.string.wide_group_messages_explanation),
-            checked = appState.wideGroupMessagesGlobalDefault,
-            subtitle = stringResource(R.string.wide_group_messages_subtitle),
+            checked = appState.wideGroupMessagesForDevice().value,
+            subtitle = stringResource(R.string.wide_group_messages_device_subtitle),
             modifier = Modifier.testTag("settings.chats.wide_group_messages"),
-            onCheckedChange = appState::updateWideGroupMessagesGlobalDefault,
+            onCheckedChange = appState::updateWideGroupMessagesDeviceDefault,
             leading = { SettingsLeadingIcon(R.drawable.ic_forum) },
         )
     }

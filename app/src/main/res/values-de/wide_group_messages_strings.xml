@@ -2,6 +2,7 @@
 <resources>
     <string name="wide_group_messages">Breite Gruppennachrichten</string>
     <string name="wide_group_messages_subtitle">Absenderfotos neben Gruppennachrichten für mehr Breite ausblenden.</string>
+    <string name="wide_group_messages_device_subtitle">Gerätestandard. Blendet Absenderfotos neben Gruppennachrichten für mehr Breite aus.</string>
     <string name="wide_group_messages_explanation">Blendet Profilbilder neben eingehenden Gruppennachrichten aus, sodass Nachrichten weiter am Rand beginnen und breiter sind. Absendernamen bleiben in der Nachricht.</string>
     <string name="wide_group_messages_use_default_off">Standard verwenden (Aus)</string>
     <string name="wide_group_messages_use_default_on">Standard verwenden (Ein)</string>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_defaults">Valeurs par défaut des discussions</string>
+    <string name="setting_source_device">Utilise le réglage de l\'appareil</string>
+    <string name="setting_source_account">Utilise le réglage de ce compte</string>
+    <string name="scoped_setting_save_failed">Impossible d\'enregistrer le réglage. Réessayez.</string>
+    <plurals name="setting_customized_in_chats">
+        <item quantity="one">Personnalisé dans %1$d discussion</item>
+        <item quantity="other">Personnalisé dans %1$d discussions</item>
+    </plurals>
+</resources>

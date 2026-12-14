@@ -19,8 +19,7 @@ import dev.ipf.whitenoise.android.core.ChatLink
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.setArchived
 import dev.ipf.whitenoise.android.state.updateMessageRetention
-import dev.ipf.whitenoise.android.state.wideGroupMessagesGlobalDefault
-import dev.ipf.whitenoise.android.state.wideGroupMessagesOverrideInGroup
+import dev.ipf.whitenoise.android.state.wideGroupMessagesForChat
 import dev.ipf.whitenoise.android.ui.chats.ChatFolderPickerSheet
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
@@ -184,13 +183,8 @@ private fun ChatSettingsPreferencesGroup(
             null
         } else {
             stringResource(
-                wideGroupMessagesLabelRes(
-                    override =
-                        appState.wideGroupMessagesOverrideInGroup(
-                            controller.group.groupIdHex,
-                            accountRef = controller.boundAccountRef,
-                        ),
-                    globalDefaultEnabled = appState.wideGroupMessagesGlobalDefault,
+                wideGroupMessagesSummaryRes(
+                    appState.wideGroupMessagesForChat(controller.group.groupIdHex, controller.boundAccountRef),
                 ),
             )
         }

@@ -1,0 +1,130 @@
+package dev.ipf.whitenoise.android.state
+
+import java.util.Locale
+
+/**
+ * The canonical storage key of one scoped setting value, and the only builder of `ss1:` keys:
+ *
+ * ```text
+ * owner   = <labelLength>:<exactLabel>:<accountIdHex>
+ * device  = ss1:d:<settingId>
+ * account = ss1:a:<owner>:<settingId>
+ * chat    = ss1:c:<owner>:<groupIdHex>:<settingId>
+ * ```
+ *
+ * The label is kept exactly (case and spaces included) and length-prefixed in Kotlin string length, so a label
+ * holding `:` or prefixing another label can never be confused with it. Account and group IDs are trimmed and
+ * lowercased and may not contain `:`; setting IDs are `[a-z0-9_.]`. Parsing accepts only keys this encoder writes.
+ */
+internal data class ScopedPreferenceKey private constructor(
+    val scope: SettingScope,
+    val settingId: String,
+) {
+    /** The account this key belongs to, or null for a device key. */
+    val owner: SettingOwner?
+        get() =
+            when (scope) {
+                SettingScope.Device -> null
+                is SettingScope.Account -> scope.owner
+                is SettingScope.Chat -> scope.owner
+            }
+
+    /** The stored key string. */
+    fun encode(): String =
+        buildString {
+            append(SCOPED_SETTINGS_KEY_PREFIX)
+            when (scope) {
+                SettingScope.Device -> append(DEVICE)
+                is SettingScope.Account -> append(ACCOUNT).append(SEPARATOR).appendOwner(scope.owner)
+                is SettingScope.Chat ->
+                    append(CHAT).append(SEPARATOR).appendOwner(scope.owner).append(SEPARATOR).append(scope.groupIdHex)
+            }
+            append(SEPARATOR).append(settingId)
+        }
+
+    companion object {
+        private const val DEVICE = 'd'
+        private const val ACCOUNT = 'a'
+        private const val CHAT = 'c'
+        private const val SEPARATOR = ':'
+        private val SETTING_ID = Regex("[a-z0-9_.]+")
+
+        /** Normalizes [scope]'s identifiers, or returns null when any is blank or cannot be stored unambiguously. */
+        fun of(
+            scope: SettingScope,
+            settingId: String,
+        ): ScopedPreferenceKey? {
+            if (!SETTING_ID.matches(settingId)) return null
+            val normalized =
+                when (scope) {
+                    SettingScope.Device -> scope
+                    is SettingScope.Account -> normalizedOwner(scope.owner)?.let(SettingScope::Account)
+                    is SettingScope.Chat -> {
+                        val owner = normalizedOwner(scope.owner)
+                        val group = normalizedId(scope.groupIdHex)
+                        if (owner != null && group != null) SettingScope.Chat(owner, group) else null
+                    }
+                }
+            return normalized?.let { ScopedPreferenceKey(it, settingId) }
+        }
+
+        /** Builds the stored key for [settingId] at [scope], or null when [of] rejects it. */
+        fun encode(
+            scope: SettingScope,
+            settingId: String,
+        ): String? = of(scope, settingId)?.encode()
+
+        /** Parses a canonical stored key, or returns null for any other key, including non-canonical spellings. */
+        fun parse(key: String): ScopedPreferenceKey? {
+            if (!key.startsWith(SCOPED_SETTINGS_KEY_PREFIX)) return null
+            val rest = key.substring(SCOPED_SETTINGS_KEY_PREFIX.length)
+            if (rest.length < 2 || rest[1] != SEPARATOR) return null
+            val body = rest.substring(2)
+            val parsed =
+                when (rest[0]) {
+                    DEVICE -> of(SettingScope.Device, body)
+                    ACCOUNT -> parseOwned(body, trailingParts = 2)
+                    CHAT -> parseOwned(body, trailingParts = 3)
+                    else -> null
+                }
+            return parsed?.takeIf { it.encode() == key }
+        }
+
+        private fun parseOwned(
+            body: String,
+            trailingParts: Int,
+        ): ScopedPreferenceKey? {
+            val lengthEnd = body.indexOf(SEPARATOR)
+            val lengthText = body.takeIf { lengthEnd > 0 }?.substring(0, lengthEnd)
+            val length = lengthText?.takeIf { it.all(Char::isDigit) }?.toIntOrNull()
+            val labelEnd = length?.let { lengthEnd + 1 + it }
+            if (labelEnd == null || labelEnd >= body.length || body[labelEnd] != SEPARATOR) return null
+            val label = body.substring(lengthEnd + 1, labelEnd)
+            val parts = body.substring(labelEnd + 1).split(SEPARATOR)
+            if (parts.size != trailingParts) return null
+            val owner = SettingOwner(label, parts[0])
+            val scope = if (trailingParts == 2) SettingScope.Account(owner) else SettingScope.Chat(owner, parts[1])
+            return of(scope, parts.last())
+        }
+
+        /** [owner] with its account ID normalized, or null when the label is blank or the ID unusable. */
+        fun normalizedOwner(owner: SettingOwner): SettingOwner? {
+            val accountId = normalizedId(owner.accountIdHex)
+            return if (owner.label.isNotBlank() && accountId != null) SettingOwner(owner.label, accountId) else null
+        }
+
+        /** Trimmed lowercase identifier, matching the existing account and group hex convention. */
+        fun normalizedId(value: String): String? =
+            value
+                .trim()
+                .lowercase(Locale.ROOT)
+                .takeIf { it.isNotEmpty() && SEPARATOR !in it && it.none(Char::isWhitespace) }
+
+        private fun StringBuilder.appendOwner(owner: SettingOwner): StringBuilder =
+            append(owner.label.length)
+                .append(SEPARATOR)
+                .append(owner.label)
+                .append(SEPARATOR)
+                .append(owner.accountIdHex)
+    }
+}

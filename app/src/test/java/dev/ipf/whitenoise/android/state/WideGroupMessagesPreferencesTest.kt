@@ -3,9 +3,10 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.core.GroupProjector
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -13,7 +14,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Persistence, override resolution, account isolation, cleanup and projector contracts for Wide group messages. */
+/** Device, account and chat resolution, legacy fallback, cleanup and projector contracts for Wide group messages. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class WideGroupMessagesPreferencesTest {
@@ -26,71 +27,80 @@ class WideGroupMessagesPreferencesTest {
         preferences.edit().clear().commit()
     }
 
-    /** The global default starts Off and survives a new state instance. */
+    /** Chat, then account, then device decides; accounts sharing a group stay separate across a reload. */
     @Test
-    fun globalDefaultStartsOffAndPersistsAcrossInstances() {
-        val registry = ScopedCacheRegistry()
-        val first = WideGroupMessagesState(registry, preferences, maxEntries = 32)
-        assertFalse(first.globalDefaultEnabled)
-        assertFalse(first.isWideGroupMessages("account-a", "group-1"))
+    fun chatThenAccountThenDeviceDecides() {
+        val state = appState()
+        assertEquals(ResolvedSetting(false, SettingSource.Factory, null), state.wideGroupMessagesForChat("group-1"))
 
-        first.updateGlobalDefault(true)
-        assertTrue(first.globalDefaultEnabled)
-        assertTrue(first.isWideGroupMessages("account-a", "group-1"))
+        state.save(SettingScope.Device, true)
+        assertEquals(SettingSource.Device, state.wideGroupMessagesForChat("group-1").source)
+        assertTrue(state.wideGroupMessagesInGroup("group-1", accountRef = "account-b"))
 
-        val second = WideGroupMessagesState(ScopedCacheRegistry(), preferences, maxEntries = 32)
-        assertTrue(second.globalDefaultEnabled)
-        assertTrue(second.isWideGroupMessages("account-a", "group-1"))
+        state.save(SettingScope.Account(owner("account-a", "aa")), false)
+        assertFalse(state.wideGroupMessagesInGroup("group-1"))
+        assertTrue(state.wideGroupMessagesInGroup("group-1", accountRef = "account-b"))
+
+        state.save(SettingScope.Chat(owner("account-a", "aa"), "GROUP-1"), true)
+        val reloaded = appState()
+        assertEquals(ResolvedSetting(true, SettingSource.Chat, true), reloaded.wideGroupMessagesForChat("group-1"))
+        assertFalse(reloaded.wideGroupMessagesInGroup("group-2"))
+        assertTrue(reloaded.wideGroupMessagesInGroup("group-1", accountRef = "account-b"))
+        val customized = reloaded.scopedSettings.overrideCount(owner("account-a", "aa"), setOf(WIDE_GROUP_MESSAGES_SETTING))
+        assertEquals(1, customized)
     }
 
-    /** A group override wins over the global default either way, and clearing it inherits again. */
+    /** Until the import commits, a legacy choice still shows, so the first frames after an upgrade do not flip. */
     @Test
-    fun perGroupOverrideBeatsGlobalInBothDirectionsAndInheritsWhenCleared() {
-        val state = WideGroupMessagesState(ScopedCacheRegistry(), preferences, maxEntries = 32)
-        assertFalse(state.isWideGroupMessages("account-a", "GROUP-1"))
+    fun legacyValuesApplyUntilImported() =
+        runBlocking {
+            preferences
+                .edit()
+                .putBoolean(WideGroupMessagesPreferences.KEY_GLOBAL_DEFAULT, true)
+                .putBoolean("${WideGroupMessagesPreferences.CHAT_KEY_PREFIX}account-a:group-1", false)
+                .commit()
+            val state = appState()
 
-        // Global Off, per-group On -> wide for group-1 only.
-        state.updateOverride("account-a", "GROUP-1", WideGroupMessagesOverride.ON)
-        assertEquals(WideGroupMessagesOverride.ON, state.overrideFor("account-a", "group-1"))
-        assertTrue(state.isWideGroupMessages("account-a", "group-1"))
-        assertFalse(state.isWideGroupMessages("account-a", "group-2"))
+            assertEquals(ResolvedSetting(true, SettingSource.Device, true), state.wideGroupMessagesForDevice())
+            assertEquals(ResolvedSetting(false, SettingSource.Chat, false), state.wideGroupMessagesForChat("group-1"))
 
-        // Global On, per-group Off -> standard for group-2 while group-3 inherits On.
-        state.updateGlobalDefault(true)
-        state.updateOverride("account-a", "group-2", WideGroupMessagesOverride.OFF)
-        assertFalse(state.isWideGroupMessages("account-a", "group-2"))
-        assertTrue(state.isWideGroupMessages("account-a", "group-3"))
+            state.migrateScopedSettings().getOrThrow()
+            assertFalse(preferences.contains(WideGroupMessagesPreferences.KEY_GLOBAL_DEFAULT))
+            assertEquals(ResolvedSetting(false, SettingSource.Chat, false), state.wideGroupMessagesForChat("group-1"))
+            assertTrue(state.wideGroupMessagesInGroup("group-1", accountRef = "account-b"))
+        }
 
-        // Clearing override restores inheritance from current global default.
-        state.updateOverride("account-a", "group-2", null)
-        assertNull(state.overrideFor("account-a", "group-2"))
-        assertTrue(state.isWideGroupMessages("account-a", "group-2"))
-
-        // Reloading from SharedPreferences preserves all stored overrides.
-        val reloaded = WideGroupMessagesState(ScopedCacheRegistry(), preferences, maxEntries = 32)
-        assertEquals(WideGroupMessagesOverride.ON, reloaded.overrideFor("account-a", "group-1"))
-        assertNull(reloaded.overrideFor("account-a", "group-2"))
-    }
-
-    /** Overrides are kept per account and their keys are removed with the account. */
+    /** Legacy chat keys left behind by an unresolved import still go with their account. */
     @Test
-    fun overridesAreAccountScopedAndMatchedForAccountCleanup() {
-        val state = WideGroupMessagesState(ScopedCacheRegistry(), preferences, maxEntries = 32)
-        state.updateGlobalDefault(true)
-        state.updateOverride("account-a", "group-1", WideGroupMessagesOverride.OFF)
-        state.updateOverride("account-b", "group-1", WideGroupMessagesOverride.ON)
-
-        assertFalse(state.isWideGroupMessages("account-a", "group-1"))
-        assertTrue(state.isWideGroupMessages("account-b", "group-1"))
-
-        val keyA = requireNotNull(WideGroupMessagesPreferences.chatKey("account-a", "group-1"))
-        val keyB = requireNotNull(WideGroupMessagesPreferences.chatKey("account-b", "group-1"))
+    fun legacyChatKeysAreMatchedForAccountCleanup() {
+        val keyA = "${WideGroupMessagesPreferences.CHAT_KEY_PREFIX}account-a:group-1"
+        val keyB = "${WideGroupMessagesPreferences.CHAT_KEY_PREFIX}account-b:group-1"
         val departingA = AccountResidueMatch.departing(label = "account-a", accountId = null)
 
         assertTrue(mainPreferenceAccountKey(keyA, departingA))
         assertFalse(mainPreferenceAccountKey(keyB, departingA))
         assertFalse(mainPreferenceAccountKey(WideGroupMessagesPreferences.KEY_GLOBAL_DEFAULT, departingA))
     }
+
+    private fun appState() =
+        WhiteNoiseAppState(
+            context = context,
+            draftStore = DraftStore(UiOtherFixtures.NoDrafts),
+            accountIdHexResolver = { if (it == "account-b") "bb" else "aa" },
+            accounts = listOf(UiOtherFixtures.account("account-a", "aa"), UiOtherFixtures.account("account-b", "bb")),
+            activeAccountRef = "account-a",
+            profileReader = { null },
+        )
+
+    private fun owner(
+        label: String,
+        id: String,
+    ) = SettingOwner(label, id)
+
+    private fun WhiteNoiseAppState.save(
+        scope: SettingScope,
+        value: Boolean,
+    ) = runBlocking { saveSetting(WIDE_GROUP_MESSAGES_SETTING, scope, value).getOrThrow() }
 
     /** Wide group mode hides sender avatars but keeps sender names. */
     @Test

@@ -1,0 +1,113 @@
+package dev.ipf.whitenoise.android.state
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** One-way import of the legacy wide-group-messages keys into scoped settings. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class ScopedSettingsMigrationTest {
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val preferences by lazy { context.getSharedPreferences("whitenoise", Context.MODE_PRIVATE) }
+    private val migration = WideGroupMessagesPreferences.migration
+    private val alice = SettingOwner("alice", "aa")
+    private val bob = SettingOwner(" bob", "bb")
+
+    /** Starts every test from empty preferences. */
+    @Before
+    fun clearPreferences() {
+        preferences.edit().clear().commit()
+    }
+
+    /** The device default and each chat choice, explicit Off included, import once and retire their legacy keys. */
+    @Test
+    fun importsDeviceAndChatsAndRetiresLegacyKeys() =
+        runBlocking {
+            legacy("wide_group_messages_global" to true)
+            legacy("wide_group_messages_chat:alice:g1" to false, "wide_group_messages_chat:alice:g2" to true)
+            legacy("wide_group_messages_chat:bob:g1" to true)
+            val store = store()
+
+            store.migrate(migration, listOf(alice, bob)).getOrThrow()
+
+            assertEquals(
+                mapOf(
+                    "ss1:d:wide_group_messages" to "true",
+                    "ss1:c:5:alice:aa:g1:wide_group_messages" to "false",
+                    "ss1:c:5:alice:aa:g2:wide_group_messages" to "true",
+                    "ss1:c:4: bob:bb:g1:wide_group_messages" to "true",
+                    "ss1:d:migration.wide_group_messages" to "1",
+                    "ss1:a:5:alice:aa:migration.wide_group_messages" to "1",
+                    "ss1:a:4: bob:bb:migration.wide_group_messages" to "1",
+                ),
+                preferences.all,
+            )
+            assertEquals(preferences.all, store().snapshot)
+            val chat = store.resolve(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Chat(alice, "g1"))
+            assertEquals(ResolvedSetting(false, SettingSource.Chat, false), chat)
+        }
+
+    /** A marked scope never imports again, and an existing canonical value wins over the legacy one. */
+    @Test
+    fun markerAndCanonicalValuesWin() =
+        runBlocking {
+            val store = store()
+            store.set(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Chat(alice, "g1"), true).getOrThrow()
+            legacy("wide_group_messages_chat:alice:g1" to false)
+
+            store.migrate(migration, listOf(alice)).getOrThrow()
+            assertEquals(true, store.explicit(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Chat(alice, "g1")))
+            assertFalse(preferences.contains("wide_group_messages_chat:alice:g1"))
+
+            legacy("wide_group_messages_global" to true, "wide_group_messages_chat:alice:g2" to true)
+            store.migrate(migration, listOf(alice)).getOrThrow()
+            assertTrue(preferences.contains("wide_group_messages_global"))
+            assertEquals(null, store.explicit(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Chat(alice, "g2")))
+        }
+
+    /** Keys no single account can claim, malformed values and accounts not yet loaded stay for later. */
+    @Test
+    fun retainsUnresolvableLegacyKeys() =
+        runBlocking {
+            val twin = SettingOwner("alice ", "cc")
+            legacy("wide_group_messages_global" to "yes")
+            legacy("wide_group_messages_chat:alice:g1" to true, "wide_group_messages_chat:carol:g1" to true)
+            preferences.edit().putInt("wide_group_messages_chat:dave:g1", 1).commit()
+            val store = store()
+
+            store.migrate(migration, listOf(alice, twin)).getOrThrow()
+
+            listOf(
+                "wide_group_messages_global",
+                "wide_group_messages_chat:alice:g1",
+                "wide_group_messages_chat:carol:g1",
+                "wide_group_messages_chat:dave:g1",
+            ).forEach { assertTrue(it, preferences.contains(it)) }
+            assertEquals(0, store.overrideCount(alice, setOf(WIDE_GROUP_MESSAGES_SETTING)))
+            assertTrue(store.migrated(migration, SettingScope.Account(alice)))
+        }
+
+    private fun store() = ScopedSettingsStore(preferences, Mutex(), Dispatchers.Unconfined)
+
+    private fun legacy(vararg values: Pair<String, Any>) {
+        val editor = preferences.edit()
+        values.forEach { (key, value) ->
+            when (value) {
+                is Boolean -> editor.putBoolean(key, value)
+                else -> editor.putString(key, value.toString())
+            }
+        }
+        editor.commit()
+    }
+}

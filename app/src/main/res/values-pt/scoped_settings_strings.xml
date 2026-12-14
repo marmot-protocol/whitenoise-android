@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_defaults">Padrões das conversas</string>
+    <string name="setting_source_device">Usa a configuração do dispositivo</string>
+    <string name="setting_source_account">Usa a configuração desta conta</string>
+    <string name="scoped_setting_save_failed">Não foi possível salvar a configuração. Tente novamente.</string>
+    <plurals name="setting_customized_in_chats">
+        <item quantity="one">Personalizado em %1$d conversa</item>
+        <item quantity="other">Personalizado em %1$d conversas</item>
+    </plurals>
+</resources>

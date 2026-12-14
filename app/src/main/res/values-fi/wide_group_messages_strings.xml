@@ -2,6 +2,7 @@
 <resources>
     <string name="wide_group_messages">Leveät ryhmäviestit</string>
     <string name="wide_group_messages_subtitle">Piilota lähettäjän kuvat ryhmäviestien vierestä lisäleveyden saamiseksi.</string>
+    <string name="wide_group_messages_device_subtitle">Laitteen oletus. Piilottaa lähettäjän kuvat ryhmäviestien vierestä lisäleveyden saamiseksi.</string>
     <string name="wide_group_messages_explanation">Piilottaa profiilikuvat saapuvien ryhmäviestien vierestä, jotta kuplat alkavat reunasta ja mahtuvat leveämmin. Lähettäjän nimi pysyy viestissä.</string>
     <string name="wide_group_messages_use_default_off">Käytä oletusta (Pois)</string>
     <string name="wide_group_messages_use_default_on">Käytä oletusta (Päällä)</string>

@@ -2,79 +2,76 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.SharedPreferences
 
-/** Per-group override for wide group message layout. Null inherits the global default. */
-enum class WideGroupMessagesOverride {
-    ON,
-    OFF,
-}
+/**
+ * Whether incoming group messages omit sender photos for wider bubbles. A chat inherits its account's value, which
+ * inherits the device's; the factory default keeps sender photos.
+ */
+internal val WIDE_GROUP_MESSAGES_SETTING =
+    SettingKey(
+        id = "wide_group_messages",
+        codec = BooleanSettingCodec,
+        default = { false },
+        allowedScopes = setOf(SettingLevel.Device, SettingLevel.Account, SettingLevel.Chat),
+    )
 
 /**
- * Device-local storage for the global wide-group-messages default and account-scoped per-group overrides.
- * Chat keys follow the `<prefix><trimmedAccount>:<lowercaseGroupId>` shape cleared by [AccountResidueStores].
+ * The legacy wide-group-messages keys, read only to import them into [WIDE_GROUP_MESSAGES_SETTING]. The device
+ * default was `wide_group_messages_global`; chat choices were `<prefix><trimmedAccount>:<lowercaseGroupId>` booleans,
+ * where a stored false was an explicit Off.
  */
 internal object WideGroupMessagesPreferences {
     internal const val KEY_GLOBAL_DEFAULT = "wide_group_messages_global"
     internal const val CHAT_KEY_PREFIX = "wide_group_messages_chat:"
 
-    /** Builds the account- and group-scoped preference key, or null when either identifier is blank. */
-    fun chatKey(
-        accountRef: String?,
-        groupIdHex: String,
+    /**
+     * Imports the device default and each account's chat choices, retiring each legacy key in the import commit. A
+     * non-boolean value, or a chat key whose trimmed label more than one account shares, stays for residue cleanup.
+     */
+    val migration =
+        ScopedSettingsMigration(
+            markerId = "migration.wide_group_messages",
+            device = { raw -> importDevice(raw) },
+            owner = { raw, owner, owners -> importChats(raw, owner, owners) },
+        )
+
+    private fun importDevice(raw: Map<String, *>): LegacyImport {
+        val value = raw[KEY_GLOBAL_DEFAULT] as? Boolean ?: return LegacyImport()
+        val key = ScopedPreferenceKey.encode(SettingScope.Device, WIDE_GROUP_MESSAGES_SETTING.id)
+        return LegacyImport(
+            values = key?.let { mapOf(it to BooleanSettingCodec.encode(value)) }.orEmpty(),
+            retire = setOf(KEY_GLOBAL_DEFAULT),
+        )
+    }
+
+    private fun importChats(
+        raw: Map<String, *>,
+        owner: SettingOwner,
+        owners: List<SettingOwner>,
+    ): LegacyImport {
+        val account = owner.label.trim()
+        if (owners.map { it.label }.distinct().count { it.trim() == account } != 1) return LegacyImport()
+        val values = mutableMapOf<String, String>()
+        val retire = mutableSetOf<String>()
+        raw.forEach { (legacy, value) ->
+            val scope = legacyChatGroup(legacy, account)?.let { SettingScope.Chat(owner, it) }
+            val key = scope?.let { ScopedPreferenceKey.encode(it, WIDE_GROUP_MESSAGES_SETTING.id) }
+            if (key != null && value is Boolean) {
+                values[key] = BooleanSettingCodec.encode(value)
+                retire += legacy
+            }
+        }
+        return LegacyImport(values, retire)
+    }
+
+    /** The group of a legacy chat key written for trimmed label [account], or null for any other key. */
+    private fun legacyChatGroup(
+        legacy: String,
+        account: String,
     ): String? {
-        val account = LongMessageCollapsePreferences.normalizedAccountRef(accountRef)
-        val group = LongMessageCollapsePreferences.normalizedGroupId(groupIdHex)
-        return if (account != null && group != null) "$CHAT_KEY_PREFIX$account:$group" else null
+        val rest = legacy.takeIf { it.startsWith(CHAT_KEY_PREFIX) }?.removePrefix(CHAT_KEY_PREFIX) ?: return null
+        val separator = rest.lastIndexOf(':')
+        return rest.takeIf { separator > 0 && rest.substring(0, separator) == account }?.substring(separator + 1)
     }
-
-    /** Reads the device-wide default (defaults to false, keeping sender photos visible beside group messages). */
-    fun readGlobalDefault(preferences: SharedPreferences): Boolean = preferences.getBoolean(KEY_GLOBAL_DEFAULT, false)
-
-    /** Persists the device-wide default. */
-    fun writeGlobalDefault(
-        preferences: SharedPreferences,
-        enabled: Boolean,
-    ) {
-        preferences.edit().putBoolean(KEY_GLOBAL_DEFAULT, enabled).apply()
-    }
-
-    /** Reads a stored per-group override for [key], or null when the group follows the global default. */
-    fun readOverrideByKey(
-        preferences: SharedPreferences,
-        key: String,
-    ): WideGroupMessagesOverride? =
-        if (!preferences.contains(key)) {
-            null
-        } else if (preferences.getBoolean(key, false)) {
-            WideGroupMessagesOverride.ON
-        } else {
-            WideGroupMessagesOverride.OFF
-        }
-
-    /** Persists [override] for [key], removing the key when [override] is null. */
-    fun writeOverrideByKey(
-        preferences: SharedPreferences,
-        key: String,
-        override: WideGroupMessagesOverride?,
-    ) {
-        val editor = preferences.edit()
-        when (override) {
-            null -> editor.remove(key)
-            WideGroupMessagesOverride.ON -> editor.putBoolean(key, true)
-            WideGroupMessagesOverride.OFF -> editor.putBoolean(key, false)
-        }
-        editor.apply()
-    }
-
-    /** Resolves the effective wide-group-messages boolean from the global default and optional per-group override. */
-    fun resolveEffective(
-        globalDefaultEnabled: Boolean,
-        override: WideGroupMessagesOverride?,
-    ): Boolean =
-        when (override) {
-            WideGroupMessagesOverride.ON -> true
-            WideGroupMessagesOverride.OFF -> false
-            null -> globalDefaultEnabled
-        }
 
     /** Returns normalized group IDs with an explicit override stored for [accountRef]. */
     fun chatGroupIds(

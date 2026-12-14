@@ -183,6 +183,8 @@ class AccountResidueCoverageTest {
             "recovery_timeline_at_" to Decision.OwnFile("whitenoise.notification_replies"),
             "repair.rotation." to Decision.Registry("DeviceLinkOffers.shared(appContext).removeAccounts("),
             "review-demo:" to Decision.Device("Developer Tools demo run token"),
+            // Scoped settings: every account and chat key carries its owner, removed by owner.
+            "ss1:" to Decision.Registry("scopedSettings.removeOwners("),
             "stage." to Decision.OwnFile("whitenoise.device_link_offers"),
             "started_" to Decision.OwnFile("whitenoise.notification_replies"),
             "tap_" to Decision.OwnFile("notification_tap_tokens"),

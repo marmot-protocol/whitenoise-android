@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_defaults">Keskustelujen oletukset</string>
+    <string name="setting_source_device">Käyttää laitteen asetusta</string>
+    <string name="setting_source_account">Käyttää tämän tilin asetusta</string>
+    <string name="scoped_setting_save_failed">Asetusta ei voitu tallentaa. Yritä uudelleen.</string>
+    <plurals name="setting_customized_in_chats">
+        <item quantity="one">Mukautettu %1$d keskustelussa</item>
+        <item quantity="other">Mukautettu %1$d keskustelussa</item>
+    </plurals>
+</resources>

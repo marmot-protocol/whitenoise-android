@@ -15,12 +15,12 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.updateWideGroupMessagesGlobalDefault
-import dev.ipf.whitenoise.android.state.updateWideGroupMessagesOverrideInGroup
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
 import dev.ipf.whitenoise.android.ui.group.WIDE_GROUP_MESSAGES_CHAT_ROW_TAG
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
+import dev.ipf.whitenoise.android.ui.settings.ACCOUNT_WIDE_GROUP_MESSAGES_ROW_TAG
+import dev.ipf.whitenoise.android.ui.settings.AccountScreen
 import dev.ipf.whitenoise.android.ui.settings.ChatsScreen
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
@@ -43,8 +43,8 @@ class WideGroupMessagesScreenshotTest : WideGroupMessagesTestFixtures() {
     /** Restores the shared poll state so later captures start from the default layout. */
     @After
     fun releaseController() {
-        pollState.updateWideGroupMessagesGlobalDefault(false)
-        pollState.updateWideGroupMessagesOverrideInGroup(pollController.group.groupIdHex, null)
+        pollState.saveWideDevice(null)
+        pollState.saveWideChat(pollController.group.groupIdHex, null)
         pollController.onCleared()
     }
 
@@ -96,16 +96,49 @@ class WideGroupMessagesScreenshotTest : WideGroupMessagesTestFixtures() {
         captureChatsSettings("wide_group_messages_chats_settings_light", dark = false, amoled = false, enabled = true)
     }
 
-    /** The per-group Default/On/Off picker on AMOLED. */
+    /** The per-group Default/On/Off picker on AMOLED, whose Default follows the device. */
     @Test
     fun perGroupPickerDialogAmoled() {
         capturePerGroupPicker("wide_group_messages_picker_dialog_amoled", dark = true, amoled = true)
     }
 
-    /** The per-group Default/On/Off picker in the light theme. */
+    /** The per-group picker in the light theme, whose Default follows the account's own choice. */
     @Test
     fun perGroupPickerDialogLight() {
-        capturePerGroupPicker("wide_group_messages_picker_dialog_light", dark = false, amoled = false)
+        capturePerGroupPicker(
+            "wide_group_messages_picker_dialog_light",
+            dark = false,
+            amoled = false,
+            accountDefault = false,
+        )
+    }
+
+    /** Settings → Account on AMOLED with the Chat defaults row customized in two chats. */
+    @Test
+    fun accountChatDefaultsAmoled() {
+        captureAccountChatDefaults("wide_group_messages_account_row_amoled", dark = true, amoled = true)
+    }
+
+    /** The account Default/On/Off picker in the light theme, whose Default follows the device. */
+    @Test
+    fun accountChatDefaultsDialogLight() {
+        captureAccountChatDefaults(
+            "wide_group_messages_account_dialog_light",
+            dark = false,
+            amoled = false,
+            dialog = true,
+        )
+    }
+
+    /** The account Default/On/Off picker on AMOLED. */
+    @Test
+    fun accountChatDefaultsDialogAmoled() {
+        captureAccountChatDefaults(
+            "wide_group_messages_account_dialog_amoled",
+            dark = true,
+            amoled = true,
+            dialog = true,
+        )
     }
 
     /** Captures a named sender's messages in a three-member group with wide mode set to [wide]. */
@@ -116,7 +149,7 @@ class WideGroupMessagesScreenshotTest : WideGroupMessagesTestFixtures() {
         amoled: Boolean = false,
         rtl: Boolean = false,
     ) {
-        pollState.updateWideGroupMessagesGlobalDefault(wide)
+        pollState.saveWideDevice(wide)
         nameIncomingSender()
         val controller = threeMemberController()
         val rows =
@@ -184,7 +217,7 @@ class WideGroupMessagesScreenshotTest : WideGroupMessagesTestFixtures() {
             .clear()
             .commit()
         val appState = UiOtherFixtures.appState(context, "account-a", draftStore = DraftStore.forContext(context))
-        appState.updateWideGroupMessagesGlobalDefault(enabled)
+        appState.saveWideDevice(enabled)
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = dark, amoled = amoled) {
                 ChatsScreen(appState = appState, onBack = {}, onOpenDetail = {})
@@ -198,6 +231,7 @@ class WideGroupMessagesScreenshotTest : WideGroupMessagesTestFixtures() {
         name: String,
         dark: Boolean,
         amoled: Boolean,
+        accountDefault: Boolean? = null,
     ) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         context
@@ -214,7 +248,8 @@ class WideGroupMessagesScreenshotTest : WideGroupMessagesTestFixtures() {
                 activeAccountRef = "account-a",
                 profileReader = { null },
             )
-        appState.updateWideGroupMessagesGlobalDefault(true)
+        appState.saveWideDevice(true)
+        accountDefault?.let { appState.saveWideAccount(it) }
         val controller =
             ConversationController(
                 appState = appState,
@@ -248,5 +283,42 @@ class WideGroupMessagesScreenshotTest : WideGroupMessagesTestFixtures() {
         } finally {
             controller.onCleared()
         }
+    }
+
+    /** Captures Settings → Account with an account default and two customized chats, or its open picker. */
+    private fun captureAccountChatDefaults(
+        name: String,
+        dark: Boolean,
+        amoled: Boolean,
+        dialog: Boolean = false,
+    ) {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val appState =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore(UiOtherFixtures.NoDrafts),
+                accountIdHexResolver = { "self-a" },
+                accounts = listOf(UiOtherFixtures.account("account-a", "self-a")),
+                activeAccountRef = "account-a",
+                profileReader = { null },
+            )
+        appState.saveWideDevice(true)
+        appState.saveWideAccount(if (dialog) null else false)
+        appState.saveWideChat("group-1", true)
+        appState.saveWideChat("group-2", false)
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = dark, amoled = amoled) {
+                AccountScreen(appState = appState, onBack = {}, onOpenDetail = {})
+            }
+        }
+        composeRule.waitForIdle()
+        if (!dialog) {
+            composeRule.onNodeWithTag(ACCOUNT_WIDE_GROUP_MESSAGES_ROW_TAG).performScrollTo()
+            composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
+            return
+        }
+        composeRule.onNodeWithTag(ACCOUNT_WIDE_GROUP_MESSAGES_ROW_TAG).performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/$name.png")
     }
 }
