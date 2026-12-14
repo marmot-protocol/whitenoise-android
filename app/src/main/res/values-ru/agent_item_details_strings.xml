@@ -8,6 +8,7 @@
     <string name="agent_turn_tokens_out">%1$s выход</string>
     <string name="agent_error_retrying">Повторная попытка…</string>
     <string name="agent_error_final">Не удалось, повторов больше не будет</string>
+    <string name="agent_copy_details">Копировать подробности</string>
     <string name="agent_error_request">Запрос %1$s</string>
     <string name="agent_refused_unknown_item">Этого элемента больше нет</string>
     <string name="agent_refused_not_waiting">Агент этого не ждал</string>

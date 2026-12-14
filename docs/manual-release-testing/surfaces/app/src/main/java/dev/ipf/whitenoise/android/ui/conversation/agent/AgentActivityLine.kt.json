@@ -67,6 +67,14 @@
         "test_ids": [
           "CON-060"
         ]
+      },
+      {
+        "surface": "Modifier.agentDisclosure",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivityLine.kt",
+        "anchor": "fun Modifier.agentDisclosure(",
+        "test_ids": [
+          "CON-060"
+        ]
       }
     ]
   },

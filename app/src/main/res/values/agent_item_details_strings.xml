@@ -16,6 +16,8 @@
     <string name="agent_error_retrying">Retrying…</string>
     <!-- An AI agent's error that it will not try again. -->
     <string name="agent_error_final">Failed, no more retries</string>
+    <!-- Button that copies an AI agent's full failure or warning message to the clipboard. -->
+    <string name="agent_copy_details">Copy details</string>
     <!-- Names the request an AI agent's error is about. %1$s is its id. -->
     <string name="agent_error_request">Request %1$s</string>
     <!-- The AI agent did not act because the item it was sent to is gone. -->

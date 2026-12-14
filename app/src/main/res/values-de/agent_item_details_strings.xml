@@ -8,6 +8,7 @@
     <string name="agent_turn_tokens_out">%1$s aus</string>
     <string name="agent_error_retrying">Neuer Versuch…</string>
     <string name="agent_error_final">Fehlgeschlagen, keine weiteren Versuche</string>
+    <string name="agent_copy_details">Details kopieren</string>
     <string name="agent_error_request">Anfrage %1$s</string>
     <string name="agent_refused_unknown_item">Dieses Element gibt es nicht mehr</string>
     <string name="agent_refused_not_waiting">Der Agent hat nicht darauf gewartet</string>

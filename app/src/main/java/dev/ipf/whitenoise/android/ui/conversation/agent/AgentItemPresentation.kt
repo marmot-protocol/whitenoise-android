@@ -107,15 +107,47 @@ internal fun agentPlainPlanText(text: String): String =
         }.joinToString("\n")
         .trim()
 
-/** Whether the line has more to show when it is opened. */
-internal fun agentActivityExpandable(item: AgentItem): Boolean = item.cuts.isNotEmpty() || bodyExpandable(item)
+/**
+ * Whether the line has more to show when it is opened. [labelClipped] is true once the line's title or subject no
+ * longer fits on its single line, so a warning's long paragraph opens even without a line break.
+ */
+internal fun agentActivityExpandable(
+    item: AgentItem,
+    labelClipped: Boolean = false,
+): Boolean = item.cuts.isNotEmpty() || bodyExpandable(item, labelClipped)
 
 private fun noticeExpandable(
     item: AgentItem,
     body: AgentItemBody.Notice,
-): Boolean = item.text.lines().size > 1 || (body.kind == AgentNoticeKind.ModelChanged && !body.reason.isNullOrBlank())
+    labelClipped: Boolean,
+): Boolean =
+    item.text.lines().size > 1 ||
+        (body.kind == AgentNoticeKind.ModelChanged && !body.reason.isNullOrBlank()) ||
+        (body.kind == AgentNoticeKind.Warning && labelClipped && item.text.isNotBlank())
 
-private fun bodyExpandable(item: AgentItem): Boolean =
+/** Whether a turn line opens: only a failed turn with a diagnostic, so a bare failure shows no empty disclosure. */
+internal fun agentTurnExpandable(item: AgentItem): Boolean =
+    item.body is AgentItemBody.Turn && item.state == AgentItemState.Failed && item.text.isNotBlank()
+
+/**
+ * What Copy details puts on the clipboard: the diagnostic of a failed turn, an error or a warning, whole and with its
+ * line breaks. Labels, codes and event metadata stay out. Null when there is no diagnostic, so no empty action shows.
+ */
+internal fun agentDiagnosticCopyText(item: AgentItem): String? {
+    val diagnostic =
+        when (val body = item.body) {
+            is AgentItemBody.Turn -> item.state == AgentItemState.Failed
+            is AgentItemBody.Error -> true
+            is AgentItemBody.Notice -> body.kind == AgentNoticeKind.Warning
+            else -> false
+        }
+    return item.text.trim().takeIf { diagnostic && it.isNotEmpty() }
+}
+
+private fun bodyExpandable(
+    item: AgentItem,
+    labelClipped: Boolean,
+): Boolean =
     when (val body = item.body) {
         // Every tool row opens: at least the full command, path or query and where it ran.
         is AgentItemBody.Tool -> true
@@ -124,7 +156,7 @@ private fun bodyExpandable(item: AgentItem): Boolean =
         is AgentItemBody.Plan -> body.entries.isNotEmpty() || !body.text.isNullOrBlank()
         is AgentItemBody.Error ->
             item.text.isNotBlank() || body.code != null || body.willRetry != null || !body.request.isNullOrBlank()
-        is AgentItemBody.Notice -> noticeExpandable(item, body)
+        is AgentItemBody.Notice -> noticeExpandable(item, body, labelClipped)
         is AgentItemBody.Unknown -> item.text.isNotBlank() && item.text != item.title
         else -> item.text.lines().size > 1
     }
