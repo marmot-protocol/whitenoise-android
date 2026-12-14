@@ -153,6 +153,30 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithTag(AGENT_SELECTOR_SELECTED_TAG, useUnmergedTree = true).assertExists()
     }
 
+    /** A pause behind the front agent's hold keeps an agent's face shown rather than flashing the shared mark. */
+    @Test fun staggeredPausesKeepAnAgentShown() {
+        var entries by mutableStateOf(listOf(codex, claude.copy(status = AgentStatus.Working)))
+        setThemed(dark = false) {
+            Box(Modifier.padding(top = 600.dp, start = 16.dp)) {
+                AgentComposerSelector(entries, onSet = { _, _, _ -> }, onDetails = {})
+            }
+        }
+        val idleCodex = codex.copy(status = AgentStatus.Idle)
+        composeRule.mainClock.autoAdvance = false
+        entries = listOf(idleCodex, claude.copy(status = AgentStatus.Working))
+        composeRule.mainClock.advanceTimeBy(STAGGERED_PAUSE_MILLIS)
+        entries = listOf(idleCodex, claude)
+        composeRule.mainClock.advanceTimeBy(STAGGERED_PAUSE_MILLIS)
+        composeRule
+            .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
+            .assertContentDescriptionEquals("Claude Code, ready. Agent options")
+
+        composeRule.mainClock.advanceTimeBy(AFTER_FACE_HOLD_MILLIS)
+        composeRule
+            .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
+            .assertContentDescriptionEquals("2 agents in this chat. Agent options")
+    }
+
     /** Single-agent popup: shows only actionable quick controls (Model, Reasoning effort and Mode) + Agent details. */
     @Test fun singleMenuLight() {
         setThemed(dark = false) {
@@ -486,6 +510,9 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
 
         /** Past the 1.5 s the button keeps a stopped agent's face. */
         const val AFTER_FACE_HOLD_MILLIS = 2_000L
+
+        /** Two steps that together pass the front's 1.5 s hold while the agent behind is still held. */
+        const val STAGGERED_PAUSE_MILLIS = 1_000L
 
         /** The entry as the composer shows it before the first read of the agent's session lands. */
         fun AgentSelectorEntry.loading() = AgentSelectorEntry(pubkeyHex, name, null, null, null, emptyList(), true)

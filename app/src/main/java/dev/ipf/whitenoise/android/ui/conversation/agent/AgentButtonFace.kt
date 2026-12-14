@@ -46,7 +46,8 @@ internal data class AgentButtonFace(
 /**
  * Picks the button's face from [entries]. A working target comes first, then a working agent, so the button names who
  * is working even when another agent is targeted. [held] and [heldBehind] keep the agents the button already shows in
- * place, so a pause between turns does not swap the marks. With no working agent the button shows the target, then a
+ * place, so a pause between turns does not swap the marks; a held rear agent moves to the front once the front's hold
+ * ends. With no working agent the button shows the target, then a
  * lone agent, then the shared mark.
  */
 internal fun agentButtonFace(
@@ -58,7 +59,12 @@ internal fun agentButtonFace(
     val target = entries.firstOrNull { it.targeted }
     val working = entries.filter { it.status == AgentStatus.Working }
     val shown =
-        working.firstOrNull { it.targeted } ?: find(held) ?: working.firstOrNull() ?: target ?: entries.singleOrNull()
+        working.firstOrNull { it.targeted }
+            ?: find(held)
+            ?: working.firstOrNull()
+            ?: find(heldBehind)
+            ?: target
+            ?: entries.singleOrNull()
     val alsoWorking = working.filter { it.pubkeyHex != shown?.pubkeyHex }
     val behind = find(heldBehind)?.takeIf { it.pubkeyHex != shown?.pubkeyHex } ?: alsoWorking.firstOrNull()
     return AgentButtonFace(shown, alsoWorking, target, behind)

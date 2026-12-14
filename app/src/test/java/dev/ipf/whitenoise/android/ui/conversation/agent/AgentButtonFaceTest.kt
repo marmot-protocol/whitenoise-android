@@ -99,6 +99,14 @@ class AgentButtonFaceTest {
         assertEquals(emptyList<AgentSelectorEntry>(), face.alsoWorking)
     }
 
+    /** When the front's hold ends while the agent behind it pauses, that agent moves to the front instead of the shared mark. */
+    @Test
+    fun heldBehindAgentTakesTheFrontWhenTheFrontHoldEnds() {
+        val face = agentButtonFace(listOf(codex, claude), heldBehind = claude.pubkeyHex)
+        assertEquals(claude, face.shown)
+        assertNull(face.behind)
+    }
+
     /** A held agent that left the chat is dropped. */
     @Test
     fun heldAgentThatLeftIsDropped() {
