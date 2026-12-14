@@ -37,9 +37,11 @@ private fun canonicalNpubBytes(value: String): ByteArray? {
             value.drop(NPUB_PREFIX.length).all { it in BECH32_CHARSET }
     if (!wellFormed) return null
     val groups = value.drop(NPUB_PREFIX.length).map(BECH32_CHARSET::indexOf)
-    if (bech32Polymod(bech32HrpExpand(NPUB_HRP) + groups) != 1) return null
-    return fiveBitGroupsToBytes(groups.dropLast(BECH32_CHECKSUM_LENGTH))
-        ?.takeIf { it.size == NPUB_KEY_BYTES }
+    return if (bech32Polymod(bech32HrpExpand(NPUB_HRP) + groups) == 1) {
+        fiveBitGroupsToBytes(groups.dropLast(BECH32_CHECKSUM_LENGTH))?.takeIf { it.size == NPUB_KEY_BYTES }
+    } else {
+        null
+    }
 }
 
 /** BIP-173 human-readable-part expansion used by the checksum. */
