@@ -4,12 +4,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.whitenoise.android.state.AgentAnswerWrites
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.agentAnswerWrites
 
 /**
  * Hoisted composer text state (#1206). Sharing one instance across the main
@@ -22,24 +24,14 @@ import androidx.compose.ui.text.input.TextFieldValue
 @Stable
 internal class ComposerTextState(
     initial: TextFieldValue,
+    internal val answerWrites: AgentAnswerWrites = AgentAnswerWrites(),
+    internal val draftGeneration: () -> Long? = { 0L },
 ) {
     private var contentRevision = 0L
     internal val contentGeneration: Long get() = contentRevision
 
-    private var pendingAnswers by mutableIntStateOf(0)
-
-    /** Both composer surfaces must wait for all tapped options before capturing text or an attachment caption. */
-    internal val agentAnswerPending: Boolean get() = pendingAnswers > 0
-
-    /** Claim Send before the first suspension, including time queued behind another option. */
-    internal suspend fun withPendingAgentAnswer(insert: suspend () -> Unit) {
-        pendingAnswers++
-        try {
-            insert()
-        } finally {
-            pendingAnswers--
-        }
-    }
+    /** Keep both composer surfaces in step with dictation while a tapped option is being addressed. */
+    internal val agentAnswerPending: Boolean get() = answerWrites.inProgress
 
     /** Direct edits from either composer surface; selection/composition and external restoration do not advance it. */
     var userTextEditRevision by mutableStateOf(0L)
@@ -134,3 +126,24 @@ internal fun rememberComposerTextState(
     initialDraft: TextFieldValue = TextFieldValue(""),
     externalRevision: Any? = 0,
 ): ComposerTextState = remember(draftKey, externalRevision) { ComposerTextState(initialDraft) }
+
+/** Bind option taps to the mounted owner, including draft writes that arrive before recomposition. */
+@Composable
+internal fun ConversationController.rememberConversationComposerTextState(
+    initialDraft: TextFieldValue,
+    externalRevision: Any?,
+): ComposerTextState {
+    val account = boundAccountRef
+    val groupId = group.groupIdHex
+    val runtime = conversationRuntimeGeneration
+    val app = appState
+    return remember(app, runtime, composerDraftOwnerKey(account, groupId), externalRevision) {
+        ComposerTextState(initialDraft, agentAnswerWrites()) {
+            if (account != null && account == app.activeAccountRef && runtime == app.runtimeGeneration) {
+                app.composerDraftGeneration(account, groupId)
+            } else {
+                null
+            }
+        }
+    }
+}

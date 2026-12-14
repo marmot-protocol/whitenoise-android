@@ -42,6 +42,27 @@ class AgentQuestionPickConcurrencyTest {
             }
         }
 
+    /** A system share can update the stored draft before the editor sees its new text. */
+    @Test
+    fun externalWriteRetiresInFlightAndQueuedAnswersBeforeRecomposition() =
+        runTest {
+            var revision = 1L
+            val editor = ComposerTextState(TextFieldValue("typed")) { revision }
+            val saved = mutableListOf<String>()
+            val draft = AgentAnswerDraft(editor) { value, _ -> saved += value.text }
+            val read = CompletableDeferred<Boolean>()
+            val recipient = AgentAnswerRecipient("npub1agent") { read.await() }
+            val first = launch(start = CoroutineStart.UNDISPATCHED) { draft.insert("One", recipient) }
+            val second = launch(start = CoroutineStart.UNDISPATCHED) { draft.insert("Two", recipient) }
+            revision++
+            read.complete(false)
+            first.join()
+            second.join()
+            assertTrue(saved.isEmpty())
+            assertEquals("typed", editor.valueState.value.text)
+            assertFalse(editor.agentAnswerPending)
+        }
+
     /** Closing the chat cancels the lookup and any queued taps, leaving Send available on return. */
     @Test
     fun cancellingOneTapKeepsSendBlockedUntilTheLastLookupEnds() =

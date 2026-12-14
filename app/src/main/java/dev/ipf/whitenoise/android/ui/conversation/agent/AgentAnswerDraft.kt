@@ -56,11 +56,12 @@ internal class AgentAnswerDraft(
 ) {
     private class Batch(
         var generation: Long,
+        var draftRevision: Long?,
     ) {
         val taps = Mutex()
     }
 
-    private var batch = Batch(state.contentGeneration)
+    private var batch = Batch(state.contentGeneration, state.draftGeneration())
 
     /** Capture ownership on the UI thread before suspension so a queued tap cannot adopt another draft. */
     suspend fun insert(
@@ -68,9 +69,12 @@ internal class AgentAnswerDraft(
         recipient: AgentAnswerRecipient?,
     ) {
         if (state.preEditState.value != null) return
-        if (batch.generation != state.contentGeneration) batch = Batch(state.contentGeneration)
+        val revision = state.draftGeneration() ?: return
+        if (batch.generation != state.contentGeneration || batch.draftRevision != revision) {
+            batch = Batch(state.contentGeneration, revision)
+        }
         val owner = batch
-        state.withPendingAgentAnswer {
+        state.answerWrites.track {
             owner.taps.withLock {
                 if (owner.isCurrent()) owner.append(text, recipient)
             }
@@ -89,9 +93,13 @@ internal class AgentAnswerDraft(
             val changed = state.updateValueFromUser(value)
             generation = state.contentGeneration
             saveDraft(value, changed)
+            draftRevision = state.draftGeneration()
         }
     }
 
     /** Check before reading text and again after the native parser returns. */
-    private fun Batch.isCurrent(): Boolean = generation == state.contentGeneration && state.preEditState.value == null
+    private fun Batch.isCurrent(): Boolean =
+        generation == state.contentGeneration &&
+            state.preEditState.value == null &&
+            draftRevision == state.draftGeneration()
 }

@@ -26,6 +26,23 @@ import org.robolectric.shadows.ShadowBiometricManager
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructiveLifecycleFixture() {
+    /** Dictation bypasses the keyboard, but must still wait for an option to finish addressing the draft. */
+    @Test
+    fun mountedDictationRefusesSendWhileAnAnswerIsPending() =
+        runBlocking {
+            val fixture = fixture()
+            val appState = fixture.appState
+            appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
+            val request = dictationRequest(appState, "typed")
+            appState.retainedConversationStates.agentAnswerWrites(ACCOUNT_REF, GROUP_ID).track {
+                assertFalse(appState.sendDictationTranscriptIfOriginUnchanged(request))
+            }
+            assertEquals(0, fixture.calls.send.get())
+            assertEquals("typed", appState.draftFor(ACCOUNT_REF, GROUP_ID))
+            assertTrue(appState.sendDictationTranscriptIfOriginUnchanged(request))
+            assertEquals(1, fixture.calls.send.get())
+        }
+
     /** Leaving the chat after Send on a confirmed reply still sends as that reply via process transport. */
     @Test
     fun detachedConfirmedReplyDictationSendsAsReplyViaProcessTransport() =

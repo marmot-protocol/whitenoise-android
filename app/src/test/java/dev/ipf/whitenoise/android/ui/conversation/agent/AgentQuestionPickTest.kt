@@ -93,6 +93,9 @@ class AgentQuestionPickTest {
             // Prefixing the header line itself would add a column to the Markdown table.
             val table = "| Item | Value |\n| --- | --- |\n| count | one |\n\n"
             assertEquals("@npub1agent\n\n" + table + "Option 0", tapInto(table, "npub1agent"))
+
+            val details = "<DeTaIlS>\n<summary>Logs</summary>\nBody\n</DeTaIlS>\n\n"
+            assertEquals("@npub1agent\n\n" + details + "Option 0", tapInto(details, "npub1agent"))
         }
 
     /** Route a real option tap through draft insertion. Neither selection nor immediate send is allowed. */

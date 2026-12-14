@@ -35,8 +35,11 @@ private fun isPickedCommand(text: String): Boolean = PickedCommand.containsMatch
 private val PickedCommand = Regex("""^\s*((@|nostr:)npub1[0-9a-z]+\s+)+/[^\s/]+(\s|$)""", RegexOption.IGNORE_CASE)
 
 /**
- * A fence, quote, table, list, heading, thematic break or indented code: Markdown blocks that open only at the start
- * of a line, and some only after a blank line.
+ * Keep fences, quotes, tables, disclosures, lists, headings, thematic breaks and indented code at the start
+ * of a line. Some blocks also need a blank line before them.
  */
 private val BlockStart =
-    Regex("""^( {4}|\t| {0,3}(```|~~~|>|\||[-*+]\s|\d{1,9}[.)]\s|#{1,6}\s|([-*_])([ \t]*\3){2,}[ \t]*(\n|$)))""")
+    Regex(
+        """^( {4}|\t| {0,3}(```|~~~|(?i:<details>)|>|\||[-*+]\s|\d{1,9}[.)]\s|#{1,6}\s|""" +
+            """([-*_])([ \t]*\3){2,}[ \t]*(\n|$)))""",
+    )
