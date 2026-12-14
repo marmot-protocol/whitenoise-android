@@ -58,10 +58,69 @@ class AgentQuestionPickTest {
     }
 
     @Test
+    fun groupDraftInsertionAddressesAskingAgentOnce() {
+        assertEquals("@$AGENT_NPUB Option 0", agentDraftInserted("Option 0", "", AGENT_NPUB))
+        assertEquals(
+            "@$AGENT_NPUB Option 0\nOption 1",
+            agentDraftInserted("Option 1", "@$AGENT_NPUB Option 0", AGENT_NPUB),
+        )
+        assertEquals(
+            "@$AGENT_NPUB Option 0 Option 1",
+            agentDraftInserted("Option 1", "@$AGENT_NPUB Option 0 ", AGENT_NPUB),
+        )
+        assertEquals("@$AGENT_NPUB hi\nOption 0", agentDraftInserted("Option 0", "hi", AGENT_NPUB))
+        assertEquals("Option 0", agentDraftInserted("Option 0", "", null))
+    }
+
+    @Test
+    fun tapOptionAddressesGroupDraftAndKeepsDirectLabelOnly() {
+        val question = asked()
+        val messageQuestion = body(question).copy(answerViaMessage = true)
+        var groupDraft = ""
+        tapOption(
+            AgentOptionTap(AgentOptionPick.InsertDraft, messageQuestion, question, "o0", emptyMap(), AGENT_NPUB),
+            send = {},
+            insertDraft = { text, npub -> groupDraft = agentDraftInserted(text, groupDraft, npub) ?: groupDraft },
+            select = {},
+        )
+        assertEquals("@$AGENT_NPUB Option 0", groupDraft)
+
+        tapOption(
+            AgentOptionTap(AgentOptionPick.InsertDraft, messageQuestion, question, "o1", emptyMap(), AGENT_NPUB),
+            send = {},
+            insertDraft = { text, npub -> groupDraft = agentDraftInserted(text, groupDraft, npub) ?: groupDraft },
+            select = {},
+        )
+        assertEquals("@$AGENT_NPUB Option 0\nOption 1", groupDraft)
+
+        var directDraft = ""
+        tapOption(
+            AgentOptionTap(
+                AgentOptionPick.InsertDraft,
+                messageQuestion,
+                question,
+                "o0",
+                emptyMap(),
+                mentionNpub = null,
+            ),
+            send = {},
+            insertDraft = { text, npub ->
+                directDraft = agentDraftInserted(text, directDraft, npub) ?: directDraft
+            },
+            select = {},
+        )
+        assertEquals("Option 0", directDraft)
+    }
+
+    @Test
     fun insertingFromTheSheetClosesIt() {
         val seen = mutableListOf<String>()
-        closingAfterInsert({ seen += "insert:$it" }, { seen += "close" })!!("Yes")
-        assertEquals(listOf("insert:Yes", "close"), seen)
+        closingAfterInsert({ text, npub -> seen += "insert:$text:$npub" }, { seen += "close" })!!("Yes", AGENT_NPUB)
+        assertEquals(listOf("insert:Yes:$AGENT_NPUB", "close"), seen)
         assertNull(closingAfterInsert(null) {})
+    }
+
+    private companion object {
+        const val AGENT_NPUB = "npub1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq600248"
     }
 }

@@ -13,6 +13,15 @@
         ]
       },
       {
+        "surface": "rememberAgentDraftNpub",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionPick.kt",
+        "anchor": "fun rememberAgentDraftNpub(",
+        "test_ids": [
+          "CON-058",
+          "CON-096"
+        ]
+      },
+      {
         "surface": "rememberAgentDraftInsert",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionPick.kt",
         "anchor": "fun rememberAgentDraftInsert(",

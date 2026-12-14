@@ -41,8 +41,10 @@ internal data class AgentItemActions(
     val onSendSecret: SecretAnswerSend = RefuseSecretAnswer,
     /** True when more than two people share the chat, where the agent hears only messages that mention it (D-075). */
     val groupChat: Boolean = false,
+    /** Asking agent's npub when a group answer-by-message option should address it in the composer draft. */
+    val agentNpub: String? = null,
     /** Puts text in the composer draft without sending it; null where this row has no composer to fill. */
-    val onInsertDraft: ((String) -> Unit)? = null,
+    val onInsertDraft: AgentDraftInsert? = null,
     /** Active account's public key in hex, used to evaluate declared session prompt/approval rights. */
     val viewerPubkeyHex: String? = null,
 ) {

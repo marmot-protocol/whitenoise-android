@@ -21,6 +21,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.state.AgentRequestStatus
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentItemActions
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentQuestionCard
+import dev.ipf.whitenoise.android.ui.conversation.agent.agentDraftInserted
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -30,6 +31,7 @@ import org.robolectric.annotation.Config
 class AgentQuestionPickScreenshotTest : ShotsComposeTest() {
     private val sent = mutableListOf<AgentRequest>()
     private val inserted = mutableListOf<String>()
+    private var draft = ""
 
     /** A lone exclusive question: options only, no Send answer. */
     @Test fun quickPickLight() = show("agent_question_quick_pick_light.png") { card(quickPickBody()) }
@@ -75,11 +77,21 @@ class AgentQuestionPickScreenshotTest : ShotsComposeTest() {
         assertEquals(emptyList<AgentRequest>(), sent)
     }
 
-    /** In a group the note says the agent hears only a message that mentions it or replies to it. */
+    /** In a group, option taps address the asking agent so the footnote drops the manual-mention advice. */
     @Test fun replyByMessageGroupLight() =
         show("agent_question_reply_message_group_light.png") {
-            card(messageBody(), group = true)
+            card(messageBody(), group = true, agentNpub = GROUP_AGENT_NPUB)
         }
+
+    /** Tapping options in a group addresses the agent once and appends later picks without duplicating its mention. */
+    @Test fun replyByMessageGroupAddressesAgentOnce() {
+        setContent { card(messageBody(), group = true, agentNpub = GROUP_AGENT_NPUB) }
+        composeRule.onNodeWithText("Option A").performClick()
+        assertEquals("@$GROUP_AGENT_NPUB Option A", draft)
+        composeRule.onNodeWithText("Option B").performClick()
+        assertEquals("@$GROUP_AGENT_NPUB Option A\nOption B", draft)
+        assertEquals(emptyList<AgentRequest>(), sent)
+    }
 
     /** A secret question never offers its options for the composer. */
     @Test fun secretReplyByMessageInsertsNothing() {
@@ -92,6 +104,7 @@ class AgentQuestionPickScreenshotTest : ShotsComposeTest() {
     private fun card(
         body: AgentItemBody.Question,
         group: Boolean = false,
+        agentNpub: String? = null,
         status: AgentRequestStatus = AgentRequestStatus.Idle,
     ) = AgentQuestionCard(
         AgentItem(
@@ -112,7 +125,11 @@ class AgentQuestionPickScreenshotTest : ShotsComposeTest() {
             status = status,
             onSend = { sent += it },
             groupChat = group,
-            onInsertDraft = { inserted += it },
+            agentNpub = agentNpub,
+            onInsertDraft = { text, npub ->
+                inserted += text
+                draft = agentDraftInserted(text, draft, npub) ?: draft
+            },
         ),
     )
 
@@ -171,5 +188,6 @@ class AgentQuestionPickScreenshotTest : ShotsComposeTest() {
 
     private companion object {
         const val TAG = "agent-question-pick"
+        const val GROUP_AGENT_NPUB = "npub1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq600248"
     }
 }

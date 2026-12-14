@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,14 +30,20 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentQuestion
 import dev.ipf.whitenoise.android.core.agent.AgentQuestionAnswer
 import dev.ipf.whitenoise.android.core.agent.AgentQuestionOption
+import dev.ipf.whitenoise.android.core.agent.addressedToAgent
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.cachedNpub
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
 import dev.ipf.whitenoise.android.ui.theme.Radii
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * True for a question that one tap answers: the only question, exclusive options, no typed text and nothing secret.
@@ -55,30 +62,38 @@ internal fun ConversationController.isAgentGroupChat(): Boolean = !isDirectConve
 
 /**
  * The composer text after adding [text] to [current], or null when there is nothing to add. Text goes on its own
- * line after existing words, or straight after trailing whitespace.
+ * line after existing words, or straight after trailing whitespace. When [agentNpub] is given (a group chat), the
+ * result starts with that agent's mention unless the draft already mentions it.
  */
 internal fun agentDraftInserted(
     text: String,
     current: String,
+    agentNpub: String? = null,
 ): String? {
     if (text.isBlank()) return null
-    return when {
-        current.isBlank() -> text
-        current.last().isWhitespace() -> current + text
-        else -> current + "\n" + text
-    }
+    val joined =
+        when {
+            current.isBlank() -> text
+            current.last().isWhitespace() -> current + text
+            else -> current + "\n" + text
+        }
+    return addressedToAgent(joined, agentNpub)
 }
 
-/** Puts text in the conversation composer without sending it; null where no composer takes it. */
-internal val LocalAgentDraftInsert = compositionLocalOf<((String) -> Unit)?> { null }
+/** Inserts [text] into the conversation composer, optionally addressing [agentNpub] in a group chat. */
+internal typealias AgentDraftInsert = (text: String, agentNpub: String?) -> Unit
 
-/** An option tapped on [asked], with the answers typed so far. */
+/** Puts text in the conversation composer without sending it; null where no composer takes it. */
+internal val LocalAgentDraftInsert = compositionLocalOf<AgentDraftInsert?> { null }
+
+/** An option tapped on [asked], with the answers typed so far and the agent's npub when a group draft needs it. */
 internal class AgentOptionTap(
     val pick: AgentOptionPick,
     val question: AgentItemBody.Question,
     val asked: AgentQuestion,
     val optionId: String,
     val typed: Map<String, String>,
+    val mentionNpub: String? = null,
 )
 
 /**
@@ -88,13 +103,15 @@ internal class AgentOptionTap(
 internal fun tapOption(
     tap: AgentOptionTap,
     send: (List<AgentQuestionAnswer>) -> Unit,
-    insertDraft: ((String) -> Unit)?,
+    insertDraft: AgentDraftInsert?,
     select: () -> Unit,
 ) {
     when (tap.pick) {
-        AgentOptionPick.InsertDraft -> insertDraft?.let { insert -> labelOfTap(tap)?.let(insert) }
+        AgentOptionPick.InsertDraft ->
+            insertDraft?.let { insert -> labelOfTap(tap)?.let { insert(it, tap.mentionNpub) } }
         AgentOptionPick.Send ->
-            answersForTap(tap)?.let(send)
+            agentQuestionAnswers(tap.question.questions, mapOf(tap.asked.id to setOf(tap.optionId)), tap.typed)
+                ?.let(send)
         AgentOptionPick.Select -> select()
     }
 }
@@ -104,22 +121,50 @@ private fun labelOfTap(tap: AgentOptionTap): String? {
     return option?.label
 }
 
-private fun answersForTap(tap: AgentOptionTap): List<AgentQuestionAnswer>? =
-    agentQuestionAnswers(tap.question.questions, mapOf(tap.asked.id to setOf(tap.optionId)), tap.typed)
+/** Resolves the asking agent's npub off the main thread only for group answer-by-message questions. */
+@Composable
+internal fun rememberAgentDraftNpub(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    agentItem: AgentItem,
+): String? {
+    val question = agentItem.body as? AgentItemBody.Question
+    val needsMention =
+        controller.isAgentGroupChat() &&
+            question?.answerViaMessage == true &&
+            agentItem.agentPubkeyHex.isNotBlank()
+    if (!needsMention) return null
+    val pubkeyHex = agentItem.agentPubkeyHex
+    val cached = appState.profiles.cachedNpub(pubkeyHex)
+    return produceState(initialValue = cached, key1 = appState, key2 = pubkeyHex) {
+        if (value == null) {
+            value = withContext(Dispatchers.IO) { appState.npubForDisplay(pubkeyHex).takeIf(String::isNotBlank) }
+        }
+    }.value
+}
 
 /** These actions with the chat facts the question card needs: whether it is a group, and where a draft goes. */
 @Composable
-internal fun AgentItemActions.withDraftContext(controller: ConversationController): AgentItemActions =
-    copy(groupChat = controller.isAgentGroupChat(), onInsertDraft = LocalAgentDraftInsert.current)
+internal fun AgentItemActions.withDraftContext(
+    controller: ConversationController,
+    agentNpub: String? = null,
+): AgentItemActions {
+    val groupChat = controller.isAgentGroupChat()
+    return copy(
+        groupChat = groupChat,
+        agentNpub = agentNpub.takeIf { groupChat },
+        onInsertDraft = LocalAgentDraftInsert.current,
+    )
+}
 
 /** [insert] followed by [close], or null where there is no composer to fill. */
 internal fun closingAfterInsert(
-    insert: ((String) -> Unit)?,
+    insert: AgentDraftInsert?,
     close: () -> Unit,
-): ((String) -> Unit)? =
+): AgentDraftInsert? =
     insert?.let { put ->
-        { text ->
-            put(text)
+        { text, agentNpub ->
+            put(text, agentNpub)
             close()
         }
     }
@@ -132,11 +177,12 @@ internal fun closingAfterInsert(
 internal fun rememberAgentDraftInsert(
     state: ComposerTextState,
     saveDraft: (TextFieldValue, Boolean) -> Unit,
-): (String) -> Unit =
+): AgentDraftInsert =
     remember(state, saveDraft) {
-        { text ->
+        { text, agentNpub ->
             val current = state.valueState.value.text
-            val updated = if (state.preEditState.value != null) null else agentDraftInserted(text, current)
+            val updated =
+                if (state.preEditState.value != null) null else agentDraftInserted(text, current, agentNpub)
             if (updated != null) {
                 val value = TextFieldValue(updated, TextRange(updated.length))
                 saveDraft(value, state.updateValueFromUser(value))

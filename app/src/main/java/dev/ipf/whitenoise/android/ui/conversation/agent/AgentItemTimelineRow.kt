@@ -143,6 +143,7 @@ private fun rememberTimelineActions(
             controller.conversationAccountRef,
             agentItem.agentPubkeyHex,
         )
+    val draftAgentNpub = rememberAgentDraftNpub(appState, controller, agentItem)
     return AgentItemActions(
         agentName = agentName,
         enabled = !context.readOnly && !senderBlocked && (agentItem.body !is AgentItemBody.Session || sessionCanSend),
@@ -156,7 +157,7 @@ private fun rememberTimelineActions(
         secretAnswers = secretAnswersFor(controller, agentItem),
         onSendSecret = rememberSecretCheckedSend(controller, agentItem, requests),
         viewerPubkeyHex = controller.conversationAccountIdHex,
-    ).withDraftContext(controller)
+    ).withDraftContext(controller, draftAgentNpub)
 }
 
 @Composable

@@ -62,6 +62,9 @@ internal fun AgentQuestionCard(
     val fields = rememberQuestionFields(item.rowId, question)
     val typed = fields.mapValues { (_, field) -> field.text.toString() }
     val mode = agentQuestionCardMode(question, actions)
+    val mentionNpub = actions.agentNpub.takeIf { actions.groupChat && !it.isNullOrBlank() }
+    val addressesDraftOption =
+        mode.insertDraft != null && mentionNpub != null && question.questions.any { it.options.isNotEmpty() }
     if (mode.hasSecretTextInput) SecureSecretSurface()
     // Set when the roster stopped qualifying as a secret answer left; the typed answer stays for a later try.
     var secretRefused by remember(item.rowId) { mutableStateOf(false) }
@@ -84,7 +87,7 @@ internal fun AgentQuestionCard(
                         secretTyping = actions.secretAnswers,
                         pick = mode.pick,
                         onSelect = { optionId ->
-                            val tap = AgentOptionTap(mode.pick, question, asked, optionId, typed)
+                            val tap = AgentOptionTap(mode.pick, question, asked, optionId, typed, mentionNpub)
                             tapOption(tap, send, mode.insertDraft) {
                                 selections.update(asked, optionId)
                             }
@@ -92,7 +95,7 @@ internal fun AgentQuestionCard(
                     ),
             )
         }
-        AgentQuestionFootnote(question, mode.secretBlocked, actions.groupChat)
+        AgentQuestionFootnote(question, mode.secretBlocked, actions.groupChat, addressesDraftOption)
         if (secretRefused) AgentQuestionNote(stringResource(R.string.agent_question_secret_refused))
         AgentRequestStatusLabel(actions)
         if (mode.showsSendButton) {
@@ -107,7 +110,7 @@ private class AgentQuestionCardMode(
     val secretBlocked: Boolean,
     val answerable: Boolean,
     val showsSendButton: Boolean,
-    val insertDraft: ((String) -> Unit)?,
+    val insertDraft: AgentDraftInsert?,
     val pick: AgentOptionPick,
 )
 
@@ -215,12 +218,13 @@ private fun AgentQuestionFootnote(
     question: AgentItemBody.Question,
     secretBlocked: Boolean,
     groupChat: Boolean,
+    addressesDraftOption: Boolean,
 ) {
     val anySecret = question.questions.any { it.secret }
     val note =
         when {
             secretBlocked || question.answerViaMessage && anySecret -> R.string.agent_question_secret
-            question.answerViaMessage && groupChat -> R.string.agent_question_reply_mention
+            question.answerViaMessage && groupChat && !addressesDraftOption -> R.string.agent_question_reply_mention
             question.answerViaMessage -> R.string.agent_question_reply_in_chat
             anySecret -> R.string.agent_question_secret_kept
             else -> return
