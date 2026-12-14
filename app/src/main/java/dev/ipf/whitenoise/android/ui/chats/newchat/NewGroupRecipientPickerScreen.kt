@@ -113,6 +113,7 @@ private fun NewGroupRecipientAccountScreen(
         if (!owner.isCurrent() || candidate.accountIdHex.equals(activeHex, true)) return
         if (selected.any { it.accountIdHex.equals(candidate.accountIdHex, true) }) {
             selected.removeAll { it.accountIdHex.equals(candidate.accountIdHex, true) }
+            if (query.isBlank()) listState.requestScrollToItem(0)
         } else {
             selected.add(candidate)
             listState.requestScrollToItem(0)
@@ -146,10 +147,7 @@ private fun NewGroupRecipientAccountScreen(
                     }
                 groupPickerPerson(appState, candidate, subtitle)
             },
-        selected =
-            selected.asReversed().map { candidate ->
-                groupPickerPerson(appState, candidate, appState.shortNpub(candidate.accountIdHex).takeIf { it.isNotBlank() })
-            },
+        selected = selected.asReversed().map { groupPickerPerson(appState, it) },
         listState = listState,
         startingAs = startingAccount(appState, account, runtime),
         searching = resolution.state == RecipientPreviewState.Resolving || search.isSearching,
@@ -207,11 +205,11 @@ private fun applyRecipientQrScan(
     }
 }
 
-/** Uses the latest cached identity details for both a search match and a checked row. */
+/** Uses the latest identity details, with a shortened key when no search subtitle is supplied. */
 private fun groupPickerPerson(
     appState: WhiteNoiseAppState,
     candidate: RecipientSearch.Candidate,
-    subtitle: String?,
+    subtitle: String? = appState.shortNpub(candidate.accountIdHex).takeIf { it.isNotBlank() },
 ) = GroupCreationPerson(
     candidate.copy(
         displayName = selectedMemberDisplayName(candidate, appState),

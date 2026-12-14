@@ -205,6 +205,8 @@ internal fun ContactPickerScreen(
     fun toggle(candidate: RecipientSearch.Candidate) {
         val hex = candidate.accountIdHex
         if (selected.removeAll { it.accountIdHex.equals(hex, ignoreCase = true) }) {
+            // Keep the remaining checked rows visible when the unchecked row moves into the directory.
+            if (query.isBlank()) listState.requestScrollToItem(0)
             if (addingMembers && identifierQuery) queryState.replaceRecipientText("")
         } else {
             val picked = if (addingMembers) candidate.forGroupSelection(appState) else candidate
@@ -335,10 +337,7 @@ internal fun ContactPickerScreen(
                                 appState.npubForDisplay(resolvedAccountIdHex),
                                 keySubtitle = !alreadyMember,
                             )
-                        val (profileModifier, profileClick) =
-                            rememberMeasuredControlClick { origin ->
-                                appState.presentProfile(candidate.npub, origin = origin)
-                            }
+                        val (profileModifier, profileClick) = rememberCandidateProfileClick(appState, candidate)
                         PersonRow(
                             modifier = profileModifier,
                             title = candidate.displayName,
