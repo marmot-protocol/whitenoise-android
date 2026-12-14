@@ -51,10 +51,12 @@ JVM_PACKAGE = re.compile(r'^package ([a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*)\s*;?$', re
 JVM_DECLARATION = re.compile(
     r'^(?:@[^\r\n]*?[ \t]+)*(?P<modifiers>(?:[a-zA-Z_]+[ \t]+)*?)'
     r'(?:(?P<class>class)[ \t]+(?P<name>[a-zA-Z_]\w*)\b'
-    r'|(?:fun|val|var|object|interface|typealias|enum|record|@interface)\b)',
+    r'|(?:class|fun|val|var|object|interface|typealias|enum|record|@interface)\b)',
     re.MULTILINE | re.ASCII,
 )
 JVM_TEST = re.compile(r'^\s*@(?:org\.junit\.)?Test\b', re.MULTILINE)
+JVM_NON_CODE = re.compile(r'//[^\r\n]*|/\*[\s\S]*?\*/|"""[\s\S]*?"""|'
+                          r'"(?:\\.|[^"\\\r\n])*"|\'(?:\\.|[^\'\\\r\n])*\'')
 
 
 def documentation_path(path):
@@ -230,12 +232,50 @@ def test_file_declares_shared_helper(rel_path):
     return False
 
 
+def jvm_test_classes(text, is_java):
+    """Find selectable test classes in a file with no exported top-level helpers."""
+    if any(token.startswith('/*') and '/*' in token[2:-2] for token in JVM_NON_CODE.findall(text)):
+        return None  # Nested comments need a full Kotlin parser.
+    text = JVM_NON_CODE.sub(lambda match: re.sub(r'[^\r\n]', ' ', match[0]), text)
+    package = JVM_PACKAGE.search(text)
+    declarations = list(JVM_DECLARATION.finditer(text))
+    tests = set()
+    for index, declaration in enumerate(declarations):
+        modifiers = set(declaration['modifiers'].split())
+        if 'private' in modifiers:
+            continue  # File-private Kotlin helpers are exercised by the tests in this file.
+        end = declarations[index + 1].start() if index + 1 < len(declarations) else len(text)
+        if (not declaration['class'] or modifiers & {'open', 'abstract', 'sealed'}
+                or (is_java and 'final' not in modifiers)
+                or not JVM_TEST.search(text, declaration.end(), end)):
+            return None
+        tests.add(declaration['name'])
+    return {f'{package[1]}.{test}' for test in tests} if package and tests else None
+
+
+def has_test_class_consumers(root, classes, paths):
+    """Detect references from source files that will not be selected by the class filters."""
+    names = {name.rsplit('.', 1)[-1] for name in classes}
+    try:
+        search = subprocess.run(
+            ['git', 'grep', '-Ilz', '-w', '-F', '-f', '-', '--',
+             ':(glob)app/src/**/*.kt', ':(glob)app/src/**/*.java'],
+            input='\n'.join(sorted(names)).encode(), cwd=root, capture_output=True, timeout=30,
+        )
+        matches = set(search.stdout.decode('utf-8').split('\0')[:-1])
+    except (OSError, UnicodeError, subprocess.SubprocessError):
+        return True
+    return search.returncode not in {0, 1} or bool(matches - paths)
+
+
 def changed_jvm_tests(raw, root=Path('.')):
     """Map known changed test sources to variant-specific Gradle filters, or require full CI."""
     selected = {'Zapstore': set(), 'Play': set()}
+    paths = set()
     fields = raw.split(b'\0')
     for metadata, source in zip(fields[::2], fields[1::2]):
-        parts = source.decode('utf-8').split('/')
+        path = source.decode('utf-8')
+        parts = path.split('/')
         if parts[:2] != ['app', 'src'] or len(parts) < 5 or not parts[2].startswith('test'):
             continue
         if parts[3] == 'snapshots' and parts[-1].endswith('.png'):
@@ -246,24 +286,23 @@ def changed_jvm_tests(raw, root=Path('.')):
             return None
         try:
             text = root.joinpath(*parts).read_text(encoding='utf-8')
-        except (OSError, UnicodeError):
+            is_java = path.endswith('.java')
+            classes = jvm_test_classes(text, is_java)
+            if not classes:
+                return None
+            old = metadata.split()[2].decode('ascii')
+            if old != '0' * 40:
+                before = subprocess.check_output(['git', 'cat-file', 'blob', old], cwd=root,
+                                                 stderr=subprocess.PIPE, timeout=30).decode('utf-8')
+                if jvm_test_classes(before, is_java) != classes:
+                    return None  # A removed or renamed declaration can change an unchanged caller.
+        except (OSError, UnicodeError, subprocess.SubprocessError):
             return None
-        package = JVM_PACKAGE.search(text)
-        declarations = list(JVM_DECLARATION.finditer(text))
-        tests = set()
-        for index, declaration in enumerate(declarations):
-            modifiers = set(declaration['modifiers'].split())
-            if 'private' in modifiers:
-                continue  # File-private Kotlin helpers are exercised by the tests in this file.
-            end = declarations[index + 1].start() if index + 1 < len(declarations) else len(text)
-            if (not declaration['class'] or modifiers & {'open', 'abstract', 'sealed'}
-                    or not JVM_TEST.search(text, declaration.end(), end)):
-                return None  # An exported helper can change tests in another file.
-            tests.add(declaration['name'])
-        if not package or not tests:
-            return None
+        paths.add(path)
         for flavor in flavors:
-            selected[flavor].update(f'{package[1]}.{test}' for test in tests)
+            selected[flavor].update(classes)
+    if paths and has_test_class_consumers(root, selected['Zapstore'] | selected['Play'], paths):
+        return None
     return selected
 
 

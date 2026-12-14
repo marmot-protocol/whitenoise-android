@@ -113,9 +113,10 @@ and instrumented-test sources. The existing per-flavor compile jobs also run
 added or edited JVM test classes and require a passing result for each selected
 class. Common tests run on both distributions, and flavor-specific tests run on
 their own distribution. Shared test fixtures, deleted test sources and test files
-whose classes cannot be identified select the full matrix. The full unit suite
-and Android lint also run after merge. Shipping R8 builds run on full PRs and
-master merge groups.
+whose classes cannot be identified select the full matrix. This includes shared
+declarations removed by the PR and test classes referenced by other source files.
+The full unit suite and Android lint also run after merge. Shipping R8 builds
+run on full PRs and master merge groups.
 Docs-only changes run the tooling and documentation
 checks. Set the repository variable `ANDROID_DEVELOP_CI_MODE=full` to run the
 full matrix before merging every `develop` PR. Clear it or set it to
@@ -137,7 +138,8 @@ runs provide full verification independently.
 
 Use the first attempt of scheduled runs to track the JVM suite's stability.
 The read-only report lists failures, cancellations, later attempts and wall
-time. Set `--since` to the UTC merge time of the fix being measured.
+time for the ten most recent scheduled runs. Set `--since` to the UTC merge
+time of the fix being measured.
 
 ```sh
 python3 -m scripts.report_android_ci_stability --baseline-run 47512895911

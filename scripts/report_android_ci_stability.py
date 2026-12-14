@@ -13,6 +13,7 @@ FULL_TEST_JOBS = FULL_UNIT_SHARDS | {REQUIRED_JOB, 'Compile test sources (Play)'
 
 
 def scheduled_attempt(run_id):
+    """Read attempt one for a scheduled run of develop's full Android workflow."""
     run = api(f'actions/runs/{run_id}/attempts/1')
     if (run['event'] != 'schedule' or run['run_attempt'] != 1
             or not full_run_for_source(run, 'develop', run['head_sha'])):
@@ -21,6 +22,7 @@ def scheduled_attempt(run_id):
 
 
 def outcome(run):
+    """Count a success only when every required full-matrix test job passed."""
     if run['status'] != 'completed':
         return run['status']
     if run['conclusion'] != 'success':
@@ -30,6 +32,7 @@ def outcome(run):
 
 
 def wall_minutes(run):
+    """Return the elapsed wall time of a completed attempt in minutes."""
     if run['status'] != 'completed':
         return None
     start = datetime.fromisoformat(run['run_started_at'].replace('Z', '+00:00'))
@@ -38,6 +41,7 @@ def wall_minutes(run):
 
 
 def report(recent, baseline, out=print):
+    """Print first-attempt outcomes, separate retry counts and comparable durations."""
     reference = wall_minutes(baseline)
     if reference is None:
         raise ValueError('The baseline must be a completed schedule attempt')
@@ -60,6 +64,7 @@ def report(recent, baseline, out=print):
 
 
 def main():
+    """Report recent scheduled runs against the requested historical attempt."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--baseline-run', type=int, required=True)
     parser.add_argument('--since', help='Only include schedule runs created on or after this UTC date or time')

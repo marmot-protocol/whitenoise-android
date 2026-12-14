@@ -11,13 +11,21 @@ import unittest
 from unittest.mock import patch
 
 from scripts.check_ci_changes import (
-    changed_jvm_tests, complete_diff, docs_only_diff, supplemental_campaigns_diff, validation_selection, main,
+    changed_jvm_tests, complete_diff, docs_only_diff, screenshot_inputs_diff, supplemental_campaigns_diff,
+    validation_selection, main,
 )
 from scripts.run_changed_jvm_tests import unverified_classes
 
 
-def entry(path, old='100644', new='100644', status='M'):
-    return f':{old} {new} {"a" * 40} {"b" * 40} {status}\0{path}\0'.encode()
+def entry(path, old='100644', new='100644', status='M', old_blob=None):
+    """Build a raw Git diff entry, optionally backed by an actual prior blob."""
+    before = old_blob or ('0' if status == 'A' else 'a') * 40
+    return f':{old} {new} {before} {"b" * 40} {status}\0{path}\0'.encode()
+
+
+def added_entry(path):
+    """Build an added-file diff entry without a prior blob."""
+    return entry(path, old='000000', status='A')
 
 
 def cli_outputs(event, mode='', labels=None, raw=None, base='a' * 40, head='b' * 40, observe=False, branch=None,
@@ -126,30 +134,15 @@ class CiChangesTest(unittest.TestCase):
             ('pull_request', [], entry('app/src/main/java/example/audio/tts/TtsTrustWarning.kt'), 'precheck'),
             ('pull_request', [], entry('app/src/main/res/values/strings.xml'), 'precheck'),
             ('pull_request', [], entry('app/src/main/java/example/MainActivityWindowTheme.kt'), 'precheck'),
-            ('pull_request', [], entry('app/src/test/java/example/ScreenScreenshotTest.kt'), 'precheck'),
-            ('pull_request', [], entry('app/src/test/java/example/ui/screenshot/ScreenshotHarness.kt'), 'precheck'),
-            ('pull_request', [], entry('app/src/test/java/example/ui/chats/AvatarScreenshotFixtures.kt'), 'precheck'),
-            ('pull_request', [], entry('app/src/test/java/example/ui/FeatureScreenshotHarness.kt'), 'precheck'),
-            ('pull_request', [], entry('app/src/test/java/example/ui/UiOtherFixtures.kt'), 'precheck'),
-            ('pull_request', [], entry('app/src/test/java/example/state/SharedScreenshotFixture.kt'), 'precheck'),
-            ('pull_request', [],
-             entry('app/src/test/java/dev/ipf/whitenoise/android/ui/conversation/media/VideoTileCacheProbeReadinessTest.kt'),
-             'compile-pr'),
-            ('pull_request', [],
-             entry('app/src/test/java/dev/ipf/whitenoise/android/ui/chats/ChatOrganizationOwnerTest.kt'),
-             'precheck'),
-            ('pull_request', [],
-             entry('app/src/test/java/dev/ipf/whitenoise/android/notifications/NotificationReactionArtworkTest.kt'),
-             'precheck'),
             ('pull_request', [], entry('config/maestro-screen-assertions.json'), 'compile-pr'),
             ('pull_request', [],
              entry('app/src/main/java/example/ui/Screen.kt') + entry('config/maestro-screen-assertions.json'),
              'precheck'),
-            ('pull_request', [], entry('app/src/test/java/dev/ipf/whitenoise/android/ui/screenshot/'
+            ('pull_request', [], added_entry('app/src/test/java/dev/ipf/whitenoise/android/ui/screenshot/'
                                        'ConversationMuteSettingsScreenshotTest.kt'), 'precheck'),
-            ('pull_request', [], entry('app/src/test/java/dev/ipf/whitenoise/android/state/PendingSendDraftPresentationTest.kt'),
+            ('pull_request', [], added_entry('app/src/test/java/dev/ipf/whitenoise/android/state/PendingSendDraftPresentationTest.kt'),
              'precheck'),
-            ('pull_request', [], entry('app/src/testZapstore/java/dev/ipf/whitenoise/android/updates/AndroidAbiTest.kt'),
+            ('pull_request', [], added_entry('app/src/testZapstore/java/dev/ipf/whitenoise/android/updates/AndroidAbiTest.kt'),
              'compile-pr'),
             ('pull_request', [], entry('app/src/testSupport/kotlin/example/SharedFixture.kt'), 'full'),
             ('pull_request', [], entry('app/src/androidTest/java/example/DeviceTest.kt'), 'full'),
@@ -167,17 +160,40 @@ class CiChangesTest(unittest.TestCase):
             with self.subTest(event=event, labels=labels, diff=diff):
                 self.assertEqual(validation_mode(event, 'develop-post-merge', labels, diff), expected)
 
-    def test_leaf_ui_tests_with_shared_helpers_or_unreadable_sources_stay_on_precheck(self):
-        """A leaf *Test.kt file qualifies for compile-pr only when it declares no shared helper."""
+    def test_screenshot_inputs_include_shared_harnesses_and_registered_owners(self):
+        """Check the screenshot decision separately from the changed-JVM full fallback."""
+        for path in (
+            'app/src/test/java/example/ScreenScreenshotTest.kt',
+            'app/src/test/java/example/ui/screenshot/ScreenshotHarness.kt',
+            'app/src/test/java/example/ui/chats/AvatarScreenshotFixtures.kt',
+            'app/src/test/java/example/ui/FeatureScreenshotHarness.kt',
+            'app/src/test/java/example/ui/UiOtherFixtures.kt',
+            'app/src/test/java/example/state/SharedScreenshotFixture.kt',
+            'app/src/test/java/dev/ipf/whitenoise/android/ui/chats/ChatOrganizationOwnerTest.kt',
+            'app/src/test/java/dev/ipf/whitenoise/android/notifications/NotificationReactionArtworkTest.kt',
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(screenshot_inputs_diff(entry(path)))
+
+    def test_screenshot_inputs_exclude_nonvisual_leaf_ui_tests(self):
+        """A nonvisual UI test alone does not require the screenshot lane."""
+        self.assertFalse(screenshot_inputs_diff(entry(
+            'app/src/test/java/dev/ipf/whitenoise/android/ui/conversation/media/VideoTileCacheProbeReadinessTest.kt',
+        )))
+
+    def test_screenshot_inputs_include_ui_tests_with_shared_helpers_or_unreadable_sources(self):
+        """A leaf UI test needs the screenshot lane when its source may contain shared helpers."""
         rel_path = 'app/src/test/java/example/ui/LeafBehaviorTest.kt'
         cases = (
-            ('private_only', 'package example.ui\nclass LeafBehaviorTest {\n  fun ok() {}\n}\nprivate class Helper(val x: Int)\n', 'compile-pr'),
-            ('internal_fun', 'package example.ui\nclass LeafBehaviorTest {}\ninternal fun sharedFixture() = 1\n', 'precheck'),
-            ('internal_val', 'package example.ui\nclass LeafBehaviorTest {}\ninternal val sharedFixture = 1\n', 'precheck'),
-            ('public_object', 'package example.ui\nclass LeafBehaviorTest {}\nobject SharedHelper\n', 'precheck'),
-            ('helper_class', 'package example.ui\nclass LeafBehaviorTest {}\nclass SharedHelper\n', 'precheck'),
-            ('companion_helper', 'package example.ui\nclass LeafBehaviorTest {\n  companion object { fun fixture() = 1 }\n}\n', 'precheck'),
-            ('missing_file', None, 'precheck'),
+            ('private_only', 'package example.ui\nclass LeafBehaviorTest {\n  fun ok() {}\n}\n'
+             'private class Helper(val x: Int)\n', False),
+            ('internal_fun', 'package example.ui\nclass LeafBehaviorTest {}\ninternal fun sharedFixture() = 1\n', True),
+            ('internal_val', 'package example.ui\nclass LeafBehaviorTest {}\ninternal val sharedFixture = 1\n', True),
+            ('public_object', 'package example.ui\nclass LeafBehaviorTest {}\nobject SharedHelper\n', True),
+            ('helper_class', 'package example.ui\nclass LeafBehaviorTest {}\nclass SharedHelper\n', True),
+            ('companion_helper', 'package example.ui\nclass LeafBehaviorTest {\n'
+             '  companion object { fun fixture() = 1 }\n}\n', True),
+            ('missing_file', None, True),
         )
         for label, source, expected in cases:
             with self.subTest(case=label), tempfile.TemporaryDirectory() as directory:
@@ -187,46 +203,82 @@ class CiChangesTest(unittest.TestCase):
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_text(source, encoding='utf-8')
                 with patch('scripts.check_ci_changes.REPO_ROOT', root):
-                    self.assertEqual(
-                        validation_mode('pull_request', 'develop-post-merge', [], entry(rel_path)),
-                        expected,
-                    )
+                    self.assertEqual(screenshot_inputs_diff(entry(rel_path)), expected)
 
     def test_changed_jvm_selection_uses_all_test_classes_and_their_flavors(self):
+        """Select all standalone tests for the source set that compiles them."""
         common = 'app/src/test/java/example/Fixture.kt'
         zapstore = 'app/src/testZapstore/java/example/ZapstoreTest.java'
         play = 'app/src/testPlay/java/example/PlayTest.kt'
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
+            subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
             for path, body in (
                 (common, 'package another.pkg\nclass First {\n    @Test fun case() {}\n}\n'
                  'internal class Second {\n    @org.junit.Test fun case() {}\n}\nprivate class Helper {}\n'),
-                (zapstore, 'package example;\npublic class ZapstoreTest {\n    @Test public void case() {}\n}\n'),
+                (zapstore, 'package example;\npublic final class ZapstoreTest {\n    @Test public void case() {}\n}\n'),
                 (play, 'package example\nclass PlayTest {\n    @Test fun case() {}\n}\n'),
             ):
                 source = root / path
                 source.parent.mkdir(parents=True, exist_ok=True)
                 source.write_text(body)
+            subprocess.run(['git', 'add', '.'], cwd=root, check=True)
             self.assertEqual({
                 'Zapstore': {'another.pkg.First', 'another.pkg.Second', 'example.ZapstoreTest'},
                 'Play': {'another.pkg.First', 'another.pkg.Second', 'example.PlayTest'},
-            }, changed_jvm_tests(entry(common) + entry(zapstore) + entry(play), root=root))
+            }, changed_jvm_tests(added_entry(common) + added_entry(zapstore) + added_entry(play), root=root))
             self.assertIsNone(changed_jvm_tests(entry(common, new='000000', status='D'), root=root))
             self.assertIsNone(changed_jvm_tests(entry('app/src/test/java/example/Missing.kt'), root=root))
 
     def test_a_shared_helper_in_a_test_file_requires_full_validation(self):
+        """Route exported code beside tests to full CI even when a test remains selectable."""
         test = 'app/src/test/java/example/Tests.kt'
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / test
             source.parent.mkdir(parents=True)
-            for helper in ('class SharedHelper {}', '@JvmName("shared") internal fun sharedHelper() = 0',
+            for helper in ('class SharedHelper {}', '@Suppress("private fun") internal fun sharedHelper() = 0',
+                           'internal /* comment */ fun sharedHelper() = 0',
                            'internal val sharedFixture = 0', 'internal object SharedFixture {}'):
                 with self.subTest(helper=helper):
                     source.write_text(f'package example\nclass First {{\n    @Test fun case() {{}}\n}}\n{helper}\n')
-                    self.assertIsNone(changed_jvm_tests(entry(test), root=root))
+                    self.assertIsNone(changed_jvm_tests(added_entry(test), root=root))
+
+    def test_an_unchanged_consumer_of_a_nested_test_helper_requires_full_validation(self):
+        """A selected class can expose fixtures used by other test files."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+            source = root / 'app/src/test/java/example/SelectedTest.kt'
+            source.parent.mkdir(parents=True)
+            source.write_text('package example\nclass SelectedTest {\n'
+                              '    internal class Harness\n    @Test fun case() {}\n}\n')
+            subprocess.run(['git', 'add', '.'], cwd=root, check=True)
+            raw = added_entry(str(source.relative_to(root)))
+            self.assertEqual({'example.SelectedTest'}, changed_jvm_tests(raw, root=root)['Play'])
+            consumer = source.with_name('ConsumerTest.kt')
+            consumer.write_text('package example\nclass ConsumerTest {\n'
+                                '    @Test fun case() { SelectedTest.Harness() }\n}\n')
+            subprocess.run(['git', 'add', str(consumer)], cwd=root, check=True)
+            self.assertIsNone(changed_jvm_tests(raw, root=root))
+
+    def test_removing_a_shared_helper_still_requires_full_validation(self):
+        """A caller can silently switch overloads after a shared declaration is removed."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+            source = root / 'app/src/test/java/example/SelectedTest.kt'
+            source.parent.mkdir(parents=True)
+            tests = 'package example\nclass SelectedTest {\n    @Test fun case() {}\n}\n'
+            prior_helper = tests + 'internal fun makeFixture() = 1\n'
+            old_blob = subprocess.check_output(['git', 'hash-object', '-w', '--stdin'], cwd=root,
+                                               input=prior_helper, text=True).strip()
+            source.write_text(tests)
+            subprocess.run(['git', 'add', '.'], cwd=root, check=True)
+            self.assertIsNone(changed_jvm_tests(entry(str(source.relative_to(root)), old_blob=old_blob), root=root))
 
     def test_selected_jvm_classes_require_a_passing_case_each(self):
+        """An absent or skipped class cannot be counted as verified."""
         classes = ['example.Passed', 'example.Enclosed', 'example.Absent', 'example.Skipped']
         outcomes = {'example.Passed#tested': ['passed'], 'example.Enclosed$Inner#tested': ['passed'],
                     'example.Skipped#ignored': ['skipped']}

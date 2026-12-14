@@ -12,12 +12,14 @@ from scripts.check_instrumented_required_cases import case_outcomes
 
 
 def unverified_classes(classes, outcomes):
+    """List selected classes without a passing case in their own or nested suites."""
     passed = {case.split('#', 1)[0].split('$', 1)[0] for case, results in outcomes.items()
               if 'passed' in results}
     return sorted(set(classes) - passed)
 
 
 def main():
+    """Run the selected classes in one flavor and require fresh passing XML evidence."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--base', required=True)
     parser.add_argument('--flavor', required=True, choices=('Zapstore', 'Play'))

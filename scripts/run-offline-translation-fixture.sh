@@ -18,12 +18,14 @@ unzip -p "$apk" assets/index_v7.json | jq -er '
   .packs | .["translate-en-es", "translate-es-en", "translate-en-de", "translate-de-en"].files[]
   | [.url, .installPath] | @tsv
 ' > "$scratch/inputs.tsv"
+model_digests="$PWD/config/offline-translator-models.sha256"
+diff -u <(awk '{print $2}' "$model_digests" | LC_ALL=C sort) \
+  <(cut -f2 "$scratch/inputs.tsv" | LC_ALL=C sort)
 mkdir "$scratch/bin"
 while IFS=$'\t' read -r url path; do
   [[ "$url" == https://offline-translator.davidv.dev/translation/* && "$path" =~ ^bin/[a-zA-Z0-9._-]+$ ]]
   "${curl[@]}" "$url" | gzip -dc > "$scratch/$path"
 done < "$scratch/inputs.tsv"
-model_digests="$PWD/config/offline-translator-models.sha256"
 (cd "$scratch" && sha256sum --strict --check "$model_digests")
 
 export ANDROID_SERIAL=emulator-5554

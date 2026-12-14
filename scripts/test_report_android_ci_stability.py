@@ -5,6 +5,7 @@ from scripts.report_android_ci_stability import FULL_TEST_JOBS, outcome, report
 
 
 def first_attempt(run_id, conclusion):
+    """Build a completed first-attempt response for the given outcome."""
     return {
         'id': run_id, 'head_sha': f'{run_id:040x}', 'status': 'completed', 'conclusion': conclusion,
         'run_started_at': '2026-12-14T01:00:00Z', 'updated_at': '2026-12-14T01:45:00Z',
@@ -15,6 +16,7 @@ def first_attempt(run_id, conclusion):
 class AndroidCiStabilityTest(unittest.TestCase):
     @patch('scripts.report_android_ci_stability.attempt_jobs')
     def test_a_green_aggregate_without_the_complete_matrix_does_not_count(self, jobs):
+        """A missing matrix job prevents a nominal success from counting."""
         jobs.return_value = [{'name': name, 'conclusion': 'success'} for name in sorted(FULL_TEST_JOBS)[1:]]
         self.assertEqual('incomplete matrix', outcome(first_attempt(3, 'success')))
         jobs.assert_called_once_with(3, 1)
@@ -22,6 +24,7 @@ class AndroidCiStabilityTest(unittest.TestCase):
     @patch('scripts.report_android_ci_stability.attempt_jobs')
     @patch('scripts.report_android_ci_stability.scheduled_attempt')
     def test_retries_and_cancellations_do_not_extend_the_first_attempt_streak(self, fetch, jobs):
+        """Preserve first-attempt outcomes even when later attempts pass."""
         fetch.side_effect = [first_attempt(4, 'success'), first_attempt(3, 'failure'),
                              first_attempt(2, 'cancelled'), first_attempt(1, 'success')]
         jobs.return_value = [{'name': name, 'conclusion': 'success'} for name in FULL_TEST_JOBS]
@@ -38,6 +41,7 @@ class AndroidCiStabilityTest(unittest.TestCase):
     @patch('scripts.report_android_ci_stability.attempt_jobs')
     @patch('scripts.report_android_ci_stability.scheduled_attempt')
     def test_delta_compares_two_successful_full_first_attempts(self, fetch, jobs):
+        """Only a pair of full first-attempt successes gets a timing comparison."""
         fetch.return_value = first_attempt(2, 'success')
         jobs.return_value = [{'name': name, 'conclusion': 'success'} for name in FULL_TEST_JOBS]
         baseline = {**first_attempt(1, 'success'), 'updated_at': '2026-12-14T01:47:00Z'}
