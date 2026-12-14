@@ -340,6 +340,45 @@ class NativeAttachmentPermissionsTest {
             assertEquals(listOf("beginAttachmentPermissionUpdate"), calls)
             assertFalse(permissions.isCurrent(revision, original))
         }
+
+    /** System Battery Saver / metered Data Saver revokes automatic permissions and busts network refresh dedupe. */
+    @Test
+    fun systemSaverRevokesNativePermissionAndStartsFreshNetworkRefresh() {
+        val granted =
+            MediaAutoDownloadMatrix.DEFAULT.nativePermission(
+                networkTypes = setOf(MediaAutoDownloadNetwork.WiFi),
+                validated = true,
+                paused = false,
+                systemSaverRestricted = false,
+            )
+        assertTrue(granted.images && granted.audio && granted.videos)
+        val restricted =
+            MediaAutoDownloadMatrix.DEFAULT.nativePermission(
+                networkTypes = setOf(MediaAutoDownloadNetwork.WiFi),
+                validated = true,
+                paused = false,
+                systemSaverRestricted = true,
+            )
+        assertEquals(AttachmentAutomaticPermissionFfi(false, false, false, false), restricted)
+
+        val owner = Any()
+        val permissions = NativeAttachmentPermissions()
+        val baseSnapshot =
+            AttachmentPermissionNetworkSnapshot(
+                defaultNetworkHandle = 1L,
+                validatedNetworkHandles = setOf(1L),
+                hasActiveNetwork = true,
+                hasValidatedInternet = true,
+                networkTypes = setOf(MediaAutoDownloadNetwork.WiFi),
+                systemSaverRestricted = false,
+            )
+        val firstRevision = permissions.beginNetworkRefresh(baseSnapshot, setOf("acct"), owner)
+        assertTrue(firstRevision != null)
+        assertEquals(null, permissions.beginNetworkRefresh(baseSnapshot, setOf("acct"), owner))
+        val restrictedRevision =
+            permissions.beginNetworkRefresh(baseSnapshot.copy(systemSaverRestricted = true), setOf("acct"), owner)
+        assertTrue(restrictedRevision != null && restrictedRevision != firstRevision)
+    }
 }
 
 /** Dispatches only explicitly scripted binding calls, with no native runtime or unsafe fake constructor. */

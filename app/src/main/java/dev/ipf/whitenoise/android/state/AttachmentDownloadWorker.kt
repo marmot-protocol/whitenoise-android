@@ -287,6 +287,7 @@ class AttachmentDownloadWorker : CoroutineWorker {
                         .Builder()
                         .setRequiredNetworkType(if (ordinary) networkType else NetworkType.CONNECTED)
                         .setRequiresStorageNotLow(true)
+                        .setRequiresBatteryNotLow(ordinary)
                         .build(),
                 ).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_SECONDS, TimeUnit.SECONDS)
                 .addTag(attachmentIdentityTag(request))
