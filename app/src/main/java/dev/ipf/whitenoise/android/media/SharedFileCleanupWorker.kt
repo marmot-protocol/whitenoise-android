@@ -50,6 +50,11 @@ class SharedFileCleanupWorker(
         }
 }
 
+/** An update can inherit files created before share expiry was scheduled independently of messages. */
+internal suspend fun reconcileSharedFileExpiry(context: Context) {
+    if (!cleanSharedFiles(context)) scheduleSharedFileCleanup(context)
+}
+
 /** Serialize cleanup with publishers and retry a failed grant revocation even after its file has gone. */
 internal suspend fun cleanSharedFiles(context: Context): Boolean =
     sharedPlaintextMutex.withLock {

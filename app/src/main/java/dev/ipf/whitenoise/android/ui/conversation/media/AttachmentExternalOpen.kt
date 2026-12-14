@@ -125,17 +125,24 @@ internal suspend fun materializeDocumentAttachmentSource(
         }
     val attachmentKey =
         AttachmentCachePublication.attachmentKey(messageIdHex, attachmentIndex, reference.sourceEpoch)
-    scheduleSharedFileCleanup(context)
     return documentMaterializations.run(file.absolutePath) {
         withContext(Dispatchers.IO) {
-            validatedAttachmentCacheFile(file) ?: run {
+            val existing =
+                withSharedPlaintextWrite(writeGeneration) {
+                    validatedAttachmentCacheFile(file)?.also { scheduleSharedFileCleanup(context) }
+                }
+            existing ?: run {
                 val permit =
                     AttachmentCachePublication.capturePermit(attachmentKey, reference.ciphertextSha256)
                         ?: throw java.io.IOException("attachment cache publication unavailable")
                 resolveSource().use { source ->
                     val artifact = file.forVerifiedDocument(source.verification)
-                    validatedAttachmentCacheFile(artifact)?.let { return@use it }
                     withSharedPlaintextWrite(writeGeneration) {
+                        // Resolve first. A slow download may outlive every previous cleanup job.
+                        // Arm under the publication lock so the worker cannot miss this file, even
+                        // during a long copy, and a failed enqueue cannot leave new plaintext.
+                        scheduleSharedFileCleanup(context)
+                        validatedAttachmentCacheFile(artifact)?.let { return@withSharedPlaintextWrite it }
                         val published =
                             AttachmentCachePublication.publishSourceWithPermit(
                                 attachmentKey,

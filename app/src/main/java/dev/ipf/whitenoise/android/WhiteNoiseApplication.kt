@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.core.prewarmNativeLibrary
 import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
+import dev.ipf.whitenoise.android.media.reconcileSharedFileExpiry
 import dev.ipf.whitenoise.android.media.recoverSharedPlaintextWipes
 import dev.ipf.whitenoise.android.notifications.ConversationShortcutKey
 import dev.ipf.whitenoise.android.notifications.PushWakeRecoveryScheduler
@@ -213,6 +214,11 @@ open class WhiteNoiseApplication :
             }
             recoverSharedPlaintextWipes(this@WhiteNoiseApplication) { _, _ ->
                 Log.w("WhiteNoiseApplication", "shared plaintext cleanup will retry")
+            }
+            runCatchingCancellable {
+                reconcileSharedFileExpiry(this@WhiteNoiseApplication)
+            }.onFailure {
+                Log.w("WhiteNoiseApplication", "shared file expiry will retry on next startup")
             }
         }
         pushWakeRecoveryStart.attach(this)

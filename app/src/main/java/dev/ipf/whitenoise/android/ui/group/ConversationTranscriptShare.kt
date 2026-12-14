@@ -21,11 +21,13 @@ import java.io.File
 
 /** Stages one transcript and lets the recipient read it after the chooser has closed. */
 internal suspend fun ConversationController.shareConversationTranscript(context: Context) {
-    val file = exportConversationTranscriptFile(context.cacheDir) ?: return
+    val file =
+        exportConversationTranscriptFile(context.cacheDir) {
+            scheduleSharedFileCleanup(context)
+        } ?: return
     var shared = false
     try {
         runCatchingCancellable {
-            scheduleSharedFileCleanup(context)
             if (!ownsRetainedForegroundPresentation) throw CancellationException("transcript owner changed")
             val host = context.activity() ?: context
             requireOutboundShareHostStarted(host)

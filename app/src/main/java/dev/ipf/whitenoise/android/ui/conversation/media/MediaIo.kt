@@ -10,6 +10,7 @@ import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.pruneMissingSharedMediaIndexEntries
 import dev.ipf.whitenoise.android.media.retireUnindexedLegacySharedAttachments
 import dev.ipf.whitenoise.android.media.revokeSharedPlaintextGrant
+import dev.ipf.whitenoise.android.media.sharedMediaReaderStart
 import dev.ipf.whitenoise.android.media.sweepOrphanedTranscriptSaves
 import dev.ipf.whitenoise.android.share.ForeignContentSource
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -170,8 +171,11 @@ internal fun sweepAgedSharedMedia(
             val entries = dir.listFiles() ?: return@forEach onFailure()
             entries.forEach file@{ entry ->
                 if (!entry.isFile || isCollectionDraftSource(entry.name)) return@file
-                val modified = entry.lastModified()
-                if (modified >= cutoff) {
+                val modified = sharedMediaReaderStart(entry)
+                if (modified == null) {
+                    // An earlier stream may be waiting on a slow second download. Retry after publication.
+                    onFailure()
+                } else if (modified >= cutoff) {
                     onRetained(modified)
                 } else {
                     revokeSharedPlaintextGrant(context, entry, name) { _, _ -> onFailure() }
