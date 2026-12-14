@@ -11,6 +11,11 @@ import dev.ipf.whitenoise.android.ui.mdDoc
 import dev.ipf.whitenoise.android.ui.mdMention
 import dev.ipf.whitenoise.android.ui.mdNostrUri
 import dev.ipf.whitenoise.android.ui.mdParagraph
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -50,6 +55,28 @@ class AgentModelPromptCoverageTest {
         assertFalse(currentSession().copy(version = 4).reports(confirmed))
         assertTrue(currentSession().reports(confirmed))
     }
+
+    /** Send leaves a pending draft to the live observer. Leaving the chat restores detached recovery. */
+    @Test
+    fun onlyPendingModelsWithLiveObservationSkipSendTimeReplay() =
+        runTest {
+            val progress = AgentRequestProgress()
+            val change = selection().copy(eventId = "request")
+            assertFalse(progress.awaitingLiveModel(selection()))
+            assertFalse(progress.awaitingLiveModel(change))
+            val observer =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    progress.observeLiveSettlements { awaitCancellation() }
+                }
+            assertTrue(progress.awaitingLiveModel(change))
+            assertFalse(progress.awaitingLiveModel(change.copy(status = AgentModelChangeStatus.Confirmed)))
+            assertFalse(progress.awaitingLiveModel(change.copy(status = AgentModelChangeStatus.Unconfirmed)))
+            observer.cancelAndJoin()
+            assertFalse(progress.awaitingLiveModel(change))
+
+            val send = appModuleSource("$MAIN/state/AgentModelPromptSend.kt").functionBody("resolveModelPromptSession")
+            assertTrue(send.indexOf("awaitingLiveModel(") in 0 until send.indexOf("agentNativeRequestHistory("))
+        }
 
     /** Keeps an unrelated group recipient available while the selected agent waits. */
     @Test

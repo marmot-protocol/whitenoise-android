@@ -27,6 +27,24 @@ internal class AgentRequestProgress {
         val admission: AgentRequestAdmission? = null,
     )
 
+    private var settlementObservers = 0
+
+    /** A mounted chat already watches the live stream and recovers missed receipts from history. */
+    suspend fun observeLiveSettlements(observe: suspend () -> Unit) {
+        settlementObservers++
+        try {
+            observe()
+        } finally {
+            settlementObservers--
+        }
+    }
+
+    /** Send can leave the draft in place immediately while the chat owns confirmation. */
+    fun awaitingLiveModel(change: AgentModelChange): Boolean {
+        if (settlementObservers == 0) return false
+        return change.status == AgentModelChangeStatus.Pending
+    }
+
     private val pending = mutableStateMapOf<String, Pending>()
     private val modelChanges = mutableStateMapOf<String, AgentModelChange>()
 

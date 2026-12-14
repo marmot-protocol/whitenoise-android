@@ -39,11 +39,13 @@ internal fun ObserveAgentSettlements(
     val ids = progress.admittedEventIds
     val revision = progress.historyRevision
     if (ids.isNotEmpty()) SideEffect { progress.reconcile(rows.asSequence()) }
-    LaunchedEffect(controller, targets, controller.groupRecoveryStatus, ids, revision) {
+    LaunchedEffect(controller, progress, targets, controller.groupRecoveryStatus, ids, revision) {
         if (targets.isEmpty() && ids.isEmpty()) return@LaunchedEffect
         val native =
             runCatchingCancellable {
-                controller.appState.marmotIo { agentNativeRequestHistory(account, group, targets, ids) }
+                controller.appState.marmotIo {
+                    agentNativeRequestHistory(account, group, targets, ids, liveIds = ids)
+                }
             }.getOrNull() ?: return@LaunchedEffect
         if (progress.reconcileHistory(native, targets, revision)) controller.presentAgentDeliveryFailure()
     }
@@ -58,25 +60,27 @@ internal fun ObserveAgentSettlementEvents(
     val account = controller.conversationAccountRef ?: return
     val group = controller.group.groupIdHex
     val admitted = progress.hasAdmittedRequests
-    LaunchedEffect(controller, account, group, admitted) {
+    LaunchedEffect(controller, progress, account, group, admitted) {
         if (!admitted) return@LaunchedEffect
         launch { observeAgentDeliveryFailures(controller, progress, account, group) }
-        runCatchingCancellable {
-            val stream =
-                withContext(NonCancellable) {
-                    controller.appState.marmotIo { subscribeMessages(account, group, 1u, AGENT_SETTLEMENT_KINDS) }
-                }
-            stream.use {
-                // The blocking native reads run on IO; confirmations write progress state back on this dispatcher.
-                withContext(Dispatchers.IO) { stream.snapshot() }.filterNot { it.invalidated }.forEach {
-                    progress.observeModelSettlements(it.agentModelSettlements())
-                    progress.confirm(it.sender, it.tags.agentSettlementIds())
-                }
-                while (true) {
-                    val update = withContext(Dispatchers.IO) { stream.next() }
-                    val event = (update as? MessageUpdateFfi.Message)?.received?.message ?: break
-                    progress.observeModelSettlements(event.agentModelSettlements())
-                    progress.confirm(event.sender, event.tags.agentSettlementIds())
+        progress.observeLiveSettlements {
+            runCatchingCancellable {
+                val stream =
+                    withContext(NonCancellable) {
+                        controller.appState.marmotIo { subscribeMessages(account, group, 1u, AGENT_SETTLEMENT_KINDS) }
+                    }
+                stream.use {
+                    // Read on IO and update progress on the caller’s dispatcher.
+                    withContext(Dispatchers.IO) { stream.snapshot() }.filterNot { it.invalidated }.forEach {
+                        progress.observeModelSettlements(it.agentModelSettlements())
+                        progress.confirm(it.sender, it.tags.agentSettlementIds())
+                    }
+                    while (true) {
+                        val update = withContext(Dispatchers.IO) { stream.next() }
+                        val event = (update as? MessageUpdateFfi.Message)?.received?.message ?: break
+                        progress.observeModelSettlements(event.agentModelSettlements())
+                        progress.confirm(event.sender, event.tags.agentSettlementIds())
+                    }
                 }
             }
         }

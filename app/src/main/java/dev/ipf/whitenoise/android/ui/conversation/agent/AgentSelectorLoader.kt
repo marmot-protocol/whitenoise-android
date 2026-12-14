@@ -168,6 +168,7 @@ internal class AgentSelectorRead(
     val session: AgentItem?,
     val turn: AgentItem?,
     val activity: ULong,
+    val settlementRow: TimelineMessageRecordFfi?,
 )
 
 /** Reads the agent's latest usable session and turn on the Marmot I/O dispatcher; null when the read fails. */
@@ -186,6 +187,7 @@ internal suspend fun WhiteNoiseAppState.readAgentSelectorSession(
             val turn = latestAgentTurn(account, group, agent)
             AgentSelectorRead(
                 session = read(session),
+                settlementRow = session?.takeIf { !it.agentItem?.settles.isNullOrEmpty() },
                 turn = read(turn),
                 activity = maxOf(session?.timelineAt ?: 0u, turn?.timelineAt ?: 0u),
             )

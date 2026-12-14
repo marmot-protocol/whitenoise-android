@@ -132,6 +132,7 @@ private suspend fun WhiteNoiseAppState.resolveModelPromptSession(
     selected: AgentModelChange,
 ): AgentModelSession? {
     progress.expireModelChange(selected)
+    if (progress.awaitingLiveModel(selected)) return null
     val awaiting = selected.eventId.takeIf { selected.status == AgentModelChangeStatus.Pending }
     val revision = progress.historyRevision
     val current =

@@ -9,7 +9,8 @@
         "anchor": "fun ObserveAgentSettlements(",
         "test_ids": [
           "CON-058",
-          "CON-059"
+          "CON-059",
+          "CON-072"
         ]
       },
       {
@@ -18,7 +19,8 @@
         "anchor": "fun ObserveAgentSettlementEvents(",
         "test_ids": [
           "CON-058",
-          "CON-059"
+          "CON-059",
+          "CON-072"
         ]
       },
       {

@@ -1,13 +1,20 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import dev.ipf.marmotkit.MessageTagFfi
+import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
+import dev.ipf.whitenoise.android.state.AgentModelChange
+import dev.ipf.whitenoise.android.state.AgentModelChangeStatus
 import dev.ipf.whitenoise.android.state.AgentNativeRequestHistory
 import dev.ipf.whitenoise.android.state.AgentRequestAdmission
 import dev.ipf.whitenoise.android.state.AgentRequestProgress
 import dev.ipf.whitenoise.android.state.AgentRequestStatus
 import dev.ipf.whitenoise.android.state.AgentRequestTarget
 import dev.ipf.whitenoise.android.state.readAgentSettlements
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -49,29 +56,92 @@ class AgentRequestProgressTest {
 
     /** Raw replay widens its read to find an old settlement from the intended agent, skipping others. */
     @Test
-    fun rawReplayFindsAnOldSettlementFromTheIntendedAgent() {
-        val rows = AgentRecordingFixtures.load("codex_approval_allowed", events = 6)
-        val approval = rows.single { it.projected?.agentItem?.itemType == "approval" }.record
-        val requestId = "90".repeat(32)
-        val confirmation =
-            approval.copy(
-                recordedAt = 1uL,
-                kind = 1009uL,
-                tags = listOf(MessageTagFfi(listOf("settles", requestId))),
-            )
-        val unrelated = confirmation.copy(sender = "91".repeat(32), recordedAt = 1001uL)
-        val invalidated = confirmation.copy(invalidated = true, recordedAt = 1002uL)
-        val newer = List(400) { unrelated.copy(messageIdHex = it.toString(16).padStart(64, '0')) }
-        val history = listOf(confirmation) + newer + invalidated
-        val limits = mutableListOf<UInt>()
-        val matches =
-            readAgentSettlements(setOf(approval.sender to requestId)) { limit ->
-                limits += limit
-                history.takeLast(limit.toInt())
-            }
+    fun rawReplayFindsAnOldSettlementFromTheIntendedAgent() =
+        runTest {
+            val rows = AgentRecordingFixtures.load("codex_approval_allowed", events = 6)
+            val approval = rows.single { it.projected?.agentItem?.itemType == "approval" }.record
+            val requestId = "90".repeat(32)
+            val confirmation =
+                approval.copy(
+                    recordedAt = 1uL,
+                    kind = 1009uL,
+                    tags = listOf(MessageTagFfi(listOf("settles", requestId))),
+                )
+            val unrelated = confirmation.copy(sender = "91".repeat(32), recordedAt = 1001uL)
+            val invalidated = confirmation.copy(invalidated = true, recordedAt = 1002uL)
+            val newer = List(400) { unrelated.copy(messageIdHex = it.toString(16).padStart(64, '0')) }
+            val history = listOf(confirmation) + newer + invalidated
+            val limits = mutableListOf<UInt>()
+            val matches =
+                readAgentSettlements(setOf(approval.sender to requestId)) { limit ->
+                    limits += limit
+                    history.takeLast(limit.toInt())
+                }
 
-        assertEquals(listOf(400u, 800u), limits)
-        assertEquals(listOf(confirmation), matches)
+            assertEquals(listOf(32u, 400u, 800u), limits)
+            assertEquals(listOf(confirmation), matches)
+            assertEquals(0L, testScheduler.currentTime)
+        }
+
+    /** A live receipt cancels recovery before it can materialize the long chat. */
+    @Test
+    fun liveConfirmationNeedsOnlyOneSmallHistoryPage() =
+        runTest {
+            val row = AgentRecordingFixtures.load("codex_approval_allowed", events = 1).single().record
+            val history = List(10_000) { row }
+            val limits = mutableListOf<UInt>()
+            val replay =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    readAgentSettlements(setOf(row.sender to "request"), setOf("request")) { limit ->
+                        limits += limit
+                        history.takeLast(limit.toInt())
+                    }
+                }
+            assertEquals(listOf(32u), limits)
+            replay.cancelAndJoin()
+            assertEquals(listOf(32u), limits)
+        }
+
+    /** A missed live event still recovers from older history, even with a skewed agent clock. */
+    @Test
+    fun missingLiveConfirmationFallsBackToOlderHistory() =
+        runTest {
+            val row = AgentRecordingFixtures.load("codex_approval_allowed", events = 1).single().record
+            val receipt = row.copy(tags = listOf(MessageTagFfi(listOf("settles", "request"))))
+            val history = listOf(receipt) + List(500) { row }
+            val limits = mutableListOf<UInt>()
+            val matches =
+                readAgentSettlements(setOf(row.sender to "request"), setOf("request")) { limit ->
+                    limits += limit
+                    history.takeLast(limit.toInt())
+                }
+            assertEquals(listOf(32u, 400u, 800u), limits)
+            assertEquals(listOf(receipt), matches)
+            assertTrue(testScheduler.currentTime in 1L..2_000L)
+        }
+
+    /** The selector can observe the receipt on a session older than the chat viewport. */
+    @Test
+    fun offScreenSessionConfirmsOnlyTheCurrentSelection() {
+        val row = AgentRecordingFixtures.load("codex_approval_allowed", events = 1).single()
+        val session = requireNotNull(row.projected)
+        val item = requireNotNull(session.agentItem)
+        val projected = session.copy(agentItem = item.copy(settles = listOf("request")))
+        val read = AgentSelectorRead(AgentItemReader.read(row.record, projected), null, 0uL, projected)
+        val current = requireNotNull(read.modelSession())
+        val target = AgentRequestTarget(session.messageIdHex, session.sender, isSession = true)
+        val change =
+            AgentModelChange(target, current.session, requireNotNull(current.model), "token", "request", 45_000L)
+        val progress = AgentRequestProgress()
+        progress.beginModelChange(change)
+        progress.begin(target.rowId, target.agent)
+        progress.completeAdmission(target.rowId, AgentRequestAdmission("request"))
+
+        progress.observeSelectorSession(change.copy(token = "older"), read, now = 0L)
+        assertEquals(AgentModelChangeStatus.Pending, progress.modelChange(target.agent)?.status)
+        progress.observeSelectorSession(change, read, now = 0L)
+        assertTrue(requireNotNull(progress.modelChange(target.agent)).allowsPrompt(current, false))
+        assertEquals(AgentRequestStatus.Idle, progress.status(target.rowId))
     }
 
     /** Only the newest request aimed at this session row is outstanding, and settled or untargeted ones are not. */

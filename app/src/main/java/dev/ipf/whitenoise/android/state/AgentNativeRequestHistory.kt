@@ -5,6 +5,9 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import org.json.JSONObject
 
 /** The first-event ID addresses a request to this row, including a session's controls. */
@@ -59,11 +62,12 @@ internal class AgentNativeRequestHistory(
 }
 
 /** The native send transaction records the raw request before returning durable acceptance. */
-internal fun MarmotInterface.agentNativeRequestHistory(
+internal suspend fun MarmotInterface.agentNativeRequestHistory(
     account: String,
     group: String,
     targets: List<AgentRequestTarget>,
     admittedIds: Set<String> = emptySet(),
+    liveIds: Set<String> = emptySet(),
 ): AgentNativeRequestHistory {
     val requests = ownAgentRequests(account, group)
     val targetsById = targets.associateBy(AgentRequestTarget::rowId)
@@ -83,7 +87,7 @@ internal fun MarmotInterface.agentNativeRequestHistory(
             .mapNotNull { request -> request.singleTag("p")?.let { it to request.messageIdHex } }
             .toSet()
     val settlements =
-        readAgentSettlements(awaiting) { limit ->
+        readAgentSettlements(awaiting, liveIds) { limit ->
             messages(account, group, limit, AGENT_SETTLEMENT_KINDS)
         }
     return AgentNativeRequestHistory(relevant + settlements)
@@ -99,13 +103,15 @@ internal fun MarmotInterface.ownAgentRequests(
 }
 
 /** Agent-created timestamps can predate the request by any amount. Stop on a match or exhaustion. */
-internal fun readAgentSettlements(
+internal suspend fun readAgentSettlements(
     awaiting: Set<Pair<String, String>>,
+    liveIds: Set<String> = emptySet(),
     read: (UInt) -> List<AppMessageRecordFfi>,
 ): List<AppMessageRecordFfi> {
     if (awaiting.isEmpty()) return emptyList()
-    var limit = AGENT_SETTLEMENT_REPLAY_PAGE
+    var limit = AGENT_RECENT_SETTLEMENTS
     while (true) {
+        currentCoroutineContext().ensureActive()
         val replay = read(limit)
         val unmatched = awaiting.toMutableSet()
         val matched = mutableListOf<AppMessageRecordFfi>()
@@ -116,7 +122,12 @@ internal fun readAgentSettlements(
             if (unmatched.isEmpty()) break
         }
         if (unmatched.isEmpty() || replay.size.toUInt() < limit) return matched
-        limit *= 2u
+        // The live stream can answer immediately. Give it a chance to cancel the expensive
+        // fallback, but still recover a missed or superseded edit with an old timestamp.
+        if (limit == AGENT_RECENT_SETTLEMENTS && unmatched.all { it.second in liveIds }) {
+            delay(AGENT_LIVE_REPLAY_GRACE_MS)
+        }
+        limit = if (limit == AGENT_RECENT_SETTLEMENTS) AGENT_SETTLEMENT_REPLAY_PAGE else limit * 2u
     }
 }
 
@@ -156,4 +167,6 @@ internal fun List<MessageTagFfi>.agentSettlementIds(): Sequence<String> =
 private val ITEM_ACTIONS = setOf("choice", "questions", "interrupt")
 private val SESSION_ACTIONS = setOf("set", "new_session", "own")
 internal val AGENT_SETTLEMENT_KINDS = listOf(9uL, MESSAGE_EDIT_EVENT_KIND, 1111uL, AgentItemReader.ITEM_KIND)
+private const val AGENT_RECENT_SETTLEMENTS = 32u
+private const val AGENT_LIVE_REPLAY_GRACE_MS = 1_500L
 private const val AGENT_SETTLEMENT_REPLAY_PAGE = 400u
