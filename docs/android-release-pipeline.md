@@ -33,8 +33,8 @@ mandatory. Budget changes need a measured baseline and a documented allowance.
 | Workflow | Trigger & Effect | Approval boundary |
 | --- | --- | --- |
 | **Android Production Build** | Triggered on `push` to `master` (or manual dispatch). `prepare` builds and verifies the ARM64 direct APK and four-ABI Play AAB and retains the bundle for 30 days. On `master` push (or `upload_play_internal=true`), an isolated `play-internal` job verifies a passing **Android Reproducible Release Verify** run for the exact SHA and uploads the reviewed AAB to Play **internal testing only**. | `android-release-signing` for build; separate `google-play-internal` approval for Play upload |
-| **Android Release - GitHub Draft or Play Internal** | Manual dispatch to prepare a GitHub **draft** or retry Play **internal testing only** from an existing reviewed bundle (auto-resolves the unique verified `master` bundle when `build_run_id` and `manifest_sha256` are omitted). For `play-internal`, pins the candidate and verifies a passing **Android Reproducible Release Verify** run before approval and re-verifies it after approval. | Explicit dispatch; Play also requires `google-play-internal` approval |
-| **Android GitHub Release (Tag Promotion)** | Triggered on pushing an immutable `vYYYY.MM.DD` tag on `master`. Verifies `origin/master` ancestry and passing **Android Reproducible Release Verify**, then publishes the GitHub Release from the exact reviewed bundle without rebuilding. | Maintainer/admin tag creation ruleset (`v*`); zero signing or store secrets |
+| **Android Release - GitHub Draft or Play Internal** | Manual dispatch to prepare a GitHub **draft** or retry Play **internal testing only** from an existing reviewed bundle (auto-resolves the unique verified `master` bundle when `build_run_id` and `manifest_sha256` are omitted). For `play-internal`, pins the candidate and verifies a passing **Android Reproducible Release Verify** run before approval and re-verifies it after approval. | Drafts use the `android-github-draft` environment on `master`. Play requires `google-play-internal` approval. |
+| **Android GitHub Release (Tag Promotion)** | Triggered on pushing an immutable `vYYYY.MM.DD` tag on `master`. Verifies `origin/master` ancestry and passing **Android Reproducible Release Verify**, then publishes the GitHub Release from the exact reviewed bundle without rebuilding. | Release-tag-only `android-github-release` environment and maintainer/admin tag creation ruleset (`v*`) |
 | **Android Zapstore - PUBLIC Publication** | Publish the reviewed APK and listing publicly. This has no private/internal track. Fresh submissions verify a passing **Android Reproducible Release Verify** run in `prepare` before retaining submission intent or writing publicly; already-public and retained-intent runs still allow verification-only readback. | Separate manual dispatch, version-specific typed confirmation, and `zapstore-production` approval |
 | **Android Zapstore - PUBLIC Legacy App Deletion** | One-time NIP-09 deletion of the retired `org.parres.whitenoise` listing and its two releases/assets. It cannot target the current app. | Exact app-specific typed confirmation and `zapstore-production` approval |
 
@@ -47,6 +47,40 @@ protection rulesets enabled on `staging/*`, `v*`, and `android-v*`. Never give a
 automatic build, tag, or internal distribution workflow access to the Zapstore
 signing environment. Do not add a `workflow_run`, push, or tag trigger to the
 Zapstore publication workflow.
+
+### GitHub environment setup
+
+Create these environments and apply **Selected branches and tags** policies
+before merging workflow changes that reference them.
+
+| Environment | Allowed ref | Environment secrets |
+| --- | --- | --- |
+| `marmotkit-rc-publish` | Branch `develop` | `MARMOTKIT_RC_BUMP_TOKEN` |
+| `android-background-fixture` | Branch `develop` | `ANDROID_FIXTURE_GOOGLE_SERVICES_JSON_BASE64`, `WHITENOISE_DEV_PUSH_SERVER_PUBKEY_HEX`, `WHITENOISE_DEV_PUSH_RELAY_HINT` |
+| `android-github-draft` | Branch `master` | None |
+| `android-github-release` | Tag pattern `v20[0-9][0-9].*.*` | None |
+
+Keep the RC schedule and tag promotion unattended with the ref restrictions in
+this table. Tag promotion also checks the exact tag format and `master` ancestry
+in the workflow. Protected Play and Zapstore jobs retain their existing approvals.
+Use the Firebase clients registered for the existing push gateways. The fixture
+uses the `dev.ipf.whitenoise.android.dev` client and the staging gateway. Signed
+staging uses the `dev.ipf.whitenoise.android.staging` client. Copy the fixture's
+`WHITENOISE_DEV_PUSH_SERVER_PUBKEY_HEX` and `WHITENOISE_DEV_PUSH_RELAY_HINT` values from the
+repository's `WHITENOISE_STAGING_PUSH_SERVER_PUBKEY_HEX` and `WHITENOISE_PUSH_RELAY_HINT`,
+which the fixture job read before this change.
+
+Before removing the repository-level `ANDROID_GOOGLE_SERVICES_JSON_BASE64`,
+verify the production value is available under that name in
+`android-release-signing` and provision the staging client as
+`ANDROID_STAGING_GOOGLE_SERVICES_JSON_BASE64` in `android-staging-signing`.
+While the old staging workflow is active, it can read a temporary copy of the
+staging client as `ANDROID_GOOGLE_SERVICES_JSON_BASE64` in
+`android-staging-signing`. Remove that temporary copy after the updated staging
+workflow runs. Provision a replacement RC bot token in `marmotkit-rc-publish`
+and remove the repository-level `MARMOTKIT_BUMP_TOKEN` and revoke the old token
+at cutover. Keep the Firebase clients and replacement token scoped to their
+environments.
 
 ## Release identity and versions
 
@@ -103,7 +137,7 @@ reviewed copy and image compression cannot rewrite the reviewed assets.
 
 The protected `android-release-signing` environment contains:
 
-- `ANDROID_GOOGLE_SERVICES_JSON_BASE64` with the production Firebase client;
+- `ANDROID_GOOGLE_SERVICES_JSON_BASE64` with only the production Firebase client;
 - `WHITENOISE_PRODUCTION_KEYSTORE_BASE64`, `WHITENOISE_PRODUCTION_KEYSTORE_PASSWORD`,
   `WHITENOISE_PRODUCTION_KEY_ALIAS`, `WHITENOISE_PRODUCTION_KEY_PASSWORD`;
 - `WHITENOISE_PLAY_UPLOAD_KEYSTORE_BASE64`, `WHITENOISE_PLAY_UPLOAD_KEYSTORE_PASSWORD`,

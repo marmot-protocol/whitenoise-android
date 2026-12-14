@@ -770,11 +770,13 @@ comparison only, no fleet-wide threshold until representative baselines exist.
 Run `just precommit` and affected local tests under the
 [CI request policy](ci-request-policy.md#local-precommit-gate). Build device
 qualification artifacts on GitHub.
-Dispatch `android-staging-apk.yml` on the reviewed candidate with
-`background_fixture=true` for configured Dev debug, benchmark target and test
-APKs. This explicit fixture path uses the staging push gateway; ordinary PR
-previews disable push and cannot prove FCM delivery. The artifact records source
-SHA, workflow run/attempt, MDK revision, package identities and SHA-256 hashes.
+
+Dispatch `android-staging-apk.yml` on `develop` after the reviewed candidate
+lands, with `background_fixture=true` for configured Dev debug, benchmark target
+and test APKs. The `android-background-fixture` environment supplies the Dev
+Firebase client and staging push gateway configuration. Ordinary PR previews
+disable push. The artifact records the source SHA, workflow run and attempt,
+MDK revision, package identities and SHA-256 hashes.
 Keep downloaded artifacts and raw device traces in private qualification storage.
 
 Android shares a package's APK across user profiles. Before updating a configured

@@ -223,9 +223,11 @@ secrets:
 - `WHITENOISE_STAGING_KEY_ALIAS`
 - `WHITENOISE_STAGING_KEY_PASSWORD`
 
-It also reads these repository Actions secrets:
+It also reads the staging Firebase client as
+`ANDROID_STAGING_GOOGLE_SERVICES_JSON_BASE64` from the `android-staging-signing`
+environment (see the [release pipeline runbook](docs/android-release-pipeline.md#github-environment-setup)),
+and these repository Actions secrets:
 
-- `ANDROID_GOOGLE_SERVICES_JSON_BASE64`
 - `WHITENOISE_OTLP_AUTH_TOKEN`
 - `WHITENOISE_AUDIT_OTLP_AUTH_TOKEN`
 - `WHITENOISE_STAGING_PUSH_SERVER_PUBKEY_HEX`

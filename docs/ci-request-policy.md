@@ -165,10 +165,12 @@ publication of another. Closing a PR retires its version even if its branch
 is deleted. A newer RC uses its own branch and preserves any older branch
 history. If a version branch exists without a PR, the run reports it for review.
 
-Configure the repository secret `MARMOTKIT_BUMP_TOKEN` with a dedicated bot user's
-fine-grained token that can write Contents and Pull requests in this repository. This lets the
-automated PR trigger Android CI. The token is used only by the job that
-publishes the signed pin commit. Review the release impact and, when the ZIP
+Configure `MARMOTKIT_RC_BUMP_TOKEN` in the
+[`marmotkit-rc-publish` environment](android-release-pipeline.md#github-environment-setup),
+which allows only the `develop` branch. Use a dedicated bot user's fine-grained
+token that can write Contents and Pull requests in this repository so the
+automated PR triggers Android CI. Only the publisher job uses the token.
+Review the release impact and, when the ZIP
 does not declare features, record builder evidence in the draft description
 before marking it ready.
 
