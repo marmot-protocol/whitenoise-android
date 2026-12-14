@@ -73,7 +73,7 @@ internal suspend fun WhiteNoiseAppState.stageAndDeleteGroupForRequest(
     val groupIdHex = request.groupIdHex
     var hadPreviousJournal = false
     var stagedJournal: PendingLocalGroupDeleteCleanup? = null
-    return runCatching {
+    return runCatchingCancellable {
         stageAndDeleteLocalGroup(
             attempt,
             LocalGroupDeleteOperations(
