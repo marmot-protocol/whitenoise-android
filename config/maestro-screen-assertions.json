@@ -7717,6 +7717,12 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnTopicsSheet.kt",
+      "symbol": "LearnTopicsSheet",
+      "bindings": [],
+      "remaining": "Open All topics from the tour, jump to a topic in another chapter and continue with Next (SET-101). LearnTourScreenshotTest covers the sheet opening at the current chapter, jumping, and the seen and current rows."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/remotesigner/RemoteSignerScreen.kt",
       "symbol": "RemoteSignerScreen",
       "bindings": [
