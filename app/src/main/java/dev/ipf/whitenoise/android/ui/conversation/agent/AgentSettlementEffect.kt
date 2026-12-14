@@ -7,7 +7,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.marmotkit.AgentItemStateFfi
 import dev.ipf.marmotkit.MessageUpdateFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
@@ -58,13 +59,12 @@ internal fun ObserveAgentSettlementEvents(
 ) {
     val account = controller.conversationAccountRef ?: return
     val group = controller.group.groupIdHex
-    // Coroutine delays pause in deep sleep. Recheck elapsed time as soon as the user returns.
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { progress.expireRequests() }
+    // Delays pause in deep sleep. Recalculate even a partially elapsed wait whenever the chat resumes.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val deadline = progress.nextDeadline
-    LaunchedEffect(progress, deadline) {
-        if (deadline != null) {
-            progress.awaitRequestTimeout(deadline)
-        }
+    LaunchedEffect(progress, deadline, lifecycle) {
+        if (deadline == null) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { progress.awaitRequestTimeout(deadline) }
     }
     val waiting = progress.hasPendingDeliveries
     LaunchedEffect(controller, progress, waiting) {

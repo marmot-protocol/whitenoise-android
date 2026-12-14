@@ -183,6 +183,8 @@ class AgentRequestProgressTest {
         progress.begin("turn", "agent")
         progress.completeAdmission("turn", AgentRequestAdmission("stop"))
         val deadline = requireNotNull(progress.nextDeadline)
+        now = AGENT_REPLY_TIMEOUT_MILLIS - 5_000L
+        assertEquals(5_000L, progress.waitMillis(deadline))
         now += 10 * AGENT_REPLY_TIMEOUT_MILLIS
         progress.expireRequests()
         assertEquals(0L, progress.waitMillis(deadline))
