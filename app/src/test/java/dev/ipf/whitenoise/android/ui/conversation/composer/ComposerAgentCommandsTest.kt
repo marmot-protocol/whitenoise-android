@@ -106,6 +106,21 @@ class ComposerAgentCommandsTest {
         assertEquals("/model ", list.pick("/mo", codex, model, emptyList()).text)
     }
 
+    /** A draft that already mentions an agent lists only that agent's commands, so a pick keeps the mention. */
+    @Test
+    fun mentionedAgentListsOnlyItsOwnCommandsAndKeepsTheMention() {
+        val addressed = typed("@npub1codex /")
+        val list = checkNotNull(composerAgentCommandList(listOf(claude, codex), addressed, null, null, members))
+        assertFalse(list.grouped)
+        assertEquals(listOf("Codex"), list.matches.map { it.agentName })
+        assertEquals("@npub1codex /model ", list.pick(addressed.text, codex, model, members).text)
+        // A person or an unknown mention up front does not narrow the list.
+        val person = composerAgentCommandList(listOf(claude, codex), typed("@npub1person /"), null, null, members)
+        assertEquals(listOf("Claude", "Codex"), checkNotNull(person).matches.map { it.agentName })
+        val unknown = composerAgentCommandList(listOf(claude, codex), typed("@npub1nobody /"), null, null, members)
+        assertTrue(checkNotNull(unknown).grouped)
+    }
+
     @Test
     fun shortcutIsOfferedOnlyWithAnAgentAndNeverWhileEditing() {
         assertEquals(setOf(ComposerShortcut.Commands), composerAgentCommandShortcuts(listOf(claude), editing = false))

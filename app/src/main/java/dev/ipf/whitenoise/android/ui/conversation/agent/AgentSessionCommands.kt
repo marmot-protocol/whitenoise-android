@@ -64,10 +64,15 @@ internal fun rememberAgentCommandSets(controller: ConversationController): List<
             }
         }.onSuccess { read = it }
     }
+    // A group command reaches the agent through its mention, so an agent that has left offers none.
+    val checkMembership = !controller.isDm && controller.membersLoaded
+    val memberIds =
+        if (checkMembership) controller.members.mapTo(HashSet()) { it.memberIdHex.lowercase() } else emptySet()
     // Names are read here so a nickname or profile change relabels the list.
     val sets =
         read
             .filterNot { (agent, _) -> blocks.isBlockedOrUnresolved(account, agent) }
+            .filter { (agent, _) -> !checkMembership || agent.lowercase() in memberIds }
             .map { (agent, commands) ->
                 AgentCommandSet(agent, controller.appState.displayNameForAccount(account, agent), commands)
             }

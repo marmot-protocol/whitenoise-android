@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import android.content.Context
 import android.os.SystemClock
-import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -45,6 +44,7 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.emptyTimelinePage
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -52,8 +52,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Clockless real-device verification of the slash-command button opening the keyboard and command
- * palette smoothly together at native 60 fps wall-clock timing on AMOLED.
+ * Clockless real-device verification that the slash-command button opens the command palette with the
+ * keyboard left closed, and that picking a command raises the keyboard for its arguments.
  */
 @ManualDeviceFixture
 @RunWith(AndroidJUnit4::class)
@@ -62,7 +62,7 @@ class ComposerSlashCommandMotionDeviceTest {
     val scenario = ActivityScenarioRule(BackOptInFixtureActivity::class.java)
 
     @Test
-    fun slashCommandButtonOpensKeyboardAndPaletteSmoothly() {
+    fun slashCommandButtonOpensPaletteWithKeyboardClosed() {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         renderSlashComposer()
         val shortcutRes = "composer.shortcut.${ComposerShortcut.Commands.id}"
@@ -71,17 +71,19 @@ class ComposerSlashCommandMotionDeviceTest {
 
         slash.click()
         assertNotNull(device.wait(Until.findObject(By.textContains("/compact")), TIMEOUT_MS))
-        assertTrue("keyboard should open alongside slash command palette", waitForIme(visible = true))
+        assertFalse("the slash command palette must leave the keyboard closed", waitForIme(visible = true))
         SystemClock.sleep(INSPECTION_PAUSE_MS)
 
-        device.pressKeyCode(KeyEvent.KEYCODE_C)
-        SystemClock.sleep(KEY_INTERVAL_MS)
-        device.pressKeyCode(KeyEvent.KEYCODE_O)
+        device.pressBack()
+        assertTrue("Back closes the palette", device.wait(Until.gone(By.textContains("/autocompact")), TIMEOUT_MS))
+        assertFalse(waitForIme(visible = true))
         SystemClock.sleep(INSPECTION_PAUSE_MS)
 
+        checkNotNull(device.wait(Until.findObject(By.res(shortcutRes)), TIMEOUT_MS)).click()
         val compact = checkNotNull(device.wait(Until.findObject(By.textContains("/compact")), TIMEOUT_MS))
         compact.click()
         assertTrue(device.wait(Until.gone(By.textContains("/autocompact")), TIMEOUT_MS))
+        assertTrue("picking a command raises the keyboard for its arguments", waitForIme(visible = true))
         SystemClock.sleep(INSPECTION_PAUSE_MS)
 
         device.pressBack()
@@ -197,7 +199,6 @@ class ComposerSlashCommandMotionDeviceTest {
     private companion object {
         const val TIMEOUT_MS = 10_000L
         const val INSPECTION_PAUSE_MS = 950L
-        const val KEY_INTERVAL_MS = 160L
         const val POLL_INTERVAL_MS = 50L
 
         val agentCommands =

@@ -81,8 +81,17 @@ internal fun ComposerSuggestions(
         }
     val openQuery = mentionQuery?.takeIf { mentionMatches.isNotEmpty() }
     val sanitizedAgentCommands = remember(agentCommands) { AgentCommandComposer.sanitizeSets(agentCommands) }
+    // In a group a pick also mentions the agent; a DM's agent reads every message without one.
+    val agentMentions = if (mentionPickerEnabled) mentionCandidates else emptyList()
     val commandList =
-        activeAgentCommandList(allowAgentCommands, openQuery != null, sanitizedAgentCommands, field, agentCommandState)
+        activeAgentCommandList(
+            allowAgentCommands,
+            openQuery != null,
+            sanitizedAgentCommands,
+            field,
+            agentCommandState,
+            agentMentions,
+        )
     SideEffect {
         val nextOpen = commandList != null
         if (agentCommandState.listOpen != nextOpen) agentCommandState.listOpen = nextOpen
@@ -95,9 +104,8 @@ internal fun ComposerSuggestions(
                 commandList.matches,
                 commandList.grouped,
                 { set, command ->
-                    val mentions = if (mentionPickerEnabled) mentionCandidates else emptyList()
                     agentCommandState.close()
-                    onValuePick(commandList.pick(textState.valueState.value.text, set, command, mentions))
+                    onValuePick(commandList.pick(textState.valueState.value.text, set, command, agentMentions))
                     onDismissOtherInput()
                 },
                 Modifier.floatingDictationAnchor(),
@@ -138,6 +146,7 @@ private fun activeAgentCommandList(
     sanitizedAgentCommands: List<AgentCommandSet>,
     field: TextFieldValue,
     agentCommandState: ComposerAgentCommandState,
+    mentionCandidates: List<MentionComposer.Candidate>,
 ): ComposerAgentCommandList? =
     if (allowAgentCommands && (!mentionOpen || agentCommandState.openedOver != null)) {
         composerSanitizedAgentCommandList(
@@ -145,6 +154,7 @@ private fun activeAgentCommandList(
             field,
             agentCommandState.openedOver,
             agentCommandState.dismissedOver,
+            mentionCandidates,
         )
     } else {
         null

@@ -826,7 +826,6 @@ internal fun ComposerBar(
     val emojiPaneMoving by remember(renderedEmojiPaneHeight, targetPaneHeight) {
         derivedStateOf { renderedEmojiPaneHeight() != targetPaneHeight }
     }
-    var commandsImePending by rememberComposerCommandsImePending(draftOverlays, targetImePaneHeight, showEmojiPane)
     // Consume side navigation insets before using these constraints to measure the editor width.
     BoxWithConstraints(
         modifier
@@ -839,15 +838,9 @@ internal fun ComposerBar(
         val boundedHeight = if (maxHeight == Dp.Infinity) configuration.screenHeightDp.dp else maxHeight
         val bottomInset =
             with(density) {
-                composerBottomInsetWithPendingCommandsIme(
-                    appliesImePadding,
-                    imeTargetInsets.getBottom(this).toDp(),
-                    navigationInsets.getBottom(this).toDp(),
-                    commandsImePending,
-                    targetImePaneHeight,
-                    composerKeyboardHeight,
-                    boundedHeight,
-                )
+                val navigationBottom = navigationInsets.getBottom(this).toDp()
+                val imeBottom = imeTargetInsets.getBottom(this).toDp()
+                if (appliesImePadding) maxOf(imeBottom, navigationBottom) else navigationBottom
             }
         val compactMeasurementWidth =
             with(density) { maxWidth - (2 * ComposerViewportHorizontalPadding.roundToPx()).toDp() }
@@ -1151,8 +1144,14 @@ internal fun ComposerBar(
                         dismissInProgress = composerDismissInProgress,
                     )
                 }
-                ComposerAgentCommandLifecycle(agentCommandState, textState, commandsSuppressed(), keyboardController) {
-                    commandsImePending = false
+                ComposerAgentCommandLifecycle(agentCommandState, textState, commandsSuppressed()) {
+                    applyComposerFieldValue(it)
+                }
+                // Closes input that competes with a suggestion list without raising the keyboard.
+                val closeOtherInput = {
+                    composerEmojiPickerOpen = false
+                    composerEmojiPickerRequested = false
+                    attachmentSheetState.dismiss()
                 }
                 ComposerSuggestions(
                     textState,
@@ -1169,12 +1168,7 @@ internal fun ComposerBar(
                         applyComposerFieldValue(updated)
                         runCatching { composerFocus.requestFocus() }
                     },
-                    onDismissOtherInput = {
-                        commandsImePending = false
-                        composerEmojiPickerOpen = false
-                        composerEmojiPickerRequested = false
-                        attachmentSheetState.dismiss()
-                    },
+                    onDismissOtherInput = closeOtherInput,
                 )
                 val showDictationRecovery =
                     dictationOwnedByComposer && dictationController?.recoveryHandedToComposer == true
@@ -1320,15 +1314,20 @@ internal fun ComposerBar(
                     rememberComposerCommandsShortcut(
                         state = agentCommandState,
                         textState = textState,
-                        focus = composerFocus,
-                        emojiPickerOpen = { composerEmojiPickerOpen },
-                        imePaneHeights = { targetImePaneHeight to currentImePaneHeight() },
-                        canOpen = { !commandsSuppressed() && guards.canEditDraft() && inventory.offersCommands },
-                        onDismissAttachments = attachmentSheetState::dismiss,
-                        onRestoreKeyboardFromEmojiPane = ::restoreKeyboardFromEmojiPane,
-                        onImePendingChange = { commandsImePending = it && textFieldValue.text.isEmpty() },
-                        keyboardController = keyboardController,
+                        // Opening closes the emoji pane and attachment sheet, so only modes that outlast it block.
+                        canOpen = {
+                            val blocked =
+                                composerCommandsSuppressed(
+                                    editing = editingMessageId != null,
+                                    voicePhase = voicePhase,
+                                    emojiPickerOpen = false,
+                                    attachmentSheetOpen = false,
+                                    dismissInProgress = composerDismissInProgress,
+                                )
+                            !blocked && guards.canEditDraft() && inventory.offersCommands
+                        },
                         onBeforeOpen = {
+                            closeOtherInput()
                             if (composerExpansion.mode != ComposerExpansionMode.Automatic) {
                                 transitionComposerExpansion(ComposerExpansionState())
                             }
@@ -1523,7 +1522,7 @@ internal fun ComposerBar(
                                     closePopup = closeExplanation ?: closeSendingIdentity,
                                     agentCommandState = agentCommandState,
                                     draft = textState.valueState.value,
-                                    clearCommandsImePending = { commandsImePending = false },
+                                    applyDraft = ::applyComposerFieldValue,
                                     dismissComposer = {
                                         dismissComposerPreIme(onComposerPreImeBack, focusManager, keyboardController)
                                     },
@@ -1693,7 +1692,7 @@ internal fun ComposerBar(
                             scrollOwnerKey = Triple(draftKey, draftAccountRef, draftGroupIdHex),
                             pasteTargetKey = editingMessageId,
                             multilineControlsSuppressed = compactControlLayout,
-                            dismissInProgress = composerDismissInProgress || commandsImePending,
+                            dismissInProgress = composerDismissInProgress,
                             collapsedBySend = textState.collapsedBySend,
                             animatedSendCollapse = animatedSendCollapse,
                             onSendCollapseApplied = textState::consumeSendCollapse,

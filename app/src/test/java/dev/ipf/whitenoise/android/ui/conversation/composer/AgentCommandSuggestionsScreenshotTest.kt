@@ -26,6 +26,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MentionComposer
@@ -126,10 +127,38 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
         pick("compact", "/compact keep it short")
     }
 
+    /** With the keyboard closed the toolbar shortcut types `/` and opens the list without raising the keyboard. */
+    @Test fun toolbarShortcutKeepsKeyboardClosed() {
+        composerImePaneHeightMemory.clear()
+        var keyboardShows = 0
+        render(
+            listOf(claude),
+            toolbar = withCommands,
+            softwareKeyboardController = countingKeyboard { keyboardShows++ },
+        )
+        composeRule.onNodeWithTag("composer.shortcut.${ComposerShortcut.Commands.id}").performClick()
+        composeRule.waitForIdle()
+        assertEquals("/", observed.text)
+        composeRule.onNodeWithTag(AGENT_COMMAND_SUGGESTIONS_TEST_TAG).assertIsDisplayed()
+        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
+        assertEquals(0, keyboardShows)
+        // Back closes the list and takes out the `/` the shortcut typed.
+        Espresso.pressBack()
+        composeRule.waitForIdle()
+        assertEquals("", observed.text)
+        composeRule.onNodeWithTag(AGENT_COMMAND_SUGGESTIONS_TEST_TAG).assertDoesNotExist()
+        assertEquals(0, keyboardShows)
+    }
+
     /** From the Plus menu, where Commands sits by default, it types `/` and opens the list with the keyboard closed. */
     @Test fun plusMenuShortcutOpensListWithKeyboardClosed() {
         composerImePaneHeightMemory.clear()
-        render(listOf(claude), toolbar = ComposerToolbarSettings())
+        var keyboardShows = 0
+        render(
+            listOf(claude),
+            toolbar = ComposerToolbarSettings(),
+            softwareKeyboardController = countingKeyboard { keyboardShows++ },
+        )
         composeRule.onNodeWithTag("composer.shortcut.${ComposerShortcut.Commands.id}").assertDoesNotExist()
         composeRule.onNodeWithContentDescription(context.getString(R.string.attach_options)).performClick()
         composeRule.waitForIdle()
@@ -137,6 +166,7 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
         composeRule.waitForIdle()
         assertEquals("/", observed.text)
         composeRule.onNodeWithTag(AGENT_COMMAND_SUGGESTIONS_TEST_TAG).assertIsDisplayed()
+        assertEquals(0, keyboardShows)
     }
 
     /** Pressing Back while Plus is closing cancels a queued Commands tap so draft, keyboard and list stay closed. */
@@ -217,6 +247,13 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithText("Agent commands").assertIsDisplayed()
         capture(name)
     }
+
+    private fun countingKeyboard(onShow: () -> Unit) =
+        object : SoftwareKeyboardController {
+            override fun show() = onShow()
+
+            override fun hide() = Unit
+        }
 
     private fun type(text: String) {
         composeRule.onNode(hasSetTextAction()).performClick().performTextInput(text)
