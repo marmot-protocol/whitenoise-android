@@ -26,7 +26,7 @@
     <string name="history_backups_confirm_message">Type word %1$d and word %2$d from your list. If you didn’t write them down, cancel and start again for new words.</string>
     <string name="history_backups_word_label">Word %1$d</string>
     <string name="history_backups_restore_words">Recovery words</string>
-    <string name="history_backups_restore_words_help">Join the chats on this device first. Then enter all your words, separated by spaces.</string>
+    <string name="history_backups_restore_words_help">Join the chats on this device first. Then enter all your recovery words, separated by spaces.</string>
     <string name="history_backups_restore">Restore history</string>
     <string name="history_backups_restoring">Starting restore</string>
     <string name="history_backups_cancel_restore">Cancel restore</string>
@@ -39,7 +39,7 @@
     <string name="history_backups_problem_wrong_words">Those words don’t match. Check your list and try again.</string>
     <string name="history_backups_problem_busy">Your account is busy with another change. Try again in a moment.</string>
     <string name="history_backups_problem_roster">Couldn’t read your account’s devices. Try again later.</string>
-    <string name="history_backups_problem_restore_words">Those aren’t valid recovery words. Check the spelling and enter all your words.</string>
+    <string name="history_backups_problem_restore_words">Those aren’t valid recovery words. Check the spelling and make sure none are missing.</string>
     <string name="history_backups_problem_restore_busy">A restore is already running.</string>
     <string name="history_backups_problem_expired">These words are no longer valid. Start again to get new words.</string>
     <string name="history_backups_problem_failed">Something went wrong. Try again.</string>

@@ -26,7 +26,7 @@
     <string name="history_backups_confirm_message">Digite a palavra %1$d e a palavra %2$d da sua lista. Se não as anotou, cancele e comece de novo para obter novas palavras.</string>
     <string name="history_backups_word_label">Palavra %1$d</string>
     <string name="history_backups_restore_words">Palavras de recuperação</string>
-    <string name="history_backups_restore_words_help">Primeiro, entre nas conversas neste dispositivo. Depois, digite todas as palavras, separadas por espaços.</string>
+    <string name="history_backups_restore_words_help">Primeiro, entre nas conversas neste dispositivo. Depois, digite todas as suas palavras de recuperação, separadas por espaços.</string>
     <string name="history_backups_restore">Restaurar histórico</string>
     <string name="history_backups_restoring">Iniciando restauração</string>
     <string name="history_backups_cancel_restore">Cancelar restauração</string>
@@ -39,7 +39,7 @@
     <string name="history_backups_problem_wrong_words">Essas palavras não correspondem. Confira sua lista e tente novamente.</string>
     <string name="history_backups_problem_busy">Sua conta está ocupada com outra alteração. Tente novamente em instantes.</string>
     <string name="history_backups_problem_roster">Não foi possível ler os dispositivos da sua conta. Tente mais tarde.</string>
-    <string name="history_backups_problem_restore_words">Essas não são palavras de recuperação válidas. Confira a ortografia e digite todas as palavras.</string>
+    <string name="history_backups_problem_restore_words">Essas não são palavras de recuperação válidas. Confira a ortografia e se não falta nenhuma palavra.</string>
     <string name="history_backups_problem_restore_busy">Já há uma restauração em andamento.</string>
     <string name="history_backups_problem_expired">Estas palavras já não são válidas. Comece de novo para obter novas palavras.</string>
     <string name="history_backups_problem_failed">Algo deu errado. Tente novamente.</string>

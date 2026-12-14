@@ -332,11 +332,11 @@ private fun HistoryRestoreGroup(
     }
 }
 
-/** Current phrases have 24 words; 12 words are legacy phrases that older backups still use. */
+/** MarmotKit makes 24-word phrases; backups set up before that still use 12 words. */
 private val RESTORE_WORD_COUNTS = setOf(12, 24)
 
 /** MDK validates spelling and checksum. Keep incomplete entries on the form. */
-internal fun hasRestorableWordCount(text: CharSequence): Boolean =
+private fun hasRestorableWordCount(text: CharSequence): Boolean =
     text.indices.count { index ->
         !text[index].isWhitespace() && (index == 0 || text[index - 1].isWhitespace())
     } in RESTORE_WORD_COUNTS

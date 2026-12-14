@@ -26,7 +26,7 @@
     <string name="history_backups_confirm_message">Kirjoita luettelostasi %1$d. ja %2$d. sana. Jos et kirjoittanut sanoja muistiin, peruuta ja aloita alusta saadaksesi uudet sanat.</string>
     <string name="history_backups_word_label">%1$d. sana</string>
     <string name="history_backups_restore_words">Palautussanat</string>
-    <string name="history_backups_restore_words_help">Liity ensin keskusteluihin tällä laitteella. Kirjoita sitten kaikki sanat välilyönnein erotettuina.</string>
+    <string name="history_backups_restore_words_help">Liity ensin keskusteluihin tällä laitteella. Kirjoita sitten kaikki palautussanasi välilyönnein erotettuina.</string>
     <string name="history_backups_restore">Palauta historia</string>
     <string name="history_backups_restoring">Aloitetaan palautusta</string>
     <string name="history_backups_cancel_restore">Peruuta palautus</string>
@@ -39,7 +39,7 @@
     <string name="history_backups_problem_wrong_words">Sanat eivät täsmää. Tarkista luettelosi ja yritä uudelleen.</string>
     <string name="history_backups_problem_busy">Tilisi käsittelee toista muutosta. Yritä hetken kuluttua uudelleen.</string>
     <string name="history_backups_problem_roster">Tilisi laitteita ei voitu lukea. Yritä myöhemmin uudelleen.</string>
-    <string name="history_backups_problem_restore_words">Nämä eivät ole kelvollisia palautussanoja. Tarkista kirjoitusasu ja kirjoita kaikki sanat.</string>
+    <string name="history_backups_problem_restore_words">Nämä eivät ole kelvollisia palautussanoja. Tarkista kirjoitusasu ja varmista, ettei yksikään sana puutu.</string>
     <string name="history_backups_problem_restore_busy">Palautus on jo käynnissä.</string>
     <string name="history_backups_problem_expired">Nämä sanat eivät ole enää voimassa. Aloita alusta saadaksesi uudet sanat.</string>
     <string name="history_backups_problem_failed">Jokin meni vikaan. Yritä uudelleen.</string>

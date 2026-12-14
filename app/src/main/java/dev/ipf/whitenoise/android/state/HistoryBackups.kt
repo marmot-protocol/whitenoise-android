@@ -37,7 +37,7 @@ internal enum class HistoryBackupProblem {
     /** MDK could not read the account's devices. */
     RosterUnavailable,
 
-    /** The restore words are not 12 valid recovery words. */
+    /** The restore words are not a valid 12- or 24-word recovery phrase. */
     InvalidRestoreWords,
 
     /** A restore is already running. */
