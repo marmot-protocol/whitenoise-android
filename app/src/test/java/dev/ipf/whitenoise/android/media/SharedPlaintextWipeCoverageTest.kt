@@ -484,6 +484,18 @@ class SharedPlaintextWipeCoverageTest {
             assertTrue(transcript.exists())
         }
 
+    /** Legacy workers queued before wake_ms input existed retry when a sweep retains a share. */
+    @Test
+    fun sharedFileCleanupWorkerRetriesLegacyEmptyInputWhenShareRetained() =
+        runBlocking {
+            WorkManagerTestInitHelper.initializeTestWorkManager(application)
+            val transcript = share(ConversationTranscriptExport.CacheDirName, "legacy_recent_transcript.txt")
+            val worker = TestListenableWorkerBuilder<SharedFileCleanupWorker>(application).build()
+
+            assertEquals(ListenableWorker.Result.retry(), worker.doWork())
+            assertTrue(transcript.exists())
+        }
+
     private fun sharedMediaFixtureRef(
         fileName: String,
         mediaType: String,

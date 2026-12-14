@@ -44,7 +44,7 @@ internal suspend fun ChatsController.runChatListDeparture(
             false
         } else {
             attempt.soleMemberResult ?: if (attempt.cleanupOnly && deleteAfterLeave) {
-                completeDepartedChatCleanup(groupIdHex, onStage)
+                completeDepartedChatCleanup(groupIdHex, onStage, attempt.retiredPredecessorOnly)
             } else {
                 finishChatListDeparture(attempt, deleteAfterLeave)
             }
@@ -75,6 +75,7 @@ internal suspend fun ChatsController.runLocalChatListRemoval(
     observer: LocalChatDeleteObserver,
     forgetProtocol: Boolean,
     requireNativeEligibility: Boolean,
+    requireRetiredPredecessor: Boolean = false,
 ): Boolean =
     captureDepartureBinding()?.let { binding ->
         val account = binding.account
@@ -86,7 +87,12 @@ internal suspend fun ChatsController.runLocalChatListRemoval(
             runCatching {
                 requireLocalDeleteEligibility(account, groupIdHex, requireNativeEligibility, isCurrent)
                 appState.deleteChatGroupLocalWithRecovery(
-                    LocalGroupRemovalRequest(account, groupIdHex, forgetProtocol),
+                    LocalGroupRemovalRequest(
+                        account,
+                        groupIdHex,
+                        forgetProtocol,
+                        requireRetiredPredecessor = requireRetiredPredecessor,
+                    ),
                     isCurrent,
                     observer.readinessBudget,
                     onAdmitted = { removedSnapshot = removeChatRowOptimistically(groupIdHex) },
@@ -97,34 +103,18 @@ internal suspend fun ChatsController.runLocalChatListRemoval(
             }
         val failure = wipe.exceptionOrNull()
         if (failure != null) {
-            appState.schedulePendingLocalGroupDeleteCleanup(retryTransport = true)
-            if (isCurrent()) {
-                if (nativeCommitted) {
-                    removeChatRow(groupIdHex, removal = MembershipRemoval.LocalDeletion)
-                    finishRemovedChatRowClientState(groupIdHex)
-                } else {
-                    removedSnapshot?.let(this::restoreRemovedChatRow)
-                }
-            }
-            if (failure is CancellationException) throw failure
-            if (isCurrent() && observer.presentsFailure) {
-                // The retry keeps this removal's wording, so a retried abandonment never reads as a delete.
-                appState.presentLocalDeleteFailure(
-                    wording.failureTitle,
-                    failure,
-                    detail = AppText.Resource(wording.failureDetail),
-                    notice =
-                        appState.localDeleteRetryNotice(account, groupIdHex, isCurrent) {
-                            deleteGroupLocalFromChatList(
-                                groupIdHex,
-                                wording = wording,
-                                forgetProtocol = forgetProtocol,
-                                requireNativeEligibility = requireNativeEligibility,
-                            )
-                        },
-                )
-            }
-            if (isCurrent()) observer.onFailure(failure)
+            handleLocalChatListRemovalFailure(
+                account,
+                groupIdHex,
+                failure,
+                nativeCommitted,
+                removedSnapshot,
+                wording,
+                observer,
+                forgetProtocol,
+                requireNativeEligibility,
+                isCurrent,
+            )
             false
         } else if (isCurrent()) {
             val success = wording.success.takeIf { notify }
@@ -143,13 +133,13 @@ internal suspend fun ChatsController.prepareChatListDeparture(groupIdHex: String
     val row = appState.marmotIo { chatListRow(account, groupIdHex) }
     binding.requireCurrent()
     check(row?.leaveRequestPending != true) { "Departure is awaiting native confirmation" }
-    if (row?.selfMembership?.isNonMember() == true || row?.lifecycleState?.isRetired == true) return emptyList()
+    if (row != null && row.isStillRetiredPredecessor(groupIdHex)) return emptyList()
     val details = chatDepartureGroupDetails(account, groupIdHex)
     binding.requireCurrent()
     return if (details == null) {
         check(row == null) { "Native group changed during departure preparation" }
         emptyList()
-    } else if (details.group.isRetired) {
+    } else if (details.group.isStillRetiredPredecessor(groupIdHex)) {
         emptyList()
     } else {
         val resolution = requireDepartureRoster(details, groupIdHex, activeId)
@@ -233,6 +223,10 @@ internal suspend fun ChatsController.departCapturedChat(
         if (!attempt.isCurrent()) return@withGroupCommitLock false
         when {
             row == null -> departWithoutChatRow(attempt, deleteAfterLeave)
+            !row.groupIdHex.equals(attempt.groupId, ignoreCase = true) -> {
+                handleRetiredChatTargetChanged(row)
+                false
+            }
             row.leaveRequestPending -> {
                 foldChatRow(row)
                 appState.presentTransient(
@@ -251,7 +245,7 @@ internal suspend fun ChatsController.departCapturedChat(
                 foldChatRow(row)
                 if (deleteAfterLeave) {
                     attempt.cleanupOnly = true
-                    attempt.onStage(ChatDepartureStage.LEFT)
+                    attempt.retiredPredecessorOnly = true
                 }
                 deleteAfterLeave
             }
@@ -322,7 +316,7 @@ internal suspend fun ChatsController.departResolvedChat(
         group.isRetired -> {
             if (deleteAfterLeave) {
                 attempt.cleanupOnly = true
-                attempt.onStage(ChatDepartureStage.LEFT)
+                attempt.retiredPredecessorOnly = true
             }
             deleteAfterLeave
         }
@@ -463,14 +457,29 @@ internal suspend fun ChatsController.finishChatListDeparture(
 internal suspend fun ChatsController.completeDepartedChatCleanup(
     groupIdHex: String,
     onStage: (ChatDepartureStage) -> Unit,
+    retiredPredecessorOnly: Boolean = false,
 ): Boolean {
-    onStage(ChatDepartureStage.CLEANUP_PENDING)
+    if (!retiredPredecessorOnly) onStage(ChatDepartureStage.CLEANUP_PENDING)
     var deferred = false
+    val observer =
+        LocalChatDeleteObserver(
+            onNativeCommitted = {
+                if (retiredPredecessorOnly) {
+                    onStage(ChatDepartureStage.LEFT)
+                    onStage(ChatDepartureStage.CLEANUP_PENDING)
+                }
+            },
+            onCleanupDeferred = { deferred = true },
+        )
     val deleted =
-        deleteGroupLocalFromChatList(
-            groupIdHex,
+        runLocalChatListRemoval(
+            groupIdHex = groupIdHex,
+            notify = true,
             wording = LocalRemovalWording.Delete.copy(failureTitle = R.string.toast_left_chat_delete_failed),
-            observer = LocalChatDeleteObserver(onCleanupDeferred = { deferred = true }),
+            observer = observer,
+            forgetProtocol = false,
+            requireNativeEligibility = false,
+            requireRetiredPredecessor = retiredPredecessorOnly,
         )
     return (deleted && !deferred).also { if (it) onStage(ChatDepartureStage.COMPLETED) }
 }
@@ -488,10 +497,7 @@ internal suspend fun ChatsController.confirmChatListDeparture(
         }.getOrNull()
     if (!isCurrent()) return false
     departureRow?.let { foldChatRow(it) }
-    val confirmed =
-        departureRow != null &&
-            !departureRow.leaveRequestPending &&
-            (departureRow.selfMembership.isNonMember() || departureRow.lifecycleState.isRetired)
+    val confirmed = departureRow != null && departureRow.isStillRetiredPredecessor(groupIdHex)
     if (!confirmed) {
         appState.presentTransient(
             R.string.toast_leave_not_confirmed_history_kept,

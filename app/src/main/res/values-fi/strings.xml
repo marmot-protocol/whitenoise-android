@@ -2617,6 +2617,7 @@
     <string name="checking_invitation">Tarkistetaan kutsua…</string>
     <string name="couldnt_check_invitation">Kutsua ei voitu tarkistaa</string>
     <string name="toast_leave_not_confirmed_history_kept">Poistumista ei vahvistettu. Historia säilytettiin.</string>
+    <string name="toast_chat_changed_confirm_departure">Tämä keskustelu muuttui. Historia säilytettiin. Tarkista nykyinen ryhmä ja vahvista poistuminen.</string>
     <string name="delete_local_does_not_leave">Tämä ei poista sinua keskustelusta.</string>
     <string name="onboarding_share_usage_title">Jaa käyttötiedot</string>
     <string name="onboarding_share_usage_summary">Mitä ominaisuuksia käytetään ja kuinka nopeasti ne vastaavat.</string>

@@ -46,11 +46,16 @@ internal suspend fun earliestRetentionDeadline(
     accounts
         .filter { it.isSignedInSigningAccount() }
         .mapNotNull { account ->
-            if (!eligible(account)) {
-                runCatchingCancellable { read(account.label) }.getOrNull()?.let { maxOf(it, now + retryGap) }
-            } else {
-                runCatchingCancellable { read(account.label) }.getOrElse { now + retryGap }
-            }
+            runCatchingCancellable { read(account.label) }.fold(
+                onSuccess = { due ->
+                    when {
+                        due == null -> null
+                        eligible(account) -> due
+                        else -> maxOf(due, now + retryGap)
+                    }
+                },
+                onFailure = { now + retryGap },
+            )
         }.minOrNull()
 
 /**

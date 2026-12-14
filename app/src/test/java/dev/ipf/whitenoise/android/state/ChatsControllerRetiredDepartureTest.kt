@@ -1,9 +1,11 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.ChatListRowFfi
+import dev.ipf.marmotkit.GroupDetailsFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.SelfMembershipFfi
+import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +21,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.ContinuationInterceptor
 
 /** Verifies chat-list departure skips admin handover and MLS leave for retired groups. */
@@ -93,6 +96,37 @@ internal class ChatsControllerRetiredDepartureTest : ComposerExpansionDestructiv
             }
         }
 
+    /** If a successor arrives before commit-time delete, history is kept and departure stays incomplete. */
+    @Test
+    fun reinitializedChatReplacedBySuccessorBeforeDeletePreservesHistory() =
+        runWithMainLoop {
+            val retiredGroup =
+                group().copy(
+                    selfMembership = SelfMembershipFfi.MEMBER,
+                    admins = listOf(ACCOUNT_ID),
+                    reinitialized = true,
+                )
+            val fixture = fixture(attachConversationController = false, groupRecord = retiredGroup)
+            val successorArrived = AtomicBoolean(false)
+            wrapReinitializedToSuccessorAtCommit(fixture.appState, successorArrived, SUCCESSOR_GROUP_ID)
+            val controller = fixture.seededChatsController()
+            try {
+                val stages = mutableListOf<ChatDepartureStage>()
+                assertFalse(controller.leaveAndDeleteFromChatList(GROUP_ID) { stages += it })
+                assertEquals(0, fixture.calls.leave.get())
+                assertEquals(emptyList<String>(), fixture.calls.order)
+                assertFalse(ChatDepartureStage.LEFT in stages)
+                assertFalse(ChatDepartureStage.COMPLETED in stages)
+                assertFalse(fixture.appState.localGroupDeleteCleanupJournal.hasPending())
+                assertEquals(
+                    AppText.Resource(R.string.toast_chat_changed_confirm_departure),
+                    fixture.appState.transientNotice?.title,
+                )
+            } finally {
+                controller.onCleared()
+            }
+        }
+
     private fun wrapChatListRowLifecycleState(
         appState: WhiteNoiseAppState,
         state: GroupLifecycleStateFfi,
@@ -116,6 +150,54 @@ internal class ChatsControllerRetiredDepartureTest : ComposerExpansionDestructiv
         field.set(appState, current.copy(marmot = wrapped))
     }
 
+    /** Switches native reads from the retired predecessor to an active stitched successor once preflight starts. */
+    private fun wrapReinitializedToSuccessorAtCommit(
+        appState: WhiteNoiseAppState,
+        successorArrived: AtomicBoolean,
+        successorGroupIdHex: String,
+    ) {
+        val field = WhiteNoiseAppState::class.java.getDeclaredField("marmotRuntime").apply { isAccessible = true }
+        val current = field.get(appState) as AppMarmotRuntime
+        val delegate = current.marmot
+        val wrapped =
+            Proxy.newProxyInstance(
+                MarmotInterface::class.java.classLoader,
+                arrayOf(MarmotInterface::class.java),
+            ) { _, method, arguments ->
+                val args = arguments ?: emptyArray()
+                val name = method.name.substringBefore('-')
+                val result = method.invoke(delegate, *args)
+                when {
+                    name == "listMedia" -> {
+                        successorArrived.set(true)
+                        result
+                    }
+                    name == "chatListRow" && result is ChatListRowFfi ->
+                        if (successorArrived.get()) {
+                            result.copy(
+                                groupIdHex = successorGroupIdHex,
+                                lifecycleState = GroupLifecycleStateFfi.STABLE,
+                                selfMembership = SelfMembershipFfi.MEMBER,
+                            )
+                        } else {
+                            result.copy(lifecycleState = GroupLifecycleStateFfi.REINITIALIZED)
+                        }
+                    name == "groupDetails" && result is GroupDetailsFfi && successorArrived.get() ->
+                        result.copy(
+                            group =
+                                result.group.copy(
+                                    groupIdHex = successorGroupIdHex,
+                                    reinitialized = false,
+                                    disbanded = false,
+                                    selfMembership = SelfMembershipFfi.MEMBER,
+                                ),
+                        )
+                    else -> result
+                }
+            } as MarmotInterface
+        field.set(appState, current.copy(marmot = wrapped))
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun runWithMainLoop(block: suspend CoroutineScope.() -> Unit) =
         runBlocking {
@@ -126,4 +208,8 @@ internal class ChatsControllerRetiredDepartureTest : ComposerExpansionDestructiv
                 Dispatchers.resetMain()
             }
         }
+
+    private companion object {
+        const val SUCCESSOR_GROUP_ID = "successor-group-id-0002"
+    }
 }

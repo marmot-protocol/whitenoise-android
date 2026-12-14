@@ -55,7 +55,11 @@ class SharedFileCleanupWorker(
             runCatchingCancellable {
                 val runningWake =
                     inputData.getLong(KEY_SHARED_CLEANUP_WAKE_MS, Long.MIN_VALUE).takeIf { it != Long.MIN_VALUE }
-                if (cleanSharedFiles(applicationContext, runningWake)) Result.success() else Result.retry()
+                if (cleanSharedFiles(applicationContext, runningWake, fromWorker = true)) {
+                    Result.success()
+                } else {
+                    Result.retry()
+                }
             }.getOrElse { Result.retry() }
         }
 }
@@ -69,6 +73,7 @@ internal suspend fun reconcileSharedFileExpiry(context: Context) {
 internal suspend fun cleanSharedFiles(
     context: Context,
     runningWake: Long? = null,
+    fromWorker: Boolean = false,
 ): Boolean =
     sharedPlaintextMutex.withLock {
         var complete = true
@@ -81,8 +86,11 @@ internal suspend fun cleanSharedFiles(
             onRetained = { earliest = minOf(earliest, it) },
         )
         if (earliest != Long.MAX_VALUE) {
-            if (runningWake != null && sharedFileCleanupWakeBucket(earliest) == runningWake) {
-                // ExistingWorkPolicy.KEEP ignores re-enqueues targeting this still-RUNNING bucket.
+            val sameOrLegacyRunningBucket =
+                fromWorker && (runningWake == null || sharedFileCleanupWakeBucket(earliest) == runningWake)
+            if (sameOrLegacyRunningBucket) {
+                // ExistingWorkPolicy.KEEP ignores re-enqueues targeting this still-RUNNING bucket, and
+                // legacy workers queued before wake_ms existed cannot tell which bucket owns them.
                 complete = false
             } else {
                 scheduleSharedFileCleanup(context, earliest)

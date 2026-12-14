@@ -2626,6 +2626,7 @@
     <string name="checking_invitation">Проверка приглашения…</string>
     <string name="couldnt_check_invitation">Не удалось проверить приглашение</string>
     <string name="toast_leave_not_confirmed_history_kept">Выход не подтверждён. История сохранена.</string>
+    <string name="toast_chat_changed_confirm_departure">Этот чат изменился. История сохранена. Проверьте текущую группу и подтвердите выход.</string>
     <string name="delete_local_does_not_leave">Это не приводит к выходу из чата.</string>
     <string name="user_search_address_unverified">Не удалось подтвердить этот адрес.</string>
     <string name="user_search_address_result">Адрес не подтверждён</string>

@@ -2727,6 +2727,7 @@
     <string name="checking_invitation">Checking invitation…</string>
     <string name="couldnt_check_invitation">Couldn’t check invitation</string>
     <string name="toast_leave_not_confirmed_history_kept">Leave not confirmed. History kept.</string>
+    <string name="toast_chat_changed_confirm_departure">This chat changed. History kept. Review the current group and confirm leaving.</string>
     <string name="delete_local_does_not_leave">This does not leave the chat.</string>
     <string name="onboarding_share_usage_title">Share usage</string>
     <string name="onboarding_share_usage_summary">Which features get used and how fast they respond.</string>

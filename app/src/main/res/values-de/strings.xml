@@ -2536,6 +2536,7 @@
     <string name="checking_invitation">Einladung wird geprüft…</string>
     <string name="couldnt_check_invitation">Einladung konnte nicht geprüft werden</string>
     <string name="toast_leave_not_confirmed_history_kept">Verlassen nicht bestätigt. Verlauf behalten.</string>
+    <string name="toast_chat_changed_confirm_departure">Dieser Chat hat sich geändert. Verlauf behalten. Prüfen Sie die aktuelle Gruppe und bestätigen Sie das Verlassen.</string>
     <string name="delete_local_does_not_leave">Dadurch verlässt du den Chat nicht.</string>
     <string name="user_search_address_unverified">Diese Adresse konnte nicht verifiziert werden.</string>
     <string name="user_search_address_result">Adresse nicht verifiziert</string>

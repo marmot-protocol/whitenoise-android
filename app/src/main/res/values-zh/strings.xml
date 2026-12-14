@@ -2463,6 +2463,7 @@
     <string name="checking_invitation">正在检查邀请…</string>
     <string name="couldnt_check_invitation">无法检查邀请</string>
     <string name="toast_leave_not_confirmed_history_kept">尚未确认退出。历史记录已保留。</string>
+    <string name="toast_chat_changed_confirm_departure">此聊天已更改。历史记录已保留。请查看当前群组并确认退出。</string>
     <string name="delete_local_does_not_leave">此操作不会退出对话。</string>
     <string name="user_search_address_unverified">无法验证此地址。</string>
     <string name="user_search_address_result">地址未验证</string>

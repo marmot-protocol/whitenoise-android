@@ -369,7 +369,7 @@ class DisappearingMessageSweepWorkerTest {
                     now = nowMillis,
                     eligible = { false },
                 ) { throw IOException("not ready") }
-            assertNull(unreadable)
+            assertEquals(expectedBackoff, unreadable)
 
             val mixed =
                 earliestRetentionDeadline(

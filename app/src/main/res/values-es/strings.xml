@@ -2522,6 +2522,7 @@
     <string name="checking_invitation">Comprobando invitación…</string>
     <string name="couldnt_check_invitation">No se pudo comprobar la invitación</string>
     <string name="toast_leave_not_confirmed_history_kept">Salida no confirmada. Se conserva el historial.</string>
+    <string name="toast_chat_changed_confirm_departure">Este chat cambió. Se conserva el historial. Revisa el grupo actual y confirma tu salida.</string>
     <string name="delete_local_does_not_leave">Esto no abandona el chat.</string>
     <string name="user_search_address_unverified">No se pudo verificar esta dirección.</string>
     <string name="user_search_address_result">Dirección no verificada</string>
