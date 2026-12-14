@@ -89,7 +89,10 @@ internal class ConversationNotificationRouting(
         preferences.state
 
     /** Move explicit global defaults as well as custom choices so old child channels stay inactive. */
-    fun moveScopes(aliases: Map<String, String>) = preferences.moveScopes(aliases)
+    fun moveScopes(
+        aliases: Map<String, String>,
+        existingChannels: Set<String>,
+    ) = preferences.moveScopes(aliases, existingChannels)
 
     /** Forgets per-chat category choices for a wiped account's [shortcutIds]. */
     fun forgetShortcuts(shortcutIds: Set<String>) = preferences.forgetShortcuts(shortcutIds)
@@ -338,16 +341,26 @@ internal class ConversationNotificationRoutingPreferences(
         }
 
     /** Merge from disk under the same lock as setting a choice or wiping a conversation. */
-    fun moveScopes(aliases: Map<String, String>) {
+    fun moveScopes(
+        aliases: Map<String, String>,
+        existingChannels: Set<String> = emptySet(),
+    ) {
         synchronized(mutationLock) {
             val current = read(preferences)
             val next = current.toMutableMap()
             for ((key, scope) in current) {
                 val id = aliases[key.shortcutId] ?: continue
                 next.remove(key)
-                next.putIfAbsent(key.copy(shortcutId = id), scope)
+                val child = ConversationNotificationChannels.conversationChannelId(key.category.channel.id, id)
+                val inherited = if (child in existingChannels) ConversationNotificationScope.CUSTOM_FOR_THIS_CHAT else scope
+                next.putIfAbsent(key.copy(shortcutId = id), inherited)
             }
-            if (next != current) check(persist(next)) { "chat notification scopes not saved" }
+            if (next != current && !persist(next)) {
+                // A failed SharedPreferences commit can already have changed the in-memory map.
+                persist(current)
+                error("chat notification scopes not saved")
+            }
+            _state.value = next
         }
     }
 

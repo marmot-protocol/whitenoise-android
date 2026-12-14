@@ -55,12 +55,15 @@ internal suspend fun ChatsController.readChatUpgrade(
 
     if (!current()) return null
     val cleanupEpoch = NotificationChannelWriteGuard.captureEpoch()
-    val record = runCatchingCancellable { read(owner.label, requestedId) }.getOrNull() ?: return null
-    if (current() && record.isStitchedSuccessorOf(requestedId)) {
-        appState.moveChatPreferences(owner, requestedId, record.groupIdHex, cleanupEpoch)
-        if (current()) upgrades.confirm(requestedId, record.groupIdHex)
+    return appState.chatMuteOwner.upgrades.withLookup(owner, requestedId) {
+        if (!current()) return@withLookup null
+        val record = runCatchingCancellable { read(owner.label, requestedId) }.getOrNull() ?: return@withLookup null
+        if (current() && record.isStitchedSuccessorOf(requestedId)) {
+            appState.moveChatPreferences(owner, requestedId, record.groupIdHex, cleanupEpoch)
+            if (current()) upgrades.confirm(requestedId, record.groupIdHex)
+        }
+        record.takeIf { current() }
     }
-    return record.takeIf { current() }
 }
 
 /** The engine carries its own mutes. Only transfer the app's account-scoped presentation choices here. */
@@ -69,17 +72,17 @@ internal suspend fun WhiteNoiseAppState.moveChatPreferences(
     previousId: String,
     currentId: String,
     cleanupEpoch: Long = NotificationChannelWriteGuard.captureEpoch(),
-) {
+): Boolean =
     withContext(Dispatchers.IO) {
         val account = owner.label
         val current = { chatUpgradeOwner(account) == owner }
-        val resources = conversationAlertPreferences.resources
-        if (!current()) return@withContext
+        if (!current()) return@withContext false
         runCatchingCancellable {
+            val resources = conversationAlertPreferences.resources
             // A confirmed local deletion retires captures before it deletes the platform inventory.
             localGroupDeleteCleanupMutex.withLock {
-                if (!upgradeStillAllowed(cleanupEpoch, account, previousId, currentId)) return@withLock
-                val target = resources.begin(account, previousId, currentId, current) ?: return@withLock
+                if (!upgradeStillAllowed(cleanupEpoch, account, previousId, currentId)) return@withLock false
+                val target = resources.begin(account, previousId, currentId, current) ?: return@withLock false
                 val platform =
                     runCatchingCancellable {
                         appContext.copyUpgradedChannels(
@@ -90,7 +93,7 @@ internal suspend fun WhiteNoiseAppState.moveChatPreferences(
                             current,
                         )
                     }.onFailure { appStateDebug(it) { "chat platform upgrade pending" } }
-                if (!current()) return@withLock
+                if (!current()) return@withLock false
                 chatMutePreferences.moveNotifyMode(account, previousId, target)
                 conversationAlertPreferences.moveAlertChoices(account, previousId, target)
                 conversationVibrationPreferences.moveVibrationPattern(account, previousId, target)
@@ -100,10 +103,10 @@ internal suspend fun WhiteNoiseAppState.moveChatPreferences(
                 moveVoiceTake(VoiceNoteKey(account, previousId), VoiceNoteKey(account, target), current) { movedTo ->
                     if (platform.isSuccess) resources.complete(account, previousId, movedTo.groupIdHex, current)
                 }
+                platform.isSuccess && current()
             }
-        }.onFailure { appStateDebug(it) { "chat preferences upgrade pending" } }
+        }.onFailure { appStateDebug(it) { "chat preferences upgrade pending" } }.getOrDefault(false)
     }
-}
 
 /** A removal committed while a native read was suspended invalidates both sides of that read. */
 private fun upgradeStillAllowed(
@@ -277,6 +280,7 @@ internal suspend fun WhiteNoiseAppState.chatPreferenceIds(
 internal suspend fun WhiteNoiseAppState.notificationPreferenceIds(
     owner: String,
     knownIds: Collection<String>,
+    inventoryUnavailable: () -> Unit = {},
 ): Set<String> =
     withContext(Dispatchers.IO) {
         memberMutePreferences.awaitReady()
@@ -285,14 +289,17 @@ internal suspend fun WhiteNoiseAppState.notificationPreferenceIds(
         memberMutePreferences.groupIdsForAccount(owner) +
             conversationVibrationPreferences.groupIdsForAccount(owner) +
             conversationAlertPreferences.groupIdsForAccount(owner, knownIds) +
-            modeIds + pendingResourceIds(owner)
+            modeIds + pendingResourceIds(owner, inventoryUnavailable)
     }
 
 /** Only pending inventory entries need a fresh native read. Completed aliases exist solely for cleanup. */
-private fun WhiteNoiseAppState.pendingResourceIds(owner: String): Set<String> =
+private fun WhiteNoiseAppState.pendingResourceIds(
+    owner: String,
+    unavailable: () -> Unit,
+): Set<String> =
     runCatching {
         conversationAlertPreferences.resources.pending(owner)
-    }.getOrDefault(emptySet())
+    }.onFailure { unavailable() }.getOrDefault(emptySet())
 
 /** A restart can skip retirement. Only compare ids against complete group snapshots, never a viewport. */
 internal suspend fun ChatsController.restoreChatUpgrades(previous: Map<String, AppGroupRecordFfi>) {

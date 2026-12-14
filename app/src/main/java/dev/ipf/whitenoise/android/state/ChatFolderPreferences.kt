@@ -92,7 +92,7 @@ class ChatFolderPreferences(
             val (allChanges, survivingRemovals, survivingPlans) = filterSurvivingWarmPlans(wipes, snapshot, plans)
             val committed =
                 try {
-                    secureStore.commitSnapshotMigrationLocked(allChanges, survivingRemovals)
+                    secureStore.commitSnapshotMigrationLocked(allChanges - fence.supersededKeys, survivingRemovals)
                 } catch (_: GeneralSecurityException) {
                     false
                 }
@@ -456,7 +456,7 @@ class ChatFolderPreferences(
     }
 
     @Suppress("ReturnCount")
-    private fun readAccountFromDisk(account: String): ChatFolderAccountState? {
+    internal fun readAccountFromDisk(account: String): ChatFolderAccountState? {
         val snapshot = secureStore.readSnapshotOffLock() ?: return null
         val (accountState, changes) = computeAccountPlan(account, snapshot.entries)
         val allChanges = LinkedHashMap<String, String?>(snapshot.legacyMissing).apply { putAll(changes) }
@@ -550,7 +550,7 @@ class ChatFolderPreferences(
                     put(folderKey(account, "x", id), secureStore.encodeStringSet(chats))
                 }
             }
-        if (durable) check(secureStore.commitSnapshotMigrationLocked(edits, emptySet())) else writeChangesLocked(edits)
+        if (durable) commitMigratedFolders(edits) else writeChangesLocked(edits)
         _state.value = _state.value + (account to normalized)
     }
 

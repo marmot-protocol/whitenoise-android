@@ -38,11 +38,12 @@ internal fun Context.copyUpgradedChannels(
             ChatUpgradeResources(this).remember(account, listOf(current), stillCurrent)
             check(recordConversationChannelOwners(this, account, aliases.keys + aliases.values))
         }
+        // Persist scope before cloning. A replay must not mistake our copy for a user's legacy choice.
+        routing.moveScopes(aliases, existing)
         replacements.forEach { (source, replacement) ->
             val (id, parent, shortcut) = replacement
             manager.createNotificationChannel(copyChild(source, id, parent, shortcut, previews))
         }
-        routing.moveScopes(aliases)
     }
 }
 

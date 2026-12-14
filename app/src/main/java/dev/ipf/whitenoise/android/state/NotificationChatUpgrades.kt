@@ -69,6 +69,18 @@ internal suspend fun WhiteNoiseAppState.prepareChatPreferences(
  */
 internal class NotificationChatUpgrades {
     private val mutex = Mutex()
+    private val lookups = Array(LOOKUP_STRIPES) { Mutex() }
+
+    /** Order foreground and background reads through publication, without retaining a lock per chat. */
+    suspend fun <T> withLookup(
+        owner: ChatUpgradeOwner,
+        previous: String,
+        lookup: suspend () -> T,
+    ): T {
+        val key = owner to previous.lowercase()
+        return lookups[Math.floorMod(key.hashCode(), lookups.size)].withLock { lookup() }
+    }
+
     private val sessions = mutableMapOf<String, Session>()
 
     @Volatile private var starting: Map<String, ChatUpgradeOwner> = emptyMap()
@@ -127,12 +139,14 @@ internal class NotificationChatUpgrades {
             for (id in preferenceIds) {
                 if (id.equals(incomingId, ignoreCase = true)) continue
                 val epoch = NotificationChannelWriteGuard.captureEpoch()
-                val result = runCatchingCancellable { resolve(identity.label, id) }
-                if (app.chatUpgradeOwner(identity.label) != identity) return
-                if (result.isFailure) complete = false
-                if (incomingId.equals(result.getOrNull(), ignoreCase = true)) {
-                    app.moveChatPreferences(identity, id, incomingId, epoch)
+                val success = app.chatMuteOwner.upgrades.withLookup(identity, id) {
+                    if (app.chatUpgradeOwner(identity.label) != identity) return@withLookup false
+                    val result = runCatchingCancellable { resolve(identity.label, id) }
+                    val matches = incomingId.equals(result.getOrNull(), ignoreCase = true)
+                    result.isSuccess && (!matches || app.moveChatPreferences(identity, id, incomingId, epoch))
                 }
+                if (app.chatUpgradeOwner(identity.label) != identity) return
+                if (!success) complete = false
             }
             if (complete) {
                 checked += incomingId
@@ -156,8 +170,9 @@ internal class NotificationChatUpgrades {
             val session =
                 sessions[owner]?.takeIf { it.current(app) }
                     ?: Session(app, identity).also {
-                        it.preferenceIds = app.notificationPreferenceIds(owner, listOf(incomingId))
-                        sessions[owner] = it
+                        var available = true
+                        it.preferenceIds = app.notificationPreferenceIds(owner, listOf(incomingId)) { available = false }
+                        if (available) sessions[owner] = it else sessions.remove(owner)
                     }
             session.reconcile(app, incomingId, resolve)
         }
@@ -165,5 +180,6 @@ internal class NotificationChatUpgrades {
 
     private companion object {
         const val MAX_CHECKED_CHATS = 256
+        const val LOOKUP_STRIPES = 32
     }
 }
