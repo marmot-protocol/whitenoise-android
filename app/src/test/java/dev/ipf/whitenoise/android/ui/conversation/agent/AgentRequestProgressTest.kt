@@ -23,7 +23,7 @@ class AgentRequestProgressTest {
         val rows = AgentRecordingFixtures.load("codex_approval_allowed", events = 6).mapNotNull { it.projected }
         val approval = rows.single { it.agentItem?.itemType == "approval" }
         val requestId = "ab".repeat(32)
-        val progress = AgentRequestProgress()
+        val progress = AgentRequestProgress { 0L }
         val requests = mutableListOf<String>()
         var complete: (AgentRequestAdmission?) -> Unit = {}
         val sender =
@@ -122,7 +122,7 @@ class AgentRequestProgressTest {
         val rows = AgentRecordingFixtures.load("codex_approval_allowed").mapNotNull { it.projected }
         val words = rows.last { it.agentItem == null && it.sender == AgentRecordingFixtures.AGENT_ID }
         val turn = rows.single { it.agentItem?.itemType == "turn" }
-        val progress = AgentRequestProgress()
+        val progress = AgentRequestProgress { 0L }
         val requestId = "cd".repeat(32)
         progress.begin(turn.messageIdHex, turn.sender)
         progress.completeAdmission(turn.messageIdHex, AgentRequestAdmission(requestId))
@@ -138,7 +138,7 @@ class AgentRequestProgressTest {
     @Test
     fun reopeningDoesNotRestartAnExpiredWait() {
         val (target, request) = approvalRequest(recordedAt = 1uL)
-        val progress = AgentRequestProgress()
+        val progress = AgentRequestProgress { 0L }
         progress.reconcileHistory(AgentNativeRequestHistory(listOf(request)), listOf(target), progress.historyRevision)
         assertEquals(AgentRequestStatus.Idle, progress.status(target.rowId))
         assertTrue(progress.noResponse(target.rowId))
@@ -175,6 +175,24 @@ class AgentRequestProgressTest {
         assertEquals(now + AGENT_REPLY_TIMEOUT_MILLIS - 1, progress.nextDeadline)
     }
 
+    /** On resume, a deadline passed in deep sleep is over even if the scheduled delay has not fired. */
+    @Test
+    fun resumingAfterSleepReleasesOnlyElapsedAdmissions() {
+        var now = 0L
+        val progress = AgentRequestProgress { now }
+        progress.begin("turn", "agent")
+        progress.completeAdmission("turn", AgentRequestAdmission("stop"))
+        val deadline = requireNotNull(progress.nextDeadline)
+        now += 10 * AGENT_REPLY_TIMEOUT_MILLIS
+        progress.expireRequests()
+        assertEquals(0L, progress.waitMillis(deadline))
+        assertTrue(progress.noResponse("turn"))
+        progress.begin("turn", "agent")
+        progress.completeAdmission("turn", AgentRequestAdmission("retry"))
+        progress.expireRequests()
+        assertEquals(AgentRequestStatus.AwaitingAgent, progress.status("turn"))
+    }
+
     /** Count the time already spent waiting and tolerate subsecond precision and clock skew. */
     @Test
     fun restoredWaitKeepsOnlyItsRemainingTime() {
@@ -196,7 +214,7 @@ class AgentRequestProgressTest {
                 kind = 1009uL,
                 tags = listOf(MessageTagFfi(listOf("settles", request.messageIdHex))),
             )
-        val progress = AgentRequestProgress()
+        val progress = AgentRequestProgress { 0L }
         progress.reconcileHistory(
             AgentNativeRequestHistory(listOf(request, settlement.copy(sender = "a3".repeat(32)))),
             listOf(target),

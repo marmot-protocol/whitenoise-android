@@ -8,7 +8,6 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.THREAD_MESSAGE_KIND
-import java.util.concurrent.TimeUnit
 
 /**
  * Local progress of the viewer's answer or control. Admission and agent confirmation are separate.
@@ -23,7 +22,7 @@ internal enum class AgentRequestStatus {
 @Stable
 @Suppress("TooManyFunctions") // One tracked request lifecycle for generic actions and model selections.
 internal class AgentRequestProgress(
-    private val elapsedMillis: () -> Long = { TimeUnit.NANOSECONDS.toMillis(System.nanoTime()) },
+    private val elapsedMillis: () -> Long = SystemClock::elapsedRealtime,
 ) {
     private data class Pending(
         val agent: String,

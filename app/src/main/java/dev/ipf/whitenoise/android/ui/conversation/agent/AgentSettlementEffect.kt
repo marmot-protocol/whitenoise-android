@@ -6,6 +6,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.ipf.marmotkit.AgentItemStateFfi
 import dev.ipf.marmotkit.MessageUpdateFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
@@ -56,6 +58,8 @@ internal fun ObserveAgentSettlementEvents(
 ) {
     val account = controller.conversationAccountRef ?: return
     val group = controller.group.groupIdHex
+    // Coroutine delays pause in deep sleep. Recheck elapsed time as soon as the user returns.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { progress.expireRequests() }
     val deadline = progress.nextDeadline
     LaunchedEffect(progress, deadline) {
         if (deadline != null) {
