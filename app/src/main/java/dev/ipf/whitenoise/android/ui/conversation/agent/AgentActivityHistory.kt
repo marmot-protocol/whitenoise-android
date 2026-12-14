@@ -55,6 +55,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** The sheet owns a live history window separate from the chat's viewport and paging. */
 @Composable
@@ -133,7 +134,8 @@ private fun activeAgentSessions(
     if (visible.isEmpty()) return emptyMap()
     val group = controller.group.groupIdHex
     val changes = remember(controller, account, group) { Channel<Unit>(Channel.CONFLATED) }
-    var selected by remember(changes, visible) { mutableStateOf(emptyMap<String, String>()) }
+    // Kept across page changes, so a failed read after one keeps the ids of senders still visible.
+    var selected by remember(changes) { mutableStateOf(emptyMap<String, String>()) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(changes, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -148,7 +150,7 @@ private fun activeAgentSessions(
             }
         }
     }
-    return selected
+    return remember(selected, visible) { selected.filterKeys { sender -> visible.any { it.first == sender } } }
 }
 
 /**
@@ -171,7 +173,8 @@ private suspend fun WhiteNoiseAppState.readActiveAgentSessions(
 
 /**
  * Publishes [read] at once, or after [AGENT_SESSION_REFRESH_MS] when [refresh], and again that long after each request
- * on [changes]. A failed read publishes nothing and is retried, so the last result stays until a read succeeds.
+ * on [changes]. A failed read publishes nothing and is retried with the selector's backoff, or sooner on a request, so
+ * the last result stays until a read succeeds.
  */
 internal suspend fun <T : Any> agentSessionReads(
     changes: ReceiveChannel<Unit>,
@@ -180,10 +183,20 @@ internal suspend fun <T : Any> agentSessionReads(
     publish: (T) -> Unit,
 ) {
     if (refresh) delay(AGENT_SESSION_REFRESH_MS)
-    publish(readUntilSuccess(read = read))
-    for (ignored in changes) {
-        delay(AGENT_SESSION_REFRESH_MS)
-        publish(readUntilSuccess(read = read))
+    var retry = AGENT_SELECTOR_RETRY_MS
+    while (true) {
+        val result = read()
+        val next =
+            if (result != null) {
+                publish(result)
+                retry = AGENT_SELECTOR_RETRY_MS
+                changes.receiveCatching()
+            } else {
+                withTimeoutOrNull(retry) { changes.receiveCatching() }
+                    .also { retry = (retry * 2).coerceAtMost(AGENT_SELECTOR_RETRY_MAX_MS) }
+            }
+        if (next?.isClosed == true) return
+        if (next != null) delay(AGENT_SESSION_REFRESH_MS)
     }
 }
 

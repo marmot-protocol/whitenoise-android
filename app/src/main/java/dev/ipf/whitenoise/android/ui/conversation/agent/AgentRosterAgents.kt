@@ -18,18 +18,23 @@ internal fun rosterKnownAgents(
         .filter { !it.equals(viewerHex, ignoreCase = true) && knownAgents.contains(it) }
 
 /**
- * The chat's current members this device knows as agents. Agent controls start from these as well as the agents in
- * the loaded rows, so an agent whose rows are all older than the loaded timeline keeps its controls, and an agent that
- * leaves the roster drops out. Callers still filter blocked and unresolved agents. Empty while the chat belongs to an
- * account other than the one whose known agents are provided.
+ * The chat's current members this device knows as agents, without blocked or unresolved ones. Agent controls start
+ * from these as well as the agents in the loaded rows, so an agent whose rows are all older than the loaded timeline
+ * keeps its controls, and an agent that leaves the roster drops out. Empty while the chat belongs to an account other
+ * than the one whose known agents are provided.
  */
 @Composable
 internal fun rememberRosterAgents(controller: ConversationController): List<String> {
     val known = LocalKnownAgentAccounts.current
     val members = controller.members
     val viewer = controller.conversationAccountIdHex
-    val sameAccount = controller.conversationAccountRef == controller.appState.activeAccountRef
-    return remember(known, members, viewer, sameAccount) {
-        if (sameAccount) rosterKnownAgents(members, viewer, known) else emptyList()
-    }
+    val account = controller.conversationAccountRef
+    val sameAccount = account == controller.appState.activeAccountRef
+    val roster =
+        remember(known, members, viewer, sameAccount) {
+            if (sameAccount) rosterKnownAgents(members, viewer, known) else emptyList()
+        }
+    // Read while composing so a block-list change recomposes the callers.
+    val blocks = controller.appState.runtimeMirrors.blocks
+    return roster.filterNot { blocks.isBlockedOrUnresolved(account, it) }
 }

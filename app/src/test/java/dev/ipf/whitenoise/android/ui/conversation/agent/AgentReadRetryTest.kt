@@ -72,6 +72,27 @@ class AgentReadRetryTest {
             job.cancel()
         }
 
+    /** A request during a retry wait reads after the refresh delay instead of waiting out the backoff. */
+    @Test
+    fun requestDuringRetryWaitReadsSooner() =
+        runTest {
+            val changes = Channel<Unit>(Channel.CONFLATED)
+            val published = mutableListOf<Long>()
+            var failing = true
+            val job =
+                launch {
+                    agentSessionReads(changes, refresh = false, { currentTime.takeUnless { failing } }) {
+                        published += it
+                    }
+                }
+            advanceTimeBy(1_000L)
+            failing = false
+            changes.trySend(Unit)
+            advanceTimeBy(AGENT_SESSION_REFRESH_MS + 1)
+            assertEquals(listOf(1_000L + AGENT_SESSION_REFRESH_MS), published)
+            job.cancel()
+        }
+
     /** A refresh waits the session refresh delay before its first read. */
     @Test
     fun refreshWaitsBeforeReading() =

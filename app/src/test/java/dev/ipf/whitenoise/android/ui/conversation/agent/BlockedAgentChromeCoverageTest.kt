@@ -87,22 +87,27 @@ class BlockedAgentChromeCoverageTest {
         var working = listOf<AgentItem>()
         var commands = listOf<dev.ipf.whitenoise.android.core.agent.AgentCommandSet>()
         var slots = listOf<AgentSelectorSlot>()
+        var roster = listOf<String>()
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalKnownAgentAccounts provides KnownAgentAccounts.of(listOf(AgentRecordingFixtures.AGENT_ID)),
             ) {
                 working = rememberWorkingAgentTurns(controller, state)
                 commands = rememberAgentCommandSets(controller)
-                slots = rememberAgentSelectorAgents(state, controller, rememberRosterAgents(controller))
+                roster = rememberRosterAgents(controller)
+                slots = rememberAgentSelectorAgents(state, controller, roster)
             }
         }
         composeRule.mainClock.advanceTimeBy(1_000L)
         composeRule.waitForIdle()
-        assertTrue(working.isEmpty() && commands.isEmpty() && slots.isEmpty())
+        // The roster seed also names the chat's agents in the activity entry, so it leaves the blocked agent out.
+        assertTrue(roster.isEmpty() && working.isEmpty() && commands.isEmpty() && slots.isEmpty())
 
         // Unblocking lets the roster seed the same controls.
         composeRule.runOnIdle { installBlockList(state, revision = 2uL, blocked = null) }
-        composeRule.waitUntil(15_000L) { working.isNotEmpty() && commands.isNotEmpty() && slots.isNotEmpty() }
+        composeRule.waitUntil(15_000L) {
+            roster.isNotEmpty() && working.isNotEmpty() && commands.isNotEmpty() && slots.isNotEmpty()
+        }
     }
 
     private fun assertChromeSuppressed(
