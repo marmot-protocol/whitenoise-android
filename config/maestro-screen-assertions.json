@@ -7556,6 +7556,65 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyWarning.kt",
+      "symbol": "PeerKeyDialog",
+      "bindings": [
+        {
+          "case": "presentation-modal-trust-peer",
+          "selector": {
+            "text": "I verified this",
+            "id": "confirmation.confirm"
+          },
+          "scope": "Review a changed contact key, cancel without granting trust, reopen and confirm only the observed key in a disposable callback.",
+          "entry_assertion": {
+            "text": "I verified this",
+            "id": "confirmation.confirm"
+          },
+          "opened_by": {
+            "text": "Review"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
+      "symbol": "UpgradeComposerNotice",
+      "bindings": [
+        {
+          "case": "presentation-modal-trust-upgrade",
+          "selector": {
+            "text": "Stop waiting for this chat\\?"
+          },
+          "scope": "Open the missing successor confirmation, cancel and reopen, then record dismissal without changing a real group.",
+          "entry_assertion": {
+            "text": "Stop waiting for this chat\\?"
+          },
+          "opened_by": {
+            "text": "Dismiss"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt",
+      "symbol": "SignInKeyDecision",
+      "bindings": [
+        {
+          "case": "presentation-modal-trust-signin",
+          "selector": {
+            "id": "sign_in.reject.confirm"
+          },
+          "scope": "Review a simulated different-key sign-in, cancel rejection and return to review before confirming. No real sign-in response is sent.",
+          "entry_assertion": {
+            "id": "sign_in.reject.confirm"
+          },
+          "opened_by": {
+            "id": "sign_in.reject"
+          }
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt",
       "symbol": "SignInReviewDialog",
       "bindings": [],

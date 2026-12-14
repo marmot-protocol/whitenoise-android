@@ -169,6 +169,10 @@ class MarmotKitRecoveryQualificationTest {
             relay.advertiseComparison = argument("advertiseComparison") == "true"
             val group = establishedGroup()
             val sender = group.sender
+            // Isolate the commit in its second. The earlier prefix can prove a larger observed count.
+            delay(1_100L)
+            sender.runtime.sendText(sender.account.label, group.id, "before-commit")
+            delay(1_100L)
             relay.withholdNextPublicationOfKind = GROUP_MESSAGE_KIND
             sender.runtime.updateGroupProfile(sender.account.label, group.id, RENAMED, null)
             val commit = checkNotNull(relay.withheldEventId()) { "the rename commit was not withheld" }
@@ -184,7 +188,9 @@ class MarmotKitRecoveryQualificationTest {
             awaitEpochGap(group.receiver, group.id)
             close(sender)
             close(group.receiver)
-            relay.releaseWithheld()
+            // Sparse history may otherwise be proved by count alone, without a single comparison.
+            val partial = !relay.advertiseComparison && argument("partialCommit") != "false"
+            relay.releaseWithheld(partialUntilComparison = partial)
             val receiver = reopen(group.receiver)
 
             val expected = after.toSet() + tail
@@ -211,6 +217,7 @@ class MarmotKitRecoveryQualificationTest {
             }
             val failures = if (relay.refuseComparison) relay.refusedComparisons() else relay.ignoredComparisons()
             assertTrue("the relay never failed a comparison", failures > 0)
+            if (partial) assertTrue("expected a comparison for the late commit", relay.compared(commit))
             val windows = relay.queriesThatReturned(commit)
             assertTrue(
                 "expected only bounded group history to return the late commit",

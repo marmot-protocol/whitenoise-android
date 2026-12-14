@@ -75,9 +75,14 @@ internal class LoopbackNostrRelay(
     @Volatile var withholdNextPublicationOfKind: Int? = null
 
     private var withheld: JSONObject? = null
+    private var partialCommit: JSONObject? = null
+    private var comparedCommit: String? = null
     private val refusedComparisonCount = AtomicInteger()
     private val ignoredComparisonCount = AtomicInteger()
     private val deliveriesBySubscription = ConcurrentHashMap<String, MutableSet<String>>()
+
+    /** The partial page is complete only after this group and second actually reached NEG-OPEN. */
+    fun compared(eventId: String): Boolean = synchronized(lock) { comparedCommit == eventId }
 
     /** The id of the publication currently withheld, if any. */
     fun withheldEventId(): String? = synchronized(lock) { withheld?.getString("id") }
@@ -86,10 +91,11 @@ internal class LoopbackNostrRelay(
      * Stores the withheld publication as a commit that reached the relay long after it was created: queries can
      * return it, but no live subscription receives it, because its timestamp is older than their cursors.
      */
-    fun releaseWithheld(): String =
+    fun releaseWithheld(partialUntilComparison: Boolean = false): String =
         synchronized(lock) {
             val event = checkNotNull(withheld) { "nothing was withheld" }
             withheld = null
+            if (partialUntilComparison) partialCommit = event
             events[event.getString("id")] = event
             event.getString("id")
         }
@@ -354,6 +360,14 @@ internal class LoopbackNostrRelay(
 
         /** Refuses a NIP-77 comparison with NEG-ERR, or ignores it as a relay without NIP-77 does. */
         private fun handleComparison(message: JSONArray) {
+            synchronized(lock) {
+                val event = partialCommit
+                val filter = message.optJSONObject(2)
+                if (event != null && filter != null && comparesCommit(event, filter)) {
+                    comparedCommit = event.getString("id")
+                    partialCommit = null
+                }
+            }
             if (refuseComparison) {
                 refusedComparisonCount.incrementAndGet()
                 sendJson(JSONArray().put("NEG-ERR").put(message.getString(1)).put("blocked: comparison unsupported"))
@@ -438,11 +452,20 @@ internal class LoopbackNostrRelay(
                 val query = "$id#${queryCounter.incrementAndGet()}"
                 answeredFilters[query] = filters.map { JSONObject(it.toString()) }
                 val answered = deliveriesBySubscription.getOrPut(query) { ConcurrentHashMap.newKeySet() }
+                val pending = partialCommit?.getString("id")
+                var partial = false
                 stored(filters).forEach {
+                    if (it.getString("id") == pending) {
+                        partial = true
+                        return@forEach
+                    }
                     answered += it.getString("id")
                     sendJson(JSONArray().put("EVENT").put(id).put(it))
                 }
-                sendJson(JSONArray().put("EOSE").put(id))
+                // NIP-67: an incomplete page must not count as proof that the whole window was read.
+                val end = JSONArray().put("EOSE").put(id)
+                if (partial) end.put(JSONArray().put("more"))
+                sendJson(end)
             }
         }
 
@@ -540,6 +563,19 @@ internal class LoopbackNostrRelay(
         const val LENGTH_16 = 126
         const val LENGTH_64 = 127
         const val BYTE_MASK = 0xff
+
+        /** A comparison for another account, route, or larger interval cannot satisfy the gap probe. */
+        fun comparesCommit(
+            event: JSONObject,
+            filter: JSONObject,
+        ): Boolean {
+            val timestamp = event.getLong("created_at")
+            return filter.has("#h") &&
+                filter.has("kinds") &&
+                filter.optLong("since", -1L) == timestamp &&
+                filter.optLong("until", -1L) == timestamp &&
+                matches(event, filter)
+        }
 
         /** Applies the Nostr filter fields generated identities use, as `fixture_relay.py` does. */
         @Suppress("ReturnCount")

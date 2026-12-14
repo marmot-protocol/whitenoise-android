@@ -61,6 +61,7 @@ internal fun MaestroDisclosureModalPresentation(fixture: MaestroPresentationFixt
             } else {
                 UnavailableRecordingPresentation(fixture)
             }
+        "trust" -> MaestroTrustPresentation(fixture)
         "nostr" -> LinkedImagePresentation(fixture)
         else -> OtherModalPresentation(fixture)
     }

@@ -1,0 +1,24 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+name: presentation-modal-trust-upgrade
+---
+- runFlow: ../fixtures/emulator-interruption.yaml
+- assertVisible:
+    text: "Dismiss"
+- tapOn:
+    text: "Dismiss"
+- assertVisible:
+    text: "Stop waiting for this chat\\?"
+- tapOn:
+    id: "confirmation.cancel"
+- assertNotVisible:
+    text: "Stop waiting for this chat\\?"
+- assertVisible:
+    text: "Dismiss"
+- tapOn:
+    text: "Dismiss"
+- assertVisible:
+    text: "Stop waiting for this chat\\?"
+- tapOn:
+    id: "confirmation.confirm"
+- assertVisible:
+    id: "presentation.complete"
