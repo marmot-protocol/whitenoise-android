@@ -8,4 +8,5 @@
         <item quantity="one">Personnalisé dans %1$d discussion</item>
         <item quantity="other">Personnalisé dans %1$d discussions</item>
     </plurals>
+    <string name="setting_value_with_source">%1$s · %2$s</string>
 </resources>

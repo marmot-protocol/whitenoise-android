@@ -152,7 +152,10 @@ class ScopedSettingsStoreTest {
 
     private fun store() = ScopedSettingsStore(preferences, Mutex(), Dispatchers.Unconfined)
 
-    private fun owners(store: ScopedSettingsStore) = store.snapshot.keys.mapNotNullTo(mutableSetOf()) { ScopedPreferenceKey.parse(it)?.owner }
+    private fun owners(store: ScopedSettingsStore): Set<SettingOwner> {
+        val keys = store.snapshot.keys
+        return keys.mapNotNullTo(mutableSetOf()) { ScopedPreferenceKey.parse(it)?.owner }
+    }
 
     private fun account(
         label: String,

@@ -74,9 +74,8 @@ internal data class ScopedPreferenceKey private constructor(
 
         /** Parses a canonical stored key, or returns null for any other key, including non-canonical spellings. */
         fun parse(key: String): ScopedPreferenceKey? {
-            if (!key.startsWith(SCOPED_SETTINGS_KEY_PREFIX)) return null
-            val rest = key.substring(SCOPED_SETTINGS_KEY_PREFIX.length)
-            if (rest.length < 2 || rest[1] != SEPARATOR) return null
+            val rest = key.removePrefix(SCOPED_SETTINGS_KEY_PREFIX).takeIf { it.length < key.length }
+            if (rest == null || rest.length < 2 || rest[1] != SEPARATOR) return null
             val body = rest.substring(2)
             val parsed =
                 when (rest[0]) {
@@ -98,11 +97,12 @@ internal data class ScopedPreferenceKey private constructor(
             val labelEnd = length?.let { lengthEnd + 1 + it }
             if (labelEnd == null || labelEnd >= body.length || body[labelEnd] != SEPARATOR) return null
             val label = body.substring(lengthEnd + 1, labelEnd)
-            val parts = body.substring(labelEnd + 1).split(SEPARATOR)
-            if (parts.size != trailingParts) return null
-            val owner = SettingOwner(label, parts[0])
-            val scope = if (trailingParts == 2) SettingScope.Account(owner) else SettingScope.Chat(owner, parts[1])
-            return of(scope, parts.last())
+            val parts = body.substring(labelEnd + 1).split(SEPARATOR).takeIf { it.size == trailingParts }
+            return parts?.let {
+                val owner = SettingOwner(label, it[0])
+                val scope = if (trailingParts == 2) SettingScope.Account(owner) else SettingScope.Chat(owner, it[1])
+                of(scope, it.last())
+            }
         }
 
         /** [owner] with its account ID normalized, or null when the label is blank or the ID unusable. */

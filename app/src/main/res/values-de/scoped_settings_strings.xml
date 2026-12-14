@@ -8,4 +8,5 @@
         <item quantity="one">In %1$d Chat angepasst</item>
         <item quantity="other">In %1$d Chats angepasst</item>
     </plurals>
+    <string name="setting_value_with_source">%1$s · %2$s</string>
 </resources>

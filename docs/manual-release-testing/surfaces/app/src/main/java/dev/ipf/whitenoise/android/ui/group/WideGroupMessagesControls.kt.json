@@ -74,6 +74,14 @@
         "test_ids": [
           "SET-102"
         ]
+      },
+      {
+        "surface": "string:setting_value_with_source",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/WideGroupMessagesControls.kt",
+        "anchor": "R.string.setting_value_with_source",
+        "test_ids": [
+          "SET-102"
+        ]
       }
     ],
     "composable_surfaces": [

@@ -96,6 +96,22 @@ class WideGroupMessagesPreferencesTest {
             assertEquals(ResolvedSetting(false, SettingSource.Factory, null), state.wideGroupMessagesForChat("group-1"))
         }
 
+    /** Chat removal retires the legacy key in its own commit, so an import that failed first cannot restore it. */
+    @Test
+    fun chatRemovalWithoutImportStillRetiresLegacyChoice() =
+        runBlocking {
+            val legacyKey = "${WideGroupMessagesPreferences.CHAT_KEY_PREFIX}account-a:group-1"
+            preferences.edit().putBoolean(legacyKey, true).commit()
+            val state = appState()
+            val legacy = WideGroupMessagesPreferences.migration.chatKeys(" account-a", "GROUP-1")
+
+            state.scopedSettings.removeChat("account-a", "group-1", legacy).getOrThrow()
+            state.save(SettingScope.Chat(owner("account-a", "aa"), "group-2"), true)
+
+            assertFalse(preferences.contains(legacyKey))
+            assertEquals(ResolvedSetting(false, SettingSource.Factory, null), state.wideGroupMessagesForChat("group-1"))
+        }
+
     /** A save queued for an account that has left the account list writes nothing for it. */
     @Test
     fun saveForDepartedAccountIsDropped() {

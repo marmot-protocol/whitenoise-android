@@ -13,7 +13,13 @@ private val SCOPED_SETTINGS_MIGRATIONS: Map<String, ScopedSettingsMigration> =
 internal fun WhiteNoiseAppState.settingOwner(accountRef: String? = activeAccountRef): SettingOwner? =
     accountRef?.let { label -> accounts.firstOrNull { it.label == label } }?.let(::settingOwnerOf)
 
-private fun settingOwnerOf(account: AccountSummaryFfi): SettingOwner? = ScopedPreferenceKey.normalizedOwner(SettingOwner(account.label, account.accountIdHex))
+/** The scoped settings owners of every loaded account. */
+private fun WhiteNoiseAppState.owners(): List<SettingOwner> = accounts.mapNotNull(::settingOwnerOf)
+
+private fun settingOwnerOf(account: AccountSummaryFfi): SettingOwner? {
+    val owner = SettingOwner(account.label, account.accountIdHex)
+    return ScopedPreferenceKey.normalizedOwner(owner)
+}
 
 /**
  * The effective value of [key] at [at]. Until a scope's legacy import commits, its legacy value still applies, so
@@ -47,7 +53,7 @@ private fun <T : Any> WhiteNoiseAppState.legacyValue(
 }
 
 /** Imports every pending legacy setting family for the device and [owners]. */
-internal suspend fun WhiteNoiseAppState.migrateScopedSettings(owners: List<SettingOwner> = accounts.mapNotNull(::settingOwnerOf)): Result<Unit> =
+internal suspend fun WhiteNoiseAppState.migrateScopedSettings(owners: List<SettingOwner> = owners()): Result<Unit> =
     SCOPED_SETTINGS_MIGRATIONS.values
         .map { scopedSettings.migrate(it, owners) }
         .firstOrNull { it.isFailure } ?: Result.success(Unit)
@@ -73,22 +79,26 @@ internal suspend fun <T : Any> WhiteNoiseAppState.saveSetting(
     at: SettingScope,
     value: T?,
 ): Result<Unit> {
-    migrateScopedSettings().onFailure { return Result.failure(it) }
-    if (value == null) return scopedSettings.clear(key, at)
-    return scopedSettings.set(key, at, value) { owner -> accounts.any { settingOwnerOf(it) == owner } }
+    val imported = migrateScopedSettings()
+    return when {
+        imported.isFailure -> imported
+        value == null -> scopedSettings.clear(key, at)
+        else -> scopedSettings.set(key, at, value) { owner -> accounts.any { settingOwnerOf(it) == owner } }
+    }
 }
 
 /**
- * Removes every setting of chat [groupIdHex] under account [label]. Pending legacy imports run first, so no legacy
- * choice is left to bring the deleted chat's value back.
+ * Removes every setting of chat [groupIdHex] under account [label] and retires its legacy keys in the same commit, so
+ * a later import cannot bring the deleted chat's value back. Pending imports run first, so another account that read
+ * the same legacy key keeps its choice; if that import fails, its copy of this chat's choice is dropped with the key.
  */
 internal suspend fun WhiteNoiseAppState.removeChatSettings(
     label: String,
     groupIdHex: String,
 ): Result<Unit> {
-    val imported = migrateScopedSettings()
-    val removed = scopedSettings.removeChat(label, groupIdHex)
-    return imported.takeIf { it.isFailure } ?: removed
+    migrateScopedSettings()
+    val legacy = SCOPED_SETTINGS_MIGRATIONS.values.flatMapTo(mutableSetOf()) { it.chatKeys(label, groupIdHex) }
+    return scopedSettings.removeChat(label, groupIdHex, legacy)
 }
 
 /** Saves like [saveSetting] without blocking the caller; a failed save keeps the old value and says so. */

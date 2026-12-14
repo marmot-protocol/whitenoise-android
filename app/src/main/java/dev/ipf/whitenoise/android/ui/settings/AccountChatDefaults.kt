@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.WIDE_GROUP_MESSAGES_SETTING
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.overrideCount
 import dev.ipf.whitenoise.android.state.settingOwner
 import dev.ipf.whitenoise.android.state.updateWideGroupMessagesForAccount
 import dev.ipf.whitenoise.android.state.wideGroupMessagesForAccount
@@ -34,10 +35,12 @@ internal fun LazyListScope.accountChatDefaultsItems(appState: WhiteNoiseAppState
 
 @Composable
 private fun AccountChatDefaultsGroup(appState: WhiteNoiseAppState) {
-    val owner = appState.settingOwner() ?: return
-    val resolved = appState.wideGroupMessagesForAccount() ?: return
+    val accountRef = appState.activeAccountRef
+    val owner = appState.settingOwner(accountRef) ?: return
+    val resolved = appState.wideGroupMessagesForAccount(accountRef) ?: return
     val customized = appState.scopedSettings.overrideCount(owner, setOf(WIDE_GROUP_MESSAGES_SETTING))
-    var choosing by rememberSaveable { mutableStateOf(false) }
+    // Keyed on the account so a switch closes the dialog instead of saving the choice to the new account.
+    var choosing by rememberSaveable(accountRef) { mutableStateOf(false) }
     SettingsGroup(destination = SettingsDetail.Account, surface = "account-chat-defaults") {
         row("wide_group_messages") { context ->
             SettingsLink(
@@ -60,7 +63,7 @@ private fun AccountChatDefaultsGroup(appState: WhiteNoiseAppState) {
             explicit = resolved.explicitValue,
             parent = appState.wideGroupMessagesForDevice(),
             onDismiss = { choosing = false },
-            onSelect = { appState.updateWideGroupMessagesForAccount(it) },
+            onSelect = { appState.updateWideGroupMessagesForAccount(it, accountRef) },
         )
     }
 }

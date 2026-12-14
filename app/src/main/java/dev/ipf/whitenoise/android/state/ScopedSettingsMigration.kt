@@ -16,6 +16,8 @@ internal class ScopedSettingsMigration(
     val markerId: String,
     val device: (raw: Map<String, *>) -> LegacyImport,
     val owner: (raw: Map<String, *>, owner: SettingOwner, owners: List<SettingOwner>) -> LegacyImport,
+    /** Legacy keys that held chat [groupIdHex]'s choice under account [label], retired when the chat is deleted. */
+    val chatKeys: (label: String, groupIdHex: String) -> Set<String> = { _, _ -> emptySet() },
 )
 
 private const val MIGRATION_MARKER_VALUE = "1"

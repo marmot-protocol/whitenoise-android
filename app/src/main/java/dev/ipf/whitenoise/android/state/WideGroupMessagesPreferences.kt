@@ -33,6 +33,7 @@ internal object WideGroupMessagesPreferences {
             markerId = "migration.wide_group_messages",
             device = { raw -> importDevice(raw) },
             owner = { raw, owner, owners -> importChats(raw, owner, owners) },
+            chatKeys = { label, groupIdHex -> legacyChatKeys(label, groupIdHex) },
         )
 
     private fun importDevice(raw: Map<String, *>): LegacyImport {
@@ -64,7 +65,15 @@ internal object WideGroupMessagesPreferences {
         return LegacyImport(values, retire)
     }
 
-    private fun chatKey(scope: SettingScope.Chat): String? = ScopedPreferenceKey.encode(scope, WIDE_GROUP_MESSAGES_SETTING.id)
+    private fun chatKey(scope: SettingScope.Chat): String? {
+        val id = WIDE_GROUP_MESSAGES_SETTING.id
+        return ScopedPreferenceKey.encode(scope, id)
+    }
+
+    private fun legacyChatKeys(
+        label: String,
+        groupIdHex: String,
+    ): Set<String> = normalizedLowerHex(groupIdHex)?.let { setOf("$CHAT_KEY_PREFIX${label.trim()}:$it") }.orEmpty()
 
     /** The group of a legacy chat key written for trimmed label [account], or null for any other key. */
     private fun legacyChatGroup(

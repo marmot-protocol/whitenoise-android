@@ -7,4 +7,5 @@
     <plurals name="setting_customized_in_chats">
         <item quantity="other">已在 %1$d 個聊天中自訂</item>
     </plurals>
+    <string name="setting_value_with_source">%1$s · %2$s</string>
 </resources>

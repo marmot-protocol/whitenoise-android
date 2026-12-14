@@ -8,4 +8,5 @@
         <item quantity="one">%1$d sohbette özelleştirildi</item>
         <item quantity="other">%1$d sohbette özelleştirildi</item>
     </plurals>
+    <string name="setting_value_with_source">%1$s · %2$s</string>
 </resources>

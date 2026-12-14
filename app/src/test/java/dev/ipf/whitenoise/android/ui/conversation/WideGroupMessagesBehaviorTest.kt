@@ -547,7 +547,9 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
         composeRule.onNodeWithTag(ACCOUNT_WIDE_GROUP_MESSAGES_ROW_TAG).performScrollTo().performClick()
         composeRule.onNode(hasText("Uses the device setting") and hasAnyAncestor(isDialog())).assertExists()
         composeRule.onNode(hasText("On") and hasAnyAncestor(isDialog())).performClick()
-        composeRule.waitUntil(WRITE_TIMEOUT_MS) { appState.wideGroupMessagesForAccount()?.explicitValue == true }
+        composeRule.waitUntil(WRITE_TIMEOUT_MS) {
+            appState.wideGroupMessagesForAccount("account-a")?.explicitValue == true
+        }
 
         val inherited = appState.wideGroupMessagesForChat("group-new")
         assertEquals(true, inherited.value)

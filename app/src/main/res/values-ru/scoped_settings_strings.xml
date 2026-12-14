@@ -10,4 +10,5 @@
         <item quantity="many">Изменено в %1$d чатах</item>
         <item quantity="other">Изменено в %1$d чата</item>
     </plurals>
+    <string name="setting_value_with_source">%1$s · %2$s</string>
 </resources>

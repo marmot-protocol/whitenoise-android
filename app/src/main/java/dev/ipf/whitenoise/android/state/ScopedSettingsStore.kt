@@ -27,6 +27,9 @@ internal data class ScopedSettingsEdit(
     val removes: Set<String> = emptySet(),
 )
 
+/** Builds one store edit from the committed `ss1:` snapshot and the raw preferences, or null for nothing to do. */
+internal typealias ScopedSettingsPrepare = (snapshot: Map<String, String>, raw: Map<String, *>) -> ScopedSettingsEdit?
+
 /**
  * Device, account and chat setting values in the main preferences' `ss1:` namespace.
  *
@@ -103,51 +106,11 @@ internal class ScopedSettingsStore(
         return edit { _, _ -> ScopedSettingsEdit(removes = setOf(stored)) }
     }
 
-    /** Distinct chats of [owner] holding an explicit valid value for any of [keys], equal-to-parent values included. */
-    fun overrideCount(
-        owner: SettingOwner,
-        keys: Set<SettingKey<*>>,
-    ): Int {
-        val normalized = ScopedPreferenceKey.normalizedOwner(owner) ?: return 0
-        val byId = keys.associateBy { it.id }
-        return snapshot.entries
-            .mapNotNullTo(mutableSetOf()) { (stored, value) ->
-                val parsed = ScopedPreferenceKey.parse(stored)
-                val scope = parsed?.scope as? SettingScope.Chat
-                val key = parsed?.let { byId[it.settingId] }
-                scope?.groupIdHex?.takeIf { scope.owner == normalized && key?.codec?.decode(value) != null }
-            }.size
-    }
-
-    /** Removes every value of each owner [remove] accepts; device values and unrecognized keys stay. */
-    suspend fun removeOwners(remove: (SettingOwner) -> Boolean): Result<Unit> =
-        edit { snapshot, _ ->
-            val removed =
-                snapshot.keys.filterTo(mutableSetOf()) { ScopedPreferenceKey.parse(it)?.owner?.let(remove) == true }
-            ScopedSettingsEdit(removes = removed).takeIf { removed.isNotEmpty() }
-        }
-
-    /** Removes every chat value for [groupIdHex] under account [label], whichever account ID it was bound to. */
-    suspend fun removeChat(
-        label: String,
-        groupIdHex: String,
-    ): Result<Unit> {
-        val group = ScopedPreferenceKey.normalizedId(groupIdHex) ?: return Result.success(Unit)
-        return edit { snapshot, _ ->
-            val removed =
-                snapshot.keys.filterTo(mutableSetOf()) { stored ->
-                    val scope = ScopedPreferenceKey.parse(stored)?.scope as? SettingScope.Chat
-                    scope != null && scope.owner.label == label && scope.groupIdHex == group
-                }
-            ScopedSettingsEdit(removes = removed).takeIf { removed.isNotEmpty() }
-        }
-    }
-
     /**
      * Runs one serialized transaction: [prepare] reads the committed `ss1:` snapshot and the raw preferences under the
      * lock and returns the edit, or null for nothing to do. The snapshot is published only after a durable commit.
      */
-    suspend fun edit(prepare: (snapshot: Map<String, String>, raw: Map<String, *>) -> ScopedSettingsEdit?): Result<Unit> =
+    suspend fun edit(prepare: ScopedSettingsPrepare): Result<Unit> =
         commitMutex.withLock {
             withContext(NonCancellable + ioDispatcher) {
                 val current = committed.value
@@ -207,23 +170,29 @@ internal class ScopedSettingsStore(
         }
     }
 
-    private fun loadPreferences(): Map<String, *> = runCatching { preferences.all }.getOrDefault(emptyMap<String, Any?>())
-
-    private fun scopedValues(raw: Map<String, *>): Map<String, String> =
-        raw.entries
-            .filter { (key, value) -> key.startsWith(SCOPED_SETTINGS_KEY_PREFIX) && value is String }
-            .associate { (key, value) -> key to value as String }
-
-    private fun legacyValues(raw: Map<String, *>): Map<String, *> = raw.filterKeys { !it.startsWith(SCOPED_SETTINGS_KEY_PREFIX) }
-
-    private fun storedKey(
-        key: SettingKey<*>,
-        at: SettingScope,
-    ): String? = ScopedPreferenceKey.encode(at, key.id)?.takeIf { at.level in key.allowedScopes }
-
-    private fun <T : Any> explicitIn(
-        values: Map<String, String>,
-        key: SettingKey<T>,
-        at: SettingScope,
-    ): T? = storedKey(key, at)?.let(values::get)?.let(key.codec::decode)
+    private fun loadPreferences(): Map<String, *> {
+        val loaded = runCatching { preferences.all }
+        return loaded.getOrDefault(emptyMap<String, Any?>())
+    }
 }
+
+private fun scopedValues(raw: Map<String, *>): Map<String, String> =
+    raw.entries
+        .filter { (key, value) -> key.startsWith(SCOPED_SETTINGS_KEY_PREFIX) && value is String }
+        .associate { (key, value) -> key to value as String }
+
+private fun legacyValues(raw: Map<String, *>): Map<String, *> {
+    val scoped = SCOPED_SETTINGS_KEY_PREFIX
+    return raw.filterKeys { !it.startsWith(scoped) }
+}
+
+private fun storedKey(
+    key: SettingKey<*>,
+    at: SettingScope,
+): String? = ScopedPreferenceKey.encode(at, key.id)?.takeIf { at.level in key.allowedScopes }
+
+private fun <T : Any> explicitIn(
+    values: Map<String, String>,
+    key: SettingKey<T>,
+    at: SettingScope,
+): T? = storedKey(key, at)?.let(values::get)?.let(key.codec::decode)

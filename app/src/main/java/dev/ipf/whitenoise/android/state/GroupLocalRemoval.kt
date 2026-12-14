@@ -1,7 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.MarmotKitException
-import dev.ipf.whitenoise.android.media.editor.MessageDraftMutationResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -292,24 +290,6 @@ private suspend fun WhiteNoiseAppState.finishLocalGroupDeleteCleanup(
     cleanupStep("scoped chat settings") { removeChatSettings(account, groupIdHex).getOrThrow() }
     cleanupStep("notifications") { dismissConversationNotifications(account, groupIdHex) }
     return complete
-}
-
-private suspend fun WhiteNoiseAppState.deleteRemovedGroupNativeDraft(
-    account: String,
-    groupIdHex: String,
-) {
-    retryIdempotentRuntimeMutation {
-        when (val deletion = deleteDraftBeforeGroupRemoval(account, groupIdHex)) {
-            is MessageDraftMutationResult.Success -> Unit
-            is MessageDraftMutationResult.Failure ->
-                when (val failure = deletion.cause) {
-                    // The native removal committed; a forgotten group no longer has a draft to select.
-                    is MarmotKitException.UnknownGroup -> Unit
-                    else -> throw failure
-                }
-            else -> error("unexpected draft deletion result: $deletion")
-        }
-    }
 }
 
 internal suspend fun WhiteNoiseAppState.evictGroupMediaCaches(

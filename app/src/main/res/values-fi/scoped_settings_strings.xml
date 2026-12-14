@@ -8,4 +8,5 @@
         <item quantity="one">Mukautettu %1$d keskustelussa</item>
         <item quantity="other">Mukautettu %1$d keskustelussa</item>
     </plurals>
+    <string name="setting_value_with_source">%1$s · %2$s</string>
 </resources>
