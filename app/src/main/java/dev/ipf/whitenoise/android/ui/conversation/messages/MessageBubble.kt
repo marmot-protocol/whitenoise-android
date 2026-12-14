@@ -1649,9 +1649,8 @@ internal fun MessageBubble(
                 }
 
                 /**
-                 * The sender-name label (group chats only). Rendered above the
-                 * shared media card when media is present, or as the first child
-                 * of the text-only bubble otherwise.
+                 * The sender-name label (group chats only), above the shared media card when
+                 * media is present, else the first child of the text-only bubble.
                  */
                 val senderNameLabel: @Composable (insideBubble: Boolean) -> Unit = { insideBubble ->
                     if (showSenderName) {
@@ -1663,6 +1662,7 @@ internal fun MessageBubble(
                             rowMerged = rowMerged,
                             clickableEnabled = !textSelectionMode,
                             onClick = { appState.presentProfile(appState.npub(record.sender)) },
+                            leadingPhoto = wideBubbleSenderPhoto(controller, appState, record.sender, mine),
                             onLongClick = {
                                 if (!deleted && !selectionMode && !textSelectionMode) {
                                     pressState.longPressWindowPosition = null

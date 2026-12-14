@@ -41,7 +41,6 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.FollowedPersonAvatarFrame
-import dev.ipf.whitenoise.android.ui.common.rememberDurableAvatar
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionPillRow
 import kotlin.math.roundToInt
@@ -69,17 +68,7 @@ internal fun RowScope.ConversationMessageSenderAvatarSlot(
         pictureUrl = appState.contactAvatarSource(sender),
         picture =
             if (showSenderAvatar) {
-                rememberDurableAvatar(
-                    appState,
-                    controller.window.frame
-                        ?.identities
-                        ?.get(sender)
-                        ?.avatarAsset,
-                    domain =
-                        dev.ipf.whitenoise.android.media.MediaTrustDomain
-                            .publicProfiles(controller.boundAccountRef),
-                    acquireMissing = allowRemoteFetch,
-                )
+                rememberConversationSenderAvatarPicture(sender, controller, appState, allowRemoteFetch)
             } else {
                 null
             },
@@ -134,12 +123,7 @@ internal fun RowScope.MessageSenderAvatarSlot(
                         title = title,
                         seed = seed,
                         size = 30.dp,
-                        pictureUrl =
-                            pictureUrl.takeIf {
-                                picture == null ||
-                                    dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
-                                        .isPrivate(it)
-                            },
+                        pictureUrl = senderAvatarPictureUrl(pictureUrl, picture),
                         picture = picture,
                         pictureDomain = AvatarImageLoader.publicProfiles(),
                         allowRemoteFetch = allowRemoteFetch,

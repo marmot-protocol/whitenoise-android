@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.AgentAccountBadge
@@ -35,6 +36,8 @@ internal fun MessageSenderNameHeader(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    // Decorative photo shown before the name in wide group bubbles; receives the name's line height.
+    leadingPhoto: (@Composable (size: Dp) -> Unit)? = null,
 ) {
     val isAgent = isKnownAgentAccount(senderAccountIdHex)
     val agentDescription = stringResource(R.string.agent_account_badge_description)
@@ -48,7 +51,7 @@ internal fun MessageSenderNameHeader(
                 onLongClick = onLongClick,
             )
     val color = if (insideBubble) bubbleContentColor else groupAuthorColor(senderAccountIdHex)
-    if (!isAgent) {
+    if (!isAgent && leadingPhoto == null) {
         EmojiLabel(
             displayName,
             style = MaterialTheme.typography.labelMedium,
@@ -57,21 +60,23 @@ internal fun MessageSenderNameHeader(
             modifier = labelModifier,
         )
     } else {
+        val photoSize = senderNameLineHeight()
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Dimens.spaceXs),
             modifier = labelModifier,
         ) {
+            leadingPhoto?.invoke(photoSize)
             EmojiLabel(
                 displayName,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = color,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                maxLines = if (isAgent) 1 else Int.MAX_VALUE,
+                overflow = if (isAgent) TextOverflow.Ellipsis else TextOverflow.Clip,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            AgentAccountBadge(compact = true)
+            if (isAgent) AgentAccountBadge(compact = true)
         }
     }
 }
