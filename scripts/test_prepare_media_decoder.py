@@ -250,6 +250,11 @@ class NativeBuildTests(unittest.TestCase):
         if "setup" in command:
             self.assertTrue(command[0].endswith("/tools/meson-pinned"))
             self.assertEqual(" -IB", Path(command[0]).read_text().splitlines()[0][-4:])
+            cross_file = next(argument.removeprefix("--cross-file=") for argument in command
+                              if argument.startswith("--cross-file="))
+            c_args = next(line for line in Path(cross_file).read_text().splitlines() if line.startswith("c_args = "))
+            self.assertIn("'-ffunction-sections'", c_args)
+            self.assertIn("'-fdata-sections'", c_args)
         if "-C" in command:
             self.assertEqual(command[0], env["NINJA"])
         if command[0].endswith("/configure"):
@@ -399,6 +404,9 @@ class NativeBuildTests(unittest.TestCase):
             self.assertIn("--enable-decoder=" + ",".join(build.DECODERS), args)
             self.assertIn("--enable-demuxer=" + ",".join(build.DEMUXERS), args)
             self.assertIn("-ffile-prefix-map=", flags)
+            extra_cflags = next(arg.removeprefix("--extra-cflags=") for arg in args if arg.startswith("--extra-cflags="))
+            self.assertIn("-ffunction-sections", extra_cflags.split())
+            self.assertIn("-fdata-sections", extra_cflags.split())
             self.assertEqual(abi in {"x86", "x86_64"}, "--disable-x86asm" in args)
 
     def test_only_32bit_x86_disables_inline_assembly_for_shared_pic_output(self):
@@ -424,6 +432,8 @@ class NativeBuildTests(unittest.TestCase):
         self.assertTrue(any("--wrap-mode=nodownload" in command for command in self.commands))
         self.assertTrue(any("-Dbitdepths=8,16" in command for command in self.commands))
         self.assertTrue(any("-Wl,-z,max-page-size=16384" in command for command in self.commands))
+        compile_decoder = next(command for command in self.commands if "-Wl,-soname,libmedia_decoder.so" in command)
+        self.assertIn("-Wl,--gc-sections", compile_decoder)
         count = len(self.commands)
         self.assertEqual(manifest, self.prepare())
         self.assertEqual(count, len(self.commands))
