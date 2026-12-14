@@ -1161,6 +1161,22 @@
         "test_ids": [
           "SET-071"
         ]
+      },
+      {
+        "surface": "R.string.storage_document_destination_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchCatalog.kt",
+        "anchor": "R.string.storage_document_destination_title",
+        "test_ids": [
+          "SET-047"
+        ]
+      },
+      {
+        "surface": "R.string.storage_document_destination_ask_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchCatalog.kt",
+        "anchor": "R.string.storage_document_destination_ask_subtitle",
+        "test_ids": [
+          "SET-047"
+        ]
       }
     ]
   }

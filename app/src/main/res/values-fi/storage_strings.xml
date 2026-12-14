@@ -100,4 +100,20 @@
     <string name="storage_select_named">Valitse %1$s</string>
     <string name="storage_open_failed">Tätä liitettä ei voitu avata</string>
     <string name="storage_action_failed">Tilaa ei voitu vapauttaa. Yritä uudelleen.</string>
+    <string name="storage_saved_documents">Tallennetut tiedostot</string>
+    <string name="storage_document_destination_title">Tallenna asiakirjat kansioon</string>
+    <string name="storage_document_destination_downloads">Lataukset</string>
+    <string name="storage_document_destination_chosen_folder">Valittu kansio</string>
+    <string name="storage_document_destination_choose_folder">Valitse kansio…</string>
+    <string name="storage_document_destination_choose_folder_subtitle">Valitse tältä laitteelta kansio, johon voi tallentaa</string>
+    <string name="storage_document_destination_current_folder">Nykyinen kansio: %1$s</string>
+    <string name="storage_document_destination_folder_subtitle">Koskee keskustelujen asiakirjojen tallentamista</string>
+    <string name="storage_document_destination_ask">Kysy joka kerta</string>
+    <string name="storage_document_destination_ask_subtitle">Valitse sijainti aina, kun tallennat asiakirjan</string>
+    <string name="storage_document_destination_help">Koskee asiakirjojen tallentamista keskusteluista tai Media ja tiedostot -näkymästä. Kuvat ja videot tallennetaan edelleen galleriaan.</string>
+    <string name="storage_document_destination_folder_unavailable_value">Kansio ei käytettävissä</string>
+    <string name="storage_document_destination_folder_unavailable_subtitle">Kansion käyttöoikeus menetettiin tai kansio poistettiin. Valitse toinen kohde.</string>
+    <string name="storage_document_destination_saved">Asiakirjojen tallennuspaikka päivitetty</string>
+    <string name="storage_document_destination_cancelled">Kansion valinta peruttu</string>
+    <string name="storage_document_destination_folder_failed">Kansiota ei voitu käyttää. Valitse toinen kansio, johon voi tallentaa.</string>
 </resources>

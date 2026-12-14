@@ -51,11 +51,33 @@ internal fun WhiteNoiseAppState.presentAttachmentSaveOutcome(
             }
         }
         MessageAttachmentSaveOutcome.Failed ->
-            presentFailure(
-                titleRes = R.string.shared_media_save_failed,
-                operationCode = "MESSAGE_ATTACHMENT_SAVE",
-                throwable = summary.firstFailure ?: IllegalStateException("Attachment save failed"),
-            )
+            when (val failure = summary.firstFailure) {
+                is DocumentDestinationCancelledException ->
+                    presentSaveTransient(R.string.document_save_cancelled, conversation)
+                is DocumentFolderUnavailableException ->
+                    presentSaveTransient(R.string.document_save_folder_unavailable, conversation)
+                else ->
+                    presentFailure(
+                        titleRes = R.string.shared_media_save_failed,
+                        operationCode = "MESSAGE_ATTACHMENT_SAVE",
+                        throwable = failure ?: IllegalStateException("Attachment save failed"),
+                    )
+            }
+    }
+}
+
+private fun WhiteNoiseAppState.presentSaveTransient(
+    @StringRes titleRes: Int,
+    conversation: ConversationNoticeDestination?,
+) {
+    if (conversation == null) {
+        presentTransient(titleRes)
+    } else {
+        presentConversationTransient(
+            accountRef = conversation.accountRef,
+            groupIdHex = conversation.groupIdHex,
+            titleRes = titleRes,
+        )
     }
 }
 
@@ -68,23 +90,20 @@ internal fun WhiteNoiseAppState.presentMediaSaveOutcome(
     conversation: ConversationNoticeDestination? = null,
 ) {
     outcome.fold(
-        onSuccess = {
-            if (conversation == null) {
-                presentTransient(successTitleRes)
-            } else {
-                presentConversationTransient(
-                    accountRef = conversation.accountRef,
-                    groupIdHex = conversation.groupIdHex,
-                    titleRes = successTitleRes,
-                )
-            }
-        },
+        onSuccess = { presentSaveTransient(successTitleRes, conversation) },
         onFailure = { failure ->
-            presentFailure(
-                titleRes = failureTitleRes,
-                operationCode = operationCode,
-                throwable = failure,
-            )
+            when (failure) {
+                is DocumentDestinationCancelledException ->
+                    presentSaveTransient(R.string.document_save_cancelled, conversation)
+                is DocumentFolderUnavailableException ->
+                    presentSaveTransient(R.string.document_save_folder_unavailable, conversation)
+                else ->
+                    presentFailure(
+                        titleRes = failureTitleRes,
+                        operationCode = operationCode,
+                        throwable = failure,
+                    )
+            }
         },
     )
 }

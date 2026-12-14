@@ -3024,5 +3024,7 @@
         <item quantity="other">%1$d Gruppen</item>
     </plurals>
     <string name="profile_contact_settings_title">Kontakteinstellungen</string>
+    <string name="document_save_cancelled">Speichern abgebrochen</string>
+    <string name="document_save_folder_unavailable">Der gespeicherte Ordner ist nicht mehr verfügbar. Wähle einen anderen Speicherort.</string>
 </resources>
 

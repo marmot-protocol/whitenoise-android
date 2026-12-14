@@ -88,6 +88,7 @@ class AccountResidueCoverageTest {
                 Decision.Registry("conversationVibrationPreferences.removeAccounts("),
             "whitenoise.device_link_offers" to
                 Decision.Registry("DeviceLinkOffers.shared(appContext).removeAccounts("),
+            "whitenoise.document_save_destination" to Decision.Device("document save destination setting"),
             "whitenoise.drafts.keystore" to Decision.Registry("legacyDraftMigrationSource.removeAccounts("),
             "whitenoise.hidden_messages.keystore" to Decision.Registry("removeHiddenMessagesForAccounts("),
             "whitenoise.known_agent_accounts" to Decision.Registry("knownAgentAccountsStore.removeAccounts("),

@@ -688,6 +688,8 @@ class LocalizationResourceTest {
                         // "Agent" is the German word for the composer's agent shortcut and agent badge.
                         "agent_composer_shortcut",
                         "agent_account_badge_label",
+                        // "Downloads" is the standard German folder name on Android.
+                        "storage_document_destination_downloads",
                         // "Minute" is the German word for the time-picker minute field label.
                         "composer_timestamp_minute_label",
                     ),
@@ -806,6 +808,8 @@ class LocalizationResourceTest {
                         "media_counted_format",
                         // "Emoji" is the standard Portuguese loan word.
                         "group_image_source_emoji",
+                        // "Downloads" is the standard Brazilian Portuguese folder name on Android.
+                        "storage_document_destination_downloads",
                     ),
                 "values-fi" to
                     setOf(

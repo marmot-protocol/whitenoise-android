@@ -21,6 +21,13 @@ name: settings-manage-storage
     id: "storage.free_up"
 - assertVisible:
     id: "storage.keep_media"
+- scrollUntilVisible:
+    element:
+      text: "Save documents to"
+    direction: DOWN
+- tapOn: "Save documents to"
+- assertVisible: "Ask each time"
+- tapOn: "Cancel"
 - tapOn: "Back"
 - assertVisible:
     id: "data_usage.manage_storage"

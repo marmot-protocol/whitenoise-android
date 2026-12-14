@@ -4503,6 +4503,25 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StorageDocumentDestination.kt",
+      "symbol": "StorageDocumentDestinationDialog",
+      "bindings": [
+        {
+          "case": "settings-manage-storage",
+          "selector": {
+            "text": "Ask each time"
+          },
+          "scope": "Document save destination dialog opened from Manage storage and dismissed with Cancel.",
+          "entry_assertion": {
+            "text": "Ask each time"
+          },
+          "opened_by": {
+            "text": "Save documents to"
+          }
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ManageStorageScreen.kt",
       "symbol": "ManageStorageScreen",
       "bindings": [

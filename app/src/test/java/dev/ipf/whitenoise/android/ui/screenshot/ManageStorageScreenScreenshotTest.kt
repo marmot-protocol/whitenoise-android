@@ -22,9 +22,12 @@ import dev.ipf.whitenoise.android.state.StoredAttachment
 import dev.ipf.whitenoise.android.state.StoredAttachmentsUiState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.mediaCacheKey
+import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveDestinationMode
+import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveDestinationPreference
 import dev.ipf.whitenoise.android.ui.settings.LocalStorageChatTitles
 import dev.ipf.whitenoise.android.ui.settings.ManageStorageActions
 import dev.ipf.whitenoise.android.ui.settings.ManageStorageContent
+import dev.ipf.whitenoise.android.ui.settings.StorageDocumentDestinationState
 import dev.ipf.whitenoise.android.ui.settings.StoredAttachmentsActions
 import dev.ipf.whitenoise.android.ui.settings.StoredAttachmentsContent
 import org.junit.Test
@@ -61,6 +64,26 @@ class ManageStorageScreenScreenshotTest : ShotsComposeTest() {
     /** A paused migration explains what is needed while chats are still loading. */
     @Test fun overviewMigrationEmpty() = overview("manage_storage_migration_empty", MigrationEmpty)
 
+    /** A revoked chosen document folder shows an explicit recovery prompt in AMOLED theme. */
+    @Test
+    @Config(qualifiers = "w360dp-h1500dp-mdpi")
+    fun overviewDocumentFolderUnavailableAmoled() =
+        overview(
+            "manage_storage_document_folder_unavailable_amoled",
+            Populated,
+            look = ShotsLook.Amoled,
+            documentDestination =
+                StorageDocumentDestinationState(
+                    preference =
+                        DocumentSaveDestinationPreference(
+                            mode = DocumentSaveDestinationMode.CHOSEN_FOLDER,
+                            folderTreeUri = "content://test/tree/projects",
+                            folderDisplayName = "Projects",
+                        ),
+                    folderAvailable = false,
+                ),
+        )
+
     /** The account's largest attachments with two selected and the selection bar. */
     @Test fun largestSelecting() = attachments("manage_storage_largest_selecting", groupIdHex = null)
 
@@ -77,11 +100,24 @@ class ManageStorageScreenScreenshotTest : ShotsComposeTest() {
         name: String,
         state: ManageStorageUiState,
         look: ShotsLook = ShotsLook.Light,
+        documentDestination: StorageDocumentDestinationState = StorageDocumentDestinationState(),
         interact: () -> Unit = {},
     ) {
         val appState = testAppState(name)
         render(look) {
-            ManageStorageContent(appState, state, onBack = {}, actions = ManageStorageActions({}, {}, {}, {}))
+            ManageStorageContent(
+                appState,
+                state,
+                onBack = {},
+                actions =
+                    ManageStorageActions(
+                        onRefresh = {},
+                        onAction = {},
+                        onOpenList = {},
+                        onLoadMoreChats = {},
+                        documentDestination = documentDestination,
+                    ),
+            )
         }
         interact()
         composeRule.waitForIdle()

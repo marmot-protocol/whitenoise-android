@@ -3010,5 +3010,7 @@
         <item quantity="other">%1$d grupos</item>
     </plurals>
     <string name="profile_contact_settings_title">Configurações do contato</string>
+    <string name="document_save_cancelled">Salvamento cancelado</string>
+    <string name="document_save_folder_unavailable">A pasta salva não está mais disponível. Escolha outro destino.</string>
 </resources>
 

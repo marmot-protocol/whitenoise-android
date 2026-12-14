@@ -3132,5 +3132,7 @@
         <item quantity="other">%1$d группы</item>
     </plurals>
     <string name="profile_contact_settings_title">Настройки контакта</string>
+    <string name="document_save_cancelled">Сохранение отменено</string>
+    <string name="document_save_folder_unavailable">Сохранённая папка больше недоступна. Выберите другое место сохранения.</string>
 </resources>
 
