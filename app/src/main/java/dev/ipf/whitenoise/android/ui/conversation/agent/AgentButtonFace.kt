@@ -31,56 +31,72 @@ import kotlinx.coroutines.delay
 
 /**
  * What the collapsed agent button shows. [shown] is the agent whose mark it carries, or null for the shared Agents mark
- * when several agents are idle and none is targeted. [alsoWorking] are the other agents working at the same time, and
- * [target] is the agent the viewer's messages mention, which can differ from [shown] while another agent works.
+ * when several agents are idle and none is targeted. [behind] is the smaller mark behind it, [alsoWorking] are the other
+ * agents working at the same time, and [target] is the agent the viewer's messages mention, which can differ from
+ * [shown] while another agent works.
  */
 @Immutable
 internal data class AgentButtonFace(
     val shown: AgentSelectorEntry?,
     val alsoWorking: List<AgentSelectorEntry>,
     val target: AgentSelectorEntry?,
+    val behind: AgentSelectorEntry? = alsoWorking.firstOrNull(),
 )
 
 /**
- * Picks the button's face from [entries]. A working agent comes first so the button names who is working, even when
- * another agent is targeted; [held] keeps the agent the button already shows while it still works, or for a moment
- * after its turn ends, so the face does not jump between agents. With no working agent the button shows the target,
- * then a lone agent, then the shared mark.
+ * Picks the button's face from [entries]. A working target comes first, then a working agent, so the button names who
+ * is working even when another agent is targeted. [held] and [heldBehind] keep the agents the button already shows in
+ * place, so a pause between turns does not swap the marks. With no working agent the button shows the target, then a
+ * lone agent, then the shared mark.
  */
 internal fun agentButtonFace(
     entries: List<AgentSelectorEntry>,
     held: String? = null,
+    heldBehind: String? = null,
 ): AgentButtonFace {
+    fun find(key: String?) = key?.let { entries.firstOrNull { entry -> entry.pubkeyHex == it } }
     val target = entries.firstOrNull { it.targeted }
     val working = entries.filter { it.status == AgentStatus.Working }
-    val kept = held?.let { key -> entries.firstOrNull { it.pubkeyHex == key } }
-    val worker = kept?.takeIf { it in working } ?: working.firstOrNull { it.targeted } ?: working.firstOrNull()
-    val shown = worker ?: kept ?: target ?: entries.singleOrNull()
-    return AgentButtonFace(shown, working.filter { it.pubkeyHex != shown?.pubkeyHex }, target)
+    val shown =
+        working.firstOrNull { it.targeted } ?: find(held) ?: working.firstOrNull() ?: target ?: entries.singleOrNull()
+    val alsoWorking = working.filter { it.pubkeyHex != shown?.pubkeyHex }
+    val behind = find(heldBehind)?.takeIf { it.pubkeyHex != shown?.pubkeyHex } ?: alsoWorking.firstOrNull()
+    return AgentButtonFace(shown, alsoWorking, target, behind)
 }
 
-/** [agentButtonFace] for [entries], holding the shown worker until it stops working and a short moment has passed. */
+/** [agentButtonFace] for [entries], holding each shown mark until its agent stops working and a short moment passes. */
 @Composable
 internal fun rememberAgentButtonFace(entries: List<AgentSelectorEntry>): AgentButtonFace {
     var held by remember { mutableStateOf<String?>(null) }
-    val face = agentButtonFace(entries, held)
-    val worker = face.shown?.takeIf { it.status == AgentStatus.Working }?.pubkeyHex
+    var heldBehind by remember { mutableStateOf<String?>(null) }
+    val face = agentButtonFace(entries, held, heldBehind)
+    HoldWhileWorking(face.shown) { held = it }
+    HoldWhileWorking(face.behind) { heldBehind = it }
+    return face
+}
+
+/** Holds [entry]'s key while it works, and releases it once it has stopped for [AGENT_FACE_HOLD_MILLIS]. */
+@Composable
+private fun HoldWhileWorking(
+    entry: AgentSelectorEntry?,
+    hold: (String?) -> Unit,
+) {
+    val worker = entry?.takeIf { it.status == AgentStatus.Working }?.pubkeyHex
     LaunchedEffect(worker) {
         if (worker != null) {
-            held = worker
+            hold(worker)
         } else {
             delay(AGENT_FACE_HOLD_MILLIS)
-            held = null
+            hold(null)
         }
     }
-    return face
 }
 
 /**
  * The shown agent's mark, centred where the button always draws it, with a ring in the theme's selected colour while the
- * viewer's messages mention that agent. When other agents work at the same time, the first of them peeks out smaller
- * behind it from the top corner, cut away around the front mark, so concurrent work shows without a badge. Each mark
- * breathes from its own agent's state.
+ * viewer's messages mention that agent. While other agents work, [AgentButtonFace.behind] peeks out smaller behind it
+ * from the top corner, cut away around the front mark, so concurrent work shows without a badge. Each mark breathes
+ * from its own agent's state.
  */
 @Composable
 internal fun AgentFaceMarks(
@@ -88,13 +104,13 @@ internal fun AgentFaceMarks(
     modifier: Modifier = Modifier,
 ) {
     val shown = face.shown ?: return
-    val behind = face.alsoWorking.firstOrNull()
+    val behind = face.behind
     val selected = face.target?.pubkeyHex == shown.pubkeyHex
     val frontSize = if (behind != null) StackedFrontSize else AgentFaceSize
     val ring = SelectedRingWidth + SelectedRingGap
     Box(modifier.size(AgentFaceArea)) {
         behind?.let { other ->
-            val pulse = key(other.pubkeyHex) { rememberAgentBreath(true) }
+            val pulse = key(other.pubkeyHex) { rememberAgentBreath(other.status == AgentStatus.Working) }
             AgentLabAvatar(
                 other,
                 StackedBackSize,

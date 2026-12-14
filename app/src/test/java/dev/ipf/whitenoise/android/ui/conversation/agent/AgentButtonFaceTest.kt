@@ -69,11 +69,34 @@ class AgentButtonFaceTest {
         assertEquals(claude, agentButtonFace(listOf(codex, claude), held = claude.pubkeyHex).shown)
     }
 
-    /** A held agent that has stopped yields to one that is working now. */
+    /** A held agent between turns keeps the front while another agent works, so a short pause does not swap the marks. */
     @Test
-    fun heldIdleAgentYieldsToAWorker() {
+    fun heldIdleAgentKeepsTheFrontDuringAPause() {
         val working = codex.copy(status = AgentStatus.Working)
-        assertEquals(working, agentButtonFace(listOf(working, claude), held = claude.pubkeyHex).shown)
+        val face = agentButtonFace(listOf(working, claude), held = claude.pubkeyHex)
+        assertEquals(claude, face.shown)
+        assertEquals(listOf(working), face.alsoWorking)
+        assertEquals(working, face.behind)
+    }
+
+    /** The targeted agent comes to the front once it works, so its ring stays visible over a held agent. */
+    @Test
+    fun workingTargetTakesTheFrontFromAHeldAgent() {
+        val held = codex.copy(status = AgentStatus.Working)
+        val targeted = claude.copy(status = AgentStatus.Working, targeted = true)
+        val face = agentButtonFace(listOf(held, targeted), held = held.pubkeyHex, heldBehind = targeted.pubkeyHex)
+        assertEquals(targeted, face.shown)
+        assertEquals(held, face.behind)
+    }
+
+    /** The mark behind stays through its agent's pause, but is not announced as working. */
+    @Test
+    fun heldBehindMarkStaysDuringAPause() {
+        val front = codex.copy(status = AgentStatus.Working)
+        val face = agentButtonFace(listOf(front, claude), held = front.pubkeyHex, heldBehind = claude.pubkeyHex)
+        assertEquals(front, face.shown)
+        assertEquals(claude, face.behind)
+        assertEquals(emptyList<AgentSelectorEntry>(), face.alsoWorking)
     }
 
     /** A held agent that left the chat is dropped. */

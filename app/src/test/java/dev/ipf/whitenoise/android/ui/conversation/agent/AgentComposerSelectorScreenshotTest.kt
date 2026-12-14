@@ -116,7 +116,10 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/agent_selector_button_multi_light.png")
     }
 
-    /** TalkBack names the working agent, any other worker, and the agent the viewer's messages mention. */
+    /**
+     * TalkBack names the working agent, any other worker, and the agent the viewer's messages mention. When the shown
+     * agent stops, its face stays for a moment before the target takes over.
+     */
     @Test fun multiAgentTalkBackNamesTheWorkerAndTarget() {
         var entries by mutableStateOf(listOf(codex, claude.copy(targeted = true)))
         setThemed(dark = false) {
@@ -136,8 +139,14 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
             .assertContentDescriptionEquals("Codex, working. Agent options. Also working: Claude Code")
         composeRule.onNodeWithTag(AGENT_SELECTOR_ALSO_WORKING_TAG, useUnmergedTree = true).assertExists()
 
+        composeRule.mainClock.autoAdvance = false
         entries = listOf(codex.copy(status = AgentStatus.Idle), claude.copy(targeted = true))
-        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule
+            .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
+            .assertContentDescriptionEquals("Codex, ready. Agent options. Your messages mention Claude Code")
+
+        composeRule.mainClock.advanceTimeBy(AFTER_FACE_HOLD_MILLIS)
         composeRule
             .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
             .assertContentDescriptionEquals("Claude Code, ready. Agent options. Your messages mention Claude Code")
@@ -474,6 +483,9 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
 
     private companion object {
         const val TAG = "agent-selector"
+
+        /** Past the 1.5 s the button keeps a stopped agent's face. */
+        const val AFTER_FACE_HOLD_MILLIS = 2_000L
 
         /** The entry as the composer shows it before the first read of the agent's session lands. */
         fun AgentSelectorEntry.loading() = AgentSelectorEntry(pubkeyHex, name, null, null, null, emptyList(), true)

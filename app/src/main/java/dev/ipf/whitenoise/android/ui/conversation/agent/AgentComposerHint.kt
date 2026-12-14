@@ -50,7 +50,7 @@ internal fun agentsAwaitingMention(
     agents.mapNotNull { slot ->
         val body = slot.agent?.overview?.body ?: return@mapNotNull null
         val repliedTo = replyingToSender.equals(slot.pubkeyHex, ignoreCase = true)
-        val mayPrompt = body.rights.promptHolderNames(viewerHex) { it }.isEmpty()
+        val mayPrompt = body.rights.allowsPrompt(viewerHex)
         slot.pubkeyHex.takeIf { body.answersOnlyAddressed && mayPrompt && !repliedTo && !departed(it) }
     }
 

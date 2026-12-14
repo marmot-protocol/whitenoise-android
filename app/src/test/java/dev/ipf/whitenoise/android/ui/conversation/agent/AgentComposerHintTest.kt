@@ -46,6 +46,13 @@ class AgentComposerHintTest {
         assertEquals(listOf(B), awaiting(agents))
     }
 
+    /** An agent that lets nobody prompt it is not suggested either. */
+    @Test
+    fun agentNobodyMayPromptGetsNoHint() {
+        val nobody = AgentSessionRights(AgentRightHolders.Members(emptyList()), AgentRightHolders.Everyone)
+        assertEquals(emptyList<String>(), awaiting(listOf(slot(A, "mentions", nobody))))
+    }
+
     /** An agent that left the group is not suggested. */
     @Test
     fun departedAgentGetsNoHint() {

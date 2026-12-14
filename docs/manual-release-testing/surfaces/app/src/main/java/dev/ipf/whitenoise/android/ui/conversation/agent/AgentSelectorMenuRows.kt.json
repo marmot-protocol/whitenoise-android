@@ -112,6 +112,15 @@
         ]
       },
       {
+        "surface": "R.string.agent_selector_target_named",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenuRows.kt",
+        "anchor": "R.string.agent_selector_target_named",
+        "test_ids": [
+          "CON-072",
+          "CON-100"
+        ]
+      },
+      {
         "surface": "R.string.agent_setting_suggestions",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorMenuRows.kt",
         "anchor": "R.string.agent_setting_suggestions",

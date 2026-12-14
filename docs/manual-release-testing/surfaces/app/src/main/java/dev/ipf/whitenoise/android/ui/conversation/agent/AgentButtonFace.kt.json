@@ -11,6 +11,15 @@
           "CON-072",
           "CON-100"
         ]
+      },
+      {
+        "surface": "HoldWhileWorking",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentButtonFace.kt",
+        "anchor": "fun HoldWhileWorking(",
+        "test_ids": [
+          "CON-072",
+          "CON-100"
+        ]
       }
     ]
   },
