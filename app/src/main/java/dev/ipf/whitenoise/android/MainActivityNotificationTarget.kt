@@ -39,11 +39,12 @@ internal fun consumeInternalNavigationIntent(
     val signInAlertAccount = SignInAlertNavigation.accountRef(intent, tokens)
     val opensTile = signInAlertAccount == null && notificationProfileTileRoute.accept(intent, tokens)
     val opensUpdate = signInAlertAccount == null && !opensTile && AppUpdateNavigation.isUpdateTap(intent, tokens)
+    if (signInAlertAccount == null && !opensTile && !opensUpdate) return false
+    // Before the sign-in alert clears the pending tap, so that tap's open priority is released with it.
+    notificationInboundState.supersedeTap(appState.notificationOpenPriority)
     signInAlertAccount?.let {
         SignInAlertNavigation.open(it, appState, pinTapGate, notificationInboundState, foregroundConversationDismissal)
     }
-    if (signInAlertAccount == null && !opensTile && !opensUpdate) return false
-    notificationInboundState.supersede()
     if (opensUpdate) {
         pinTapGate.supersede()
         onUpdateTap()

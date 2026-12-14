@@ -64,6 +64,7 @@ class ComposerEditMotionDeviceTest {
             SystemClock.sleep(MENU_HOLD_MS)
 
             edit.click()
+            SystemClock.sleep(FLIGHT_OBSERVATION_MS)
             val cancelEdit =
                 checkNotNull(device.wait(Until.findObject(By.res(COMPOSER_EDIT_CANCEL_TAG)), TIMEOUT_MS))
             assertTrue("keyboard should open alongside edit handoff", waitForIme(visible = true))
@@ -82,6 +83,7 @@ class ComposerEditMotionDeviceTest {
             SystemClock.sleep(MENU_HOLD_MS)
 
             secondEdit.click()
+            SystemClock.sleep(FLIGHT_OBSERVATION_MS)
             assertNotNull(device.wait(Until.findObject(By.res(COMPOSER_EDIT_CANCEL_TAG)), TIMEOUT_MS))
             assertTrue("keyboard should open on second edit handoff", waitForIme(visible = true))
             SystemClock.sleep(INSPECTION_PAUSE_MS)
@@ -182,6 +184,7 @@ class ComposerEditMotionDeviceTest {
         const val TIMEOUT_MS = 5_000L
         const val LONG_PRESS_STEPS = 45
         const val MENU_HOLD_MS = 550L
+        const val FLIGHT_OBSERVATION_MS = 650L
         const val INSPECTION_PAUSE_MS = 900L
     }
 }

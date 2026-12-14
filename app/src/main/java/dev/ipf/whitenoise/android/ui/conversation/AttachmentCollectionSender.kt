@@ -50,7 +50,6 @@ internal class CollectionRun(
     preparedImages: Map<String, PendingAttachment> = emptyMap(),
     preparedDocuments: Map<Uri, PendingAttachment> = emptyMap(),
     val draftClear: DraftSendClearToken? = null,
-    val onFirstSeeded: () -> Unit = {},
     private val pickScope: String? = null,
     /** PDFs the person chose to send with their metadata, for this run only; a resumed run asks again. */
     val keepPdfMetadata: Set<Uri> = emptySet(),
@@ -63,9 +62,6 @@ internal class CollectionRun(
 
     private val images = java.util.concurrent.ConcurrentHashMap(preparedImages)
     private val documents = java.util.concurrent.ConcurrentHashMap(preparedDocuments)
-
-    /** Whether this run already revealed its first queued chunk. */
-    var revealed: Boolean = false
 
     /** The composer's prepared bytes for one visual item, if it had any. */
     fun preparedImage(itemId: String): PendingAttachment? = images[itemId]
@@ -216,6 +212,7 @@ internal class AttachmentCollectionSender(
                         SystemClock.elapsedRealtime(),
                         replyTarget = null,
                         replyVersion = 0L,
+                        presentationId = operation.presentationId(chunk),
                     ).singleOrNull()
         } finally {
             val adopted = adoptedStagedSources(current.controller, listOfNotNull(seeded))
@@ -242,10 +239,6 @@ internal class AttachmentCollectionSender(
             return appState.withdrawUnrecorded(current.controller, queued, run.operationId, chunk.id, storageFailed)
         }
         run.release(chunk.itemIds, operation.items.filter { it.id in chunk.itemIds }.map { Uri.parse(it.uri) })
-        if (!run.revealed) {
-            run.revealed = true
-            run.onFirstSeeded()
-        }
         current.controller.uploadQueued(queued) { onChunkAccepted(run, chunk) }
     }
 

@@ -36,7 +36,15 @@ internal class MediaViewerMotionDraw(
     private var body: LayoutCoordinates? = null
     private var lastFrame: MediaMotionDrawGeometry? = null
     private var traveling = false
+    private var retainingClose = false
     private var stillBodyBlend: StillBodyBlend? = null
+
+    /** True while a close fallback still retains a live (unreleased) travel frame for video-alpha matching. */
+    val hasRetainedCloseFrame: Boolean
+        get() {
+            val frame = lastFrame ?: return false
+            return retainingClose && !frame.thumbnail.thumbnail.layer.isReleased
+        }
 
     fun body(
         modifier: Modifier,
@@ -67,7 +75,9 @@ internal class MediaViewerMotionDraw(
         modifier
             .onGloballyPositioned { root = it }
             .drawWithContent {
-                val frame = geometry(progress(), knownAspect, thumbnail, retainLastOnClose())
+                val retainClose = retainLastOnClose()
+                val frame = geometry(progress(), knownAspect, thumbnail, retainClose)
+                retainingClose = retainClose && frame != null
                 val blendStill = !hasVideoSurface && frame != null && shouldBlendStillImage(frame)
                 // Independently fading matching still-image crops can show both or neither; only cropped
                 // aspect mismatches reveal the fitted viewer body behind the fading thumbnail near landing.

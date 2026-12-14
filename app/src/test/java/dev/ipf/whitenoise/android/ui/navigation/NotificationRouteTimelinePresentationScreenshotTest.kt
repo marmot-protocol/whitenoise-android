@@ -381,7 +381,8 @@ class NotificationRouteTimelinePresentationScreenshotTest : NotificationRouteTim
             ) {
                 routeGate.rosterStarted.count == 0L
             }
-            awaitTag(CONVERSATION_INITIAL_LOADING_TEST_TAG)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(CONVERSATION_INITIAL_LOADING_TEST_TAG).assertDoesNotExist()
             assertEquals(TARGET_ACCOUNT, mountedController.boundAccountRef)
             assertFalse("compact presentation must retain semantic-group ownership", mountedController.isDm)
             assertEquals(0, mountedController.memberCount)

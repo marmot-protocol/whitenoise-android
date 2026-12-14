@@ -4,6 +4,8 @@ import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.Composable
+import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 
 /**
  * Whether the pill lays out its editing row. A dismiss in progress treats lingering focus as already
@@ -32,8 +34,9 @@ internal fun <T> composerGeometrySpec(
     animatedSendCollapse: Boolean = false,
     durationMillis: Int,
     easing: Easing,
+    animationsEnabled: Boolean = true,
 ): AnimationSpec<T> =
-    if (collapsedBySend && !animatedSendCollapse) {
+    if (!animationsEnabled || (collapsedBySend && !animatedSendCollapse)) {
         snap()
     } else {
         tween(
@@ -45,3 +48,19 @@ internal fun <T> composerGeometrySpec(
             easing = easing,
         )
     }
+
+/** Composable wrapper applying the active reduced-motion setting to [composerGeometrySpec]. */
+@Composable
+internal fun <T> rememberComposerGeometrySpec(
+    collapsedBySend: Boolean,
+    animatedSendCollapse: Boolean = false,
+    durationMillis: Int,
+    easing: Easing,
+): AnimationSpec<T> =
+    composerGeometrySpec(
+        collapsedBySend = collapsedBySend,
+        animatedSendCollapse = animatedSendCollapse,
+        durationMillis = durationMillis,
+        easing = easing,
+        animationsEnabled = rememberSystemAnimationsEnabled(),
+    )

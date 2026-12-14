@@ -47,8 +47,6 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentOpenChatSelectionMatches
-import dev.ipf.whitenoise.android.state.conversationEntryChatListRow
-import dev.ipf.whitenoise.android.state.conversationSourceGroup
 import dev.ipf.whitenoise.android.state.currentPlaybackConversationDestination
 import dev.ipf.whitenoise.android.state.folderQueries
 import dev.ipf.whitenoise.android.state.folderQuery
@@ -57,6 +55,7 @@ import dev.ipf.whitenoise.android.state.newAttachmentOpenNavigationGeneration
 import dev.ipf.whitenoise.android.state.nextNavAccountRef
 import dev.ipf.whitenoise.android.state.observePlaybackConversationDestination
 import dev.ipf.whitenoise.android.state.observePlaybackTransportVisible
+import dev.ipf.whitenoise.android.state.openConversationController
 import dev.ipf.whitenoise.android.state.playbackSourceRetained
 import dev.ipf.whitenoise.android.state.reconcileProvisionalOpenChat
 import dev.ipf.whitenoise.android.state.recordProductObservation
@@ -68,7 +67,6 @@ import dev.ipf.whitenoise.android.state.transcriptPresentationNeedsRetry
 import dev.ipf.whitenoise.android.ui.account.rememberRetainedAccountAvatarPixels
 import dev.ipf.whitenoise.android.ui.chats.ChatListReturnHead
 import dev.ipf.whitenoise.android.ui.chats.ChatsScreen
-import dev.ipf.whitenoise.android.ui.common.LoadingScreen
 import dev.ipf.whitenoise.android.ui.common.LocalRetainedGroupAvatarPixels
 import dev.ipf.whitenoise.android.ui.common.LocalWindowFolds
 import dev.ipf.whitenoise.android.ui.common.LocalWindowLayout
@@ -301,7 +299,7 @@ internal fun MainShell(
     // state while a tap resolves, so the chat list never paints between an account switch and the conversation. The
     // chat underneath reads nothing while it routes or a chat link settles, and a deferred retry releases it (#4186).
     val notificationRoute =
-        rememberNotificationOpenRouteState(appState, inboundNotificationTarget, inboundNotificationRequestId)
+        shellStateHolder.rememberNotificationRoute(appState, inboundNotificationTarget, inboundNotificationRequestId)
     val routingNotification = notificationRoute.routing
     SideEffect { appState.holdConversationReads(inboundChatLinkPending || routingNotification) }
     var routingShare by remember(inboundShareRequest?.requestId) {
@@ -1199,19 +1197,11 @@ internal fun MainShell(
                     runtimeGeneration = appState.runtimeGeneration,
                     presentationKey = conversationControllerCopy.hashCode(),
                 ) {
-                    ConversationController(
-                        appState = appState,
-                        initialGroup = appState.conversationSourceGroup(openChat, accountRef),
-                        initialMemberSnapshot =
-                            openChat.memberSnapshot
-                                ?: appState.cachedGroupMemberSnapshot(accountRef, openChat.group.groupIdHex),
-                        initialChatListRow = conversationEntryChatListRow(openChat, chatsController, accountRef),
-                        initialInviteConfirmationUnresolved = openChat.inviteConfirmationUnresolved,
-                        initialIsDm = openChat.isDm(),
-                        initialTimelinePreview = openChat.projection?.lastMessage,
-                        accountRefOverride = accountRef.takeIf { it != appState.activeAccountRef },
-                        startOnConstruction = true,
-                        copy = conversationControllerCopy,
+                    appState.openConversationController(
+                        openChat,
+                        chatsController,
+                        accountRef,
+                        conversationControllerCopy,
                     )
                 }
             }
@@ -1439,10 +1429,8 @@ internal fun MainShell(
             },
     ) { dictationControlOwner ->
         if (!navAccountStable && !quickSwitchOwnsTargetFrame) {
-            // Account invalidation is a privacy boundary, not an ordinary Back
-            // navigation. Remove the retained route subtree immediately so its
-            // outgoing slot cannot retain a decrypted route for the exit tween.
-            LoadingScreen()
+            // Account invalidation removes the retained route subtree immediately as a privacy boundary.
+            AccountInvalidationRouteSurface(routingNotification, selectedChatOpenContext)
             return@MainShellNoticeLayout
         }
         ProfileGroupForegroundCoordinator(
@@ -1526,8 +1514,10 @@ internal fun MainShell(
                 shellNav(ShellNavEvent.CloseConversation)
             }
 
-            val suppressConversationMotion =
+            val suppressBaseMotion =
                 routingNotification || routingShare || routingAppUpdate || pendingTtsDestinationNavigation != null
+            val suppressConversationMotion =
+                transitionContent?.openContext.suppressesNotificationRouteMotion(suppressBaseMotion)
             val routeTransition =
                 rememberConversationRouteTransition(
                     transitionContent,
@@ -1949,12 +1939,7 @@ internal fun MainShell(
                                 )
                             }
                         }
-                        MainShellContentRoute.NotificationLoading -> {
-                            // A notification tap on a non-active account resolves in steps
-                            // (switch account → await its chat list → open conversation). Keep
-                            // one loading surface over that whole route.
-                            LoadingScreen()
-                        }
+                        MainShellContentRoute.NotificationLoading -> NotificationRoutePlaceholderSurface()
                         MainShellContentRoute.TtsReturnTransition -> {
                             BackHandler { supersedePendingTtsDestinationNavigation() }
                             TtsReturnTransitionScreen(

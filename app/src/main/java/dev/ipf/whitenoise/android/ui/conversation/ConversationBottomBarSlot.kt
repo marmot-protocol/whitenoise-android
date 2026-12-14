@@ -184,50 +184,45 @@ internal fun ConversationBottomBarSlot(
                     attachments.imageDropImporting,
             attachmentsPreparing = attachments.draftState.isPreparing || attachments.imageDropImporting,
             attachmentContent =
-                if (attachments.mediaSlots.size + attachments.documentUris.size > 0 ||
-                    attachments.collectionPanels != null
-                ) {
+                if (attachments.mediaSlots.isNotEmpty() || attachments.documentUris.isNotEmpty()) {
                     { agentLimits ->
-                        attachments.collectionPanels?.invoke()
-                        if (attachments.mediaSlots.size + attachments.documentUris.size > 0) {
-                            CompositionLocalProvider(
-                                LocalPickMediaDomains provides
-                                    controller::outgoingMediaTrustDomain,
-                            ) {
-                                dev.ipf.whitenoise.android.ui.conversation.media.ComposerAttachmentShelf(
-                                    mediaSlots = attachments.mediaSlots,
-                                    documentUris = attachments.documentUris,
-                                    enabled = !attachments.sendClaim.isHeld,
-                                    prepared = attachments.draftState.preparedPreviews(),
-                                    preparedMedia = attachments.draftState.preparedPhotos,
-                                    preparing = attachments.draftState.isPreparing,
-                                    preparedDocuments = attachments.draftState.preparedDocuments,
-                                    pdfChoices = attachments.sender.pdfChoices,
-                                    agentLimits = agentLimits,
-                                    onOpenDocument = attachments::openPreparedDocument,
-                                    onPreview = { if (!attachments.sendClaim.isHeld) attachments.previewIndex = it },
-                                    onRemoveMedia = { slot ->
-                                        if (!attachments.sendClaim.isHeld) {
-                                            attachments.draftState.releasePreparedPhoto(slot)
-                                            attachments.mediaSlots =
-                                                attachments.mediaSlots.filterNot { it.id == slot.id }
+                        CompositionLocalProvider(
+                            LocalPickMediaDomains provides
+                                controller::outgoingMediaTrustDomain,
+                        ) {
+                            dev.ipf.whitenoise.android.ui.conversation.media.ComposerAttachmentShelf(
+                                mediaSlots = attachments.mediaSlots,
+                                documentUris = attachments.documentUris,
+                                enabled = !attachments.sendClaim.isHeld,
+                                prepared = attachments.draftState.preparedPreviews(),
+                                preparedMedia = attachments.draftState.preparedPhotos,
+                                preparing = attachments.draftState.isPreparing,
+                                preparedDocuments = attachments.draftState.preparedDocuments,
+                                pdfChoices = attachments.sender.pdfChoices,
+                                agentLimits = agentLimits,
+                                onOpenDocument = attachments::openPreparedDocument,
+                                onPreview = { if (!attachments.sendClaim.isHeld) attachments.previewIndex = it },
+                                onRemoveMedia = { slot ->
+                                    if (!attachments.sendClaim.isHeld) {
+                                        attachments.draftState.releasePreparedPhoto(slot)
+                                        attachments.mediaSlots =
+                                            attachments.mediaSlots.filterNot { it.id == slot.id }
+                                    }
+                                },
+                                onRemoveDocument = { index ->
+                                    if (!attachments.sendClaim.isHeld) {
+                                        attachments.documentUris =
+                                            removeStagedDocumentAt(
+                                                attachments.documentUris,
+                                                index,
+                                                attachments.draftState::releasePreparedDocument,
+                                            )
+                                        if (attachments.stagedDocument?.uri !in attachments.documentUris) {
+                                            attachments.stagedDocument = null
                                         }
-                                    },
-                                    onRemoveDocument = { index ->
-                                        if (!attachments.sendClaim.isHeld) {
-                                            attachments.documentUris =
-                                                removeStagedDocumentAt(
-                                                    attachments.documentUris,
-                                                    index,
-                                                    attachments.draftState::releasePreparedDocument,
-                                                )
-                                            if (attachments.stagedDocument?.uri !in attachments.documentUris) {
-                                                attachments.stagedDocument = null
-                                            }
-                                        }
-                                    },
-                                )
-                            }
+                                    }
+                                },
+                            )
                         }
                     }
                 } else {

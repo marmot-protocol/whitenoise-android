@@ -14,6 +14,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 
@@ -47,23 +48,28 @@ internal fun rememberComposerEmojiPaneHeightAnim(
     currentImePaneHeight: () -> Dp,
     onClosed: () -> Unit = {},
 ): Animatable<Dp, *> {
+    val animationsEnabled = rememberSystemAnimationsEnabled()
     val latestTarget by rememberUpdatedState(targetHeight)
     val latestOnClosed by rememberUpdatedState(onClosed)
     val heightAnim = remember(ownerKey) { Animatable(0.dp, Dp.VectorConverter) }
     LaunchedEffect(showEmojiPane) { if (!showEmojiPane) latestOnClosed() }
-    LaunchedEffect(showEmojiPane, heightAnim) {
+    LaunchedEffect(showEmojiPane, heightAnim, animationsEnabled) {
         val motion = tween<Dp>(durationMillis = COMPOSER_EMOJI_PANE_MOTION_MILLIS, easing = FastOutSlowInEasing)
         if (!showEmojiPane) {
-            if (currentImePaneHeight() >= heightAnim.value) {
+            if (!animationsEnabled || currentImePaneHeight() >= heightAnim.value) {
                 heightAnim.snapTo(0.dp)
             } else {
                 heightAnim.animateTo(0.dp, motion)
             }
             return@LaunchedEffect
         }
-        heightAnim.snapTo(maxOf(heightAnim.value, currentImePaneHeight()))
+        if (animationsEnabled) {
+            heightAnim.snapTo(maxOf(heightAnim.value, currentImePaneHeight()))
+        }
         snapshotFlow { latestTarget }.collectLatest { target ->
-            if (heightAnim.value != target) heightAnim.animateTo(target, motion)
+            if (heightAnim.value != target) {
+                if (animationsEnabled) heightAnim.animateTo(target, motion) else heightAnim.snapTo(target)
+            }
         }
     }
     return heightAnim

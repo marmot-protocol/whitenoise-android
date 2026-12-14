@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nostr_event_type_highlight">Surlignage</string>
+    <string name="nostr_highlight_quote_label">Citation</string>
+    <string name="nostr_highlight_context_label">Contexte</string>
+    <string name="nostr_highlight_comment_label">Commentaire</string>
+    <string name="nostr_highlight_author_label">Auteur attribué</string>
+    <string name="nostr_highlight_source_label">Source</string>
+    <string name="nostr_highlight_open_source">Ouvrir la source</string>
+    <string name="nostr_highlight_copy_source">Copier la source</string>
+    <string name="nostr_highlight_read_action">Lire le surlignage</string>
+</resources>

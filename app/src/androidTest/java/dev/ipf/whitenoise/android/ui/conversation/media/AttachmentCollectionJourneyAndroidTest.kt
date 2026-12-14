@@ -167,7 +167,14 @@ class AttachmentCollectionJourneyAndroidTest {
         }
     }
 
-    /** Retries the first blocked photo send from its message after leaving and returning. */
+    /** The PDF consent prompt survives closing Details and cancelling leaves the operation paused. */
+    @Test
+    @ManualDeviceFixture
+    fun promptsForPdfConsentAfterClosingTimelineDetails() {
+        PhotoCollectionRecoveryFixture(composeRule).verifyPausedPdfConsent()
+    }
+
+    /** Checks the queued rows and normal composer height, then retries after returning to the conversation. */
     @Test
     @ManualDeviceFixture
     fun retriesBeforeFirstPhotoAfterReturning() {

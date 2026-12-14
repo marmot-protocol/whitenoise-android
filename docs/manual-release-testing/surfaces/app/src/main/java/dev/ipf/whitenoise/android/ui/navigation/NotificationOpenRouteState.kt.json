@@ -4,9 +4,36 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "AccountInvalidationRouteSurface",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/NotificationOpenRouteState.kt",
+        "anchor": "fun AccountInvalidationRouteSurface(",
+        "test_ids": [
+          "NTF-009",
+          "NTF-038"
+        ]
+      },
+      {
+        "surface": "MainShellStateHolder.rememberNotificationRoute",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/NotificationOpenRouteState.kt",
+        "anchor": "fun MainShellStateHolder.rememberNotificationRoute(",
+        "test_ids": [
+          "NTF-009",
+          "NTF-038"
+        ]
+      },
+      {
         "surface": "NotificationOpenRouteEffect",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/NotificationOpenRouteState.kt",
         "anchor": "fun NotificationOpenRouteEffect(",
+        "test_ids": [
+          "NTF-009",
+          "NTF-038"
+        ]
+      },
+      {
+        "surface": "NotificationRoutePlaceholderSurface",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/NotificationOpenRouteState.kt",
+        "anchor": "fun NotificationRoutePlaceholderSurface(",
         "test_ids": [
           "NTF-009",
           "NTF-038"

@@ -24,6 +24,7 @@ import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.acceptedPe
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.pendingVideo
 import dev.ipf.whitenoise.android.ui.conversation.ConversationMediaSender
 import dev.ipf.whitenoise.android.ui.conversation.DocumentReadOutcome
+import dev.ipf.whitenoise.android.ui.conversation.seedPreparedAttachments
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async

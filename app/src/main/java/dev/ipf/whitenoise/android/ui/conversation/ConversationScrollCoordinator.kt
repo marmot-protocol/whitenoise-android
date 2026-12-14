@@ -346,8 +346,8 @@ internal class ConversationScrollCoordinator(
         }
     }
 
-    /** Presents an accepted send before stable-key anchoring can keep a previously placed newest row. */
-    fun requestAcceptedSendTailOnNextMeasure(
+    /** Places a new newest row (an accepted send, or a first page replacing a painted seed) before key retention. */
+    fun requestNewestTailOnNextMeasure(
         index: Int,
         replacesPlacedReadingStart: Boolean,
     ) {

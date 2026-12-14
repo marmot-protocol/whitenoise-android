@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nostr_event_type_highlight">Fragmento destacado</string>
+    <string name="nostr_highlight_quote_label">Cita</string>
+    <string name="nostr_highlight_context_label">Contexto</string>
+    <string name="nostr_highlight_comment_label">Comentario</string>
+    <string name="nostr_highlight_author_label">Autor atribuido</string>
+    <string name="nostr_highlight_source_label">Fuente</string>
+    <string name="nostr_highlight_open_source">Abrir fuente</string>
+    <string name="nostr_highlight_copy_source">Copiar fuente</string>
+    <string name="nostr_highlight_read_action">Leer fragmento destacado</string>
+</resources>

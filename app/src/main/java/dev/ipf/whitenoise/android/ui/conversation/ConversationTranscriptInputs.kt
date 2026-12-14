@@ -60,6 +60,7 @@ internal data class ConversationMessageListInputs(
     val renderedTimeline: List<TimelineMessage>,
     // Read by the list, which hands each row only its neighbours and selectability (#4944).
     val renderedTimelineNewestFirst: List<TimelineMessage>,
+    val collectionTimeline: AttachmentCollectionTimeline,
     val selectableMessages: Map<String, BatchMessageSelection>,
     val scrollIndicatorKeys: List<String>,
     val trailingRowCount: Int,

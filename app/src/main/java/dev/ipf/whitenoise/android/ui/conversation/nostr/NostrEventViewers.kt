@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.CircularProgressIndicator
@@ -262,29 +263,57 @@ private fun NostrEventReaderBody(
         item("event-context") {
             NostrEventReaderContext(card, authorDisplayName, onPlayVideo, media.videoUrls, onPlayVideoMeasured)
         }
-        itemsIndexed(media.imageUrls, key = { _, url -> "image:$url" }) { _, url ->
-            NostrEventImagePane(url = url)
-        }
-        if (parsing) {
-            item("parsing") { CircularProgressIndicator(Modifier.testTag(NOSTR_EVENT_READER_LOADING_TAG)) }
-        } else if (blocks.isNotEmpty()) {
-            itemsIndexed(blocks, key = { index, _ -> "body:$index" }) { _, item ->
-                NostrEventReaderBlock(
-                    block = item.block,
-                    onWebLinkActivated = onMediaLink,
-                    mentionDisplayName = mentionDisplayName,
-                    onNostrProfileTap = onNostrProfileTap,
-                    allowDisplayMathTypesetting = item.allowDisplayMathTypesetting,
-                )
-            }
+        val highlight = card.highlight?.takeIf { card.kind == NostrEventCardKind.Highlight }
+        if (highlight != null) {
+            nostrHighlightReaderItems(highlight, authorDisplayName, mentionDisplayName)
         } else {
-            itemsIndexed(textChunks) { _, chunk ->
-                val style = MaterialTheme.typography.bodyLarge
-                EmojiLabel(
-                    chunk,
-                    style = if (card.literalReaderBody) style.copy(fontFamily = FontFamily.Monospace) else style,
-                )
-            }
+            nostrEventReaderStandardItems(
+                card = card,
+                parsing = parsing,
+                blocks = blocks,
+                textChunks = textChunks,
+                imageUrls = media.imageUrls,
+                onMediaLink = onMediaLink,
+                mentionDisplayName = mentionDisplayName,
+                onNostrProfileTap = onNostrProfileTap,
+            )
+        }
+    }
+}
+
+@Suppress("LongParameterList")
+private fun LazyListScope.nostrEventReaderStandardItems(
+    card: NostrEventCardModel,
+    parsing: Boolean,
+    blocks: List<NostrReaderBlockItem>,
+    textChunks: List<String>,
+    imageUrls: List<String>,
+    onMediaLink: (String) -> Boolean,
+    mentionDisplayName: (String) -> String?,
+    onNostrProfileTap: (String) -> Unit,
+) {
+    itemsIndexed(imageUrls, key = { _, url -> "image:$url" }) { _, url ->
+        NostrEventImagePane(url = url)
+    }
+    if (parsing) {
+        item("parsing") { CircularProgressIndicator(Modifier.testTag(NOSTR_EVENT_READER_LOADING_TAG)) }
+    } else if (blocks.isNotEmpty()) {
+        itemsIndexed(blocks, key = { index, _ -> "body:$index" }) { _, item ->
+            NostrEventReaderBlock(
+                block = item.block,
+                onWebLinkActivated = onMediaLink,
+                mentionDisplayName = mentionDisplayName,
+                onNostrProfileTap = onNostrProfileTap,
+                allowDisplayMathTypesetting = item.allowDisplayMathTypesetting,
+            )
+        }
+    } else {
+        itemsIndexed(textChunks) { _, chunk ->
+            val style = MaterialTheme.typography.bodyLarge
+            EmojiLabel(
+                chunk,
+                style = if (card.literalReaderBody) style.copy(fontFamily = FontFamily.Monospace) else style,
+            )
         }
     }
 }

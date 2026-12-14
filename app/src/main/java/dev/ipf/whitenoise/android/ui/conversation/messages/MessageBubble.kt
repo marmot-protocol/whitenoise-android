@@ -237,14 +237,9 @@ internal fun MessageBubble(
         remember(controller, record.messageIdHex) {
             PollMessageActionOwner(controller.boundAccountRef, controller.group.groupIdHex, record.messageIdHex)
         }
-    val actionsReadOnly = readOnly || (isPollRecord && currentPollActionTarget(controller, pollOwner) == null)
-    val protocolAttachments =
-        rememberMessageAttachments(
-            tags = record.tags,
-            messageIdHex = record.messageIdHex,
-            sourceEpoch = record.sourceEpoch,
-            projectedMedia = item.projected?.media,
-        )
+    val actionsReadOnly =
+        readOnly || item.isInitialSeed || (isPollRecord && currentPollActionTarget(controller, pollOwner) == null)
+    val protocolAttachments = rememberMessageAttachments(item)
     // NIP-30 artwork renders inline in the text, so it is not listed as a shared file.
     val receivedEmoji = LocalReceivedEmoji.current
     val messageAttachments =
@@ -732,11 +727,7 @@ internal fun MessageBubble(
 
     val pendingAttachmentsForRecord = controller.pendingAttachmentsList(record.messageIdHex)
     val bubbleMedia = rememberBubbleMedia(messageAttachments, pendingAttachmentsForRecord)
-    val mediaCaption =
-        MessageProjector.mediaCaption(
-            message = record,
-            body = editState?.latestText ?: record.plaintext,
-        )
+    val mediaCaption = bubbleMediaCaption(item, editState?.latestText)
     val outboundShareText =
         when {
             mediaReferences.isNotEmpty() || pendingAttachmentsForRecord.isNotEmpty() -> mediaCaption
@@ -749,6 +740,7 @@ internal fun MessageBubble(
         }
     val canShareMessage =
         !isPollRecord &&
+            !item.isInitialSeed &&
             !deleted &&
             !invalidated &&
             !persistedFailure &&
@@ -1286,7 +1278,8 @@ internal fun MessageBubble(
 
                 /** Saves the message's accepted media, ignoring taps while a save runs, then reports the outcome. */
                 fun saveAttachments() {
-                    if (deleted || mediaReferences.isEmpty() || surfaces.attachmentSaveInFlight) return
+                    val unavailable = deleted || item.isInitialSeed || mediaReferences.isEmpty()
+                    if (unavailable || surfaces.attachmentSaveInFlight) return
                     onActionMenuOpenChange(false)
                     surfaces.attachmentSaveInFlight = true
                     appState.launchMutation {

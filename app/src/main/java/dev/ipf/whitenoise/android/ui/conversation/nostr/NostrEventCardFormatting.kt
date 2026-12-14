@@ -16,6 +16,7 @@ internal fun NostrEventCardKind.iconRes(eventKind: Int): Int =
     when (this) {
         NostrEventCardKind.Note -> R.drawable.ic_chat
         NostrEventCardKind.Article -> R.drawable.ic_menu_book
+        NostrEventCardKind.Highlight -> R.drawable.ic_format_quote
         NostrEventCardKind.Video -> R.drawable.ic_videocam
         NostrEventCardKind.Release -> R.drawable.ic_package_2
         NostrEventCardKind.Git -> R.drawable.ic_code
@@ -28,6 +29,7 @@ internal fun NostrEventCardKind.label(eventKind: Int): String =
     when (this) {
         NostrEventCardKind.Note -> stringResource(R.string.nostr_event_type_note)
         NostrEventCardKind.Article -> stringResource(R.string.nostr_event_type_article)
+        NostrEventCardKind.Highlight -> stringResource(R.string.nostr_event_type_highlight)
         NostrEventCardKind.Video -> stringResource(R.string.nostr_event_type_video)
         NostrEventCardKind.Release -> stringResource(R.string.nostr_event_type_release)
         NostrEventCardKind.File -> stringResource(R.string.nostr_event_type_file)

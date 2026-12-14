@@ -96,14 +96,7 @@ internal fun MainShellNoticeLayout(
             )
         }
     LaunchedEffect(dictationMotion, dictationRequest) { dictationMotion.animatePrepared(dictationRequest) }
-    val handoff =
-        rememberMeasuredControlHandoff(
-            handoffOwner to appLockScreenVisible,
-            handoffDestination,
-            morphSurface = true,
-            followMovingTarget = true,
-            closeDestination = ComposerFabEndpoint.NewMessage,
-        )
+    val handoff = rememberComposerFabHandoff(handoffOwner to appLockScreenVisible, handoffDestination)
     CompositionLocalProvider(
         LocalShellPlaybackHost provides playbackHost,
         LocalFloatingDictationAnchor provides anchor,

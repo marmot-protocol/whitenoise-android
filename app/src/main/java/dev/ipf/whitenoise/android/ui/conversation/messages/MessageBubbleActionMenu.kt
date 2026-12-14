@@ -161,7 +161,7 @@ internal fun MessageBubbleActionMenuHost(
                 !deleted &&
                 !keptMessages.isKept(keptMessageKey),
         canShare = inputs.canShare,
-        canSave = !deleted && mediaReferences.isNotEmpty() && !surfaces.attachmentSaveInFlight,
+        canSave = !deleted && !item.isInitialSeed && mediaReferences.isNotEmpty() && !surfaces.attachmentSaveInFlight,
         canInfo = !deleted,
         canReport = reportAudience != null,
         quickReactionEmojis = quickReactionEmojis,
@@ -169,11 +169,11 @@ internal fun MessageBubbleActionMenuHost(
         onReactionOrigin = localReactionMotion::choose,
         onReact = { emoji ->
             if (!deleted && !actionsReadOnly) {
-                onActionMenuOpenChange(false)
                 onEmojiUsed(emoji)
                 messageActions.reactWithEmoji(emoji)
             }
         },
+        onReactDismiss = { onActionMenuOpenChange(false) },
         onKeepOnScreen = {
             onActionMenuOpenChange(false)
             if (keptMessageKey != null) keptMessages?.keep(keptMessageKey)

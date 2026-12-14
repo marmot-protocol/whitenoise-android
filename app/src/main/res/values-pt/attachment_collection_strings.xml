@@ -14,6 +14,7 @@
     <string name="attachment_collection_state_queued">Aguardando</string>
     <string name="attachment_collection_state_preparing">Preparando</string>
     <string name="attachment_collection_state_uploading">Enviando</string>
+    <string name="attachment_collection_state_paused">Em pausa</string>
     <string name="attachment_collection_state_published">Enviado</string>
     <string name="attachment_collection_state_failed">Falhou</string>
     <string name="attachment_collection_state_cancelled">Cancelado</string>

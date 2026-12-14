@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nostr_event_type_highlight">Alıntı vurgusu</string>
+    <string name="nostr_highlight_quote_label">Alıntı</string>
+    <string name="nostr_highlight_context_label">Bağlam</string>
+    <string name="nostr_highlight_comment_label">Yorum</string>
+    <string name="nostr_highlight_author_label">Belirtilen yazar</string>
+    <string name="nostr_highlight_source_label">Kaynak</string>
+    <string name="nostr_highlight_open_source">Kaynağı aç</string>
+    <string name="nostr_highlight_copy_source">Kaynağı kopyala</string>
+    <string name="nostr_highlight_read_action">Vurguyu oku</string>
+</resources>

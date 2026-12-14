@@ -10,8 +10,10 @@ import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.whitenoise.android.core.IndexedAttachment
 import dev.ipf.whitenoise.android.core.IndexedRejection
 import dev.ipf.whitenoise.android.core.MessageAttachments
+import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.media.MediaReferenceSupport
 import dev.ipf.whitenoise.android.state.PendingAttachment
+import dev.ipf.whitenoise.android.state.TimelineMessage
 
 /**
  * Stable projection of confirmed and optimistic media for one message bubble.
@@ -58,17 +60,33 @@ internal data class MessageAttachmentSet(
     }
 }
 
-/** Projected outcomes win; rows without a projection fall back to parsing their own `imeta` tags positionally. */
+/** Projected outcomes win; rows without a projection fall back to seeded visuals or parsing `imeta` tags. */
 internal fun messageAttachmentSet(
     tags: List<MessageTagFfi>,
     sourceEpoch: ULong?,
     projectedMedia: List<MediaAttachmentOutcomeFfi>?,
+    seedVisualMedia: List<MediaAttachmentReferenceFfi> = emptyList(),
 ): MessageAttachmentSet =
-    if (projectedMedia != null) {
-        MessageAttachmentSet(MessageAttachments.accepted(projectedMedia), MessageAttachments.rejected(projectedMedia))
-    } else {
-        MessageAttachmentSet.of(MediaReferenceSupport.parseAllImetaTags(tags, sourceEpoch ?: 0uL))
+    when {
+        projectedMedia != null ->
+            MessageAttachmentSet(
+                MessageAttachments.accepted(projectedMedia),
+                MessageAttachments.rejected(projectedMedia),
+            )
+        seedVisualMedia.isNotEmpty() -> MessageAttachmentSet.of(seedVisualMedia)
+        else -> MessageAttachmentSet.of(MediaReferenceSupport.parseAllImetaTags(tags, sourceEpoch ?: 0uL))
     }
+
+/** Remembers one message's attachment set across recompositions keyed by its projection inputs. */
+@Composable
+internal fun rememberMessageAttachments(item: TimelineMessage): MessageAttachmentSet =
+    rememberMessageAttachments(
+        tags = item.record.tags,
+        messageIdHex = item.record.messageIdHex,
+        sourceEpoch = item.record.sourceEpoch,
+        projectedMedia = item.projected?.media,
+        seedVisualMedia = item.seedVisualMedia,
+    )
 
 /** Remembers one message's attachment set across recompositions keyed by its projection inputs. */
 @Composable
@@ -77,9 +95,10 @@ internal fun rememberMessageAttachments(
     messageIdHex: String,
     sourceEpoch: ULong?,
     projectedMedia: List<MediaAttachmentOutcomeFfi>?,
+    seedVisualMedia: List<MediaAttachmentReferenceFfi> = emptyList(),
 ): MessageAttachmentSet =
-    remember(tags, messageIdHex, sourceEpoch, projectedMedia) {
-        messageAttachmentSet(tags, sourceEpoch, projectedMedia)
+    remember(tags, messageIdHex, sourceEpoch, projectedMedia, seedVisualMedia) {
+        messageAttachmentSet(tags, sourceEpoch, projectedMedia, seedVisualMedia)
     }
 
 /** Remembers the bucketed bubble media for one attachment set and its optimistic pending list. */
@@ -177,3 +196,17 @@ internal fun shouldShowPendingFilePlaceholder(
         pendingAudioCount == 0 &&
         pendingVisualCount == 0 &&
         hasPendingMediaMarker
+
+/**
+ * The caption under [item]'s media. A first-frame photo seed has no imeta tags yet, so it uses its plaintext, as the
+ * authoritative row will; seeds are also display-only, which keeps their empty references out of save and share.
+ */
+internal fun bubbleMediaCaption(
+    item: TimelineMessage,
+    editedText: String?,
+): String? =
+    if (item.seedVisualMedia.isNotEmpty()) {
+        item.record.plaintext.takeIf { it.isNotBlank() }
+    } else {
+        MessageProjector.mediaCaption(message = item.record, body = editedText ?: item.record.plaintext)
+    }

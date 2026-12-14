@@ -7,26 +7,43 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.percentOffset
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.IntSize
+import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
+import dev.ipf.marmotkit.EncryptedMediaVersionFfi
+import dev.ipf.marmotkit.GroupLifecycleStateFfi
+import dev.ipf.marmotkit.GroupMemberDetailsFfi
+import dev.ipf.marmotkit.GroupRosterFfi
+import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.state.AttachmentOpenDestination
 import dev.ipf.whitenoise.android.state.AttachmentTransferRequest
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
+import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.PendingAttachment
+import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.cacheKey
 import dev.ipf.whitenoise.android.state.clearMediaDiskCaches
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.localTimelineMessage
+import dev.ipf.whitenoise.android.state.mediaCacheKey
 import dev.ipf.whitenoise.android.state.timelineAppMessage
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.enableAutomaticImages
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.groupController
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.msgMediaPng
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -45,6 +62,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
@@ -102,6 +120,91 @@ class MediaDisplayThumbnailPersistenceTest {
             fixture.thumbnails.residentBytes() > 0L
         }
         assertEquals(0, fixture.nativeAssetReads.get())
+    }
+
+    /** A first view with empty L1 and L2 decodes its original and then leaves a matching derivative in the L2 store. */
+    @Test
+    fun firstViewDecodeOfAnOriginalPersistsAMatchingDerivativeToTheEncryptedStore() {
+        fixture.enableAutomaticImages()
+        fixture.setNativePhase(0, AttachmentTransferStateFfi.READY)
+        fixture.retainNatively(0, imageBytes())
+        val key =
+            mediaCacheKey(
+                MediaDownloadIntegrationFixture.ACCOUNT,
+                MediaDownloadIntegrationFixture.GROUP,
+                request(0).messageIdHex,
+                0,
+            )
+        assertEquals(null, fixture.thumbnails.readStoredByAttachmentKey(key))
+        composeRule.setContent { WhiteNoiseTheme { Bubble() } }
+        awaitLoaded()
+        composeRule.waitUntil(10_000) {
+            composeRule.waitForIdle()
+            fixture.thumbnails.residentBytes() > 0L
+        }
+        val stored = checkNotNull(fixture.thumbnails.readStoredByAttachmentKey(key))
+        assertEquals(key, stored.source.attachmentKey)
+        assertEquals(reference(0).ciphertextSha256, stored.source.ciphertextTag)
+        assertEquals(reference(0).sourceEpoch, stored.source.sourceEpoch)
+        stored.thumbnail.bitmap.recycle()
+    }
+
+    /** A pending outgoing photo is not a seed: its seed-shaped reference still decodes the local bytes and opens. */
+    @Test
+    fun pendingOutgoingPhotoWithSeedShapedReferenceDecodesItsLocalBytesAndOpensTheViewer() {
+        val pending = queuePendingPhoto()
+        val opened = AtomicInteger()
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                MediaImageBubble(
+                    item = pending,
+                    reference = seedShapedReference(),
+                    attachmentIndex = 0,
+                    controller = controller,
+                    appState = fixture.state,
+                    onOpenConversationMedia = { opened.incrementAndGet() },
+                    mine = true,
+                    uploading = true,
+                )
+            }
+        }
+        awaitDisplayed(SEED_SHAPED_FILE_NAME)
+        // The centered upload indicator absorbs taps, so tap the photo itself near its corner.
+        composeRule.onNodeWithContentDescription(SEED_SHAPED_FILE_NAME).performTouchInput {
+            click(percentOffset(0.15f, 0.15f))
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, opened.get())
+    }
+
+    /** Every pending outgoing album tile with a seed-shaped reference decodes its local bytes and opens on itself. */
+    @Test
+    fun pendingOutgoingAlbumTileWithSeedShapedReferenceDecodesItsLocalBytesAndOpensTheViewer() {
+        val pending = queuePendingPhoto(listOf(SEED_SHAPED_FILE_NAME, SECOND_SEED_SHAPED_FILE_NAME))
+        val openedIndexes = mutableListOf<Int>()
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                MediaVisualGridBubble(
+                    item = pending,
+                    attachments =
+                        listOf(
+                            IndexedValue(0, seedShapedReference()),
+                            IndexedValue(1, seedShapedReference().copy(fileName = SECOND_SEED_SHAPED_FILE_NAME)),
+                        ),
+                    controller = controller,
+                    appState = fixture.state,
+                    onOpenConversationMedia = { openedIndexes += it.tappedAttachmentIndex },
+                    mine = true,
+                    uploading = true,
+                )
+            }
+        }
+        listOf(SEED_SHAPED_FILE_NAME, SECOND_SEED_SHAPED_FILE_NAME).forEachIndexed { index, fileName ->
+            awaitDisplayed(fileName)
+            composeRule.onNodeWithContentDescription(fileName).performClick()
+            composeRule.waitForIdle()
+            assertEquals((0..index).toList(), composeRule.runOnIdle { openedIndexes.toList() })
+        }
     }
 
     /** Disposing a visible image cancels its queued persistence before the encoder is released. */
@@ -339,6 +442,94 @@ class MediaDisplayThumbnailPersistenceTest {
         )
     }
 
+    /**
+     * Queues one in-memory PNG as a pending outgoing send and returns its optimistic row, which is not a seed. Sending
+     * needs a resolved self member, so this swaps in a fixture whose active account appears in the group roster.
+     */
+    private fun queuePendingPhoto(fileNames: List<String> = listOf(SEED_SHAPED_FILE_NAME)): TimelineMessage =
+        runBlocking {
+            controller.onCleared()
+            fixture.close()
+            fixture =
+                MediaDownloadIntegrationFixture(
+                    accounts = listOf(ShotsFixtures.account(MediaDownloadIntegrationFixture.ACCOUNT, SELF_ID)),
+                )
+            controller =
+                ConversationController(
+                    appState = fixture.state,
+                    initialGroup = conversationTimelineTestGroup().copy(groupIdHex = selfRoster().groupIdHex),
+                    initialMemberSnapshot =
+                        GroupMemberSnapshot(
+                            listOf(
+                                AppGroupMemberRecordFfi(
+                                    memberIdHex = SELF_ID,
+                                    account = MediaDownloadIntegrationFixture.ACCOUNT,
+                                    local = true,
+                                ),
+                            ),
+                        ),
+                    groupRosterReader = { _, _ -> selfRoster() },
+                )
+            controller.retryMembers()
+            assertTrue("the pending-photo controller must be able to send", controller.canSendMessages)
+            val attachments = fileNames.map { PendingAttachment(imageBytes(), "image/png", it, "16x16") }
+            val queued = requireNotNull(controller.queueAttachments(attachments = attachments, caption = null))
+            val pending =
+                TimelineMessage(
+                    id = queued.key,
+                    record = queued.optimistic,
+                    status = MessageStatus.Pending,
+                    timelineOrder = queued.optimisticOrder,
+                )
+            assertTrue(controller.pendingAttachmentsList(pending.record.messageIdHex).all { it.inMemoryBytes != null })
+            pending
+        }
+
+    /** The stable authoritative roster in which the fixture's active account is the only, local member. */
+    private fun selfRoster() =
+        GroupRosterFfi(
+            groupIdHex = MediaDownloadIntegrationFixture.GROUP,
+            members =
+                listOf(
+                    GroupMemberDetailsFfi(
+                        memberIdHex = SELF_ID,
+                        account = MediaDownloadIntegrationFixture.ACCOUNT,
+                        local = true,
+                        isAdmin = true,
+                        isSelf = true,
+                        npub = "npub-$SELF_ID",
+                        displayName = null,
+                    ),
+                ),
+            epoch = 1uL,
+            rosterRevision = 1uL,
+            selfMembership = SelfMembershipFfi.MEMBER,
+            memberCount = 1u,
+            lifecycleState = GroupLifecycleStateFfi.STABLE,
+        )
+
+    /** A reference with no locators, hashes or epoch, the shape a first-frame seed has but without being one. */
+    private fun seedShapedReference() =
+        MediaAttachmentReferenceFfi(
+            locators = emptyList(),
+            ciphertextSha256 = "",
+            plaintextSha256 = "",
+            nonceHex = "",
+            fileName = SEED_SHAPED_FILE_NAME,
+            mediaType = "image/png",
+            version = EncryptedMediaVersionFfi.V1,
+            sourceEpoch = 0uL,
+            dim = "16x16",
+            thumbhash = null,
+        )
+
+    /** Waits until an image with [description] is shown. */
+    private fun awaitDisplayed(description: String) {
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
     /** Waits for actual displayed-image semantics before changing encoder ownership. */
     private fun awaitLoaded() {
         composeRule.waitUntil(10_000) {
@@ -348,4 +539,16 @@ class MediaDisplayThumbnailPersistenceTest {
 
     /** Supplies a valid small native body for the clear-during-load regression. */
     private fun imageBytes() = msgMediaPng(verifyDecodes = false)
+
+    /** Constants shared by the pending-photo tests. */
+    private companion object {
+        /** File name a seed-shaped reference carries. */
+        const val SEED_SHAPED_FILE_NAME = "pending-photo.png"
+
+        /** File name of the album's second seed-shaped frame. */
+        const val SECOND_SEED_SHAPED_FILE_NAME = "pending-photo-2.png"
+
+        /** Synthetic account ID for the pending-photo sender. */
+        val SELF_ID = "5a".repeat(32)
+    }
 }

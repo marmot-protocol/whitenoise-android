@@ -339,11 +339,9 @@ class LocalNotificationPresenter(
             )
         val formatterReturnedContent = formattedContent != null
         val canPost = formatterReturnedContent && canPostNotifications()
-        // Channels are created during AppState bootstrap / runtime start
-        // (AppState.bootstrap() and ensureNotificationRuntimeStarted() both
-        // call ensureChannels()); we deliberately don't recreate them on
-        // every show() to avoid the per-notification Binder IPC into
-        // NotificationManagerService.
+        // Bootstrap and network reconnect recovery ensure the global channels;
+        // show() deliberately skips that setup to avoid a per-notification
+        // Binder IPC into NotificationManagerService.
 
         val category = NotificationChannelSpec.forUpdate(update)
         // Route each notification to its per-type channel so the user's OS-level
@@ -482,8 +480,8 @@ class LocalNotificationPresenter(
                         showStillAllowed() &&
                             NotificationChannelWriteGuard.isCurrent(channelWriteEpoch, accountRef, channelShortcutId)
                     }
-                    val channelId =
-                        resolvePostChannelId(
+                    val resolvedChannel =
+                        resolvePostChannel(
                             update = update,
                             existingCardChannel = existingCardChannel,
                             channelShortcutId = channelShortcutId,
@@ -493,8 +491,8 @@ class LocalNotificationPresenter(
                             vibrationPattern = vibrationPattern,
                             isWriteAllowed = channelWriteAllowed,
                         ) ?: return@withRegisteredShow false
-                    val silentChild =
-                        silentPost || isQuietChannel(channelId) || decision.importance == ChannelImportance.LOW
+                    val (channelId, quietChannel) = resolvedChannel
+                    val silentChild = silentPost || quietChannel || decision.importance == ChannelImportance.LOW
                     // #1717 evidence: the OS channel, never the app, plays this alert. Debug builds only.
                     notificationDebug {
                         messageAlertDiagnostic(context, category, channelId, existingCardChannel, silentChild).line()

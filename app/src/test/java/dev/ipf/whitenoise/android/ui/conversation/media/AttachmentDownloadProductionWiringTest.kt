@@ -73,7 +73,9 @@ class AttachmentDownloadProductionWiringTest {
 
         val bubble = source("MediaImageBubbles.kt").functionBody("MediaImageBubble")
         assertTrue("intentIdentity = \"\$key#\$attachmentIndex\"" in bubble)
-        assertTrue("decodeKeys = listOf(controller, key, attachmentIndex, reference.sourceEpoch)" in bubble)
+        assertTrue(
+            "decodeKeys = listOf(controller, key, attachmentIndex, reference.sourceEpoch, isSeededPreview)" in bubble,
+        )
         val tile = source("MediaImageBubbles.kt").functionBody("MediaImageGridTile")
         assertTrue("intentIdentity = \"\$messageIdHex#\$attachmentIndex\"" in tile)
         val videoBubble = source("MediaVideo.kt").functionBody("MediaVideoBubble")
@@ -113,13 +115,20 @@ class AttachmentDownloadProductionWiringTest {
     @Test
     fun clickableImageLoadingProgressHasAnAccessibleName() {
         val image = source("MediaImageBubbles.kt").normalized()
+        val indicator = source("MediaImageFirstFrameHelpers.kt").functionBody("MediaImagePendingIndicator").normalized()
 
         assertTrue(
-            "if (load.cachedPlaintextOnEntry || load.retainedPlaintextOnEntry) { Modifier " +
-                ".semantics { contentDescription = openingLabel } " +
-                ".clickable(onClickLabel = openLabel, onClick = ::dispatchViewerOpen)" in image,
+            "MediaImagePendingIndicator( " +
+                "localBytesOnEntry = load.cachedPlaintextOnEntry || load.retainedPlaintextOnEntry, " +
+                "openingLabel = openingLabel, downloadingLabel = downloadingLabel, openLabel = openLabel, " +
+                "onOpen = ::dispatchViewerOpen, )" in image,
         )
-        assertTrue("} else { Modifier.semantics { contentDescription = downloadingLabel } }" in image)
+        assertTrue(
+            "if (localBytesOnEntry) { Modifier " +
+                ".semantics { contentDescription = openingLabel } " +
+                ".clickable(onClickLabel = openLabel, onClick = onOpen)" in indicator,
+        )
+        assertTrue("} else { Modifier.semantics { contentDescription = downloadingLabel } }" in indicator)
     }
 
     /** Guards file-open work against restarting for unrelated cache revisions. */
