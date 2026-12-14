@@ -145,6 +145,8 @@ class AgentDiagnosticDisclosureCoverageTest : ShotsComposeV2Test() {
         composeRule.onNode(expanded).assertExists()
         // The open warning reads in full once in the merged tree TalkBack reads, without its clipped preview above it.
         composeRule.onAllNodesWithText(LONG_LINE, substring = true).assertCountEquals(1)
+        // The untitled warning's line names its kind instead.
+        composeRule.onNodeWithText("Warning").assertExists()
         composeRule.onNodeWithText("Copy details").performClick()
         assertEquals(LONG_LINE, clip())
         composeRule.onNode(expanded).performClick()

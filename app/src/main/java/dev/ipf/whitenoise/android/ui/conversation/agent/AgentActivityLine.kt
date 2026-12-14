@@ -70,9 +70,9 @@ internal fun AgentActivityLine(
     var expanded by rememberSaveable(item.rowId) { mutableStateOf(false) }
     // An open line stays closable even if its label fits again after recreation or an update.
     val expandable = agentActivityExpandable(item, labelClipped) || expanded
-    val title = agentActivityTitle(item)
     // An open warning reads in full below, so its clipped preview leaves the line, as a failed turn's does.
     val preview = !(expanded && (item.body as? AgentItemBody.Notice)?.kind == AgentNoticeKind.Warning)
+    val title = agentActivityTitle(item).let { if (preview) it else agentWarningTitle(item, it) }
     // An error the agent will retry is still in progress, so only a final one reads as a failure.
     val retrying = (item.body as? AgentItemBody.Error)?.willRetry == true
     val failed = !retrying && (item.state == AgentItemState.Failed || item.body is AgentItemBody.Error)
@@ -109,6 +109,16 @@ internal fun AgentActivityLine(
         }
         AgentActivityDetailsReveal(item, expanded, motionEnabled)
     }
+}
+
+/** An open warning's title. An untitled one reads "Warning", not the text's first line the details show in full. */
+@Composable
+private fun agentWarningTitle(
+    item: AgentItem,
+    title: String,
+): String {
+    val fromText = item.title.isBlank() && (title.isBlank() || title == item.text.lineSequence().firstOrNull())
+    return if (fromText) stringResource(R.string.agent_warning_title) else title
 }
 
 /**

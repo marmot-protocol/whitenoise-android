@@ -9,6 +9,7 @@
     <string name="agent_error_retrying">Yeniden deneniyor…</string>
     <string name="agent_error_final">Başarısız, yeniden deneme yok</string>
     <string name="agent_copy_details">Ayrıntıları kopyala</string>
+    <string name="agent_warning_title">Uyarı</string>
     <string name="agent_error_request">İstek %1$s</string>
     <string name="agent_refused_unknown_item">Bu öğe artık yok</string>
     <string name="agent_refused_not_waiting">Ajan bunu beklemiyordu</string>

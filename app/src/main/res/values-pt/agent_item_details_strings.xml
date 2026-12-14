@@ -9,6 +9,7 @@
     <string name="agent_error_retrying">Tentando novamente…</string>
     <string name="agent_error_final">Falhou, sem mais tentativas</string>
     <string name="agent_copy_details">Copiar detalhes</string>
+    <string name="agent_warning_title">Aviso</string>
     <string name="agent_error_request">Solicitação %1$s</string>
     <string name="agent_refused_unknown_item">Esse item não existe mais</string>
     <string name="agent_refused_not_waiting">O agente não esperava isso</string>

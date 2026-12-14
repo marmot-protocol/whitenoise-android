@@ -9,6 +9,7 @@
     <string name="agent_error_retrying">Yritetään uudelleen…</string>
     <string name="agent_error_final">Epäonnistui, ei enää uusintayrityksiä</string>
     <string name="agent_copy_details">Kopioi tiedot</string>
+    <string name="agent_warning_title">Varoitus</string>
     <string name="agent_error_request">Pyyntö %1$s</string>
     <string name="agent_refused_unknown_item">Tätä kohdetta ei enää ole</string>
     <string name="agent_refused_not_waiting">Agentti ei odottanut sitä</string>
