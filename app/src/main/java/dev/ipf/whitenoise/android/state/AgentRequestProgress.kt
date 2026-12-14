@@ -28,9 +28,20 @@ internal class AgentRequestProgress {
     )
 
     private var settlementObservers = 0
+    private var streamFailed = false
 
     private val recentModelTokens = mutableStateMapOf<String, String>()
     private val confirmedModelAdmissions = mutableStateMapOf<String, String>()
+
+    /** Recover on EOF or failure. Normal cancellation after a reply can overlap the next agent's admission. */
+    suspend fun watchSettlementStream(subscribe: suspend () -> Unit) {
+        streamFailed = false
+        runCatchingCancellable { subscribe() }
+        if (settlementObservers == 0) {
+            streamFailed = true
+            recoverMissedModelReceipts()
+        }
+    }
 
     /** Only count a subscription after the native stream has returned its initial snapshot. */
     suspend fun observeLiveSettlements(observe: suspend () -> Unit) {
@@ -44,7 +55,7 @@ internal class AgentRequestProgress {
 
     /** A stream gap or chat exit makes older receipts eligible for recovery, including during admission. */
     fun recoverMissedModelReceipts() {
-        if (settlementObservers == 0) recentModelTokens.clear()
+        recentModelTokens.clear()
     }
 
     /** Freeze the scope before leaving the UI dispatcher for a native read. */
@@ -93,8 +104,8 @@ internal class AgentRequestProgress {
         answersUnaddressed: Boolean = false,
     ) {
         val agent = change.target.agent.lowercase()
-        // An existing admission with no live stream may already have lost its subscription.
-        if (!hasAdmittedRequests || settlementObservers > 0) recentModelTokens[agent] = change.token
+        // The next admission starts a subscription when the last one has settled.
+        if (!hasAdmittedRequests || !streamFailed) recentModelTokens[agent] = change.token
         unaddressedAnswerAgents[agent] = answersUnaddressed
         modelChanges[agent] = change
     }

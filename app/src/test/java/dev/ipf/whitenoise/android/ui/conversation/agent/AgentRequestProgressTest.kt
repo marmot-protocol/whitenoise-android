@@ -14,7 +14,11 @@ import dev.ipf.whitenoise.android.state.agentModelSettlements
 import dev.ipf.whitenoise.android.state.currentAgentModelSession
 import dev.ipf.whitenoise.android.state.readAgentRequestHistory
 import dev.ipf.whitenoise.android.state.readAgentSettlements
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -112,14 +116,40 @@ class AgentRequestProgressTest {
         runTest {
             val chat = ModelChat(withAcknowledgement = true)
             val progress = chat.progress
-            progress.observeLiveSettlements { chat.replay() }
+            progress.watchSettlementStream { progress.observeLiveSettlements { chat.replay() } }
             assertEquals(listOf(32u), chat.limits)
             assertEquals(AgentModelChangeStatus.Pending, progress.modelChange(chat.agent)?.status)
-            progress.recoverMissedModelReceipts()
             chat.replay()
             assertEquals(listOf(32u, 32u, 400u, 800u), chat.limits)
             assertEquals(AgentModelChangeStatus.Confirmed, progress.modelChange(chat.agent)?.status)
             assertEquals(AgentRequestStatus.Idle, progress.status(chat.target.rowId))
+        }
+
+    /** Settling one agent while another is still sending must keep the new request on the recent page. */
+    @Test
+    fun streamHandoffPreservesTheNextAgentsPendingChoice() =
+        runTest {
+            val chat = ModelChat()
+            val progress = chat.progress
+            val target = AgentRequestTarget("other-row", "other-agent", isSession = true)
+            val change = AgentModelChange(target, "other-session", "model", "next", expiresAt = 45_000L)
+            val observer =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    progress.watchSettlementStream {
+                        progress.beginModelChange(change)
+                        progress.observeLiveSettlements {
+                            progress.observeModelSettlements(chat.receipt.agentModelSettlements())
+                            progress.confirm(chat.agent, sequenceOf("request"))
+                            awaitCancellation()
+                        }
+                    }
+                }
+            assertFalse(progress.hasAdmittedRequests)
+            observer.cancelAndJoin()
+            progress.admitModelChange(target, change.token, AgentRequestAdmission("second"))
+            assertEquals(setOf("second"), progress.requestReplay().recentOnly)
+            progress.watchSettlementStream { error("Failed to open") }
+            assertTrue(progress.requestReplay().recentOnly.isEmpty())
         }
 
     /** A visible session with a request, a backdated edit and a more recent generic acknowledgement. */

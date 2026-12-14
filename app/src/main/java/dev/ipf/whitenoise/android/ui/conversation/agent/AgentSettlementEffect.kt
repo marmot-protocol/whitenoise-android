@@ -69,30 +69,26 @@ internal fun ObserveAgentSettlementEvents(
     LaunchedEffect(controller, progress, account, group, admitted) {
         if (!admitted) return@LaunchedEffect
         launch { observeAgentDeliveryFailures(controller, progress, account, group) }
-        try {
-            runCatchingCancellable {
-                val stream =
-                    withContext(NonCancellable) {
-                        controller.appState.marmotIo { subscribeMessages(account, group, 1u, AGENT_SETTLEMENT_KINDS) }
-                    }
-                stream.use {
-                    // Read on IO and update progress on the caller’s dispatcher.
-                    withContext(Dispatchers.IO) { stream.snapshot() }.filterNot { it.invalidated }.forEach {
-                        progress.observeModelSettlements(it.agentModelSettlements())
-                        progress.confirm(it.sender, it.tags.agentSettlementIds())
-                    }
-                    progress.observeLiveSettlements {
-                        while (true) {
-                            val update = withContext(Dispatchers.IO) { stream.next() }
-                            val event = (update as? MessageUpdateFfi.Message)?.received?.message ?: break
-                            progress.observeModelSettlements(event.agentModelSettlements())
-                            progress.confirm(event.sender, event.tags.agentSettlementIds())
-                        }
+        progress.watchSettlementStream {
+            val stream =
+                withContext(NonCancellable) {
+                    controller.appState.marmotIo { subscribeMessages(account, group, 1u, AGENT_SETTLEMENT_KINDS) }
+                }
+            stream.use {
+                // Read on IO and update progress on the caller’s dispatcher.
+                withContext(Dispatchers.IO) { stream.snapshot() }.filterNot { it.invalidated }.forEach {
+                    progress.observeModelSettlements(it.agentModelSettlements())
+                    progress.confirm(it.sender, it.tags.agentSettlementIds())
+                }
+                progress.observeLiveSettlements {
+                    while (true) {
+                        val update = withContext(Dispatchers.IO) { stream.next() }
+                        val event = (update as? MessageUpdateFfi.Message)?.received?.message ?: break
+                        progress.observeModelSettlements(event.agentModelSettlements())
+                        progress.confirm(event.sender, event.tags.agentSettlementIds())
                     }
                 }
             }
-        } finally {
-            progress.recoverMissedModelReceipts()
         }
     }
 }
