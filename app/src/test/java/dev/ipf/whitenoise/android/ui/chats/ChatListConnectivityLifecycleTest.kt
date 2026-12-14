@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import android.os.Looper
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -549,16 +550,23 @@ class ChatListConnectivityLifecycleTest {
     @Test fun catchingUpGivesWayToConnectedAtTheCap() {
         val fixture = RecoveryFixture()
         composeRule.setContent { fixture.Content() }
-        fixture.reconnect(ACCOUNT, bindEpoch = 1L)
+        composeRule.runOnUiThread { fixture.owner.beginSessionAttempt(ACCOUNT, bindEpoch = 1L) }
+        composeRule.waitForIdle()
+        assertEquals(ConnectivityBannerState.Connecting, fixture.renderedStates.last())
+        // The cap starts while the list first renders catching up, somewhere inside this window.
+        val earliestStart = SystemClock.uptimeMillis()
+        composeRule.runOnUiThread { fixture.owner.noteLiveUpdate(fixture.owner.state) }
+        composeRule.waitForIdle()
+        val latestStart = SystemClock.uptimeMillis()
+        val attempt = fixture.owner.state.evidenceEpoch
         composeRule.runOnUiThread { fixture.takeRead().complete(recoveryStatus(catchingUp = false)) }
         composeRule.waitForIdle()
         composeRule.runOnUiThread { fixture.takeRead().complete(recoveryStatus(catchingUp = true)) }
         composeRule.waitForIdle()
         fixture.assertCatchingUp()
 
-        // Compose has already done work since the timer started. Remount midway through the original cap.
-        val halfCap = CHAT_LIST_CATCHING_UP_CAP_MS / 2
-        idleMainLooper(halfCap)
+        idleMainLooperUntil(earliestStart + CHAT_LIST_CATCHING_UP_CAP_MS / 2)
+        composeRule.waitForIdle()
         fixture.assertCatchingUp()
         composeRule.runOnUiThread { fixture.listShown = false }
         composeRule.waitForIdle()
@@ -566,7 +574,12 @@ class ChatListConnectivityLifecycleTest {
         composeRule.waitForIdle()
         fixture.assertCatchingUp()
 
-        idleMainLooper(halfCap)
+        // Checked on the owner before Compose draws more frames, which would move the clock past the deadline.
+        idleMainLooperUntil(earliestStart + CHAT_LIST_CATCHING_UP_CAP_MS - 1L)
+        assertNull(fixture.owner.catchingUpCapReached)
+        idleMainLooperUntil(latestStart + CHAT_LIST_CATCHING_UP_CAP_MS)
+        assertEquals(attempt, fixture.owner.catchingUpCapReached)
+        composeRule.waitForIdle()
         assertTrue(ConnectivityBannerState.JustConnected in fixture.renderedStates)
         composeRule.mainClock.advanceTimeBy(CONNECTIVITY_BANNER_FLASH_MILLIS + FLASH_MARGIN_MILLIS)
         composeRule.waitForIdle()
@@ -574,10 +587,10 @@ class ChatListConnectivityLifecycleTest {
         assertNull(fixture.owner.pendingRecovery)
     }
 
-    /** Runs main-thread work, such as the connection owner's timers, that is due within [millis]. */
-    private fun idleMainLooper(millis: Long) {
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
-        composeRule.waitForIdle()
+    /** Runs main-thread work, such as the connection owner's timers, that is due by [uptimeMillis]. */
+    private fun idleMainLooperUntil(uptimeMillis: Long) {
+        val remaining = uptimeMillis - SystemClock.uptimeMillis()
+        if (remaining > 0) shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(remaining))
     }
 
     /** A real readiness owner and recovery status reader behind the production banner presentation. */
