@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.EditState
@@ -17,6 +19,8 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -247,6 +251,45 @@ class SelectableMessageProjectionTest {
             assertEquals("the old projector reuses the row's entry", TEXT, reused.getValue(VALID).action.copyableText)
             assertEquals(EDITED, renewed.getValue(VALID).action.copyableText)
             assertEquals(projectSelectableMessages(timeline, controller, eligibilityNowSeconds = 0uL), renewed)
+        }
+    }
+
+    /**
+     * The selection observer drops a selected row that is still rendered but can no longer join a batch, keeps a
+     * selectable one, and leaves an empty selection empty.
+     */
+    @Test
+    fun selectionObserverDropsRenderedRowsThatStopBeingSelectable() {
+        withController(
+            timelineRecord(VALID, timelineAt = 1uL, plaintext = TEXT),
+            timelineRecord(UNEDITED, timelineAt = 2uL, plaintext = UNEDITED_TEXT),
+        ) { controller ->
+            val timeline = controller.timeline
+            val projected = projectSelectableMessages(timeline, controller, eligibilityNowSeconds = 0uL)
+            val selectable = projected - UNEDITED
+            val selected = mutableStateMapOf(VALID to projected.getValue(VALID), UNEDITED to projected.getValue(UNEDITED))
+            val empty = mutableStateMapOf<String, BatchMessageSelection>()
+            runTest {
+                val observers =
+                    listOf(selected, empty).map { selection ->
+                        launch(UnconfinedTestDispatcher(testScheduler)) {
+                            observeBatchSelectionCache(
+                                controller = controller,
+                                selectedMessages = selection,
+                                selectableVisible = selectable,
+                                renderedTimeline = timeline,
+                                invalidVisibleMessageIds = setOf(UNEDITED),
+                                pendingTimelineRemovedMessageIds = emptySet(),
+                                eligibilityNowSeconds = 0uL,
+                                mediaCacheRevisionState = mutableLongStateOf(0L),
+                            )
+                        }
+                    }
+
+                assertEquals(mapOf(VALID to projected.getValue(VALID)), selected.toMap())
+                assertTrue(empty.isEmpty())
+                observers.forEach { it.cancel() }
+            }
         }
     }
 
