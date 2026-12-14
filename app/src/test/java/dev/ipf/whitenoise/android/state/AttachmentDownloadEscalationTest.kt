@@ -191,11 +191,12 @@ class AttachmentDownloadEscalationTest {
             val release = CountDownLatch(1)
             fixture.onExplicitDemand = {
                 inDemand.countDown()
-                release.await(5, TimeUnit.SECONDS)
+                release.await()
             }
             try {
                 val tapped = async { runCatching { download(0, AttachmentDownloadPriority.Interactive) } }
-                withContext(Dispatchers.IO) { inDemand.await(5, TimeUnit.SECONDS) }
+                val demandStarted = withContext(Dispatchers.IO) { inDemand.await(5, TimeUnit.SECONDS) }
+                assertTrue("the explicit request reached MDK", demandStarted)
 
                 val cancelReads = AtomicInteger()
                 fixture.onNativeSnapshot = { cancelReads.incrementAndGet() }
@@ -213,16 +214,16 @@ class AttachmentDownloadEscalationTest {
                 // while MDK answers on a real thread. Keeping one task always runnable holds the clock still, so the
                 // native cancel lands before its bound instead of racing it.
                 val clock = backgroundScope.launch { while (isActive) yield() }
-                release.countDown()
-                withContext(Dispatchers.Default) {
-                    withTimeoutOrNull(5_000L) {
-                        while (!startedDownloadCancelled()) delay(5)
+                try {
+                    release.countDown()
+                    withContext(Dispatchers.Default) {
+                        withTimeout(5_000L) { fixture.cancellationObserved.await() }
                     }
+                } finally {
+                    clock.cancel()
                 }
-                clock.cancel()
                 val started = fixture.calls.single()
                 assertTrue("the download the request started was cancelled", started.result.isCancelled)
-                assertTrue("native cancellation followed the request", fixture.cancellationObserved.isCompleted)
                 tapped.await()
             } finally {
                 release.countDown()
@@ -415,12 +416,6 @@ class AttachmentDownloadEscalationTest {
                 presentation.dispose()
             }
         }
-
-    /** Whether the one download MDK started has been cancelled. */
-    private fun startedDownloadCancelled(): Boolean {
-        val started = fixture.calls.singleOrNull() ?: return false
-        return started.result.isCancelled
-    }
 
     /** Downloads [index] as a visible bubble does, or as a tap with [priority] Interactive, counting its [misses]. */
     private suspend fun download(

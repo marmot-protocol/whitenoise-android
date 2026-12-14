@@ -23,6 +23,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -505,7 +506,10 @@ internal class ComposerExpansionLeaveDeleteLifecycleTest : ComposerExpansionDest
             fixture.withChats { controller ->
                 assertFalse(controller.leaveAndDeleteFromChatList(GROUP_ID))
                 assertEquals(listOf("leave", "delete"), fixture.calls.order)
-                settleMain() // The failed delete restored the hidden row and queued its publication.
+                // Publishing the row after a failed delete can cross the IO pool before returning to Main.
+                withTimeout(5_000L) {
+                    while (controller.items.isEmpty()) settleMain()
+                }
                 assertTrue(controller.items.single().removedFromGroup(ACCOUNT_ID))
             }
         }

@@ -56,7 +56,7 @@ class ChatRowPreviewLinesTest {
                 AccountSwitchProfileSeed(ChatRowPortFixtures.DRAFT_MENTION_ACCOUNT_HEX, null, "Morgan", null),
             )
         }
-        composeRule.onNodeWithText("Draft: Hi @Morgan!").assertExists()
+        composeRule.waitUntil(5_000) { hasRenderedPreview("Draft: Hi @Morgan!") }
     }
 
     /** Account rebinding changes only the visible name, while opening the row returns the canonical draft. */
