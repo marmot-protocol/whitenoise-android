@@ -35,7 +35,17 @@ ROOT_DOCS = {'README.md', 'AGENTS.md', 'CLAUDE.md', 'CONTRIBUTING.md',
 # Only `:app:detekt` reads the baseline, and every PR lane and the queue already run it.
 # Treating it as ordinary keeps the many PRs that merely refresh it out of the full lane.
 DETEKT_BASELINE = 'config/detekt/detekt-baseline.xml'
-SCREENSHOT_REGISTRY = Path(__file__).resolve().parents[1] / 'config/screenshot-baseline-owners.txt'
+REPO_ROOT = Path(__file__).resolve().parents[1]
+SCREENSHOT_REGISTRY = REPO_ROOT / 'config/screenshot-baseline-owners.txt'
+KOTLIN_IGNORED_TOKEN = re.compile(
+    r'"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|//[^\n]*|/\*[\s\S]*?\*/'
+)
+KOTLIN_TOP_LEVEL_DECL = re.compile(
+    r'\b(?:(private|internal|public|protected)\s+)?'
+    r'(?:(?:open|abstract|sealed|data|enum|value|inline|const|suspend|override|'
+    r'actual|expect|external|tailrec|operator|infix|final|annotation|lateinit)\s+)*'
+    r'(class|interface|object|fun|val|var|typealias)\b(?:\s+([A-Za-z_]\w*))?'
+)
 
 
 def documentation_path(path):
@@ -166,6 +176,51 @@ def tooling_regressions_diff(raw):
                for index in range(1, len(fields) - 1, 2))
 
 
+def test_file_declares_shared_helper(rel_path):
+    """Return True unless a checked-out Kotlin test file declares only its own test class and private helpers."""
+    path = REPO_ROOT / rel_path
+    if path.suffix != '.kt':
+        return True
+    try:
+        text = path.read_text(encoding='utf-8')
+    except (OSError, UnicodeError):
+        return True
+    stripped = KOTLIN_IGNORED_TOKEN.sub(
+        lambda match: '\n' * match.group().count('\n') if match.group().startswith(('//', '/*')) else '""',
+        text,
+    )
+    if re.search(r'(?<!private\s)\bcompanion\s+object\b', stripped):
+        return True
+    top_chars = []
+    braces = parens = 0
+    for char in stripped:
+        if char == '{':
+            braces += 1
+        elif char == '}':
+            braces -= 1
+            if braces < 0:
+                return True
+        elif char == '(':
+            parens += 1
+        elif char == ')':
+            parens -= 1
+            if parens < 0:
+                return True
+        elif braces == 0 and parens == 0:
+            top_chars.append(char)
+    if braces != 0 or parens != 0:
+        return True
+    stem = path.stem
+    for match in KOTLIN_TOP_LEVEL_DECL.finditer(''.join(top_chars)):
+        visibility, kind, ident = match.group(1), match.group(2), match.group(3)
+        if visibility == 'private':
+            continue
+        if kind == 'class' and ident == stem and not re.search(r'\b(?:open|abstract|sealed)\b', match.group(0)):
+            continue
+        return True
+    return False
+
+
 def screenshot_inputs_diff(raw):
     """Select hosted screenshots for known rendering and golden paths in a validated diff."""
     touched_tests = set()
@@ -175,12 +230,16 @@ def screenshot_inputs_diff(raw):
             continue
         name = parts[-1]
         is_jvm_test = parts[2].startswith(b'test')
-        is_leaf_jvm_test = is_jvm_test and name.endswith((b'Test.kt', b'Test.java'))
         if is_jvm_test and name.endswith((b'.kt', b'.java')):
             touched_tests.add(name.rsplit(b'.', 1)[0].decode('utf-8'))
+        is_private_leaf_test = (
+            is_jvm_test
+            and name.endswith((b'Test.kt', b'Test.java'))
+            and not test_file_declares_shared_helper(encoded.decode('utf-8'))
+        )
         if (parts[3] in {b'res', b'snapshots'}
                 or b'screenshot' in encoded.lower()
-                or (not is_leaf_jvm_test
+                or (not is_private_leaf_test
                     and any(part in {b'ui', b'widget', b'translation', b'share', b'notifications'}
                             for part in parts[4:-1]))
                 or name.startswith(b'MainActivity')
