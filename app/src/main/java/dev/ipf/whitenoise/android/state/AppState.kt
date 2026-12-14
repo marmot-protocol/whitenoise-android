@@ -2684,16 +2684,14 @@ class WhiteNoiseAppState private constructor(
 
     /** Binds the consent projection before configuring and starting the process-owned native runtime. */
     @Suppress("LongMethod", "ThrowsCount") // Native startup stages share one terminal telemetry boundary.
-    private suspend fun startBootstrapRuntime(): AppMarmotRuntime =
-        withAccountLifetime {
-            startBootstrapRuntimeLocked()
-        }
+    private suspend fun startBootstrapRuntime(): AppMarmotRuntime = withAccountLifetime { startBootstrapRuntimeLocked() }
 
     private suspend fun startBootstrapRuntimeLocked(): AppMarmotRuntime {
         val startedAtElapsedMs = SystemClock.elapsedRealtime()
         return try {
             val opened = openBootstrapRuntimeLocked()
             publishMarmotRuntime(opened)
+            peerKeyChanges.invalidate()
             recordHostPerformanceSince(HostPerformanceOperationFfi.RUNTIME_INIT, startedAtElapsedMs)
             opened
         } catch (error: Throwable) {

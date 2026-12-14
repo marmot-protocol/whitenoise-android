@@ -138,8 +138,10 @@ internal class NativeAttachmentLocalAccess(
                     throw IOException("native attachment ended at $offset of ${asset.byteCount} bytes")
                 }
             }
+            @Suppress("MissingUseCall") // Ownership passes to the reader. Closing here would delete its plaintext.
+            val result = AttachmentPlaintext.Lease(DiskByteCacheLease(file), verification)
             completed = true
-            return AttachmentPlaintext.Lease(DiskByteCacheLease(file), verification)
+            return result
         } finally {
             if (!completed) runCatching { file.delete() }
         }

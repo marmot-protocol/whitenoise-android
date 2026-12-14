@@ -409,6 +409,7 @@ class ShellIntentReplayContractTest {
             ReturnFixture(
                 additionalAccounts = additionalAccounts,
                 timelineScripts = scripts,
+                distinctGroupsPerRow = true,
                 beforeChatListRow = onChatRow,
                 holdsChat = holdsChat,
             )

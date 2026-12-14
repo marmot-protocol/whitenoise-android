@@ -23,6 +23,7 @@ import dev.ipf.whitenoise.android.media.releaseCacheFileInUse
 import dev.ipf.whitenoise.android.media.requirePreview
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.automaticAttachmentHoldForMessage
 import dev.ipf.whitenoise.android.state.downloadAttachmentSource
 import dev.ipf.whitenoise.android.state.evictCachedAttachment
 import dev.ipf.whitenoise.android.state.retainedAttachmentVerification
@@ -141,6 +142,7 @@ internal suspend fun materializeVideoAttachment(
  * Explicit exports can stream a verified native lease directly, including opaque files that must never
  * enter the playback cache. Local uploads and existing playback copies stay under their usual file hold.
  */
+@Suppress("MissingUseCall") // withVerifiedVideoExport closes the acquired lease with useClosingOffMain.
 internal suspend fun <T> withMaterializedVideoFile(
     context: android.content.Context,
     controller: ConversationController,
@@ -150,28 +152,37 @@ internal suspend fun <T> withMaterializedVideoFile(
     mine: Boolean,
     use: suspend (VideoExport) -> T,
 ): T {
+    // Authorship alone also covers other linked devices. Only Android's own pending and upload
+    // caches can supply bytes that predate a native verdict.
+    val localUpload =
+        mine &&
+            (
+                controller.pendingAttachmentsList(messageIdHex).getOrNull(attachmentIndex) != null ||
+                    controller.hasCachedAttachment(messageIdHex, attachmentIndex)
+            )
+    if (localUpload) {
+        return withHeldMaterializedFile(
+            materialize = {
+                materializeVideoAttachment(context, controller, messageIdHex, attachmentIndex, reference, mine)
+            },
+            use = { file ->
+                val export =
+                    file.videoExport(reference, mine) {
+                        controller.retainedAttachmentVerification(messageIdHex, attachmentIndex)
+                    }
+                use(export)
+            },
+        )
+    }
     val cached =
         withContext(Dispatchers.IO) {
             cachedVideoAttachmentFile(context, messageIdHex, attachmentIndex, reference)
         }
-    if (cached == null && (!mine || reference.sourceEpoch != 0uL)) {
-        attachmentSource(controller, messageIdHex, attachmentIndex, reference, mine).use { source ->
-            if (source is AttachmentPlaintext.Lease && source.verification != null) {
-                return use(source.file.videoExport(reference, mine) { source.verification })
-            }
-        }
-    }
-    return withHeldMaterializedFile(
-        materialize = {
-            materializeVideoAttachment(context, controller, messageIdHex, attachmentIndex, reference, mine)
-        },
-        use = { file ->
-            val export =
-                file.videoExport(reference, mine) {
-                    controller.retainedAttachmentVerification(messageIdHex, attachmentIndex)
-                }
-            use(export)
-        },
+    return cached.withVerifiedVideoExport(
+        lookup = { controller.retainedAttachmentVerification(messageIdHex, attachmentIndex) },
+        canAcquire = { controller.automaticAttachmentHoldForMessage(messageIdHex) == null },
+        acquire = { attachmentSource(controller, messageIdHex, attachmentIndex, reference, mine) },
+        use = use,
     )
 }
 

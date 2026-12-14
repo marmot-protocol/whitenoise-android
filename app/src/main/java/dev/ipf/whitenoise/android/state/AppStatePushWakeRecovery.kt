@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /** Runs one shared account catch-up; see [PushWakeRecoveryController.catchUpAccounts]. */
 suspend fun WhiteNoiseAppState.catchUpAccounts() {
@@ -35,6 +37,7 @@ internal suspend fun WhiteNoiseAppState.runPushWakeRecoveryAttempt() {
     try {
         pushWakeRecovery.runPushWakeRecoveryAttempt()
     } finally {
-        retentionWakes.afterBackgroundChange(this)
+        // Cancellation can arrive after the worker has committed an incoming message.
+        withContext(NonCancellable) { retentionWakes.afterBackgroundChange(this@runPushWakeRecoveryAttempt) }
     }
 }

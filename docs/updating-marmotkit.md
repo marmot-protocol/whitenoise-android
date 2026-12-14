@@ -97,6 +97,13 @@ ignores history comparison. The October 22 nightly includes MDK #2513's fixes fo
 [#2381](https://github.com/marmot-protocol/mdk/issues/2381). All seven cases must
 execute: no ignored recovery case can satisfy adoption.
 
+The late-commit case waits out the five-minute Welcome allowance and checks
+that the receiver has a real epoch gap before restarting it. The default
+fixture still serves no NIP-11 document. To reproduce the additional case of
+a relay advertising NIP-77 and then ignoring the handshake, run that case with
+`-e advertiseComparison true -e comparison ignore`. Keep this result separate
+from the default recovery matrix.
+
 The populated campaign builds the reviewed Android master revision
 (`c0f475b9`, set in `scripts/build-mdk-qualification.sh`) and the candidate with one
 disposable signer and isolated `.mdkqualification` package, once with audit sharing

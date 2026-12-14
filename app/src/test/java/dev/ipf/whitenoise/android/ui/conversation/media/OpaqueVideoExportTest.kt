@@ -6,12 +6,16 @@ import dev.ipf.marmotkit.AttachmentKindFfi
 import dev.ipf.marmotkit.AttachmentOpenClassFfi
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.DiskByteCacheLease
+import dev.ipf.whitenoise.android.state.verifiedTestPhoto
 import dev.ipf.whitenoise.android.state.verifiedTestText
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.attachmentReference
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,6 +37,13 @@ class OpaqueVideoExportTest {
             kind = AttachmentKindFfi.UNKNOWN,
             declaredMediaType = reference.mediaType,
             declaredMatch = AttachmentDeclaredMatchFfi.UNRECOGNIZED,
+        )
+
+    private val video =
+        verifiedTestPhoto().copy(
+            kind = AttachmentKindFfi.MP4,
+            declaredMediaType = "video/mp4",
+            fileName = "clip.mp4",
         )
 
     /** No unknown container can enter playback or an external opener, even with a plausible sender label. */
@@ -78,4 +89,117 @@ class OpaqueVideoExportTest {
                 output.delete()
             }
         }
+
+    /** An evicted verdict requires a new verified lease, never a filename pasted on stale playback bytes. */
+    @Test
+    fun missingVerdictExportsOnlyTheReacquiredBytesAndClosesOffMain() =
+        runTest {
+            val caller = Thread.currentThread()
+            val cached = File.createTempFile("playback", ".mp4", context.cacheDir)
+            val fresh = DeleteRecordingFile(File.createTempFile("native", ".lease", context.cacheDir).path)
+            try {
+                cached.writeBytes(byteArrayOf(1))
+                fresh.writeBytes(byteArrayOf(2))
+                val exported =
+                    cached.withVerifiedVideoExport(
+                        lookup = { null },
+                        canAcquire = { true },
+                        acquire = { AttachmentPlaintext.Lease(DiskByteCacheLease(fresh), video) },
+                    ) { export ->
+                        assertEquals("clip.mp4", export.fileName)
+                        assertEquals("video/mp4", export.mediaType)
+                        export.file.readBytes()
+                    }
+                assertArrayEquals(byteArrayOf(2), exported)
+                assertArrayEquals(byteArrayOf(1), cached.readBytes())
+                assertFalse(fresh.exists())
+                assertNotSame(caller, checkNotNull(fresh.deletedOn))
+            } finally {
+                cached.delete()
+                fresh.delete()
+            }
+        }
+
+    /** Refusals are final. Only an absent verdict and an affirmative live policy allow a download. */
+    @Test
+    fun heldOrMismatchedPlaybackNeverFetchesOrExports() =
+        runTest {
+            val cached = File.createTempFile("playback", ".mp4", context.cacheDir)
+            try {
+                cached.writeBytes(byteArrayOf(1))
+                val mismatch = video.copy(declaredMatch = AttachmentDeclaredMatchFfi.DIFFERS)
+                for (metadata in listOf(null, mismatch)) {
+                    val failure =
+                        runCatching {
+                            cached.withVerifiedVideoExport<Unit>(
+                                lookup = { metadata },
+                                canAcquire = { metadata != null },
+                                acquire = { error("must not download") },
+                            ) { error("must not export") }
+                        }.exceptionOrNull()
+                    assertTrue(failure is IOException)
+                }
+            } finally {
+                cached.delete()
+            }
+        }
+
+    /** A cold export must release refused and cancelled native leases, with no UI-thread delete. */
+    @Test
+    fun coldExportRejectsUnverifiedLeaseAndPropagatesCancellation() =
+        runTest {
+            val caller = Thread.currentThread()
+            for (metadata in listOf(null, video)) {
+                val file = DeleteRecordingFile(File.createTempFile("native", ".lease", context.cacheDir).path)
+                val failure =
+                    runCatching {
+                        null.withVerifiedVideoExport<Unit>(
+                            lookup = { error("no playback file") },
+                            canAcquire = { true },
+                            acquire = { AttachmentPlaintext.Lease(DiskByteCacheLease(file), metadata) },
+                        ) { throw CancellationException("owner changed") }
+                    }.exceptionOrNull()
+                if (metadata == null) {
+                    assertTrue(failure is IOException)
+                } else {
+                    assertTrue(failure is CancellationException)
+                }
+                assertFalse(file.exists())
+                assertNotSame(caller, checkNotNull(file.deletedOn))
+            }
+        }
+
+    /** A sniffed video with a conflicting declaration cannot be published as a public gallery item. */
+    @Test
+    fun mismatchedVideoIsRejectedBeforeMediaStoreInsert() {
+        val file = File.createTempFile("native", ".lease", context.cacheDir)
+        val provider = RecordingMediaProvider(file, context.contentResolver)
+        ShadowContentResolver.registerProviderInternal(MediaStore.AUTHORITY, provider)
+        try {
+            val mismatch = video.copy(declaredMatch = AttachmentDeclaredMatchFfi.DIFFERS)
+            AttachmentPlaintext.Lease(DiskByteCacheLease(file), mismatch).use { source ->
+                val failure =
+                    runCatching {
+                        saveAttachmentToMediaStore(context, source, "sender.pdf", "application/pdf") {}
+                    }.exceptionOrNull()
+                assertTrue(failure is IOException)
+                assertNull(provider.insertedCollection)
+            }
+        } finally {
+            ShadowContentResolver.reset()
+            file.delete()
+        }
+    }
+
+    /** Record lease deletion without depending on the name of the IO dispatcher thread. */
+    private class DeleteRecordingFile(
+        path: String,
+    ) : File(path) {
+        @Volatile var deletedOn: Thread? = null
+
+        override fun delete(): Boolean {
+            deletedOn = Thread.currentThread()
+            return super.delete()
+        }
+    }
 }

@@ -147,8 +147,10 @@ internal fun saveAttachmentToMediaStore(
     return when {
         normalizedMime.startsWith("image/") ->
             saveImageToGallery(context, source, name, normalizedMime, beforePublish)
-        normalizedMime.startsWith("video/") ->
+        normalizedMime.startsWith("video/") -> {
+            source.requirePreview("video/*")
             publishVideoToGallery(context, name, normalizedMime, beforePublish, write = source::copyTo)
+        }
         else -> publishFileToDownloads(context, name, normalizedMime, beforePublish, write = source::copyTo)
     }
 }

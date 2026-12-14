@@ -55,19 +55,21 @@ private fun PeerKeyObserver(
     val revision by appState.peerKeyChanges.changes.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var presentation by remember { mutableStateOf<Pair<PeerKeyNotice, String>?>(null) }
-    var failed by remember { mutableStateOf(false) }
+    var readFailed by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     LaunchedEffect(revision) {
+        // A restored route can draw before native startup. Publication invalidates this read.
+        if (appState.marmotOrNull() == null) return@LaunchedEffect
         runCatchingCancellable {
             appState.peerKeyNotice(owner, group, peer)
         }.onSuccess {
-            if (presentation != it) failed = false
+            readFailed = false
             presentation = it
-        }.onFailure { failed = true }
+        }.onFailure { readFailed = true }
     }
     val current = presentation
     if (current == null) {
-        if (failed) {
+        if (readFailed) {
             TextButton(onClick = appState.peerKeyChanges::invalidate) {
                 Text(stringResource(R.string.peer_key_retry))
             }
@@ -75,13 +77,14 @@ private fun PeerKeyObserver(
         return
     }
     key(current) {
-        PeerKeyCard(current.first, current.second, busy, failed) { decision ->
+        var decisionFailed by remember { mutableStateOf(false) }
+        PeerKeyCard(current.first, current.second, busy, readFailed || decisionFailed) { decision ->
             if (!busy && current == presentation) {
                 busy = true
                 scope.launch {
                     try {
                         val result = runCatchingCancellable { appState.resolvePeerKey(owner, current.first, decision) }
-                        if (presentation == current) failed = result.getOrNull() != true
+                        if (presentation == current) decisionFailed = result.getOrNull() != true
                         appState.peerKeyChanges.invalidate()
                     } finally {
                         busy = false

@@ -164,8 +164,9 @@ class MarmotKitRecoveryQualificationTest {
     @Test
     fun epochGapIsRecoveredFromTheNewestEventsWhenComparisonFails() =
         runBlocking<Unit> {
-            // Without the NIP-11 capability MDK may legitimately skip NIP-77 altogether.
-            relay.advertiseComparison = true
+            // The original relay publishes no NIP-11 document. Also allow an explicit opt-in to
+            // exercise a relay that advertises NIP-77 but never completes negotiation.
+            relay.advertiseComparison = argument("advertiseComparison") == "true"
             val group = establishedGroup()
             val sender = group.sender
             relay.withholdNextPublicationOfKind = GROUP_MESSAGE_KIND

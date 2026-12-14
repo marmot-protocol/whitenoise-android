@@ -874,6 +874,7 @@ class DetailRouteMotionScreenshotTest : ShotsComposeV2Test() {
                 when (method.name.substringBefore('-')) {
                     "equals" -> proxy === args?.firstOrNull()
                     "hashCode" -> System.identityHashCode(proxy)
+                    "peerPqKeyAlerts" -> emptyList<dev.ipf.marmotkit.PeerPqKeyAlertFfi>()
                     "toString" -> "UnavailableAttachmentRuntime"
                     "npub" -> null
                     "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
