@@ -678,7 +678,7 @@ class ConversationController(
     internal suspend fun <T> withMutationLockResult(
         defaultValue: T,
         block: suspend () -> T,
-    ): T = mutationPresentation.runIfIdle(defaultValue, block = block)
+    ): T = if (group.reinitialized) defaultValue else mutationPresentation.runIfIdle(defaultValue, block = block)
 
     internal val conversationAccountRef = accountRefOverride ?: appState.activeAccountRef
     internal val conversationRuntimeGeneration = appState.runtimeGeneration
@@ -1182,11 +1182,11 @@ class ConversationController(
                 !outboundBlockedByBlockOrInvite &&
                 !group.unrecoverable &&
                 !group.disbanding &&
-                !group.disbanded &&
+                !group.isRetired &&
                 window.allowsSend
 
     val canLeaveGroup: Boolean
-        get() = GroupProjector.canLeaveGroup(group, conversationAccountIdHex, memberCount)
+        get() = !group.isRetired && GroupProjector.canLeaveGroup(group, conversationAccountIdHex, memberCount)
 
     /**
      * Leave-dialog routing from a live roster read. The cached [members] list can

@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.endsVoiceTranscription
+import dev.ipf.whitenoise.android.state.isRetired
 import dev.ipf.whitenoise.android.ui.rememberOfflineSpeechReady
 import kotlinx.coroutines.sync.Mutex
 
@@ -227,7 +228,7 @@ internal fun rememberVoiceTranscription(
             val groupRecord = appState.boundChats(account)?.groupRecordsById?.get(group)
             foreground &&
                 controller.isSelfMember &&
-                !controller.group.disbanded &&
+                !controller.group.isRetired &&
                 controller.acceptsConversationActionOwner(account, group) &&
                 controller.latestChatListRow?.endsVoiceTranscription() != true &&
                 groupRecord?.endsVoiceTranscription() != true

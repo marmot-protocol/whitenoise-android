@@ -109,13 +109,13 @@ internal fun mdLink(
     dest: String,
     children: List<MarkdownInlineFfi>,
     classification: MarkdownLinkDestinationKindFfi = MarkdownLinkDestinationKindFfi.WEB,
-) = MarkdownInlineFfi.Link(dest = dest, title = null, children = children, classification = classification)
+) = linkFixture(dest = dest, title = null, children = children, classification = classification)
 
 internal fun mdAutolink(
     url: String,
     kind: MarkdownAutolinkKindFfi = MarkdownAutolinkKindFfi.URI,
     classification: MarkdownLinkDestinationKindFfi = MarkdownLinkDestinationKindFfi.WEB,
-) = MarkdownInlineFfi.Autolink(url = url, kind = kind, classification = classification)
+) = autolinkFixture(url = url, kind = kind, classification = classification)
 
 internal fun mdImage(
     dest: String,

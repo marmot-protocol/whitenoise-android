@@ -12,7 +12,10 @@ HELD_PREFIX_BYTES = 1024
 CANCEL_CONTROLS = ("hold_acquisition", "cancel_marker", "release_acquisition")
 SOCKET_CLOSE_BUDGET_MS = 5_000
 CONTENT = re.compile(r"[0-9a-f]{64}")
-ORDINARY = ("Opened", "NoHandler")
+# The MDK verdict blocks mismatched or malformed received packages before platform validation.
+# Play blocks every .apk request even earlier, independent of the verdict.
+SAVE_ONLY = (("SaveOnly",), False)
+UNSUPPORTED = (("InstallUnsupported",), False)
 # A dispatch that expects no installer must have been watched for at least this long, a little under the probe's window.
 OBSERVE_MIN_MS = 900
 # (case, permission) -> allowed results, and whether the system installer must reach the screen.
@@ -20,16 +23,16 @@ ZAPSTORE = {
     ("valid", "denied"): (("InstallPermissionRequired",), False),
     ("valid", "allowed"): (("Opened",), True),
     ("generic", "allowed"): (("Opened",), True),
-    ("conflict", "allowed"): (ORDINARY, False),
-    ("no-manifest", "any"): (("InvalidPackage",), False),
-    ("truncated", "any"): (("InvalidPackage",), False),
+    ("conflict", "allowed"): SAVE_ONLY,
+    ("no-manifest", "any"): SAVE_ONLY,
+    ("truncated", "any"): SAVE_ONLY,
 }
 PLAY = {
-    ("valid", "n/a"): (("InstallUnsupported",), False),
-    ("generic", "n/a"): (("InstallUnsupported",), False),
-    ("conflict", "n/a"): (ORDINARY, False),
-    ("no-manifest", "any"): (("InvalidPackage",), False),
-    ("truncated", "any"): (("InvalidPackage",), False),
+    ("valid", "n/a"): UNSUPPORTED,
+    ("generic", "n/a"): UNSUPPORTED,
+    ("conflict", "n/a"): UNSUPPORTED,
+    ("no-manifest", "any"): UNSUPPORTED,
+    ("truncated", "any"): UNSUPPORTED,
 }
 # Optional gap rows, selected explicitly by the runner and reported as separate evidence.
 LARGE_ZAPSTORE = {(LARGE_CASE, "allowed"): (("Opened",), True)}
@@ -117,6 +120,13 @@ def _check_dispatch(metrics, distribution, violations, table, case_count):
         if (row is None or row.get("result") not in allowed or row.get("installer_shown") is not installer
                 or row.get("transfer_reused") is not True or not _finite(row.get("dispatch_ms"))):
             violations.append(f"wrong platform outcome for {key[0]} ({key[1]})")
+        # A rejected intent may never bring an installer to the foreground. Require the recorded
+        # absence of every launch attempt, including an ordinary viewer for a misleading MIME.
+        if row is not None and allowed in (SAVE_ONLY[0], UNSUPPORTED[0], ("InstallPermissionRequired",)):
+            attempts = row.get("intent_attempt_count")
+            if (type(attempts) is not int or attempts != 0 or row.get("intent_action", "") is not None
+                    or row.get("intent_type", "") is not None):
+                violations.append(f"blocked dispatch lacks zero-intent evidence for {key[0]} ({key[1]})")
         # A package big enough to stage visibly must have been seen staging and seen finished, otherwise the wait that
         # keeps Back from stranding the installer's dialog proved nothing.
         if installer and key[0] == LARGE_CASE and row is not None and (

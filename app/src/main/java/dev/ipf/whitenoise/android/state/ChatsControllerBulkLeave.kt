@@ -4,7 +4,6 @@ import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
@@ -281,7 +280,7 @@ private fun ChatListRowFfi.bulkLeaveShortCircuit(): BulkLeavePreparation? =
         leaveBlocked -> BulkLeavePreparation.Blocked(BulkLeaveBlockReason.LEAVE_BLOCKED_LAST_ADMIN)
         leaveRequestPending -> BulkLeavePreparation.Pending
         pendingConfirmation -> BulkLeavePreparation.Blocked(BulkLeaveBlockReason.PENDING_INVITE)
-        selfMembership.isNonMember() || lifecycleState == GroupLifecycleStateFfi.DISBANDED || disbanding ->
+        selfMembership.isNonMember() || lifecycleState.isRetired || disbanding ->
             BulkLeavePreparation.Blocked(BulkLeaveBlockReason.ALREADY_LEFT)
         else -> null
     }
@@ -297,7 +296,7 @@ private fun ChatListRowFfi.bulkLeaveExecutionShortCircuit(controller: ChatsContr
             BulkLeaveExecutionResult.Pending
         }
         pendingConfirmation -> BulkLeaveExecutionResult.Blocked(BulkLeaveBlockReason.PENDING_INVITE)
-        selfMembership.isNonMember() || lifecycleState == GroupLifecycleStateFfi.DISBANDED || disbanding -> {
+        selfMembership.isNonMember() || lifecycleState.isRetired || disbanding -> {
             controller.foldChatRow(this)
             BulkLeaveExecutionResult.Blocked(BulkLeaveBlockReason.ALREADY_LEFT)
         }
@@ -314,7 +313,7 @@ private fun prepareBulkLeaveFromDetails(
         group.leaveBlocked -> BulkLeavePreparation.Blocked(BulkLeaveBlockReason.LEAVE_BLOCKED_LAST_ADMIN)
         group.leaveRequestPending -> BulkLeavePreparation.Pending
         group.pendingConfirmation -> BulkLeavePreparation.Blocked(BulkLeaveBlockReason.PENDING_INVITE)
-        group.selfMembership.isNonMember() || group.disbanded || group.disbanding ->
+        group.selfMembership.isNonMember() || group.isRetired || group.disbanding ->
             BulkLeavePreparation.Blocked(BulkLeaveBlockReason.ALREADY_LEFT)
         else -> prepareBulkLeaveFromRoster(details, groupIdHex, activeAccountId)
     }

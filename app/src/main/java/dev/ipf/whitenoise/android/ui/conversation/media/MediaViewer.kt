@@ -71,6 +71,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.state.ScopedGroupImageMutation
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.isRetired
 import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.common.IdentityImageCropDialog
@@ -216,8 +217,7 @@ internal fun FullScreenMediaViewer(
     pageController: (MediaViewerPage) -> ConversationController = { controller },
 ) {
     if (pages.isEmpty()) {
-        // Defensive — callers shouldn't open an empty viewer, but guard so the
-        // pager doesn't NPE on a vanished album.
+        // An album can disappear before the pager opens.
         onDismiss()
         return
     }
@@ -321,7 +321,7 @@ internal fun FullScreenMediaViewer(
                         !controller.group.pendingConfirmation &&
                         !controller.group.leaveRequestPending &&
                         !controller.group.disbanding &&
-                        !controller.group.disbanded
+                        !controller.group.isRetired
                 },
             )
         }
@@ -583,9 +583,9 @@ internal fun FullScreenMediaViewer(
                                                 withContext(Dispatchers.IO) {
                                                     saveVideoToGallery(
                                                         context,
-                                                        it,
-                                                        ref.fileName,
-                                                        ref.mediaType,
+                                                        it.file,
+                                                        it.fileName,
+                                                        it.mediaType,
                                                         beforePublish,
                                                     )
                                                 }

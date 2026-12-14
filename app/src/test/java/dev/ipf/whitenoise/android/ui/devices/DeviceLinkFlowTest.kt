@@ -104,6 +104,8 @@ class DeviceLinkFlowTest {
             DeviceLinkPromptStateFfi.CompetingRequests,
             DeviceLinkPromptStateFfi.RateLimited(1u),
             DeviceLinkPromptStateFfi.CannotLink(listOf("x")),
+            DeviceLinkPromptStateFfi.UpdateNewDevice,
+            DeviceLinkPromptStateFfi.UpdateThisDevice,
             DeviceLinkPromptStateFfi.TooManyDevices,
             DeviceLinkPromptStateFfi.Linking,
         ).forEach { state ->
@@ -111,6 +113,19 @@ class DeviceLinkFlowTest {
             assertNull(state.toString(), step.primary)
             assertEquals(state.toString(), DeviceLinkAction.Close, step.secondary)
         }
+    }
+
+    /** Only explicit update instructions may blame a version, and they identify which side to update. */
+    @Test fun updateInstructionsNameTheRightDevice() {
+        val here = deviceLinkRequestStep(DeviceLinkPromptStateFfi.UpdateThisDevice) { "" }
+        val new = deviceLinkRequestStep(DeviceLinkPromptStateFfi.UpdateNewDevice) { "" }
+        val missing = deviceLinkRequestStep(DeviceLinkPromptStateFfi.CannotLink(listOf("x"))) { "" }
+        val other = deviceLinkEndReason(DeviceLinkEndReasonFfi.UPDATE_OTHER_DEVICE)
+        assertEquals(R.string.link_request_update_this, here.detail)
+        assertEquals(R.string.link_request_cannot_link, new.detail)
+        assertEquals(R.string.link_request_missing_capability, missing.detail)
+        assertEquals(R.string.link_device_ended_update_other, other)
+        assertEquals(R.string.link_device_ended_cannot_link, deviceLinkEndReason(DeviceLinkEndReasonFfi.CANNOT_LINK))
     }
 
     /** Linking is not shown as linked, and each settled outcome keeps its own wording. */
@@ -439,6 +454,7 @@ class DeviceLinkFlowTest {
             LinkedDevicesLinking(availability = DeviceLinkAvailability.ExternalSigner),
         )
         compose.onNodeWithTag(LINKED_DEVICES_EXTERNAL_SIGNER_TAG).assertExists()
+        compose.onNodeWithTag(LINKED_DEVICES_REPAIR_TAG).assertDoesNotExist()
         compose.onNodeWithTag(LINKED_DEVICES_LINK_THIS_TAG).assertDoesNotExist()
         compose.onNodeWithText(context.getString(R.string.link_device_add_steps)).assertDoesNotExist()
     }

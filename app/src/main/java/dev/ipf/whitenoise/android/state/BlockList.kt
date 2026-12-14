@@ -294,6 +294,8 @@ internal suspend fun WhiteNoiseAppState.setUserBlocked(
     } catch (failure: MarmotKitException) {
         appStateDebug(failure) { "block state change failed" }
         BlockOutcome.Failed
+    } finally {
+        retentionWakes.invalidate()
     }
 
 /**

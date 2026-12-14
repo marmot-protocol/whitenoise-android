@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
+import dev.ipf.whitenoise.android.media.requirePreview
 import dev.ipf.whitenoise.android.media.sandbox.PdfPagePolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +45,7 @@ internal suspend fun withPrivatePdfFile(
 ) = withContext(Dispatchers.IO) {
     val file =
         openSource().use { source ->
+            source.requirePreview("application/pdf")
             require(source.size in 1..PdfPagePolicy.MAX_INPUT)
             val directory = documentReaderDirectory(cacheDir)
             check(directory.isDirectory || directory.mkdirs())

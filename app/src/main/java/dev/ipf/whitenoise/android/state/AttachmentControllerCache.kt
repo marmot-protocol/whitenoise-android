@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.AttachmentVerificationFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.core.isSentFromThisDevice
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
@@ -88,6 +89,16 @@ internal fun ConversationController.enqueueInteractiveAttachmentDownload(
         attachmentSourceRequest(account, messageIdHex, attachmentIndex),
         AttachmentDownloadPriority.Interactive,
     )
+}
+
+/** Reacquires only the MDK metadata for a playback file after the original lease has closed. */
+internal suspend fun ConversationController.retainedAttachmentVerification(
+    messageIdHex: String,
+    attachmentIndex: Int,
+): AttachmentVerificationFfi? {
+    val account = checkNotNull(boundAccountRef)
+    val request = attachmentSourceRequest(account, messageIdHex, attachmentIndex)
+    return appState.retainedAsset(request)?.verification
 }
 
 /** The durable identity of one attachment slot, keyed by its native source message when the projection has one. */

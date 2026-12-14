@@ -29,6 +29,7 @@ internal enum class OpenAttachmentResult {
     MissingArtifact,
     NoInstaller,
     NoHandler,
+    SaveOnly,
     SecurityFailure,
     Error,
 }

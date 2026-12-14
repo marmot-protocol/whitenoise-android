@@ -232,6 +232,7 @@ private fun presentInstallerOutcome(
         }
         OpenAttachmentResult.InstallUnsupported -> appState.present(messages.installUnsupported)
         OpenAttachmentResult.InvalidPackage -> appState.present(messages.invalidPackage)
+        OpenAttachmentResult.SaveOnly -> appState.present(R.string.verified_attachment_save_only)
         OpenAttachmentResult.NoHandler,
         OpenAttachmentResult.MissingArtifact,
         OpenAttachmentResult.SecurityFailure,

@@ -44,6 +44,7 @@ import dev.ipf.whitenoise.android.state.CollectionOperationPhase
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.attachmentCollections
+import dev.ipf.whitenoise.android.state.isRetired
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerPdfMetadataDialog
 import kotlinx.coroutines.isActive
 
@@ -120,7 +121,7 @@ internal fun ConversationController.liveCollectionTimeline(): AttachmentCollecti
 
 /** The bound account when it is the active one and the group is still usable, else null. */
 private fun ConversationController.collectionAccount(): String? =
-    boundAccountRef?.takeIf { it == appState.activeAccountRef && !group.disbanded && !group.unrecoverable }
+    boundAccountRef?.takeIf { it == appState.activeAccountRef && !group.isRetired && !group.unrecoverable }
 
 /** Collects the registry and projects this conversation's pending rows against the rendered timeline. */
 @Composable
@@ -131,7 +132,7 @@ internal fun rememberAttachmentCollectionTimeline(
     val registry = controller.appState.attachmentCollections
     val account = controller.collectionAccount()
     val groupIdHex = controller.group.groupIdHex
-    val gone = controller.group.disbanded || controller.group.unrecoverable
+    val gone = controller.group.isRetired || controller.group.unrecoverable
     val boundAccount = controller.boundAccountRef
     LaunchedEffect(registry, boundAccount, groupIdHex, gone) {
         if (gone && boundAccount != null) registry.invalidateConversation(boundAccount, groupIdHex)

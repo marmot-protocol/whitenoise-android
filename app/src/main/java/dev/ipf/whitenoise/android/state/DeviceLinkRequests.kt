@@ -41,6 +41,8 @@ internal fun DeviceLinkPromptStateFfi.isOpen(): Boolean =
         DeviceLinkPromptStateFfi.CompetingRequests,
         is DeviceLinkPromptStateFfi.RateLimited,
         is DeviceLinkPromptStateFfi.CannotLink,
+        DeviceLinkPromptStateFfi.UpdateNewDevice,
+        DeviceLinkPromptStateFfi.UpdateThisDevice,
         DeviceLinkPromptStateFfi.TooManyDevices,
         DeviceLinkPromptStateFfi.Linking,
         -> true

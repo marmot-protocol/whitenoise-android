@@ -90,6 +90,7 @@ class CrossAccountForwardOwnershipTest {
                         fileName = "photo.png",
                         mediaType = "image/png",
                         sizeBytes = 4uL,
+                        verification = verifiedTestPhoto(),
                     )
                 }
                 "uploadMedia" -> {

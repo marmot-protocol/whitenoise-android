@@ -337,6 +337,7 @@ internal class NotificationGroupSystemTextResolver(
 /** Returns localized copy required by the structured group-system projector. */
 internal fun notificationGroupSystemCopy(context: Context) =
     dev.ipf.whitenoise.android.core.GroupSystemCopy(
+        upgraded = context.getString(R.string.group_upgrade_event),
         memberAddedFormat = context.getString(R.string.group_system_member_added),
         memberAddedPassiveFormat = context.getString(R.string.group_system_member_added_passive),
         memberRemovedFormat = context.getString(R.string.group_system_member_removed),

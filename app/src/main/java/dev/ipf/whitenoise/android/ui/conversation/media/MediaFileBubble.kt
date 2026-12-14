@@ -376,6 +376,7 @@ internal fun MediaFileBubble(
             when (resolvedOpenResult) {
                 OpenAttachmentResult.Opened -> Unit
                 OpenAttachmentResult.DestinationNotVisible -> Unit
+                OpenAttachmentResult.SaveOnly -> appState.present(R.string.verified_attachment_save_only)
                 OpenAttachmentResult.NoHandler -> appState.present(noOpenAppMessage)
                 OpenAttachmentResult.NoInstaller -> appState.present(noInstallerMessage)
                 OpenAttachmentResult.InstallPermissionDenied,
@@ -391,10 +392,7 @@ internal fun MediaFileBubble(
                 OpenAttachmentResult.Error,
                 -> appState.present(couldntOpenMessage, copyable = true)
             }
-            AttachmentOpenTrace.finish(
-                request,
-                resolvedOpenResult.name.lowercase(java.util.Locale.ROOT),
-            )
+            AttachmentOpenTrace.finish(request, resolvedOpenResult.name.lowercase(java.util.Locale.ROOT))
         } finally {
             openRequested = false
         }
@@ -484,7 +482,7 @@ internal fun MediaFileBubble(
         androidx.compose.runtime.key(actions) {
             DocumentAttachmentViewer(
                 kind = documentKind,
-                name = reference.fileName,
+                name = reference.displayName.ifBlank { safeDocumentDisplayName(reference.fileName) },
                 account = controller.boundAccountRef.toString(),
                 source = "$pillKey:${reference.sourceEpoch}:${reference.ciphertextSha256}",
                 actions = actions,

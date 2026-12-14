@@ -29,6 +29,7 @@ internal fun remoteSignerFailureFor(error: Throwable): RemoteSignerFailure? =
         is MarmotKitException.Nip46 -> nip46Failure(error.reason)
         is MarmotKitException.AccountUnlinked -> RemoteSignerFailure.Unlinked
         is MarmotKitException.ExternalSignerRejected -> RemoteSignerFailure.Declined
+        is MarmotKitException.ExternalSignerUnanswered -> RemoteSignerFailure.TimedOut
         is MarmotKitException.ExternalSignerMismatch -> RemoteSignerFailure.WrongAccount
         else -> RemoteSignerFailure.SignInFailed
     }

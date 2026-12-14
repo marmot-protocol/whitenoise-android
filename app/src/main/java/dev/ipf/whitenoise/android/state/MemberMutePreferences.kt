@@ -90,6 +90,36 @@ class MemberMutePreferences(
         ioExecutor.execute { persistCurrentSnapshotOffMain() }
     }
 
+    /** Account-scoped group ids whose member mutes could outlive a group transition during process death. */
+    internal fun groupIdsForAccount(account: String): Set<String> =
+        mutedMemberKeys.value.mapNotNullTo(mutableSetOf()) { entry ->
+            val parts = entry.split(FIELD_SEPARATOR)
+            parts.getOrNull(1)?.takeIf { parts.size == MEMBER_KEY_FIELD_COUNT && parts.first() == account }
+        }
+
+    /** An upgraded chat should not make previously silenced members audible again. */
+    internal fun moveMemberMutes(
+        account: String,
+        previousId: String,
+        currentId: String,
+    ) {
+        runOnExecutor(ioExecutor) {
+            synchronized(mutationLock) {
+                if (!ensureLoadedLocked()) return@runOnExecutor
+                val updated =
+                    mutedMemberKeys.value.mapTo(mutableSetOf()) { entry ->
+                        val fields = entry.split(FIELD_SEPARATOR)
+                        if (fields.size == MEMBER_KEY_FIELD_COUNT && fields[0] == account && fields[1] == previousId) {
+                            memberKeyOrNull(account, currentId, fields.last()) ?: entry
+                        } else {
+                            entry
+                        }
+                    }
+                publishLocked(updated, throwOnCommitFailure = false)
+            }
+        }
+    }
+
     fun retainAccounts(accountRefs: Collection<String>) {
         val retained = accountRefs.mapNotNull(::normalizedTrimmed).toSet()
         removeMatchingAccounts(throwOnCommitFailure = false) { it !in retained }

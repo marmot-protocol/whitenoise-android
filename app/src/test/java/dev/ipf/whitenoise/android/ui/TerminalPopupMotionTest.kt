@@ -256,7 +256,7 @@ class TerminalPopupMotionTest {
         val block =
             MarkdownBlockFfi.Paragraph(
                 listOf(
-                    MarkdownInlineFfi.Link(
+                    linkFixture(
                         "https://example.com",
                         null,
                         listOf(MarkdownInlineFfi.Text("other.example")),

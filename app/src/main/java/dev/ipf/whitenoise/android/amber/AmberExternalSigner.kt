@@ -30,8 +30,8 @@ import java.util.UUID
  * the engine passes the COUNTERPARTY as `publicKey`; the account's own key is
  * always sent as `current_user`.
  *
- * User cancellation / rejection and ambiguous post-launch prompt timeouts map
- * to [MarmotKitException.ExternalSignerRejected]; pre-launch admission expiry,
+ * User cancellation or rejection maps to [MarmotKitException.ExternalSignerRejected].
+ * A prompt that timed out maps to [MarmotKitException.ExternalSignerUnanswered]. Pre-launch admission expiry,
  * the absence of a foreground Activity, or a missing saved signer package maps to
  * [MarmotKitException.ExternalSignerUnavailable]; a malformed signer response
  * maps to [MarmotKitException.Runtime].
@@ -145,7 +145,7 @@ class AmberExternalSigner internal constructor(
             AmberActivityCoordinator.Outcome.AdmissionUnavailable,
             -> throw MarmotKitException.ExternalSignerUnavailable(accountPubkey)
             AmberActivityCoordinator.Outcome.TimedOut ->
-                throw MarmotKitException.ExternalSignerRejected()
+                throw MarmotKitException.ExternalSignerUnanswered(accountPubkey)
         }
     }
 

@@ -90,6 +90,7 @@ internal suspend fun localAttachmentBytes(
     attachmentIndex: Int,
     mine: Boolean,
     maxBytes: Long = ATTACHMENT_PRESENTATION_MAX_BYTES,
+    previewMediaType: String = "image/*",
 ): ByteArray? {
     val retained =
         if (mine) {
@@ -104,5 +105,5 @@ internal suspend fun localAttachmentBytes(
     // automatic downloads are off or the network is unavailable, without starting any transfer.
     return retained
         ?: controller.cachedAttachmentPlaintext(messageIdHex, attachmentIndex, maxBytes)
-        ?: controller.retainedNativeAttachmentBytes(messageIdHex, attachmentIndex, maxBytes)
+        ?: controller.retainedNativeAttachmentBytes(messageIdHex, attachmentIndex, maxBytes, previewMediaType)
 }

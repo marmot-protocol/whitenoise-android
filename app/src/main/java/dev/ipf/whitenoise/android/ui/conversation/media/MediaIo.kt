@@ -10,6 +10,7 @@ import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.pruneMissingSharedMediaIndexEntries
 import dev.ipf.whitenoise.android.media.retireUnindexedLegacySharedAttachments
 import dev.ipf.whitenoise.android.media.revokeSharedPlaintextGrant
+import dev.ipf.whitenoise.android.media.sharedMediaReaderStart
 import dev.ipf.whitenoise.android.media.sweepOrphanedTranscriptSaves
 import dev.ipf.whitenoise.android.share.ForeignContentSource
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -156,6 +157,8 @@ internal fun clearMediaTempFiles(context: android.content.Context) {
 internal fun sweepAgedSharedMedia(
     context: android.content.Context,
     maxAgeMillis: Long = SHARED_MEDIA_MAX_AGE_MS,
+    onFailure: () -> Unit = {},
+    onRetained: (Long) -> Unit = {},
 ) {
     runCatching {
         val cutoff = System.currentTimeMillis() - maxAgeMillis
@@ -165,10 +168,19 @@ internal fun sweepAgedSharedMedia(
         ).forEach { name ->
             val dir = java.io.File(context.cacheDir, name)
             if (!dir.isDirectory) return@forEach
-            dir.listFiles()?.forEach { entry ->
-                if (entry.isFile && entry.lastModified() < cutoff && !isCollectionDraftSource(entry.name)) {
-                    revokeSharedPlaintextGrant(context, entry, name) { _, _ -> }
-                    runCatching { AttachmentPlaintextCache.deleteNowOrOnRelease(entry) }
+            val entries = dir.listFiles() ?: return@forEach onFailure()
+            entries.forEach file@{ entry ->
+                if (!entry.isFile || isCollectionDraftSource(entry.name)) return@file
+                val modified = sharedMediaReaderStart(entry)
+                if (modified == null) {
+                    // An earlier stream may be waiting on a slow second download. Retry after publication.
+                    onFailure()
+                } else if (modified >= cutoff) {
+                    onRetained(modified)
+                } else {
+                    revokeSharedPlaintextGrant(context, entry, name) { _, _ -> onFailure() }
+                    AttachmentPlaintextCache.deleteNowOrOnRelease(entry)
+                    if (entry.exists()) onFailure()
                 }
             }
         }
@@ -177,7 +189,7 @@ internal fun sweepAgedSharedMedia(
             AttachmentPlaintextCache.SHARED_MAX_DIRECTORY_BYTES,
         )
         pruneMissingSharedMediaIndexEntries(context)
-    }
+    }.onFailure { onFailure() }
 }
 
 /**

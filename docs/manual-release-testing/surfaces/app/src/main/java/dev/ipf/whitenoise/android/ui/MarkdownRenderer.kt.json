@@ -199,9 +199,9 @@
         ]
       },
       {
-        "surface": "Link, image and autolink taps gated on MDK destination classification",
+        "surface": "Link and autolink taps use the MDK verdict and keep the Android classification check",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/MarkdownRenderer.kt",
-        "anchor": "classifiedOpenableMarkdownLink(destination, inline.classification)",
+        "anchor": "verdict.externalTarget(inline.classification)",
         "test_ids": [
           "MSG-054"
         ]

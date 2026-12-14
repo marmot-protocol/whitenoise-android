@@ -13,6 +13,7 @@ import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.whitenoise.android.media.PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.ACCOUNT
 import dev.ipf.whitenoise.android.ui.MARKDOWN_MAX_CONTAINER_SIBLINGS
+import dev.ipf.whitenoise.android.ui.autolinkFixture
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures
 import dev.ipf.whitenoise.android.ui.countComposableRuns
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
@@ -53,7 +54,7 @@ class PublicJpegMessagePreviewsGateTest {
         )
 
     private fun autolink(url: String) =
-        MarkdownInlineFfi.Autolink(
+        autolinkFixture(
             url,
             MarkdownAutolinkKindFfi.URI,
             MarkdownLinkDestinationKindFfi.WEB,

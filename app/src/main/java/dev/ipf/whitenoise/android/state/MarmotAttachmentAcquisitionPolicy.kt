@@ -86,10 +86,9 @@ internal suspend fun MarmotInterface.enforceAppOwnedAttachmentAcquisitionPolicy(
     )
 }
 
-/** Migrates existing accounts before runtime start, while host permission is still denied. */
-internal suspend fun MarmotInterface.enforceAppOwnedAttachmentAcquisitionForKnownAccounts() {
-    enforceAppOwnedAttachmentAcquisitionForAccountList(listAccounts().map(AccountSummaryFfi::label))
-}
+/** Apply policy before start and return only signed-in accounts eligible for notification migration. */
+internal suspend fun MarmotInterface.enforceAppOwnedAttachmentAcquisitionForKnownAccounts(): List<AccountSummaryFfi> =
+    listAccountsWithAppAttachmentPolicy().filterNot { it.signedOut }
 
 /** Returns accounts after enabling host-managed demand for newly discovered identities. */
 internal suspend fun MarmotInterface.listAccountsWithAppAttachmentPolicy(): List<AccountSummaryFfi> {

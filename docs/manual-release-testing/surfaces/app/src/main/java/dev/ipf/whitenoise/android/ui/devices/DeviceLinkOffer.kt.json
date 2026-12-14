@@ -76,6 +76,15 @@
         ]
       },
       {
+        "surface": "DeviceLinkOffers.observedStage",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkOffer.kt",
+        "anchor": "fun DeviceLinkOffers.observedStage(",
+        "test_ids": [
+          "ACC-025",
+          "SET-061"
+        ]
+      },
+      {
         "surface": "DeviceLinkOfferSettled",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkOffer.kt",
         "anchor": "fun DeviceLinkOfferSettled(",

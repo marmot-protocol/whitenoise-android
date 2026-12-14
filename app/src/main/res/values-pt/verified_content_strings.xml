@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="link_reason_label">O texto do link difere do endereço.</string>
+    <string name="link_reason_controls">O texto do link contém caracteres ocultos.</string>
+    <string name="link_reason_international">Um domínio usa caracteres internacionais.</string>
+    <string name="link_reason_address">O link aponta para um endereço IP.</string>
+    <string name="link_reason_private">O destino pode estar em uma rede privada.</string>
+    <string name="link_reason_credentials">O URL inclui um nome de usuário ou uma senha.</string>
+    <string name="link_reason_port">O link usa uma porta fora do padrão.</string>
+    <string name="verified_attachment_save_only">Abrir este arquivo pode ser perigoso. Você pode salvá-lo.</string>
+</resources>

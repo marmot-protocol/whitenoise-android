@@ -56,6 +56,7 @@ import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.Nip30Emoji
 import dev.ipf.whitenoise.android.media.MediaInventory
 import dev.ipf.whitenoise.android.media.MediaReferenceSupport
+import dev.ipf.whitenoise.android.media.attachmentLabel
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -611,9 +612,8 @@ private fun FileLibraryTab(
 /** Reports a library file open that did not reach an app, with the conversation file card's messages. */
 internal fun WhiteNoiseAppState.presentLibraryFileOpenOutcome(outcome: OpenAttachmentResult) {
     when (outcome) {
-        OpenAttachmentResult.Opened,
-        OpenAttachmentResult.DestinationNotVisible,
-        -> Unit
+        OpenAttachmentResult.Opened, OpenAttachmentResult.DestinationNotVisible -> Unit
+        OpenAttachmentResult.SaveOnly -> present(R.string.verified_attachment_save_only)
         OpenAttachmentResult.NoHandler -> present(R.string.media_no_app_to_open)
         OpenAttachmentResult.NoInstaller -> present(R.string.media_apk_no_installer)
         OpenAttachmentResult.InstallPermissionDenied,
@@ -756,7 +756,7 @@ internal fun FileLibraryRow(
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                row.reference.fileName,
+                row.reference.attachmentLabel.ifBlank { row.reference.mediaType },
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,

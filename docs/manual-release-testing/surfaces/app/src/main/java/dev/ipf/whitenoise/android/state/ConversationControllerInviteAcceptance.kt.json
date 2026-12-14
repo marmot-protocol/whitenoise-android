@@ -22,6 +22,14 @@
           "CHL-027",
           "CHL-028"
         ]
+      },
+      {
+        "surface": "R.string.peer_key_invite_blocked",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerInviteAcceptance.kt",
+        "anchor": "R.string.peer_key_invite_blocked",
+        "test_ids": [
+          "SEC-025"
+        ]
       }
     ]
   }

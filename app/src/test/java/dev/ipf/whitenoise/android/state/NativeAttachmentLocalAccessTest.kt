@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.AttachmentLocalAssetFfi
 import dev.ipf.marmotkit.AttachmentLocalBytesFfi
 import dev.ipf.whitenoise.android.media.AttachmentTooLargeToPresentException
 import dev.ipf.whitenoise.android.media.toByteArrayWithin
@@ -35,7 +34,7 @@ class NativeAttachmentLocalAccessTest {
                         cacheRoot = temporaryRoot(),
                         queryAssets = {
                             observedThreads += Thread.currentThread().name
-                            listOf(AttachmentLocalAssetFfi("empty", 0u))
+                            listOf(localAssetFixture("empty", 0u))
                         },
                         readAsset = { _, _, _ ->
                             observedThreads += Thread.currentThread().name
@@ -50,6 +49,20 @@ class NativeAttachmentLocalAccessTest {
                 callerDispatcher.close()
                 caller.shutdownNow()
             }
+        }
+
+    /** Neither a retained hit nor a completed acquisition can expose a native asset with no verdict. */
+    @Test
+    fun readableAssetWithoutVerificationIsRejectedBeforeReading() =
+        runTest {
+            val access =
+                NativeAttachmentLocalAccess(
+                    cacheRoot = temporaryRoot(),
+                    queryAssets = { listOf(localAssetFixture("unverified", 8u, verification = null)) },
+                    readAsset = { _, _, _ -> error("no read before verification") },
+                )
+            val failure = runCatching { access.open(listOf(target())) }.exceptionOrNull()
+            assertTrue(failure is IOException)
         }
 
     /** Native targets never substitute a display ID for their source ID. */
@@ -74,7 +87,7 @@ class NativeAttachmentLocalAccessTest {
             val source =
                 NativeAttachmentLocalAccess(
                     cacheRoot = root,
-                    queryAssets = { listOf(AttachmentLocalAssetFfi("opaque", bytes.size.toULong())) },
+                    queryAssets = { listOf(localAssetFixture("opaque", bytes.size.toULong())) },
                     readAsset = { _, offset, limit ->
                         limits += limit
                         val start = offset.toInt()
@@ -86,6 +99,7 @@ class NativeAttachmentLocalAccessTest {
                 ).open(listOf(target())).single()
 
             requireNotNull(source)
+            assertEquals(verifiedTestPhoto(), source.verification)
             val output = ByteArrayOutputStream()
             source.copyTo(output)
             assertArrayEquals(bytes, output.toByteArray())
@@ -105,7 +119,7 @@ class NativeAttachmentLocalAccessTest {
             val source =
                 NativeAttachmentLocalAccess(
                     cacheRoot = temporaryRoot(),
-                    queryAssets = { listOf(AttachmentLocalAssetFfi("empty", 0u)) },
+                    queryAssets = { listOf(localAssetFixture("empty", 0u)) },
                     readAsset = { _, _, _ -> AttachmentLocalBytesFfi(true, byteArrayOf()) },
                 ).open(listOf(target())).single()
 
@@ -123,7 +137,7 @@ class NativeAttachmentLocalAccessTest {
             val result =
                 NativeAttachmentLocalAccess(
                     cacheRoot = root,
-                    queryAssets = { listOf(AttachmentLocalAssetFfi("opaque", 8u)) },
+                    queryAssets = { listOf(localAssetFixture("opaque", 8u)) },
                     readAsset = { _, _, _ ->
                         reads++
                         if (reads == 1) {
@@ -147,7 +161,7 @@ class NativeAttachmentLocalAccessTest {
             val access =
                 NativeAttachmentLocalAccess(
                     cacheRoot = root,
-                    queryAssets = { listOf(AttachmentLocalAssetFfi("empty", 0u)) },
+                    queryAssets = { listOf(localAssetFixture("empty", 0u)) },
                     readAsset = { _, _, _ -> AttachmentLocalBytesFfi(true, byteArrayOf()) },
                 )
             access.open(listOf(target())).single()?.close()
@@ -169,7 +183,7 @@ class NativeAttachmentLocalAccessTest {
             try {
                 NativeAttachmentLocalAccess(
                     cacheRoot = root,
-                    queryAssets = { listOf(AttachmentLocalAssetFfi("opaque", 2_097_152u)) },
+                    queryAssets = { listOf(localAssetFixture("opaque", 2_097_152u)) },
                     readAsset = { _, _, limit ->
                         reads++
                         if (reads > 1) throw CancellationException("fixture cancelled")
@@ -195,7 +209,7 @@ class NativeAttachmentLocalAccessTest {
                 val source =
                     NativeAttachmentLocalAccess(
                         cacheRoot = root,
-                        queryAssets = { listOf(AttachmentLocalAssetFfi("opaque", BUDGET_BYTES.toULong() + 1u)) },
+                        queryAssets = { listOf(localAssetFixture("opaque", BUDGET_BYTES.toULong() + 1u)) },
                         readAsset = { _, _, limit ->
                             reads++
                             AttachmentLocalBytesFfi(true, ByteArray(limit.toInt()))
@@ -232,7 +246,7 @@ class NativeAttachmentLocalAccessTest {
                 val source =
                     NativeAttachmentLocalAccess(
                         cacheRoot = root,
-                        queryAssets = { listOf(AttachmentLocalAssetFfi("opaque", bytes.size.toULong())) },
+                        queryAssets = { listOf(localAssetFixture("opaque", bytes.size.toULong())) },
                         readAsset = { _, offset, limit ->
                             val start = offset.toInt()
                             AttachmentLocalBytesFfi(true, bytes.copyOfRange(start, start + limit.toInt()))
@@ -258,7 +272,7 @@ class NativeAttachmentLocalAccessTest {
                     runCatching {
                         NativeAttachmentLocalAccess(
                             cacheRoot = root,
-                            queryAssets = { listOf(AttachmentLocalAssetFfi("opaque", 4u)) },
+                            queryAssets = { listOf(localAssetFixture("opaque", 4u)) },
                             readAsset = { _, _, _ -> AttachmentLocalBytesFfi(true, ByteArray(8)) },
                         ).open(listOf(target()), maxBytes = BUDGET_BYTES)
                     }.exceptionOrNull()

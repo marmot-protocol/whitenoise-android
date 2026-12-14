@@ -42,6 +42,7 @@ import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
 import dev.ipf.whitenoise.android.ui.conversation.TimelineRowMessageBubble
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
+import dev.ipf.whitenoise.android.ui.linkFixture
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -488,7 +489,7 @@ class ScreenReaderMessageRowStopCoverageTest {
                     MarkdownBlockFfi.Paragraph(
                         listOf(
                             MarkdownInlineFfi.Text("$SWIPE_TEST_MESSAGE_BODY "),
-                            MarkdownInlineFfi.Link(
+                            linkFixture(
                                 LINK,
                                 null,
                                 listOf(MarkdownInlineFfi.Text("docs")),

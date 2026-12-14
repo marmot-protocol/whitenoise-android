@@ -1,0 +1,41 @@
+package dev.ipf.whitenoise.android.ui.conversation.media
+
+import dev.ipf.marmotkit.AttachmentDeclaredMatchFfi
+import dev.ipf.marmotkit.AttachmentKindFfi
+import dev.ipf.marmotkit.AttachmentOpenClassFfi
+import dev.ipf.marmotkit.AttachmentVerificationFfi
+import dev.ipf.whitenoise.android.media.verifiedMime
+import java.io.File
+
+/**
+ * Carries the original native verdict to Save and Open, including a delayed installer permission return.
+ * Only a non-sensitive, generated path goes on disk. The sender's name is never a path component.
+ */
+internal class VerifiedDocument(
+    file: File,
+    val verification: AttachmentVerificationFfi,
+) : File(file.path)
+
+/** Uses the native extension even when the sender named the file for another application. */
+internal fun File.forVerifiedDocument(verification: AttachmentVerificationFfi?): File {
+    if (verification == null) return this
+    val proposed = documentHandoffExtension(verification.fileName, verification.verifiedMime)
+    val extension = inertDocumentExtension(proposed, verification.verifiedMime)
+    return VerifiedDocument(File(parentFile, "${nameWithoutExtension}_verified.$extension"), verification)
+}
+
+/** Raw File values represent pending Android sources without an MDK origin. */
+internal val File.documentVerification: AttachmentVerificationFfi?
+    get() = (this as? VerifiedDocument)?.verification
+
+/**
+ * Android only opens verified media or documents. Archives, unrecognized content and risky files are save-only.
+ * A verified APK still needs the original explicit install request, the warning and platform archive validation.
+ */
+internal fun AttachmentVerificationFfi.canOpenDocument(requestedInstaller: Boolean): Boolean =
+    when {
+        declaredMatch != AttachmentDeclaredMatchFfi.MATCHES -> false
+        requestedInstaller || kind == AttachmentKindFfi.APK -> requestedInstaller && kind == AttachmentKindFfi.APK
+        kind == AttachmentKindFfi.UNKNOWN || kind == AttachmentKindFfi.EXECUTABLE -> false
+        else -> openClass == AttachmentOpenClassFfi.MEDIA || openClass == AttachmentOpenClassFfi.DOCUMENT
+    }

@@ -14,6 +14,7 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.CreationExtras
 import dev.ipf.whitenoise.android.share.ShareRequest
 import dev.ipf.whitenoise.android.state.AppPhase
+import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.RetainedComposerExpansionMode
@@ -211,35 +212,41 @@ internal class MainShellStateHolder(
         return controller
     }
 
-    /** Resolve a process-restored route only after the active account's local projection is authoritative. */
+    /** Returns the saved id when the active snapshot needs an authoritative successor lookup. */
+    @Suppress("ReturnCount")
     fun restoreConversationIfReady(
         controller: ChatsController,
         activeAccountRef: String?,
-    ) {
-        val groupIdHex = savedGroupIdHex ?: return
-        val canResolve =
-            savedRouteResolutionPending &&
-                selectedChat.value == null &&
-                activeAccountRef != null &&
-                controller.boundAccountRef == activeAccountRef &&
-                controller.hasLoadedLocalSnapshot
-        if (!canResolve) return
-        if (savedAccountRef == null || savedAccountRef != activeAccountRef) {
+    ): String? {
+        val id = savedGroupIdHex ?: return null
+        val owner = activeAccountRef ?: return null
+        if (!savedRouteResolutionPending || selectedChat.value != null) return null
+        if (controller.boundAccountRef != owner || !controller.hasLoadedLocalSnapshot) return null
+        if (savedAccountRef != owner) {
             clearSavedConversationRoute()
         } else {
-            val restored =
-                (controller.items + controller.archivedItems)
-                    .firstOrNull { it.group.groupIdHex.equals(groupIdHex, ignoreCase = true) }
-            selectedChatJustCreated.value = false
-            selectedChatOpenedAsDmHint.value = false
-            savedRouteResolutionPending = false
-            if (restored == null) {
-                clearSavedConversationRoute()
-            } else {
-                dispatchShellNav(
-                    ShellNavEvent.RestoreSavedConversation(restoredConversationRoute(restored, activeAccountRef)),
-                )
-            }
+            val items = controller.items + controller.archivedItems
+            val restored = items.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: return id
+            finishSavedChat(id, owner, restored)
+        }
+        return null
+    }
+
+    /** A later navigation or replaced saved key wins over the result of a suspended old-id lookup. */
+    fun finishSavedChat(
+        id: String,
+        owner: String,
+        restored: ChatListItem?,
+    ) {
+        if (!savedRouteResolutionPending || savedGroupIdHex != id || savedAccountRef != owner) return
+        if (selectedChat.value != null) return
+        selectedChatJustCreated.value = false
+        selectedChatOpenedAsDmHint.value = false
+        savedRouteResolutionPending = false
+        if (restored == null) {
+            clearSavedConversationRoute()
+        } else {
+            dispatchShellNav(ShellNavEvent.RestoreSavedConversation(restoredConversationRoute(restored, owner)))
         }
     }
 

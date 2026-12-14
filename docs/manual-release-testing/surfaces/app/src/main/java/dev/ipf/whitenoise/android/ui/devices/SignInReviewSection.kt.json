@@ -187,6 +187,14 @@
           "SET-065",
           "SET-077"
         ]
+      },
+      {
+        "surface": "Missing or mismatched security key",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewSection.kt",
+        "anchor": "R.string.sign_in_other_key",
+        "test_ids": [
+          "SET-065"
+        ]
       }
     ]
   },
