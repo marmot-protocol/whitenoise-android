@@ -8,7 +8,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.SemanticsProperties.StateDescription
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
@@ -83,13 +83,14 @@ class AgentItemDetailsScreenshotTest : ShotsComposeV2Test() {
         capture("agent_item_details_failures_collapsed_light")
     }
 
-    /** Opened, each diagnostic reads in full with its line break and Copy details, and the preview leaves the turn. */
+    /** Opened, each diagnostic reads in full once with its line break and Copy details; the line previews step aside. */
     @Test fun failedDiagnosticsExpandedLight() = failedDiagnosticsExpanded("agent_item_details_failures_expanded_light")
 
     /** The opened diagnostics keep reading in right-to-left, AMOLED and large text. */
     @Test fun failedDiagnosticsExpandedAmoledRtlLarge() =
         failedDiagnosticsExpanded("agent_item_details_failures_expanded_amoled_rtl_large", dark = true, rtlLarge = true)
 
+    /** Opens both disclosures, checks each offers Copy details and captures [name]. */
     private fun failedDiagnosticsExpanded(
         name: String,
         dark: Boolean = false,
@@ -103,6 +104,7 @@ class AgentItemDetailsScreenshotTest : ShotsComposeV2Test() {
         capture(name)
     }
 
+    /** A failed turn with a two-line diagnostic, a long warning and a failed turn with no diagnostic. */
     @Composable
     private fun failedDiagnostics() {
         val failed =
@@ -113,8 +115,8 @@ class AgentItemDetailsScreenshotTest : ShotsComposeV2Test() {
         AgentTurnLine(failed.copy(rowId = "empty", text = ""), actions())
     }
 
-    private fun hasStateDescription(state: String) =
-        SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, state)
+    /** Matches the disclosure row announcing [state], Expanded or Collapsed. */
+    private fun hasStateDescription(state: String) = SemanticsMatcher.expectValue(StateDescription, state)
 
     private fun capture(name: String) = composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/$name.png")
 

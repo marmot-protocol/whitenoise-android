@@ -36,24 +36,33 @@ import org.robolectric.annotation.Config
  */
 @Config(qualifiers = "w360dp-h1800dp-mdpi")
 class AgentDiagnosticDisclosureCoverageTest : ShotsComposeV2Test() {
+    /** A failed turn whose diagnostic is one long line opens in the shared renderer and copies that line whole. */
     @Test fun failedTurnWithLongOneLineDiagnosticOpensAndCopiesIt() {
         val turn = turn(LONG_LINE)
         assertTrue(agentTurnExpandable(turn))
         assertEquals(LONG_LINE, agentDiagnosticCopyText(turn))
+        show { AgentTurnLine(turn, actions()) }
+        composeRule.onNode(collapsed).performClick()
+        composeRule.onNode(expanded).assertExists()
+        composeRule.onNodeWithText("Copy details").performClick()
+        assertEquals(LONG_LINE, clip())
     }
 
+    /** Copy keeps a multi-line diagnostic's inner blank lines and indentation and drops only the outer whitespace. */
     @Test fun failedTurnWithMultilineDiagnosticCopiesEveryLine() {
         val turn = turn("\nFirst\n\n  Second\nThird\n")
         assertTrue(agentTurnExpandable(turn))
         assertEquals("First\n\n  Second\nThird", agentDiagnosticCopyText(turn))
     }
 
+    /** A failure whose text is blank has nothing to open or copy. */
     @Test fun failedTurnWithoutDiagnosticHasNoDisclosureOrCopy() {
         val turn = turn("  \n ")
         assertFalse(agentTurnExpandable(turn))
         assertNull(agentDiagnosticCopyText(turn))
     }
 
+    /** Working, finished and stopped turns never gain the disclosure or Copy details, whatever their text. */
     @Test fun unfailedTurnsNeverOpenOrCopy() {
         AgentItemState.entries.filter { it != AgentItemState.Failed }.forEach { state ->
             val turn = turn(LONG_LINE).copy(state = state)
@@ -62,6 +71,7 @@ class AgentDiagnosticDisclosureCoverageTest : ShotsComposeV2Test() {
         }
     }
 
+    /** A one-line warning opens only once its label clips, and a clipped warning with no text stays closed. */
     @Test fun oneLineWarningOpensOnlyOnceItsLineClips() {
         val long = notice(AgentNoticeKind.Warning, LONG_LINE)
         assertFalse(agentActivityExpandable(long))
@@ -71,6 +81,7 @@ class AgentDiagnosticDisclosureCoverageTest : ShotsComposeV2Test() {
         assertFalse(agentActivityExpandable(notice(AgentNoticeKind.Warning, " "), labelClipped = true))
     }
 
+    /** Clipping does not open other notice kinds, which keep their multi-line rule and offer no copy. */
     @Test fun otherNoticesKeepTheirRules() {
         val retry = notice(AgentNoticeKind.Retry, LONG_LINE)
         assertFalse(agentActivityExpandable(retry, labelClipped = true))
@@ -78,12 +89,22 @@ class AgentDiagnosticDisclosureCoverageTest : ShotsComposeV2Test() {
         assertTrue(agentActivityExpandable(notice(AgentNoticeKind.Retry, "One\nTwo")))
     }
 
+    /** An opened error shows its code, retry state and request, and Copy details takes only the error text. */
     @Test fun errorWithCodeAndRetryOpensAndCopiesOnlyItsText() {
-        val error = error("Rate limited\nTry again later", AgentItemBody.Error(429L, "req-1", willRetry = true))
+        val text = "Rate limited\nTry again later"
+        val error = error(text, AgentItemBody.Error(429L, "req-1", willRetry = true))
         assertTrue(agentActivityExpandable(error))
-        assertEquals("Rate limited\nTry again later", agentDiagnosticCopyText(error))
+        assertEquals(text, agentDiagnosticCopyText(error))
+        show { AgentActivityLine(error) }
+        composeRule.onNode(collapsed).performClick()
+        composeRule.onNodeWithText("429").assertExists()
+        composeRule.onNodeWithText("Retrying…").assertExists()
+        composeRule.onNodeWithText("Request req-1").assertExists()
+        composeRule.onNodeWithText("Copy details").performClick()
+        assertEquals(text, clip())
     }
 
+    /** An error with only a code still opens to show it but offers nothing to copy. */
     @Test fun errorWithOnlyACodeOpensButHasNothingToCopy() {
         val error = error("", AgentItemBody.Error(500L, null, willRetry = null))
         assertTrue(agentActivityExpandable(error))
@@ -105,6 +126,7 @@ class AgentDiagnosticDisclosureCoverageTest : ShotsComposeV2Test() {
         assertEquals(text, clip())
     }
 
+    /** A rendered failure with no diagnostic has no click action and no Copy details. */
     @Test fun failedTurnWithoutDiagnosticShowsNoDisclosure() {
         show { AgentTurnLine(turn(""), actions()) }
         composeRule.onNodeWithText("Didn't finish").assertExists()
@@ -120,38 +142,50 @@ class AgentDiagnosticDisclosureCoverageTest : ShotsComposeV2Test() {
         }
         composeRule.onAllNodes(hasClickAction()).assertCountEquals(1)
         composeRule.onNode(collapsed).performClick()
+        composeRule.onNode(expanded).assertExists()
+        // The open warning reads in full once, without its clipped preview above it.
+        composeRule.onAllNodesWithText(LONG_LINE).assertCountEquals(1)
         composeRule.onNodeWithText("Copy details").performClick()
         assertEquals(LONG_LINE, clip())
+        composeRule.onNode(expanded).performClick()
+        composeRule.onNode(collapsed).assertExists()
     }
 
+    /** Renders [content] in the app theme at phone width. */
     private fun show(content: @Composable () -> Unit) {
         composeRule.setContent { ShotsTheme { Column(Modifier.width(360.dp)) { content() } } }
     }
 
+    /** The text Copy details last put on the clipboard, or null when nothing was copied. */
     private fun clip(): String? {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val clipboard = context.getSystemService(ClipboardManager::class.java)
-        return clipboard.primaryClip?.getItemAt(0)?.text?.toString()
+        val copied = context.getSystemService(ClipboardManager::class.java).primaryClip ?: return null
+        return copied.getItemAt(0).text?.toString()
     }
 
     private val collapsed = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed")
     private val expanded = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded")
+    private val turnBody = AgentItemBody.Turn(9_000L, startedBy = "user")
 
+    /** Read-only actions, so no Stop button joins the line. */
     private fun actions() = AgentItemActions("Codex", enabled = false, onSend = {})
 
-    private fun turn(text: String) =
-        item(AgentItemBody.Turn(9_000L, startedBy = "user"), AgentItemState.Failed, text = text, title = "Turn")
+    /** A failed turn a member started, carrying [text] as its diagnostic. */
+    private fun turn(text: String) = item(turnBody, AgentItemState.Failed, text = text, title = "Turn")
 
+    /** A finished notice of [kind] whose text is [text]. */
     private fun notice(
         kind: AgentNoticeKind,
         text: String,
     ) = item(AgentItemBody.Notice(kind, null, null), text = text)
 
+    /** A failed error item with [text] and the given code, retry and request [body]. */
     private fun error(
         text: String,
         body: AgentItemBody.Error,
     ) = item(body, AgentItemState.Failed, text = text, title = "Failed")
 
+    /** An agent item with fixed ids, so each test varies only what it checks. */
     private fun item(
         body: AgentItemBody,
         state: AgentItemState = AgentItemState.Done,

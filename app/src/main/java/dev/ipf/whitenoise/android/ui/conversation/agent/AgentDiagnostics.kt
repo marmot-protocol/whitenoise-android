@@ -6,8 +6,10 @@ import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.core.agent.AgentNoticeKind
 
 /** Whether a turn line opens: only a failed turn with a diagnostic, so a bare failure shows no empty disclosure. */
-internal fun agentTurnExpandable(item: AgentItem): Boolean =
-    item.body is AgentItemBody.Turn && item.state == AgentItemState.Failed && item.text.isNotBlank()
+internal fun agentTurnExpandable(item: AgentItem): Boolean {
+    val failedTurn = item.body is AgentItemBody.Turn && item.state == AgentItemState.Failed
+    return failedTurn && item.text.isNotBlank()
+}
 
 /**
  * What Copy details puts on the clipboard: the diagnostic of a failed turn, an error or a warning, whole and with its

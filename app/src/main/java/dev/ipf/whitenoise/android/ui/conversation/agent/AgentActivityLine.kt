@@ -43,6 +43,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
+import dev.ipf.whitenoise.android.core.agent.AgentNoticeKind
 import dev.ipf.whitenoise.android.core.agent.isOpenSubagentTask
 import dev.ipf.whitenoise.android.ui.common.APP_MOTION_CLOSE_MILLIS
 import dev.ipf.whitenoise.android.ui.common.AppMotionOpenEasing
@@ -66,9 +67,12 @@ internal fun AgentActivityLine(
 ) {
     // A warning's paragraph that no longer fits its line opens like a multi-line one; the flag stays set once it clips.
     var labelClipped by remember(item.rowId, item.title, item.text) { mutableStateOf(false) }
-    val expandable = agentActivityExpandable(item, labelClipped)
-    val title = agentActivityTitle(item)
     var expanded by rememberSaveable(item.rowId) { mutableStateOf(false) }
+    // An open line stays closable even if its label fits again after recreation or an update.
+    val expandable = agentActivityExpandable(item, labelClipped) || expanded
+    val title = agentActivityTitle(item)
+    // An open warning reads in full below, so its clipped preview leaves the line, as a failed turn's does.
+    val preview = !(expanded && (item.body as? AgentItemBody.Notice)?.kind == AgentNoticeKind.Warning)
     // An error the agent will retry is still in progress, so only a final one reads as a failure.
     val retrying = (item.body as? AgentItemBody.Error)?.willRetry == true
     val failed = !retrying && (item.state == AgentItemState.Failed || item.body is AgentItemBody.Error)
@@ -94,7 +98,7 @@ internal fun AgentActivityLine(
             )
             AgentActivityLabel(
                 title = title,
-                subject = agentActivitySubject(item).takeIf { it != title }.orEmpty(),
+                subject = agentActivitySubject(item).takeIf { preview && it != title }.orEmpty(),
                 monospace = agentActivityMonospace(item),
                 titleColor = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                 onClipped = { labelClipped = true },

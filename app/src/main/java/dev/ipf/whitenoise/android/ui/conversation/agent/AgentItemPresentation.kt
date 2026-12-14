@@ -116,6 +116,7 @@ internal fun agentActivityExpandable(
     labelClipped: Boolean = false,
 ): Boolean = item.cuts.isNotEmpty() || bodyExpandable(item, labelClipped)
 
+/** Whether a notice opens: several lines, a model change reason, or a warning whose label clipped. */
 private fun noticeExpandable(
     item: AgentItem,
     body: AgentItemBody.Notice,
@@ -125,6 +126,7 @@ private fun noticeExpandable(
         (body.kind == AgentNoticeKind.ModelChanged && !body.reason.isNullOrBlank()) ||
         (body.kind == AgentNoticeKind.Warning && labelClipped && item.text.isNotBlank())
 
+/** Whether the item's body has details beyond its line; [labelClipped] only matters for warnings. */
 private fun bodyExpandable(
     item: AgentItem,
     labelClipped: Boolean,
