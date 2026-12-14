@@ -292,7 +292,9 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
 
     /** Bounds of the transcript's one sender header, by tag, since with the photo its name is a child node. */
     private fun senderHeaderBounds() =
-        composeRule.onNodeWithTag(MESSAGE_SENDER_HEADER_TEST_TAG, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        composeRule
+            .onNodeWithTag(MESSAGE_SENDER_HEADER_TEST_TAG, useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
 
     /** Only incoming messages in a wide group get the inline photo: not standard groups, overrides, DMs or own rows. */
     @Test
@@ -357,7 +359,14 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
                 }
             }
         }
-        fun height(tag: String) = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot().height.value
+
+        fun height(tag: String) =
+            composeRule
+                .onNodeWithTag(tag)
+                .getUnclippedBoundsInRoot()
+                .height
+                .value
+
         assertTrue("the long name should wrap at 200%", height("long") > height("short") * 1.5f)
         assertEquals(height("short"), height("short-photo"), 0.5f)
         assertEquals(height("long"), height("long-photo"), 0.5f)
