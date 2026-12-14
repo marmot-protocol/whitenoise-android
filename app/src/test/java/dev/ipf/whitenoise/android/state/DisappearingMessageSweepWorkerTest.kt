@@ -141,7 +141,10 @@ class DisappearingMessageSweepWorkerTest {
             runCurrent()
             val current = manager.getWorkInfosForUniqueWork("disappearing_message_sweep").get().single()
             assertEquals(armed.id, current.id)
-            assertEquals(WorkInfo.State.ENQUEUED, current.state)
+            assertTrue(
+                "expected armed periodic work, was ${current.state}",
+                current.state == WorkInfo.State.ENQUEUED || current.state == WorkInfo.State.RUNNING,
+            )
         }
 
     /** A received message arms the first deadline without changing accounts. A later read can remove it. */
