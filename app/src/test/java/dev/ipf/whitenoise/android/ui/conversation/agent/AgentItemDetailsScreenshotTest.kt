@@ -83,7 +83,7 @@ class AgentItemDetailsScreenshotTest : ShotsComposeV2Test() {
         capture("agent_item_details_failures_collapsed_light")
     }
 
-    /** Opened, each diagnostic reads in full once with its line break and Copy details; the line previews step aside. */
+    /** Opened, each diagnostic reads in full once with its line break and Copy details; line previews step aside. */
     @Test fun failedDiagnosticsExpandedLight() = failedDiagnosticsExpanded("agent_item_details_failures_expanded_light")
 
     /** The opened diagnostics keep reading in right-to-left, AMOLED and large text. */
