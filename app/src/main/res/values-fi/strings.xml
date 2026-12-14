@@ -1459,6 +1459,13 @@
     <string name="media_cancelling_download">Perutaan latausta</string>
     <string name="media_cancel_unconfirmed">Peruutusta ei voitu vahvistaa</string>
     <string name="media_download_queued">Jonossa latausta varten</string>
+    <string name="media_queued_short">Jonossa</string>
+    <string name="media_retrying_short">Yritetään uudelleen</string>
+    <string name="media_paused_short">Keskeytetty</string>
+    <string name="media_removed_short">Poistettu</string>
+    <string name="media_unavailable_short">Ei saatavilla</string>
+    <string name="media_cancelling_short">Peruutetaan</string>
+    <string name="media_cancel_failed_short">Peruutus epäonnistui</string>
     <string name="media_download_body_known">%1$s/%2$s</string>
     <string name="media_download_body_unknown">%1$s vastaanotettu</string>
     <string name="media_upload_preparing_body">Valmistellaan %1$s/%2$s</string>

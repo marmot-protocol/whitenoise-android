@@ -316,6 +316,27 @@ class TileTransferTest {
         )
 
     @Test
+    fun waitingPhaseFreezesTheRingAndOmitsVerboseTileCaption() {
+        val queued =
+            transfer(
+                AttachmentTransferState.Downloading,
+                progress(received = 0, total = null, phase = AttachmentTransferStateFfi.QUEUED),
+            )
+        assertTrue(queued.active && queued.waiting)
+        render(queued)
+        composeRule.onNodeWithContentDescription(string(R.string.media_download_queued)).assertHasClickAction()
+        composeRule.onNodeWithText(string(R.string.media_download_queued)).assertDoesNotExist()
+        composeRule.onAllNodes(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertCountEquals(0)
+    }
+
+    @Test
+    fun cancelledAndRemovedTilesOmitProseCaptionWhileKeepingTalkBackSemantics() {
+        render(transfer(AttachmentTransferState.Cancelled))
+        composeRule.onNodeWithContentDescription(string(R.string.media_download_cancelled)).assertHasClickAction()
+        composeRule.onNodeWithText(string(R.string.media_download_cancelled)).assertDoesNotExist()
+    }
+
+    @Test
     @Config(qualifiers = "ar-rEG-w320dp-h640dp-mdpi")
     fun theTargetStaysAtLeast48DpInRtl() {
         render(transfer(AttachmentTransferState.Downloading, progress(received = 4, total = 8)), fontScale = 1.6f)

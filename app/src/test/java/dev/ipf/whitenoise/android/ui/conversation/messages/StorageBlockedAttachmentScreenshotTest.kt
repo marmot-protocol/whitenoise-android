@@ -56,12 +56,12 @@ class StorageBlockedAttachmentScreenshotTest : MessageBubbleV2ScreenshotTest() {
         composeRule.setContent {
             ShotsTheme(darkTheme = dark, fontScale = fontScale, rtl = rtl) { Gallery() }
         }
-        composeRule.onAllNodesWithText("Not enough storage").assertCountEquals(1)
-        composeRule.onAllNodesWithText("Not enough storage. Free up space, then tap to retry.").assertCountEquals(1)
-        // The photo tile, the grid tile and the voice action are heard as storage; the file card shows it as text.
+        composeRule.onAllNodesWithText("Not enough storage").assertCountEquals(2)
+        composeRule.onAllNodesWithText("Not enough storage. Free up space, then tap to retry.").assertCountEquals(0)
+        // Every surface (file card, photo tile, grid tile and voice action) keeps full recovery prose for TalkBack.
         composeRule
             .onAllNodesWithContentDescription("Not enough storage. Free up space, then tap to retry.")
-            .assertCountEquals(3)
+            .assertCountEquals(4)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/storage-blocked-attachment-$name.png")
     }
 

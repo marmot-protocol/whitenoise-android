@@ -204,25 +204,15 @@ internal fun MediaVideoGridTile(
             }
         }
         VideoDurationChip(durationMs = state.durationMs, modifier = Modifier.align(Alignment.BottomEnd))
-        // An unplayable clip is dimmed and badged rather than left looking merely slow. While the transfer control owns
-        // the centre its Retry glyph is the failure cue, so the badge only dims the tile instead of covering it.
+        // An unplayable clip is dimmed rather than left looking merely slow; the centred Retry control already carries
+        // the failure glyph without stacking a second icon on top of it.
         if (state.failed) {
             Box(
                 modifier =
                     Modifier
                         .matchParentSize()
                         .background(Color.Black.copy(alpha = VIDEO_UNAVAILABLE_SCRIM_ALPHA)),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (!load.transferShown) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_warning),
-                        contentDescription = stringResource(R.string.video_failed),
-                        modifier = Modifier.size(VIDEO_UNAVAILABLE_GLYPH),
-                        tint = MaterialTheme.colorScheme.inverseOnSurface,
-                    )
-                }
-            }
+            )
         }
         if (overflowCount > 0) {
             Box(
@@ -246,6 +236,5 @@ internal fun MediaVideoGridTile(
 /** Album overflow tiles share one dim across photos and videos. */
 private const val ALBUM_OVERFLOW_SCRIM_ALPHA = 0.58f
 
-/** An unavailable clip keeps its poster readable under a light dim and a warning glyph. */
+/** An unavailable clip keeps its poster readable under a light dim while Retry carries the failure glyph. */
 private const val VIDEO_UNAVAILABLE_SCRIM_ALPHA = 0.28f
-private val VIDEO_UNAVAILABLE_GLYPH = 28.dp
