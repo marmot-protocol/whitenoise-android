@@ -18,6 +18,8 @@ import dev.ipf.whitenoise.android.notifications.setPinnedConversationTestKey
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.ACCOUNT
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.OTHER_ACCOUNT
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.appState
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,6 +29,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import javax.crypto.spec.SecretKeySpec
 
 /** A complete snapshot may be the first time this installation sees the successor. */
@@ -35,6 +39,106 @@ import javax.crypto.spec.SecretKeySpec
 class ChatUpgradeMigrationTest {
     private val old = "aa11"
     private val head = "bb22"
+
+    /** An edit queued behind a replacement must not restore the predecessor on the next launch. */
+    @Test
+    fun queuedFolderSnapshotCannotUndoTheTransfer() =
+        runTest {
+            val context = appState().appContext
+            val initial = ChatFolderPreferences(context)
+            val first = checkNotNull(initial.createFolder(ACCOUNT, "First")).id
+            val other = checkNotNull(initial.createFolder(ACCOUNT, "Second")).id
+            initial.setChatInFolder(ACCOUNT, first, old, true)
+            val folders = ChatFolderPreferences(context, asyncOnMain = true)
+            folders.warm(listOf(ACCOUNT))
+            val release = CountDownLatch(1)
+            folders.secureStore.enqueueWrite { release.await(10, TimeUnit.SECONDS) }
+            val move =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    folders.moveChatFolders(ACCOUNT, old, head)
+                }
+            try {
+                assertTrue(folders.setChatInFolder(ACCOUNT, other, "dd44", true))
+                assertTrue(folders.activeWarms.isNotEmpty())
+            } finally {
+                release.countDown()
+            }
+            move.await()
+            folders.awaitPendingWrites()
+            val after = ChatFolderPreferences(context)
+            assertEquals(setOf(head), after.membershipFor(ACCOUNT, first))
+            assertEquals(setOf("dd44"), after.membershipFor(ACCOUNT, other))
+        }
+
+    /** The UI can use an empty fallback, but the move has to retry a failed store read. */
+    @Test
+    fun unreadableFoldersDoNotCountAsAnEmptyMigration() =
+        runTest {
+            val context = appState().appContext
+            val initial = ChatFolderPreferences(context)
+            val folder = checkNotNull(initial.createFolder(ACCOUNT, "Private")).id
+            initial.setChatInFolder(ACCOUNT, folder, old, true)
+            try {
+                ChatFolderSecureStore.installKeyProvider(
+                    object : SecureStoreKeyProvider {
+                        override fun secretKey(): Nothing = throw java.security.ProviderException("unavailable")
+                    },
+                )
+                val store = ChatFolderPreferences(context)
+                val attempt = runCatching { store.moveChatFolders(ACCOUNT, old, head) }
+                assertTrue(attempt.isFailure)
+            } finally {
+                installLocalStoreTestKeys()
+            }
+            ChatFolderPreferences(context).moveChatFolders(ACCOUNT, old, head)
+            assertEquals(setOf(head), ChatFolderPreferences(context).membershipFor(ACCOUNT, folder))
+        }
+
+    /** Transient read and write failures must leave the notification receiver able to retry. */
+    @Test
+    fun notificationSessionRetriesUnavailableInventoryAndFailedMove() =
+        runTest {
+            val key = SecretKeySpec(ByteArray(32) { it.toByte() }, "AES")
+            val provider =
+                object : SecureStoreKeyProvider {
+                    @Volatile var available = true
+
+                    override fun secretKey(): javax.crypto.SecretKey {
+                        if (!available) throw java.security.ProviderException("unavailable")
+                        return key
+                    }
+                }
+            ChatUpgradeResources.installKeyProvider(provider)
+            try {
+                val app = appState()
+                val resources = app.conversationAlertPreferences.resources
+                resources.remember(OTHER_ACCOUNT, listOf(old)) { true }
+                val reads = mutableListOf<String>()
+                provider.available = false
+                app.prepareChatPreferences(OTHER_ACCOUNT, head) { _, id ->
+                    reads += id
+                    head
+                }
+                assertTrue(reads.isEmpty())
+                provider.available = true
+                app.prepareChatPreferences(OTHER_ACCOUNT, head) { _, id ->
+                    reads += id
+                    provider.available = false
+                    head
+                }
+                assertEquals(listOf(old), reads)
+                provider.available = true
+                assertEquals(setOf(old), resources.pending(OTHER_ACCOUNT))
+                app.prepareChatPreferences(OTHER_ACCOUNT, head) { _, id ->
+                    reads += id
+                    head
+                }
+                assertEquals(listOf(old, old), reads)
+                assertEquals(setOf(old), resources.predecessors(OTHER_ACCOUNT, head))
+            } finally {
+                installLocalStoreTestKeys()
+            }
+        }
 
     /** Retry between store writes, including a newer head preference and a second account. */
     @Test

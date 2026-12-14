@@ -139,12 +139,13 @@ internal class NotificationChatUpgrades {
             for (id in preferenceIds) {
                 if (id.equals(incomingId, ignoreCase = true)) continue
                 val epoch = NotificationChannelWriteGuard.captureEpoch()
-                val success = app.chatMuteOwner.upgrades.withLookup(identity, id) {
-                    if (app.chatUpgradeOwner(identity.label) != identity) return@withLookup false
-                    val result = runCatchingCancellable { resolve(identity.label, id) }
-                    val matches = incomingId.equals(result.getOrNull(), ignoreCase = true)
-                    result.isSuccess && (!matches || app.moveChatPreferences(identity, id, incomingId, epoch))
-                }
+                val success =
+                    app.chatMuteOwner.upgrades.withLookup(identity, id) {
+                        if (app.chatUpgradeOwner(identity.label) != identity) return@withLookup false
+                        val result = runCatchingCancellable { resolve(identity.label, id) }
+                        val matches = incomingId.equals(result.getOrNull(), ignoreCase = true)
+                        result.isSuccess && (!matches || app.moveChatPreferences(identity, id, incomingId, epoch))
+                    }
                 if (app.chatUpgradeOwner(identity.label) != identity) return
                 if (!success) complete = false
             }
