@@ -172,9 +172,10 @@ private fun addressedAgentCommands(
     text: String,
     mentionCandidates: List<MentionComposer.Candidate>,
 ): List<AgentCommandSet> {
-    val npub = leadingAgentMentionNpub(text) ?: return commands
-    val agentHex = mentionCandidates.firstOrNull { it.npub == npub }?.accountIdHex ?: return commands
-    return commands.filter { it.agentPubkeyHex.equals(agentHex, ignoreCase = true) }.ifEmpty { commands }
+    val agentHex =
+        leadingAgentMentionNpub(text)?.let { npub -> mentionCandidates.firstOrNull { it.npub == npub }?.accountIdHex }
+    val addressed = agentHex?.let { hex -> commands.filter { it.agentPubkeyHex.equals(hex, ignoreCase = true) } }
+    return addressed?.takeIf { it.isNotEmpty() } ?: commands
 }
 
 /** Builds the composer command list from already-sanitized [commands] without re-sanitizing on every keystroke. */
