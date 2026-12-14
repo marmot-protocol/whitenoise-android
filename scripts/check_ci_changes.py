@@ -46,6 +46,13 @@ KOTLIN_TOP_LEVEL_DECL = re.compile(
     r'actual|expect|external|tailrec|operator|infix|final|annotation|lateinit)\s+)*'
     r'(class|interface|object|fun|val|var|typealias)\b(?:\s+([A-Za-z_]\w*))?'
 )
+JVM_TEST_FLAVORS = {'test': ('Zapstore', 'Play'), 'testZapstore': ('Zapstore',), 'testPlay': ('Play',)}
+JVM_PACKAGE = re.compile(r'^package ([a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*)\s*;?$', re.MULTILINE | re.ASCII)
+JVM_CLASS = re.compile(
+    r'^(?:(?:public|internal|open|final|abstract|sealed|data|private|value|enum|annotation) )*'
+    r'class ([a-zA-Z_]\w*)\b', re.MULTILINE | re.ASCII,
+)
+JVM_TEST = re.compile(r'^\s*@(?:org\.junit\.)?Test\b', re.MULTILINE)
 
 
 def documentation_path(path):
@@ -221,6 +228,38 @@ def test_file_declares_shared_helper(rel_path):
     return False
 
 
+def changed_jvm_tests(raw, root=Path('.')):
+    """Map known changed test sources to variant-specific Gradle filters, or require full CI."""
+    selected = {'Zapstore': set(), 'Play': set()}
+    fields = raw.split(b'\0')
+    for metadata, source in zip(fields[::2], fields[1::2]):
+        parts = source.decode('utf-8').split('/')
+        if parts[:2] != ['app', 'src'] or len(parts) < 5 or not parts[2].startswith('test'):
+            continue
+        if parts[3] == 'snapshots' and parts[-1].endswith('.png'):
+            continue
+        flavors = JVM_TEST_FLAVORS.get(parts[2])
+        if (not flavors or parts[3] not in {'java', 'kotlin'}
+                or not parts[-1].endswith(('.kt', '.java')) or metadata.endswith(b' D')):
+            return None
+        try:
+            text = root.joinpath(*parts).read_text(encoding='utf-8')
+        except (OSError, UnicodeError):
+            return None
+        package = JVM_PACKAGE.search(text)
+        classes = list(JVM_CLASS.finditer(text))
+        tests = {
+            entry[1] for index, entry in enumerate(classes)
+            if JVM_TEST.search(text, entry.end(),
+                               classes[index + 1].start() if index + 1 < len(classes) else len(text))
+        }
+        if not package or not tests:
+            return None
+        for flavor in flavors:
+            selected[flavor].update(f'{package[1]}.{test}' for test in tests)
+    return selected
+
+
 def screenshot_inputs_diff(raw):
     """Select hosted screenshots for known rendering and golden paths in a validated diff."""
     touched_tests = set()
@@ -275,6 +314,8 @@ def validation_selection(event, configured_mode, labels, raw):
     tooling_risk = tooling_regressions_diff(raw)
     risky = raw is None or supplemental_campaigns_diff(raw) or (
         configured_mode == 'develop-post-merge' and tooling_risk)
+    if configured_mode == 'develop-post-merge' and not risky and changed_jvm_tests(raw) is None:
+        risky = True
     if (event != 'pull_request' or has_full_label or configured_mode == 'full'
             or (precheck_enabled and (not labels_valid or risky))):
         mode = 'full'

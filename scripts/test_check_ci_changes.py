@@ -10,7 +10,10 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from scripts.check_ci_changes import complete_diff, docs_only_diff, supplemental_campaigns_diff, validation_selection, main
+from scripts.check_ci_changes import (
+    changed_jvm_tests, complete_diff, docs_only_diff, supplemental_campaigns_diff, validation_selection, main,
+)
+from scripts.run_changed_jvm_tests import unverified_classes
 
 
 def entry(path, old='100644', new='100644', status='M'):
@@ -138,12 +141,17 @@ class CiChangesTest(unittest.TestCase):
             ('pull_request', [],
              entry('app/src/test/java/dev/ipf/whitenoise/android/notifications/NotificationReactionArtworkTest.kt'),
              'precheck'),
-            ('pull_request', [], entry('app/src/test/java/example/state/PendingSendDraftPresentationTest.kt'),
-             'precheck'),
             ('pull_request', [], entry('config/maestro-screen-assertions.json'), 'compile-pr'),
             ('pull_request', [],
              entry('app/src/main/java/example/ui/Screen.kt') + entry('config/maestro-screen-assertions.json'),
              'precheck'),
+            ('pull_request', [], entry('app/src/test/java/dev/ipf/whitenoise/android/ui/screenshot/'
+                                       'ConversationMuteSettingsScreenshotTest.kt'), 'precheck'),
+            ('pull_request', [], entry('app/src/test/java/dev/ipf/whitenoise/android/state/PendingSendDraftPresentationTest.kt'),
+             'precheck'),
+            ('pull_request', [], entry('app/src/testZapstore/java/dev/ipf/whitenoise/android/updates/AndroidAbiTest.kt'),
+             'compile-pr'),
+            ('pull_request', [], entry('app/src/testSupport/kotlin/example/SharedFixture.kt'), 'full'),
             ('pull_request', [], entry('app/src/androidTest/java/example/DeviceTest.kt'), 'full'),
             ('pull_request', [], entry('app/src/androidTestPlay/java/example/DeviceTest.kt'), 'full'),
             ('pull_request', [], entry('app/src/test/snapshots/screen.png'), 'precheck'),
@@ -183,6 +191,34 @@ class CiChangesTest(unittest.TestCase):
                         validation_mode('pull_request', 'develop-post-merge', [], entry(rel_path)),
                         expected,
                     )
+
+    def test_changed_jvm_selection_uses_all_test_classes_and_their_flavors(self):
+        common = 'app/src/test/java/example/Fixture.kt'
+        zapstore = 'app/src/testZapstore/java/example/ZapstoreTest.java'
+        play = 'app/src/testPlay/java/example/PlayTest.kt'
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path, body in (
+                (common, 'package another.pkg\nclass First {\n    @Test fun case() {}\n}\n'
+                 'internal class Second {\n    @org.junit.Test fun case() {}\n}\nclass Helper {}\n'),
+                (zapstore, 'package example;\npublic class ZapstoreTest {\n    @Test public void case() {}\n}\n'),
+                (play, 'package example\nclass PlayTest {\n    @Test fun case() {}\n}\n'),
+            ):
+                source = root / path
+                source.parent.mkdir(parents=True, exist_ok=True)
+                source.write_text(body)
+            self.assertEqual({
+                'Zapstore': {'another.pkg.First', 'another.pkg.Second', 'example.ZapstoreTest'},
+                'Play': {'another.pkg.First', 'another.pkg.Second', 'example.PlayTest'},
+            }, changed_jvm_tests(entry(common) + entry(zapstore) + entry(play), root=root))
+            self.assertIsNone(changed_jvm_tests(entry(common, new='000000', status='D'), root=root))
+            self.assertIsNone(changed_jvm_tests(entry('app/src/test/java/example/Missing.kt'), root=root))
+
+    def test_selected_jvm_classes_require_a_passing_case_each(self):
+        classes = ['example.Passed', 'example.Enclosed', 'example.Absent', 'example.Skipped']
+        outcomes = {'example.Passed#tested': ['passed'], 'example.Enclosed$Inner#tested': ['passed'],
+                    'example.Skipped#ignored': ['skipped']}
+        self.assertEqual(['example.Absent', 'example.Skipped'], unverified_classes(classes, outcomes))
 
     def test_develop_mode_can_restore_full_pr_validation_without_changing_master(self):
         ordinary = entry('app/src/main/java/example/Store.kt')
