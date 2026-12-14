@@ -26,6 +26,7 @@ internal class FakeAgentTimeline(
     var failures = 0
         private set
 
+    /** A native interface backed by this timeline. */
     fun marmot(): MarmotInterface =
         Proxy.newProxyInstance(
             MarmotInterface::class.java.classLoader,
@@ -41,6 +42,7 @@ internal class FakeAgentTimeline(
             }
         } as MarmotInterface
 
+    /** The rows from the query's sender, or all of them, or a failure while [failing]. */
     private fun page(query: TimelineMessageQueryFfi): TimelinePageFfi {
         if (failing) {
             failures++

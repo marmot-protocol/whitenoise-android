@@ -214,3 +214,32 @@ internal suspend fun <T : Any> readUntilSuccess(
 internal const val AGENT_SELECTOR_READ_THROTTLE_MS = 300L
 internal const val AGENT_SELECTOR_RETRY_MS = 2_000L
 internal const val AGENT_SELECTOR_RETRY_MAX_MS = 30_000L
+
+/**
+ * Publishes [read] at once, or after [AGENT_SESSION_REFRESH_MS] when [refresh], and again that long after each request
+ * on [changes]. A failed read publishes nothing and is retried with the selector's backoff, or sooner on a request, so
+ * the last result stays until a read succeeds.
+ */
+internal suspend fun <T : Any> agentSessionReads(
+    changes: ReceiveChannel<Unit>,
+    refresh: Boolean,
+    read: suspend () -> T?,
+    publish: (T) -> Unit,
+) {
+    if (refresh) delay(AGENT_SESSION_REFRESH_MS)
+    var retry = AGENT_SELECTOR_RETRY_MS
+    while (true) {
+        val result = read()
+        val next =
+            if (result != null) {
+                publish(result)
+                retry = AGENT_SELECTOR_RETRY_MS
+                changes.receiveCatching()
+            } else {
+                withTimeoutOrNull(retry) { changes.receiveCatching() }
+                    .also { retry = (retry * 2).coerceAtMost(AGENT_SELECTOR_RETRY_MAX_MS) }
+            }
+        if (next?.isClosed == true) return
+        if (next != null) delay(AGENT_SESSION_REFRESH_MS)
+    }
+}

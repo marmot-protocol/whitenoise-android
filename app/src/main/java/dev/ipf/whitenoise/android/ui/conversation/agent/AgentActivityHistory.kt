@@ -49,13 +49,11 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 /** The sheet owns a live history window separate from the chat's viewport and paging. */
 @Composable
@@ -170,35 +168,6 @@ private suspend fun WhiteNoiseAppState.readActiveAgentSessions(
                 }.toMap()
         }
     }.getOrNull()
-
-/**
- * Publishes [read] at once, or after [AGENT_SESSION_REFRESH_MS] when [refresh], and again that long after each request
- * on [changes]. A failed read publishes nothing and is retried with the selector's backoff, or sooner on a request, so
- * the last result stays until a read succeeds.
- */
-internal suspend fun <T : Any> agentSessionReads(
-    changes: ReceiveChannel<Unit>,
-    refresh: Boolean,
-    read: suspend () -> T?,
-    publish: (T) -> Unit,
-) {
-    if (refresh) delay(AGENT_SESSION_REFRESH_MS)
-    var retry = AGENT_SELECTOR_RETRY_MS
-    while (true) {
-        val result = read()
-        val next =
-            if (result != null) {
-                publish(result)
-                retry = AGENT_SELECTOR_RETRY_MS
-                changes.receiveCatching()
-            } else {
-                withTimeoutOrNull(retry) { changes.receiveCatching() }
-                    .also { retry = (retry * 2).coerceAtMost(AGENT_SELECTOR_RETRY_MAX_MS) }
-            }
-        if (next?.isClosed == true) return
-        if (next != null) delay(AGENT_SESSION_REFRESH_MS)
-    }
-}
 
 /** The bounded history window can omit a newer session and its subsequent deletion. */
 internal suspend fun observeAgentSessionChanges(

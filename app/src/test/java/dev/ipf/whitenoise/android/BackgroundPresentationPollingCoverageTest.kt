@@ -44,7 +44,10 @@ class BackgroundPresentationPollingCoverageTest {
         val forwardClock =
             source("ui/conversation/ForwardEligibilityClock.kt").functionBody("rememberForwardEligibilityNowSeconds")
         agentSessions.assertStartedWork("observeAgentSessionChanges(", occurrence = 0)
-        agentSessions.assertStartedWork("delay(AGENT_SESSION_REFRESH_MS)", occurrence = 1)
+        // The session refresh timer lives in agentSessionReads, which only the STARTED block calls.
+        agentSessions.assertStartedWork("agentSessionReads(", occurrence = 1)
+        val sessionReads = source("ui/conversation/agent/AgentSelectorLoader.kt").functionBody("agentSessionReads")
+        assertTrue("agentSessionReads must own the refresh timer", "delay(AGENT_SESSION_REFRESH_MS)" in sessionReads)
         giphy.assertStartedWork("delay(preview.frames[index].durationMs)")
         pollWatch.assertStartedWork("observePollProjection(")
         videoSeek.assertStartedWork("delay(VIDEO_PROGRESS_POLL_MILLIS)")

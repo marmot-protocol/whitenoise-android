@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
+import android.os.Looper
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.hasTestTag
@@ -21,6 +22,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -106,6 +108,9 @@ class BlockedAgentChromeCoverageTest {
         // Unblocking lets the roster seed the same controls.
         composeRule.runOnIdle { installBlockList(state, revision = 2uL, blocked = null) }
         composeRule.waitUntil(15_000L) {
+            // Run the main looper and step the clock so the debounced reads the change asks for post their results.
+            shadowOf(Looper.getMainLooper()).idle()
+            composeRule.mainClock.advanceTimeBy(100L)
             roster.isNotEmpty() && working.isNotEmpty() && commands.isNotEmpty() && slots.isNotEmpty()
         }
     }

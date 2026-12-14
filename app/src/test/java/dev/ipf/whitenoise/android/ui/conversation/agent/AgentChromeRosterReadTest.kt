@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
+import android.os.Looper
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -18,6 +19,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -38,6 +40,7 @@ class AgentChromeRosterReadTest {
     /** A session with slash commands, its running turn and a waiting approval. */
     private val rows = AgentRecordingFixtures.load("claude_approval_denied", events = 4)
 
+    /** Clears every controller the test made. */
     @After
     fun tearDown() {
         tracked.forEach { runCatching { it.onCleared() } }
@@ -65,9 +68,7 @@ class AgentChromeRosterReadTest {
         assertTrue(working.isEmpty() && commands.isEmpty() && slots.isEmpty())
 
         composeRule.runOnIdle { known.value = KnownAgentAccounts.of(listOf(AGENT_ID)) }
-        composeRule.waitUntil(TIMEOUT_MS) {
-            working.isNotEmpty() && commands.isNotEmpty() && slots.singleOrNull()?.agent != null
-        }
+        awaitReads { working.isNotEmpty() && commands.isNotEmpty() && slots.singleOrNull()?.agent != null }
         assertEquals(listOf(AGENT_ID), working.map { it.agentPubkeyHex })
         assertEquals(listOf(AGENT_ID), commands.map { it.agentPubkeyHex })
         assertEquals(AGENT_ID, slots.single().pubkeyHex)
@@ -108,19 +109,19 @@ class AgentChromeRosterReadTest {
                 working = rememberWorkingAgentTurns(controller, state)
             }
         }
-        composeRule.waitUntil(TIMEOUT_MS) { working.isNotEmpty() }
+        awaitReads { working.isNotEmpty() }
 
         // A new message asks for a read, which fails.
         native.failing = true
         composeRule.runOnIdle { controller.timeline = chatRow() }
-        composeRule.waitUntil(TIMEOUT_MS) { native.failures > 0 }
+        awaitReads { native.failures > 0 }
         composeRule.waitForIdle()
         assertEquals(listOf(AGENT_ID), working.map { it.agentPubkeyHex })
 
         // The retry reads the turn as finished, so the Stop goes.
         native.records = AgentRecordingFixtures.load("claude_approval_denied").mapNotNull { it.projected }
         native.failing = false
-        composeRule.waitUntil(TIMEOUT_MS) { working.isEmpty() }
+        awaitReads { working.isEmpty() }
     }
 
     /** A failed session read keeps the waiting approval's controls when the session row is not loaded. */
@@ -132,12 +133,12 @@ class AgentChromeRosterReadTest {
         controller.timeline = rows.withoutSession()
         var waiting = emptyList<AgentItem>()
         composeRule.setContent { waiting = rememberAgentWaitingItems(controller, state) }
-        composeRule.waitUntil(TIMEOUT_MS) { waiting.isNotEmpty() }
+        awaitReads { waiting.isNotEmpty() }
 
         // A new version of the approval asks for a read, which fails.
         native.failing = true
         composeRule.runOnIdle { controller.timeline = rows.withoutSession().withApprovalVersion(2uL) }
-        composeRule.waitUntil(TIMEOUT_MS) { native.failures > 0 && waiting.singleOrNull()?.version == 2L }
+        awaitReads { native.failures > 0 && waiting.singleOrNull()?.version == 2L }
         composeRule.waitForIdle()
         assertEquals(2L, waiting.single().version)
     }
@@ -160,24 +161,39 @@ class AgentChromeRosterReadTest {
             withSession = rememberAgentWaitingItems(loaded, state)
             withoutSession = rememberAgentWaitingItems(unloaded, state)
         }
-        composeRule.waitUntil(TIMEOUT_MS) { native.failures > 1 && withSession.isNotEmpty() }
+        awaitReads { native.failures > 1 && withSession.isNotEmpty() }
         assertTrue(withoutSession.isEmpty())
 
         native.failing = false
-        composeRule.waitUntil(TIMEOUT_MS) { withoutSession.isNotEmpty() }
+        awaitReads { withoutSession.isNotEmpty() }
     }
 
+    /**
+     * Waits for [condition] while running the main looper and stepping the clock, so a read that a state change asks
+     * for runs its debounce or retry delay and posts its result.
+     */
+    private fun awaitReads(condition: () -> Boolean) =
+        composeRule.waitUntil(TIMEOUT_MS) {
+            shadowOf(Looper.getMainLooper()).idle()
+            composeRule.mainClock.advanceTimeBy(STEP_MS)
+            condition()
+        }
+
+    /** These rows without the session row, as when it sits outside the loaded window. */
     private fun List<TimelineMessage>.withoutSession() = filterNot { it.projected?.agentItem?.itemType == "session" }
 
+    /** These rows with the approval at [version]. */
     private fun List<TimelineMessage>.withApprovalVersion(version: ULong) =
         map { row ->
             val item = row.projected?.agentItem?.takeIf { it.itemType == "approval" } ?: return@map row
             row.copy(projected = row.projected?.copy(agentItem = item.copy(version = version)))
         }
 
+    /** A timeline holding only a chat message. */
     private fun chatRow() = AgentRecordingFixtures.load("claude_approval_denied", events = 0, prompt = "Stop?")
 
     private companion object {
         const val TIMEOUT_MS = 15_000L
+        const val STEP_MS = 100L
     }
 }

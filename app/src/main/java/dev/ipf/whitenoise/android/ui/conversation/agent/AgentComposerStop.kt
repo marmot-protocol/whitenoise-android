@@ -47,16 +47,23 @@ internal fun composerStopTurns(
 /**
  * Each agent's turns for Stop. An agent's [latest] turn read from MDK, in timeline order, replaces its window turns,
  * since a turn's row stays where its first event landed and the window may show older history. The window's copy of
- * the same row wins when its version is higher. Agents not yet read keep their window turns, placed first.
+ * the same row wins when its version is higher. A read turn older than one of its agent's window turns is stale, kept
+ * from an earlier read while the next one fails, so that agent keeps its window turns too. Agents not yet read keep
+ * their window turns, placed first.
  */
 internal fun mergeAgentTurns(
     window: List<AgentItem>,
     latest: List<AgentItem>,
 ): List<AgentItem> {
-    val readAgents = latest.mapTo(HashSet()) { it.agentPubkeyHex.lowercase() }
+    val order = compareBy<AgentItem>({ it.timelineAt }, { it.rowId })
+    val fresh =
+        latest.filter { turn ->
+            window.none { it.agentPubkeyHex.equals(turn.agentPubkeyHex, true) && order.compare(it, turn) > 0 }
+        }
+    val readAgents = fresh.mapTo(HashSet()) { it.agentPubkeyHex.lowercase() }
     val windowRows = window.associateBy { it.rowId }
     val unread = window.filterNot { it.agentPubkeyHex.lowercase() in readAgents }
-    return unread + latest.map { turn -> windowRows[turn.rowId]?.takeIf { it.version > turn.version } ?: turn }
+    return unread + fresh.map { turn -> windowRows[turn.rowId]?.takeIf { it.version > turn.version } ?: turn }
 }
 
 /**
