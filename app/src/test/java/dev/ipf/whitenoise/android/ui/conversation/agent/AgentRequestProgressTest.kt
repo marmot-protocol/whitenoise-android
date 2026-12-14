@@ -10,6 +10,8 @@ import dev.ipf.whitenoise.android.state.AgentRequestProgress
 import dev.ipf.whitenoise.android.state.AgentRequestStatus
 import dev.ipf.whitenoise.android.state.AgentRequestTarget
 import dev.ipf.whitenoise.android.state.readAgentSettlements
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -195,6 +197,20 @@ class AgentRequestProgressTest {
         assertEquals(AgentRequestStatus.AwaitingAgent, progress.status("turn"))
     }
 
+    /** One early wake must still release Stop without waiting for a resume or any other state change. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun earlyWakeSchedulesTheRemainingMillisecond() =
+        runTest {
+            val progress = AgentRequestProgress { (testScheduler.currentTime - 1L).coerceAtLeast(0L) }
+            progress.begin("turn", "agent")
+            progress.completeAdmission("turn", AgentRequestAdmission("stop"))
+            progress.awaitRequestTimeout(requireNotNull(progress.nextDeadline))
+            assertEquals(AGENT_REPLY_TIMEOUT_MILLIS + 1L, testScheduler.currentTime)
+            assertEquals(AgentRequestStatus.Idle, progress.status("turn"))
+            assertTrue(progress.noResponse("turn"))
+        }
+
     /** Count the time already spent waiting and tolerate subsecond precision and clock skew. */
     @Test
     fun restoredWaitKeepsOnlyItsRemainingTime() {
@@ -202,6 +218,8 @@ class AgentRequestProgressTest {
         assertEquals(14_500L, sent.remainingMillis(130_500L))
         assertEquals(0L, sent.remainingMillis(145_000L))
         assertEquals(AGENT_REPLY_TIMEOUT_MILLIS, sent.remainingMillis(99_000L))
+        val invalid = sent.copy(recordedAt = ULong.MAX_VALUE)
+        assertEquals(AGENT_REPLY_TIMEOUT_MILLIS, invalid.remainingMillis(130_500L))
     }
 
     /** A reopened chat shows a sent answer as awaiting until the agent itself settles it. */

@@ -97,7 +97,12 @@ internal fun ObserveAgentSettlementEvents(
 
 /** Resume the original wait if the conversation was closed and reopened before the deadline. */
 internal suspend fun AgentRequestProgress.awaitRequestTimeout(deadline: Long) {
-    delay(waitMillis(deadline))
+    // Handler uses uptime. Its millisecond boundary can precede the elapsed-realtime deadline.
+    var remaining = waitMillis(deadline)
+    while (remaining > 0L) {
+        delay(remaining)
+        remaining = waitMillis(deadline)
+    }
     expireRequests()
 }
 

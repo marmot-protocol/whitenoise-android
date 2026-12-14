@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MessageTagFfi
+import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import org.json.JSONObject
@@ -21,16 +22,13 @@ internal data class AgentRequestAdmission(
 ) {
     /** Bound clock skew to one wait and never grant a fresh window just for reopening the chat. */
     fun remainingMillis(wallMillis: Long = System.currentTimeMillis()): Long {
-        val latest = wallMillis.coerceAtLeast(0L)
-        val sent = recordedAt
-        if (sent == null || sent > (latest / MILLIS_PER_SECOND).toULong()) return AGENT_REPLY_TIMEOUT_MILLIS
-        val age = latest - sent.toLong() * MILLIS_PER_SECOND
+        val sent = recordedAt?.let(IdentityFormatter::epochMillis) ?: return AGENT_REPLY_TIMEOUT_MILLIS
+        val age = (wallMillis.coerceAtLeast(0L) - sent).coerceAtLeast(0L)
         return (AGENT_REPLY_TIMEOUT_MILLIS - age).coerceAtLeast(0L)
     }
 }
 
 internal const val AGENT_REPLY_TIMEOUT_MILLIS = 45_000L
-private const val MILLIS_PER_SECOND = 1_000L
 
 internal class AgentNativeRequestHistory(
     records: List<AppMessageRecordFfi>,
