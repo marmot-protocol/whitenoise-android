@@ -12,6 +12,15 @@
         ]
       },
       {
+        "surface": "LearnWhiteNoiseRoute",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
+        "anchor": "fun LearnWhiteNoiseRoute(",
+        "test_ids": [
+          "SET-071",
+          "SET-101"
+        ]
+      },
+      {
         "surface": "LearnMarmotLink",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
         "anchor": "fun LearnMarmotLink(",
