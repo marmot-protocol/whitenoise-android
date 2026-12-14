@@ -171,9 +171,9 @@ internal class NotificationChatUpgrades {
             val session =
                 sessions[owner]?.takeIf { it.current(app) }
                     ?: Session(app, identity).also {
-                        var available = true
-                        it.preferenceIds = app.notificationPreferenceIds(owner, listOf(incomingId)) { available = false }
-                        if (available) sessions[owner] = it else sessions.remove(owner)
+                        var ready = true
+                        it.preferenceIds = app.notificationPreferenceIds(owner, listOf(incomingId)) { ready = false }
+                        if (ready) sessions[owner] = it else sessions.remove(owner)
                     }
             session.reconcile(app, incomingId, resolve)
         }

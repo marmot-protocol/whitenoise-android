@@ -59,7 +59,8 @@ internal fun ChatFolderPreferences.enqueueFencedWriteLocked(changes: Map<String,
                     synchronized(mutationLock) {
                         changes.filterKeys { key ->
                             val account = chatFolderAccountFromKey(key)
-                            key !in fence.supersededKeys && (account == null || fence.wipePredicates.none { it(account) })
+                            val wiped = account != null && fence.wipePredicates.any { it(account) }
+                            !wiped && key !in fence.supersededKeys
                         }
                     }
                 if (filtered.isNotEmpty()) secureStore.writeAllLocked(filtered)

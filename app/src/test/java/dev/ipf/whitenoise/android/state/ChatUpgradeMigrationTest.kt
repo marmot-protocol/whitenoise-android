@@ -65,9 +65,13 @@ class ChatUpgradeMigrationTest {
             }
             move.await()
             folders.awaitPendingWrites()
+            assertEquals(setOf(head), ChatFolderPreferences(context).membershipFor(ACCOUNT, first))
+            // A later UI edit gets its own fence and must reach disk as usual.
+            assertTrue(folders.setChatInFolder(ACCOUNT, other, "ee55", true))
+            folders.awaitPendingWrites()
             val after = ChatFolderPreferences(context)
             assertEquals(setOf(head), after.membershipFor(ACCOUNT, first))
-            assertEquals(setOf("dd44"), after.membershipFor(ACCOUNT, other))
+            assertEquals(setOf("dd44", "ee55"), after.membershipFor(ACCOUNT, other))
         }
 
     /** The UI can use an empty fallback, but the move has to retry a failed store read. */

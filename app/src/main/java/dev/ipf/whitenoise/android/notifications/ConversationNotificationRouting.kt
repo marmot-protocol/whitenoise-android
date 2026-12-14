@@ -352,8 +352,8 @@ internal class ConversationNotificationRoutingPreferences(
                 val id = aliases[key.shortcutId] ?: continue
                 next.remove(key)
                 val child = ConversationNotificationChannels.conversationChannelId(key.category.channel.id, id)
-                val inherited = if (child in existingChannels) ConversationNotificationScope.CUSTOM_FOR_THIS_CHAT else scope
-                next.putIfAbsent(key.copy(shortcutId = id), inherited)
+                val custom = ConversationNotificationScope.CUSTOM_FOR_THIS_CHAT
+                next.putIfAbsent(key.copy(shortcutId = id), if (child in existingChannels) custom else scope)
             }
             if (next != current && !persist(next)) {
                 // A failed SharedPreferences commit can already have changed the in-memory map.
