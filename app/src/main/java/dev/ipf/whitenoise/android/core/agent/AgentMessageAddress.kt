@@ -9,16 +9,18 @@ package dev.ipf.whitenoise.android.core.agent
 internal fun addressedToAgent(
     text: String,
     agentNpub: String?,
-): String = if (isPickedCommand(text)) text else withAgentMention(text, agentNpub)
-
-/** An explicit answer goes to the asking agent, independently of a command already in the draft. */
-internal fun withAgentMention(
-    text: String,
-    agentNpub: String?,
 ): String {
-    val named = agentNpub.isNullOrBlank() || namesNpub(text, agentNpub)
+    if (agentNpub.isNullOrBlank() || text.isBlank() || isPickedCommand(text)) return text
+    return if (namesNpub(text, agentNpub)) text else prependAgentMention(text, agentNpub)
+}
+
+/** Place a missing recipient before the draft, keeping line-sensitive Markdown on its own line. */
+internal fun prependAgentMention(
+    text: String,
+    agentNpub: String,
+): String {
     val separator = if (BlockStart.containsMatchIn(text)) "\n\n" else " "
-    return if (named || text.isBlank()) text else "@$agentNpub$separator$text"
+    return "@$agentNpub$separator$text"
 }
 
 /** Whether [text] holds [npub] as a whole word, not inside a longer token. */
@@ -33,8 +35,8 @@ private fun isPickedCommand(text: String): Boolean = PickedCommand.containsMatch
 private val PickedCommand = Regex("""^\s*((@|nostr:)npub1[0-9a-z]+\s+)+/[^\s/]+(\s|$)""", RegexOption.IGNORE_CASE)
 
 /**
- * A code fence, quote, list item, heading, thematic break or indented code: Markdown blocks that open only at the start
+ * A fence, quote, table, list, heading, thematic break or indented code: Markdown blocks that open only at the start
  * of a line, and some only after a blank line.
  */
 private val BlockStart =
-    Regex("""^( {4}|\t| {0,3}(```|~~~|>|[-*+]\s|\d{1,9}[.)]\s|#{1,6}\s|([-*_])([ \t]*\3){2,}[ \t]*(\n|$)))""")
+    Regex("""^( {4}|\t| {0,3}(```|~~~|>|\||[-*+]\s|\d{1,9}[.)]\s|#{1,6}\s|([-*_])([ \t]*\3){2,}[ \t]*(\n|$)))""")

@@ -16,7 +16,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,7 +26,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
@@ -33,11 +34,14 @@ import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentQuestion
 import dev.ipf.whitenoise.android.core.agent.AgentQuestionAnswer
 import dev.ipf.whitenoise.android.core.agent.AgentQuestionOption
-import dev.ipf.whitenoise.android.core.agent.withAgentMention
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
 import dev.ipf.whitenoise.android.ui.theme.Radii
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * True for a question that one tap answers: the only question, exclusive options, no typed text and nothing secret.
@@ -54,27 +58,8 @@ internal fun isSingleQuickPick(question: AgentItemBody.Question): Boolean =
  */
 internal fun ConversationController.isAgentGroupChat(): Boolean = !isDirectConversation
 
-/**
- * The composer text after adding [text] to [current], or null when there is nothing to add. Text goes on its own
- * line after existing words, or straight after trailing whitespace.
- */
-internal fun agentDraftInserted(
-    text: String,
-    current: String,
-    agentNpub: String? = null,
-): String? {
-    if (text.isBlank() || (agentNpub != null && agentNpub.isBlank())) return null
-    val draft =
-        when {
-            current.isBlank() -> text
-            current.last().isWhitespace() -> current + text
-            else -> current + "\n" + text
-        }
-    return withAgentMention(draft, agentNpub)
-}
-
 /** An option label and the asking agent’s address in a group. Direct chats carry no address. */
-internal typealias AgentDraftInsert = (label: String, agentNpub: String?) -> Unit
+internal typealias AgentDraftInsert = (label: String, recipient: AgentAnswerRecipient?) -> Unit
 
 /** Puts text in the conversation composer without sending it; null where no composer takes it. */
 internal val LocalAgentDraftInsert = compositionLocalOf<AgentDraftInsert?> { null }
@@ -126,8 +111,7 @@ internal fun AgentItemActions.withDraftContext(
         remember(controller, group, askingAgent, insert) {
             insert?.let { put ->
                 { label: String ->
-                    val address = if (group) controller.appState.npubForDisplay(askingAgent) else null
-                    put(label, address)
+                    put(label, if (group) controller.answerRecipient(askingAgent) else null)
                 }
             }
         }
@@ -155,13 +139,14 @@ internal fun rememberAgentDraftInsert(
     state: ComposerTextState,
     saveDraft: (TextFieldValue, Boolean) -> Unit,
 ): AgentDraftInsert =
-    remember(state, saveDraft) {
-        { text, address ->
-            val current = state.valueState.value.text
-            val updated = if (state.preEditState.value != null) null else agentDraftInserted(text, current, address)
-            if (updated != null) {
-                val value = TextFieldValue(updated, TextRange(updated.length))
-                saveDraft(value, state.updateValueFromUser(value))
+    key(state, saveDraft) {
+        val scope = rememberCoroutineScope()
+        val taps = remember { Mutex() }
+        remember {
+            { text: String, recipient: AgentAnswerRecipient? ->
+                scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    taps.withLock { state.insertAgentAnswer(text, recipient, saveDraft) }
+                }
             }
         }
     }
