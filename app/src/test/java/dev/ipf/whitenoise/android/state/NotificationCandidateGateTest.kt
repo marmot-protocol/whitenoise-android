@@ -16,6 +16,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /** The candidate gate's own contract: which reads decide each outcome, in which order, and how failures resolve. */
@@ -104,16 +106,18 @@ class NotificationCandidateGateTest {
     @Test
     fun aTimedOutPendingConfirmationFailsClosedForGovernedMessage() {
         notificationCandidateTimeoutMillis = 50L
+        val release = CountDownLatch(1)
         val host =
             FakeHost(
                 row = row(pending = true),
-                groupPending = {
-                    Thread.sleep(250L)
-                    false
-                },
+                groupPending = heldUntil(release),
             )
-        assertEquals(NotificationCandidateState.Unknown, host.stateOf(message()))
-        assertEquals(emptyList<UInt>(), host.pageLimits)
+        try {
+            assertEquals(NotificationCandidateState.Unknown, host.stateOf(message()))
+            assertEquals(emptyList<UInt>(), host.pageLimits)
+        } finally {
+            release.countDown()
+        }
     }
 
     /** A message the latest page holds is judged from that page alone. */
@@ -186,17 +190,26 @@ class NotificationCandidateGateTest {
     @Test
     fun anUngovernedUpdateFailsClosedWhenPendingCheckTimesOut() {
         notificationCandidateTimeoutMillis = 50L
+        val release = CountDownLatch(1)
         val host =
             FakeHost(
                 row = row(pending = true),
-                groupPending = {
-                    Thread.sleep(250L)
-                    false
-                },
+                groupPending = heldUntil(release),
             )
         val reaction = message().copy(reactionEmoji = "+", reactedToPreview = "hello")
-        assertEquals(NotificationCandidateState.Unknown, host.stateOf(reaction))
+        try {
+            assertEquals(NotificationCandidateState.Unknown, host.stateOf(reaction))
+        } finally {
+            release.countDown()
+        }
     }
+
+    /** A group-record read that stays blocked until [release] (bounded, so a regressed gate cannot hang the run). */
+    private fun heldUntil(release: CountDownLatch): () -> Boolean =
+        {
+            release.await(30L, TimeUnit.SECONDS)
+            false
+        }
 
     /** A host whose reads answer from fixed state and count every call. */
     private inner class FakeHost(
