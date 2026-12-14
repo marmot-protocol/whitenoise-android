@@ -71,6 +71,7 @@ class ConversationSettingsMotionTest {
         val motion = setFadeThroughContent(route, owner)
         rule.onNodeWithTag("message").assertIsDisplayed()
         rule.mainClock.autoAdvance = false
+
         fun show(destination: ConversationSettingsRoute?) =
             rule.runOnUiThread {
                 route.value = destination
@@ -80,7 +81,8 @@ class ConversationSettingsMotionTest {
 
         show(ConversationSettingsRoute.Details)
         val detailsOpening = recordFrames(SETTLE_FRAMES)
-        val inks = InkSamples(rule.onNodeWithTag("settings-action").fetchSemanticsNode().boundsInRoot.center)
+        val pageNode = rule.onNodeWithTag("settings-action").fetchSemanticsNode()
+        val inks = InkSamples(pageNode.boundsInRoot.center)
         inks.assertLeg("details opening", detailsOpening, opening = true)
         inks.assertSettled(detailsOpening.last(), conversation = false)
 
