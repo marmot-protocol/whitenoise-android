@@ -20,6 +20,14 @@
           "CHL-030",
           "CHL-050"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ConnectivityBannerState.kt",
+        "surface": "Catching up after a reconnect until message recovery settles",
+        "anchor": "R.string.connectivity_catching_up",
+        "test_ids": [
+          "CHL-050"
+        ]
       }
     ],
     "source_coverage": [

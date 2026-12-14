@@ -274,8 +274,6 @@ internal class GroupSyncStatus(
      */
     fun requestRecoveryRead(): Long = readRequests.updateAndGet { it + 1 }
 
-    private fun AccountRecoveryStatusFfi.isCatchingUp(): Boolean = catchingUpGroupIdsHex.isNotEmpty() || inboxCatchingUp
-
     private fun requestRead(accountRef: String) {
         val current = synchronized(lock) { readOwner?.accountRef == accountRef }
         if (current) readRequests.update { it + 1 }
@@ -296,3 +294,6 @@ internal class GroupSyncStatus(
         changes.update { it + 1 }
     }
 }
+
+/** Whether MDK lists a group or the inbox as still catching up on history. */
+private fun AccountRecoveryStatusFfi.isCatchingUp(): Boolean = catchingUpGroupIdsHex.isNotEmpty() || inboxCatchingUp

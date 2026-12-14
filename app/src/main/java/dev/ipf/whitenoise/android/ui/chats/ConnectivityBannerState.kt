@@ -76,7 +76,11 @@ internal data class ConnectivityBannerPresentation(
     val target: ConnectivityBannerTarget,
     val recovery: MessageRecoveryEvidence = MessageRecoveryEvidence.Settled,
     val recoveryReadFloor: Long? = null,
-)
+) {
+    /** Whether a pending reconnect has reached readiness without requesting its own recovery status read yet. */
+    val needsRecoveryRead: Boolean
+        get() = recoveryPending && target == ConnectivityBannerTarget.Connected && recoveryReadFloor == null
+}
 
 /** Raw target from independent internet, active-attempt, and application-ready inputs. */
 internal fun connectivityBannerTarget(
@@ -171,10 +175,6 @@ internal fun connectivityBannerNext(
                     )
             }
     }
-
-/** Whether a pending reconnect has reached readiness without requesting its own recovery status read yet. */
-internal fun ConnectivityBannerPresentation.needsRecoveryRead(): Boolean =
-    recoveryPending && target == ConnectivityBannerTarget.Connected && recoveryReadFloor == null
 
 internal fun initialConnectivityBannerState(target: ConnectivityBannerTarget): ConnectivityBannerPresentation =
     when (target) {
@@ -276,15 +276,14 @@ internal fun rememberChatListConnectivityState(
             connectionState = controller.connectionState,
         )
     val foregroundEpoch = rememberConnectivityForegroundEpoch()
-    val groupSync = appState.runtimeMirrors.groupSync
     val renderedPresentation =
         rememberConnectivityBannerPresentation(
             owner = controller,
             accountRef = activeAccountRef,
             runtimeGeneration = runtimeGeneration,
             target = target,
-            recoveryEvidence = { floor -> groupSync.factsFor(activeAccountRef).messageRecovery(floor) },
-            requestRecoveryRead = groupSync::requestRecoveryRead,
+            recoveryEvidence = { appState.runtimeMirrors.groupSync.factsFor(activeAccountRef).messageRecovery(it) },
+            requestRecoveryRead = appState.runtimeMirrors.groupSync::requestRecoveryRead,
         )
     LaunchedEffect(controller, target, renderedPresentation.displayed, foregroundEpoch) {
         controller.noteConnectionPresentation(renderedPresentation.displayed.diagnosticPhase())
@@ -358,9 +357,9 @@ internal fun rememberConnectivityBannerPresentation(
     SideEffect {
         if (presentation != renderedPresentation) presentation = renderedPresentation
     }
-    val needsRecoveryRead = renderedPresentation.needsRecoveryRead()
-    LaunchedEffect(owner, accountRef, runtimeGeneration, needsRecoveryRead) {
-        if (needsRecoveryRead && presentation.needsRecoveryRead()) {
+    val readNeeded = renderedPresentation.needsRecoveryRead
+    LaunchedEffect(owner, accountRef, runtimeGeneration, readNeeded) {
+        if (readNeeded && presentation.needsRecoveryRead) {
             presentation = presentation.copy(recoveryReadFloor = requestRecoveryRead())
         }
     }

@@ -154,7 +154,7 @@ class ChatListConnectivityBannerTest {
             val ready = connectivityBannerNext(problemPresentation(), ConnectivityBannerTarget.Connected, recovery)
             assertEquals(ConnectivityBannerState.CatchingUp, ready.displayed)
             assertTrue(ready.recoveryPending)
-            assertTrue(ready.needsRecoveryRead())
+            assertTrue(ready.needsRecoveryRead)
         }
         val requested =
             connectivityBannerNext(
@@ -162,7 +162,7 @@ class ChatListConnectivityBannerTest {
                 ConnectivityBannerTarget.Connected,
                 MessageRecoveryEvidence.Unknown,
             ).copy(recoveryReadFloor = 4L)
-        assertFalse(requested.needsRecoveryRead())
+        assertFalse(requested.needsRecoveryRead)
         val stillRecovering =
             connectivityBannerNext(requested, ConnectivityBannerTarget.Connected, MessageRecoveryEvidence.Outstanding)
         assertEquals(ConnectivityBannerState.CatchingUp, stillRecovering.displayed)
@@ -171,7 +171,7 @@ class ChatListConnectivityBannerTest {
             connectivityBannerNext(stillRecovering, ConnectivityBannerTarget.Connected, MessageRecoveryEvidence.Settled)
         assertEquals(ConnectivityBannerState.JustConnected, settled.displayed)
         assertFalse(settled.recoveryPending)
-        assertFalse(settled.needsRecoveryRead())
+        assertFalse(settled.needsRecoveryRead)
     }
 
     /** Losing the connection or the attempt drops the earlier read request, so the next reconnect asks again. */
@@ -195,7 +195,7 @@ class ChatListConnectivityBannerTest {
             val ready =
                 connectivityBannerNext(next, ConnectivityBannerTarget.Connected, MessageRecoveryEvidence.Unknown)
             assertEquals(ConnectivityBannerState.CatchingUp, ready.displayed)
-            assertTrue(ready.needsRecoveryRead())
+            assertTrue(ready.needsRecoveryRead)
         }
     }
 
@@ -210,7 +210,7 @@ class ChatListConnectivityBannerTest {
         val next =
             connectivityBannerNext(steady, ConnectivityBannerTarget.Connected, MessageRecoveryEvidence.Outstanding)
         assertEquals(ConnectivityBannerState.Hidden, next.displayed)
-        assertFalse(next.needsRecoveryRead())
+        assertFalse(next.needsRecoveryRead)
         assertEquals(
             CONNECTIVITY_RELAY_STEADY_POLL_MILLIS,
             relayPollDelayMillis(ConnectivityBannerState.CatchingUp, relaysConnected = true),
