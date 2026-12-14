@@ -23,7 +23,6 @@ import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Native history carries durable requests and confirmations superseded by later item edits. */
@@ -57,10 +56,19 @@ internal fun ObserveAgentSettlementEvents(
 ) {
     val account = controller.conversationAccountRef ?: return
     val group = controller.group.groupIdHex
+    val deadline = progress.nextDeadline
+    LaunchedEffect(progress, deadline) {
+        if (deadline != null) {
+            progress.awaitRequestTimeout(deadline)
+        }
+    }
+    val waiting = progress.hasPendingDeliveries
+    LaunchedEffect(controller, progress, waiting) {
+        if (waiting) observeAgentDeliveryFailures(controller, progress, account, group)
+    }
     val admitted = progress.hasAdmittedRequests
     LaunchedEffect(controller, account, group, admitted) {
         if (!admitted) return@LaunchedEffect
-        launch { observeAgentDeliveryFailures(controller, progress, account, group) }
         runCatchingCancellable {
             val stream =
                 withContext(NonCancellable) {
@@ -83,6 +91,12 @@ internal fun ObserveAgentSettlementEvents(
     }
 }
 
+/** Resume the original wait if the conversation was closed and reopened before the deadline. */
+internal suspend fun AgentRequestProgress.awaitRequestTimeout(deadline: Long) {
+    delay(waitMillis(deadline))
+    expireRequests()
+}
+
 /** Raw subscriptions carry received events only. A local rejection leaves an invalidated request. */
 private suspend fun observeAgentDeliveryFailures(
     controller: ConversationController,
@@ -90,7 +104,7 @@ private suspend fun observeAgentDeliveryFailures(
     account: String,
     group: String,
 ) {
-    while (progress.hasAdmittedRequests) {
+    while (progress.hasPendingDeliveries) {
         delay(AGENT_DELIVERY_CHECK_MILLIS)
         val ids = progress.admittedEventIds
         val failed =

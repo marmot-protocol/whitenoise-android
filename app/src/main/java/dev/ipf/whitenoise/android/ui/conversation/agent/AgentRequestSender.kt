@@ -45,6 +45,8 @@ internal data class AgentItemActions(
     val onInsertDraft: ((String) -> Unit)? = null,
     /** Active account's public key in hex, used to evaluate declared session prompt/approval rights. */
     val viewerPubkeyHex: String? = null,
+    /** An unanswered attempt has released this row for a manual retry. */
+    val noResponse: Boolean = false,
 ) {
     val canSend: Boolean get() = enabled && status == AgentRequestStatus.Idle
 }
@@ -65,6 +67,7 @@ internal class AgentRequestSender(
     private val start: (AgentRequest, String, (AgentRequestAdmission?) -> Unit) -> Unit,
 ) {
     val status: AgentRequestStatus get() = progress.status(rowId)
+    val noResponse: Boolean get() = progress.noResponse(rowId)
 
     /**
      * Starts the request with a fresh token unless the row already has one in flight or awaiting the agent, then

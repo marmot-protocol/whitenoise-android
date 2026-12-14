@@ -71,6 +71,7 @@ internal fun AgentSubagentThreadHeader(
             agentName = appState.displayNameForAccount(controller.conversationAccountRef, task.agentPubkeyHex),
             enabled = !readOnly,
             status = requests.status,
+            noResponse = requests.noResponse,
             onSend = requests::send,
         )
     Row(

@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.THREAD_MESSAGE_KIND
+import java.util.concurrent.TimeUnit
 
 /**
  * Local progress of the viewer's answer or control. Admission and agent confirmation are separate.
@@ -21,10 +22,15 @@ internal enum class AgentRequestStatus {
 /** Tracks requests across the inline rows, background activity and native row updates. */
 @Stable
 @Suppress("TooManyFunctions") // One tracked request lifecycle for generic actions and model selections.
-internal class AgentRequestProgress {
+internal class AgentRequestProgress(
+    private val elapsedMillis: () -> Long = { TimeUnit.NANOSECONDS.toMillis(System.nanoTime()) },
+) {
     private data class Pending(
         val agent: String,
         val admission: AgentRequestAdmission? = null,
+        val deadline: Long? = null,
+        val noResponse: Boolean = false,
+        val retryOf: String? = null,
     )
 
     private val pending = mutableStateMapOf<String, Pending>()
@@ -177,10 +183,15 @@ internal class AgentRequestProgress {
     var historyRevision by mutableLongStateOf(0L)
         private set
 
-    val hasAdmittedRequests: Boolean
+    /** Poll for invalidations only while the user is waiting. Late receipts still arrive via the stream. */
+    val hasPendingDeliveries: Boolean
         get() =
-            pending.values.any { it.admission != null } ||
+            pending.values.any { it.admission != null && !it.noResponse } ||
                 modelChanges.values.any { it.status == AgentModelChangeStatus.Pending && it.eventId != null }
+
+    /** Keep listening for authenticated settlements after the timer has released the controls. */
+    val hasAdmittedRequests: Boolean
+        get() = hasPendingDeliveries || pending.values.any { it.noResponse }
     val admittedEventIds: Set<String>
         get() =
             (
@@ -196,6 +207,7 @@ internal class AgentRequestProgress {
     fun status(rowId: String): AgentRequestStatus {
         val request = pending[rowId]
         return when {
+            request?.noResponse == true -> AgentRequestStatus.Idle
             request?.admission != null -> AgentRequestStatus.AwaitingAgent
             request != null -> AgentRequestStatus.Sending
             else -> AgentRequestStatus.Idle
@@ -207,7 +219,7 @@ internal class AgentRequestProgress {
         rowId: String,
         agent: String,
     ) {
-        pending[rowId] = Pending(agent)
+        pending[rowId] = Pending(agent, retryOf = expiredId(rowId))
     }
 
     /**
@@ -219,7 +231,50 @@ internal class AgentRequestProgress {
         admission: AgentRequestAdmission?,
     ) {
         val request = pending[rowId] ?: return
-        if (admission == null) pending.remove(rowId) else pending[rowId] = request.copy(admission = admission)
+        if (admission == null) pending.remove(rowId) else pending[rowId] = admitted(rowId, request.agent, admission)
+    }
+
+    /** Keep the event for late replies even after the user can try again. */
+    fun noResponse(rowId: String): Boolean = pending[rowId]?.noResponse == true
+
+    /** A retry must not reuse the previous event, even if the wall clock changed. */
+    fun expiredId(rowId: String): String? {
+        val request = pending[rowId] ?: return null
+        return if (request.noResponse) request.admission?.eventId else request.retryOf
+    }
+
+    /** The model picker owns its own timeout and requires explicit recovery. */
+    private fun admitted(
+        rowId: String,
+        agent: String,
+        admission: AgentRequestAdmission,
+    ): Pending {
+        val model = modelChange(agent)
+        if (model?.target?.rowId == rowId && model.status == AgentModelChangeStatus.Pending) {
+            return Pending(agent, admission)
+        }
+        val remaining = admission.remainingMillis()
+        return if (remaining == 0L) {
+            Pending(agent, admission, noResponse = true)
+        } else {
+            Pending(agent, admission, deadline = elapsedMillis() + remaining)
+        }
+    }
+
+    /** A single conversation timer follows the earliest admission, including restored rows. */
+    val nextDeadline: Long? get() = pending.values.mapNotNull { it.deadline }.minOrNull()
+
+    /** Time spent outside this chat still counts towards the original deadline. */
+    fun waitMillis(deadline: Long): Long = (deadline - elapsedMillis()).coerceAtLeast(0L)
+
+    /** Release only the attempts still waiting at their own deadline. Keep confirmations observable. */
+    fun expireRequests() {
+        val now = elapsedMillis()
+        pending.toMap().forEach { (rowId, request) ->
+            if (request.deadline != null && request.deadline <= now) {
+                pending[rowId] = request.copy(deadline = null, noResponse = true)
+            }
+        }
     }
 
     /** Forgets every request and bumps [historyRevision] so history reads started before the clear are discarded. */
@@ -250,7 +305,7 @@ internal class AgentRequestProgress {
                 history
                     .outstanding(target)
                     ?.takeUnless { it.eventId == retiredModelAdmission(target.rowId) }
-                    ?.let { pending[target.rowId] = Pending(target.agent, it) }
+                    ?.let { pending[target.rowId] = admitted(target.rowId, target.agent, it) }
             }
         }
         return rejected

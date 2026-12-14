@@ -1,7 +1,9 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
+import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
+import dev.ipf.whitenoise.android.state.AGENT_REPLY_TIMEOUT_MILLIS
 import dev.ipf.whitenoise.android.state.AgentNativeRequestHistory
 import dev.ipf.whitenoise.android.state.AgentRequestAdmission
 import dev.ipf.whitenoise.android.state.AgentRequestProgress
@@ -132,26 +134,64 @@ class AgentRequestProgressTest {
         assertEquals(AgentRequestStatus.Idle, progress.status(turn.messageIdHex))
     }
 
+    /** An old answer recovered from native history must not disable the control after a restart. */
+    @Test
+    fun reopeningDoesNotRestartAnExpiredWait() {
+        val (target, request) = approvalRequest(recordedAt = 1uL)
+        val progress = AgentRequestProgress()
+        progress.reconcileHistory(AgentNativeRequestHistory(listOf(request)), listOf(target), progress.historyRevision)
+        assertEquals(AgentRequestStatus.Idle, progress.status(target.rowId))
+        assertTrue(progress.noResponse(target.rowId))
+        assertNull(progress.nextDeadline)
+        assertFalse(progress.hasPendingDeliveries)
+        assertTrue(progress.hasAdmittedRequests)
+        val history = AgentNativeRequestHistory(listOf(request))
+        assertNull(history.reusableRequest(target, retired = null, expired = null))
+        progress.confirm(target.agent, sequenceOf(request.messageIdHex))
+        assertFalse(progress.noResponse(target.rowId))
+    }
+
+    /** The wait ends once. A forged receipt cannot clear the notice, and a late genuine one can. */
+    @Test
+    fun onlyTheIntendedAgentClearsAnUnansweredRequest() {
+        var now = 0L
+        val progress = AgentRequestProgress { now }
+        progress.begin("question", "agent")
+        progress.completeAdmission("question", AgentRequestAdmission("first"))
+        now = AGENT_REPLY_TIMEOUT_MILLIS - 1
+        progress.expireRequests()
+        assertEquals(AgentRequestStatus.AwaitingAgent, progress.status("question"))
+        assertFalse(progress.noResponse("question"))
+        progress.begin("another", "agent")
+        progress.completeAdmission("another", AgentRequestAdmission("second"))
+        now++
+        progress.expireRequests()
+        assertEquals(AgentRequestStatus.Idle, progress.status("question"))
+        assertEquals(AgentRequestStatus.AwaitingAgent, progress.status("another"))
+        progress.confirm("other", sequenceOf("first"))
+        assertTrue(progress.noResponse("question"))
+        progress.confirm("agent", sequenceOf("first"))
+        assertFalse(progress.noResponse("question"))
+        assertEquals(now + AGENT_REPLY_TIMEOUT_MILLIS - 1, progress.nextDeadline)
+    }
+
+    /** Count the time already spent waiting and tolerate subsecond precision and clock skew. */
+    @Test
+    fun restoredWaitKeepsOnlyItsRemainingTime() {
+        val sent = AgentRequestAdmission("request", recordedAt = 100uL)
+        assertEquals(14_500L, sent.remainingMillis(130_500L))
+        assertEquals(0L, sent.remainingMillis(145_000L))
+        assertEquals(AGENT_REPLY_TIMEOUT_MILLIS, sent.remainingMillis(99_000L))
+    }
+
     /** A reopened chat shows a sent answer as awaiting until the agent itself settles it. */
     @Test
     fun reopeningRestoresDurableAnswerUntilAnAuthenticatedRawEditSettlesIt() {
-        val rows = AgentRecordingFixtures.load("codex_approval_allowed", events = 6)
-        val approval = rows.single { it.projected?.agentItem?.itemType == "approval" }.record
-        val target = AgentRequestTarget(approval.messageIdHex, approval.sender)
-        val request =
-            approval.copy(
-                messageIdHex = "a1".repeat(32),
-                direction = "sent",
-                kind = 1202uL,
-                tags =
-                    listOf(
-                        MessageTagFfi(listOf("p", approval.sender)),
-                        MessageTagFfi(listOf("e", approval.messageIdHex)),
-                        MessageTagFfi(listOf("details", """{"action":"choice","choice":"c0"}""")),
-                    ),
-            )
+        val (target, request) = approvalRequest(recordedAt = (System.currentTimeMillis() / 1000L).toULong())
         val settlement =
-            approval.copy(
+            request.copy(
+                sender = target.agent,
+                direction = "received",
                 messageIdHex = "a2".repeat(32),
                 kind = 1009uL,
                 tags = listOf(MessageTagFfi(listOf("settles", request.messageIdHex))),
@@ -163,6 +203,9 @@ class AgentRequestProgressTest {
             progress.historyRevision,
         )
         assertEquals(AgentRequestStatus.AwaitingAgent, progress.status(target.rowId))
+        val history = AgentNativeRequestHistory(listOf(request))
+        assertEquals(request.messageIdHex, history.reusableRequest(target, null, null)?.eventId)
+        assertNull(history.reusableRequest(target, null, request.messageIdHex))
         val oldReadRevision = progress.historyRevision
         val settledHistory = AgentNativeRequestHistory(listOf(request, settlement))
         progress.reconcileHistory(settledHistory, listOf(target), oldReadRevision)
@@ -177,5 +220,26 @@ class AgentRequestProgressTest {
         assertTrue(failed)
         assertFalse(progress.reject(setOf(request.messageIdHex)))
         assertEquals(AgentRequestStatus.Idle, progress.status(target.rowId))
+    }
+
+    /** A native approval and the viewer’s answer, with a controllable send time. */
+    private fun approvalRequest(recordedAt: ULong): Pair<AgentRequestTarget, AppMessageRecordFfi> {
+        val rows = AgentRecordingFixtures.load("codex_approval_allowed", events = 6)
+        val approval = rows.single { it.projected?.agentItem?.itemType == "approval" }.record
+        val target = AgentRequestTarget(approval.messageIdHex, approval.sender)
+        val request =
+            approval.copy(
+                messageIdHex = "a1".repeat(32),
+                recordedAt = recordedAt,
+                direction = "sent",
+                kind = 1202uL,
+                tags =
+                    listOf(
+                        MessageTagFfi(listOf("p", approval.sender)),
+                        MessageTagFfi(listOf("e", approval.messageIdHex)),
+                        MessageTagFfi(listOf("details", """{"action":"choice","choice":"c0"}""")),
+                    ),
+            )
+        return target to request
     }
 }

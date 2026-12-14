@@ -14,9 +14,23 @@ internal data class AgentRequestTarget(
     val isSession: Boolean = false,
 )
 
+/** The native timestamp is in Unix seconds. Fresh admissions start their wait at local acceptance. */
 internal data class AgentRequestAdmission(
     val eventId: String,
-)
+    val recordedAt: ULong? = null,
+) {
+    /** Bound clock skew to one wait and never grant a fresh window just for reopening the chat. */
+    fun remainingMillis(wallMillis: Long = System.currentTimeMillis()): Long {
+        val latest = wallMillis.coerceAtLeast(0L)
+        val sent = recordedAt
+        if (sent == null || sent > (latest / MILLIS_PER_SECOND).toULong()) return AGENT_REPLY_TIMEOUT_MILLIS
+        val age = latest - sent.toLong() * MILLIS_PER_SECOND
+        return (AGENT_REPLY_TIMEOUT_MILLIS - age).coerceAtLeast(0L)
+    }
+}
+
+internal const val AGENT_REPLY_TIMEOUT_MILLIS = 45_000L
+private const val MILLIS_PER_SECOND = 1_000L
 
 internal class AgentNativeRequestHistory(
     records: List<AppMessageRecordFfi>,
@@ -48,6 +62,16 @@ internal class AgentNativeRequestHistory(
             body.optString("value") == setting.value
     }
 
+    /** Deduplicate a tap against an active wait only. A retry must get a new event and token. */
+    fun reusableRequest(
+        target: AgentRequestTarget,
+        retired: String?,
+        expired: String?,
+    ): AgentRequestAdmission? =
+        outstanding(target)?.takeUnless {
+            it.eventId == retired || it.eventId == expired || it.remainingMillis() == 0L
+        }
+
     /** The newest unsettled, valid request this device sent for [target], or null when none is waiting. */
     fun outstanding(target: AgentRequestTarget): AgentRequestAdmission? =
         // Retention can prune the settlement for a previous request independently of the request.
@@ -55,7 +79,7 @@ internal class AgentNativeRequestHistory(
             .asSequence()
             .filterNot { it.invalidated || (target.agent to it.messageIdHex) in confirmations }
             .maxByOrNull { it.messageIdHex }
-            ?.let { AgentRequestAdmission(it.messageIdHex) }
+            ?.let { AgentRequestAdmission(it.messageIdHex, it.recordedAt) }
 }
 
 /** The native send transaction records the raw request before returning durable acceptance. */
