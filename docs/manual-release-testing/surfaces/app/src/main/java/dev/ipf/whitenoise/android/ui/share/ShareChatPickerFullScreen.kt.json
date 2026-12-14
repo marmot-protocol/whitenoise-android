@@ -102,6 +102,15 @@
           "SCR-003",
           "SCR-004"
         ]
+      },
+      {
+        "surface": "Android Share primary action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/share/ShareChatPickerFullScreen.kt",
+        "anchor": "R.string.share",
+        "test_ids": [
+          "SYS-001",
+          "SYS-004"
+        ]
       }
     ],
     "settings_controls": []

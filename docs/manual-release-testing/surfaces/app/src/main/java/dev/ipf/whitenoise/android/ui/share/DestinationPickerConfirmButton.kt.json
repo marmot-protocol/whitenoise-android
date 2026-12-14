@@ -11,6 +11,17 @@
           "SYS-004"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Review hidden chat destinations",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/share/DestinationPickerConfirmButton.kt",
+        "anchor": "R.string.review_selection",
+        "test_ids": [
+          "FLD-001",
+          "SYS-004"
+        ]
+      }
     ]
   },
   "discovery_exceptions": [],
