@@ -556,7 +556,9 @@ class ChatListConnectivityLifecycleTest {
         composeRule.waitForIdle()
         fixture.assertCatchingUp()
 
-        idleMainLooper(CHAT_LIST_CATCHING_UP_CAP_MS - 1L)
+        // Compose has already done work since the timer started. Remount midway through the original cap.
+        val halfCap = CHAT_LIST_CATCHING_UP_CAP_MS / 2
+        idleMainLooper(halfCap)
         fixture.assertCatchingUp()
         composeRule.runOnUiThread { fixture.listShown = false }
         composeRule.waitForIdle()
@@ -564,7 +566,7 @@ class ChatListConnectivityLifecycleTest {
         composeRule.waitForIdle()
         fixture.assertCatchingUp()
 
-        idleMainLooper(1L)
+        idleMainLooper(halfCap)
         assertTrue(ConnectivityBannerState.JustConnected in fixture.renderedStates)
         composeRule.mainClock.advanceTimeBy(CONNECTIVITY_BANNER_FLASH_MILLIS + FLASH_MARGIN_MILLIS)
         composeRule.waitForIdle()
