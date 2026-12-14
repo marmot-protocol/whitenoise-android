@@ -28,6 +28,11 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.performScrollToNode
+import dev.ipf.whitenoise.android.ui.settings.LEARN_TOPICS_LIST_TAG
+import dev.ipf.whitenoise.android.ui.settings.LearnTopic
+import dev.ipf.whitenoise.android.ui.settings.learnTopicRowTag
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.conversation.messages.FOCUSED_OVERLAY_FRAME_TEST_TAG
@@ -139,7 +144,17 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithText("Demo contact").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/first_run_learn_reply_amoled.png")
         composeRule.onNodeWithContentDescription("Cancel reply").performClick()
-        composeRule.onNodeWithText("Next").performClick()
+        composeRule.onNodeWithText("Next: Messaging").performClick()
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.onNodeWithText("Edit or delete a message").assertIsDisplayed()
+        // Before an account exists the tour offers no Settings shortcut.
+        composeRule.onNodeWithText("Open in Settings").assertDoesNotExist()
+        composeRule.onNodeWithText("All topics").performClick()
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule
+            .onNodeWithTag(LEARN_TOPICS_LIST_TAG)
+            .performScrollToNode(hasTestTag(learnTopicRowTag(LearnTopic.Interop)))
+        composeRule.onNodeWithTag(learnTopicRowTag(LearnTopic.Interop)).performClick()
         composeRule.mainClock.advanceTimeBy(600)
         composeRule.onNodeWithText("Done").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/first_run_learn_interop_amoled.png")

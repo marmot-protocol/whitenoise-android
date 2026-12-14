@@ -1,41 +1,51 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.activity.compose.BackHandler
-import androidx.annotation.DrawableRes
-import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -50,53 +60,35 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.WhiteNoiseUrls
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import kotlinx.coroutines.launch
 
-private enum class LearnTopic(
-    @StringRes val title: Int,
-    @StringRes val body: Int,
-    @DrawableRes val artwork: Int,
-    @StringRes val firstRunBody: Int = body,
-) {
-    Welcome(R.string.first_run_learn_title, R.string.first_run_learn_intro, R.drawable.ic_white_noise_mark),
-    Invite(
-        R.string.learn_share_title,
-        R.string.learn_share_body,
-        R.drawable.learn_share,
-        R.string.first_run_learn_share,
-    ),
-    Connect(
-        R.string.learn_find_title,
-        R.string.learn_find_body,
-        R.drawable.learn_connect,
-        R.string.first_run_learn_find,
-    ),
-    Groups(
-        R.string.learn_group_title,
-        R.string.learn_group_body,
-        R.drawable.learn_groups,
-        R.string.first_run_learn_groups,
-    ),
-    Actions(
-        R.string.learn_actions_title,
-        R.string.learn_actions_body,
-        R.drawable.learn_actions,
-        R.string.first_run_learn_actions,
-    ),
-    Interop(R.string.learn_marmot_title, R.string.learn_marmot_body, R.drawable.learn_marmot),
-}
+internal const val LEARN_TOPICS_BUTTON_TAG = "learn.topics"
+internal const val LEARN_CLOSE_BUTTON_TAG = "learn.close"
+internal const val LEARN_OPEN_SETTING_TAG = "learn.openSetting"
+internal const val LEARN_NEXT_BUTTON_TAG = "learn.next"
 
-@Suppress("FunctionNaming")
+/**
+ * One tour through every topic. Next walks all of it in order, All topics jumps to any topic, and Close or
+ * Android Back leaves from any page. Without [onShareProfile] the tour is the offline first-run version,
+ * which starts with a welcome page. [openSetting] returns the action that opens a topic's Settings page, or
+ * null where that page is unavailable.
+ */
+@Suppress("FunctionNaming", "LongMethod")
 @Composable
 internal fun LearnWhiteNoiseScreen(
     onBack: () -> Unit,
     onShareProfile: (() -> Unit)?,
+    openSetting: (SettingsDetail) -> (() -> Unit)? = { null },
 ) {
-    val topics = if (onShareProfile == null) LearnTopic.entries else signedInTopics
+    val topics = learnTopics(firstRun = onShareProfile == null)
     // A lazy pager drops offscreen pages from the activity snapshot. Keep practice changes for this tour.
     val practiceState = rememberSaveableStateHolder()
     val pager = rememberPagerState { topics.size }
     val scope = rememberCoroutineScope()
+    var seen by rememberSaveable(stateSaver = SeenTopicsSaver) { mutableStateOf(emptySet<LearnTopic>()) }
+    var showTopics by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(pager.settledPage) { seen = seen + topics[pager.settledPage] }
     val goBack: () -> Unit = {
         if (pager.currentPage == 0) onBack() else scope.launch { pager.animateScrollToPage(pager.currentPage - 1) }
     }
@@ -107,6 +99,11 @@ internal fun LearnWhiteNoiseScreen(
         titleContent = {},
         modifier = Modifier.semantics { paneTitle = tourTitle },
         onBack = goBack,
+        topBarActions = {
+            IconButton(onClick = onBack, modifier = Modifier.testTag(LEARN_CLOSE_BUTTON_TAG)) {
+                Icon(painterResource(R.drawable.ic_close), stringResource(R.string.learn_close_tour))
+            }
+        },
     ) {
         Column(Modifier.fillMaxSize()) {
             HorizontalPager(
@@ -116,15 +113,17 @@ internal fun LearnWhiteNoiseScreen(
                 userScrollEnabled = topics[pager.settledPage] != LearnTopic.Actions,
             ) { index ->
                 val topic = topics[index]
+                val open = topic.setting?.let(openSetting)
                 if (topic == LearnTopic.Actions) {
-                    practiceState.SaveableStateProvider(topic.name) { LearnTopicPage(topic, onShareProfile) }
+                    practiceState.SaveableStateProvider(topic.name) { LearnTopicPage(topic, onShareProfile, open) }
                 } else {
-                    LearnTopicPage(topic, onShareProfile)
+                    LearnTopicPage(topic, onShareProfile, open)
                 }
             }
             LearnWalkthroughFooter(
                 topics = topics,
-                currentTopic = topics[pager.currentPage],
+                pager = pager,
+                onShowTopics = { showTopics = true },
                 onContinue = {
                     if (pager.currentPage == topics.lastIndex) {
                         onBack()
@@ -135,18 +134,35 @@ internal fun LearnWhiteNoiseScreen(
             )
         }
     }
+    if (showTopics) {
+        LearnTopicsSheet(
+            topics = topics,
+            current = topics[pager.currentPage],
+            seen = seen,
+            onDismiss = { showTopics = false },
+            onSelect = { topic ->
+                showTopics = false
+                scope.launch { pager.scrollToPage(topics.indexOf(topic)) }
+            },
+        )
+    }
 }
 
-private val signedInTopics = LearnTopic.entries.filterNot { it == LearnTopic.Welcome }
+private val SeenTopicsSaver =
+    Saver<Set<LearnTopic>, ArrayList<String>>(
+        save = { seen -> ArrayList(seen.map { it.name }) },
+        restore = { names -> names.mapNotNullTo(mutableSetOf()) { name -> LearnTopic.entries.find { it.name == name } } },
+    )
 
 private val LightBackgroundArtwork =
     ColorFilter.colorMatrix(ColorMatrix().apply { setToScale(0.52f, 0.52f, 0.52f, 1f) })
 
-@Suppress("FunctionNaming")
+@Suppress("FunctionNaming", "LongMethod")
 @Composable
 private fun LearnTopicPage(
     topic: LearnTopic,
     onShareProfile: (() -> Unit)?,
+    onOpenSetting: (() -> Unit)?,
 ) {
     val lightBackground = MaterialTheme.colorScheme.surfaceContainerLow.luminance() > 0.5f
     Column(
@@ -157,25 +173,30 @@ private fun LearnTopicPage(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
     ) {
-        Image(
-            painter = painterResource(topic.artwork),
-            contentDescription = null,
-            modifier =
-                Modifier.fillMaxWidth().heightIn(
-                    max =
-                        when (topic) {
-                            LearnTopic.Actions -> 104.dp
-                            LearnTopic.Welcome -> 120.dp
-                            else -> 220.dp
-                        },
-                ),
-            colorFilter =
-                when {
-                    topic == LearnTopic.Welcome -> ColorFilter.tint(MaterialTheme.colorScheme.onSurface)
-                    lightBackground -> LightBackgroundArtwork
-                    else -> null
-                },
-        )
+        val artwork = topic.artwork
+        if (artwork != null) {
+            Image(
+                painter = painterResource(artwork),
+                contentDescription = null,
+                modifier =
+                    Modifier.fillMaxWidth().heightIn(
+                        max =
+                            when (topic) {
+                                LearnTopic.Actions -> 104.dp
+                                LearnTopic.Welcome -> 120.dp
+                                else -> 220.dp
+                            },
+                    ),
+                colorFilter =
+                    when {
+                        topic == LearnTopic.Welcome -> ColorFilter.tint(MaterialTheme.colorScheme.onSurface)
+                        lightBackground -> LightBackgroundArtwork
+                        else -> null
+                    },
+            )
+        } else {
+            LearnTopicBadge(topic)
+        }
         Text(
             stringResource(topic.title),
             modifier = Modifier.semantics { heading() },
@@ -202,35 +223,133 @@ private fun LearnTopicPage(
             }
         }
         if (topic == LearnTopic.Interop) LearnMarmotLink()
+        if (onOpenSetting != null) {
+            OutlinedButton(
+                onOpenSetting,
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(LEARN_OPEN_SETTING_TAG),
+            ) {
+                Text(stringResource(R.string.learn_open_setting))
+            }
+        }
     }
 }
 
+/** Topics without artwork show their feature icon, the same one the topic list uses. */
 @Suppress("FunctionNaming")
+@Composable
+private fun LearnTopicBadge(topic: LearnTopic) {
+    Box(
+        Modifier
+            .size(96.dp)
+            .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painterResource(topic.icon),
+            contentDescription = null,
+            modifier = Modifier.size(44.dp),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+    }
+}
+
+/**
+ * Where the reader is: one progress segment per chapter, the chapter and topic position, the topic list and
+ * the next step. The last topic of a chapter names the chapter that follows.
+ */
+@Suppress("FunctionNaming", "LongMethod")
 @Composable
 private fun LearnWalkthroughFooter(
     topics: List<LearnTopic>,
-    currentTopic: LearnTopic,
+    pager: PagerState,
+    onShowTopics: () -> Unit,
     onContinue: () -> Unit,
 ) {
+    val index = pager.currentPage
+    val current = topics[index]
+    val chapterTopics = topics.filter { it.chapter == current.chapter }
+    val showTopicsLabel = stringResource(R.string.learn_all_topics)
     Column(
-        Modifier.fillMaxWidth().padding(start = 24.dp, top = 12.dp, end = 24.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.fillMaxWidth().padding(start = 24.dp, top = 8.dp, end = 24.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
-            Modifier.align(Alignment.CenterHorizontally).clearAndSetSemantics { },
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            topics.forEach { item ->
-                val colors = MaterialTheme.colorScheme
-                val color = if (item == currentTopic) colors.primary else colors.outline
-                val width = if (item == currentTopic) 16.dp else 6.dp
-                Box(Modifier.size(width = width, height = 6.dp).background(color, CircleShape))
+        LearnChapterProgress(topics, index)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(
+                    R.string.learn_position,
+                    stringResource(current.chapter.title),
+                    chapterTopics.indexOf(current) + 1,
+                    chapterTopics.size,
+                ),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .clip(MaterialTheme.shapes.small)
+                        .clickable(onClickLabel = showTopicsLabel, onClick = onShowTopics)
+                        .heightIn(min = 48.dp)
+                        .padding(vertical = 12.dp),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(onShowTopics, Modifier.heightIn(min = 48.dp).testTag(LEARN_TOPICS_BUTTON_TAG)) {
+                Icon(
+                    painterResource(R.drawable.ic_menu_book),
+                    contentDescription = null,
+                    modifier = Modifier.padding(end = 8.dp).size(18.dp),
+                )
+                Text(showTopicsLabel)
             }
         }
-        key(currentTopic) {
-            WhiteNoiseButton(onContinue, Modifier.fillMaxWidth()) {
-                val label = if (currentTopic == topics.last()) R.string.done else R.string.next
-                Text(stringResource(label))
+        key(current) {
+            WhiteNoiseButton(onContinue, Modifier.fillMaxWidth().testTag(LEARN_NEXT_BUTTON_TAG)) {
+                val next = topics.getOrNull(index + 1)
+                Text(
+                    when {
+                        next == null -> stringResource(R.string.done)
+                        next.chapter != current.chapter ->
+                            stringResource(R.string.learn_next_chapter, stringResource(next.chapter.title))
+                        else -> stringResource(R.string.next)
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** One segment per chapter, as wide as its share of topics, filled up to the current topic. */
+@Suppress("FunctionNaming")
+@Composable
+private fun LearnChapterProgress(
+    topics: List<LearnTopic>,
+    index: Int,
+) {
+    val colors = MaterialTheme.colorScheme
+    val chapters = topics.groupBy { it.chapter }
+    Row(
+        Modifier.fillMaxWidth().height(4.dp).clearAndSetSemantics { },
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        var start = 0
+        chapters.values.forEach { chapterTopics ->
+            val done = (index - start + 1).coerceIn(0, chapterTopics.size)
+            start += chapterTopics.size
+            Row(
+                Modifier
+                    .weight(chapterTopics.size.toFloat())
+                    .fillMaxSize()
+                    .clip(CircleShape)
+                    .background(colors.outlineVariant),
+            ) {
+                if (done > 0) {
+                    Box(
+                        Modifier
+                            .weight(done.toFloat())
+                            .fillMaxSize()
+                            .background(colors.primary),
+                    )
+                }
+                if (done < chapterTopics.size) Box(Modifier.weight((chapterTopics.size - done).toFloat()))
             }
         }
     }

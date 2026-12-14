@@ -4,6 +4,14 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "LearnChapterProgress",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
+        "anchor": "fun LearnChapterProgress(",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
         "surface": "LearnMarmotLink",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
         "anchor": "fun LearnMarmotLink(",
@@ -12,12 +20,21 @@
         ]
       },
       {
+        "surface": "LearnTopicBadge",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
+        "anchor": "fun LearnTopicBadge(",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
         "surface": "LearnTopicPage",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
         "anchor": "fun LearnTopicPage(",
         "test_ids": [
           "SET-071",
-          "ONB-032"
+          "ONB-032",
+          "SET-101"
         ]
       },
       {
@@ -26,7 +43,8 @@
         "anchor": "fun LearnWalkthroughFooter(",
         "test_ids": [
           "SET-071",
-          "ONB-032"
+          "ONB-032",
+          "SET-101"
         ]
       },
       {
@@ -35,7 +53,8 @@
         "anchor": "fun LearnWhiteNoiseScreen(",
         "test_ids": [
           "SET-071",
-          "ONB-032"
+          "ONB-032",
+          "SET-101"
         ]
       }
     ],
@@ -75,62 +94,6 @@
         ]
       },
       {
-        "surface": "R.string.learn_actions_body",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
-        "anchor": "R.string.learn_actions_body",
-        "test_ids": [
-          "SET-071"
-        ]
-      },
-      {
-        "surface": "R.string.learn_actions_title",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
-        "anchor": "R.string.learn_actions_title",
-        "test_ids": [
-          "SET-071"
-        ]
-      },
-      {
-        "surface": "R.string.learn_find_body",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
-        "anchor": "R.string.learn_find_body",
-        "test_ids": [
-          "SET-071"
-        ]
-      },
-      {
-        "surface": "R.string.learn_find_title",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
-        "anchor": "R.string.learn_find_title",
-        "test_ids": [
-          "SET-071"
-        ]
-      },
-      {
-        "surface": "R.string.learn_group_body",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
-        "anchor": "R.string.learn_group_body",
-        "test_ids": [
-          "SET-071"
-        ]
-      },
-      {
-        "surface": "R.string.learn_group_title",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
-        "anchor": "R.string.learn_group_title",
-        "test_ids": [
-          "SET-071"
-        ]
-      },
-      {
-        "surface": "R.string.learn_marmot_body",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
-        "anchor": "R.string.learn_marmot_body",
-        "test_ids": [
-          "SET-071"
-        ]
-      },
-      {
         "surface": "R.string.learn_marmot_link",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
         "anchor": "R.string.learn_marmot_link",
@@ -147,33 +110,9 @@
         ]
       },
       {
-        "surface": "R.string.learn_marmot_title",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
-        "anchor": "R.string.learn_marmot_title",
-        "test_ids": [
-          "SET-071"
-        ]
-      },
-      {
         "surface": "R.string.learn_open_share",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
         "anchor": "R.string.learn_open_share",
-        "test_ids": [
-          "SET-071"
-        ]
-      },
-      {
-        "surface": "R.string.learn_share_body",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
-        "anchor": "R.string.learn_share_body",
-        "test_ids": [
-          "SET-071"
-        ]
-      },
-      {
-        "surface": "R.string.learn_share_title",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
-        "anchor": "R.string.learn_share_title",
         "test_ids": [
           "SET-071"
         ]
@@ -187,51 +126,43 @@
         ]
       },
       {
-        "surface": "Sharing instructions before account creation",
+        "surface": "R.string.learn_all_topics",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
-        "anchor": "R.string.first_run_learn_share",
+        "anchor": "R.string.learn_all_topics",
         "test_ids": [
-          "ONB-032"
+          "SET-101"
         ]
       },
       {
-        "surface": "Finding a friend before account creation",
+        "surface": "R.string.learn_close_tour",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
-        "anchor": "R.string.first_run_learn_find",
+        "anchor": "R.string.learn_close_tour",
         "test_ids": [
-          "ONB-032"
+          "SET-101"
         ]
       },
       {
-        "surface": "Group creation after setup",
+        "surface": "R.string.learn_next_chapter",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
-        "anchor": "R.string.first_run_learn_groups",
+        "anchor": "R.string.learn_next_chapter",
         "test_ids": [
-          "ONB-032"
+          "SET-101"
         ]
       },
       {
-        "surface": "Practice message gestures in the first-run tour",
+        "surface": "R.string.learn_open_setting",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
-        "anchor": "R.string.first_run_learn_actions",
+        "anchor": "R.string.learn_open_setting",
         "test_ids": [
-          "ONB-032"
+          "SET-101"
         ]
       },
       {
-        "surface": "R.string.first_run_learn_title",
+        "surface": "R.string.learn_position",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
-        "anchor": "R.string.first_run_learn_title",
+        "anchor": "R.string.learn_position",
         "test_ids": [
-          "ONB-032"
-        ]
-      },
-      {
-        "surface": "R.string.first_run_learn_intro",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/UserHelpScreens.kt",
-        "anchor": "R.string.first_run_learn_intro",
-        "test_ids": [
-          "ONB-032"
+          "SET-101"
         ]
       }
     ]

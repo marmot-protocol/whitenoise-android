@@ -274,7 +274,8 @@ private fun SettingsDetailRoute(
     openProfilePictureActionsOnEntry: Boolean,
     onProfilePictureActionsOpened: () -> Unit,
 ) {
-    val signedIn = LocalFirstRunSettings.current == null
+    val firstRunSettings = LocalFirstRunSettings.current
+    val signedIn = firstRunSettings == null
     when (detail) {
         SettingsDetail.ShareConnect -> ShareConnectScreen(appState, onBack = onBack)
         SettingsDetail.Account -> AccountScreen(appState, onBack = onBack, onOpenDetail = onDetailChange)
@@ -383,6 +384,10 @@ private fun SettingsDetailRoute(
             LearnWhiteNoiseScreen(
                 onBack,
                 onShareProfile = if (signedIn) ({ onDetailChange(SettingsDetail.ShareConnect) }) else null,
+                openSetting = { target ->
+                    // Before setup, only pages that work without an account open from the tour.
+                    if (signedIn || firstRunSettings?.allows(target) == true) ({ onDetailChange(target) }) else null
+                },
             )
         SettingsDetail.Help ->
             HelpScreen(

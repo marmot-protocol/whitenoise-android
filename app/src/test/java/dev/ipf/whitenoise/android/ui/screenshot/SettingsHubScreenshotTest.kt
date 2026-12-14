@@ -21,6 +21,11 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import androidx.test.core.app.ApplicationProvider
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.performScrollToNode
+import dev.ipf.whitenoise.android.ui.settings.LEARN_TOPICS_LIST_TAG
+import dev.ipf.whitenoise.android.ui.settings.LearnTopic
+import dev.ipf.whitenoise.android.ui.settings.learnTopicRowTag
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.NativePushCapability
@@ -144,7 +149,20 @@ class SettingsHubScreenshotTest : ShotsRobolectricTest() {
                 composeRule.onNodeWithText("Demo contact").assertDoesNotExist()
                 example.performTouchInput { swipeRight() }
                 composeRule.onNodeWithText("Demo contact").assertExists()
-                advanceWalkthrough("Chat across apps", "learn_white_noise_marmot_amoled")
+                advanceWalkthrough(
+                    "Edit or delete a message",
+                    "learn_white_noise_messaging_amoled",
+                    next = "Next: Messaging",
+                )
+                composeRule.onNodeWithText("All topics").performClick()
+                composeRule.mainClock.advanceTimeBy(600)
+                composeRule
+                    .onNodeWithTag(LEARN_TOPICS_LIST_TAG)
+                    .performScrollToNode(hasTestTag(learnTopicRowTag(LearnTopic.Interop)))
+                composeRule.onNodeWithTag(learnTopicRowTag(LearnTopic.Interop)).performClick()
+                composeRule.mainClock.advanceTimeBy(600)
+                composeRule.onNodeWithText("Explore Marmot apps").assertExists()
+                composeRule.onRoot().captureRoboImage("src/test/snapshots/learn_white_noise_marmot_amoled.png")
             },
         ) {
             LearnWhiteNoiseScreen(onBack = {}, onShareProfile = {})
@@ -160,8 +178,9 @@ class SettingsHubScreenshotTest : ShotsRobolectricTest() {
     private fun advanceWalkthrough(
         label: String,
         snapshot: String,
+        next: String = "Next",
     ) {
-        composeRule.onNodeWithText("Next").performClick()
+        composeRule.onNodeWithText(next).performClick()
         composeRule.mainClock.advanceTimeBy(600)
         composeRule.onNodeWithText(label).assertExists()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$snapshot.png")
