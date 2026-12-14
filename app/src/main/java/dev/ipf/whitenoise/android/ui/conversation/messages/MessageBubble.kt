@@ -1168,9 +1168,7 @@ internal fun MessageBubble(
                                     onLongClick(label = messageActionsLabel) {
                                         // Accessibility entry has no touch point;
                                         // anchor to the bubble top and seed the first word.
-                                        pressState.longPressWindowPosition = null
-                                        pressState.selectionSeedVisibleOffset = null
-                                        pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow()
+                                        pressState.anchorMenuToMessage()
                                         onActionMenuOpenChange(true)
                                         true
                                     }
@@ -1502,9 +1500,7 @@ internal fun MessageBubble(
                     ) {
                         {
                             if (!selectionMode && !textSelectionMode) {
-                                pressState.longPressWindowPosition = null
-                                pressState.selectionSeedVisibleOffset = null
-                                pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow()
+                                pressState.anchorMenuToMessage()
                                 onActionMenuOpenChange(true)
                             }
                         }
@@ -1649,8 +1645,9 @@ internal fun MessageBubble(
                 }
 
                 /**
-                 * The sender-name label (group chats only), above the shared media card when
-                 * media is present, else the first child of the text-only bubble.
+                 * The sender-name label (group chats only). Rendered above the
+                 * shared media card when media is present, or as the first child
+                 * of the text-only bubble otherwise.
                  */
                 val senderNameLabel: @Composable (insideBubble: Boolean) -> Unit = { insideBubble ->
                     if (showSenderName) {
@@ -1662,15 +1659,13 @@ internal fun MessageBubble(
                             rowMerged = rowMerged,
                             clickableEnabled = !textSelectionMode,
                             onClick = { appState.presentProfile(appState.npub(record.sender)) },
-                            leadingPhoto = wideBubbleSenderPhoto(controller, appState, record.sender, mine),
                             onLongClick = {
                                 if (!deleted && !selectionMode && !textSelectionMode) {
-                                    pressState.longPressWindowPosition = null
-                                    pressState.selectionSeedVisibleOffset = null
-                                    pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow()
+                                    pressState.anchorMenuToMessage()
                                     onActionMenuOpenChange(true)
                                 }
                             },
+                            leadingPhoto = wideBubbleSenderPhoto(controller, appState, record.sender, mine),
                         )
                     }
                 }

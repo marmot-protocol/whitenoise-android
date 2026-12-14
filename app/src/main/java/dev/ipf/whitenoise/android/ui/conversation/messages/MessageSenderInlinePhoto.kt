@@ -1,11 +1,8 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.isSpecified
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
@@ -40,14 +37,6 @@ internal fun senderAvatarPictureUrl(
     picture: ImageBitmap?,
 ): String? = pictureUrl.takeIf { picture == null || PrivateContactAvatarLoader.isPrivate(it) }
 
-/** Line height of the sender-name label, used to size the inline photo so the header does not grow. */
-@Composable
-internal fun senderNameLineHeight(): Dp {
-    val style = MaterialTheme.typography.labelMedium
-    val sp = if (style.lineHeight.isSpecified) style.lineHeight else style.fontSize
-    return with(LocalDensity.current) { sp.toDp() }
-}
-
 /** The photo slot for the shared sender header: only incoming messages in groups that hide the side avatar column. */
 internal fun wideBubbleSenderPhoto(
     controller: ConversationController,
@@ -61,9 +50,10 @@ internal fun wideBubbleSenderPhoto(
         null
     }
 
-/** Small decorative sender photo shown before the name in wide group bubbles; same sources and privacy as the side column. */
+/** Small decorative sender photo before the name in wide group bubbles, with the side column's sources and privacy. */
 @Composable
-internal fun ConversationSenderInlinePhoto(
+@Suppress("FunctionNaming")
+private fun ConversationSenderInlinePhoto(
     sender: String,
     size: Dp,
     controller: ConversationController,

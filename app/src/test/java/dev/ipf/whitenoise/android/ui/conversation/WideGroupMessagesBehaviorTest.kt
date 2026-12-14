@@ -1,10 +1,21 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.content.Context
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -12,13 +23,17 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
+import dev.ipf.whitenoise.android.state.KnownAgentAccounts
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.WideGroupMessagesOverride
 import dev.ipf.whitenoise.android.state.hidesTranscriptSenderAvatars
@@ -28,7 +43,11 @@ import dev.ipf.whitenoise.android.state.wideGroupMessagesGlobalDefault
 import dev.ipf.whitenoise.android.state.wideGroupMessagesInGroup
 import dev.ipf.whitenoise.android.state.wideGroupMessagesOverrideInGroup
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.common.Avatar
+import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
+import dev.ipf.whitenoise.android.ui.conversation.messages.MessageSenderNameHeader
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleColumnTestTag
+import dev.ipf.whitenoise.android.ui.conversation.messages.wideBubbleSenderPhoto
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
 import dev.ipf.whitenoise.android.ui.group.WIDE_GROUP_MESSAGES_CHAT_ROW_TAG
 import dev.ipf.whitenoise.android.ui.settings.ChatsScreen
@@ -36,10 +55,12 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsSearchEligibility
 import dev.ipf.whitenoise.android.ui.settings.prepareSettingsSearch
 import dev.ipf.whitenoise.android.ui.settings.searchSettings
 import dev.ipf.whitenoise.android.ui.settings.settingsSearchCatalog
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -226,7 +247,7 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
         val bubbleTag = messageBubbleColumnTestTag(longMessage.record.messageIdHex)
         val senderName = SENDER_NAME
         val standardBounds = composeRule.onNodeWithTag(bubbleTag, useUnmergedTree = true).getUnclippedBoundsInRoot()
-        composeRule.onNodeWithText(senderName, useUnmergedTree = true).assertExists()
+        val standardHeader = composeRule.onNodeWithText(senderName, useUnmergedTree = true).getUnclippedBoundsInRoot()
 
         // Enable globally -> incoming bubble moves left and gets wider; sender name remains visible.
         composeRule.runOnIdle { pollState.updateWideGroupMessagesGlobalDefault(true) }
@@ -240,7 +261,14 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
             "Expected wide bubble to gain width (std=${standardBounds.width}, wide=${wideBounds.width})",
             wideBounds.width.value > standardBounds.width.value + 30f,
         )
-        composeRule.onNodeWithText(senderName, useUnmergedTree = true).assertExists()
+        // The header gains only the inline photo, one name line square plus its gap, and no height.
+        val wideHeader = composeRule.onNodeWithText(senderName, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertEquals(standardHeader.height.value, wideHeader.height.value, 0.5f)
+        assertEquals(
+            standardHeader.width.value + standardHeader.height.value + Dimens.spaceXs.value,
+            wideHeader.width.value,
+            1f,
+        )
 
         // Override this specific group back to Off -> standard layout with avatar gutter returns.
         composeRule.runOnIdle {
@@ -251,7 +279,104 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
             composeRule.onNodeWithTag(bubbleTag, useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertEquals(standardBounds.left.value, overriddenOffBounds.left.value, 1f)
         assertEquals(standardBounds.width.value, overriddenOffBounds.width.value, 1f)
+        val overriddenOffHeader =
+            composeRule.onNodeWithText(senderName, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertEquals(standardHeader.width.value, overriddenOffHeader.width.value, 0.5f)
         controller.onCleared()
+    }
+
+    /** Only incoming messages in a wide group get the inline photo: not standard groups, overrides, DMs or own rows. */
+    @Test
+    fun inlineSenderPhotoOnlyForIncomingWideGroupMessages() {
+        val groupController = threeMemberController()
+        val dmController =
+            ConversationController(
+                appState = pollState,
+                initialGroup = UiOtherFixtures.groupRecord("dm-wide", "nostr-dm-wide"),
+                initialMemberSnapshot =
+                    GroupMemberSnapshot(
+                        listOf(
+                            AppGroupMemberRecordFfi("self-a", account = "account-a", local = true),
+                            AppGroupMemberRecordFfi(incomingSender, account = null, local = false),
+                        ),
+                    ),
+            )
+        try {
+            assertNull(wideBubbleSenderPhoto(groupController, pollState, incomingSender, mine = false))
+            pollState.updateWideGroupMessagesGlobalDefault(true)
+            assertNotNull(wideBubbleSenderPhoto(groupController, pollState, incomingSender, mine = false))
+            assertNull(wideBubbleSenderPhoto(groupController, pollState, incomingSender, mine = true))
+            assertNull(wideBubbleSenderPhoto(dmController, pollState, incomingSender, mine = false))
+            pollState.updateWideGroupMessagesOverrideInGroup(
+                groupController.group.groupIdHex,
+                WideGroupMessagesOverride.OFF,
+            )
+            assertNull(wideBubbleSenderPhoto(groupController, pollState, incomingSender, mine = false))
+        } finally {
+            groupController.onCleared()
+            dmController.onCleared()
+        }
+    }
+
+    /**
+     * At 200% text in RTL a long name with the photo stays one line, so the header is no taller than a short name's.
+     * The photo fits that line, agents keep their badge, and an unmerged header reads the name without the initial.
+     */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun inlineSenderPhotoKeepsHeaderOneLineAndReadsNameOnce() {
+        val longName = "Alexandra Konstantinopoulou-Vanderbergh of the Northern Reading Circle"
+        val agentId = "a".repeat(64)
+        var photoSize = 0.dp
+        val photo: @Composable (Dp) -> Unit = { size ->
+            photoSize = size
+            Avatar(title = longName, seed = incomingSender, size = size, allowRemoteFetch = false)
+        }
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+                LocalKnownAgentAccounts provides KnownAgentAccounts.of(listOf(agentId)),
+            ) {
+                WhiteNoiseTheme(fontScale = 2f) {
+                    Column(Modifier.width(280.dp)) {
+                        SenderHeader(SENDER_NAME, incomingSender, null, "plain")
+                        SenderHeader(longName, incomingSender, photo, "photo")
+                        SenderHeader(longName, agentId, photo, "agent")
+                    }
+                }
+            }
+        }
+        val plainHeight = composeRule.onNodeWithTag("plain").getUnclippedBoundsInRoot().height
+        val photoHeader = composeRule.onNodeWithTag("photo")
+        assertEquals(plainHeight.value, photoHeader.getUnclippedBoundsInRoot().height.value, 0.5f)
+        assertTrue("photo $photoSize exceeds the name line $plainHeight", photoSize.value <= plainHeight.value + 0.5f)
+        photoHeader.assertTextEquals(longName)
+        composeRule
+            .onNode(hasContentDescription("AI agent") and hasAnyAncestor(hasTestTag("agent")), useUnmergedTree = true)
+            .assertExists()
+    }
+
+    /** The shared group sender header outside a merged row, so its own merged semantics are what TalkBack reads. */
+    @Composable
+    @Suppress("FunctionNaming")
+    private fun SenderHeader(
+        name: String,
+        sender: String,
+        photo: (@Composable (Dp) -> Unit)?,
+        tag: String,
+    ) {
+        MessageSenderNameHeader(
+            displayName = name,
+            senderAccountIdHex = sender,
+            insideBubble = true,
+            bubbleContentColor = Color.Black,
+            rowMerged = false,
+            clickableEnabled = true,
+            onClick = {},
+            onLongClick = {},
+            modifier = Modifier.testTag(tag),
+            leadingPhoto = photo,
+        )
     }
 
     /** A chat opened for an inactive account resolves its own override, not the active account's. */

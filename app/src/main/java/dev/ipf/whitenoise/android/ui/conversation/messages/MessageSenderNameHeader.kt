@@ -3,16 +3,20 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.isSpecified
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.AgentAccountBadge
@@ -22,6 +26,7 @@ import dev.ipf.whitenoise.android.ui.theme.Dimens
 /**
  * Group message sender-name header: shows the sender's display name and, when the sender is a known AI agent,
  * pairs it with the compact [AgentAccountBadge] and includes the localized agent label in the merged row text.
+ * A [leadingPhoto] is decorative and keeps the header one name line tall.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Suppress("FunctionNaming", "LongParameterList")
@@ -36,7 +41,7 @@ internal fun MessageSenderNameHeader(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
-    // Decorative photo shown before the name in wide group bubbles; receives the name's line height.
+    // Decorative sender photo before the name (wide group messages), drawn at the name's line height.
     leadingPhoto: (@Composable (size: Dp) -> Unit)? = null,
 ) {
     val isAgent = isKnownAgentAccount(senderAccountIdHex)
@@ -60,23 +65,34 @@ internal fun MessageSenderNameHeader(
             modifier = labelModifier,
         )
     } else {
-        val photoSize = senderNameLineHeight()
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Dimens.spaceXs),
             modifier = labelModifier,
         ) {
-            leadingPhoto?.invoke(photoSize)
+            if (leadingPhoto != null) {
+                // The name already labels the header, so the photo's initial is not read again.
+                Box(Modifier.clearAndSetSemantics {}) { leadingPhoto(senderNameLineHeight()) }
+            }
+            // One line, as with the agent badge, so the photo's width can never wrap the name onto a second line.
             EmojiLabel(
                 displayName,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = color,
-                maxLines = if (isAgent) 1 else Int.MAX_VALUE,
-                overflow = if (isAgent) TextOverflow.Ellipsis else TextOverflow.Clip,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
             if (isAgent) AgentAccountBadge(compact = true)
         }
     }
+}
+
+/** Line height of the sender-name label, so the inline photo is no taller than the name it precedes. */
+@Composable
+private fun senderNameLineHeight(): Dp {
+    val style = MaterialTheme.typography.labelMedium
+    val lineHeight = if (style.lineHeight.isSpecified) style.lineHeight else style.fontSize
+    return with(LocalDensity.current) { lineHeight.toDp() }
 }
