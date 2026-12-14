@@ -110,6 +110,7 @@ internal suspend fun LocalNotificationPresenter.resolvePostChannel(
                     conversationTitle = conversationTitleOverride,
                     primaryVibrationPattern = vibrationPattern,
                     accountRef = update.accountRef,
+                    groupIdHex = update.groupIdHex,
                     isWriteAllowed = isWriteAllowed,
                 ).channelId
         val validChannelId = channelId.takeIf { isWriteAllowed() } ?: return@withContext null

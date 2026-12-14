@@ -137,6 +137,20 @@ class DirectMessageAdminFfiIntegrationTest {
             }
         }
 
+    /** Exercise the Android hand-off against a joined, live group from the pinned runtime. */
+    @Test
+    fun verifiedReplacementCarriesDeviceState() =
+        runBlocking {
+            withParticipants { alice, bob ->
+                val group = alice.startDirectChat(bob, 0L)
+                bob.acceptWelcome(group)
+                val joined = alice.native.groupDetails(alice.account.label, group).group
+                verifyChatUpgradeOnDevice(alice.state, joined)
+                verifyBackgroundChannelUpgrade(bob.state, group)
+                bob.native.sendText(bob.account.label, group, "message after migration")
+            }
+        }
+
     /** Gives each participant its own store and key material with a shared, local-only relay. */
     private suspend fun withParticipants(test: suspend (Participant, Participant) -> Unit) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -208,7 +222,7 @@ class DirectMessageAdminFfiIntegrationTest {
     private class Participant(
         val native: Marmot,
         val account: AccountSummaryFfi,
-        private val state: WhiteNoiseAppState,
+        val state: WhiteNoiseAppState,
     ) {
         /** Uses the same Android helper as New message and Start DM from a profile. */
         suspend fun startDirectChat(

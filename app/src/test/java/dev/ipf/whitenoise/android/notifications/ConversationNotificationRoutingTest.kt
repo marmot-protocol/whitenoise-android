@@ -40,6 +40,62 @@ class ConversationNotificationRoutingTest {
         NotificationChannels.ensureChannels(context)
     }
 
+    /** SharedPreferences may publish a changed map in memory even on a failed disk commit. */
+    @Test
+    fun failedScopeMoveRestoresSourceAndRetriesOnDisk() {
+        var fail = false
+        val backing =
+            object : SharedPreferences by preferences {
+                override fun edit(): SharedPreferences.Editor {
+                    val inner = preferences.edit()
+                    return object : SharedPreferences.Editor by inner {
+                        override fun putStringSet(
+                            key: String,
+                            values: Set<String>?,
+                        ): SharedPreferences.Editor {
+                            inner.putStringSet(key, values)
+                            return this
+                        }
+
+                        override fun commit(): Boolean {
+                            val result = inner.commit()
+                            return result && !fail
+                        }
+                    }
+                }
+            }
+        val store = ConversationNotificationRoutingPreferences(context, backing)
+        val category = OverridableConversationNotificationCategory.REACTIONS
+        val global = ConversationNotificationScope.USE_GLOBAL_DEFAULT
+        val aliases = mapOf("conversation-source" to "conversation-head")
+        assertTrue(store.set("conversation-source", category, global))
+        fail = true
+        assertTrue(runCatching { store.moveScopes(aliases) }.isFailure)
+        assertEquals(global, store.get("conversation-source", category))
+        fail = false
+        store.moveScopes(aliases)
+        assertEquals(global, store.get("conversation-head", category))
+        assertNull(store.get("conversation-source", category))
+        assertEquals(ConversationNotificationRoutingPreferences(context, preferences).state.value, store.state.value)
+    }
+
+    /** Existing Android children imply custom scope until the user sets an explicit override. */
+    @Test
+    fun legacySuccessorChildWinsOverInheritedGlobalDefault() {
+        val store = ConversationNotificationRoutingPreferences(context, preferences)
+        val category = OverridableConversationNotificationCategory.REACTIONS
+        val global = ConversationNotificationScope.USE_GLOBAL_DEFAULT
+        val aliases = mapOf("conversation-source" to "conversation-head")
+        val child = ConversationNotificationChannels.conversationChannelId(category.channel.id, "conversation-head")
+        assertTrue(store.set("conversation-source", category, global))
+        store.moveScopes(aliases, setOf(child))
+        assertEquals(ConversationNotificationScope.CUSTOM_FOR_THIS_CHAT, store.get("conversation-head", category))
+        assertTrue(store.set("conversation-head", category, global))
+        assertTrue(store.set("conversation-source", category, ConversationNotificationScope.CUSTOM_FOR_THIS_CHAT))
+        store.moveScopes(aliases, setOf(child))
+        assertEquals(global, store.get("conversation-head", category))
+    }
+
     @Test
     fun newConversationCreatesOnlyItsRequiredMessageChild() {
         val shortcut = "conversation-new"

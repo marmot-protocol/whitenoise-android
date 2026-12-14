@@ -10,6 +10,7 @@ import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.appState
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 import dev.ipf.whitenoise.android.ui.conversation.conversationControllerComposerGate
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -42,6 +43,55 @@ class ChatUpgradeTest {
     /** Dispose conversation and chat-list subscriptions between scenarios. */
     @After
     fun release() = owners.release()
+
+    /** A slower read may not publish its answer after the next caller has already observed a later head. */
+    @Test
+    fun readsOfTheSamePredecessorStayOrderedThroughPublication() =
+        runTest {
+            val app = appState()
+            val chats = owners.track(ChatsController(app, ACCOUNT) { _, _ -> emptyList() })
+            val release = CompletableDeferred<Unit>()
+            val first =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    chats.readChatUpgrade(previousId) { _, _ ->
+                        release.await()
+                        successor
+                    }
+                }
+            val latest = "cc33"
+            var secondRead = false
+            val second =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    chats.readChatUpgrade(previousId) { _, _ ->
+                        secondRead = true
+                        successor.copy(groupIdHex = latest)
+                    }
+                }
+            try {
+                assertFalse(secondRead)
+            } finally {
+                release.complete(Unit)
+            }
+            first.await()
+            second.await()
+            assertTrue(secondRead)
+            assertEquals(latest, chats.upgrades.verified[previousId])
+            assertEquals(latest, app.conversationAlertPreferences.resources.entries(ACCOUNT)[previousId])
+        }
+
+    /** Late confirmations must update every foreground reference to the final known head. */
+    @Test
+    fun confirmedRedirectsFlattenAcrossALateMiddleHop() =
+        runTest {
+            val chats = owners.track(ChatsController(appState(), ACCOUNT) { _, _ -> emptyList() })
+            val first = "dd44"
+            val last = "cc33"
+            chats.readChatUpgrade(first) { _, _ -> original }
+            chats.readChatUpgrade(currentId) { _, _ -> original.copy(groupIdHex = last) }
+            chats.readChatUpgrade(previousId) { _, _ -> successor }
+            assertEquals(last, chats.upgrades.verified[first])
+            assertEquals(last, chats.upgrades.verified[previousId])
+        }
 
     /** A hint is insufficient, a verified old-id read moves preferences once, and newer choices win. */
     @Test

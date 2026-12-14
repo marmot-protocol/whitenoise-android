@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.whitenoise.android.notifications.NotificationChannelWriteGuard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -28,10 +29,18 @@ internal suspend fun WhiteNoiseAppState.indexLegacyAlertGroups(
 ) {
     chatMuteOwner.upgrades.beginBootstrap(localAccounts, runtimeGeneration)
     val alerts = conversationAlertPreferences
+    val inventory = runCatching { ChatUpgradeInventory(appContext, voiceDraftEvictions.draftStore) }.getOrNull()
     for (account in localAccounts) {
-        if (account.signedOut || !alerts.needsLegacyIndex(account.label)) continue
-        runCatchingCancellable { readIds(account.label) }
-            .onSuccess { ids -> alerts.groupIdsForAccount(account.label, ids) }
+        if (account.signedOut) continue
+        val owner = account.label
+        val generation = runtimeGeneration
+        val legacy = alerts.needsLegacyIndex(owner)
+        runCatchingCancellable {
+            val ids = if (legacy || inventory?.needsIds() == true) readIds(owner) else emptyList()
+            if (legacy) alerts.groupIdsForAccount(owner, ids)
+            val identity = ChatUpgradeOwner(owner, account.accountIdHex, generation)
+            inventory?.remember(owner, ids) { chatUpgradeOwner(owner) == identity }
+        }.onFailure { appStateDebug(it) { "chat upgrade inventory unavailable" } }
     }
 }
 
@@ -60,6 +69,18 @@ internal suspend fun WhiteNoiseAppState.prepareChatPreferences(
  */
 internal class NotificationChatUpgrades {
     private val mutex = Mutex()
+    private val lookups = Array(LOOKUP_STRIPES) { Mutex() }
+
+    /** Order foreground and background reads through publication, without retaining a lock per chat. */
+    suspend fun <T> withLookup(
+        owner: ChatUpgradeOwner,
+        previous: String,
+        lookup: suspend () -> T,
+    ): T {
+        val key = owner to previous.lowercase()
+        return lookups[Math.floorMod(key.hashCode(), lookups.size)].withLock { lookup() }
+    }
+
     private val sessions = mutableMapOf<String, Session>()
 
     @Volatile private var starting: Map<String, ChatUpgradeOwner> = emptyMap()
@@ -91,6 +112,7 @@ internal class NotificationChatUpgrades {
         val identity: ChatUpgradeOwner,
     ) {
         var preferenceIds: Set<String> = emptySet()
+        private val inventory = ChatUpgradeResources.revision
         private val members = app.memberMutePreferences.state.value
         private val modes = app.chatMutePreferences.state.value
         private val alerts = app.conversationAlertPreferences.state.value
@@ -100,6 +122,7 @@ internal class NotificationChatUpgrades {
         /** Store snapshots are immutable and replaced on edits, so the common check is constant time. */
         fun current(app: WhiteNoiseAppState): Boolean =
             identity == app.chatUpgradeOwner(identity.label) &&
+                inventory == ChatUpgradeResources.revision &&
                 members === app.memberMutePreferences.state.value &&
                 modes === app.chatMutePreferences.state.value &&
                 alerts === app.conversationAlertPreferences.state.value &&
@@ -115,12 +138,16 @@ internal class NotificationChatUpgrades {
             var complete = true
             for (id in preferenceIds) {
                 if (id.equals(incomingId, ignoreCase = true)) continue
-                val result = runCatchingCancellable { resolve(identity.label, id) }
+                val epoch = NotificationChannelWriteGuard.captureEpoch()
+                val success =
+                    app.chatMuteOwner.upgrades.withLookup(identity, id) {
+                        if (app.chatUpgradeOwner(identity.label) != identity) return@withLookup false
+                        val result = runCatchingCancellable { resolve(identity.label, id) }
+                        val matches = incomingId.equals(result.getOrNull(), ignoreCase = true)
+                        result.isSuccess && (!matches || app.moveChatPreferences(identity, id, incomingId, epoch))
+                    }
                 if (app.chatUpgradeOwner(identity.label) != identity) return
-                if (result.isFailure) complete = false
-                if (incomingId.equals(result.getOrNull(), ignoreCase = true)) {
-                    app.moveChatPreferences(identity, id, incomingId)
-                }
+                if (!success) complete = false
             }
             if (complete) {
                 checked += incomingId
@@ -144,8 +171,9 @@ internal class NotificationChatUpgrades {
             val session =
                 sessions[owner]?.takeIf { it.current(app) }
                     ?: Session(app, identity).also {
-                        it.preferenceIds = app.chatPreferenceIds(owner, listOf(incomingId))
-                        sessions[owner] = it
+                        var ready = true
+                        it.preferenceIds = app.notificationPreferenceIds(owner, listOf(incomingId)) { ready = false }
+                        if (ready) sessions[owner] = it else sessions.remove(owner)
                     }
             session.reconcile(app, incomingId, resolve)
         }
@@ -153,5 +181,6 @@ internal class NotificationChatUpgrades {
 
     private companion object {
         const val MAX_CHECKED_CHATS = 256
+        const val LOOKUP_STRIPES = 32
     }
 }

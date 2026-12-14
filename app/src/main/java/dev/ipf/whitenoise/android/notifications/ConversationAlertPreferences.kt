@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.notifications
 
 import android.content.Context
 import android.content.SharedPreferences
+import dev.ipf.whitenoise.android.state.ChatUpgradeResources
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -13,6 +14,7 @@ internal class ConversationAlertPreferences(
         context.applicationContext.getSharedPreferences("whitenoise.conversation_alerts", Context.MODE_PRIVATE),
 ) {
     private val mutationLock = Any()
+    internal val resources by lazy { ChatUpgradeResources(context) }
     private val _state =
         MutableStateFlow(preferences.all.mapNotNull { (key, value) -> (value as? Boolean)?.let { key to it } }.toMap())
     val state: StateFlow<Map<String, Boolean>> = _state.asStateFlow()
@@ -151,6 +153,7 @@ internal class ConversationAlertPreferences(
         remove: (String) -> Boolean,
     ): Boolean =
         synchronized(mutationLock) {
+            val inventoryRemoved = runCatching { resources.remove(remove) }.getOrDefault(false)
             val updated = _state.value.filterKeys { !remove(it) }
             val indexes =
                 preferences.all.keys
@@ -162,7 +165,7 @@ internal class ConversationAlertPreferences(
             if (!durable) {
                 editor.apply()
                 _state.value = updated
-                return@synchronized true
+                return@synchronized inventoryRemoved
             }
             val committed = editor.commit()
             if (committed) {
@@ -173,7 +176,7 @@ internal class ConversationAlertPreferences(
                 indexes.forEach { (key, ids) -> rollback.putStringSet(key, ids) }
                 rollback.apply()
             }
-            committed
+            committed && inventoryRemoved
         }
 
     /** New choices use canonical hex, but pre-index hashes used the exact spelling of the group id. */
