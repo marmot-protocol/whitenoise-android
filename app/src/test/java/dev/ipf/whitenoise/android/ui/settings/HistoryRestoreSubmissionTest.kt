@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -36,6 +37,7 @@ class HistoryRestoreSubmissionTest {
     private val submitted = mutableListOf<String>()
     private val state = mutableStateOf(HistoryBackupsState(status = HistoryBackupStatus.Off))
 
+    /** Shows the History backups screen with backups off and opens its Restore history form. */
     @Before fun openRestoreForm() {
         compose.setContent {
             WhiteNoiseTheme {
@@ -51,6 +53,7 @@ class HistoryRestoreSubmissionTest {
         list().performScrollToNode(hasTestTag("history_backups.restore"))
     }
 
+    /** Tidy and messy 24- and 12-word phrases enable Restore, and one tap submits the exact text once. */
     @Test fun currentAndLegacyPhrasesSubmitOnceAsTyped() {
         for (phrase in listOf(phrase(24), messyPhrase(24), phrase(12), messyPhrase(12))) {
             enter(phrase)
@@ -60,6 +63,7 @@ class HistoryRestoreSubmissionTest {
         }
     }
 
+    /** Empty, blank and every other word count keep Restore disabled. */
     @Test fun otherWordCountsKeepRestoreDisabled() {
         restore().assertIsNotEnabled()
         for (count in listOf(1, 11, 13, 18, 23, 25)) {
@@ -70,6 +74,7 @@ class HistoryRestoreSubmissionTest {
         restore().assertIsNotEnabled()
     }
 
+    /** A complete 24-word phrase stays unsubmittable while any History backups action runs. */
     @Test fun busyFormKeepsRestoreDisabled() {
         enter(phrase(24))
         restore().assertIsEnabled()
@@ -81,16 +86,27 @@ class HistoryRestoreSubmissionTest {
         restore().assertIsEnabled()
     }
 
+    /** The screen's scrolling list. */
     private fun list(): SemanticsNodeInteraction = compose.onNodeWithTag("history_backups.list")
 
+    /** The Restore history button. */
     private fun restore(): SemanticsNodeInteraction = compose.onNodeWithTag("history_backups.restore")
 
+    /** Replaces the restore field's text and checks the secure field holds all of it. */
     private fun enter(text: String) {
         val field = compose.onNodeWithTag("history_backups.restore_words")
         field.performTextClearance()
         field.performTextInput(text)
+        // The secure field exposes its text obscured, so only the length is readable.
+        val length =
+            field
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.EditableText]
+                .text.length
+        assertEquals("restore field holds the typed text", text.length, length)
     }
 
+    /** [count] synthetic words separated by single spaces. */
     private fun phrase(count: Int): String = WORDS.take(count).joinToString(" ")
 
     /** Pasted or hand-typed entry: surrounding blanks, repeated spaces, line breaks, tabs and capitals. */
