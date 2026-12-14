@@ -125,25 +125,6 @@ private fun noticeExpandable(
         (body.kind == AgentNoticeKind.ModelChanged && !body.reason.isNullOrBlank()) ||
         (body.kind == AgentNoticeKind.Warning && labelClipped && item.text.isNotBlank())
 
-/** Whether a turn line opens: only a failed turn with a diagnostic, so a bare failure shows no empty disclosure. */
-internal fun agentTurnExpandable(item: AgentItem): Boolean =
-    item.body is AgentItemBody.Turn && item.state == AgentItemState.Failed && item.text.isNotBlank()
-
-/**
- * What Copy details puts on the clipboard: the diagnostic of a failed turn, an error or a warning, whole and with its
- * line breaks. Labels, codes and event metadata stay out. Null when there is no diagnostic, so no empty action shows.
- */
-internal fun agentDiagnosticCopyText(item: AgentItem): String? {
-    val diagnostic =
-        when (val body = item.body) {
-            is AgentItemBody.Turn -> item.state == AgentItemState.Failed
-            is AgentItemBody.Error -> true
-            is AgentItemBody.Notice -> body.kind == AgentNoticeKind.Warning
-            else -> false
-        }
-    return item.text.trim().takeIf { diagnostic && it.isNotEmpty() }
-}
-
 private fun bodyExpandable(
     item: AgentItem,
     labelClipped: Boolean,

@@ -93,7 +93,8 @@ class AgentDiagnosticDisclosureCoverageTest : ShotsComposeV2Test() {
     /** In the shared turn renderer the label and the diagnostic each show once, and Copy takes only the text. */
     @Test fun failedTurnLineOpensAndCopiesTheWholeDiagnostic() {
         val text = "$LONG_LINE\nNo earlier context was kept."
-        show { AgentTurnLine(turn(text).copy(cuts = listOf(AgentItemCut("text", 90_000))), actions(), startedByName = "Alice") }
+        val failed = turn(text).copy(cuts = listOf(AgentItemCut("text", 90_000)))
+        show { AgentTurnLine(failed, actions(), startedByName = "Alice") }
         composeRule.onNodeWithText("Didn't finish · $LONG_LINE").assertExists()
         composeRule.onNode(collapsed).performClick()
         composeRule.onNode(expanded).assertExists()

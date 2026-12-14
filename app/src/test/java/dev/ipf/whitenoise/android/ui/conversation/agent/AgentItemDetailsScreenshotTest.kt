@@ -105,13 +105,16 @@ class AgentItemDetailsScreenshotTest : ShotsComposeV2Test() {
 
     @Composable
     private fun failedDiagnostics() {
-        val failed = turn(started = "user", input = null, output = null).copy(state = AgentItemState.Failed, text = LONG_FAILURE)
+        val failed =
+            turn(started = "user", input = null, output = null)
+                .copy(state = AgentItemState.Failed, text = LONG_FAILURE)
         AgentTurnLine(failed, actions())
         AgentActivityLine(notice(AgentNoticeKind.Warning, "Warning").copy(text = LONG_WARNING))
         AgentTurnLine(failed.copy(rowId = "empty", text = ""), actions())
     }
 
-    private fun hasStateDescription(state: String) = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, state)
+    private fun hasStateDescription(state: String) =
+        SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, state)
 
     private fun capture(name: String) = composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/$name.png")
 
