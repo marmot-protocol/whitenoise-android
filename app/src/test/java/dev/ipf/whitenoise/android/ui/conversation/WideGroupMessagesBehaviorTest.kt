@@ -332,7 +332,8 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
 
     /**
      * At 200% text in RTL each name is exactly as tall with the photo as without it, including a name that wraps.
-     * A short name shows the photo within its line, agents keep their badge, and the header reads the name once.
+     * A short name shows the photo within its line at the RTL start edge, agents keep their badge,
+     * and the header reads the name once.
      */
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -367,7 +368,7 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
         assertTrue("photo exceeds the name line", photoBounds.height.value <= height("short") + 0.5f)
         val shortPhotoHeader = composeRule.onNodeWithTag("short-photo").getUnclippedBoundsInRoot()
         assertEquals(
-            "RTL puts the photo on the trailing side",
+            "RTL puts the photo at the start (right) edge",
             shortPhotoHeader.right.value,
             photoBounds.right.value,
             0.5f,
@@ -380,7 +381,9 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
             .assertExists()
     }
 
+    /** A name that just fits its line keeps its one-line height, and the photo that would wrap it is not placed. */
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun inlineSenderPhotoIsLeftOutWhenItWouldWrapTheName() {
         val tightWidth = mutableStateOf(0.dp)
         setRtlLargeTextContent {
@@ -405,7 +408,7 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
         assertTrue("a photo that would wrap the name must not be placed", tightPhotos.none { it.layoutInfo.isPlaced })
     }
 
-    /** The shared group sender header outside a merged row, so its own merged semantics are what TalkBack reads. */
+    /** Height in dp of the node tagged [tag]. */
     private fun height(tag: String) =
         composeRule
             .onNodeWithTag(tag)
@@ -413,6 +416,7 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
             .height
             .value
 
+    /** Renders [content] in a 280dp RTL column at 200% text, marking [agentId] as a known agent. */
     private fun setRtlLargeTextContent(
         agentId: String? = null,
         content: @Composable () -> Unit,
@@ -429,12 +433,14 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
         }
     }
 
+    /** The test's stand-in for the inline sender photo: a monogram avatar that never fetches. */
     @Composable
     @Suppress("FunctionNaming")
     private fun InlinePhoto(size: Dp) {
         Avatar(title = SENDER_NAME, seed = incomingSender, size = size, allowRemoteFetch = false)
     }
 
+    /** The shared group sender header outside a merged row, so its own merged semantics are what TalkBack reads. */
     @Composable
     @Suppress("FunctionNaming")
     private fun SenderHeader(
