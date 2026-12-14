@@ -12,6 +12,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.state.AgentAnswerWrites
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.agentAnswerWrites
+import dev.ipf.whitenoise.android.state.captureAnswerDraft
 
 /**
  * Hoisted composer text state (#1206). Sharing one instance across the main
@@ -25,7 +26,7 @@ import dev.ipf.whitenoise.android.state.agentAnswerWrites
 internal class ComposerTextState(
     initial: TextFieldValue,
     internal val answerWrites: AgentAnswerWrites = AgentAnswerWrites(),
-    internal val draftGeneration: () -> Long? = { 0L },
+    internal val captureAnswerDraft: (String) -> () -> Boolean = { { true } },
 ) {
     private var contentRevision = 0L
     internal val contentGeneration: Long get() = contentRevision
@@ -135,15 +136,7 @@ internal fun ConversationController.rememberConversationComposerTextState(
 ): ComposerTextState {
     val account = boundAccountRef
     val groupId = group.groupIdHex
-    val runtime = conversationRuntimeGeneration
-    val app = appState
-    return remember(app, runtime, composerDraftOwnerKey(account, groupId), externalRevision) {
-        ComposerTextState(initialDraft, agentAnswerWrites()) {
-            if (account != null && account == app.activeAccountRef && runtime == app.runtimeGeneration) {
-                app.composerDraftGeneration(account, groupId)
-            } else {
-                null
-            }
-        }
+    return remember(this, composerDraftOwnerKey(account, groupId), externalRevision) {
+        ComposerTextState(initialDraft, agentAnswerWrites(), ::captureAnswerDraft)
     }
 }

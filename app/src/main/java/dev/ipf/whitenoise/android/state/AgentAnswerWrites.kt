@@ -27,3 +27,20 @@ internal class AgentAnswerWrites {
 /** A replacement mounted controller for this account and group uses the same send guard. */
 internal fun ConversationController.agentAnswerWrites(): AgentAnswerWrites =
     appState.retainedConversationStates.agentAnswerWrites(boundAccountRef, group.groupIdHex)
+
+/**
+ * Capture the text a tap may extend. Attachment preparation advances the draft without replacing its text.
+ * Hydration can also publish a share to the store before the editor recomposes, even at the captured generation.
+ */
+internal fun ConversationController.captureAnswerDraft(text: String): () -> Boolean {
+    val account = boundAccountRef ?: return { false }
+    val groupId = group.groupIdHex
+    val drafts = appState.messageDraftRepository.coordinated
+    val generation = drafts.generation(account, groupId)
+    return {
+        account == appState.activeAccountRef &&
+            conversationRuntimeGeneration == appState.runtimeGeneration &&
+            drafts.isTextCurrent(account, groupId, generation) &&
+            appState.draftFor(account, groupId).orEmpty() == text.ifBlank { "" }
+    }
+}

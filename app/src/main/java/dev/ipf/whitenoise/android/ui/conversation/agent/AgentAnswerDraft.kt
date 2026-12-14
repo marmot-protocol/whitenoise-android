@@ -56,12 +56,12 @@ internal class AgentAnswerDraft(
 ) {
     private class Batch(
         var generation: Long,
-        var draftRevision: Long?,
+        var ownsText: () -> Boolean,
     ) {
         val taps = Mutex()
     }
 
-    private var batch = Batch(state.contentGeneration, state.draftGeneration())
+    private var batch: Batch? = null
 
     /** Capture ownership on the UI thread before suspension so a queued tap cannot adopt another draft. */
     suspend fun insert(
@@ -69,11 +69,10 @@ internal class AgentAnswerDraft(
         recipient: AgentAnswerRecipient?,
     ) {
         if (state.preEditState.value != null) return
-        val revision = state.draftGeneration() ?: return
-        if (batch.generation != state.contentGeneration || batch.draftRevision != revision) {
-            batch = Batch(state.contentGeneration, revision)
-        }
-        val owner = batch
+        val owner =
+            batch?.takeIf { it.isCurrent() }
+                ?: Batch(state.contentGeneration, state.captureAnswerDraft(state.valueState.value.text))
+                    .also { batch = it }
         state.answerWrites.track {
             owner.taps.withLock {
                 if (owner.isCurrent()) owner.append(text, recipient)
@@ -93,13 +92,13 @@ internal class AgentAnswerDraft(
             val changed = state.updateValueFromUser(value)
             generation = state.contentGeneration
             saveDraft(value, changed)
-            draftRevision = state.draftGeneration()
+            ownsText = state.captureAnswerDraft(updated)
         }
     }
 
     /** Check before reading text and again after the native parser returns. */
-    private fun Batch.isCurrent(): Boolean =
-        generation == state.contentGeneration &&
-            state.preEditState.value == null &&
-            draftRevision == state.draftGeneration()
+    private fun Batch.isCurrent(): Boolean {
+        val sameEditor = generation == state.contentGeneration && state.preEditState.value == null
+        return sameEditor && ownsText()
+    }
 }
