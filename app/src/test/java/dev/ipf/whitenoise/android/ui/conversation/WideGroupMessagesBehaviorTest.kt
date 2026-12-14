@@ -340,39 +340,17 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
         val longName = "Alexandra Konstantinopoulou-Vanderbergh of the Northern Reading Circle"
         val agentId = "a".repeat(64)
         var photoSize = 0.dp
-        val tightWidth = mutableStateOf(0.dp)
         val photo: @Composable (Dp) -> Unit = { size ->
             photoSize = size
-            Avatar(title = SENDER_NAME, seed = incomingSender, size = size, allowRemoteFetch = false)
+            InlinePhoto(size)
         }
-        composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides LayoutDirection.Rtl,
-                LocalKnownAgentAccounts provides KnownAgentAccounts.of(listOf(agentId)),
-            ) {
-                WhiteNoiseTheme(fontScale = 2f) {
-                    Column(Modifier.width(280.dp)) {
-                        SenderHeader(SENDER_NAME, incomingSender, null, "short")
-                        SenderHeader(SENDER_NAME, incomingSender, photo, "short-photo")
-                        SenderHeader(longName, incomingSender, null, "long")
-                        SenderHeader(longName, incomingSender, photo, "long-photo")
-                        SenderHeader(longName, agentId, photo, "agent")
-                        if (tightWidth.value > 0.dp) {
-                            Box(Modifier.width(tightWidth.value)) {
-                                SenderHeader(SENDER_NAME, incomingSender, photo, "tight-photo")
-                            }
-                        }
-                    }
-                }
-            }
+        setRtlLargeTextContent(agentId) {
+            SenderHeader(SENDER_NAME, incomingSender, null, "short")
+            SenderHeader(SENDER_NAME, incomingSender, photo, "short-photo")
+            SenderHeader(longName, incomingSender, null, "long")
+            SenderHeader(longName, incomingSender, photo, "long-photo")
+            SenderHeader(longName, agentId, photo, "agent")
         }
-
-        fun height(tag: String) =
-            composeRule
-                .onNodeWithTag(tag)
-                .getUnclippedBoundsInRoot()
-                .height
-                .value
 
         assertTrue("the long name should wrap at 200%", height("long") > height("short") * 1.5f)
         assertEquals(height("short"), height("short-photo"), 0.5f)
@@ -400,8 +378,21 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
         composeRule
             .onNode(hasContentDescription("AI agent") and hasAnyAncestor(hasTestTag("agent")), useUnmergedTree = true)
             .assertExists()
+    }
 
-        // A name that just fits its line would wrap with the photo, so the photo is left out instead.
+    @Test
+    fun inlineSenderPhotoIsLeftOutWhenItWouldWrapTheName() {
+        val tightWidth = mutableStateOf(0.dp)
+        setRtlLargeTextContent {
+            SenderHeader(SENDER_NAME, incomingSender, null, "short")
+            if (tightWidth.value > 0.dp) {
+                Box(Modifier.width(tightWidth.value)) {
+                    SenderHeader(SENDER_NAME, incomingSender, { size -> InlinePhoto(size) }, "tight-photo")
+                }
+            }
+        }
+
+        // The name just fits this width on one line, so adding the photo would wrap it.
         val shortWidth = composeRule.onNodeWithTag("short").getUnclippedBoundsInRoot().width
         composeRule.runOnIdle { tightWidth.value = shortWidth + 1.dp }
         assertEquals(height("short"), height("tight-photo"), 0.5f)
@@ -415,6 +406,35 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
     }
 
     /** The shared group sender header outside a merged row, so its own merged semantics are what TalkBack reads. */
+    private fun height(tag: String) =
+        composeRule
+            .onNodeWithTag(tag)
+            .getUnclippedBoundsInRoot()
+            .height
+            .value
+
+    private fun setRtlLargeTextContent(
+        agentId: String? = null,
+        content: @Composable () -> Unit,
+    ) {
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+                LocalKnownAgentAccounts provides KnownAgentAccounts.of(listOfNotNull(agentId)),
+            ) {
+                WhiteNoiseTheme(fontScale = 2f) {
+                    Column(Modifier.width(280.dp)) { content() }
+                }
+            }
+        }
+    }
+
+    @Composable
+    @Suppress("FunctionNaming")
+    private fun InlinePhoto(size: Dp) {
+        Avatar(title = SENDER_NAME, seed = incomingSender, size = size, allowRemoteFetch = false)
+    }
+
     @Composable
     @Suppress("FunctionNaming")
     private fun SenderHeader(
