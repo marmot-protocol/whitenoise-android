@@ -43,6 +43,7 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.state.AttachmentTransferCancelledByUserException
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.automaticAttachmentDownloadSuppressed
 import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.state.retryAttachmentTransfer
 import dev.ipf.whitenoise.android.state.voicePlaybackSource
@@ -205,6 +206,7 @@ internal fun VoiceLibraryRow(
     val onDevice = rememberLibraryClipOnDevice(controller, row, pillKey)
     val playable = onDevice == true || localFile != null
     val actionReady = onDevice != null || localFile != null
+    val cancelledByReader = controller.automaticAttachmentDownloadSuppressed(row.messageIdHex, row.attachmentIndex)
     val transfer =
         rememberTileTransfer(
             controller = controller,
@@ -212,7 +214,7 @@ internal fun VoiceLibraryRow(
             attachmentIndex = row.attachmentIndex,
             reference = row.reference,
             mine = row.mine,
-            suppressed = false,
+            suppressed = cancelledByReader,
             observeNative = loading,
         )
     val transferCancelLabel = stringResource(R.string.media_cancel_download)
@@ -364,7 +366,7 @@ private fun handleVoiceLibraryAction(
     when {
         !playable && transfer.active -> transfer.onCancel()
         isPlayingThis -> VoicePlaybackController.pause()
-        !playable && transfer.needsDeliberateRetry ->
+        !playable && (transfer.needsDeliberateRetry || transfer.suppressed) ->
             controller.retryAttachmentTransfer(
                 messageIdHex = row.messageIdHex,
                 attachmentIndex = row.attachmentIndex,

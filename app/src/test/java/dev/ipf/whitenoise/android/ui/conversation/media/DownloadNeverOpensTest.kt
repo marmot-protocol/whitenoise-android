@@ -310,8 +310,13 @@ class DownloadNeverOpensTest {
         fixture.state.attachmentOpens.setDestination(null)
         val row = sharedMediaRow(reference(0).copy(mediaType = "audio/ogg", fileName = "note.ogg"))
         val initialSession = VoicePlaybackController.state.value.sessionId
+        var visible by mutableStateOf(true)
         composeRule.setContent {
-            WhiteNoiseTheme { VoiceLibraryRow(row, controller, fixture.state, onJumpToMessage = {}) }
+            WhiteNoiseTheme {
+                if (visible) {
+                    VoiceLibraryRow(row, controller, fixture.state, onJumpToMessage = {})
+                }
+            }
         }
         val download = appString(R.string.media_tap_to_download)
         val cancelAction =
@@ -332,8 +337,13 @@ class DownloadNeverOpensTest {
         awaitDescribed(cancelled)
         composeRule.onNodeWithContentDescription(cancelled).assertIsEnabled()
 
-        // Tapping Download again must route through retryAttachmentTransfer and download without starting playback.
-        composeRule.onNodeWithContentDescription(cancelled).performClick()
+        // Switch tabs and return: unmounting the row releases its in-memory cancellation state, so the next tap
+        // must still use the persisted cancellation flag to route through retryAttachmentTransfer.
+        composeRule.runOnIdle { visible = false }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { visible = true }
+        awaitDescribed(download)
+        composeRule.onNodeWithContentDescription(download).performClick()
         composeRule.waitUntil(WAIT_MILLIS) {
             composeRule.waitForIdle()
             fixture.retryDemands.get() == 1 && fixture.calls.size == 2

@@ -85,9 +85,11 @@ internal fun GlobalAttachmentCard(
             time,
         )
     val goToMessage = stringResource(R.string.go_to_message)
+    val loadingLabel = if (actions.isLoading(item)) stringResource(R.string.media_downloading) else null
+    val cardDescription = if (loadingLabel != null) "$description, $loadingLabel" else description
     val semantics =
         Modifier.clearAndSetSemantics {
-            contentDescription = description
+            contentDescription = cardDescription
             this.selected = selected
             onClick { actions.onOpen(item).let { true } }
             customActions = listOf(CustomAccessibilityAction(goToMessage) { actions.onViewInChat(item).let { true } })

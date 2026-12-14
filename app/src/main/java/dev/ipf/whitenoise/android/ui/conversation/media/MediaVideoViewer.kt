@@ -125,7 +125,7 @@ internal fun VideoViewerPage(
             reference = reference,
             mine = mine,
             suppressed = false,
-            observeNative = isCurrent && localFile == null && !playbackInvalidated,
+            observeNative = isCurrent && localFile == null && (!playbackInvalidated || cacheInvalidating),
             failedLocally = loadFailed,
         )
     LaunchedEffect(contentKey, reference.sourceEpoch, isCurrent, reloadToken, localFile) {
@@ -302,6 +302,12 @@ internal fun VideoViewerUnavailable(
         contentAlignment = Alignment.Center,
     ) {
         when {
+            cacheInvalidating && activeTransfer != null && (activeTransfer.active || activeTransfer.cancelling) ->
+                TileTransferControl(
+                    transfer = activeTransfer,
+                    onRetry = onPlaybackRetry,
+                    showCaption = true,
+                )
             cacheInvalidating -> CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp)
             playbackInvalidated -> {
                 // The whole 48 dp box takes the tap; only the press highlight is round.
