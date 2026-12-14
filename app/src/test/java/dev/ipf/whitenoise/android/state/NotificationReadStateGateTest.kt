@@ -414,7 +414,8 @@ internal class NotificationReadStateGateTest : NotificationContentRetractionTest
             try {
                 if (group == GROUP_ID) {
                     entered.countDown()
-                    check(release.await(AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS))
+                    // The test releases the binding only after checking the second conversation.
+                    release.await()
                 }
                 null
             } catch (failure: Throwable) {

@@ -57,6 +57,7 @@ class ChatRowPreviewLinesTest {
             )
         }
         composeRule.waitUntil(5_000) { hasRenderedPreview("Draft: Hi @Morgan!") }
+        composeRule.onNodeWithText("Draft: Hi @Morgan!").assertExists()
     }
 
     /** Account rebinding changes only the visible name, while opening the row returns the canonical draft. */
