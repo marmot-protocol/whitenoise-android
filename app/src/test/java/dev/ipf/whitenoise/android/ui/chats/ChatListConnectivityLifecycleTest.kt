@@ -563,8 +563,10 @@ class ChatListConnectivityLifecycleTest {
         }
     }
 
-    private fun recoveryStatus(catchingUp: Boolean) =
-        AccountRecoveryStatusFfi(if (catchingUp) listOf("abcdef01") else emptyList(), false, emptyList())
+    private fun recoveryStatus(catchingUp: Boolean): AccountRecoveryStatusFfi {
+        val groups = if (catchingUp) listOf("abcdef01") else emptyList()
+        return AccountRecoveryStatusFfi(groups, false, emptyList())
+    }
 
     /** Retained readiness and source counters around the production lifecycle effects. */
     private class HealthyResumeFixture {

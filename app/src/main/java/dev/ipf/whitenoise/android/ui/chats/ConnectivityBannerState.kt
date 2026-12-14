@@ -267,12 +267,12 @@ internal fun rememberChatListConnectivityState(
 ): ConnectivityBannerState {
     val signals by appState.connectivitySignals.collectAsState()
     val activeAccountRef = appState.activeAccountRef
-    val runtimeGeneration = appState.runtimeGeneration
+    val groupSync = appState.runtimeMirrors.groupSync
     val target =
         connectivityBannerTarget(
             hasValidatedInternet = signals.hasAppNetwork,
             activeAccountRef = activeAccountRef,
-            runtimeGeneration = runtimeGeneration,
+            runtimeGeneration = appState.runtimeGeneration,
             connectionState = controller.connectionState,
         )
     val foregroundEpoch = rememberConnectivityForegroundEpoch()
@@ -280,10 +280,10 @@ internal fun rememberChatListConnectivityState(
         rememberConnectivityBannerPresentation(
             owner = controller,
             accountRef = activeAccountRef,
-            runtimeGeneration = runtimeGeneration,
+            runtimeGeneration = appState.runtimeGeneration,
             target = target,
-            recoveryEvidence = { appState.runtimeMirrors.groupSync.factsFor(activeAccountRef).messageRecovery(it) },
-            requestRecoveryRead = appState.runtimeMirrors.groupSync::requestRecoveryRead,
+            recoveryEvidence = { groupSync.factsFor(activeAccountRef).messageRecovery(it) },
+            requestRecoveryRead = groupSync::requestRecoveryRead,
         )
     LaunchedEffect(controller, target, renderedPresentation.displayed, foregroundEpoch) {
         controller.noteConnectionPresentation(renderedPresentation.displayed.diagnosticPhase())
@@ -303,7 +303,7 @@ internal fun rememberChatListConnectivityState(
     ActiveNetworkRefreshEffect(
         effectOwner = controller,
         activeAccountRef = activeAccountRef,
-        runtimeGeneration = runtimeGeneration,
+        runtimeGeneration = appState.runtimeGeneration,
         connectivitySignals = appState.connectivitySignals,
         onAvailabilityChanged = { online ->
             if (online) {
@@ -316,7 +316,7 @@ internal fun rememberChatListConnectivityState(
     ConnectivityEdgeRefreshEffects(
         effectOwner = controller,
         activeAccountRef = activeAccountRef,
-        runtimeGeneration = runtimeGeneration,
+        runtimeGeneration = appState.runtimeGeneration,
         hasValidatedInternet = signals.hasAppNetwork,
         relaysConnected = signals.relaysConnected,
         foregroundEpoch = foregroundEpoch,
