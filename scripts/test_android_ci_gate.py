@@ -1445,7 +1445,8 @@ class AndroidCiGateTest(unittest.TestCase):
     def run_recorded_step(self, job, step_name, flavor, precheck, full, shard='0', touched=(), summaries=None):
         """Run one workflow step with a Gradle wrapper that prints its arguments.
 
-        The checkout is a git repository whose head commit adds the touched paths to its base.
+        The checkout is a git repository whose head commit adds the touched paths to its base,
+        with the given text when touched is a mapping.
         The wrapper writes its arguments as the flavor's Roborazzi summary; when given a list,
         summaries receives the summary the step leaves behind.
         """
@@ -1460,6 +1461,7 @@ class AndroidCiGateTest(unittest.TestCase):
             wrapper.chmod(0o755)
             for relative in ('scripts/run_unit_tests_with_diagnostics.py',
                              'scripts/check_screenshot_baseline_owners.py',
+                             'scripts/touched_unit_test_args.py',
                              'config/screenshot-baseline-owners.txt'):
                 copy = Path(directory) / relative
                 copy.parent.mkdir(exist_ok=True)
@@ -1472,7 +1474,8 @@ class AndroidCiGateTest(unittest.TestCase):
             base = subprocess.run([*git, 'rev-parse', 'HEAD'], check=True, capture_output=True, text=True).stdout.strip()
             for relative in touched:
                 (Path(directory) / relative).parent.mkdir(parents=True, exist_ok=True)
-                (Path(directory) / relative).write_text('// touched\n')
+                text = touched[relative] if isinstance(touched, dict) else '// touched\n'
+                (Path(directory) / relative).write_text(text)
             subprocess.run([*git, 'add', '-A'], check=True)
             subprocess.run([*git, 'commit', '-qm', 'pr', '--allow-empty'], check=True)
             runner_temp = Path(directory) / 'runner-temp'
@@ -1519,6 +1522,31 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertNotIn(whole[1], summaries[0])
         self.assertEqual(self.run_recorded_step(self.tests_job, 'Unit tests', 'Zapstore', 'true', 'false', '3',
                                                 touched=[mixed]).count(task), 1)
+        # Every test class in a touched unit-test file joins that run on Zapstore shard 0;
+        # deleted files and helpers without tests add nothing.
+        plain = 'app/src/test/java/dev/ipf/whitenoise/android/state/NewBehaviorTest.kt'
+        touched = {mixed: '// touched\n', plain: 'package dev.ipf.whitenoise.android.state\n\n'
+                   'class NewBehaviorTest {\n    @Test fun works() = Unit\n}\n\n'
+                   'class OtherBehaviorTest {\n    @Test fun works() = Unit\n}\n',
+                   'app/src/test/java/dev/ipf/whitenoise/android/state/FakeClock.kt': 'class FakeClock\n'}
+        summaries = []
+        arguments = self.run_recorded_step(self.tests_job, 'Unit tests', 'Zapstore', 'true', 'false',
+                                           touched=touched, summaries=summaries)
+        self.assertEqual(arguments.count(task), 2)
+        second = arguments[len(arguments) - arguments[::-1].index(task) - 1:]
+        self.assertEqual(second[1:7], [*whole, '--tests', 'dev.ipf.whitenoise.android.state.NewBehaviorTest',
+                                       '--tests', 'dev.ipf.whitenoise.android.state.OtherBehaviorTest'])
+        self.assertEqual(second.count('--tests'), 3)
+        self.assertEqual(summaries[0][:1 + len(expected)], [task, *expected])
+        self.assertEqual(self.run_recorded_step(self.tests_job, 'Unit tests', 'Zapstore', 'true', 'false', '3',
+                                                touched=touched).count(task), 1)
+        play = self.run_recorded_step(self.tests_job, 'Unit tests', 'Play', 'true', 'true', touched=touched)
+        self.assertEqual(play[len(play) - play[::-1].index(':app:testDevPlayDebugUnitTest') - 1:][1:3], whole)
+        self.assertNotIn('dev.ipf.whitenoise.android.state.NewBehaviorTest', play)
+        only_plain = self.run_recorded_step(self.tests_job, 'Unit tests', 'Zapstore', 'true', 'false',
+                                            touched={plain: touched[plain]})
+        self.assertEqual(only_plain.count(task), 2)
+        self.assertEqual(only_plain[len(only_plain) - only_plain[::-1].index(task) - 1:].count('--tests'), 2)
         self.assertIn('fetch-depth: 2', self.named_step(self.tests_job, 'Checkout'))
         for flavor, full in (('Zapstore', 'false'), ('Zapstore', 'true'), ('Play', 'true')):
             arguments = self.run_recorded_step(self.tests_job, 'Unit tests', flavor, 'false', full)

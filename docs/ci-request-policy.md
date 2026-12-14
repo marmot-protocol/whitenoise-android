@@ -193,7 +193,10 @@ Android-test Kotlin compilation; full suite runners compile Android-test Kotlin
 for their own flavor. PR prechecks, including drafts, run the four Zapstore unit
 shards with only the golden-owning tests from
 `config/screenshot-baseline-owners.txt`, along with
-`InvariantGateRegistryTest` and `SourceFileSizeRatchetTest`.
+`InvariantGateRegistryTest` and `SourceFileSizeRatchetTest`. Shard 0 then runs,
+whole and outside the shard split, every test class in a Zapstore unit-test file
+the PR adds or modifies (`scripts/touched_unit_test_args.py`), so a new or edited
+test fails the PR rather than integration.
 `-Proborazzi.test.verify=true` makes screenshot mismatches fail the PR. The
 `coverage` job then runs only its every-golden-compared check over those shards,
 so a golden whose capturing test is missing from the registry also fails the PR.

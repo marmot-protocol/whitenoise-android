@@ -453,7 +453,7 @@ jobs:
 
       - name: Check committed screenshot golden owners
         run: |
-          python3 -m unittest scripts/test_check_screenshot_baseline_owners.py
+          python3 -m unittest scripts/test_check_screenshot_baseline_owners.py scripts/test_touched_unit_test_args.py
           python3 scripts/check_screenshot_baseline_owners.py
 
       - name: Test instrumented dispatch and required cases
@@ -1264,7 +1264,8 @@ jobs:
   # quarter of the suite without recompiling. The coverage job below merges every
   # shard's screenshot summary and Kover binary report. PR prechecks run only the tests
   # that own committed goldens (config/screenshot-baseline-owners.txt), so a screenshot
-  # mismatch fails the PR instead of the merge group; coverage stays at integration.
+  # mismatch fails the PR instead of the merge group, plus the unit-test classes the PR
+  # touched; coverage stays at integration.
   tests:
     needs: [changes, compile-tests]
     if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.reuse == 'none' && needs.changes.outputs.ci_mode != 'compile-pr'
@@ -1359,9 +1360,11 @@ jobs:
       # the Kover artifact that names the class directories the coverage job needs.
       # Prechecks select only the registered golden owners and skip Kover. Shard 0 then runs
       # whole each mixed-purpose class the PR touched, outside the shard split, so a capture
-      # added beside its registered methods fails while its golden is missing. The registry
-      # run's summary stays the coverage evidence: the whole-class run would also compare a
-      # golden whose method the registry lacks.
+      # added beside its registered methods fails while its golden is missing. On Zapstore
+      # that run also takes every test class in a unit-test file the PR adds or modifies, so
+      # a new or edited test fails the PR instead of the merge group. The registry run's
+      # summary stays the coverage evidence: the whole-class run would also compare a golden
+      # whose method the registry lacks.
       - name: Unit tests
         timeout-minutes: 30
         id: unit_tests
@@ -1396,6 +1399,12 @@ jobs:
               --touched-class-args "$RUNNER_TEMP/pr-touched-paths.txt")
             if [[ -n "$touched_args" ]]; then
               mapfile -t touched_filters <<< "$touched_args"
+            fi
+            if [[ "${{ matrix.flavor }}" == Zapstore ]]; then
+              touched_args=$(python3 scripts/touched_unit_test_args.py "$RUNNER_TEMP/pr-touched-paths.txt")
+              if [[ -n "$touched_args" ]]; then
+                mapfile -t -O "${#touched_filters[@]}" touched_filters <<< "$touched_args"
+              fi
             fi
           fi
           if (( ${#touched_filters[@]} > 0 )); then
