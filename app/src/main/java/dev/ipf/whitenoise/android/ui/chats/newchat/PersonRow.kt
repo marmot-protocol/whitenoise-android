@@ -43,6 +43,7 @@ import dev.ipf.whitenoise.android.ui.common.NameWithReadyToChat
 import dev.ipf.whitenoise.android.ui.common.OfficialVerifiedBadge
 import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseListItemDefaults
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseListItemDefaults.segmentedShapes
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectionCheckbox
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.isFollowedPerson
@@ -50,7 +51,7 @@ import dev.ipf.whitenoise.android.ui.common.isKnownAgentAccount
 import dev.ipf.whitenoise.android.ui.settings.rememberSettingsNativeSurface
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing.CompactScreenMargin
 import dev.ipf.whitenoise.android.ui.theme.amoledSurfaceBorder
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 
@@ -123,7 +124,7 @@ internal fun PersonRow(
     // The key takes its own focus stop only when the row offers none, so a selectable row keeps one stop.
     val keyFocusable = publicKeyCopyEnabled && (onClick == null || !enabled)
     val clickRole = role ?: if (selectionState == null) Role.Button else Role.Checkbox
-    val shapes = if (segmented) WhiteNoiseListItemDefaults.segmentedShapes(index, count) else WhiteNoiseListItemDefaults.shapes()
+    val shapes = if (segmented) segmentedShapes(index, count) else WhiteNoiseListItemDefaults.shapes()
     val surface = if (segmented) MaterialTheme.colorScheme.surfaceContainerLowest else Color.Transparent
     val colors = ListItemDefaults.colors(containerColor = surface)
     val rowModifier =
@@ -179,7 +180,7 @@ internal fun PersonRow(
                 }
             }
         }
-    Column(Modifier.fillMaxWidth().padding(horizontal = if (segmented) WhiteNoiseSpacing.CompactScreenMargin else 0.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = if (segmented) CompactScreenMargin else 0.dp)) {
         if (onClick == null) {
             Surface(shape = shapes.shape, color = surface) {
                 ListItem(

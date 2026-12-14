@@ -469,7 +469,7 @@ internal fun candidateKeyPlacement(
 }
 
 /** A selected contact already has a keyed row above the directory. */
-private fun List<RecipientSearch.Candidate>.withoutPickedMembers(selectedHexes: Set<String>): List<RecipientSearch.Candidate> =
+private fun List<RecipientSearch.Candidate>.withoutPickedMembers(selectedHexes: Set<String>) =
     filterNot { it.accountIdHex.lowercase(Locale.ROOT) in selectedHexes }
 
 /** Show search status only when neither a selection nor a result is visible. */
@@ -527,7 +527,8 @@ private fun LazyListScope.contactPickerSelectedRows(
                 if (person != null) {
                     person.picture
                 } else {
-                    appState.contactAvatarSource(hex) ?: ProfileSanitizer.protocolImageUrl(member.searchProfile?.picture)
+                    appState.contactAvatarSource(hex)
+                        ?: ProfileSanitizer.protocolImageUrl(member.searchProfile?.picture)
                 },
             followedAccount = hex,
             readyAccount = hex,
