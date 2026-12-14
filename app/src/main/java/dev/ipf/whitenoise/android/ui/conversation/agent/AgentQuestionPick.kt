@@ -40,8 +40,6 @@ import dev.ipf.whitenoise.android.ui.theme.Radii
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 /**
  * True for a question that one tap answers: the only question, exclusive options, no typed text and nothing secret.
@@ -141,11 +139,11 @@ internal fun rememberAgentDraftInsert(
 ): AgentDraftInsert =
     key(state, saveDraft) {
         val scope = rememberCoroutineScope()
-        val taps = remember { Mutex() }
+        val draft = remember { AgentAnswerDraft(state, saveDraft) }
         remember {
             { text: String, recipient: AgentAnswerRecipient? ->
                 scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                    taps.withLock { state.insertAgentAnswer(text, recipient, saveDraft) }
+                    draft.insert(text, recipient)
                 }
             }
         }

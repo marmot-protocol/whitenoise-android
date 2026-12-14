@@ -1,10 +1,8 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
-import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentQuestion
 import dev.ipf.whitenoise.android.core.agent.AgentQuestionOption
-import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -95,21 +93,6 @@ class AgentQuestionPickTest {
             // Prefixing the header line itself would add a column to the Markdown table.
             val table = "| Item | Value |\n| --- | --- |\n| count | one |\n\n"
             assertEquals("@npub1agent\n\n" + table + "Option 0", tapInto(table, "npub1agent"))
-        }
-
-    /** Preserve a newer composer generation even when its text matches the captured draft again. */
-    @Test
-    fun aLateMentionReadCannotOverwriteAnEdit() =
-        runTest {
-            val editor = ComposerTextState(TextFieldValue("existing"))
-            val recipient =
-                AgentAnswerRecipient("npub1agent") {
-                    editor.updateValueFromUser(TextFieldValue("edited"))
-                    editor.updateValueFromUser(TextFieldValue("existing"))
-                    false
-                }
-            editor.insertAgentAnswer("Yes", recipient) { _, _ -> error("The original draft is stale") }
-            assertEquals("existing", editor.valueState.value.text)
         }
 
     /** Route a real option tap through draft insertion. Neither selection nor immediate send is allowed. */

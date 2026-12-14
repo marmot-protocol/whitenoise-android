@@ -8,6 +8,8 @@ import dev.ipf.whitenoise.android.state.readAgentPromptMentions
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * The composer text after adding [text] to [current], or null when there is nothing to add. Text goes on its own
@@ -44,18 +46,50 @@ internal fun ConversationController.answerRecipient(agent: String): AgentAnswerR
         appState.readAgentPromptMentions(draft)?.contains(agent) == true
     }
 
-/** A parse can finish after the user has edited or sent the draft. Never replace the newer content. */
-internal suspend fun ComposerTextState.insertAgentAnswer(
-    text: String,
-    recipient: AgentAnswerRecipient?,
-    saveDraft: (TextFieldValue, Boolean) -> Unit,
+/**
+ * Serializes taps made on the same draft. Only an insert in this batch advances its expected generation.
+ * A send, edit or restored draft starts a different batch, invalidating even taps waiting for a native read.
+ */
+internal class AgentAnswerDraft(
+    private val state: ComposerTextState,
+    private val saveDraft: (TextFieldValue, Boolean) -> Unit,
 ) {
-    if (preEditState.value != null) return
-    val generation = contentGeneration
-    val updated = agentDraftInserted(text, valueState.value.text, recipient) ?: return
-    currentCoroutineContext().ensureActive()
-    if (generation == contentGeneration && preEditState.value == null) {
-        val value = TextFieldValue(updated, TextRange(updated.length))
-        saveDraft(value, updateValueFromUser(value))
+    private class Batch(
+        var generation: Long,
+    ) {
+        val taps = Mutex()
     }
+
+    private var batch = Batch(state.contentGeneration)
+
+    /** Capture ownership on the UI thread before suspension so a queued tap cannot adopt another draft. */
+    suspend fun insert(
+        text: String,
+        recipient: AgentAnswerRecipient?,
+    ) {
+        if (state.preEditState.value != null) return
+        if (batch.generation != state.contentGeneration) batch = Batch(state.contentGeneration)
+        val owner = batch
+        owner.taps.withLock {
+            if (owner.isCurrent()) owner.append(text, recipient)
+        }
+    }
+
+    /** Commit only to the draft read before parsing, then let the next tap append to our change. */
+    private suspend fun Batch.append(
+        text: String,
+        recipient: AgentAnswerRecipient?,
+    ) {
+        val updated = agentDraftInserted(text, state.valueState.value.text, recipient) ?: return
+        currentCoroutineContext().ensureActive()
+        if (isCurrent()) {
+            val value = TextFieldValue(updated, TextRange(updated.length))
+            val changed = state.updateValueFromUser(value)
+            generation = state.contentGeneration
+            saveDraft(value, changed)
+        }
+    }
+
+    /** Check before reading text and again after the native parser returns. */
+    private fun Batch.isCurrent(): Boolean = generation == state.contentGeneration && state.preEditState.value == null
 }
