@@ -192,6 +192,25 @@ internal suspend fun WhiteNoiseAppState.readAgentSelectorSession(
         }
     }.getOrNull()
 
+/**
+ * Runs [read] until it returns a result, waiting [AGENT_SELECTOR_RETRY_MS] after the first failure and doubling up to
+ * [AGENT_SELECTOR_RETRY_MAX_MS], as the composer's agent button retries. A caller that stores only what this returns
+ * keeps its last good result while reads fail; cancelling the caller, as a newer request does, ends the retries.
+ * [onFailure] runs after each failed read, before the wait.
+ */
+internal suspend fun <T : Any> readUntilSuccess(
+    onFailure: () -> Unit = {},
+    read: suspend () -> T?,
+): T {
+    var wait = AGENT_SELECTOR_RETRY_MS
+    while (true) {
+        read()?.let { return it }
+        onFailure()
+        delay(wait)
+        wait = (wait * 2).coerceAtMost(AGENT_SELECTOR_RETRY_MAX_MS)
+    }
+}
+
 internal const val AGENT_SELECTOR_READ_THROTTLE_MS = 300L
 internal const val AGENT_SELECTOR_RETRY_MS = 2_000L
 internal const val AGENT_SELECTOR_RETRY_MAX_MS = 30_000L

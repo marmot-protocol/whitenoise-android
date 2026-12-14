@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -10,6 +11,8 @@ import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.KnownAgentAccounts
+import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -72,6 +75,34 @@ class BlockedAgentChromeCoverageTest {
         // Unblocking the agent restores the waiting approval row and open turn immediately.
         composeRule.runOnIdle { installBlockList(state, revision = 2uL, blocked = null) }
         composeRule.waitUntil(5_000L) { waiting.value.isNotEmpty() && working.value.isNotEmpty() }
+    }
+
+    /** A blocked agent known in the roster seeds no Stop, slash commands or selector entry. */
+    @Test
+    fun blockedRosterAgentSeedsNoControls() {
+        val native = FakeAgentTimeline(AgentRecordingFixtures.load("claude_approval_denied", events = 4))
+        val state = harness.appState("Claude", native.marmot())
+        installBlockList(state, revision = 1uL, blocked = AgentRecordingFixtures.AGENT_ID)
+        val controller = harness.controller(state, group = true).also { tracked += it }
+        var working = listOf<AgentItem>()
+        var commands = listOf<dev.ipf.whitenoise.android.core.agent.AgentCommandSet>()
+        var slots = listOf<AgentSelectorSlot>()
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalKnownAgentAccounts provides KnownAgentAccounts.of(listOf(AgentRecordingFixtures.AGENT_ID)),
+            ) {
+                working = rememberWorkingAgentTurns(controller, state)
+                commands = rememberAgentCommandSets(controller)
+                slots = rememberAgentSelectorAgents(state, controller, rememberRosterAgents(controller))
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(1_000L)
+        composeRule.waitForIdle()
+        assertTrue(working.isEmpty() && commands.isEmpty() && slots.isEmpty())
+
+        // Unblocking lets the roster seed the same controls.
+        composeRule.runOnIdle { installBlockList(state, revision = 2uL, blocked = null) }
+        composeRule.waitUntil(15_000L) { working.isNotEmpty() && commands.isNotEmpty() && slots.isNotEmpty() }
     }
 
     private fun assertChromeSuppressed(

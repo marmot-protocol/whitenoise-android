@@ -49,6 +49,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -142,10 +143,8 @@ private fun activeAgentSessions(
     LaunchedEffect(changes, visible, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             val senders = visible.map { it.first }.toSet()
-            selected = appState.readActiveAgentSessions(account, group, senders)
-            for (ignored in changes) {
-                delay(AGENT_SESSION_REFRESH_MS)
-                selected = appState.readActiveAgentSessions(account, group, senders)
+            agentSessionReads(changes, refresh = false, { appState.readActiveAgentSessions(account, group, senders) }) {
+                selected = it
             }
         }
     }
@@ -153,14 +152,14 @@ private fun activeAgentSessions(
 }
 
 /**
- * Reads the latest usable session id for each sender on the Marmot I/O dispatcher, omitting agents without one and
- * returning an empty map if the read fails.
+ * Reads the latest usable session id for each sender on the Marmot I/O dispatcher, omitting agents without one; null
+ * if the read fails.
  */
 private suspend fun WhiteNoiseAppState.readActiveAgentSessions(
     account: String,
     group: String,
     senders: Set<String>,
-): Map<String, String> =
+): Map<String, String>? =
     runCatchingCancellable {
         marmotIo {
             senders
@@ -168,7 +167,25 @@ private suspend fun WhiteNoiseAppState.readActiveAgentSessions(
                     latestAgentSession(account, group, agent)?.let { agent to it.messageIdHex }
                 }.toMap()
         }
-    }.getOrDefault(emptyMap())
+    }.getOrNull()
+
+/**
+ * Publishes [read] at once, or after [AGENT_SESSION_REFRESH_MS] when [refresh], and again that long after each request
+ * on [changes]. A failed read publishes nothing and is retried, so the last result stays until a read succeeds.
+ */
+internal suspend fun <T : Any> agentSessionReads(
+    changes: ReceiveChannel<Unit>,
+    refresh: Boolean,
+    read: suspend () -> T?,
+    publish: (T) -> Unit,
+) {
+    if (refresh) delay(AGENT_SESSION_REFRESH_MS)
+    publish(readUntilSuccess(read = read))
+    for (ignored in changes) {
+        delay(AGENT_SESSION_REFRESH_MS)
+        publish(readUntilSuccess(read = read))
+    }
+}
 
 /** The bounded history window can omit a newer session and its subsequent deletion. */
 internal suspend fun observeAgentSessionChanges(
