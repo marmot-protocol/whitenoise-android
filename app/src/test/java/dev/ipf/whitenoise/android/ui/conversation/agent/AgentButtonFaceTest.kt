@@ -1,127 +1,152 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Which agent the collapsed agent button shows, and which other working agents peek out behind it. */
+/**
+ * Which agent the collapsed agent button shows in front and behind. The table is the priority spec: a reordering in
+ * [agentButtonFace] has to change a row on purpose.
+ */
 class AgentButtonFaceTest {
-    private val codex = entry("codex", AgentStatus.Idle)
-    private val claude = entry("claude", AgentStatus.Idle)
-    private val gemini = entry("gemini", AgentStatus.Idle)
+    /** One row: the chat's agents, the held front and rear keys, and the expected front, rear and other workers. */
+    private data class Case(
+        val name: String,
+        val entries: List<AgentSelectorEntry>,
+        val held: AgentSelectorEntry? = null,
+        val heldBehind: AgentSelectorEntry? = null,
+        val shown: AgentSelectorEntry?,
+        val behind: AgentSelectorEntry? = null,
+        val alsoWorking: List<AgentSelectorEntry> = emptyList(),
+    )
 
-    /** A lone agent always shows its own mark, working or not. */
+    private val codex = entry("codex", AgentLab.OpenAi)
+    private val claude = entry("claude", AgentLab.Anthropic)
+    private val gemini = entry("gemini", AgentLab.Google)
+    private val codexWorking = codex.copy(status = AgentStatus.Working)
+    private val claudeWorking = claude.copy(status = AgentStatus.Working)
+    private val geminiWorking = gemini.copy(status = AgentStatus.Working)
+    private val claudeTargeted = claude.copy(targeted = true)
+    private val claudeTargetedWorking = claudeWorking.copy(targeted = true)
+    private val geminiTargetedWorking = geminiWorking.copy(targeted = true)
+
+    private val cases =
+        listOf(
+            Case("a lone agent is shown", listOf(codex), shown = codex),
+            Case("idle untargeted agents share the neutral mark", listOf(codex, claude, gemini), shown = null),
+            Case(
+                "a working agent is shown over an idle target",
+                listOf(codex.copy(targeted = true), claudeWorking, gemini),
+                shown = claudeWorking,
+            ),
+            Case("the target is shown when nobody works", listOf(codex, claudeTargeted, gemini), shown = claudeTargeted),
+            Case(
+                "with no hold, a working target leads other workers",
+                listOf(codexWorking, claudeTargetedWorking, gemini),
+                shown = claudeTargetedWorking,
+                behind = codexWorking,
+                alsoWorking = listOf(codexWorking),
+            ),
+            Case(
+                "a held worker stays in front while it works",
+                listOf(codexWorking, claudeWorking),
+                held = claudeWorking,
+                shown = claudeWorking,
+                behind = codexWorking,
+                alsoWorking = listOf(codexWorking),
+            ),
+            Case(
+                "the incumbent stays in front when the target starts, and the target goes behind",
+                listOf(codexWorking, claudeTargetedWorking),
+                held = codexWorking,
+                shown = codexWorking,
+                behind = claudeTargetedWorking,
+                alsoWorking = listOf(claudeTargetedWorking),
+            ),
+            Case("a held agent stays briefly after its turn", listOf(codex, claude), held = claude, shown = claude),
+            Case(
+                "a held agent keeps the front through a pause while another works",
+                listOf(codexWorking, claude),
+                held = claude,
+                shown = claude,
+                behind = codexWorking,
+                alsoWorking = listOf(codexWorking),
+            ),
+            Case(
+                "the rear mark stays through its agent's pause but is not announced as working",
+                listOf(codexWorking, claude),
+                held = codexWorking,
+                heldBehind = claude,
+                shown = codexWorking,
+                behind = claude,
+            ),
+            Case(
+                "a held rear agent takes the front when the front hold ends",
+                listOf(codex, claude),
+                heldBehind = claude,
+                shown = claude,
+            ),
+            Case(
+                "a third worker replaces a paused rear mark",
+                listOf(codex, claude, geminiWorking),
+                held = codex,
+                heldBehind = claude,
+                shown = codex,
+                behind = geminiWorking,
+                alsoWorking = listOf(geminiWorking),
+            ),
+            Case(
+                "a working target replaces a held rear mark, so its ring shows",
+                listOf(codexWorking, claudeWorking, geminiTargetedWorking),
+                held = codexWorking,
+                heldBehind = claudeWorking,
+                shown = codexWorking,
+                behind = geminiTargetedWorking,
+                alsoWorking = listOf(claudeWorking, geminiTargetedWorking),
+            ),
+            Case("a held agent that left the chat is dropped", listOf(codex, claude), held = gemini, shown = null),
+        )
+
+    /** Every row of the priority table. */
     @Test
-    fun loneAgentIsShown() {
-        val face = agentButtonFace(listOf(codex))
-        assertEquals(codex, face.shown)
-        assertEquals(emptyList<AgentSelectorEntry>(), face.alsoWorking)
+    fun faceFollowsThePriorityTable() {
+        cases.forEach { case ->
+            val face = agentButtonFace(case.entries, case.held?.pubkeyHex, case.heldBehind?.pubkeyHex)
+            assertEquals("${case.name}: front", case.shown, face.shown)
+            assertEquals("${case.name}: behind", case.behind, face.behind)
+            assertEquals("${case.name}: also working", case.alsoWorking, face.alsoWorking)
+        }
     }
 
-    /** Several idle agents with no target share the neutral mark. */
+    /** Two agents from the same lab drop the shared lab mark for their own avatars, so the button tells them apart. */
     @Test
-    fun idleUntargetedAgentsShareTheNeutralMark() {
-        val face = agentButtonFace(listOf(codex, claude, gemini))
-        assertNull(face.shown)
-        assertNull(face.target)
+    fun sameLabAgentsGetTheirOwnMarks() {
+        val reviewer = entry("reviewer", AgentLab.Anthropic).copy(status = AgentStatus.Working)
+        val face = agentButtonFace(listOf(claudeWorking, reviewer, codex))
+        assertFalse(face.showsLabMark(claudeWorking))
+        assertFalse(face.showsLabMark(reviewer))
+        assertTrue(face.showsLabMark(codex))
     }
 
-    /** The working agent is named on the button even while the viewer's messages mention another agent. */
+    /** Agents from different labs keep their lab marks. */
     @Test
-    fun workingAgentIsShownOverTheTarget() {
-        val working = claude.copy(status = AgentStatus.Working)
-        val targeted = codex.copy(targeted = true)
-        val face = agentButtonFace(listOf(targeted, working, gemini))
-        assertEquals(working, face.shown)
-        assertEquals(targeted, face.target)
+    fun differentLabsKeepTheirMarks() {
+        val face = agentButtonFace(listOf(codexWorking, claudeWorking))
+        assertTrue(face.showsLabMark(codexWorking))
+        assertTrue(face.showsLabMark(claudeWorking))
     }
 
-    /** With nobody working the target is shown. */
-    @Test
-    fun targetIsShownWhenNobodyWorks() {
-        val targeted = claude.copy(targeted = true)
-        assertEquals(targeted, agentButtonFace(listOf(codex, targeted, gemini)).shown)
-    }
-
-    /** Of several working agents the targeted one comes first, and the rest are listed as also working. */
-    @Test
-    fun targetedWorkerLeadsOtherWorkers() {
-        val first = codex.copy(status = AgentStatus.Working)
-        val second = claude.copy(status = AgentStatus.Working, targeted = true)
-        val face = agentButtonFace(listOf(first, second, gemini))
-        assertEquals(second, face.shown)
-        assertEquals(listOf(first), face.alsoWorking)
-    }
-
-    /** The agent the button already shows stays while it works, so a second agent starting does not swap the face. */
-    @Test
-    fun heldWorkerStaysWhileItWorks() {
-        val first = codex.copy(status = AgentStatus.Working)
-        val second = claude.copy(status = AgentStatus.Working)
-        val face = agentButtonFace(listOf(first, second), held = second.pubkeyHex)
-        assertEquals(second, face.shown)
-        assertEquals(listOf(first), face.alsoWorking)
-    }
-
-    /** Right after its turn ends the held agent stays for a moment instead of falling back to the neutral mark. */
-    @Test
-    fun heldAgentStaysBrieflyAfterItsTurn() {
-        assertEquals(claude, agentButtonFace(listOf(codex, claude), held = claude.pubkeyHex).shown)
-    }
-
-    /** A held agent between turns keeps the front while another agent works, so a short pause does not swap the marks. */
-    @Test
-    fun heldIdleAgentKeepsTheFrontDuringAPause() {
-        val working = codex.copy(status = AgentStatus.Working)
-        val face = agentButtonFace(listOf(working, claude), held = claude.pubkeyHex)
-        assertEquals(claude, face.shown)
-        assertEquals(listOf(working), face.alsoWorking)
-        assertEquals(working, face.behind)
-    }
-
-    /** The targeted agent comes to the front once it works, so its ring stays visible over a held agent. */
-    @Test
-    fun workingTargetTakesTheFrontFromAHeldAgent() {
-        val held = codex.copy(status = AgentStatus.Working)
-        val targeted = claude.copy(status = AgentStatus.Working, targeted = true)
-        val face = agentButtonFace(listOf(held, targeted), held = held.pubkeyHex, heldBehind = targeted.pubkeyHex)
-        assertEquals(targeted, face.shown)
-        assertEquals(held, face.behind)
-    }
-
-    /** The mark behind stays through its agent's pause, but is not announced as working. */
-    @Test
-    fun heldBehindMarkStaysDuringAPause() {
-        val front = codex.copy(status = AgentStatus.Working)
-        val face = agentButtonFace(listOf(front, claude), held = front.pubkeyHex, heldBehind = claude.pubkeyHex)
-        assertEquals(front, face.shown)
-        assertEquals(claude, face.behind)
-        assertEquals(emptyList<AgentSelectorEntry>(), face.alsoWorking)
-    }
-
-    /** When the front's hold ends while the agent behind it pauses, that agent moves to the front instead of the shared mark. */
-    @Test
-    fun heldBehindAgentTakesTheFrontWhenTheFrontHoldEnds() {
-        val face = agentButtonFace(listOf(codex, claude), heldBehind = claude.pubkeyHex)
-        assertEquals(claude, face.shown)
-        assertNull(face.behind)
-    }
-
-    /** A held agent that left the chat is dropped. */
-    @Test
-    fun heldAgentThatLeftIsDropped() {
-        assertNull(agentButtonFace(listOf(codex, claude), held = gemini.pubkeyHex).shown)
-    }
-
+    /** An idle agent named [name] from [lab], keyed by its padded name. */
     private fun entry(
         name: String,
-        status: AgentStatus,
+        lab: AgentLab,
     ) = AgentSelectorEntry(
         pubkeyHex = name.padEnd(64, '0'),
         name = name,
         pictureUrl = null,
-        status = status,
-        lab = null,
+        status = AgentStatus.Idle,
+        lab = lab,
         settings = emptyList(),
     )
 }

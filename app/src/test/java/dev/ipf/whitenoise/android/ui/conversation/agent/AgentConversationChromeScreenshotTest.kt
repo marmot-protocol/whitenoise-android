@@ -151,6 +151,7 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
         rule.onNodeWithText("Mention Claude Code to ask it", useUnmergedTree = true).assertDoesNotExist()
     }
 
+    /** Records the group chat with Claude Code targeted and the agent menu open at its root. */
     private fun recordTargetedRoot(
         dark: Boolean,
         suffix: String,
@@ -166,6 +167,7 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
         rule.onNodeWithTag(ROOT_TAG).captureRoboImage("src/test/snapshots/agent_chrome_targeted_root_$suffix.png")
     }
 
+    /** Records a group chat whose only agent answers mentions, with the composer showing the mention hint. */
     private fun recordMentionHint(
         dark: Boolean,
         suffix: String,
@@ -183,6 +185,7 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
         rule.onNodeWithTag(ROOT_TAG).captureRoboImage("src/test/snapshots/agent_chrome_mention_hint_$suffix.png")
     }
 
+    /** Shows the conversation chrome with [entries] on the Agent button, [popup] open, and [placeholder] in the composer. */
     private fun renderConversation(
         title: String,
         subtitle: String?,

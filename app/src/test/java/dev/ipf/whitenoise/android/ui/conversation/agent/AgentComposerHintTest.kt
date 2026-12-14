@@ -60,12 +60,14 @@ class AgentComposerHintTest {
         assertEquals(listOf(A), awaiting(agents, departed = setOf(B)))
     }
 
+    /** The agents the viewer would be told to mention, replying to [replyingTo] with [departed] gone from the group. */
     private fun awaiting(
         agents: List<AgentSelectorSlot>,
         replyingTo: String? = null,
         departed: Set<String> = emptySet(),
     ) = agentsAwaitingMention(agents, VIEWER, replyingTo) { it in departed }
 
+    /** A loaded agent slot for [agent] whose session reports [answers] and [rights]. */
     private fun slot(
         agent: String,
         answers: String?,
