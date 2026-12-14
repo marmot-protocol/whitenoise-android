@@ -239,18 +239,17 @@ class ComposerEditMotionTest {
             }
         val backdrop = checkNotNull(sharedBackdrop)
         editMotion.imeMetricsProvider = {
-            EditImeMetrics(imeBottom.intValue, imeTarget.intValue, navBottomPx = 0, presentedImeBottomPx = 0)
+            EditImeMetrics(imeBottom.intValue, imeTarget.intValue, navBottomPx = 0, heldImeBottomPx = null)
         }
         configureComposerDestination(sendMotion)
         val restingBottomTop = checkNotNull(sendMotion.sourceSurface?.boundsInWindow()).top
         val restingEditorTop = checkNotNull(sendMotion.sourceEditor?.boundsInWindow()).top
         val source = sampleEditSource("ff".repeat(32), "Glide smoothly in lockstep with rising keyboard", layout)
 
-        composeRule.runOnIdle {
+        composeRule.publishEditMotionState {
             editingId.value = source.messageIdHex
             assertTrue(editMotion.start(source))
             editMotion.attachHandoffScrim(Color.Black)
-            Snapshot.sendApplyNotifications()
         }
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.mainClock.advanceTimeBy(64)
@@ -290,23 +289,21 @@ class ComposerEditMotionTest {
         val observed = mutableListOf<ComposerEditFlightGeometry>()
         val (editMotion, layout) = mountEditMotionHost(sendMotion, editingId, mutableStateOf(true), observed, imeBottom)
         editMotion.imeMetricsProvider = {
-            EditImeMetrics(imeBottom.intValue, imeTarget.intValue, navBottomPx = 0, presentedImeBottomPx = 0)
+            EditImeMetrics(imeBottom.intValue, imeTarget.intValue, navBottomPx = 0, heldImeBottomPx = null)
         }
         configureComposerDestination(sendMotion)
         val restingTop = checkNotNull(sendMotion.sourceSurface?.boundsInWindow()).top
         val restingEditorTop = checkNotNull(sendMotion.sourceEditor?.boundsInWindow()).top
         val source = sampleEditSource("11".repeat(32), "Slow keyboard tail timeout", layout)
 
-        composeRule.runOnIdle {
+        composeRule.publishEditMotionState {
             editingId.value = source.messageIdHex
             assertTrue(editMotion.start(source))
-            Snapshot.sendApplyNotifications()
         }
         composeRule.mainClock.advanceTimeByFrame()
-        composeRule.runOnIdle {
+        composeRule.publishEditMotionState {
             imeTarget.intValue = 220
             imeBottom.intValue = 110
-            Snapshot.sendApplyNotifications()
         }
         // Complete the 230 ms main flight while IME stays stalled halfway (remainingLiftPx = 110).
         composeRule.mainClock.advanceTimeBy(EDIT_IME_SYNC_FLIGHT_MILLIS + 32L)
@@ -436,10 +433,9 @@ class ComposerEditMotionTest {
     ) {
         var previousProgress = -1f
         for (step in steps) {
-            composeRule.runOnIdle {
+            composeRule.publishEditMotionState {
                 imeTarget.value = targetPx
                 imeBottom.value = step
-                Snapshot.sendApplyNotifications()
             }
             composeRule.mainClock.advanceTimeBy(48)
             composeRule.waitForIdle()
