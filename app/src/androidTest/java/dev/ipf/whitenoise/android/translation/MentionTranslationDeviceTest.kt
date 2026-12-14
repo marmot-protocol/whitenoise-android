@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.translation
 
 import android.os.Bundle
+import android.os.Process
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.whitenoise.android.runShellCommand
@@ -22,6 +23,7 @@ class MentionTranslationDeviceTest {
     private companion object {
         // A custom status code, so the runner never mistakes a report for a test result (0 is success).
         const val REPORT_STATUS = 7
+        const val UIDS_PER_ANDROID_USER = 100_000
     }
 
     private val npub = "npub1" + "qyxz8vrw9kefm4h3tc2s0pa6jdgnl5u7e".padEnd(58, 'q').take(58)
@@ -50,12 +52,12 @@ class MentionTranslationDeviceTest {
         .getInstrumentation()
         .sendStatus(REPORT_STATUS, Bundle().apply { putString("mention.$key", value) })
 
-    /** Fails on any call, because a mention alone must never reach an engine. */
     private val noEngine =
         object : TranslationEngine {
             override val identity = TranslationEngineIdentity("none", "none", 0L)
             override val trust = TranslationTrust.LOCAL
 
+            /** Fails on any call, because a mention alone must never reach an engine. */
             override suspend fun translate(
                 text: String,
                 source: String,
@@ -64,14 +66,16 @@ class MentionTranslationDeviceTest {
         }
 
     /**
-     * Decides skip versus run from the shell, which package visibility does not limit, and a literal package name,
-     * so a lost manifest query or a drifted constant fails discovery in the test instead of skipping it.
+     * Checks installation for the instrumentation user through the shell, outside app package visibility.
+     * The literal package name keeps the check independent of the app's discovery constant.
      */
-    private fun translatorInstalledOnDevice(): Boolean =
-        InstrumentationRegistry
+    private fun translatorInstalledForTestUser(): Boolean {
+        val userId = Process.myUid() / UIDS_PER_ANDROID_USER
+        return InstrumentationRegistry
             .getInstrumentation()
-            .runShellCommand("pm path dev.davidv.translator")
+            .runShellCommand("pm path --user $userId dev.davidv.translator")
             .startsWith("package:")
+    }
 
     /** Translates [text] through the privacy gate with [engine], reporting each engine call and the final output. */
     private fun run(
@@ -94,7 +98,7 @@ class MentionTranslationDeviceTest {
     /** Every protected span survives a real EN to ES and DE translation, in order, on a device with the translator. */
     @Test
     fun mentionsLinksCodeAndShortcodesSurviveRealTranslation() {
-        assumeTrue("Requires the Offline Translator with EN to ES and DE downloaded", translatorInstalledOnDevice())
+        assumeTrue("Requires the Offline Translator with EN to ES and DE downloaded", translatorInstalledForTestUser())
         val cases =
             listOf(
                 "Hello @$npub, how are you today?",
