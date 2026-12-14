@@ -163,6 +163,8 @@ internal fun applyAuthoritativeGroupRoster(
                 selfMembership = roster.selfMembership,
                 unrecoverable = roster.lifecycleState == GroupLifecycleStateFfi.UNRECOVERABLE,
                 disbanded = roster.lifecycleState == GroupLifecycleStateFfi.DISBANDED,
+                reinitialized =
+                    currentGroup.reinitialized || roster.lifecycleState == GroupLifecycleStateFfi.REINITIALIZED,
             ),
         members =
             GroupProjector.identityDistinctMembers(

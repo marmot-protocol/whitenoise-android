@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.media
 
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -17,6 +18,21 @@ class DiskByteCacheMaintenanceTest {
     @After
     fun tearDown() {
         directory.deleteRecursively()
+    }
+
+    /** A legacy received entry cannot masquerade as this device's upload, but expiry still finds both. */
+    @Test
+    fun uploadNamespaceIgnoresLegacyPlaintextWhileKeepingExpiry() {
+        val hash = "a".repeat(64)
+        val legacy = DiskByteCache(directory, 1024L * 1024, key)
+        legacy.put("slot", byteArrayOf(1), legacy.capturePublicationToken(), hash)
+        val current = DiskByteCache(directory, 1024L * 1024, key, entryNamespace = "local-upload-v2:")
+        assertNull(current.get("slot"))
+        current.put("slot", byteArrayOf(2), current.capturePublicationToken(), hash)
+        assertArrayEquals(byteArrayOf(2), current.get("slot"))
+        assertEquals(2, current.removeByCiphertextTags(setOf(hash)))
+        assertNull(current.get("slot"))
+        assertNull(DiskByteCache(directory, 1024L * 1024, key).get("slot"))
     }
 
     /** An actual read during inventory traversal remains newer than untouched inventory entries. */

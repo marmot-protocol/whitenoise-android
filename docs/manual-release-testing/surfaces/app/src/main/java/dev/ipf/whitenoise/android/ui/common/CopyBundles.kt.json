@@ -589,6 +589,16 @@
           "CHL-016"
         ]
       }
+    ],
+    "string_resources": [
+      {
+        "surface": "Timeline event for authenticated group upgrade",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/CopyBundles.kt",
+        "anchor": "R.string.group_upgrade_event",
+        "test_ids": [
+          "GRP-057"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

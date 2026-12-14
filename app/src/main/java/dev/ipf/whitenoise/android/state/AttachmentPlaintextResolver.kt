@@ -8,7 +8,9 @@ import dev.ipf.whitenoise.android.diagnostics.PerformanceLayer
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
+import dev.ipf.whitenoise.android.media.MediaReferenceSupport
 import dev.ipf.whitenoise.android.media.readWithin
+import dev.ipf.whitenoise.android.media.requirePreview
 import dev.ipf.whitenoise.android.media.useClosingOffMain
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -60,7 +62,11 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintext(
         allowAutomaticNetwork = allowAutomaticNetwork,
         automaticNetworkHold = automaticNetworkHold,
         onCacheMiss = onCacheMiss,
-    ).useClosingOffMain { source -> source.readWithin(maxBytes) }
+    ).useClosingOffMain { source ->
+        // A file-card tap only downloads a document. Its chosen reader verifies the source on the next tap.
+        if (MediaReferenceSupport.isImageMedia(reference)) source.requirePreview("image/*")
+        source.readWithin(maxBytes)
+    }
 
 /**
  * Returns bounded memory or an owner-private file lease that the caller must close.

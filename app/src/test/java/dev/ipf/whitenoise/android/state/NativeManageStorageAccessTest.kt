@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AttachmentLocalAssetFfi
 import dev.ipf.marmotkit.AttachmentLocalTargetFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.core.nostr.sha256
@@ -124,7 +123,7 @@ class NativeManageStorageAccessTest {
                 when (method.name) {
                     "attachmentLocalAssets" -> {
                         val targets = requireNotNull(arguments)[2] as List<*>
-                        targets.map { AttachmentLocalAssetFfi("ref:${messageId(it)}", 10uL) }
+                        targets.map { localAssetFixture("ref:${messageId(it)}", 10uL) }
                     }
                     "controlAttachment" -> remove((requireNotNull(arguments)[1] as String).removePrefix("ref:"))
                     "clearAvatarCache" -> Unit

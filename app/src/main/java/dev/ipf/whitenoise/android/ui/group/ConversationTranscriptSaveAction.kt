@@ -70,7 +70,7 @@ internal fun rememberConversationTranscriptSave(
                         !appState.signOutInProgress &&
                         !appState.wipeInProgress
                 },
-                export = controller::exportConversationTranscriptFile,
+                export = { directory -> controller.exportConversationTranscriptFile(directory) },
             )
         }
     DisposableEffect(owner) {

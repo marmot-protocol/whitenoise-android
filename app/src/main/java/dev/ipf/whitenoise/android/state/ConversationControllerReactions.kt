@@ -247,7 +247,7 @@ private fun ConversationController.reactionTarget(
             selfLeft = selfMembership.selfLeft,
             unrecoverable = group.unrecoverable,
             disbanding = group.disbanding,
-            disbanded = group.disbanded,
+            disbanded = group.isRetired,
         )
     ) {
         appState.present(R.string.toast_reaction_failed)

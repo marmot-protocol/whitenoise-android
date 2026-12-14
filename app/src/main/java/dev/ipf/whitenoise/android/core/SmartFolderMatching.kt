@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.state.FolderField
 import dev.ipf.whitenoise.android.state.FolderMode
 import dev.ipf.whitenoise.android.state.OutgoingMessageIndicator
 import dev.ipf.whitenoise.android.state.SmartFolderFilter
+import dev.ipf.whitenoise.android.state.isRetired
 
 internal fun folderTruth(value: Boolean?): FolderTruth =
     when (value) {
@@ -98,7 +99,7 @@ private fun folderAccepted(item: ChatListItem): Boolean? =
             it.selfMembership == SelfMembershipFfi.MEMBER &&
             !it.leaveRequestPending &&
             !it.disbanding &&
-            it.lifecycleState != GroupLifecycleStateFfi.DISBANDED &&
+            !it.lifecycleState.isRetired &&
             it.lifecycleState != GroupLifecycleStateFfi.UNRECOVERABLE
     }
 

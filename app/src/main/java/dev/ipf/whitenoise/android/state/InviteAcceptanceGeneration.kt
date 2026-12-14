@@ -105,7 +105,7 @@ internal fun reconcileTerminalSelfMembership(
         update.selfMembership.takeIf { it.isNonMember() }
             ?: previous.selfMembership.takeIf { it.isNonMember() && !allowsReinvite }
             ?: update.selfMembership
-    return update.copy(
+    return update.retainUpgrade(previous).copy(
         selfMembership = selfMembership,
         pendingConfirmation = update.pendingConfirmation && !selfMembership.isNonMember(),
     )

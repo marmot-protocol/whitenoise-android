@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.AttachmentLocalAssetFfi
 import dev.ipf.marmotkit.AttachmentLocalBytesFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.ProductRecordResultFfi
@@ -90,7 +89,7 @@ class OutgoingAttachmentPublicationIntegrationTest {
                         "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
                         "attachmentLocalAssets" ->
                             listOf(
-                                AttachmentLocalAssetFfi(
+                                localAssetFixture(
                                     if (nativeRetained) "retained" else null,
                                     expected.size.toULong(),
                                 ),

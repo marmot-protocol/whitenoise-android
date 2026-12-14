@@ -241,9 +241,13 @@ private suspend fun WhiteNoiseAppState.verifyAndCommitUnpinnedAmberBinding(
                 withContext(Dispatchers.IO) {
                     amberSigner.buildSigner(canonical, pendingBinding).signEvent(challenge.toUnsignedEventJson())
                 }
-            } catch (rejected: MarmotKitException.ExternalSignerRejected) {
-                pendingAmberReconnect.clear()
-                throw rejected
+            } catch (failure: MarmotKitException) {
+                if (failure is MarmotKitException.ExternalSignerRejected ||
+                    failure is MarmotKitException.ExternalSignerUnanswered
+                ) {
+                    pendingAmberReconnect.clear()
+                }
+                throw failure
             }
         val verified =
             withContext(Dispatchers.IO) {

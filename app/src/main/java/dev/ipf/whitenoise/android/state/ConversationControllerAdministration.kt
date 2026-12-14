@@ -21,7 +21,7 @@ internal fun ConversationController.canAdministerMembersFromAuthoritativeRoster(
         isSelfAdmin &&
         !group.pendingConfirmation &&
         !group.disbanding &&
-        !group.disbanded
+        !group.isRetired
 
 internal fun ConversationController.authoritativeAdministrationTarget(targetMemberIdHex: String): AppGroupMemberRecordFfi? {
     if (!canAdministerMembersFromAuthoritativeRoster() || targetMemberIdHex.isBlank()) return null
@@ -237,6 +237,7 @@ internal suspend fun ConversationController.refreshRemovalAuthority(
 internal fun ConversationController.outboundRefusal(): Int? =
     when {
         showsBlockedLeave -> blockedLeaveHint()
+        group.reinitialized -> R.string.group_upgrade_history
         group.disbanded -> R.string.conversation_disbanded_notice
         group.disbanding -> R.string.conversation_disbanding_notice
         else -> null

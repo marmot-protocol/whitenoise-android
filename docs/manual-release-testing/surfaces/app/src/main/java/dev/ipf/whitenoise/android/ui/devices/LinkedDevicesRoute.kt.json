@@ -67,6 +67,14 @@
           "SET-065",
           "SET-079"
         ]
+      },
+      {
+        "surface": "Acknowledgement after reset and publication",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesRoute.kt",
+        "anchor": "R.string.device_repair_done",
+        "test_ids": [
+          "SET-065"
+        ]
       }
     ]
   },

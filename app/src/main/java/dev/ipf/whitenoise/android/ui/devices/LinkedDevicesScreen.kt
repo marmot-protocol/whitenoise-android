@@ -66,7 +66,8 @@ internal fun LinkedDevicesContent(
                     if (time != null) SettingsCallout(stringResource(R.string.link_request_expired_attempt, time))
                 }
             }
-            linkedDevicesNotices(health, actions.onRepair)
+            val canLink = linking.availability == DeviceLinkAvailability.Available
+            linkedDevicesNotices(health, canLink, actions.onRepair)
             if (state.readFailed) linkedDevicesFailure(state.refreshing, actions.onRetry)
             item(key = "detail") { LinkedDevicesIntro(stringResource(R.string.linked_devices_detail)) }
             linkedDevicesRoster(state, showLoading, actions.onOpenDevice)
@@ -79,11 +80,14 @@ internal fun LinkedDevicesContent(
             }
             linkedDevicesMoves(linking, actions.onDismissMoveSibling)
             linkedDevicesLinking(state, linking, actions.onLinkThisDevice)
-            val canLink = linking.availability == DeviceLinkAvailability.Available
             if (canLink || linking.externalSignerCanReview) {
                 signInReview(health.review, actions.review, canStartFresh = canLink)
             }
             linkedDevicesMoveAction(state, linking, actions.onLinkThisDevice)
+            val rosterChecked = state.roster != null || state.readFailed
+            if (canLink && !health.needsRepairNotice && rosterChecked) {
+                linkedDevicesRepair(health, actions.onRepair)
+            }
         }
     }
 }

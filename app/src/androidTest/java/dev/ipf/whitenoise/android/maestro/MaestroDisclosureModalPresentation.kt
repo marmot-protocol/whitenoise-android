@@ -28,6 +28,7 @@ import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
+import dev.ipf.marmotkit.MarkdownLinkVerdictFfi
 import dev.ipf.marmotkit.MarkdownTimestampStyleFfi
 import dev.ipf.whitenoise.android.ui.MarkdownMessageBody
 import dev.ipf.whitenoise.android.ui.MarkdownTimestampText
@@ -60,6 +61,7 @@ internal fun MaestroDisclosureModalPresentation(fixture: MaestroPresentationFixt
             } else {
                 UnavailableRecordingPresentation(fixture)
             }
+        "trust" -> MaestroTrustPresentation(fixture)
         "nostr" -> LinkedImagePresentation(fixture)
         else -> OtherModalPresentation(fixture)
     }
@@ -174,6 +176,12 @@ private fun LinkConfirmationPresentation(fixture: MaestroPresentationFixture) {
                                     title = null,
                                     children = listOf(MarkdownInlineFfi.Text("https://visible.example.invalid")),
                                     classification = MarkdownLinkDestinationKindFfi.WEB,
+                                    verdict =
+                                        MarkdownLinkVerdictFfi.External(
+                                            MAESTRO_LINK_DESTINATION,
+                                            null,
+                                            emptyList(),
+                                        ),
                                 ),
                             ),
                         ),

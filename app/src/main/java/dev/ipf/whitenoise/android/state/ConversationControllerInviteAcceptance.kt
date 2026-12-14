@@ -52,7 +52,10 @@ private suspend fun ConversationController.resolveInviteAttempt(attempt: InviteA
             return@getOrElse null
         }
         if (rollbackInviteAttempt(attempt)) {
-            appState.presentFailure(R.string.toast_couldnt_accept_invite, "GROUP_INVITE_ACCEPT", failure)
+            val blocked = failure is MarmotKitException.PeerPqKeyUnconfirmed
+            if (blocked) appState.peerKeyChanges.invalidate()
+            val message = if (blocked) R.string.peer_key_invite_blocked else R.string.toast_couldnt_accept_invite
+            appState.presentFailure(message, "GROUP_INVITE_ACCEPT", failure)
         }
         null
     }

@@ -5,6 +5,9 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.testing.WorkManagerTestInitHelper
 import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
 import dev.ipf.whitenoise.android.audio.VoiceDraftCipher
@@ -21,7 +24,9 @@ import dev.ipf.whitenoise.android.ui.conversation.media.sweepAgedSharedMedia
 import dev.ipf.whitenoise.android.ui.conversation.media.sweepStaleSharedMedia
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.attachmentReference
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -40,6 +45,9 @@ import java.io.File
 class SharedPlaintextWipeCoverageTest {
     @get:Rule
     val strategyCache = FileProviderStrategyCacheRule()
+
+    @get:Rule
+    val cleanup: org.junit.rules.TestRule = ShareCleanupRule()
 
     private val application: Context = RuntimeEnvironment.getApplication()
 
@@ -275,6 +283,120 @@ class SharedPlaintextWipeCoverageTest {
             assertFalse(shareFile.exists())
             assertTrue(shareFile.name in context.revoked)
             assertTrue(retainedFile.exists())
+        }
+
+    /** Adjacent shares coalesce, but a newer share cannot postpone cleanup of a previous reader window. */
+    @Test
+    fun sharedFileExpiryIsIndependentOfMessageDeadlines() =
+        runBlocking {
+            val manager = WorkManager.getInstance(application)
+            val now = System.currentTimeMillis() + 1_000L
+            scheduleSharedFileCleanup(application, now)
+            scheduleSharedFileCleanup(application, now)
+            scheduleSharedFileCleanup(application, now + 60_000L)
+            val timers = manager.getWorkInfosByTag(SHARED_CLEANUP_TAG).get()
+            assertEquals(2, timers.size)
+            assertTrue(timers.all { it.initialDelayMillis > AttachmentPlaintextCache.SHARED_READER_WINDOW_MILLIS })
+            assertTrue(timers.all { it.periodicityInfo == null })
+        }
+
+    /** Expiry of a previous share must not mark an unpublished stream for deletion at chooser handoff. */
+    @Test
+    fun cleanupWaitsForAllStreamsBeforeStartingTheReaderWindow() =
+        runBlocking {
+            val context = RecordingRevocations(application)
+            val directory = File(application.cacheDir, MediaCacheDirs.SHARED)
+            val first = sharedMediaFixtureRef("first.pdf", "application/pdf", "11".repeat(32))
+            val second = sharedMediaFixtureRef("second.pdf", "application/pdf", "22".repeat(32))
+            val sources =
+                listOf(
+                    MessageShareAttachmentSource.Confirmed(0, first, "share-many"),
+                    MessageShareAttachmentSource.Confirmed(1, second, "share-many"),
+                )
+            lateinit var waiting: File
+            val staged =
+                stageMessageShareStreams(context, "alice", sources) { source ->
+                    if (source == sources.last()) {
+                        waiting = directory.listFiles().orEmpty().single { it.isFile }
+                        assertTrue(waiting.setLastModified(1_000L))
+                        assertFalse(cleanSharedFiles(context))
+                    }
+                    AttachmentPlaintext.Bytes("shared".encodeToByteArray())
+                }
+            assertEquals(2, staged.streams.size)
+            assertTrue(context.revoked.isEmpty())
+            assertTrue(cleanSharedFiles(context))
+            assertTrue(waiting.isFile)
+            staged.deletePlaintext()
+        }
+
+    /** A slow download can take longer than the reader window of an earlier share. */
+    @Test
+    fun documentPublicationAndReuseRearmCleanupAfterAnEarlierWorkerFinishes() =
+        runBlocking {
+            val manager = WorkManager.getInstance(application)
+            val ref = sharedMediaFixtureRef("late.pdf", "application/pdf", "33".repeat(32))
+            scheduleSharedFileCleanup(application)
+            val file =
+                materializeDocumentAttachment(application, "alice", "slow", 0, ref) {
+                    runPendingExpiry(manager)
+                    "document".encodeToByteArray()
+                }
+            assertTrue(file.exists())
+            assertEquals(1, pendingExpiry(manager).size)
+            manager.cancelAllWorkByTag(SHARED_CLEANUP_TAG).result.get()
+            val cached = materializeDocumentAttachment(application, "alice", "slow", 0, ref) { error("cache miss") }
+            assertEquals(file, cached)
+            assertEquals(1, pendingExpiry(manager).size)
+        }
+
+    /** No account or message deadline is present when the updated app inherits the prior version's transcript. */
+    @Test
+    fun startupArmsExpiryForFreshTranscriptFromBeforeUpdate() =
+        runBlocking {
+            val manager = WorkManager.getInstance(application)
+            val transcript = share(ConversationTranscriptExport.CacheDirName, "prior.json")
+            assertTrue(pendingExpiry(manager).isEmpty())
+            reconcileSharedFileExpiry(application)
+            assertTrue(transcript.exists())
+            assertEquals(1, pendingExpiry(manager).size)
+            val expired = System.currentTimeMillis() - AttachmentPlaintextCache.SHARED_READER_WINDOW_MILLIS - 5_000L
+            assertTrue(transcript.setLastModified(expired))
+            runPendingExpiry(manager)
+            assertFalse(transcript.exists())
+        }
+
+    /** Finished requests do not protect a file published later in the same minute. */
+    private fun pendingExpiry(manager: WorkManager): List<WorkInfo> {
+        val requests = manager.getWorkInfosByTag(SHARED_CLEANUP_TAG).get()
+        return requests.filterNot { it.state.isFinished }
+    }
+
+    /** Complete a real WorkManager wake while the test controls the reader and publication clocks. */
+    private suspend fun runPendingExpiry(manager: WorkManager) {
+        val request = pendingExpiry(manager).single()
+        checkNotNull(WorkManagerTestInitHelper.getTestDriver(application)).setInitialDelayMet(request.id)
+        val state = { checkNotNull(manager.getWorkInfoById(request.id).get()).state }
+        withTimeout(5_000L) {
+            while (!state().isFinished) delay(10L)
+        }
+        assertEquals(WorkInfo.State.SUCCEEDED, state())
+    }
+
+    /** A missing MDK runtime must not strand old transcripts or cut short a fresh reader's grant. */
+    @Test
+    fun cleanupRevokesExpiredTranscriptsAndRetriesFailedGrants() =
+        runBlocking {
+            val stale = share(ConversationTranscriptExport.CacheDirName, "expired.json")
+            val fresh = share(ConversationTranscriptExport.CacheDirName, "fresh.json")
+            val age = AttachmentPlaintextCache.SHARED_READER_WINDOW_MILLIS
+            assertTrue(stale.setLastModified(System.currentTimeMillis() - age - 5_000L))
+            assertFalse(cleanSharedFiles(RecordingRevocations(application, fail = true)))
+            assertFalse(stale.exists())
+            val retry = RecordingRevocations(application)
+            assertTrue(cleanSharedFiles(retry))
+            assertTrue(fresh.exists())
+            assertEquals(listOf(stale.name), retry.revoked)
         }
 
     /** Age-based shared_media sweep revokes grants and deletes only files older than the threshold. */

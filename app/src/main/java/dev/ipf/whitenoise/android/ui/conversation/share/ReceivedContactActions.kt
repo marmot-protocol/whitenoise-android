@@ -80,6 +80,7 @@ internal fun rememberLocalVCardContact(
                     attachment.index,
                     mine,
                     maxBytes = MAX_VCARD_BYTES.toLong(),
+                    previewMediaType = VCARD_MIME_TYPE,
                 )
             }.getOrNull() ?: return@LaunchedEffect
         contact = withContext(Dispatchers.Default) { parseSingleVCard(bytes) }

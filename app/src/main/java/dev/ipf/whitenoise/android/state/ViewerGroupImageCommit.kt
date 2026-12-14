@@ -17,7 +17,7 @@ internal fun canCommitViewerGroupImage(
         !group.unrecoverable &&
         !group.leaveRequestPending &&
         !group.disbanding &&
-        !group.disbanded
+        !group.isRetired
 
 /** Checks original prepared pixels against the native encrypted image; transport hashes are not plaintext hashes. */
 internal suspend fun viewerGroupImageAlreadyCommitted(

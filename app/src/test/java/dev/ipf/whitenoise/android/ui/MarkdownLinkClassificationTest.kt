@@ -46,7 +46,7 @@ class MarkdownLinkClassificationTest {
         dest: String,
         classification: MarkdownLinkDestinationKindFfi,
         label: String = "label",
-    ) = MarkdownInlineFfi.Link(dest, null, listOf(MarkdownInlineFfi.Text(label)), classification)
+    ) = linkFixture(dest, null, listOf(MarkdownInlineFfi.Text(label)), classification)
 
     private fun image(
         dest: String,
@@ -57,7 +57,7 @@ class MarkdownLinkClassificationTest {
         url: String,
         classification: MarkdownLinkDestinationKindFfi,
         kind: MarkdownAutolinkKindFfi = MarkdownAutolinkKindFfi.URI,
-    ) = MarkdownInlineFfi.Autolink(url, kind, classification)
+    ) = autolinkFixture(url, kind, classification)
 
     /** The Primal worm's note: a script URL wearing an embed host is inert whatever label it carries. */
     @Test fun scriptDestinationWearingAnEmbedHostIsNeverTappable() {
@@ -104,17 +104,14 @@ class MarkdownLinkClassificationTest {
         assertEquals("https://www.example.com", (www.item as LinkAnnotation.Url).url)
     }
 
-    /**
-     * The app's own chat and profile links open in-app under `App`, or `Unknown` for a flavor scheme MDK does not
-     * know. Every other label, including `Web`, leaves them inert.
-     */
+    /** An explicit InApp verdict still requires a compatible destination class and a known local route. */
     @Test fun inAppLinksNeedAnAppOrUnknownLabel() {
         val chat = "marmot://chat/00112233aabbccdd"
-        val devChat = "whitenoise-dev://chat/00112233aabbccdd"
+        val stagingChat = "whitenoise-staging://chat/00112233aabbccdd"
         for (accepted in listOf(APP, UNKNOWN)) {
             val tag = (build(autolink(chat, accepted)).links().single().item as LinkAnnotation.Clickable).tag
             assertEquals(APP_LINK_TAG_PREFIX + "marmot://chat/00112233aabbccdd", tag)
-            assertEquals(1, build(link(devChat, accepted)).links().size)
+            assertEquals(1, build(link(stagingChat, accepted)).links().size)
         }
         for (refused in listOf(WEB, CONTACT, NOSTR, RELATIVE, DANGEROUS, SENSITIVE)) {
             assertTrue("$refused autolink", build(autolink(chat, refused)).links().isEmpty())

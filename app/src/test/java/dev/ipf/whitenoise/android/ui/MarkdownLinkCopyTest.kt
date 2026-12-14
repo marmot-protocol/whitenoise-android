@@ -33,7 +33,10 @@ import dev.ipf.marmotkit.MarkdownAutolinkKindFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
+import dev.ipf.marmotkit.MarkdownLinkConfirmationReasonFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
+import dev.ipf.marmotkit.MarkdownLinkDisplayHostFfi
+import dev.ipf.marmotkit.MarkdownLinkVerdictFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.conversation.messages.consumePointerInputUntilReleased
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleLongPressPositionInWindow
@@ -75,7 +78,7 @@ class MarkdownLinkCopyTest {
         val destination = "https://example.com/destination"
         val document =
             paragraphDocument(
-                MarkdownInlineFfi.Link(
+                linkFixture(
                     dest = destination,
                     title = null,
                     children = listOf(MarkdownInlineFfi.Text("visible label")),
@@ -111,7 +114,7 @@ class MarkdownLinkCopyTest {
         val label = "other.example"
         val document =
             paragraphDocument(
-                MarkdownInlineFfi.Link(
+                linkFixture(
                     dest = destination,
                     title = null,
                     children = listOf(MarkdownInlineFfi.Text(label)),
@@ -129,7 +132,7 @@ class MarkdownLinkCopyTest {
         val destination = "https://example.com/tap-target"
         val document =
             paragraphDocument(
-                MarkdownInlineFfi.Link(
+                linkFixture(
                     dest = destination,
                     title = null,
                     children = listOf(MarkdownInlineFfi.Text("your-bank.example")),
@@ -145,7 +148,7 @@ class MarkdownLinkCopyTest {
         val destination = "https://phish.example/verify"
         val document =
             paragraphDocument(
-                MarkdownInlineFfi.Link(
+                linkFixture(
                     dest = destination,
                     title = null,
                     children = listOf(MarkdownInlineFfi.Text("Verify your device")),
@@ -165,7 +168,7 @@ class MarkdownLinkCopyTest {
         val destination = "https://phish.example/" + "segment/".repeat(120) + tail
         val document =
             paragraphDocument(
-                MarkdownInlineFfi.Link(
+                linkFixture(
                     dest = destination,
                     title = null,
                     children = listOf(MarkdownInlineFfi.Text("Read details")),
@@ -184,6 +187,38 @@ class MarkdownLinkCopyTest {
         composeRule.waitForIdle()
         val after = urlNode.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
         assertEquals(after.maxValue(), after.value(), 0.5f)
+    }
+
+    /** Both spellings and all applicable reasons reach the user before the native URL can be opened. */
+    @Test
+    fun internationalHostShowsUnicodeAndAsciiWithAllWarnings() {
+        val host = MarkdownLinkDisplayHostFfi("xn--bcher-kva.example", "bücher.example")
+        val reasons =
+            listOf(
+                MarkdownLinkConfirmationReasonFfi.LABEL_NOT_URL,
+                MarkdownLinkConfirmationReasonFfi.INTERNATIONALIZED_HOST,
+            )
+        val destination = "https://xn--bcher-kva.example/details"
+        val verdict = MarkdownLinkVerdictFfi.External(destination, host, reasons)
+        val label = "Read details"
+        val document =
+            paragraphDocument(
+                linkFixture(
+                    dest = "https://bücher.example/details",
+                    title = null,
+                    children = listOf(MarkdownInlineFfi.Text(label)),
+                    classification = MarkdownLinkDestinationKindFfi.WEB,
+                    verdict = verdict,
+                ),
+            )
+        composeRule.setUiOtherContent { MarkdownMessageBody(document = document) }
+        composeRule.onNodeWithText(label).performClick()
+        composeRule.onNodeWithText(host.ascii).assertIsDisplayed()
+        composeRule.onNodeWithText(host.unicode).assertIsDisplayed()
+        reasons.forEach { composeRule.onNodeWithText(string(it.disclosure())).assertExists() }
+        composeRule.onNodeWithText(destination).assertExists()
+        composeRule.onNodeWithText(string(R.string.cancel)).performClick()
+        composeRule.onNodeWithText(destination).assertDoesNotExist()
     }
 
     @Test fun webLinkOpensOnlyAfterConfirmationExitCompletes() {
@@ -350,7 +385,7 @@ class MarkdownLinkCopyTest {
         url: String,
         kind: MarkdownAutolinkKindFfi = MarkdownAutolinkKindFfi.URI,
         classification: MarkdownLinkDestinationKindFfi = MarkdownLinkDestinationKindFfi.WEB,
-    ) = paragraphDocument(MarkdownInlineFfi.Autolink(url, kind, classification))
+    ) = paragraphDocument(autolinkFixture(url, kind, classification))
 
     /** Wraps a single [inline] in a one-paragraph document. */
     private fun paragraphDocument(inline: MarkdownInlineFfi) =

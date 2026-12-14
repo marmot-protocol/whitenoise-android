@@ -127,11 +127,15 @@ internal object AttachmentCachePublication {
         attachmentKey: String,
         finalFile: File,
         ciphertextSha256: String? = null,
+        previewMediaType: String? = null,
         loadSource: suspend () -> AttachmentPlaintext,
     ): Boolean {
         val permit = capturePermit(attachmentKey, ciphertextSha256) ?: return false
         return withContext(Dispatchers.IO) {
-            loadSource().use { source -> publishSourceWithPermit(attachmentKey, finalFile, source, permit) }
+            loadSource().use { source ->
+                previewMediaType?.let { source.requirePreview(it) }
+                publishSourceWithPermit(attachmentKey, finalFile, source, permit)
+            }
         }
     }
 

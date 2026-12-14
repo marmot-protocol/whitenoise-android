@@ -247,7 +247,7 @@ private fun WhiteNoiseAppState.cachedPeerProfile(
     )
 
 private val terminalLifecycleStates =
-    setOf(GroupLifecycleStateFfi.DISBANDED, GroupLifecycleStateFfi.UNRECOVERABLE)
+    setOf(GroupLifecycleStateFfi.DISBANDED, GroupLifecycleStateFfi.REINITIALIZED, GroupLifecycleStateFfi.UNRECOVERABLE)
 
 /** True when this chat row is an accepted, active direct message rather than a group, invite, or ended chat. */
 internal fun ChatListItem.isAcceptedDirectMessage(): Boolean {

@@ -344,9 +344,9 @@ class ChatsScreenSelectionActionsCoverageTest {
         val editor = sourceFile("ui/group/DisappearingTimerEditor.kt").readText()
         assertTrue(
             "disbanding/disbanded groups must not advertise protocol mutations; leave is engine-refused too",
-            "val groupTerminal = controller.group.disbanding || controller.group.disbanded" in source &&
+            "val groupTerminal = controller.group.disbanding || controller.group.isRetired" in source &&
                 "val canEdit = controller.canEditGroupSettings" in source &&
-                Regex("""isSelfAdmin &&\s*!group\.disbanding &&\s*!group\.disbanded""").containsMatchIn(editor) &&
+                Regex("""isSelfAdmin &&\s*!group\.disbanding &&\s*!group\.isRetired""").containsMatchIn(editor) &&
                 "!mutationsBlocked && controller.membersLoaded && !groupTerminal" in source,
         )
     }

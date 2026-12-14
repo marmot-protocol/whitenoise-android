@@ -34,7 +34,7 @@ class PlaybackPlaintextPurgeTest {
     fun namesRoundTripThroughTheSharedWriterFormat() {
         val name = playbackPlaintextFileName("ab12", 3, 7uL, "m4a")
 
-        assertEquals("ab12-3-7.m4a", name)
+        assertEquals("ab12-3-7.v2.m4a", name)
         assertEquals(PlaybackPlaintextName("ab12", 3, 7uL), parsePlaybackPlaintextName(name))
         assertEquals(PlaybackPlaintextName("ab12", 3, 7uL), parsePlaybackPlaintextName("$name.cache-4--1234.tmp"))
         assertEquals(PlaybackPlaintextName("ab12", 3, 7uL), parsePlaybackPlaintextName("$name.cache-4-1234.tmp"))
@@ -46,6 +46,16 @@ class PlaybackPlaintextPurgeTest {
         assertEquals("a malformed hash is left out of the name", name, malformed)
         assertNull(parsePlaybackPlaintextName("vidmeta-123.tmp"))
         assertNull(parsePlaybackPlaintextName("ab12-x-7.m4a"))
+    }
+
+    /** Upgrading the player must not strand unverified plaintext or partial publications after deletion. */
+    @Test
+    fun purgeStillRecognizesUnversionedCopiesAndTheirTemporaryFiles() {
+        val oldVoice = file(voice, "abc-0-1.m4a")
+        val oldVideo = file(video, "def-3-2-$HASH_A.mp4.cache-4--9.tmp")
+        purgeMessagePlaybackPlaintext(root, setOf("abc"), setOf(HASH_A))
+        assertFalse(oldVoice.exists())
+        assertFalse(oldVideo.exists())
     }
 
     /** A purge deletes exactly the named messages' copies in both directories. */

@@ -134,17 +134,32 @@ internal suspend fun WhiteNoiseAppState.sendNotificationReply(
                     completionStore.markCommittedMessage(completionKey, committedMessageId)
                 }
             if (!committed) return@withGroupCommitLock NotificationReplySendOutcome.RetryableFailure
-            if (summary.acceptDisposition == SendAcceptDispositionFfi.ACCEPTED_PENDING) {
-                NotificationReplySendOutcome.AcceptedPending
-            } else {
-                NotificationReplySendOutcome.Sent
-            }
+            committedReplyOutcome(summary.acceptDisposition)
         }
     }.onFailure {
         appStateDebug(it) {
             "notification reply failed for group=${group.take(REPLY_LOG_GROUP_LENGTH)}: ${it.readableMessage()}"
         }
     }.getOrElse(::notificationReplySendFailureOutcome)
+        .also { refreshAfterCommittedReply(it) }
+}
+
+/** Even a pending accepted send is committed for notification retry purposes. */
+private fun committedReplyOutcome(disposition: SendAcceptDispositionFfi) =
+    if (disposition == SendAcceptDispositionFfi.ACCEPTED_PENDING) {
+        NotificationReplySendOutcome.AcceptedPending
+    } else {
+        NotificationReplySendOutcome.Sent
+    }
+
+/** Schedule retained expiry before WorkManager relinquishes the process after an inline reply. */
+private suspend fun WhiteNoiseAppState.refreshAfterCommittedReply(result: NotificationReplySendOutcome) {
+    if (result == NotificationReplySendOutcome.Sent ||
+        result == NotificationReplySendOutcome.AcceptedPending ||
+        result == NotificationReplySendOutcome.AlreadyCommitted
+    ) {
+        retentionWakes.afterBackgroundChange(this)
+    }
 }
 
 /** Returns a terminal refusal outcome when [body] violates length or outgoing-secret policy. */
@@ -274,6 +289,7 @@ internal suspend fun WhiteNoiseAppState.markNotificationMessageReadIfAllowed(
                 }
             }
         result?.let { admitted ->
+            retentionWakes.afterBackgroundChange(this)
             val row = admitted.getOrThrow()
             if (!attachedChatList.applyChatListRowFromMarkRead(accountRef, row)) {
                 reconcileAccountUnreadAfterNotificationMarkRead(accountRef, cursorAdvanced = row != null)
