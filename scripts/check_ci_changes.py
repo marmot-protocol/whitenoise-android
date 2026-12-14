@@ -175,11 +175,12 @@ def screenshot_inputs_diff(raw):
             continue
         name = parts[-1]
         is_jvm_test = parts[2].startswith(b'test')
+        is_leaf_jvm_test = is_jvm_test and name.endswith((b'Test.kt', b'Test.java'))
         if is_jvm_test and name.endswith((b'.kt', b'.java')):
             touched_tests.add(name.rsplit(b'.', 1)[0].decode('utf-8'))
         if (parts[3] in {b'res', b'snapshots'}
-                or b'screenshot' in parts[4:-1]
-                or (not is_jvm_test
+                or b'screenshot' in encoded.lower()
+                or (not is_leaf_jvm_test
                     and any(part in {b'ui', b'widget', b'translation', b'share', b'notifications'}
                             for part in parts[4:-1]))
                 or name.startswith(b'MainActivity')
