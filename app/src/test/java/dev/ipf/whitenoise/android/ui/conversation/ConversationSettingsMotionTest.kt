@@ -12,12 +12,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
@@ -31,7 +34,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.ui.common.nativePageBodyPresence
 import dev.ipf.whitenoise.android.ui.common.surfaceMorphShape
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
 import dev.ipf.whitenoise.android.ui.settings.SettingsCardMorph
@@ -39,6 +41,7 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
 import dev.ipf.whitenoise.android.ui.settings.rememberSettingsNativeSurface
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -56,10 +59,74 @@ class ConversationSettingsMotionTest {
     @get:Rule val rule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
+    /**
+     * Samples the rendered conversation header, transcript and incoming page on every frame. The outgoing
+     * conversation clears before any of either settings page shows: opening, closing, and when a leg reverses
+     * before or after the midpoint.
+     */
     @Test
-    fun theLiveViewportFadesInBothDirectionsAtItsNativeCoordinates() {
+    fun outgoingConversationAndIncomingPageNeverShowTogether() {
         val route = mutableStateOf<ConversationSettingsRoute?>(null)
         val owner = mutableStateOf("first")
+        val motion = setFadeThroughContent(route, owner)
+        rule.onNodeWithTag("message").assertIsDisplayed()
+        rule.mainClock.autoAdvance = false
+        fun show(destination: ConversationSettingsRoute?) =
+            rule.runOnUiThread {
+                route.value = destination
+                Snapshot.sendApplyNotifications()
+            }
+        val progress = { rule.runOnIdle { motion().progress } }
+
+        show(ConversationSettingsRoute.Details)
+        val detailsOpening = recordFrames(SETTLE_FRAMES)
+        val inks = InkSamples(rule.onNodeWithTag("settings-action").fetchSemanticsNode().boundsInRoot.center)
+        inks.assertLeg("details opening", detailsOpening, opening = true)
+        inks.assertSettled(detailsOpening.last(), conversation = false)
+
+        pressPageBack()
+        val detailsClosing = recordFrames(SETTLE_FRAMES)
+        inks.assertLeg("details closing", listOf(detailsOpening.last()) + detailsClosing, opening = false)
+        inks.assertSettled(detailsClosing.last(), conversation = true)
+
+        // Reverse before the midpoint, while only the outgoing conversation is fading.
+        show(ConversationSettingsRoute.Composer)
+        val composerEarly = recordFramesWhile { progress() <= 0f }
+        assertTrue("composer reversal must start before the midpoint", progress() in 0.01f..0.5f)
+        show(null)
+        val composerReversed = recordFrames(SETTLE_FRAMES)
+        inks.assertLeg("composer early opening", composerEarly, opening = true)
+        inks.assertLeg("composer early reversal", listOf(composerEarly.last()) + composerReversed, opening = false)
+        inks.assertSettled(composerReversed.last(), conversation = true)
+
+        // Reverse after the midpoint, through the page's own Back, while the page is fading in.
+        show(ConversationSettingsRoute.Details)
+        val detailsLate = recordFramesWhile { progress() <= 0.5f }
+        assertTrue("details reversal must start after the midpoint", progress() in 0.5f..0.99f)
+        pressPageBack()
+        val detailsReversed = recordFrames(SETTLE_FRAMES)
+        inks.assertLeg("details late opening", detailsLate, opening = true)
+        inks.assertLeg("details late reversal", listOf(detailsLate.last()) + detailsReversed, opening = false)
+        inks.assertSettled(detailsReversed.last(), conversation = true)
+        assertTrue("the conversation must fade, not cut", inks.sawPartialConversation)
+        assertTrue("the page must fade, not cut", inks.sawPartialPage)
+
+        // A replacement owner starts settled on its route instead of fading in the previous transcript.
+        show(ConversationSettingsRoute.Composer)
+        advanceFrames(6)
+        rule.runOnUiThread {
+            owner.value = "replacement"
+            Snapshot.sendApplyNotifications()
+        }
+        advanceFrames(1)
+        assertEquals(0f, messageRed(), 0.01f)
+    }
+
+    /** A conversation header and transcript stand-in beneath a settings page, each drawn by its production owner. */
+    private fun setFadeThroughContent(
+        route: MutableState<ConversationSettingsRoute?>,
+        owner: MutableState<String>,
+    ): () -> ConversationSettingsMotion {
         lateinit var motion: ConversationSettingsMotion
         rule.setContent {
             WhiteNoiseTheme(darkTheme = true, amoled = true) {
@@ -68,13 +135,20 @@ class ConversationSettingsMotionTest {
                     motion = rememberConversationSettingsMotion(route.value, owner.value, morph, animate = true)
                     ConversationSettingsPage(motion, Modifier) {
                         SettingsScaffold(title = "Chat settings", onBack = { route.value = null }) {
-                            Box(Modifier.size(40.dp).testTag("settings-action").clickable {})
+                            Box(Modifier.size(40.dp).background(Color.Green).testTag("settings-action").clickable {})
                         }
                     }
                     if (motion.keepTranscript) {
                         ConversationSettingsLayer(Modifier.fillMaxSize(), motion.transcriptActive) {
-                            val host = Modifier.padding(start = 32.dp, top = 160.dp)
-                            Box(host.conversationSettingsBody(motion)) {
+                            CompositionLocalProvider(LocalConversationSettingsMotion provides motion) {
+                                ConversationHeaderFrame(
+                                    header = {
+                                        Box(Modifier.padding(start = 200.dp, top = 8.dp).size(32.dp).background(Color.Blue))
+                                    },
+                                    playbackTransport = {},
+                                )
+                            }
+                            Box(Modifier.padding(start = 32.dp, top = 160.dp).conversationSettingsBody(motion)) {
                                 Box(Modifier.size(32.dp).background(Color.Red).testTag("message"))
                             }
                         }
@@ -82,58 +156,84 @@ class ConversationSettingsMotionTest {
                 }
             }
         }
-        rule.onNodeWithTag("message").assertIsDisplayed()
-        assertEquals(1f, messageRed(), 0.01f)
-        rule.mainClock.autoAdvance = false
-        rule.runOnUiThread {
-            route.value = ConversationSettingsRoute.Details
-            Snapshot.sendApplyNotifications()
-        }
-        assertEquals(1f, motion.bodyAlpha, 0f)
-        repeat(40) {
-            advanceFrames(1)
-            val outgoing = motion.bodyAlpha
-            val incoming = nativePageBodyPresence(motion.progress, destination = true)
-            assertTrue("outgoing=$outgoing overlaps incoming=$incoming", outgoing == 0f || incoming == 0f)
-        }
-        rule.runOnUiThread {
-            route.value = null
-            Snapshot.sendApplyNotifications()
-        }
-        rule.mainClock.advanceTimeBy(1_000L)
-        assertEquals(1f, motion.bodyAlpha, 0f)
-        rule.runOnUiThread {
-            route.value = ConversationSettingsRoute.Details
-            Snapshot.sendApplyNotifications()
-        }
-        advanceFrames(6)
-        val openingRed = messageRed()
-        assertTrue("opening transcript red=$openingRed", openingRed in 0.02f..0.98f)
-        rule.onNodeWithTag("message").assertDoesNotExist()
-        rule.onNodeWithTag("settings-action").assertDoesNotExist()
-        rule.onNodeWithContentDescription(context.getString(R.string.back)).assertIsDisplayed().performClick()
-        rule.runOnIdle { Snapshot.sendApplyNotifications() }
-        advanceFrames(4)
-        val reversingRed = messageRed()
-        assertTrue("reversing transcript red=$reversingRed", reversingRed in 0.02f..0.98f)
-        rule.mainClock.advanceTimeBy(1_000L)
-        assertEquals(1f, messageRed(), 0.01f)
-        rule.onNodeWithTag("message").assertIsDisplayed()
-
-        rule.runOnUiThread {
-            route.value = ConversationSettingsRoute.Composer
-            Snapshot.sendApplyNotifications()
-        }
-        advanceFrames(6)
-        val composerRed = messageRed()
-        assertTrue("composer settings opening transcript red=$composerRed", composerRed in 0.02f..0.98f)
-        rule.runOnUiThread {
-            owner.value = "replacement"
-            Snapshot.sendApplyNotifications()
-        }
-        advanceFrames(1)
-        assertEquals(0f, messageRed(), 0.01f)
+        return { motion }
     }
+
+    private fun pressPageBack() {
+        rule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
+        rule.runOnIdle { Snapshot.sendApplyNotifications() }
+    }
+
+    private fun recordFramesWhile(condition: () -> Boolean): List<ImageBitmap> {
+        val frames = mutableListOf<ImageBitmap>()
+        while (frames.isEmpty() || condition() && frames.size < SETTLE_FRAMES) frames += recordFrames(1)
+        return frames
+    }
+
+    private fun recordFrames(count: Int): List<ImageBitmap> =
+        List(count) {
+            advanceFrames(1)
+            rule.onRoot().captureToImage()
+        }
+
+    /** Ink of each pure-colour marker over the neutral backgrounds; the other channels cancel the background. */
+    private class InkSamples(
+        private val page: Offset,
+    ) {
+        var sawPartialConversation = false
+        var sawPartialPage = false
+
+        fun assertLeg(
+            leg: String,
+            frames: List<ImageBitmap>,
+            opening: Boolean,
+        ) {
+            var previous: Ink? = null
+            frames.forEachIndexed { index, frame ->
+                val ink = ink(frame)
+                val at = "$leg frame $index: $ink"
+                assertFalse("header overlaps the page at $at", ink.header > VISIBLE && ink.page > VISIBLE)
+                assertFalse("transcript overlaps the page at $at", ink.transcript > VISIBLE && ink.page > VISIBLE)
+                previous?.let { last ->
+                    val direction = if (opening) 1f else -1f
+                    assertTrue("page reversed direction at $at", (ink.page - last.page) * direction >= -STEP)
+                    assertTrue("transcript reversed direction at $at", (last.transcript - ink.transcript) * direction >= -STEP)
+                }
+                sawPartialConversation = sawPartialConversation || ink.transcript in VISIBLE..1f - VISIBLE
+                sawPartialPage = sawPartialPage || ink.page in VISIBLE..1f - VISIBLE
+                previous = ink
+            }
+        }
+
+        fun assertSettled(
+            frame: ImageBitmap,
+            conversation: Boolean,
+        ) {
+            val ink = ink(frame)
+            val expected = if (conversation) 1f else 0f
+            assertEquals("settled header $ink", expected, ink.header, VISIBLE)
+            assertEquals("settled transcript $ink", expected, ink.transcript, VISIBLE)
+            assertEquals("settled page $ink", 1f - expected, ink.page, VISIBLE)
+        }
+
+        private fun ink(frame: ImageBitmap): Ink {
+            val pixels = frame.toPixelMap()
+            val header = pixels[216, 24]
+            val transcript = pixels[48, 176]
+            val page = pixels[page.x.toInt(), page.y.toInt()]
+            return Ink(
+                header = header.blue - maxOf(header.red, header.green),
+                transcript = transcript.red - maxOf(transcript.green, transcript.blue),
+                page = page.green - maxOf(page.red, page.blue),
+            )
+        }
+    }
+
+    private data class Ink(
+        val header: Float,
+        val transcript: Float,
+        val page: Float,
+    )
 
     @Test
     fun measuredDetailsEdgeMovesInBothDirectionsInAmoled() {
@@ -251,4 +351,11 @@ class ConversationSettingsMotionTest {
             .captureToImage()
             .toPixelMap()[48, 176]
             .red
+
+    private companion object {
+        /** Long enough for the 280 ms opening and 230 ms closing legs to settle at 16 ms frames. */
+        const val SETTLE_FRAMES = 24
+        const val VISIBLE = 0.02f
+        const val STEP = 0.01f
+    }
 }

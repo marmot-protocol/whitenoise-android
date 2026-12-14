@@ -99,7 +99,7 @@ internal class ConversationSettingsMotion(
             1f
         }
 
-    /** Finishes fading before the incoming page's headers and body become visible (they start at the midpoint). */
+    /** The conversation header and transcript clear by the midpoint, where the incoming page starts to appear. */
     val bodyAlpha get() = nativePageBodyPresence(progress, destination = false)
 
     /** Capture the real source before the activation dismisses the keyboard or popup. */
@@ -261,7 +261,8 @@ private fun ContentDrawScope.drawConversationSettings(
     val header = body.nativeBounds?.top
     val bodyTop = header?.let { (it - motion.host.top).coerceIn(0f, size.height) } ?: 0f
     val bubble = motion.bubble()
-    val pageAlpha = if (bubble == null) progress else nativePageBodyPresence(progress, destination = true)
+    // The outgoing conversation fades on the mirrored curve, so the two pages never show at once.
+    val pageAlpha = nativePageBodyPresence(progress, destination = true)
     if (bodyTop > 0f && pageAlpha > 0f) {
         clipRect(bottom = bodyTop) {
             drawAtAlpha(Rect(0f, 0f, size.width, bodyTop), pageAlpha) { this@drawConversationSettings.drawContent() }
@@ -291,6 +292,13 @@ internal fun Modifier.conversationSettingsBody(motion: ConversationSettingsMotio
     graphicsLayer {
         alpha = motion.bodyAlpha
     }
+
+/** The conversation header leaves with its transcript instead of staying under the incoming page title. */
+@Composable
+internal fun Modifier.conversationSettingsHeader(): Modifier {
+    val motion = LocalConversationSettingsMotion.current ?: return this
+    return conversationSettingsBody(motion)
+}
 
 /** The contour carries the composer's outline while the native input remains in its own layer. */
 @Composable
