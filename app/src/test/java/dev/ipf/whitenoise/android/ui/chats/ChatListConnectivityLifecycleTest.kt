@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.chats
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,16 +18,26 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AccountRecoveryStatusFfi
+import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
+import dev.ipf.whitenoise.android.state.AccountCatchUpOutcome
+import dev.ipf.whitenoise.android.state.AccountCatchUpResult
+import dev.ipf.whitenoise.android.state.ChatListConnectionOwner
 import dev.ipf.whitenoise.android.state.ChatListConnectionPhase
 import dev.ipf.whitenoise.android.state.ChatListConnectionState
 import dev.ipf.whitenoise.android.state.ConnectivitySignals
+import dev.ipf.whitenoise.android.state.GroupSyncStatus
 import dev.ipf.whitenoise.android.state.beginReadinessRefresh
+import dev.ipf.whitenoise.android.state.messageRecovery
 import dev.ipf.whitenoise.android.ui.navigation.ShellNavDisplay
 import dev.ipf.whitenoise.android.ui.navigation.ShellRoute
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -376,6 +387,185 @@ class ChatListConnectivityLifecycleTest {
         assertEquals("returning from Settings within the same foreground is not a resume", 1, foregroundCount)
     }
 
+    /**
+     * Readiness and message recovery are separate facts (#5280). A local chat-list update and an ordinary catch-up
+     * return each make the connection ready, but the list keeps showing that it is catching up until a recovery status
+     * read that began after this reconnect reports nothing left to recover. A read already in flight when readiness
+     * arrived cannot settle it, and a second reconnect needs its own read.
+     */
+    @Test fun reconnectKeepsCatchingUpUntilAFreshRecoveryReadSettles() {
+        val fixture = RecoveryFixture()
+        composeRule.setContent { fixture.Content() }
+        composeRule.runOnUiThread { fixture.owner.beginSessionAttempt(ACCOUNT, bindEpoch = 1L) }
+        composeRule.waitForIdle()
+        assertEquals(ConnectivityBannerState.Connecting, fixture.renderedStates.last())
+        val staleRead = fixture.takeRead()
+
+        // A chat-list window or group update (a draft edit, a mute expiry) only proves the connection.
+        composeRule.runOnUiThread { fixture.owner.noteLiveUpdate(fixture.owner.state) }
+        composeRule.waitForIdle()
+        assertEquals(ChatListConnectionPhase.Ready, fixture.owner.state.phase)
+        fixture.assertCatchingUp()
+
+        // The read that was already running when readiness arrived describes the time before the reconnect.
+        composeRule.runOnUiThread { staleRead.complete(recoveryStatus(catchingUp = false)) }
+        composeRule.waitForIdle()
+        fixture.assertCatchingUp()
+
+        composeRule.runOnUiThread { fixture.takeRead().complete(recoveryStatus(catchingUp = true)) }
+        composeRule.waitForIdle()
+        fixture.assertCatchingUp()
+
+        fixture.settleWithFreshRead()
+
+        // A second reconnect: the catch-up return makes the connection ready but does not prove recovery.
+        fixture.renderedStates.clear()
+        composeRule.runOnUiThread {
+            fixture.online = false
+            fixture.owner.invalidate(PerformancePhase.CONNECTION_NETWORK_LOST)
+        }
+        composeRule.waitForIdle()
+        assertEquals(ConnectivityBannerState.Offline, fixture.renderedStates.last())
+        composeRule.runOnUiThread {
+            fixture.online = true
+            fixture.owner.refresh(presentAttempt = true)
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, fixture.catchUpRequests)
+        assertEquals(ChatListConnectionPhase.Ready, fixture.owner.state.phase)
+        fixture.assertCatchingUp()
+
+        fixture.settleWithFreshRead()
+    }
+
+    /** A pending reconnect never carries over to another account, and the new account needs its own read. */
+    @Test fun accountSwitchDuringCatchingUpNeedsTheNewAccountsOwnRead() {
+        val fixture = RecoveryFixture()
+        composeRule.setContent { fixture.Content() }
+        composeRule.runOnUiThread {
+            fixture.owner.beginSessionAttempt(ACCOUNT, bindEpoch = 1L)
+            fixture.owner.noteLiveUpdate(fixture.owner.state)
+        }
+        composeRule.waitForIdle()
+        fixture.assertCatchingUp()
+
+        composeRule.runOnUiThread {
+            fixture.accountRef = OTHER_ACCOUNT
+            fixture.owner.reset(OTHER_ACCOUNT, bindEpoch = 2L)
+        }
+        composeRule.waitForIdle()
+        assertEquals(ConnectivityBannerState.Hidden, fixture.renderedStates.last())
+        composeRule.runOnUiThread {
+            fixture.owner.beginSessionAttempt(OTHER_ACCOUNT, bindEpoch = 2L)
+            fixture.owner.noteLiveUpdate(fixture.owner.state)
+        }
+        composeRule.waitForIdle()
+        fixture.assertCatchingUp()
+
+        fixture.settleWithFreshRead()
+    }
+
+    /** A real readiness owner and recovery status reader behind the production banner presentation. */
+    private inner class RecoveryFixture {
+        var online by mutableStateOf(true)
+        var accountRef by mutableStateOf(ACCOUNT)
+        var catchUpRequests = 0
+        private var recoveryReadRequests = 0
+
+        /** Each running read, with how many reconnects had asked for a read when it began. */
+        private val reads = ArrayDeque<Pair<CompletableDeferred<AccountRecoveryStatusFfi>, Int>>()
+        val renderedStates = mutableListOf<ConnectivityBannerState>()
+        val groupSync = GroupSyncStatus(clock = { 0L })
+        val owner =
+            ChatListConnectionOwner(
+                runtimeGeneration = { RUNTIME_GENERATION },
+                hasValidatedInternet = { online },
+                launchCatchUpRequest = {
+                    catchUpRequests += 1
+                    CompletableDeferred(AccountCatchUpResult(AccountCatchUpOutcome.Succeeded))
+                },
+                hasCurrentSubscriptions = { true },
+            )
+
+        /** Mounts the visible account's recovery reads and the banner, recording every committed state. */
+        @Composable
+        @Suppress("FunctionNaming")
+        fun Content() {
+            val account = accountRef
+            LaunchedEffect(account) {
+                groupSync.runReads(account) {
+                    val read = CompletableDeferred<AccountRecoveryStatusFfi>()
+                    reads.addLast(read to recoveryReadRequests)
+                    read.await()
+                }
+            }
+            val target =
+                connectivityBannerTarget(
+                    hasValidatedInternet = online,
+                    activeAccountRef = account,
+                    runtimeGeneration = RUNTIME_GENERATION,
+                    connectionState = owner.state,
+                )
+            val displayed =
+                rememberConnectivityBannerPresentation(
+                    owner = owner,
+                    accountRef = account,
+                    runtimeGeneration = RUNTIME_GENERATION,
+                    target = target,
+                    recoveryEvidence = { floor -> groupSync.factsFor(account).messageRecovery(floor) },
+                    requestRecoveryRead = {
+                        recoveryReadRequests += 1
+                        groupSync.requestRecoveryRead()
+                    },
+                ).displayed
+            SideEffect { renderedStates.add(displayed) }
+            WhiteNoiseTheme { ChatListInlineConnectivityIndicator(displayed) }
+        }
+
+        /** The oldest recovery status read still waiting for MDK. */
+        fun takeRead(): CompletableDeferred<AccountRecoveryStatusFfi> = takeReadWithStart().first
+
+        private fun takeReadWithStart(): Pair<CompletableDeferred<AccountRecoveryStatusFfi>, Int> {
+            var read: Pair<CompletableDeferred<AccountRecoveryStatusFfi>, Int>? = null
+            composeRule.runOnUiThread { read = reads.removeFirstOrNull() }
+            return checkNotNull(read) { "no recovery status read is running" }
+        }
+
+        /** The list shows catching up, announces it, and has not claimed a completed reconnect. */
+        fun assertCatchingUp() {
+            assertEquals(ConnectivityBannerState.CatchingUp, renderedStates.last())
+            assertFalse(ConnectivityBannerState.JustConnected in renderedStates)
+            composeRule.onNodeWithText(context.getString(R.string.connectivity_catching_up)).assertExists()
+            composeRule.onNodeWithText(context.getString(R.string.connectivity_connected)).assertDoesNotExist()
+        }
+
+        /**
+         * MDK reports nothing catching up. Reads that began before the latest reconnect asked for one leave the list
+         * catching up; the first read that began after it flashes Connected and then clears.
+         */
+        fun settleWithFreshRead() {
+            composeRule.runOnUiThread {
+                groupSync.onRuntimeEvent(MarmotEventFfi.RecoveryStatusChanged("account-id", accountRef))
+            }
+            composeRule.waitForIdle()
+            repeat(MAX_READS_TO_SETTLE) {
+                val (read, requestsAtStart) = takeReadWithStart()
+                composeRule.runOnUiThread { read.complete(recoveryStatus(catchingUp = false)) }
+                composeRule.waitForIdle()
+                if (requestsAtStart == recoveryReadRequests) {
+                    assertTrue(ConnectivityBannerState.JustConnected in renderedStates)
+                    assertEquals(ConnectivityBannerState.Hidden, renderedStates.last())
+                    return
+                }
+                assertCatchingUp()
+            }
+            error("no recovery status read began after the reconnect")
+        }
+    }
+
+    private fun recoveryStatus(catchingUp: Boolean) =
+        AccountRecoveryStatusFfi(if (catchingUp) listOf("abcdef01") else emptyList(), false, emptyList())
+
     /** Retained readiness and source counters around the production lifecycle effects. */
     private class HealthyResumeFixture {
         val lifecycleOwner = StartedLifecycleOwner()
@@ -459,6 +649,8 @@ class ChatListConnectivityLifecycleTest {
 
     private companion object {
         const val ACCOUNT = "personal"
+        const val OTHER_ACCOUNT = "work"
         const val RUNTIME_GENERATION = 9
+        const val MAX_READS_TO_SETTLE = 4
     }
 }

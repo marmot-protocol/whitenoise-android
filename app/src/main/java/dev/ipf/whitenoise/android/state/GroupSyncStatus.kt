@@ -13,6 +13,7 @@ import dev.ipf.marmotkit.MarmotEventFfi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** The sync warnings a chat can show. */
@@ -47,8 +48,9 @@ internal const val GROUP_SYNC_REFUSAL_THROTTLE_MS = 10_000L
 internal const val GROUP_SYNC_STALL_TTL_MS = 24 * 60 * 60_000L
 
 /**
- * One account's sync facts. [noticeGroups] comes from MDK's recovery status read. [refusedAt] and [stalledAt]
- * come from one-time events. Group ids are lowercase hex. Times are
+ * One account's sync facts. [noticeGroups] and [catchingUp] come from MDK's recovery status read; [readRequest] is
+ * the read request that read began at, so a caller can tell a read that began after its own request from an older
+ * one. [refusedAt] and [stalledAt] come from one-time events. Group ids are lowercase hex. Times are
  * [SystemClock.elapsedRealtime].
  */
 @Immutable
@@ -56,7 +58,36 @@ internal data class GroupSyncFacts(
     val noticeGroups: Set<String> = emptySet(),
     val refusedAt: Map<String, Long> = emptyMap(),
     val stalledAt: Map<String, Long> = emptyMap(),
+    val catchingUp: Boolean = false,
+    val readRequest: Long = NO_RECOVERY_READ,
 )
+
+/** [GroupSyncFacts.readRequest] before any recovery status read has succeeded. */
+internal const val NO_RECOVERY_READ = -1L
+
+/** What MDK's recovery status says about message recovery since a caller's read request. */
+internal enum class MessageRecoveryEvidence {
+    /** No read that began at or after the request has succeeded yet. */
+    Unknown,
+
+    /** MDK still lists a group or the inbox as catching up on history. */
+    Outstanding,
+
+    /** MDK lists nothing catching up. */
+    Settled,
+}
+
+/**
+ * Message recovery as of reads that began at or after [readFloor]. A null floor, or only older reads, is
+ * [MessageRecoveryEvidence.Unknown]:
+ * a chat-list window, a group update or a catch-up return never stands in for this read.
+ */
+internal fun GroupSyncFacts?.messageRecovery(readFloor: Long?): MessageRecoveryEvidence =
+    when {
+        this == null || readFloor == null || readRequest < readFloor -> MessageRecoveryEvidence.Unknown
+        catchingUp -> MessageRecoveryEvidence.Outstanding
+        else -> MessageRecoveryEvidence.Settled
+    }
 
 /** Whether the group has a group-scoped history notice in the latest successful read. */
 internal fun GroupSyncFacts?.hasNotice(group: String): Boolean = this != null && group.lowercase() in noticeGroups
@@ -191,11 +222,11 @@ internal class GroupSyncStatus(
         while (true) {
             val request = readRequests.value
             val status = runCatchingCancellable { read() }.getOrNull()
-            if (status != null) applyRead(owner, status)
+            if (status != null) applyRead(owner, status, request)
             val wait =
                 when {
                     status == null -> GROUP_SYNC_READ_RETRY_MS
-                    status.catchingUpGroupIdsHex.isNotEmpty() -> GROUP_SYNC_REREAD_MS
+                    status.isCatchingUp() -> GROUP_SYNC_REREAD_MS
                     else -> null
                 }
             if (wait == null) {
@@ -221,15 +252,29 @@ internal class GroupSyncStatus(
         }
     }
 
-    /** Applies notices only while this read still belongs to the visible account. */
+    /** Applies notices and catch-up only while this read still belongs to the visible account. */
     private fun applyRead(
         owner: ReadOwner,
         status: AccountRecoveryStatusFfi,
+        request: Long,
     ) {
         update(owner.accountRef, owner) { facts ->
-            facts.copy(noticeGroups = status.notices.mapNotNullTo(mutableSetOf()) { it.groupIdHex?.lowercase() })
+            facts.copy(
+                noticeGroups = status.notices.mapNotNullTo(mutableSetOf()) { it.groupIdHex?.lowercase() },
+                catchingUp = status.isCatchingUp(),
+                readRequest = request,
+            )
         }
     }
+
+    /**
+     * Asks the visible account's read loop for a fresh recovery status read and returns the floor a read must have
+     * begun at to count as evidence for the caller. The floor always moves, so a read that began earlier never counts;
+     * a read loop that has not started yet begins at the floor.
+     */
+    fun requestRecoveryRead(): Long = readRequests.updateAndGet { it + 1 }
+
+    private fun AccountRecoveryStatusFfi.isCatchingUp(): Boolean = catchingUpGroupIdsHex.isNotEmpty() || inboxCatchingUp
 
     private fun requestRead(accountRef: String) {
         val current = synchronized(lock) { readOwner?.accountRef == accountRef }

@@ -138,6 +138,65 @@ class GroupSyncStatusTest {
             assertFalse(status.factsFor(ALICE).hasNotice(GROUP))
         }
 
+    /** Only a read that began at or after the caller's floor reports message recovery; an older one stays unknown. */
+    @Test
+    fun recoveryEvidenceIgnoresReadsBeganBeforeTheFloor() =
+        runTest {
+            val reads = Channel<CompletableDeferred<AccountRecoveryStatusFfi>>(Channel.UNLIMITED)
+            backgroundScope.launch {
+                status.runReads(ALICE) {
+                    val read = CompletableDeferred<AccountRecoveryStatusFfi>()
+                    reads.send(read)
+                    read.await()
+                }
+            }
+            runCurrent()
+            val olderRead = reads.receive()
+            val floor = status.requestRecoveryRead()
+
+            olderRead.complete(recovery())
+            runCurrent()
+            assertEquals(MessageRecoveryEvidence.Unknown, status.factsFor(ALICE).messageRecovery(floor))
+            assertEquals(MessageRecoveryEvidence.Unknown, status.factsFor(ALICE).messageRecovery(null))
+
+            reads.receive().complete(recovery(catchingUp = listOf(GROUP)))
+            runCurrent()
+            assertEquals(MessageRecoveryEvidence.Outstanding, status.factsFor(ALICE).messageRecovery(floor))
+
+            status.onRuntimeEvent(MarmotEventFfi.RecoveryStatusChanged(ACCOUNT_ID, ALICE))
+            runCurrent()
+            reads.receive().complete(recovery())
+            runCurrent()
+            assertEquals(MessageRecoveryEvidence.Settled, status.factsFor(ALICE).messageRecovery(floor))
+            assertEquals(
+                MessageRecoveryEvidence.Unknown,
+                status.factsFor(ALICE).messageRecovery(status.requestRecoveryRead()),
+            )
+        }
+
+    /** The inbox catching up keeps recovery outstanding and rereads on the catching-up cadence. */
+    @Test
+    fun inboxCatchingUpIsOutstanding() =
+        runTest {
+            var reads = 0
+            var inbox = true
+            backgroundScope.launch {
+                status.runReads(ALICE) {
+                    reads++
+                    AccountRecoveryStatusFfi(emptyList(), inbox, emptyList())
+                }
+            }
+            val floor = status.requestRecoveryRead()
+            runCurrent()
+            assertEquals(MessageRecoveryEvidence.Outstanding, status.factsFor(ALICE).messageRecovery(floor))
+
+            inbox = false
+            advanceTimeBy(GROUP_SYNC_REREAD_MS + 1)
+            runCurrent()
+            assertEquals(2, reads)
+            assertEquals(MessageRecoveryEvidence.Settled, status.factsFor(ALICE).messageRecovery(floor))
+        }
+
     /** A change event for an account that is not being read does not trigger a read. */
     @Test
     fun otherAccountChangeDoesNotRead() =

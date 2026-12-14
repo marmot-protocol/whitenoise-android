@@ -35,7 +35,9 @@ import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.state.ChatListConnectionPhase
 import dev.ipf.whitenoise.android.state.ChatListConnectionState
 import dev.ipf.whitenoise.android.state.ChatsController
+import dev.ipf.whitenoise.android.state.MessageRecoveryEvidence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.messageRecovery
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.CloudOff
 import kotlinx.coroutines.delay
@@ -45,8 +47,11 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 
-/** Banner states. Steady-state connected renders nothing — transient only. */
-internal enum class ConnectivityBannerState { Hidden, Offline, Connecting, JustConnected }
+/**
+ * Banner states. Steady-state connected renders nothing — transient only. [CatchingUp] follows a reconnect while
+ * MDK has not yet confirmed that message recovery finished; only that confirmation earns [JustConnected].
+ */
+internal enum class ConnectivityBannerState { Hidden, Offline, Connecting, CatchingUp, JustConnected }
 
 /** Maps rendered status to a closed diagnostic label without user-controlled display text. */
 private fun ConnectivityBannerState.diagnosticPhase(): PerformancePhase =
@@ -54,15 +59,23 @@ private fun ConnectivityBannerState.diagnosticPhase(): PerformancePhase =
         ConnectivityBannerState.Hidden -> PerformancePhase.CONNECTION_BANNER_HIDDEN
         ConnectivityBannerState.Offline -> PerformancePhase.CONNECTION_BANNER_OFFLINE
         ConnectivityBannerState.Connecting -> PerformancePhase.CONNECTION_BANNER_CONNECTING
+        ConnectivityBannerState.CatchingUp -> PerformancePhase.CONNECTION_BANNER_CATCHING_UP
         ConnectivityBannerState.JustConnected -> PerformancePhase.CONNECTION_BANNER_CONNECTED
     }
 
 internal enum class ConnectivityBannerTarget { Offline, NoAttempt, Connecting, Connected }
 
+/**
+ * [recovery] is the message-recovery input this presentation was reduced from. [recoveryReadFloor] is the recovery
+ * status read requested once the current reconnect reached [ConnectivityBannerTarget.Connected]; only reads that
+ * began at or after it can settle the reconnect.
+ */
 internal data class ConnectivityBannerPresentation(
     val displayed: ConnectivityBannerState,
     val recoveryPending: Boolean,
     val target: ConnectivityBannerTarget,
+    val recovery: MessageRecoveryEvidence = MessageRecoveryEvidence.Settled,
+    val recoveryReadFloor: Long? = null,
 )
 
 /** Raw target from independent internet, active-attempt, and application-ready inputs. */
@@ -110,47 +123,58 @@ internal fun relaysConnectedOnNetworkChange(
 
 /**
  * Shapes the raw target into display state while remembering an unresolved
- * problem across a no-attempt interval. Only explicit application readiness
- * can consume that pending recovery and flash JustConnected; a failed attempt
- * merely hides Connecting and cannot manufacture a success transition.
+ * problem across a no-attempt interval. Connection readiness and message
+ * recovery are separate facts: readiness from a chat-list window, a group
+ * update or a catch-up return only reaches [ConnectivityBannerState.CatchingUp].
+ * The pending recovery is consumed, with a JustConnected flash, only once
+ * [recovery] is [MessageRecoveryEvidence.Settled] for this reconnect. A failed
+ * attempt merely hides Connecting and cannot manufacture a success transition.
  */
 internal fun connectivityBannerNext(
     previous: ConnectivityBannerPresentation,
     target: ConnectivityBannerTarget,
+    recovery: MessageRecoveryEvidence = MessageRecoveryEvidence.Settled,
 ): ConnectivityBannerPresentation =
     when (target) {
         ConnectivityBannerTarget.Offline ->
-            ConnectivityBannerPresentation(
-                ConnectivityBannerState.Offline,
-                recoveryPending = true,
-                target = target,
-            )
+            ConnectivityBannerPresentation(ConnectivityBannerState.Offline, true, target, recovery)
         ConnectivityBannerTarget.Connecting ->
-            ConnectivityBannerPresentation(
-                ConnectivityBannerState.Connecting,
-                recoveryPending = true,
-                target = target,
-            )
+            ConnectivityBannerPresentation(ConnectivityBannerState.Connecting, true, target, recovery)
+        // Without a current attempt the earlier recovery read no longer describes this connection.
         ConnectivityBannerTarget.NoAttempt ->
             previous.copy(
                 displayed = ConnectivityBannerState.Hidden,
                 target = target,
+                recovery = recovery,
+                recoveryReadFloor = null,
             )
         ConnectivityBannerTarget.Connected ->
-            if (previous.recoveryPending) {
-                ConnectivityBannerPresentation(
-                    ConnectivityBannerState.JustConnected,
-                    recoveryPending = false,
-                    target = target,
-                )
-            } else {
-                ConnectivityBannerPresentation(
-                    ConnectivityBannerState.Hidden,
-                    recoveryPending = false,
-                    target = target,
-                )
+            when {
+                !previous.recoveryPending ->
+                    previous.copy(
+                        displayed = ConnectivityBannerState.Hidden,
+                        target = target,
+                        recovery = recovery,
+                    )
+                recovery == MessageRecoveryEvidence.Settled ->
+                    previous.copy(
+                        displayed = ConnectivityBannerState.JustConnected,
+                        recoveryPending = false,
+                        target = target,
+                        recovery = recovery,
+                    )
+                else ->
+                    previous.copy(
+                        displayed = ConnectivityBannerState.CatchingUp,
+                        target = target,
+                        recovery = recovery,
+                    )
             }
     }
+
+/** Whether a pending reconnect has reached readiness without requesting its own recovery status read yet. */
+internal fun ConnectivityBannerPresentation.needsRecoveryRead(): Boolean =
+    recoveryPending && target == ConnectivityBannerTarget.Connected && recoveryReadFloor == null
 
 internal fun initialConnectivityBannerState(target: ConnectivityBannerTarget): ConnectivityBannerPresentation =
     when (target) {
@@ -200,7 +224,11 @@ internal fun relayPollDelayMillis(
     displayed: ConnectivityBannerState,
     relaysConnected: Boolean,
 ): Long =
-    if (displayed == ConnectivityBannerState.Hidden && relaysConnected) {
+    // Catching up is message recovery over connected relays, not a transport problem.
+    if (
+        (displayed == ConnectivityBannerState.Hidden || displayed == ConnectivityBannerState.CatchingUp) &&
+        relaysConnected
+    ) {
         CONNECTIVITY_RELAY_STEADY_POLL_MILLIS
     } else {
         CONNECTIVITY_RELAY_POLL_MILLIS
@@ -248,12 +276,15 @@ internal fun rememberChatListConnectivityState(
             connectionState = controller.connectionState,
         )
     val foregroundEpoch = rememberConnectivityForegroundEpoch()
+    val groupSync = appState.runtimeMirrors.groupSync
     val renderedPresentation =
         rememberConnectivityBannerPresentation(
             owner = controller,
             accountRef = activeAccountRef,
             runtimeGeneration = runtimeGeneration,
             target = target,
+            recoveryEvidence = { floor -> groupSync.factsFor(activeAccountRef).messageRecovery(floor) },
+            requestRecoveryRead = groupSync::requestRecoveryRead,
         )
     LaunchedEffect(controller, target, renderedPresentation.displayed, foregroundEpoch) {
         controller.noteConnectionPresentation(renderedPresentation.displayed.diagnosticPhase())
@@ -297,22 +328,41 @@ internal fun rememberChatListConnectivityState(
     return renderedPresentation.displayed
 }
 
-/** Retains the production banner transition and success-flash owner across ordinary foreground edges. */
+/**
+ * Retains the production banner transition and success-flash owner across ordinary foreground edges. When a
+ * reconnect reaches readiness, it asks [requestRecoveryRead] once for a fresh MDK recovery status read and passes the
+ * returned floor to [recoveryEvidence], so a read from before the reconnect cannot settle it. The owner, account and
+ * runtime key the state, so another account or runtime never inherits a pending reconnect or its reads.
+ */
 @Composable
+@Suppress("LongParameterList") // Each input is one independently owned fact.
 internal fun rememberConnectivityBannerPresentation(
     owner: Any,
     accountRef: String?,
     runtimeGeneration: Int,
     target: ConnectivityBannerTarget,
+    recoveryEvidence: (readFloor: Long?) -> MessageRecoveryEvidence = { MessageRecoveryEvidence.Settled },
+    requestRecoveryRead: () -> Long = { 0L },
 ): ConnectivityBannerPresentation {
     var presentation by
         remember(owner, accountRef, runtimeGeneration) {
             mutableStateOf(initialConnectivityBannerState(target))
         }
+    val recovery = recoveryEvidence(presentation.recoveryReadFloor)
     val renderedPresentation =
-        if (presentation.target == target) presentation else connectivityBannerNext(presentation, target)
+        if (presentation.target == target && presentation.recovery == recovery) {
+            presentation
+        } else {
+            connectivityBannerNext(presentation, target, recovery)
+        }
     SideEffect {
         if (presentation != renderedPresentation) presentation = renderedPresentation
+    }
+    val needsRecoveryRead = renderedPresentation.needsRecoveryRead()
+    LaunchedEffect(owner, accountRef, runtimeGeneration, needsRecoveryRead) {
+        if (needsRecoveryRead && presentation.needsRecoveryRead()) {
+            presentation = presentation.copy(recoveryReadFloor = requestRecoveryRead())
+        }
     }
     LaunchedEffect(owner, accountRef, runtimeGeneration, renderedPresentation) {
         if (renderedPresentation.displayed == ConnectivityBannerState.JustConnected) {
@@ -364,7 +414,9 @@ internal fun ChatListInlineConnectivityIndicator(
                         tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.size(16.dp),
                     )
-                ConnectivityBannerState.Connecting ->
+                ConnectivityBannerState.Connecting,
+                ConnectivityBannerState.CatchingUp,
+                ->
                     LoadingIndicator(modifier = Modifier.size(18.dp))
                 ConnectivityBannerState.JustConnected ->
                     Icon(
@@ -379,6 +431,7 @@ internal fun ChatListInlineConnectivityIndicator(
                 text =
                     when (renderedState) {
                         ConnectivityBannerState.Connecting -> stringResource(R.string.connectivity_connecting)
+                        ConnectivityBannerState.CatchingUp -> stringResource(R.string.connectivity_catching_up)
                         ConnectivityBannerState.JustConnected -> stringResource(R.string.connectivity_connected)
                         ConnectivityBannerState.Offline -> stringResource(R.string.connectivity_offline)
                         ConnectivityBannerState.Hidden -> ""
