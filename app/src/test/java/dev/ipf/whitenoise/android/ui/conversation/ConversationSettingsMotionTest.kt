@@ -98,7 +98,7 @@ class ConversationSettingsMotionTest {
         show(null)
         val composerReversed = recordFrames(SETTLE_FRAMES)
         inks.assertLeg("composer early opening", composerEarly, opening = true)
-        inks.assertLeg("composer early reversal", composerReversed, opening = false, directionFrom = 1)
+        inks.assertLeg("composer early reversal", composerReversed, opening = false)
         inks.assertSettled(composerReversed.last(), conversation = true)
 
         // Reverse after the midpoint, through the page's own Back, while the page is fading in.
@@ -108,7 +108,7 @@ class ConversationSettingsMotionTest {
         pressPageBack()
         val detailsReversed = recordFrames(SETTLE_FRAMES)
         inks.assertLeg("details late opening", detailsLate, opening = true)
-        inks.assertLeg("details late reversal", detailsReversed, opening = false, directionFrom = 1)
+        inks.assertLeg("details late reversal", detailsReversed, opening = false)
         inks.assertSettled(detailsReversed.last(), conversation = true)
         assertTrue("the conversation must fade, not cut", inks.sawPartialConversation)
         assertTrue("the page must fade, not cut", inks.sawPartialPage)
@@ -200,14 +200,14 @@ class ConversationSettingsMotionTest {
         var sawPartialPage = false
 
         /**
-         * Asserts that no frame shows the conversation and the page together, and that from [directionFrom] on
-         * each moves only in the leg's direction. A reversal's first frame may still finish the old animation tick.
+         * Asserts that no frame shows the conversation and the page together, and that each moves only in the
+         * leg's direction. A reversal leg starts at the first frame after the input, which may still carry one last
+         * tick of the old leg, so the old leg's final frame is never its baseline.
          */
         fun assertLeg(
             leg: String,
             frames: List<ImageBitmap>,
             opening: Boolean,
-            directionFrom: Int = 0,
         ) {
             var previous: Ink? = null
             frames.forEachIndexed { index, frame ->
@@ -215,7 +215,7 @@ class ConversationSettingsMotionTest {
                 val at = "$leg frame $index: $ink"
                 assertFalse("header overlaps the page at $at", ink.header > VISIBLE && ink.page > VISIBLE)
                 assertFalse("transcript overlaps the page at $at", ink.transcript > VISIBLE && ink.page > VISIBLE)
-                previous?.takeIf { index > directionFrom }?.let { last ->
+                previous?.let { last ->
                     val direction = if (opening) 1f else -1f
                     assertTrue("page reversed direction at $at", (ink.page - last.page) * direction >= -STEP)
                     val transcriptStep = (last.transcript - ink.transcript) * direction
