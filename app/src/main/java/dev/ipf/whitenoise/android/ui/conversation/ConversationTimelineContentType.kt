@@ -77,7 +77,11 @@ internal class ConversationTimelineContentTypes(
 
     fun typeOf(item: TimelineMessage): ConversationTimelineContentType {
         if (MessageProjector.isPendingMedia(item.record)) return resolve(item)
-        byPresentationId[item.presentationId]?.let { (resolved, type) -> if (resolved === item) return type }
+        val kept = byPresentationId[item.presentationId]?.takeIf { (resolved, _) -> resolved === item }
+        return kept?.second ?: resolveAndKeep(item)
+    }
+
+    private fun resolveAndKeep(item: TimelineMessage): ConversationTimelineContentType {
         // Rows that left the timeline are never asked for again; clearing at a bound keeps them from piling up.
         if (byPresentationId.size >= MAX_RESOLVED_ROWS) byPresentationId.clear()
         return resolve(item).also { type -> byPresentationId[item.presentationId] = item to type }
