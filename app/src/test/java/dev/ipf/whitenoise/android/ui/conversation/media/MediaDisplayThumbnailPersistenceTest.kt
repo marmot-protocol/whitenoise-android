@@ -177,11 +177,11 @@ class MediaDisplayThumbnailPersistenceTest {
         assertEquals(1, opened.get())
     }
 
-    /** Every pending outgoing album tile with a seed-shaped reference still decodes its local bytes and opens. */
+    /** Every pending outgoing album tile with a seed-shaped reference decodes its local bytes and opens on itself. */
     @Test
     fun pendingOutgoingAlbumTileWithSeedShapedReferenceDecodesItsLocalBytesAndOpensTheViewer() {
         val pending = queuePendingPhoto(listOf(SEED_SHAPED_FILE_NAME, SECOND_SEED_SHAPED_FILE_NAME))
-        val opened = AtomicInteger()
+        val openedIndexes = mutableListOf<Int>()
         composeRule.setContent {
             WhiteNoiseTheme {
                 MediaVisualGridBubble(
@@ -193,7 +193,7 @@ class MediaDisplayThumbnailPersistenceTest {
                         ),
                     controller = controller,
                     appState = fixture.state,
-                    onOpenConversationMedia = { opened.incrementAndGet() },
+                    onOpenConversationMedia = { openedIndexes += it.tappedAttachmentIndex },
                     mine = true,
                     uploading = true,
                 )
@@ -203,7 +203,7 @@ class MediaDisplayThumbnailPersistenceTest {
             awaitDisplayed(fileName)
             composeRule.onNodeWithContentDescription(fileName).performClick()
             composeRule.waitForIdle()
-            assertEquals(index + 1, opened.get())
+            assertEquals((0..index).toList(), composeRule.runOnIdle { openedIndexes.toList() })
         }
     }
 
