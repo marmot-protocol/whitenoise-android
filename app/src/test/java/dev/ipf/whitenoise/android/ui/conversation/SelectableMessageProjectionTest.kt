@@ -276,9 +276,7 @@ class SelectableMessageProjectionTest {
                             observeBatchSelectionCache(
                                 controller = controller,
                                 selectedMessages = selection,
-                                selectableVisible = selectable,
-                                renderedTimeline = timeline,
-                                invalidVisibleMessageIds = setOf(UNEDITED),
+                                timeline = ConversationTimelineSelectionIndex(timeline, selectable),
                                 pendingTimelineRemovedMessageIds = emptySet(),
                                 eligibilityNowSeconds = 0uL,
                                 mediaCacheRevisionState = mutableLongStateOf(0L),

@@ -36,16 +36,16 @@ internal enum class ConversationTimelineContentType {
     TopSpacer,
 }
 
-/** Resolves bubble types on publication or edits so lazy measurement only needs a stable-key lookup. */
+/**
+ * Resolves bubble types when the lazy list first asks for a row, so an arriving message types only its own row
+ * (#4944). Deletions and edits change every row's type, so they make a new instance and a new list lambda.
+ */
 @Composable
-internal fun rememberConversationTimelineContentTypes(
-    timeline: List<TimelineMessage>,
-    controller: ConversationController,
-): Map<String, ConversationTimelineContentType> {
+internal fun rememberConversationTimelineContentTypes(controller: ConversationController): ConversationTimelineContentTypes {
     val locallyDeletedIds = controller.deletedMessageIds
     val edits = controller.editsByTarget
-    return remember(timeline, locallyDeletedIds, edits, controller) {
-        timeline.associateBy(TimelineMessage::presentationId) { item ->
+    return remember(locallyDeletedIds, edits, controller) {
+        ConversationTimelineContentTypes { item ->
             val messageId = item.record.messageIdHex
             val pendingMedia = MessageProjector.isPendingMedia(item.record)
             val pending =
@@ -62,6 +62,29 @@ internal fun rememberConversationTimelineContentTypes(
                 pendingMedia,
             )
         }
+    }
+}
+
+/**
+ * Content types of timeline rows, resolved on first request and kept while the row's [TimelineMessage] instance is
+ * unchanged. A pending media row is resolved on every request because its type also reads the uploads it holds.
+ * Read on the main thread, by lazy list measurement and prefetch.
+ */
+internal class ConversationTimelineContentTypes(
+    private val resolve: (TimelineMessage) -> ConversationTimelineContentType,
+) {
+    private val byPresentationId = HashMap<String, Pair<TimelineMessage, ConversationTimelineContentType>>()
+
+    fun typeOf(item: TimelineMessage): ConversationTimelineContentType {
+        if (MessageProjector.isPendingMedia(item.record)) return resolve(item)
+        byPresentationId[item.presentationId]?.let { (resolved, type) -> if (resolved === item) return type }
+        // Rows that left the timeline are never asked for again; dropping everything at a bound keeps them from piling up.
+        if (byPresentationId.size >= MAX_RESOLVED_ROWS) byPresentationId.clear()
+        return resolve(item).also { type -> byPresentationId[item.presentationId] = item to type }
+    }
+
+    private companion object {
+        const val MAX_RESOLVED_ROWS = 2048
     }
 }
 
