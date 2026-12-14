@@ -13,8 +13,7 @@ private val SCOPED_SETTINGS_MIGRATIONS: Map<String, ScopedSettingsMigration> =
 internal fun WhiteNoiseAppState.settingOwner(accountRef: String? = activeAccountRef): SettingOwner? =
     accountRef?.let { label -> accounts.firstOrNull { it.label == label } }?.let(::settingOwnerOf)
 
-private fun settingOwnerOf(account: AccountSummaryFfi): SettingOwner? =
-    ScopedPreferenceKey.normalizedOwner(SettingOwner(account.label, account.accountIdHex))
+private fun settingOwnerOf(account: AccountSummaryFfi): SettingOwner? = ScopedPreferenceKey.normalizedOwner(SettingOwner(account.label, account.accountIdHex))
 
 /**
  * The effective value of [key] at [at]. Until a scope's legacy import commits, its legacy value still applies, so
@@ -48,9 +47,7 @@ private fun <T : Any> WhiteNoiseAppState.legacyValue(
 }
 
 /** Imports every pending legacy setting family for the device and [owners]. */
-internal suspend fun WhiteNoiseAppState.migrateScopedSettings(
-    owners: List<SettingOwner> = accounts.mapNotNull(::settingOwnerOf),
-): Result<Unit> =
+internal suspend fun WhiteNoiseAppState.migrateScopedSettings(owners: List<SettingOwner> = accounts.mapNotNull(::settingOwnerOf)): Result<Unit> =
     SCOPED_SETTINGS_MIGRATIONS.values
         .map { scopedSettings.migrate(it, owners) }
         .firstOrNull { it.isFailure } ?: Result.success(Unit)

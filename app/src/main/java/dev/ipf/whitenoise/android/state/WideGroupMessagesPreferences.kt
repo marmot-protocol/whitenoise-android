@@ -64,8 +64,7 @@ internal object WideGroupMessagesPreferences {
         return LegacyImport(values, retire)
     }
 
-    private fun chatKey(scope: SettingScope.Chat): String? =
-        ScopedPreferenceKey.encode(scope, WIDE_GROUP_MESSAGES_SETTING.id)
+    private fun chatKey(scope: SettingScope.Chat): String? = ScopedPreferenceKey.encode(scope, WIDE_GROUP_MESSAGES_SETTING.id)
 
     /** The group of a legacy chat key written for trimmed label [account], or null for any other key. */
     private fun legacyChatGroup(

@@ -1,8 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 /** The device default for omitting sender photos beside incoming group messages, and whether it was chosen. */
-internal fun WhiteNoiseAppState.wideGroupMessagesForDevice(): ResolvedSetting<Boolean> =
-    resolveSetting(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Device)
+internal fun WhiteNoiseAppState.wideGroupMessagesForDevice(): ResolvedSetting<Boolean> = resolveSetting(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Device)
 
 /** Saves the device default that accounts and chats without their own choice follow. */
 internal fun WhiteNoiseAppState.updateWideGroupMessagesDeviceDefault(enabled: Boolean) {
@@ -10,9 +9,7 @@ internal fun WhiteNoiseAppState.updateWideGroupMessagesDeviceDefault(enabled: Bo
 }
 
 /** [accountRef]'s default for its chats, or null before that account loads. */
-internal fun WhiteNoiseAppState.wideGroupMessagesForAccount(
-    accountRef: String? = activeAccountRef,
-): ResolvedSetting<Boolean>? =
+internal fun WhiteNoiseAppState.wideGroupMessagesForAccount(accountRef: String? = activeAccountRef): ResolvedSetting<Boolean>? =
     settingOwner(accountRef)?.let { resolveSetting(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Account(it)) }
 
 /** Saves [accountRef]'s default; null follows the device again. */

@@ -147,9 +147,7 @@ internal class ScopedSettingsStore(
      * Runs one serialized transaction: [prepare] reads the committed `ss1:` snapshot and the raw preferences under the
      * lock and returns the edit, or null for nothing to do. The snapshot is published only after a durable commit.
      */
-    suspend fun edit(
-        prepare: (snapshot: Map<String, String>, raw: Map<String, *>) -> ScopedSettingsEdit?,
-    ): Result<Unit> =
+    suspend fun edit(prepare: (snapshot: Map<String, String>, raw: Map<String, *>) -> ScopedSettingsEdit?): Result<Unit> =
         commitMutex.withLock {
             withContext(NonCancellable + ioDispatcher) {
                 val current = committed.value
@@ -209,16 +207,14 @@ internal class ScopedSettingsStore(
         }
     }
 
-    private fun loadPreferences(): Map<String, *> =
-        runCatching { preferences.all }.getOrDefault(emptyMap<String, Any?>())
+    private fun loadPreferences(): Map<String, *> = runCatching { preferences.all }.getOrDefault(emptyMap<String, Any?>())
 
     private fun scopedValues(raw: Map<String, *>): Map<String, String> =
         raw.entries
             .filter { (key, value) -> key.startsWith(SCOPED_SETTINGS_KEY_PREFIX) && value is String }
             .associate { (key, value) -> key to value as String }
 
-    private fun legacyValues(raw: Map<String, *>): Map<String, *> =
-        raw.filterKeys { !it.startsWith(SCOPED_SETTINGS_KEY_PREFIX) }
+    private fun legacyValues(raw: Map<String, *>): Map<String, *> = raw.filterKeys { !it.startsWith(SCOPED_SETTINGS_KEY_PREFIX) }
 
     private fun storedKey(
         key: SettingKey<*>,

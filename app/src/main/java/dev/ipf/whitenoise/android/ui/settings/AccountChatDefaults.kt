@@ -21,6 +21,7 @@ import dev.ipf.whitenoise.android.state.wideGroupMessagesForAccount
 import dev.ipf.whitenoise.android.state.wideGroupMessagesForDevice
 import dev.ipf.whitenoise.android.ui.group.WideGroupMessagesChoiceDialog
 import dev.ipf.whitenoise.android.ui.group.wideGroupMessagesSummaryRes
+import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 
 internal const val ACCOUNT_WIDE_GROUP_MESSAGES_ROW_TAG = "settings.account.wide_group_messages"
 

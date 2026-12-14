@@ -33,8 +33,7 @@ internal enum class WideGroupMessagesChoice(
 }
 
 /** The picker choice for an explicit stored value, or Default when the level inherits. */
-internal fun wideGroupMessagesChoiceFor(explicit: Boolean?): WideGroupMessagesChoice =
-    WideGroupMessagesChoice.entries.first { it.value == explicit }
+internal fun wideGroupMessagesChoiceFor(explicit: Boolean?): WideGroupMessagesChoice = WideGroupMessagesChoice.entries.first { it.value == explicit }
 
 /** The label for [explicit] at one level, naming the [inherited] value on Default. */
 @StringRes
@@ -51,8 +50,7 @@ internal fun wideGroupMessagesLabelRes(
 
 /** The row summary of a resolved level: its own choice, or Default with the value it inherits. */
 @StringRes
-internal fun wideGroupMessagesSummaryRes(resolved: ResolvedSetting<Boolean>): Int =
-    wideGroupMessagesLabelRes(resolved.explicitValue, resolved.value)
+internal fun wideGroupMessagesSummaryRes(resolved: ResolvedSetting<Boolean>): Int = wideGroupMessagesLabelRes(resolved.explicitValue, resolved.value)
 
 /** The chat row summary: its own choice, or Default with the value it inherits and where that comes from. */
 @Composable

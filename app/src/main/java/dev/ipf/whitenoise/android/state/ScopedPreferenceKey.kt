@@ -31,7 +31,11 @@ internal data class ScopedPreferenceKey private constructor(
                 SettingScope.Device -> append(DEVICE)
                 is SettingScope.Account -> append(ACCOUNT).append(SEPARATOR).appendOwner(scope.owner)
                 is SettingScope.Chat ->
-                    append(CHAT).append(SEPARATOR).appendOwner(scope.owner).append(SEPARATOR).append(scope.groupIdHex)
+                    append(CHAT)
+                        .append(SEPARATOR)
+                        .appendOwner(scope.owner)
+                        .append(SEPARATOR)
+                        .append(scope.groupIdHex)
             }
             append(SEPARATOR).append(settingId)
         }
