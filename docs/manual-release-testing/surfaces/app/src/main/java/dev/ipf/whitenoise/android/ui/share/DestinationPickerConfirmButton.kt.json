@@ -1,0 +1,18 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/share/DestinationPickerConfirmButton.kt",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "DestinationPickerConfirmButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/share/DestinationPickerConfirmButton.kt",
+        "anchor": "fun DestinationPickerConfirmButton(",
+        "test_ids": [
+          "FLD-001",
+          "SYS-004"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": [],
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8"
+}

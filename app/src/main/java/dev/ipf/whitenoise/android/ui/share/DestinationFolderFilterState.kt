@@ -41,3 +41,13 @@ internal class DestinationFolderFilterState {
         }
     }
 }
+
+/** A commit may use only the explicit selection shown by the current list filter and search. */
+internal fun selectedDestinationsHidden(
+    selected: List<String>,
+    displayedIds: List<String>,
+): Boolean {
+    if (selected.isEmpty()) return false
+    val displayed = displayedIds.mapTo(hashSetOf()) { it.lowercase(Locale.ROOT) }
+    return selected.any { it.lowercase(Locale.ROOT) !in displayed }
+}

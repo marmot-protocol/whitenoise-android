@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.share
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
@@ -9,15 +10,19 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.share.SharePayload
 import dev.ipf.whitenoise.android.state.AccountSwitchLocalSnapshot
 import dev.ipf.whitenoise.android.state.ChatFolder
+import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.presentedRow
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessagePickerContent
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
@@ -61,6 +66,38 @@ class DestinationFolderFilterTest {
         assertEquals(listOf(GROUP_A), committed)
     }
 
+    /** Forward reveals the checked chat and waits for a second tap after filtering by search. */
+    @Test fun forwardRequiresReviewWhenSearchHidesSelection() = verifySearchReview(share = false)
+
+    /** Android Share defers draft staging until the searched-away chat has been revealed. */
+    @Test fun shareRequiresReviewWhenSearchHidesSelection() = verifySearchReview(share = true)
+
+    /** Renders the hidden and revealed recipient and checks that only confirmation submits. */
+    private fun verifySearchReview(share: Boolean) {
+        val state = state(complete = true)
+        folder(state, setOf(GROUP_B))
+        var committed = emptyList<String>()
+        render(state, share) { committed = it }
+        composeRule.onNodeWithText("Alice").performClick()
+        if (!share) composeRule.onNodeWithContentDescription("Search chats").performClick()
+        composeRule.onNode(hasSetTextAction()).performTextInput("Bob")
+        composeRule.onNodeWithText("Alice").assertDoesNotExist()
+        composeRule.onNode(hasText("Bob") and !hasSetTextAction()).assertIsDisplayed()
+        val picker = if (share) "share" else "forward"
+        val confirm = if (share) "Share to 1 chat" else "Forward to 1 chat"
+        composeRule.onNodeWithText(confirm).assertDoesNotExist()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/${picker}_picker_selection_hidden.png")
+        composeRule.onNodeWithText("Review selection").assertIsEnabled().performClick()
+        composeRule.onNodeWithTag("destination.filter.selected").assertIsDisplayed().assertIsSelected()
+        composeRule.onNodeWithText("Alice").assertIsDisplayed().assertIsSelected()
+        composeRule.onNodeWithText("Bob").assertDoesNotExist()
+        composeRule.runOnIdle { assertEquals(emptyList<String>(), committed) }
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/${picker}_picker_review_selection.png")
+        composeRule.onNodeWithText(confirm).performClick()
+        composeRule.waitUntil(5_000) { committed.isNotEmpty() }
+        assertEquals(listOf(GROUP_A), committed)
+    }
+
     /** Forward folder membership, rename and deletion update in the mounted picker. */
     @Test fun forwardFolderUpdatesAndDeletionAreLive() = verifyFolderUpdates(share = false)
 
@@ -98,8 +135,8 @@ class DestinationFolderFilterTest {
         composeRule.onNode(hasSetTextAction()).performTextClearance()
         composeRule.onNodeWithTag("destination.filter.${folder.id}").assertIsSelected()
         composeRule.onNodeWithText("Bob").assertIsDisplayed()
-        composeRule.onNodeWithTag("destination.filters").performScrollToNode(hasTestTag("destination.filter.selected"))
-        composeRule.onNodeWithTag("destination.filter.selected").performClick()
+        composeRule.onNodeWithText("Review selection").performClick()
+        composeRule.runOnIdle { assertEquals(emptyList<String>(), committed) }
         composeRule.onNodeWithText("Alice").assertIsSelected()
         composeRule.onNodeWithText("Bob").assertDoesNotExist()
         composeRule.onNodeWithText(if (share) "Share to 1 chat" else "Forward to 1 chat").performClick()
@@ -138,8 +175,17 @@ class DestinationFolderFilterTest {
     }
 
     /** Builds two eligible synthetic destinations with no native/network work. */
-    private fun state(): WhiteNoiseAppState {
-        val state = emptyAppState(profiles = mutableMapOf(PEER_A to profile("Alice"), PEER_B to profile("Bob")))
+    private fun state(complete: Boolean = false): WhiteNoiseAppState {
+        val state =
+            emptyAppState(
+                profiles =
+                    mutableMapOf(
+                        PEER_A to profile("Alice"),
+                        PEER_B to profile("Bob"),
+                        ACCOUNT_HEX to profile("Jordan"),
+                    ),
+                chatListSubscriptions = if (complete) destinationSubscriptions() else null,
+            )
         val snapshot =
             AccountSwitchLocalSnapshot(ACCOUNT_REF, ACCOUNT_HEX, emptyList(), emptyList(), emptyList(), emptyList())
         val controller =
@@ -154,6 +200,14 @@ class DestinationFolderFilterTest {
         state.attachChatsController(controller)
         return state
     }
+
+    /** Completes the destination read with the same two locally seeded direct chats. */
+    private fun destinationSubscriptions() =
+        ChatListLiveSubscriptions(
+            openChatListWindow = { _, _ -> error("no live window") },
+            openChats = { _, _ -> error("no live feed") },
+            presentedChatList = { _, _ -> listOf(presentedRow(GROUP_A), presentedRow(GROUP_B)) },
+        )
 
     /** Persists the account-local folder using the same preference transaction as the editor. */
     private fun folder(
@@ -176,7 +230,7 @@ class DestinationFolderFilterTest {
             if (share) {
                 ShareChatPickerFullScreenContent(
                     appState = state,
-                    payload = SharePayload("Fixture", emptyList(), "text/plain"),
+                    payload = SharePayload("See you at 6?", emptyList(), "text/plain"),
                     onDismiss = {},
                     onStage = { _, ids ->
                         onCommit(ids)

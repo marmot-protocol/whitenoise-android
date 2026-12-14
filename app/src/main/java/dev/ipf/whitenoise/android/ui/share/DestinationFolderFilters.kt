@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -110,6 +111,10 @@ internal fun DestinationFolderFilters(
         if (deleted || noSelection) state.selectFolder(null)
     }
     if (!alwaysShow && rows.isEmpty() && selected.isEmpty()) return
+    val listState = rememberLazyListState()
+    LaunchedEffect(state.reviewingSelected) {
+        if (state.reviewingSelected) listState.scrollToItem(0)
+    }
     val title = stringResource(R.string.destination_filter_label)
     Row(
         modifier
@@ -129,6 +134,7 @@ internal fun DestinationFolderFilters(
         )
         LazyRow(
             Modifier.weight(1f).testTag("destination.filters"),
+            state = listState,
             contentPadding = PaddingValues(horizontal = Dimens.spaceSm),
             horizontalArrangement = Arrangement.spacedBy(Dimens.spaceSm),
         ) {

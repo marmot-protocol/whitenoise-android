@@ -1047,7 +1047,7 @@
     <string name="language_chinese_simplified">简体中文</string>
     <string name="language_chinese_traditional">繁體中文</string>
     <string name="selected">已选择</string>
-    <string name="review_selection">检查所选成员</string>
+    <string name="review_selection">检查所选项</string>
     <string name="remove_member_named">移除 %1$s</string>
     <string name="select">选择</string>
     <plurals name="batch_delete_title">
