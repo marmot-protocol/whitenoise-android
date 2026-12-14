@@ -138,9 +138,8 @@ internal suspend fun materializeVideoAttachment(
 }
 
 /**
- * Materializes the video and runs [use] on its file while the cache holds it, so a publication elsewhere in the
- * video directory cannot delete it between materialization and [use]. A file evicted before the hold took it is
- * published again under the hold, which covers its stable path.
+ * Explicit exports can stream a verified native lease directly, including opaque files that must never
+ * enter the playback cache. Local uploads and existing playback copies stay under their usual file hold.
  */
 internal suspend fun <T> withMaterializedVideoFile(
     context: android.content.Context,
@@ -150,8 +149,19 @@ internal suspend fun <T> withMaterializedVideoFile(
     reference: MediaAttachmentReferenceFfi,
     mine: Boolean,
     use: suspend (VideoExport) -> T,
-): T =
-    withHeldMaterializedFile(
+): T {
+    val cached =
+        withContext(Dispatchers.IO) {
+            cachedVideoAttachmentFile(context, messageIdHex, attachmentIndex, reference)
+        }
+    if (cached == null && (!mine || reference.sourceEpoch != 0uL)) {
+        attachmentSource(controller, messageIdHex, attachmentIndex, reference, mine).use { source ->
+            if (source is AttachmentPlaintext.Lease && source.verification != null) {
+                return use(source.file.videoExport(reference, mine) { source.verification })
+            }
+        }
+    }
+    return withHeldMaterializedFile(
         materialize = {
             materializeVideoAttachment(context, controller, messageIdHex, attachmentIndex, reference, mine)
         },
@@ -163,6 +173,7 @@ internal suspend fun <T> withMaterializedVideoFile(
             use(export)
         },
     )
+}
 
 /**
  * Runs [use] on the file [materialize] returns while the cache holds it. A file evicted before the hold took it is

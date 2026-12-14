@@ -4,7 +4,6 @@ import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.LinkInteractionListener
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
-import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkVerdictFfi
 
 private const val ASCII_LIMIT = 0x7F
@@ -28,13 +27,13 @@ internal fun markdownAutolinkHostIsNonAscii(typed: String): Boolean {
 /** An Android host check can require confirmation in addition to MDK’s reasons. */
 internal fun markdownAutolinkAnnotation(
     parsedLink: ParsedOpenableMarkdownLink,
-    inline: MarkdownInlineFfi.Autolink,
+    url: String,
+    verdict: MarkdownLinkVerdictFfi.External,
     linkStyle: SpanStyle,
     listener: LinkInteractionListener?,
 ): LinkAnnotation {
     val styles = TextLinkStyles(style = linkStyle)
-    val verdict = inline.verdict as MarkdownLinkVerdictFfi.External
-    val nonAscii = parsedLink.effectiveAuthority != null && markdownAutolinkHostIsNonAscii(inline.url)
+    val nonAscii = parsedLink.effectiveAuthority != null && markdownAutolinkHostIsNonAscii(url)
     return if (verdict.confirmationReasons.isNotEmpty() || nonAscii) {
         confirmedLinkAnnotation(parsedLink.destination, styles, listener, verdict)
     } else {

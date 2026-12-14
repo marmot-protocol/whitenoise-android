@@ -1432,8 +1432,9 @@ private fun AnnotatedString.Builder.appendMarkdownInlines(
                 val parsedLink = verdict.externalTarget(inline.classification)
                 if (appLink != null) {
                     appendInAppAutolink(appLink, inline.url, ctx)
-                } else if (parsedLink != null) {
-                    val annotation = markdownAutolinkAnnotation(parsedLink, inline, ctx.linkStyle, ctx.linkListener)
+                } else if (parsedLink != null && verdict is MarkdownLinkVerdictFfi.External) {
+                    val annotation =
+                        markdownAutolinkAnnotation(parsedLink, inline.url, verdict, ctx.linkStyle, ctx.linkListener)
                     withLink(annotation) { append(markdownSafeDisplayText(inline.url, Int.MAX_VALUE)) }
                 } else {
                     // Non-allowlisted or misclassified URIs stay visible but inert.

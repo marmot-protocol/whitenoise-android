@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.update
@@ -92,7 +93,7 @@ internal class RetentionWakeSchedule(
     }
 
     /** The account inventory is authoritative even in a process started by a background receiver. */
-    suspend fun observe(state: WhiteNoiseAppState) = observe(state.authoritativeAccounts, revisions) { account -> state.readDeadline(account) }
+    suspend fun observe(app: WhiteNoiseAppState) = observe(app.authoritativeAccounts, revisions, app::readDeadline)
 
     /** Coalesce a burst of events without postponing reads indefinitely on a busy account. */
     internal suspend fun observe(
@@ -156,7 +157,7 @@ internal class RetentionWakeSchedule(
         completing: Boolean = false,
     ) {
         val manager = WorkManager.getInstance(context)
-        val pending = manager.getWorkInfosForUniqueWork(TIMER_NAME).get().filterNot { it.state.isFinished }
+        val pending = manager.getWorkInfosForUniqueWorkFlow(TIMER_NAME).first().filterNot { it.state.isFinished }
         if (deadline == null) {
             if (pending.isNotEmpty()) manager.cancelUniqueWork(TIMER_NAME).await()
             return
@@ -164,12 +165,9 @@ internal class RetentionWakeSchedule(
         val target = deadline.coerceIn(now + minGap, now + TimeUnit.DAYS.toMillis(365))
         val current = pending.singleOrNull()
         if (current != null && current.periodicityInfo == null) {
-            if (current.state == WorkInfo.State.RUNNING && !completing) return
-            if (current.state == WorkInfo.State.ENQUEUED &&
-                (current.nextScheduleTimeMillis <= target || "expiry-$deadline" in current.tags)
-            ) {
-                return
-            }
+            val running = current.state == WorkInfo.State.RUNNING && !completing
+            val scheduled = current.nextScheduleTimeMillis <= target || "expiry-$deadline" in current.tags
+            if (running || (current.state == WorkInfo.State.ENQUEUED && scheduled)) return
         }
         val timer =
             OneTimeWorkRequestBuilder<RetentionDeadlineWorker>()

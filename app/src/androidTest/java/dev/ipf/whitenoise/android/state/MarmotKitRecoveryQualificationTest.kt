@@ -34,7 +34,7 @@ import java.util.UUID
  * comparison, and can land a commit long after it was created. Each case checks recovered messages, never only an
  * API's return value. Every identity is generated and every root is deleted afterwards.
  *
- * The epoch-gap case must wait out MDK's 120 s replay lookback, so the class takes about five minutes and runs
+ * Both gap cases must wait out MDK's five-minute Welcome allowance. This class runs
  * only on request — see "Recovery qualification" in docs/updating-marmotkit.md.
  */
 @ManualDeviceFixture
@@ -164,19 +164,24 @@ class MarmotKitRecoveryQualificationTest {
     @Test
     fun epochGapIsRecoveredFromTheNewestEventsWhenComparisonFails() =
         runBlocking<Unit> {
+            // Without the NIP-11 capability MDK may legitimately skip NIP-77 altogether.
+            relay.advertiseComparison = true
             val group = establishedGroup()
             val sender = group.sender
             relay.withholdNextPublicationOfKind = GROUP_MESSAGE_KIND
             sender.runtime.updateGroupProfile(sender.account.label, group.id, RENAMED, null)
             val commit = checkNotNull(relay.withheldEventId()) { "the rename commit was not withheld" }
+            // Advance beyond both replay and the near-Welcome interval in which deferred envelopes
+            // cannot establish a gap. The withheld commit keeps its original timestamp.
+            val lookback = argument("lookbackMillis")?.toLong() ?: REPLAY_LOOKBACK_MILLIS
+            delay(maxOf(lookback, WELCOME_CLOCK_SKEW_MILLIS + 1_000L))
             val after = (1..POST_COMMIT_MESSAGES).map { "after-commit-$it" }
             after.forEach { sender.runtime.sendText(sender.account.label, group.id, it) }
-            // MDK replays the last two minutes on reconnect. Move the receiver's cursor further than that past the
-            // commit with traffic it cannot decrypt yet, so only the comparison or its fallback can find the commit.
-            delay(argument("lookbackMillis")?.toLong() ?: REPLAY_LOOKBACK_MILLIS)
             val tail = "after-commit-tail"
             sender.runtime.sendText(sender.account.label, group.id, tail)
             delay(UNDECRYPTABLE_SETTLE_MILLIS)
+            awaitEpochGap(group.receiver, group.id)
+            close(sender)
             close(group.receiver)
             relay.releaseWithheld()
             val receiver = reopen(group.receiver)
@@ -203,10 +208,16 @@ class MarmotKitRecoveryQualificationTest {
                     delay(POLL_MILLIS)
                 }
             }
-            val failedComparisons = relay.refusedComparisons() + relay.ignoredComparisons()
-            assertTrue("the relay never failed a comparison", failedComparisons > 0)
-            val windows = relay.queriesThatReturned(commit).filter { filters -> filters.any { it.has("limit") } }
-            assertTrue("the late commit did not come from a newest-events window", windows.isNotEmpty())
+            val failures = if (relay.refuseComparison) relay.refusedComparisons() else relay.ignoredComparisons()
+            assertTrue("the relay never failed a comparison", failures > 0)
+            val windows = relay.queriesThatReturned(commit)
+            assertTrue(
+                "expected only bounded group history to return the late commit",
+                windows.isNotEmpty() &&
+                    windows.all { filters ->
+                        filters.any { it.queriesKind(GROUP_MESSAGE_KIND) && it.has("#h") && it.has("limit") }
+                    },
+            )
             Log.i(TAG, "gap_qualified refused_comparisons=${relay.refusedComparisons()} windows=${windows.size}")
         }
 
@@ -233,12 +244,7 @@ class MarmotKitRecoveryQualificationTest {
             val label = receiver.account.label
             // Only this query inspects the native refusal ledger for this group and epoch. Its consent is
             // process-local. Reopen with the commit still withheld to exercise the actual unconsented change.
-            val detected =
-                withTimeoutOrNull(CATCHING_UP_TIMEOUT_MILLIS) {
-                    while (!receiver.runtime.acknowledgeGroupCatchingUp(label, group.id)) delay(POLL_MILLIS)
-                    true
-                }
-            assertTrue("no epoch gap for this receiver: ${diagnose(receiver, group.id)}", detected == true)
+            awaitEpochGap(receiver, group.id)
             close(receiver)
             val resumed = reopen(receiver)
             val rename = suspend { resumed.runtime.updateGroupProfile(label, group.id, BEHIND_NAME, null) }
@@ -403,6 +409,19 @@ class MarmotKitRecoveryQualificationTest {
     ): String {
         val members = listOf(recipient.account.accountIdHex)
         return sender.runtime.createGroup(sender.account.label, "Lookup", members, null).requireCreatedGroupId()
+    }
+
+    /** Only an active native gap can be acknowledged. Both callers then restart to discard that consent. */
+    private suspend fun awaitEpochGap(
+        receiver: Participant,
+        id: String,
+    ) {
+        val detected =
+            withTimeoutOrNull(CATCHING_UP_TIMEOUT_MILLIS) {
+                while (!receiver.runtime.acknowledgeGroupCatchingUp(receiver.account.label, id)) delay(POLL_MILLIS)
+                true
+            }
+        assertTrue("no epoch gap for this receiver: ${diagnose(receiver, id)}", detected == true)
     }
 
     /** True for MDK's refusal of a group change while the device may be behind its group. */

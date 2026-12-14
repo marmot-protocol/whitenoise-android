@@ -84,7 +84,8 @@ internal fun LinkedDevicesContent(
                 signInReview(health.review, actions.review, canStartFresh = canLink)
             }
             linkedDevicesMoveAction(state, linking, actions.onLinkThisDevice)
-            if (canLink && !health.needsRepairNotice && (state.roster != null || state.readFailed)) {
+            val rosterChecked = state.roster != null || state.readFailed
+            if (canLink && !health.needsRepairNotice && rosterChecked) {
                 linkedDevicesRepair(health, actions.onRepair)
             }
         }

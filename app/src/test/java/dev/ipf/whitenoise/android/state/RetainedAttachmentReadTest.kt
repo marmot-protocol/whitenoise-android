@@ -30,6 +30,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.IOException
 import java.io.OutputStream
 import java.io.RandomAccessFile
 import java.util.concurrent.CountDownLatch
@@ -87,6 +88,26 @@ class RetainedAttachmentReadTest {
             val mainThread = Looper.getMainLooper().thread
             assertTrue("the plaintext was read on the main thread", plaintext.copiedOn !== mainThread)
             assertTrue("the plaintext was not released", plaintext.closed)
+        }
+
+    /** The contact reader may consume a verified vCard, but the same bytes never reach an image decoder. */
+    @Test
+    fun vCardUsesTheTextPreviewGate() =
+        runTest(dispatcher) {
+            val text =
+                object : RecordingPlaintext(BYTES) {
+                    override val verification = verifiedTestText("contact.vcf").copy(declaredMediaType = "text/vcard")
+                }
+            val rejected = runCatching { appState.readRetainedAttachmentBytes(ACCOUNT) { text } }
+            assertTrue(rejected.exceptionOrNull() is IOException)
+            assertNull(text.copiedOn)
+            val vCard =
+                object : RecordingPlaintext(BYTES) {
+                    override val verification = text.verification
+                }
+            val bytes = appState.readRetainedAttachmentBytes(ACCOUNT, previewMediaType = "text/vcard") { vCard }
+            assertArrayEquals(BYTES, bytes)
+            assertTrue(vCard.closed)
         }
 
     /** A switch to another account while the bytes are being read must not hand them to the old account's tile. */

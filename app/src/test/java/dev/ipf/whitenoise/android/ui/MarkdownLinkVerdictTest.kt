@@ -22,7 +22,13 @@ class MarkdownLinkVerdictTest {
     private val canonical = "https://example.com/canonical"
 
     /** Builds real annotations with a listener, as on a conversation row. */
-    private fun render(inline: MarkdownInlineFfi) = markdownInlinesToAnnotatedString(listOf(inline), SpanStyle(), SpanStyle(), LinkInteractionListener {})
+    private fun render(inline: MarkdownInlineFfi) =
+        markdownInlinesToAnnotatedString(
+            listOf(inline),
+            SpanStyle(),
+            SpanStyle(),
+            LinkInteractionListener {},
+        )
 
     /** Nested visible content must not restore an action on an inert label. */
     @Test

@@ -51,6 +51,20 @@ class NativeAttachmentLocalAccessTest {
             }
         }
 
+    /** Neither a retained hit nor a completed acquisition can expose a native asset with no verdict. */
+    @Test
+    fun readableAssetWithoutVerificationIsRejectedBeforeReading() =
+        runTest {
+            val access =
+                NativeAttachmentLocalAccess(
+                    cacheRoot = temporaryRoot(),
+                    queryAssets = { listOf(localAssetFixture("unverified", 8u, verification = null)) },
+                    readAsset = { _, _, _ -> error("no read before verification") },
+                )
+            val failure = runCatching { access.open(listOf(target())) }.exceptionOrNull()
+            assertTrue(failure is IOException)
+        }
+
     /** Native targets never substitute a display ID for their source ID. */
     @Test
     fun `target preserves display id source id and original album index`() {

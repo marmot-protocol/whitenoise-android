@@ -62,6 +62,30 @@ class ConversationAlertPreferencesTest {
         assertEquals(setOf("new"), store().groupIdsForAccount("account"))
     }
 
+    /** A stale orphan must not mask a different pre-index choice simply because their counts match. */
+    @Test
+    fun matchingHashesRecoverMissingIdsDespiteStaleEntriesAndMixedCase() {
+        val context = RuntimeEnvironment.getApplication().applicationContext
+        val storage = context.getSharedPreferences("alert-test", Context.MODE_PRIVATE)
+        val channel = NotificationChannelSpec.REACTIONS
+        store().setEnabled("account", "AA11", channel, false)
+        val index =
+            storage.all
+                .filterValues { it is Set<*> }
+                .keys
+                .single()
+        storage.edit().putStringSet(index, setOf("cc33")).apply()
+
+        val choices = store()
+        assertEquals(setOf("aa11"), choices.groupIdsForAccount("account", listOf("Aa11")))
+        assertEquals(setOf("aa11"), store().groupIdsForAccount("account"))
+        choices.moveAlertChoices("account", "AA11", "Bb22")
+        val restarted = store()
+        assertEquals(setOf("bb22"), restarted.groupIdsForAccount("account"))
+        assertEquals(false, restarted.choice("account", "BB22", channel))
+        assertNull(restarted.choice("account", "aa11", channel))
+    }
+
     @Test
     fun accountRemovalErasesItsAlertChoicesButKeepsOtherAccounts() {
         val store = store()

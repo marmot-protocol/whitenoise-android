@@ -65,6 +65,9 @@ internal class LoopbackNostrRelay(
     /** Clamps every filter's result count, as deployed strfry silently clamps REQ limits to 500. */
     @Volatile var requestLimitClamp: Int? = null
 
+    /** Advertise comparison support for a relay which then refuses or drops the actual handshake. */
+    @Volatile var advertiseComparison: Boolean = false
+
     /** Answers NIP-77 history comparison with NEG-ERR; when false the request goes unanswered, as without NIP-77. */
     @Volatile var refuseComparison: Boolean = false
 
@@ -256,7 +259,8 @@ internal class LoopbackNostrRelay(
             input.readHttpLine() ?: return
             val headers = generateSequence { input.readHttpLine()?.takeIf(String::isNotEmpty) }.toList()
             val key = headers.headerValue("sec-websocket-key")
-            val info = advertisedMaxLimit?.takeIf { headers.headerValue("accept")?.contains(NIP11_TYPE) == true }
+            val limit = if (advertiseComparison) requestLimitClamp else advertisedMaxLimit
+            val info = limit?.takeIf { headers.headerValue("accept")?.contains(NIP11_TYPE) == true }
             when {
                 key != null -> Client(socket, input, output).run(key)
                 info != null -> output.write(relayInformation(info))
@@ -265,11 +269,11 @@ internal class LoopbackNostrRelay(
         }
     }
 
-    /** A NIP-11 response that advertises only the REQ result limit, as MDK's own limited test relay does. */
+    /** A NIP-11 response with the REQ limit and optional NIP-77 capability. */
     private fun relayInformation(maxLimit: Int): ByteArray {
         val body =
             JSONObject()
-                .put("supported_nips", JSONArray())
+                .put("supported_nips", if (advertiseComparison) JSONArray().put(77) else JSONArray())
                 .put("limitation", JSONObject().put("max_limit", maxLimit))
                 .toString()
                 .toByteArray()

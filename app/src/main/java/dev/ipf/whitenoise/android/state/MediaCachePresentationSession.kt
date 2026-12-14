@@ -68,6 +68,7 @@ internal suspend fun ConversationController.retainedNativeAttachmentBytes(
     messageIdHex: String,
     attachmentIndex: Int,
     maxBytes: Long = ATTACHMENT_PRESENTATION_MAX_BYTES,
+    previewMediaType: String = "image/*",
 ): ByteArray? {
     val account = boundAccountRef ?: return null
     val request =
@@ -78,7 +79,9 @@ internal suspend fun ConversationController.retainedNativeAttachmentBytes(
             attachmentIndex,
             sourceMessageIdHex = nativeAttachmentSourceId(messageIdHex),
         )
-    return appState.readRetainedAttachmentBytes(account, maxBytes) { appState.openNativeAttachment(request, maxBytes) }
+    return appState.readRetainedAttachmentBytes(account, maxBytes, previewMediaType) {
+        appState.openNativeAttachment(request, maxBytes)
+    }
 }
 
 /**
@@ -91,10 +94,11 @@ internal suspend fun ConversationController.retainedNativeAttachmentBytes(
 internal suspend fun WhiteNoiseAppState.readRetainedAttachmentBytes(
     accountRef: String,
     maxBytes: Long = ATTACHMENT_PRESENTATION_MAX_BYTES,
+    previewMediaType: String = "image/*",
     open: suspend () -> AttachmentPlaintext?,
 ): ByteArray? =
     useRetainedAttachment(accountRef, open) { plaintext ->
-        plaintext.requirePreview("image/*")
+        plaintext.requirePreview(previewMediaType)
         plaintext.readWithin(maxBytes)
     }
 

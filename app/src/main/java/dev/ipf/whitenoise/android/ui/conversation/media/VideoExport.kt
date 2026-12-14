@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 import dev.ipf.marmotkit.AttachmentVerificationFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.media.attachmentLabel
+import dev.ipf.whitenoise.android.media.opaqueFile
 import dev.ipf.whitenoise.android.media.permitsPreview
 import dev.ipf.whitenoise.android.media.verifiedMime
 import java.io.File
@@ -27,6 +28,7 @@ internal suspend fun File.videoExport(
     val verification = documentVerification ?: if (mine && reference.sourceEpoch == 0uL) null else lookup()
     return when {
         verification == null && mine -> VideoExport(this, reference.attachmentLabel, reference.mediaType)
+        verification?.opaqueFile == true -> VideoExport(this, verification.fileName, GENERIC_BINARY_MIME)
         verification?.permitsPreview("video/*") == true ->
             VideoExport(this, verification.fileName, verification.verifiedMime)
         else -> throw IOException("video export lacks verified metadata")

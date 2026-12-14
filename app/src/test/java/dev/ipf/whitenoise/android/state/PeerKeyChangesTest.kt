@@ -48,11 +48,30 @@ class PeerKeyChangesTest {
             val alerts = listOf(change, direct)
             assertEquals(PeerKeyNotice(direct, true), alerts.noticeFor("dm", direct.accountIdHex))
             assertEquals(PeerKeyNotice(change, true), alerts.reviewableNotice(change.groupIdHex, null) { true })
-            assertEquals(PeerKeyNotice(change, true), listOf(change).reviewableNotice(change.groupIdHex, null) { false })
+            val unavailable = listOf(change).reviewableNotice(change.groupIdHex, null) { false }
+            assertEquals(PeerKeyNotice(change, true), unavailable)
             var writes = 0
-            val hidden = notice.decide(PeerKeyDecision.DISMISS, { true }, { listOf(change) }, { true }) { _, _ -> writes++ }
+            val hidden =
+                notice.decide(PeerKeyDecision.DISMISS, { true }, { listOf(change) }, { true }) { _, _ ->
+                    writes++
+                }
             assertTrue(hidden)
             assertEquals(1, writes)
+        }
+
+    /** A transient roster failure on the second lookup must preserve the prompt on every route. */
+    @Test
+    fun unavailableGroupPreventsHidingEvenAtConfirmation() =
+        runTest {
+            val current = listOf(change)
+            val unreadable: suspend (String) -> Boolean = { error("unavailable group") }
+            val presentation = current.reviewableNotice(change.groupIdHex, null, unreadable)
+            assertEquals(PeerKeyNotice(change, true), presentation)
+            val saved =
+                notice.decide(PeerKeyDecision.DISMISS, { true }, { current }, unreadable) { _, _ ->
+                    error("dismissal escaped")
+                }
+            assertFalse(saved)
         }
 
     /** A changed owner or a different observation during the read must never invoke a write. */
@@ -79,12 +98,14 @@ class PeerKeyChangesTest {
         runTest {
             val writes = mutableListOf<Pair<String, String?>>()
             for (alert in listOf(change, change.copy(observedPqKeyHashHex = null))) {
+                val observation = PeerKeyNotice(alert, false)
                 val accepted =
-                    PeerKeyNotice(alert, false).decide(PeerKeyDecision.CONFIRM, { true }, { listOf(alert) }) { peer, hash ->
+                    observation.decide(PeerKeyDecision.CONFIRM, { true }, { listOf(alert) }) { peer, hash ->
                         writes += peer to hash
                     }
                 assertTrue(accepted)
             }
-            assertEquals(listOf(change.accountIdHex to change.observedPqKeyHashHex, change.accountIdHex to null), writes)
+            val peer = change.accountIdHex
+            assertEquals(listOf(peer to change.observedPqKeyHashHex, peer to null), writes)
         }
 }

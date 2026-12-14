@@ -72,9 +72,12 @@ internal fun inviteFailureDetail(
                 R.string.error_missing_member_inbox_for,
             )
         is MarmotKitException.InvalidKeyPackageEvent ->
-            recipientName?.trim()?.takeIf { it.isNotEmpty() }?.let {
-                AppText.Resource(R.string.error_invalid_key_package_for, listOf(it))
-            } ?: AppText.Resource(R.string.error_invalid_key_package)
+            recipientFailureDetail(
+                recipientName.orEmpty(),
+                { it },
+                R.string.error_invalid_key_package,
+                R.string.error_invalid_key_package_for,
+            )
         is MarmotKitException.InvalidIdentity -> AppText.Resource(R.string.error_invalid_identity_reference)
         is MarmotKitException.GroupHydrationPending -> AppText.Resource(R.string.toast_chat_still_loading)
         // A full disk refuses the change before anything is written; freeing space makes Retry worthwhile.

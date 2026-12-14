@@ -29,6 +29,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.launch
 
 /** Destroy the dialog and its pending callbacks when the route or signing account changes. */
+@Suppress("FunctionNaming")
 @Composable
 internal fun PeerKeyWarning(
     appState: WhiteNoiseAppState,
@@ -43,6 +44,7 @@ internal fun PeerKeyWarning(
 }
 
 /** Only a successful read clears an existing warning. A failed mutation never grants trust locally. */
+@Suppress("FunctionNaming")
 @Composable
 private fun PeerKeyObserver(
     appState: WhiteNoiseAppState,
@@ -91,6 +93,7 @@ private fun PeerKeyObserver(
 }
 
 /** Keep hiding a notice separate from accepting a changed or absent proof. */
+@Suppress("FunctionNaming")
 @Composable
 internal fun PeerKeyCard(
     notice: PeerKeyNotice,
@@ -129,6 +132,7 @@ internal fun PeerKeyCard(
 }
 
 /** Present the exact observed fingerprint. A missing proof explicitly asks to proceed without it. */
+@Suppress("FunctionNaming")
 @Composable
 private fun PeerKeyDialog(
     notice: PeerKeyNotice,

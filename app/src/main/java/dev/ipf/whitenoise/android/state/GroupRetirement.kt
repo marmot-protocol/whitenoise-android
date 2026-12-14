@@ -29,8 +29,8 @@ internal suspend fun ConversationController.dismissMissingSuccessor(
         appState.marmotIo { dismissReinitSuccessorNotice(account, id) }
     },
 ) {
-    val account = boundAccountRef ?: return
-    if (!ownsRetainedForegroundPresentation || !group.canDismissMissingSuccessor(reviewed)) return
+    val account = boundAccountRef
+    if (account == null || !ownsRetainedForegroundPresentation || !group.canDismissMissingSuccessor(reviewed)) return
     val result = runCatchingCancellable { dismiss(account, reviewed.groupIdHex) }
     if (!ownsRetainedForegroundPresentation || !group.canDismissMissingSuccessor(reviewed)) return
     result.fold(

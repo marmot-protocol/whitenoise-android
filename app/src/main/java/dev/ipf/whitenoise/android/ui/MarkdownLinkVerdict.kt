@@ -59,7 +59,11 @@ internal fun markdownLabeledLinkAnnotation(
 ): LinkAnnotation? {
     val styles = TextLinkStyles(style = style)
     val appLink =
-        if (verdict == null) classifiedInAppMarkdownLink(source, classification) else verdict.inAppTarget(classification)
+        if (verdict == null) {
+            classifiedInAppMarkdownLink(source, classification)
+        } else {
+            verdict.inAppTarget(classification)
+        }
     if (appLink != null) return LinkAnnotation.Clickable(APP_LINK_TAG_PREFIX + appLink, styles, listener)
     val parsed =
         if (verdict == null) {
@@ -67,13 +71,13 @@ internal fun markdownLabeledLinkAnnotation(
         } else {
             verdict.externalTarget(classification)
         }
-    val url = parsed?.destination ?: return null
-    val external = verdict as? MarkdownLinkVerdictFfi.External
-    val confirm =
-        !external?.confirmationReasons.isNullOrEmpty() || shouldConfirmMarkdownLink(markdownInlinePlainText(visible), url)
-    return if (confirm) {
-        confirmedLinkAnnotation(url, styles, listener, external)
-    } else {
-        LinkAnnotation.Url(url, styles, listener)
+    return parsed?.destination?.let { url ->
+        val external = verdict as? MarkdownLinkVerdictFfi.External
+        val flagged = !external?.confirmationReasons.isNullOrEmpty()
+        if (flagged || shouldConfirmMarkdownLink(markdownInlinePlainText(visible), url)) {
+            confirmedLinkAnnotation(url, styles, listener, external)
+        } else {
+            LinkAnnotation.Url(url, styles, listener)
+        }
     }
 }

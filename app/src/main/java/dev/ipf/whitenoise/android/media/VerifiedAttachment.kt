@@ -28,10 +28,35 @@ internal val AttachmentVerificationFfi.verifiedMime: String
             AttachmentKindFfi.WAVE -> "audio/wav"
             AttachmentKindFfi.PDF -> "application/pdf"
             AttachmentKindFfi.PLAIN_TEXT -> "text/plain"
-            AttachmentKindFfi.ZIP -> "application/zip"
+            AttachmentKindFfi.ZIP -> verifiedZipMime()
             AttachmentKindFfi.APK -> "application/vnd.android.package-archive"
             AttachmentKindFfi.EXECUTABLE, AttachmentKindFfi.UNKNOWN -> "application/octet-stream"
         }
+
+/**
+ * MDK keeps document extensions on ZIP-based formats. Only its final name and DOCUMENT verdict can select
+ * a viewer MIME. An archive or macro-capable document must never inherit a document handler.
+ */
+private fun AttachmentVerificationFfi.verifiedZipMime(): String {
+    if (openClass != AttachmentOpenClassFfi.DOCUMENT) return "application/zip"
+    return when (fileName.substringAfterLast('.', "").lowercase()) {
+        "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        "epub" -> "application/epub+zip"
+        "odt" -> "application/vnd.oasis.opendocument.text"
+        "ods" -> "application/vnd.oasis.opendocument.spreadsheet"
+        "odp" -> "application/vnd.oasis.opendocument.presentation"
+        else -> "application/zip"
+    }
+}
+
+/** An unrecognized file may move as opaque bytes, never as a decoder or installer input. */
+internal val AttachmentVerificationFfi.opaqueFile: Boolean
+    get() =
+        kind == AttachmentKindFfi.UNKNOWN &&
+            declaredMatch == AttachmentDeclaredMatchFfi.UNRECOGNIZED &&
+            openClass == AttachmentOpenClassFfi.DOCUMENT
 
 /** Even a matching generic declaration says nothing about which decoder may consume these bytes. */
 internal fun AttachmentVerificationFfi.permitsPreview(mediaType: String): Boolean {
@@ -49,14 +74,18 @@ internal fun AttachmentVerificationFfi.permitsPreview(mediaType: String): Boolea
     }
 }
 
-/** Applies only where native bytes have a verdict. The caller still owns the source, including on refusal. */
+/**
+ * NativeAttachmentLocalAccess rejects absent verification before creating any readable lease. Only pending
+ * local sends and this device's own upload cache lack a verdict. The caller owns the source even on refusal.
+ */
 internal fun AttachmentPlaintext.requirePreview(mediaType: String) {
     if (verification?.permitsPreview(mediaType) == false) throw IOException("attachment preview type unavailable")
 }
 
 /** A mismatched payload must never leave with the original sender's name and claimed type. */
 internal fun AttachmentVerificationFfi.requireForwardable() {
-    if (declaredMatch != AttachmentDeclaredMatchFfi.MATCHES) {
+    val refused = openClass == AttachmentOpenClassFfi.RUNS_CODE || kind == AttachmentKindFfi.EXECUTABLE
+    if (refused || (declaredMatch != AttachmentDeclaredMatchFfi.MATCHES && !opaqueFile)) {
         throw UnverifiedForwardException()
     }
 }

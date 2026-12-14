@@ -27,8 +27,9 @@ internal data class PeerKeyOwner(
 /** Exclude signed-out accounts and outgoing routes during an account switch. */
 internal fun WhiteNoiseAppState.peerKeyOwner(label: String?): PeerKeyOwner? {
     if (label == null || label != activeAccountRef) return null
-    val row = accounts.singleOrNull { it.label == label && it.isSignedInSigningAccount() } ?: return null
-    return PeerKeyOwner(label, row.accountIdHex, runtimeGeneration)
+    return accounts
+        .singleOrNull { it.label == label && it.isSignedInSigningAccount() }
+        ?.let { PeerKeyOwner(label, it.accountIdHex, runtimeGeneration) }
 }
 
 /** A profile shows the contact across chats. In a chat, a held invite takes priority over other alerts. */
@@ -79,7 +80,12 @@ private suspend fun List<PeerPqKeyAlertFfi>.canHideObservation(
 ): Boolean =
     filter {
         it.accountIdHex == alert.accountIdHex && it.observedPqKeyHashHex == alert.observedPqKeyHashHex
-    }.all { it.source == PeerPqKeyAlertSourceFfi.COMMIT && it.groupIdHex?.let { id -> joined(id) } == true }
+    }.all {
+        val id = it.groupIdHex
+        it.source == PeerPqKeyAlertSourceFfi.COMMIT &&
+            id != null &&
+            runCatchingCancellable { joined(id) }.getOrDefault(false)
+    }
 
 /** Whether dismissal could prevent the user from ever resolving an invitation. */
 internal data class PeerKeyNotice(
@@ -117,7 +123,7 @@ internal suspend fun WhiteNoiseAppState.peerKeyNotice(
 ) = marmotIo {
     val notice =
         peerPqKeyAlerts(owner.label).reviewableNotice(group, peer) { id ->
-            runCatchingCancellable { !groupDetails(owner.label, id).group.pendingConfirmation }.getOrDefault(false)
+            !groupDetails(owner.label, id).group.pendingConfirmation
         } ?: return@marmotIo null
     val identity = npub(notice.alert.accountIdHex)
     check(!identity.isNullOrBlank())

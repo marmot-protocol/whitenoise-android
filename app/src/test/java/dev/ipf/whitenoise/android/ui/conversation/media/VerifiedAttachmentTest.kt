@@ -61,6 +61,20 @@ class VerifiedAttachmentTest {
         }
     }
 
+    /** Only the safe native document name selects an EPUB or Office viewer for verified ZIP content. */
+    @Test
+    fun zipDocumentsUseTheNativeExtensionWithoutUnpacking() {
+        val doc = verifiedTestText("notes.docx").copy(kind = AttachmentKindFfi.ZIP)
+        assertEquals("application/vnd.openxmlformats-officedocument.wordprocessingml.document", doc.verifiedMime)
+        assertEquals("application/epub+zip", doc.copy(fileName = "book.epub").verifiedMime)
+        assertTrue(doc.canOpenDocument(requestedInstaller = false))
+        assertEquals("application/zip", doc.copy(openClass = AttachmentOpenClassFfi.ARCHIVE).verifiedMime)
+        val active = doc.copy(openClass = AttachmentOpenClassFfi.RUNS_CODE)
+        assertEquals("application/zip", active.verifiedMime)
+        assertFalse(active.canOpenDocument(requestedInstaller = false))
+        assertThrows(UnverifiedForwardException::class.java) { active.requireForwardable() }
+    }
+
     /** A document can be benign by signature while its extension or container still carries additional risk. */
     @Test
     fun activeContentAndArchivesAreSaveOnly() {

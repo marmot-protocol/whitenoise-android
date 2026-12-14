@@ -54,12 +54,13 @@ internal fun ChatsController.installGroupRecordSnapshot(groups: Map<String, AppG
     val previous = groupRecordsById
     groupRecordsById =
         groups.mapValues { (groupId, record) ->
-            appState.releaseEvictedCapture(accountRef, groupRecordsById[groupId], record)
-            withRetainedName(record)
+            val retained = record.retainUpgrade(previous[groupId])
+            appState.releaseEvictedCapture(accountRef, previous[groupId], retained)
+            withRetainedName(retained)
         }
     recomputeScope.launch { restoreChatUpgrades(previous) }
     groupRecordsById.values.forEach { record ->
-        if (record.reinitialized) upgrades.changed(record, previous[record.groupIdHex])
+        if (record.reinitialized || previous.isNotEmpty()) upgrades.changed(record, previous[record.groupIdHex])
         if (!record.pendingConfirmation) {
             appState.attachedChatList.unconfirmedInviteJoins.setUnconfirmed(
                 accountRef,

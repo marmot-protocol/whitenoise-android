@@ -9,6 +9,7 @@ import androidx.annotation.VisibleForTesting
 import dev.ipf.whitenoise.android.core.DiagnosticErrorMetadata
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.MediaPipeline
+import dev.ipf.whitenoise.android.media.opaqueFile
 import dev.ipf.whitenoise.android.media.requirePreview
 import dev.ipf.whitenoise.android.media.verifiedMime
 import java.io.IOException
@@ -59,6 +60,11 @@ internal fun saveImageToGallery(
     mediaType: String,
     beforePublish: () -> Unit,
 ): Boolean {
+    val verification = source.verification
+    if (verification?.opaqueFile == true) {
+        val name = verification.fileName
+        return publishFileToDownloads(context, name, GENERIC_BINARY_MIME, beforePublish, source::copyTo)
+    }
     source.requirePreview("image/*")
     return saveImageToGallery(
         context,
@@ -108,8 +114,8 @@ internal fun saveVideoToGallery(
 ): Boolean = saveVideoToGallery(context, bytes.inputStream(), fileName, mediaType)
 
 /**
- * Streams an existing video file to the gallery, retaining the caller's final-publication hook and closing the
- * input.
+ * A known video goes to the gallery. Opaque files selected via a video tile can only be saved as files
+ * in Downloads. Neither route decodes the bytes or omits the final owner check.
  */
 internal fun saveVideoToGallery(
     context: android.content.Context,
@@ -117,7 +123,12 @@ internal fun saveVideoToGallery(
     fileName: String,
     mediaType: String,
     beforePublish: () -> Unit,
-): Boolean = source.inputStream().use { saveVideoToGallery(context, it, fileName, mediaType, beforePublish) }
+): Boolean =
+    if (mediaType == GENERIC_BINARY_MIME) {
+        saveDocumentToDownloads(context, source, fileName, mediaType, beforePublish)
+    } else {
+        source.inputStream().use { saveVideoToGallery(context, it, fileName, mediaType, beforePublish) }
+    }
 
 /**
  * Streams a decrypted attachment into the public collection appropriate for its MIME type without reading the whole

@@ -110,7 +110,9 @@ class ForwardProductionBoundaryCoverageTest {
         // The read is bounded, and it and the lease delete run off the main dispatcher a forward session starts on.
         val retained = transportFile.substringAfter("open()?.useClosingOffMain { lease ->")
         assertTrue(retained != transportFile)
-        assertTrue("lease.verification?.requireForwardable()" in retained.substringBefore("lease.readWithin(maxBytes)"))
+        val beforeCopy = retained.substringBefore("lease.readWithin(maxBytes)")
+        assertTrue("lease.forwardVerification(maxBytes)" in beforeCopy)
+        assertTrue("verification.requireForwardable()" in beforeCopy)
         assertTrue("lease.readWithin(maxBytes)" in retained)
         assertTrue("it.verification.requireForwardable()" in isolated)
         assertTrue("if (failure is UnverifiedForwardException) throw failure" in isolated)

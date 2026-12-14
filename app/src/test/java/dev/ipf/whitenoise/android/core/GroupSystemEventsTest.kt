@@ -35,8 +35,9 @@ class GroupSystemEventsTest {
     @Test
     fun upgradeRequiresAuthenticatedGroupState() {
         val upgrade = avatarChangedStructured.copy(systemType = "group_reinitialized")
-        val system = GroupSystemEvents.resolve(appRecord(plaintext = "", direction = "system"), upgrade)!!
-        val message = GroupSystemEvents.resolve(appRecord(plaintext = "", direction = "received"), upgrade)!!
+        val payload = """{"v":1,"system_type":"group_reinitialized","data":{}}"""
+        val system = GroupSystemEvents.resolve(appRecord(plaintext = payload, direction = "system"), upgrade)!!
+        val message = GroupSystemEvents.resolve(appRecord(plaintext = payload, direction = "received"), upgrade)!!
 
         assertEquals(GroupSystemCopy.Default.upgraded, GroupSystemEvents.summary(system, null, null))
         assertEquals(GroupSystemCopy.Default.fallback, GroupSystemEvents.summary(message, null, null))

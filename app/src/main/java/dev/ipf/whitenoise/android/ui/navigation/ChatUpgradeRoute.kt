@@ -28,18 +28,23 @@ internal fun MainShellStateHolder.FollowChatUpgrade(
     val verified = chats.upgrades.verified[previousId]
     val known = successor != null && successor in chats.groupRecordsById
     val retired = live.reinitialized || cached?.reinitialized == true || selected.group.reinitialized
-    if (!retired && verified == null && !live.isStitchedSuccessorOf(previousId)) return
-    LaunchedEffect(controller, previousId, live.groupIdHex, known, verified, chats.boundAccountRef) {
-        val before = controller.group
-        val record = chats.readChatUpgrade(previousId) ?: return@LaunchedEffect
-        val stillSelected = controller.ownsRetainedForegroundPresentation && selectedChat.value?.id == previousId
-        if (!stillSelected) return@LaunchedEffect
-        if (!record.isStitchedSuccessorOf(previousId)) {
-            if (record.reinitialized && controller.group == before && before != record) {
-                controller.applyGroupState(record)
-            }
-            return@LaunchedEffect
+    if (retired || verified != null || live.isStitchedSuccessorOf(previousId)) {
+        LaunchedEffect(controller, previousId, live.groupIdHex, known, verified, chats.boundAccountRef) {
+            refreshSelectedChatUpgrade(controller, chats, previousId)
         }
+    }
+}
+
+/** Keep the existing route for an unjoined group and never replace a more recent selection. */
+private suspend fun MainShellStateHolder.refreshSelectedChatUpgrade(
+    controller: ConversationController,
+    chats: ChatsController,
+    previousId: String,
+) {
+    val before = controller.group
+    val record = chats.readChatUpgrade(previousId) ?: return
+    if (!controller.ownsRetainedForegroundPresentation || selectedChat.value?.id != previousId) return
+    if (record.isStitchedSuccessorOf(previousId)) {
         val item =
             chats.chatItemForGroup(record.groupIdHex)
                 ?: ChatListItem(
@@ -50,6 +55,8 @@ internal fun MainShellStateHolder.FollowChatUpgrade(
                     memberSnapshot = null,
                 )
         dispatchShellNav(ShellNavEvent.OpenConversation(conversationRoute(item, selectedChatOpenContext.value)))
+    } else if (record.reinitialized && controller.group == before && before != record) {
+        controller.applyGroupState(record)
     }
 }
 

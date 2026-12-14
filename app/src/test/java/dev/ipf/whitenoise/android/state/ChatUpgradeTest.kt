@@ -99,6 +99,44 @@ class ChatUpgradeTest {
             assertNull(restarted.choice(ACCOUNT, previousId, channel))
         }
 
+    /** A stale reconnect must not restore the composer or undo an acknowledged missing invitation. */
+    @Test
+    fun reconnectSnapshotRetainsRetirementAndDismissalForTheSameGroup() {
+        val chats = owners.track(ChatsController(appState(), ACCOUNT) { _, _ -> emptyList() })
+        val dismissed = retired.copy(successorStatus = ReInitSuccessorStatusFfi.DISMISSED)
+        chats.groupRecordsById = mapOf(previousId to dismissed)
+        chats.upgrades.read = { _, _ -> dismissed }
+        for (stale in listOf(original, retired)) {
+            chats.installGroupRecordSnapshot(mapOf(previousId to stale, currentId to successor))
+            val preserved = chats.groupRecordsById.getValue(previousId)
+            assertTrue(preserved.isRetired)
+            assertEquals(ReInitSuccessorStatusFfi.DISMISSED, preserved.successorStatus)
+            assertEquals(currentId, preserved.successorGroupIdHex)
+            assertFalse(chats.groupRecordsById.getValue(currentId).isRetired)
+        }
+    }
+
+    /** A matching row already in the snapshot can join later. Ignore spelling and unrelated changes. */
+    @Test
+    fun confirmationOfAnExistingSuccessorRetriesItsPredecessor() {
+        val chats = owners.track(ChatsController(appState(), ACCOUNT) { _, _ -> emptyList() })
+        val pending = successor.copy(pendingConfirmation = true)
+        val predecessor = retired.copy(successorGroupIdHex = currentId.uppercase())
+        val reads = mutableListOf<String>()
+        chats.upgrades.read = { _, id ->
+            reads += id
+            if (reads.size == 1) predecessor else successor
+        }
+        chats.foldGroup(pending)
+        chats.foldGroup(predecessor)
+        awaitChatListCondition { reads.size == 1 }
+        chats.foldGroup(pending.copy(name = "Renamed"))
+        assertEquals(listOf(previousId), reads)
+        chats.foldGroup(successor)
+        awaitChatListCondition { chats.upgrades.verified[previousId] == currentId }
+        assertEquals(listOf(previousId, previousId), reads)
+    }
+
     /** The cached retirement has no successor id. Its live successor arrives during the first probe. */
     @Test
     fun streamedRetirementRetriesWithoutHintOrMountedConversation() {
@@ -155,6 +193,30 @@ class ChatUpgradeTest {
             app.prepareChatPreferences(OTHER_ACCOUNT, currentId, resolve)
             assertEquals(false, app.conversationAlertPreferences.choice(OTHER_ACCOUNT, currentId, channel))
             assertEquals(2, reads.size)
+        }
+
+    /** Reusing the same label while a native notification read is suspended cannot transfer settings. */
+    @Test
+    fun suspendedNotificationCannotMovePreferencesAcrossReusedAccountLabels() =
+        runTest {
+            val app = appState()
+            app.chatMutePreferences.setMode(OTHER_ACCOUNT, previousId, ChatNotifyMode.MENTIONS_ONLY)
+            val started = CompletableDeferred<String>()
+            val response = CompletableDeferred<String>()
+            val pending =
+                async {
+                    app.prepareChatPreferences(OTHER_ACCOUNT, currentId) { account, _ ->
+                        started.complete(account)
+                        response.await()
+                    }
+                }
+            assertEquals(OTHER_ACCOUNT, started.await())
+            val replaced = app.accounts.map { if (it.label == OTHER_ACCOUNT) it.copy(accountIdHex = "ff") else it }
+            app.publishRefreshedAccountList(Result.success(replaced))
+            response.complete(currentId)
+            pending.await()
+            assertEquals(ChatNotifyMode.MENTIONS_ONLY, app.chatMutePreferences.mode(OTHER_ACCOUNT, previousId))
+            assertEquals(ChatNotifyMode.ALL, app.chatMutePreferences.mode(OTHER_ACCOUNT, currentId))
         }
 
     /** Stale results are inert even if the replacement account happens to have the same group ids. */

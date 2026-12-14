@@ -483,6 +483,7 @@ private fun ConversationHeaderBackButton(onBack: () -> Unit) {
 }
 
 /** Keep security notices on the current route while avoiding live decisions on a frozen chat. */
+@Suppress("FunctionNaming")
 @Composable
 private fun ConversationHeaderWarnings(
     appState: WhiteNoiseAppState,

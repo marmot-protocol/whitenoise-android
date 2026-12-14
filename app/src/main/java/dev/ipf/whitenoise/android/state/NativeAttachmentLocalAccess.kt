@@ -96,6 +96,9 @@ internal class NativeAttachmentLocalAccess(
         }
     }
 
+    /** A readable native asset without a byte verdict must never become a plaintext lease. */
+    private fun AttachmentLocalAssetFfi.requireVerification() = verification ?: throw IOException("unverified asset")
+
     /**
      * Streams one verified native asset without allocating its full plaintext on the heap, unless its declared size
      * already exceeds [maxBytes], when it is refused from that declaration without touching the disk. A source that
@@ -107,7 +110,7 @@ internal class NativeAttachmentLocalAccess(
         maxBytes: Long?,
     ): AttachmentPlaintext? {
         val reference = asset.reference ?: return null
-        val verification = asset.verification ?: throw IOException("native attachment has no byte verification")
+        val verification = asset.requireVerification()
         require(asset.byteCount <= Long.MAX_VALUE.toULong()) { "native attachment is too large for Android file APIs" }
         val declared = asset.byteCount.toLong()
         if (maxBytes != null && declared > maxBytes) return AttachmentPlaintext.Oversized(declared, maxBytes)
@@ -175,8 +178,7 @@ internal suspend fun WhiteNoiseAppState.openNativeAttachment(
 }
 
 /** Returns whether MarmotKit currently owns verified readable plaintext for this exact target. */
-internal suspend fun WhiteNoiseAppState.hasNativeAttachment(request: AttachmentTransferRequest): Boolean =
-    retainedAsset(request) != null
+internal suspend fun WhiteNoiseAppState.hasNativeAttachment(ref: AttachmentTransferRequest) = retainedAsset(ref) != null
 
 /** Reads the native verdict for an exact cache hit without reading or copying the payload again. */
 internal suspend fun WhiteNoiseAppState.retainedAsset(request: AttachmentTransferRequest): AttachmentLocalAssetFfi? {

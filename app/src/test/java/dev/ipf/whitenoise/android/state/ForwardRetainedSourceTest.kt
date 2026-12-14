@@ -3,6 +3,10 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AttachmentDeclaredMatchFfi
+import dev.ipf.marmotkit.AttachmentKindFfi
+import dev.ipf.marmotkit.AttachmentOpenClassFfi
+import dev.ipf.marmotkit.AttachmentVerificationFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
@@ -14,6 +18,7 @@ import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
 import dev.ipf.whitenoise.android.diagnostics.PerformanceTrace
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
+import dev.ipf.whitenoise.android.media.UnverifiedForwardException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
@@ -79,10 +84,56 @@ class ForwardRetainedSourceTest {
     fun retainedLeaseIsCopiedOffTheMainThreadAndReleased() {
         val lease = RecordingLease(DOWNLOADED)
         val bytes = runBlocking { readRetainedForwardPlaintext { lease } }
-        assertArrayEquals(DOWNLOADED, bytes)
+        assertArrayEquals(DOWNLOADED, bytes?.bytes)
         val copyThread = checkNotNull(lease.copiedOn) { "the lease was never copied" }
         assertTrue("the lease was copied on the main thread", copyThread !== Looper.getMainLooper().thread)
         assertTrue("the lease was not released", lease.closed)
+    }
+
+    /** Non-decodable content can travel only as a generic file, with no sender-provided preview metadata. */
+    @Test
+    fun unrecognizedVideoForwardsOnlyAsOpaqueBytes() {
+        val verdict =
+            verifiedTestText("clip.webm").copy(
+                kind = AttachmentKindFfi.UNKNOWN,
+                declaredMediaType = "video/webm",
+                declaredMatch = AttachmentDeclaredMatchFfi.UNRECOGNIZED,
+            )
+        val lease = RecordingLease(DOWNLOADED, verification = verdict)
+        val source = runBlocking { readRetainedForwardPlaintext { lease } }
+        val reference = reference().copy(mediaType = "video/webm", dim = "42x42", thumbhash = "fake")
+        val prepared = checkNotNull(source).prepare(reference)
+        assertEquals("application/octet-stream", prepared.mediaType)
+        assertEquals("clip.webm", prepared.fileName)
+        assertNull(prepared.dim)
+        assertNull(prepared.thumbhash)
+        assertArrayEquals(DOWNLOADED, prepared.plaintextBytes)
+    }
+
+    /** An unavailable verdict, a mismatch and active content all stop before any copy or network fallback. */
+    @Test
+    fun unsafeRetainedFilesNeverFallBackToANetworkDownload() {
+        val appState = appState()
+        val file = verifiedTestText("unsafe.txt")
+        val mismatch = file.copy(declaredMatch = AttachmentDeclaredMatchFfi.DIFFERS)
+        val active = file.copy(openClass = AttachmentOpenClassFfi.RUNS_CODE)
+        for (verification in listOf(null, mismatch, active)) {
+            val lease = RecordingLease(DOWNLOADED, verification = verification)
+            val failure =
+                runCatching {
+                    await(
+                        appState.mutationsScope.async {
+                            appState.materializeAttachmentPlaintextIsolated(request(), reference()) {
+                                readRetainedForwardPlaintext { lease }
+                            }
+                        },
+                    )
+                }.exceptionOrNull()
+            assertTrue(failure is UnverifiedForwardException)
+            assertTrue(lease.closed)
+            assertNull(lease.copiedOn)
+            assertEquals(0, downloads.get())
+        }
     }
 
     /** A retained lease above the forward's cap fails as a too-large forward before any copy and is still released. */
@@ -110,6 +161,7 @@ class ForwardRetainedSourceTest {
     private class RecordingLease(
         private val bytes: ByteArray,
         private val failCopy: Boolean = false,
+        override val verification: AttachmentVerificationFfi? = verifiedTestText("notes.txt"),
     ) : AttachmentPlaintext {
         @Volatile var copiedOn: Thread? = null
 
@@ -139,10 +191,12 @@ class ForwardRetainedSourceTest {
         val plaintext =
             await(
                 appState.mutationsScope.async {
-                    appState.materializeAttachmentPlaintextIsolated(request(), reference(), diagnostics) { retained }
+                    appState.materializeAttachmentPlaintextIsolated(request(), reference(), diagnostics) {
+                        ForwardPlaintext(retained)
+                    }
                 },
             )
-        assertArrayEquals(retained, plaintext)
+        assertArrayEquals(retained, plaintext.bytes)
         assertEquals(0, downloads.get())
         assertEquals(
             listOf(Recorded(PerformancePhase.FORWARD_SOURCE_LOOKUP, PerformanceResult.SUCCESS, PerformanceLayer.MDK)),
@@ -162,7 +216,7 @@ class ForwardRetainedSourceTest {
                     appState.materializeAttachmentPlaintextIsolated(request(), reference(), diagnostics) { null }
                 },
             )
-        assertArrayEquals(DOWNLOADED, plaintext)
+        assertArrayEquals(DOWNLOADED, plaintext.bytes)
         assertEquals(1, downloads.get())
         assertEquals(
             listOf(
@@ -194,7 +248,7 @@ class ForwardRetainedSourceTest {
                     }
                 },
             )
-        assertArrayEquals(DOWNLOADED, plaintext)
+        assertArrayEquals(DOWNLOADED, plaintext.bytes)
         assertEquals(1, downloads.get())
     }
 

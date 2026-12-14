@@ -17,9 +17,9 @@ internal suspend fun WhiteNoiseAppState.prepareChatPreferences(
         marmotIo { presentedChatListRow(account, previous)?.row?.groupIdHex }
     },
 ) {
-    val generation = runtimeGeneration
+    val identity = chatUpgradeOwner(owner) ?: return
     withContext(Dispatchers.IO) {
-        chatMuteOwner.upgrades.prepare(this@prepareChatPreferences, owner, generation, incomingId, resolve)
+        chatMuteOwner.upgrades.prepare(this@prepareChatPreferences, identity, incomingId, resolve)
     }
 }
 
@@ -34,69 +34,66 @@ internal class NotificationChatUpgrades {
 
     private class Session(
         app: WhiteNoiseAppState,
-        private val generation: Int,
+        val identity: ChatUpgradeOwner,
     ) {
         var preferenceIds: Set<String> = emptySet()
         private val members = app.memberMutePreferences.state.value
         private val modes = app.chatMutePreferences.state.value
         private val alerts = app.conversationAlertPreferences.state.value
         private val vibration = app.conversationVibrationPreferences.state.value
-        val checked = linkedSetOf<String>()
+        private val checked = linkedSetOf<String>()
 
         /** Store snapshots are immutable and replaced on edits, so the common check is constant time. */
-        fun current(
-            app: WhiteNoiseAppState,
-            runtime: Int,
-        ): Boolean =
-            generation == runtime &&
+        fun current(app: WhiteNoiseAppState): Boolean =
+            identity == app.chatUpgradeOwner(identity.label) &&
                 members === app.memberMutePreferences.state.value &&
                 modes === app.chatMutePreferences.state.value &&
                 alerts === app.conversationAlertPreferences.state.value &&
                 vibration === app.conversationVibrationPreferences.state.value
+
+        /** Cache a completed lookup only while every result still belongs to this signed-in account. */
+        suspend fun reconcile(
+            app: WhiteNoiseAppState,
+            incomingId: String,
+            resolve: suspend (String, String) -> String?,
+        ) {
+            if (incomingId in checked || preferenceIds.isEmpty() || !current(app)) return
+            var complete = true
+            for (id in preferenceIds) {
+                if (id.equals(incomingId, ignoreCase = true)) continue
+                val result = runCatchingCancellable { resolve(identity.label, id) }
+                if (app.chatUpgradeOwner(identity.label) != identity) return
+                if (result.isFailure) complete = false
+                if (incomingId.equals(result.getOrNull(), ignoreCase = true)) {
+                    app.moveChatPreferences(identity, id, incomingId)
+                }
+            }
+            if (complete) {
+                checked += incomingId
+                if (checked.size > MAX_CHECKED_CHATS) checked.remove(checked.first())
+            }
+        }
     }
 
     /** Never let an old runtime or a removed account migrate preferences from a suspended lookup. */
     suspend fun prepare(
         app: WhiteNoiseAppState,
-        owner: String,
-        generation: Int,
+        identity: ChatUpgradeOwner,
         incomingId: String,
         resolve: suspend (String, String) -> String?,
     ) {
-        fun current(): Boolean {
-            val signedIn = app.accounts.any { it.label == owner && !it.signedOut }
-            return signedIn && app.runtimeGeneration == generation
-        }
-
         mutex.withLock {
-            sessions.keys.retainAll(
-                app.accounts
-                    .filterNot { it.signedOut }
-                    .map { it.label }
-                    .toSet(),
-            )
-            if (!current()) return@withLock
+            val signedIn = app.accounts.filterNot { it.signedOut }.mapTo(hashSetOf()) { it.label }
+            sessions.keys.retainAll(signedIn)
+            val owner = identity.label
+            if (app.chatUpgradeOwner(owner) != identity) return@withLock
             val session =
-                sessions[owner]?.takeIf { it.current(app, generation) }
-                    ?: Session(app, generation).also {
+                sessions[owner]?.takeIf { it.current(app) }
+                    ?: Session(app, identity).also {
                         it.preferenceIds = app.chatPreferenceIds(owner, listOf(incomingId))
                         sessions[owner] = it
                     }
-            if (incomingId in session.checked || session.preferenceIds.isEmpty()) return@withLock
-            var complete = true
-            for (id in session.preferenceIds) {
-                if (id.equals(incomingId, ignoreCase = true)) continue
-                val result = runCatchingCancellable { resolve(owner, id) }
-                if (!current()) return@withLock
-                if (result.isFailure) complete = false
-                if (incomingId.equals(result.getOrNull(), ignoreCase = true)) {
-                    app.moveChatPreferences(owner, id, incomingId)
-                }
-            }
-            if (complete) {
-                session.checked += incomingId
-                if (session.checked.size > MAX_CHECKED_CHATS) session.checked.remove(session.checked.first())
-            }
+            session.reconcile(app, incomingId, resolve)
         }
     }
 

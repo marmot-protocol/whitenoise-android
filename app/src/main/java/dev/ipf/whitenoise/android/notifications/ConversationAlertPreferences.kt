@@ -30,12 +30,13 @@ internal class ConversationAlertPreferences(
         enabled: Boolean,
     ): Boolean =
         synchronized(mutationLock) {
-            val key = key(accountRef, groupIdHex, channel) ?: return@synchronized false
+            val canonicalId = groupIdHex.lowercase()
+            val key = key(accountRef, canonicalId, channel) ?: return@synchronized false
             val index = indexKey(accountRef)
             val ids = preferences.getStringSet(index, null)
             val editor = preferences.edit()
             editor.putBoolean(key, enabled)
-            editor.putStringSet(index, ids.orEmpty() + groupIdHex)
+            editor.putStringSet(index, ids.orEmpty() + canonicalId)
             val committed = editor.commit()
             if (committed) {
                 _state.value = _state.value + (key to enabled)
@@ -68,7 +69,9 @@ internal class ConversationAlertPreferences(
             }
             if (updated != _state.value) {
                 val index = indexKey(account)
-                editor.putStringSet(index, preferences.getStringSet(index, null).orEmpty() - previousId + currentId)
+                val ids = preferences.getStringSet(index, null).orEmpty()
+                val retained = ids.filterNotTo(mutableSetOf()) { it.equals(previousId, ignoreCase = true) }
+                editor.putStringSet(index, retained + currentId.lowercase())
                 editor.apply()
                 _state.value = updated
             }
@@ -86,17 +89,24 @@ internal class ConversationAlertPreferences(
         synchronized(mutationLock) {
             val index = indexKey(account)
             val ids = preferences.getStringSet(index, null).orEmpty()
-            if (knownIds.isEmpty()) return@synchronized ids.toSet()
             val prefix = sha256Hex(account) + ":"
             val choices =
                 _state.value.keys
                     .filter { it.startsWith(prefix) }
                     .mapTo(hashSetOf()) { it.substringBeforeLast(':') }
-            if (choices.size <= ids.size) return@synchronized ids.toSet()
-            val recovered = knownIds.filter { it !in ids && prefix + conversationShortcutId(account, it) in choices }
-            if (recovered.isEmpty()) return@synchronized ids.toSet()
-            val updated = ids + recovered
-            preferences.edit().putStringSet(index, updated).apply()
+
+            // A stale index entry must not count as coverage for an unrelated pre-index choice.
+            fun selected(id: String): Boolean = prefix + conversationShortcutId(account, id) in choices
+
+            val updated = ids.filterTo(mutableSetOf(), ::selected)
+            if (updated.size < choices.size) {
+                for (id in knownIds) {
+                    val canonical = id.lowercase()
+                    if (selected(canonical)) updated += canonical
+                    if (canonical != id && selected(id)) updated += id
+                }
+            }
+            if (updated != ids) preferences.edit().putStringSet(index, updated).apply()
             updated
         }
 
@@ -140,16 +150,23 @@ internal class ConversationAlertPreferences(
             committed
         }
 
+    /** New choices use canonical hex, but pre-index hashes used the exact spelling of the group id. */
     private fun key(
         accountRef: String,
         groupIdHex: String,
         channel: NotificationChannelSpec,
-    ): String? =
-        if (channel in supportedChannels) {
-            conversationShortcutId(accountRef, groupIdHex)?.let { "${sha256Hex(accountRef)}:$it:${channel.id}" }
-        } else {
-            null
-        }
+    ): String? {
+        if (channel !in supportedChannels) return null
+        val prefix = sha256Hex(accountRef)
+        val canonicalId = groupIdHex.lowercase()
+
+        fun candidate(id: String): String? = conversationShortcutId(accountRef, id)?.let { "$prefix:$it:${channel.id}" }
+
+        val canonical = candidate(canonicalId)
+        val legacy = if (canonicalId != groupIdHex) candidate(groupIdHex) else null
+        val choices = _state.value
+        return canonical?.takeIf { it in choices } ?: legacy?.takeIf { it in choices } ?: canonical
+    }
 
     companion object {
         private const val INDEX_SUFFIX = ":alert_groups"

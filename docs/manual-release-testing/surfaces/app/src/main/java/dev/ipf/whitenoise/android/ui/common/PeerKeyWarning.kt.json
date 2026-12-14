@@ -108,6 +108,14 @@
         "test_ids": [
           "SEC-025"
         ]
+      },
+      {
+        "surface": "Key review — dismiss",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyWarning.kt",
+        "anchor": "R.string.dismiss",
+        "test_ids": [
+          "SEC-025"
+        ]
       }
     ]
   },

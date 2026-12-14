@@ -4,9 +4,11 @@ import android.content.Context
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import androidx.work.await
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import kotlinx.coroutines.flow.first
 
 /** Test seam for the existing account sweep. */
 internal typealias PerformDisappearingMessageSweep = suspend (WhiteNoiseApplication) -> Unit
@@ -64,7 +66,9 @@ class DisappearingMessageSweepWorker : CoroutineWorker {
         if (!visited && result == Result.success() && runtimeOverride == null) {
             // An ineligible cold start cannot rely on an Activity to retire its legacy periodic job.
             val manager = androidx.work.WorkManager.getInstance(applicationContext)
-            if (manager.getWorkInfoById(id).get()?.periodicityInfo != null) manager.cancelWorkById(id).result.get()
+            if (manager.getWorkInfoByIdFlow(id).first()?.periodicityInfo != null) {
+                manager.cancelWorkById(id).await()
+            }
         }
         return result
     }
