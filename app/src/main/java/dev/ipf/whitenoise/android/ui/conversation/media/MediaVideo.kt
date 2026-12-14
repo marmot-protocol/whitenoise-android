@@ -205,7 +205,12 @@ internal fun MediaVideoBubble(
         Box(contentAlignment = Alignment.Center) {
             VideoPosterBackdrop(state.posterBitmap, load.thumbhashImage, messageIdHex, attachmentIndex, epoch)
             if (load.transferShown) {
-                TileTransferControl(load.transfer, { requestDownload(retry = true) }, Modifier.align(Alignment.Center))
+                TileTransferControl(
+                    transfer = load.transfer,
+                    onRetry = { requestDownload(retry = true) },
+                    modifier = Modifier.align(Alignment.Center),
+                    showCaption = true,
+                )
             }
             if (!load.transferShown) {
                 // A failed send or playback makes Retry the disc's one action, so its glyph takes no tap of its own.
@@ -229,28 +234,53 @@ internal fun MediaVideoBubble(
                     },
                     modifier = Modifier.testTag(videoAttachmentOpenTestTag(messageIdHex, attachmentIndex)),
                 ) {
-                    when {
-                        retry != null -> VideoRetryGlyph(uploadFailed)
-                        uploading -> VideoUploadIndicator(uploadProgress)
-                        !load.cacheProbeReady -> VideoDiscProgressRing(openingLabel)
-                        !load.startDownload && localFile == null ->
-                            Icon(
-                                Icons.Default.ArrowDownward,
-                                contentDescription = stringResource(R.string.media_tap_to_download),
-                                modifier = Modifier.size(24.dp),
-                            )
-                        state.loading || (localFile == null && !load.sendingFromStagedFile) -> VideoDownloadingRing()
-                        else ->
-                            Icon(
-                                painter = painterResource(R.drawable.ic_play_arrow),
-                                contentDescription = stringResource(R.string.reply_media_video),
-                                modifier = Modifier.size(24.dp),
-                            )
-                    }
+                    VideoPlayDiscContent(
+                        hasRetry = retry != null,
+                        uploadFailed = uploadFailed,
+                        uploading = uploading,
+                        uploadProgress = uploadProgress,
+                        cacheProbeReady = load.cacheProbeReady,
+                        openingLabel = openingLabel,
+                        needsExplicitDownload = !load.startDownload && localFile == null,
+                        downloading = state.loading || (localFile == null && !load.sendingFromStagedFile),
+                    )
                 }
             }
             VideoDurationChip(durationMs = state.durationMs, modifier = Modifier.align(Alignment.BottomEnd))
         }
+    }
+}
+
+/** Center glyph for [VideoPlayDisc], keeping retry, upload, download, and play states distinct. */
+@Composable
+@Suppress("FunctionNaming", "LongParameterList")
+private fun VideoPlayDiscContent(
+    hasRetry: Boolean,
+    uploadFailed: Boolean,
+    uploading: Boolean,
+    uploadProgress: () -> FileUploadProgress?,
+    cacheProbeReady: Boolean,
+    openingLabel: String,
+    needsExplicitDownload: Boolean,
+    downloading: Boolean,
+) {
+    when {
+        hasRetry -> VideoRetryGlyph(uploadFailed)
+        uploading -> VideoUploadIndicator(uploadProgress)
+        !cacheProbeReady -> VideoDiscProgressRing(openingLabel)
+        needsExplicitDownload ->
+            Icon(
+                Icons.Default.ArrowDownward,
+                contentDescription = stringResource(R.string.media_tap_to_download),
+                modifier = Modifier.size(24.dp),
+            )
+        downloading -> VideoDownloadingRing()
+        else ->
+            Icon(
+                painter = painterResource(R.drawable.ic_play_arrow),
+                contentDescription = stringResource(R.string.reply_media_video),
+                modifier = Modifier.size(24.dp),
+            )
     }
 }
 
@@ -333,8 +363,14 @@ internal class VideoTileLoadState(
     }
 }
 
-/**
- * Shared video attachment state for single bubbles and album tiles: local-availability probing, pending-upload
+/** Intent, transfer observation, and whether the intent effect has absorbed the current policy. */
+private data class VideoTileIntentAndTransfer(
+    val intentState: MutableState<AttachmentMaterializationIntent>,
+    val transfer: TileTransfer,
+    val policySettled: Boolean,
+)
+
+/** Shared video attachment state for single bubbles and album tiles: local-availability probing, pending-upload
  * detection, auto-download policy, monotonic materialization intent, parked-storage restore, transfer observation,
  * materialization, and poster/duration projection.
  */
@@ -347,8 +383,9 @@ internal fun rememberVideoTileLoadState(binding: VideoTileBinding): VideoTileLoa
     val epoch = binding.epoch
     val localFile by binding.cacheAvailability.file
     // MDK-retained bytes from a background download count as local, so the tile plays offline (#3308).
-    val cachedPlaintextOnEntry by
+    val localAvailability =
         rememberLocalAttachmentAvailability(controller, messageIdHex, attachmentIndex, Pair(pillKey, epoch))
+    val cachedPlaintextOnEntry by localAvailability
     val pending = if (binding.mine) controller.pendingAttachmentsList(messageIdHex).getOrNull(attachmentIndex) else null
     val retainedPendingVideoBytes = pending?.takeIf { it.isPendingVideo }?.inMemoryBytes
     val retainedPlaintextOnEntry = pending?.inMemoryBytes != null
@@ -357,8 +394,8 @@ internal fun rememberVideoTileLoadState(binding: VideoTileBinding): VideoTileLoa
         remember(pillKey, epoch) {
             VideoTileState(controller.thumbnailFor(messageIdHex, attachmentIndex)?.asImageBitmap())
         }
-    val cacheProbeReady =
-        binding.cacheAvailability.resolved.value ||
+    val probesReady =
+        (binding.cacheAvailability.resolved.value && localAvailability.resolved.value) ||
             localFile != null ||
             cachedPlaintextOnEntry ||
             retainedPlaintextOnEntry ||
@@ -369,9 +406,12 @@ internal fun rememberVideoTileLoadState(binding: VideoTileBinding): VideoTileLoa
             cachedPlaintextOnEntry = cachedPlaintextOnEntry,
             retainedPlaintextOnEntry = retainedPlaintextOnEntry,
             sendingFromStagedFile = sendingFromStagedFile,
-            cacheProbeReady = cacheProbeReady,
+            cacheProbeReady = probesReady,
         )
-    val (intentState, transfer) = rememberVideoIntentAndTransfer(binding, state, availability)
+    val (intentState, transfer, policySettled) = rememberVideoIntentAndTransfer(binding, state, availability)
+    val startDownload = intentState.value.shouldMaterialize
+    // Offer Download only once both host/MDK probes answered and the intent absorbed the policy they produced.
+    val cacheProbeReady = localFile != null || sendingFromStagedFile || startDownload || (probesReady && policySettled)
     videoMaterializationEffect(binding, state, intentState, cachedPlaintextOnEntry)
     videoPosterEffects(binding, state, localFile, retainedPendingVideoBytes)
     return VideoTileLoadState(
@@ -380,7 +420,7 @@ internal fun rememberVideoTileLoadState(binding: VideoTileBinding): VideoTileLoa
         retainedPlaintextOnEntry = retainedPlaintextOnEntry,
         sendingFromStagedFile = sendingFromStagedFile,
         cacheProbeReady = cacheProbeReady,
-        startDownload = intentState.value.shouldMaterialize,
+        startDownload = startDownload,
         transfer = transfer,
         transferShown = transfer.visible && localFile == null,
         thumbhashImage = rememberThumbhashImage(binding.reference.thumbhash),
@@ -393,7 +433,7 @@ private fun rememberVideoIntentAndTransfer(
     binding: VideoTileBinding,
     state: VideoTileState,
     availability: VideoTileAvailability,
-): Pair<MutableState<AttachmentMaterializationIntent>, TileTransfer> {
+): VideoTileIntentAndTransfer {
     val controller = binding.controller
     val messageIdHex = binding.messageIdHex
     val attachmentIndex = binding.attachmentIndex
@@ -410,7 +450,13 @@ private fun rememberVideoIntentAndTransfer(
                 hasRetainedPlaintext = availability.retainedPlaintextOnEntry,
                 sendingFromStagedFile = availability.sendingFromStagedFile,
             )
-    val intentState = rememberAttachmentMaterializationIntent(binding.pillKey, policyAllowsMaterialization)
+    var appliedPolicy by remember(binding.pillKey) { mutableStateOf<Boolean?>(null) }
+    val intentState =
+        rememberAttachmentMaterializationIntent(
+            identity = binding.pillKey,
+            policyAllowsMaterialization = policyAllowsMaterialization,
+            onPolicyApplied = { appliedPolicy = it },
+        )
     val materializationIntent = intentState.value
     val startDownload = materializationIntent.shouldMaterialize
     val failed = state.failed
@@ -439,7 +485,11 @@ private fun rememberVideoIntentAndTransfer(
         state.storageFailed = false
         state.reloadToken++
     }
-    return intentState to transfer
+    return VideoTileIntentAndTransfer(
+        intentState = intentState,
+        transfer = transfer,
+        policySettled = appliedPolicy == policyAllowsMaterialization,
+    )
 }
 
 /** Runs serialized video materialization and records cancellation or failure against the tile state. */

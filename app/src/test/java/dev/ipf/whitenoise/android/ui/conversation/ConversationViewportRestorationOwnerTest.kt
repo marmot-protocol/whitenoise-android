@@ -42,6 +42,21 @@ class ConversationViewportRestorationOwnerTest {
         }
     }
 
+    @Test
+    fun recoveredCollectionSuppliesTheTailAndKeepsTheUnreadRowOffset() {
+        val tail = requireNotNull(conversationViewportEntryPosition(rows(5), null, 2, hasPendingAttachments = true))
+        val empty =
+            requireNotNull(conversationViewportEntryPosition(emptyList(), null, 2, hasPendingAttachments = true))
+        val unread =
+            requireNotNull(conversationViewportEntryPosition(rows(5), "message-1", 2, hasPendingAttachments = true))
+
+        assertEquals(0, tail.index)
+        assertEquals(0, empty.index)
+        assertEquals(ConversationScrollMode.FollowingTail, tail.mode)
+        assertEquals(5, unread.index)
+        assertEquals(ConversationScrollMode.ReadingHistory("message-1", 0), unread.mode)
+    }
+
     /** Only an unread entry asks for the reading start; a tail entry still follows the newest edge. */
     @Test
     fun unreadEntryPlansItsReadingStartButTailEntryDoesNot() {

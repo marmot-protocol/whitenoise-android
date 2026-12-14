@@ -4,7 +4,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.whitenoise.android.core.MessageProjector
+import dev.ipf.whitenoise.android.core.TimelineRowKind
 import dev.ipf.whitenoise.android.core.mayNameNostrEventCardReference
+import dev.ipf.whitenoise.android.core.timelineRowKind
 import dev.ipf.whitenoise.android.core.usesPersistedFailurePresentation
 import dev.ipf.whitenoise.android.media.MediaReferenceSupport
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -24,7 +26,9 @@ internal enum class ConversationTimelineContentType {
     Poll,
     Sticker,
     Agent,
+    UnsupportedEvent,
     PendingMembership,
+    PendingAttachment,
     LoadError,
     OlderMessages,
     RetentionBoundary,
@@ -82,6 +86,11 @@ internal fun conversationTimelineContentType(
             projected?.let(::usesPersistedFailurePresentation) == true -> ConversationTimelineContentType.Placeholder
         projected?.agentItem != null -> ConversationTimelineContentType.Agent
         MessageProjector.isPollKind(record.kind) -> ConversationTimelineContentType.Poll
+        timelineRowKind(
+            record,
+            streamingDebugEnabled = false,
+            inThread = projected?.thread != null,
+        ) == TimelineRowKind.UnsupportedEvent -> ConversationTimelineContentType.UnsupportedEvent
         else ->
             attachmentContentType(projected?.media.orEmpty(), pendingAttachments, pendingMedia) ?: when {
                 record.sticker != null -> ConversationTimelineContentType.Sticker

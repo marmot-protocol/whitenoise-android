@@ -175,6 +175,7 @@ internal fun isNearBottom(
     timelineSize: Int,
     trailingRowCount: Int = 0,
     timelineViewport: ConversationTimelineViewport? = null,
+    hasPendingAttachments: Boolean = false,
 ): Boolean {
     // The transcript is reversed, so history lies toward higher indices and the
     // newest edge is exhausted when the list can no longer scroll backward.
@@ -183,6 +184,7 @@ internal fun isNearBottom(
         conversationTimelineTailListIndex(
             timelineSize = timelineSize,
             trailingRowCount = trailingRowCount,
+            hasPendingAttachments = hasPendingAttachments,
         )
             ?: return true
     // Check the FIRST visible item, not the last — the reversed list lays its
@@ -235,14 +237,16 @@ internal fun rememberConversationNearBottomState(
     renderedTimelineSize: Int,
     trailingRowCount: Int = 0,
     timelineViewport: ConversationTimelineViewport? = null,
+    hasPendingAttachments: Boolean = false,
 ): State<Boolean> =
-    remember(listState, renderedTimelineSize, trailingRowCount, timelineViewport) {
+    remember(listState, renderedTimelineSize, trailingRowCount, timelineViewport, hasPendingAttachments) {
         derivedStateOf {
             isNearBottom(
                 listState,
                 renderedTimelineSize,
                 trailingRowCount,
                 timelineViewport,
+                hasPendingAttachments,
             )
         }
     }

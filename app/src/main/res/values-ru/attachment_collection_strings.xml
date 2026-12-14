@@ -14,6 +14,7 @@
     <string name="attachment_collection_state_queued">Ожидает</string>
     <string name="attachment_collection_state_preparing">Подготовка</string>
     <string name="attachment_collection_state_uploading">Загрузка</string>
+    <string name="attachment_collection_state_paused">Приостановлено</string>
     <string name="attachment_collection_state_published">Отправлено</string>
     <string name="attachment_collection_state_failed">Ошибка</string>
     <string name="attachment_collection_state_cancelled">Отменено</string>

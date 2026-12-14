@@ -318,8 +318,11 @@ internal fun conversationViewportEntryPosition(
     rows: List<Pair<String, String>>,
     unreadId: String?,
     trailingRowCount: Int,
+    hasPendingAttachments: Boolean = false,
 ): ConversationViewportInitialPosition? {
-    val tail = conversationTimelineTailListIndex(rows.size, trailingRowCount) ?: return null
+    val tail =
+        conversationTimelineTailListIndex(rows.size, trailingRowCount, hasPendingAttachments = hasPendingAttachments)
+            ?: return null
     val unreadIndex = unreadId?.let { id -> rows.indexOfFirst { it.second == id } } ?: -1
     val index =
         if (unreadIndex >= 0) {

@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.conversation.LocalComposerEditMotion
 import dev.ipf.whitenoise.android.ui.design.KeyboardSafePopup
 import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
 import dev.ipf.whitenoise.android.ui.design.rememberPopupSurfaceMotion
@@ -176,6 +177,7 @@ internal fun FocusedMessageActions(
     previewReady: Boolean,
     preview: (@Composable () -> Unit)?,
     onReact: (String) -> Unit,
+    onReactDismiss: (() -> Unit)? = null,
     onReactionOrigin: ((String, androidx.compose.ui.geometry.Rect) -> Unit)? = null,
     onMoreReactions: () -> Unit,
     onDismiss: () -> Unit,
@@ -205,8 +207,7 @@ internal fun FocusedMessageActions(
         val currentOnDismiss by rememberUpdatedState(popupMotion.dismiss)
         val currentInitiatingHold by rememberUpdatedState(initiatingHoldActive)
         val editHandoff = rememberFocusedEditHandoff(lift, popupMotion, onDismiss)
-        val terminalActions =
-            actions.map { it.withTerminalCallbacks(popupMotion::close, { lift.target }, editHandoff) }
+        val terminalActions = actions.map { it.withTerminalCallbacks(popupMotion::close, { lift.target }, editHandoff) }
         val frameInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
         BoxWithConstraints(
             modifier =
@@ -250,7 +251,7 @@ internal fun FocusedMessageActions(
             val stackVisible = measured && previewReady && travel.placed && !imeVisible
             PrepareFocusedLift(lift, stackVisible, hasPreview = preview != null)
             val stackDrawable = focusedStackDrawable(stackVisible, lift)
-            val controlsVisible = stackDrawable && popupMotion.acceptsInput
+            val controlsVisible = stackDrawable && popupMotion.acceptsInput && !lift.handedOff
             Column(
                 modifier =
                     Modifier
@@ -301,6 +302,7 @@ internal fun FocusedMessageActions(
                         sizing = budget.reactionSizing,
                         selectedReactions = selectedReactions,
                         onReact = onReact,
+                        onReactDismiss = onReactDismiss,
                         onReactionOrigin = onReactionOrigin,
                         onMoreReactions = onMoreReactions,
                     )
@@ -324,14 +326,10 @@ internal fun FocusedMessageActions(
                     modifier =
                         budget.column
                             .weight(1f, fill = false)
-                            .focusedColumnSlot(columnWidth, actionPanelMaximumWidth, mine, actionTouchX)
-                            .focusedChromeMotion(
-                                lift = lift,
-                                presence = popupMotion.presence,
-                                mine = mine,
-                                aboveBubble = false,
-                                layoutDirection = LocalLayoutDirection.current,
-                            ).testTag(FOCUSED_ACTION_MENU_SCROLL_TEST_TAG),
+                            .focusedColumnSlot(columnWidth, actionPanelMaximumWidth, mine, actionTouchX),
+                    lift = lift,
+                    presence = popupMotion.presence,
+                    mine = mine,
                     actions = terminalActions,
                     showingAll = showingAllActions.value,
                     onShowingAllChange = { showingAllActions.value = it },
@@ -344,14 +342,31 @@ internal fun FocusedMessageActions(
 
 /** Hosts the scrolling action panel while keeping its outline and shadow intact in short frames (#4100). */
 @Composable
+@Suppress("LongParameterList")
 private fun FocusedActionMenuSlot(
     modifier: Modifier,
+    lift: FocusedMessageLift,
+    presence: State<Float>,
+    mine: Boolean,
     actions: List<FocusedMessageAction>,
     showingAll: Boolean,
     onShowingAllChange: (Boolean) -> Unit,
     scrollState: androidx.compose.foundation.ScrollState,
 ) {
-    Box(modifier = modifier) {
+    val editMotion = LocalComposerEditMotion.current
+    Box(
+        modifier =
+            modifier
+                .focusedChromeMotion(
+                    lift = lift,
+                    presence = presence,
+                    mine = mine,
+                    aboveBubble = false,
+                    layoutDirection = LocalLayoutDirection.current,
+                    editHandoffProgress = { editMotion?.handoffProgress ?: 1f },
+                ).captureFocusedEditChrome(isReaction = false, active = lift.ready && !lift.handedOff)
+                .testTag(FOCUSED_ACTION_MENU_SCROLL_TEST_TAG),
+    ) {
         FocusedActionMenu(
             actions = actions,
             showingAll = showingAll,
@@ -373,17 +388,21 @@ private fun FocusedMenuReactions(
     sizing: FocusedReactionSizing,
     selectedReactions: Set<String>,
     onReact: (String) -> Unit,
+    onReactDismiss: (() -> Unit)?,
     onReactionOrigin: ((String, androidx.compose.ui.geometry.Rect) -> Unit)?,
     onMoreReactions: () -> Unit,
 ) {
+    val editMotion = LocalComposerEditMotion.current
     Box(
-        modifier.focusedChromeMotion(
-            lift = lift,
-            presence = motion.presence,
-            mine = mine,
-            aboveBubble = true,
-            layoutDirection = LocalLayoutDirection.current,
-        ),
+        modifier
+            .focusedChromeMotion(
+                lift = lift,
+                presence = motion.presence,
+                mine = mine,
+                aboveBubble = true,
+                layoutDirection = LocalLayoutDirection.current,
+                editHandoffProgress = { editMotion?.handoffProgress ?: 1f },
+            ).captureFocusedEditChrome(isReaction = true, active = lift.ready && !lift.handedOff),
     ) {
         FocusedReactionRail(
             quickReactions = quickReactions,
@@ -391,8 +410,8 @@ private fun FocusedMenuReactions(
             selectedReactions = selectedReactions,
             onReact = { emoji ->
                 if (motion.acceptsInput) {
-                    // Keep the immediate handoff to the reaction flight.
-                    motion.close {}
+                    // Dispatch reaction flight immediately while smoothly returning the focused overlay.
+                    motion.close(onReactDismiss ?: {})
                     onReact(emoji)
                 }
             },

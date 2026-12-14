@@ -68,6 +68,26 @@ class ReplyTargetForSendTest {
             assertEquals(listOf(TARGET_REF, GROUP_ID, MESSAGE_ID, "Reply"), args.take(4))
         }
 
+    /** A confirmed collection keeps its stable row key while a reply resolves the original client token. */
+    @Test
+    fun replyToACollectionBridgePublishesItsEventId() =
+        runTest {
+            val recorder =
+                NativeRecorder("replyToMessageWithClientToken") { args ->
+                    LocalSendAcceptanceFfi(clientToken = args[4] as String, messageIdHex = REPLY_ID)
+                }
+            val controller = controller(appState(recorder.engine), customEmojiReader = { emptyList() })
+            controller.replyingTo = record(PENDING_ID)
+            controller.timeline =
+                listOf(
+                    localSend(record(MESSAGE_ID), MessageStatus.Sent)
+                        .copy(presentationId = "collection:selection:0", bridgedClientToken = PENDING_ID),
+                )
+            controller.send("Reply")
+            val (_, args) = recorder.calls.single { it.first == "replyToMessageWithClientToken" }
+            assertEquals(listOf(TARGET_REF, GROUP_ID, MESSAGE_ID, "Reply"), args.take(4))
+        }
+
     /** A reply to a text accepted before projection takes the event id from the acceptance map. */
     @Test
     fun replyToATextAcceptedBeforeProjectionPublishesItsEventId() =

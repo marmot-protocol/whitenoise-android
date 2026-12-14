@@ -43,6 +43,7 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationController
 import dev.ipf.whitenoise.android.audio.gestureSessionId
 import dev.ipf.whitenoise.android.ui.common.LocalFinishControlMorph
 import dev.ipf.whitenoise.android.ui.navigation.LocalDictationLauncherOrigin
+import dev.ipf.whitenoise.android.ui.navigation.rememberComposerFabHiddenPress
 import kotlin.math.roundToInt
 
 private val DictationHoldLockDistance = 80.dp
@@ -134,6 +135,7 @@ internal fun dictationHoldGesture(
     val finishMorph by rememberUpdatedState(LocalFinishControlMorph.current)
     val launcher by rememberUpdatedState(LocalDictationLauncherOrigin.current)
     val rtl by rememberUpdatedState(LocalLayoutDirection.current == LayoutDirection.Rtl)
+    val hiddenPress = rememberComposerFabHiddenPress()
     return Modifier
         .onGloballyPositioned { state.container = it }
         .pointerInput(state) {
@@ -143,14 +145,14 @@ internal fun dictationHoldGesture(
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 val container = state.container?.takeIf { it.isAttached } ?: return@awaitEachGesture
                 val bounds = launcher?.boundsInWindow ?: return@awaitEachGesture
-                if (latestStart == null || !bounds.contains(container.localToWindow(down.position))) {
-                    return@awaitEachGesture
-                }
+                val inLauncher = latestStart != null && bounds.contains(container.localToWindow(down.position))
+                if (!inLauncher) return@awaitEachGesture
                 val endedEarly =
                     withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                         awaitReleaseOrSlop(down.id, down.position, viewConfiguration.touchSlop)
                     }
-                if (endedEarly != null) return@awaitEachGesture
+                // A hold that began on the still-hidden handoff content only settled the morph.
+                if (endedEarly != null || hiddenPress(down.uptimeMillis)) return@awaitEachGesture
                 val controller = latestStart?.invoke()
                 if (controller == null) {
                     // Disclosure, permission or provider setup took over; the button must not also see a tap.

@@ -14,6 +14,7 @@
     <string name="attachment_collection_state_queued">Odottaa</string>
     <string name="attachment_collection_state_preparing">Valmistellaan</string>
     <string name="attachment_collection_state_uploading">Lähetetään</string>
+    <string name="attachment_collection_state_paused">Keskeytetty</string>
     <string name="attachment_collection_state_published">Lähetetty</string>
     <string name="attachment_collection_state_failed">Epäonnistui</string>
     <string name="attachment_collection_state_cancelled">Peruttu</string>

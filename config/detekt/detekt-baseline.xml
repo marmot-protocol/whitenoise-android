@@ -1100,7 +1100,6 @@
     <ID>TooGenericExceptionCaught:ChatsController.kt:ChatsController$throwable: Throwable</ID>
     <ID>TooGenericExceptionCaught:ConversationController.kt:ConversationController$throwable: Throwable</ID>
     <ID>TooGenericExceptionCaught:ConversationControllerAdministration.kt:throwable: Throwable</ID>
-    <ID>TooGenericExceptionCaught:ConversationControllerMedia.kt:throwable: Throwable</ID>
     <ID>TooGenericExceptionCaught:ConversationControllerPendingEdit.kt:throwable: Throwable</ID>
     <ID>TooGenericExceptionCaught:ConversationControllerSend.kt:throwable: Throwable</ID>
     <ID>TooGenericExceptionCaught:ConversationControllerSubscriptions.kt:throwable: Throwable</ID>

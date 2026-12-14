@@ -112,10 +112,29 @@ class FocusedMessageOutsideDismissTest {
         composeRule.runOnIdle { assertEquals("exit completion cannot replay the reaction", 1, reactions) }
     }
 
+    /** When onReactDismiss is supplied, the reaction dispatches immediately while menu close waits for exit motion. */
+    @Test
+    fun quickReactionDefersMenuDismissUntilExitCompletes() {
+        var reactions = 0
+        var reactDismissals = 0
+        render(onReact = { reactions += 1 }, onReactDismiss = { reactDismissals += 1 }, unmountOnReact = false)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithTag("$MESSAGE_ACTION_REACTION_TEST_TAG:$QUICK_REACTION").performClick()
+        assertEquals("reaction must dispatch immediately", 1, reactions)
+        assertEquals("menu unmount must wait for focused exit animation", 0, reactDismissals)
+
+        composeRule.mainClock.advanceTimeBy(800)
+        composeRule.waitForIdle()
+        assertEquals("onReactDismiss runs once exit animation finishes", 1, reactDismissals)
+    }
+
     private fun render(
         onDismiss: () -> Unit = {},
         onAction: () -> Unit = {},
         onReact: (String) -> Unit = {},
+        onReactDismiss: (() -> Unit)? = null,
+        unmountOnReact: Boolean = true,
     ) {
         var showing by mutableStateOf(true)
         composeRule.setThemed {
@@ -146,9 +165,16 @@ class FocusedMessageOutsideDismissTest {
                         }
                     },
                     onReact = { emoji ->
-                        showing = false
+                        if (unmountOnReact) showing = false
                         onReact(emoji)
                     },
+                    onReactDismiss =
+                        onReactDismiss?.let { dismiss ->
+                            {
+                                showing = false
+                                dismiss()
+                            }
+                        },
                     onMoreReactions = {},
                     onDismiss = onDismiss,
                 )

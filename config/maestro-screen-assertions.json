@@ -1348,6 +1348,44 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+      "symbol": "ComposerTimestampPickerSheet",
+      "bindings": [
+        {
+          "case": "conversation-attachment-cancel",
+          "selector": {
+            "text": "Display style"
+          },
+          "scope": "composer timestamp picker opens from the attachment menu, shows display styles, and cancels cleanly.",
+          "entry_assertion": {
+            "text": "Display style"
+          },
+          "opened_by": {
+            "text": "Insert date and time"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTimestampPicker.kt",
+      "symbol": "ComposerTimestampPickerContent",
+      "bindings": [
+        {
+          "case": "conversation-attachment-cancel",
+          "selector": {
+            "text": "Display style"
+          },
+          "scope": "composer timestamp picker content shows display styles and cancels cleanly from the attachment menu.",
+          "entry_assertion": {
+            "text": "Display style"
+          },
+          "opened_by": {
+            "text": "Insert date and time"
+          }
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerSendingIdentity.kt",
       "symbol": "ComposerSendingIdentity",
       "bindings": [
@@ -2377,6 +2415,13 @@
       "bindings": [],
       "remaining": "The warning requires an APK received from another installation. MED-018 covers the warning from a chat, Shared Media and the attachment library, Cancel, and Continue into the installer checks.",
       "second_device": ["MED-018"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/UnsupportedEventDetailsHost.kt",
+      "symbol": "UnsupportedEventDetailsSheet",
+      "bindings": [],
+      "remaining": "Receiving an unsupported event kind inside an encrypted chat requires a peer client or fixture publishing an unfamiliar event kind. CON-001, UnsupportedEventFallbackTest, and UnsupportedEventScreenshotTest cover the fallback card, inert details sheet, copy action, deletion, eviction, and expiry dismissal.",
+      "second_device": ["CON-001"]
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerSecretWarning.kt",
@@ -7960,6 +8005,13 @@
           }
         }
       ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListBulkLeaveUi.kt",
+      "symbol": "ChatDepartureProgressView",
+      "bindings": [],
+      "remaining": "Exercising multi-member bulk departure progress and mixed completed/pending/blocked outcomes requires live multi-member groups with peers. CHL-026 covers the full mixed departure and retry flow.",
+      "second_device": ["CHL-026"]
     }
   ]
 }

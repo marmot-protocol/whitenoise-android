@@ -81,6 +81,8 @@ internal fun ChatListSelectionControls(
     onDeselectAll: () -> Unit,
     isCurrent: () -> Boolean = { true },
     deleteLabel: String = stringResource(R.string.delete),
+    leaveLabel: String? = null,
+    onLeave: () -> Unit = {},
     abandonLabel: String? = null,
     onAbandon: () -> Unit = {},
     showMute: Boolean = false,
@@ -251,39 +253,75 @@ internal fun ChatListSelectionControls(
                     perform { onMovePinned(1) }
                 }
             }
-            onDeleteLocal?.let { deleteLocal ->
-                DirectSelectionAction(
-                    label = stringResource(R.string.delete_from_device),
-                    icon = R.drawable.ic_delete,
-                    enabled = actionsEnabled,
-                    destructive = true,
-                    onClick = { perform(deleteLocal) },
-                )
-            }
-            if (showDelete) {
-                DirectSelectionAction(
-                    label = deleteLabel,
-                    icon =
-                        if (deleteLabel == stringResource(R.string.leave_and_delete)) {
-                            R.drawable.ic_logout
-                        } else {
-                            R.drawable.ic_delete
-                        },
-                    enabled = actionsEnabled,
-                    destructive = true,
-                    onClick = { perform(onDelete) },
-                )
-            }
-            abandonLabel?.let { label ->
-                DirectSelectionAction(
-                    label = label,
-                    icon = R.drawable.ic_person_remove,
-                    enabled = actionsEnabled,
-                    destructive = true,
-                    onClick = { perform(onAbandon) },
-                )
-            }
+            SelectionDepartureActions(
+                leaveLabel = leaveLabel,
+                onLeave = { perform(onLeave) },
+                onDeleteLocal = onDeleteLocal?.let { deleteLocal -> { perform(deleteLocal) } },
+                showDelete = showDelete,
+                deleteLabel = deleteLabel,
+                onDelete = { perform(onDelete) },
+                abandonLabel = abandonLabel,
+                onAbandon = { perform(onAbandon) },
+                actionsEnabled = actionsEnabled,
+            )
         }
+    }
+}
+
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+private fun SelectionDepartureActions(
+    leaveLabel: String?,
+    onLeave: () -> Unit,
+    onDeleteLocal: (() -> Unit)?,
+    showDelete: Boolean,
+    deleteLabel: String,
+    onDelete: () -> Unit,
+    abandonLabel: String?,
+    onAbandon: () -> Unit,
+    actionsEnabled: Boolean,
+) {
+    leaveLabel?.let { label ->
+        DirectSelectionAction(
+            label = label,
+            icon = R.drawable.ic_logout,
+            enabled = actionsEnabled,
+            destructive = false,
+            modifier = Modifier.testTag("chats.leaveGroupsAction"),
+            onClick = onLeave,
+        )
+    }
+    onDeleteLocal?.let { deleteLocal ->
+        DirectSelectionAction(
+            label = stringResource(R.string.delete_from_device),
+            icon = R.drawable.ic_delete,
+            enabled = actionsEnabled,
+            destructive = true,
+            onClick = deleteLocal,
+        )
+    }
+    if (showDelete) {
+        DirectSelectionAction(
+            label = deleteLabel,
+            icon =
+                if (deleteLabel == stringResource(R.string.leave_and_delete)) {
+                    R.drawable.ic_logout
+                } else {
+                    R.drawable.ic_delete
+                },
+            enabled = actionsEnabled,
+            destructive = true,
+            onClick = onDelete,
+        )
+    }
+    abandonLabel?.let { label ->
+        DirectSelectionAction(
+            label = label,
+            icon = R.drawable.ic_person_remove,
+            enabled = actionsEnabled,
+            destructive = true,
+            onClick = onAbandon,
+        )
     }
 }
 

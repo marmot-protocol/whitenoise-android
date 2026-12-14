@@ -346,6 +346,100 @@ class MeasuredControlHandoffTest {
         assertNull(wholePixelCutout(Rect(10.2f, 20.4f, 50.8f, 20.9f)))
     }
 
+    /** Phase-separated FAB-to-composer morph keeps composer content hidden while compact and reverses continuously. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun separateContentFadeHidesComposerTextInsideCompactPenAndReversesContinuously() =
+        runTest {
+            val state =
+                MeasuredControlHandoff("pen", morphSurface = true, closeDestination = "pen", separateContentFade = true)
+            state.report("pen", Any(), Rect(280f, 600f, 336f, 656f))
+            state.report("editor", Any(), Rect(12f, 550f, 348f, 656f))
+            state.reportSurface("pen", ControlMorphSurface(Color.Black, Color.White, 16f, 1f, 1f))
+            state.reportSurface("editor", ControlMorphSurface(Color.Black, Color.White, 24f, 1f, 0f))
+            val request = state.prepare("editor", true)
+            val frames = BroadcastFrameClock()
+            val animation = launch(frames) { state.animatePrepared(request) }
+            runCurrent()
+            frames.sendFrame(0L)
+            runCurrent()
+            frames.sendFrame(16_000_000L) // Animatable frame 0
+            runCurrent()
+            frames.sendFrame(64_000_000L) // 48ms: fraction ~ 0.421, container still compact around pen
+            runCurrent()
+            assertEquals(
+                "Composer content must stay hidden while morphing out of the pen",
+                0f,
+                state.renderedContentAlpha,
+                0f,
+            )
+            assertTrue("Pen decoration should still be fading cleanly", state.renderedDecorationAlpha in 0.1f..0.8f)
+            frames.sendFrame(80_000_000L) // 64ms: fraction ~ 0.565, container expanded
+            runCurrent()
+            val midContent = state.renderedContentAlpha
+            val midPen = state.renderedDecorationAlpha
+            assertTrue("Composer content begins revealing once container expands", midContent > 0f && midContent < 1f)
+            assertTrue("Pen decoration remains visible while fading out", midPen > 0.06f && midPen < 0.5f)
+            state.prepare("pen", true)
+            animation.cancelAndJoin()
+            assertEquals(
+                "Reversing must preserve exact live content alpha",
+                midContent,
+                state.renderedContentAlpha,
+                1e-4f,
+            )
+            assertEquals(
+                "Reversing must preserve exact live pen alpha",
+                midPen,
+                state.renderedDecorationAlpha,
+                1e-4f,
+            )
+            state.finish()
+        }
+
+    /** Reopening mid-close never shows the remounted editor at the closing content's partial opacity. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun reopeningMidCloseRevealsRemountedContentFromZero() =
+        runTest {
+            val state =
+                MeasuredControlHandoff(
+                    "editor",
+                    morphSurface = true,
+                    closeDestination = "pen",
+                    separateContentFade = true,
+                )
+            state.report("pen", Any(), Rect(280f, 600f, 336f, 656f))
+            state.report("editor", Any(), Rect(12f, 550f, 348f, 656f))
+            state.reportSurface("pen", ControlMorphSurface(Color.Black, Color.White, 16f, 1f, 1f))
+            state.reportSurface("editor", ControlMorphSurface(Color.Black, Color.White, 24f, 1f, 0f))
+            val closing = state.prepare("pen", true)
+            val closeFrames = BroadcastFrameClock()
+            val close = launch(closeFrames) { state.animatePrepared(closing) }
+            runCurrent()
+            closeFrames.sendFrame(0L)
+            runCurrent()
+            closeFrames.sendFrame(16_000_000L)
+            runCurrent()
+            closeFrames.sendFrame(32_000_000L)
+            runCurrent()
+            val partial = state.renderedContentAlpha
+            assertTrue("Early close shows partly faded content, not $partial", partial > 0f && partial < 1f)
+            val reopening = state.prepare("editor", true)
+            close.cancelAndJoin()
+            assertEquals("The remounted editor starts hidden", 0f, state.renderedContentAlpha, 0f)
+            val frames = BroadcastFrameClock()
+            val reopen = launch(frames) { state.animatePrepared(reopening) }
+            runCurrent()
+            frames.sendFrame(0L)
+            runCurrent()
+            frames.sendFrame(16_000_000L)
+            runCurrent()
+            assertEquals("Content stays hidden while the container is compact", 0f, state.renderedContentAlpha, 0f)
+            reopen.cancelAndJoin()
+            state.finish()
+        }
+
     private fun phaseFixture() =
         MeasuredControlHandoff("pen", morphSurface = true).also { state ->
             state.report("pen", Any(), Rect(280f, 600f, 336f, 656f))

@@ -1203,6 +1203,13 @@
     <string name="media_cancelling_download">Отмена скачивания</string>
     <string name="media_cancel_unconfirmed">Не удалось подтвердить отмену</string>
     <string name="media_download_queued">В очереди на скачивание</string>
+    <string name="media_queued_short">В очереди</string>
+    <string name="media_retrying_short">Повтор</string>
+    <string name="media_paused_short">Пауза</string>
+    <string name="media_removed_short">Удалено</string>
+    <string name="media_unavailable_short">Недоступно</string>
+    <string name="media_cancelling_short">Отмена</string>
+    <string name="media_cancel_failed_short">Не удалось отменить</string>
     <string name="media_download_body_known">%1$s из %2$s</string>
     <string name="media_download_body_unknown">Получено %1$s</string>
     <string name="media_upload_preparing_body">Подготовка: %1$s из %2$s</string>

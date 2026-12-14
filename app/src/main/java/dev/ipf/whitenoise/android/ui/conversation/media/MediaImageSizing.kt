@@ -27,6 +27,9 @@ internal fun shouldExpandCaptionedPortrait(
 /** A GIF keeps the shared rich-content canvas width and the prototype's fixed banner height. */
 internal fun isGifAttachmentMediaType(mediaType: String?): Boolean = mediaType.equals("image/gif", ignoreCase = true)
 
+/** Narrowest portrait bubble width so transfer controls, compact byte pills, and timestamps never crowd each other. */
+private const val SINGLE_MEDIA_MIN_WIDTH_DP = 144f
+
 /** Width and height in dp for one photo or video, following the prototype's SingleMediaLayout. */
 internal fun singleMediaSizeDp(
     ratio: Float?,
@@ -34,7 +37,7 @@ internal fun singleMediaSizeDp(
 ): Pair<Float, Float> {
     if (ratio == null || ratio <= 0f) return SINGLE_MEDIA_MAX_EXTENT_DP to SINGLE_MEDIA_MAX_EXTENT_DP
     var height = SINGLE_MEDIA_MAX_EXTENT_DP
-    var width = (height * ratio).coerceAtMost(SINGLE_MEDIA_MAX_EXTENT_DP)
+    var width = (height * ratio).coerceIn(SINGLE_MEDIA_MIN_WIDTH_DP, SINGLE_MEDIA_MAX_EXTENT_DP)
     val destinationShort = minOf(width, height)
     val smallSource = sourceShortSidePx != null && destinationShort > sourceShortSidePx
     if (smallSource && destinationShort > SMALL_SOURCE_DISPLAY_EXTENT_DP) {
