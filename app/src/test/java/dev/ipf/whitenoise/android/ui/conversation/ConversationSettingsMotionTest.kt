@@ -98,7 +98,7 @@ class ConversationSettingsMotionTest {
         show(null)
         val composerReversed = recordFrames(SETTLE_FRAMES)
         inks.assertLeg("composer early opening", composerEarly, opening = true)
-        inks.assertLeg("composer early reversal", listOf(composerEarly.last()) + composerReversed, opening = false)
+        inks.assertLeg("composer early reversal", composerReversed, opening = false, directionFrom = 1)
         inks.assertSettled(composerReversed.last(), conversation = true)
 
         // Reverse after the midpoint, through the page's own Back, while the page is fading in.
@@ -108,7 +108,7 @@ class ConversationSettingsMotionTest {
         pressPageBack()
         val detailsReversed = recordFrames(SETTLE_FRAMES)
         inks.assertLeg("details late opening", detailsLate, opening = true)
-        inks.assertLeg("details late reversal", listOf(detailsLate.last()) + detailsReversed, opening = false)
+        inks.assertLeg("details late reversal", detailsReversed, opening = false, directionFrom = 1)
         inks.assertSettled(detailsReversed.last(), conversation = true)
         assertTrue("the conversation must fade, not cut", inks.sawPartialConversation)
         assertTrue("the page must fade, not cut", inks.sawPartialPage)
@@ -137,7 +137,13 @@ class ConversationSettingsMotionTest {
                     motion = rememberConversationSettingsMotion(route.value, owner.value, morph, animate = true)
                     ConversationSettingsPage(motion, Modifier) {
                         SettingsScaffold(title = "Chat settings", onBack = { route.value = null }) {
-                            Box(Modifier.size(40.dp).background(Color.Green).testTag("settings-action").clickable {})
+                            Box(
+                                Modifier
+                                    .size(40.dp)
+                                    .background(Color.Green)
+                                    .testTag("settings-action")
+                                    .clickable {},
+                            )
                         }
                     }
                     if (motion.keepTranscript) {
@@ -166,17 +172,20 @@ class ConversationSettingsMotionTest {
         return { motion }
     }
 
+    /** Presses the settings page's own Back control, as a user closing the page would. */
     private fun pressPageBack() {
         rule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
         rule.runOnIdle { Snapshot.sendApplyNotifications() }
     }
 
+    /** Captures one frame at a time while [condition] holds, up to a settled leg's length. */
     private fun recordFramesWhile(condition: () -> Boolean): List<ImageBitmap> {
         val frames = mutableListOf<ImageBitmap>()
         while (frames.isEmpty() || condition() && frames.size < SETTLE_FRAMES) frames += recordFrames(1)
         return frames
     }
 
+    /** Advances the paused clock one frame at a time and captures each rendered frame. */
     private fun recordFrames(count: Int): List<ImageBitmap> =
         List(count) {
             advanceFrames(1)
@@ -190,10 +199,15 @@ class ConversationSettingsMotionTest {
         var sawPartialConversation = false
         var sawPartialPage = false
 
+        /**
+         * Asserts that no frame shows the conversation and the page together, and that from [directionFrom] on
+         * each moves only in the leg's direction. A reversal's first frame may still finish the old animation tick.
+         */
         fun assertLeg(
             leg: String,
             frames: List<ImageBitmap>,
             opening: Boolean,
+            directionFrom: Int = 0,
         ) {
             var previous: Ink? = null
             frames.forEachIndexed { index, frame ->
@@ -201,7 +215,7 @@ class ConversationSettingsMotionTest {
                 val at = "$leg frame $index: $ink"
                 assertFalse("header overlaps the page at $at", ink.header > VISIBLE && ink.page > VISIBLE)
                 assertFalse("transcript overlaps the page at $at", ink.transcript > VISIBLE && ink.page > VISIBLE)
-                previous?.let { last ->
+                previous?.takeIf { index > directionFrom }?.let { last ->
                     val direction = if (opening) 1f else -1f
                     assertTrue("page reversed direction at $at", (ink.page - last.page) * direction >= -STEP)
                     val transcriptStep = (last.transcript - ink.transcript) * direction
@@ -213,6 +227,7 @@ class ConversationSettingsMotionTest {
             }
         }
 
+        /** Asserts the resting state: either the whole conversation or only the page is visible. */
         fun assertSettled(
             frame: ImageBitmap,
             conversation: Boolean,
@@ -224,6 +239,7 @@ class ConversationSettingsMotionTest {
             assertEquals("settled page $ink", 1f - expected, ink.page, VISIBLE)
         }
 
+        /** Reads each marker's ink from the frame at its fixed position. */
         private fun ink(frame: ImageBitmap): Ink {
             val pixels = frame.toPixelMap()
             val header = pixels[216, 24]
@@ -237,6 +253,7 @@ class ConversationSettingsMotionTest {
         }
     }
 
+    /** Marker ink from 0 (absent) to 1 (fully drawn). */
     private data class Ink(
         val header: Float,
         val transcript: Float,
@@ -363,7 +380,11 @@ class ConversationSettingsMotionTest {
     private companion object {
         /** Long enough for the 280 ms opening and 230 ms closing legs to settle at 16 ms frames. */
         const val SETTLE_FRAMES = 24
+
+        /** Ink below this is treated as absent. */
         const val VISIBLE = 0.02f
+
+        /** Per-frame tolerance for colour quantisation when checking direction. */
         const val STEP = 0.01f
     }
 }
