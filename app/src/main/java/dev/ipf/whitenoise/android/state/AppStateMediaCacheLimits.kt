@@ -7,16 +7,20 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 // 24 MiB cap on decrypted attachment bytes resident in memory — roughly ten
-// 1920px JPEGs. Persists across conversation re-entry.
+// 1920px JPEGs. Persists across conversation re-entry while the UI is shown.
+// Every memory trim, including UI_HIDDEN, empties it: bubbles draw from decoded
+// thumbnails, and a later read comes back from the encrypted disk cache or
+// MarmotKit's retained copy.
 internal const val MEDIA_PLAINTEXT_CACHE_MAX_BYTES: Long = 24L * 1024L * 1024L
 
 // Admit ordinary photos while keeping large documents on the file-lease path.
 internal const val MEDIA_PLAINTEXT_CACHE_MAX_ENTRY_BYTES: Long = 8L * 1024L * 1024L
 
 // Decoded thumbnails (sampled to <=1280px): the floor keeps visible bubbles spinner-free on a low-memory device, the
-// ceiling bounds what a long photo chat keeps decoded while it is scrolled back through.
+// ceiling bounds what a long photo chat keeps decoded while it is scrolled back through. An entry evicted past the
+// ceiling reloads from its persisted display thumbnail, so the ceiling only needs to cover a few screens of history.
 internal const val MEDIA_THUMBNAIL_CACHE_MIN_BYTES: Long = 48L * 1024L * 1024L
-internal const val MEDIA_THUMBNAIL_CACHE_MAX_BYTES: Long = 256L * 1024L * 1024L
+internal const val MEDIA_THUMBNAIL_CACHE_MAX_BYTES: Long = 96L * 1024L * 1024L
 private const val MEDIA_THUMBNAIL_CACHE_MEMORY_SHARE = 16L
 
 @Volatile private var mediaThumbnailCacheBytes = 0L
