@@ -50,7 +50,7 @@ class AgentFirstFrameMarkTest {
     @Test
     fun sessionBehindManyNewerRowsIsFound() {
         val newer =
-            (1..4).flatMap { n ->
+            (1..6).flatMap { n ->
                 AgentRecordingFixtures.load("claude_file_edit", firstId = n * 100).filterNot { it.isSessionRow() }
             }
         assertTrue(newer.size > 24)
@@ -113,6 +113,27 @@ class AgentFirstFrameMarkTest {
         composeRule.runOnUiThread { slots.value = listOf(AgentSelectorSlot(agent, replaced, false)) }
         composeRule.waitForIdle()
         assertEquals(listOf(AgentLab.Google, AgentLab.Antigravity), labs.distinct())
+    }
+
+    /** The agent list comes from the rows in the composition they load in, so the button does not lag a frame. */
+    @Test
+    fun agentsArriveInTheCompositionTheirRowsLoad() {
+        val appState = harness.appState("Gemini")
+        val conversation = harness.controller(appState, group = false).also { controller = it }
+        val frames = mutableListOf<Pair<Int, List<String>>>()
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                val rows = conversation.timeline.size
+                val agents = rememberConversationAgentActivity(appState, conversation).knownAgents
+                SideEffect { frames += rows to agents }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread { conversation.timeline = rows("gemini-2.5-pro") }
+        composeRule.waitForIdle()
+        val loaded = frames.filter { (rows, _) -> rows > 0 }
+        assertTrue("the rows were composed", loaded.isNotEmpty())
+        assertEquals(listOf(agent), loaded.first().second)
     }
 
     /** Composes the selector entries over [timeline] and returns the agent's mark from each applied composition. */
