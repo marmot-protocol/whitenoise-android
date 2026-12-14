@@ -70,8 +70,10 @@ internal class AgentAnswerDraft(
         if (state.preEditState.value != null) return
         if (batch.generation != state.contentGeneration) batch = Batch(state.contentGeneration)
         val owner = batch
-        owner.taps.withLock {
-            if (owner.isCurrent()) owner.append(text, recipient)
+        state.withPendingAgentAnswer {
+            owner.taps.withLock {
+                if (owner.isCurrent()) owner.append(text, recipient)
+            }
         }
     }
 

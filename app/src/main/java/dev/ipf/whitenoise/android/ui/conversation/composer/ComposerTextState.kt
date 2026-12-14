@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -24,6 +25,21 @@ internal class ComposerTextState(
 ) {
     private var contentRevision = 0L
     internal val contentGeneration: Long get() = contentRevision
+
+    private var pendingAnswers by mutableIntStateOf(0)
+
+    /** Both composer surfaces must wait for all tapped options before capturing text or an attachment caption. */
+    internal val agentAnswerPending: Boolean get() = pendingAnswers > 0
+
+    /** Claim Send before the first suspension, including time queued behind another option. */
+    internal suspend fun withPendingAgentAnswer(insert: suspend () -> Unit) {
+        pendingAnswers++
+        try {
+            insert()
+        } finally {
+            pendingAnswers--
+        }
+    }
 
     /** Direct edits from either composer surface; selection/composition and external restoration do not advance it. */
     var userTextEditRevision by mutableStateOf(0L)

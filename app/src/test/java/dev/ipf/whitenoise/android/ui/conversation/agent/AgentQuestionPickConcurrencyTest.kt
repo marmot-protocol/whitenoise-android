@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -39,6 +40,24 @@ class AgentQuestionPickConcurrencyTest {
                 draft.insert("New", recipient)
                 assertEquals(if (send) "@npub1agent New" else "@npub1agent existing\nNew", saved.single())
             }
+        }
+
+    /** Closing the chat cancels the lookup and any queued taps, leaving Send available on return. */
+    @Test
+    fun cancellingOneTapKeepsSendBlockedUntilTheLastLookupEnds() =
+        runTest {
+            val editor = ComposerTextState(TextFieldValue("existing"))
+            val draft = AgentAnswerDraft(editor) { _, _ -> error("Cancelled insert saved a draft") }
+            val lookup = CompletableDeferred<Boolean>()
+            val recipient = AgentAnswerRecipient("npub1agent") { lookup.await() }
+            val first = launch(start = CoroutineStart.UNDISPATCHED) { draft.insert("One", recipient) }
+            val next = launch(start = CoroutineStart.UNDISPATCHED) { draft.insert("Two", recipient) }
+            first.cancel()
+            first.join()
+            assertTrue(editor.agentAnswerPending)
+            next.cancel()
+            next.join()
+            assertFalse(editor.agentAnswerPending)
         }
 
     /** A tap from this same batch may append to the draft saved by its predecessor. */
