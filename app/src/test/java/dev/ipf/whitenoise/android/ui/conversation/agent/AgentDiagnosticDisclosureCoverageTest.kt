@@ -153,6 +153,16 @@ class AgentDiagnosticDisclosureCoverageTest : ShotsComposeV2Test() {
         composeRule.onNode(collapsed).assertExists()
     }
 
+    /** A clipped warning with its own title keeps that title when open and reads its text once. */
+    @Test fun clippedTitledWarningKeepsItsTitleAndReadsItsTextOnce() {
+        show { AgentActivityLine(notice(AgentNoticeKind.Warning, LONG_LINE).copy(title = "Session recovery")) }
+        composeRule.onNode(collapsed).performClick()
+        composeRule.onAllNodesWithText(LONG_LINE, substring = true).assertCountEquals(1)
+        composeRule.onNodeWithText("Session recovery").assertExists()
+        composeRule.onNodeWithText("Copy details").performClick()
+        assertEquals(LONG_LINE, clip())
+    }
+
     /** Renders [content] in the app theme at phone width. */
     private fun show(content: @Composable () -> Unit) {
         composeRule.setContent { ShotsTheme { Column(Modifier.width(360.dp)) { content() } } }
