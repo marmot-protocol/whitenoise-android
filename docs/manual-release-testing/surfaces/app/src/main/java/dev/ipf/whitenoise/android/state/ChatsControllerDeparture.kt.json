@@ -91,16 +91,6 @@
           "GRP-034"
         ]
       }
-    ],
-    "source_coverage": [
-      {
-        "surface": "Retired upgraded and disbanded chats skip admin handover and MLS leave in chat-list departure",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatsControllerDeparture.kt",
-        "anchor": "row.isStillRetiredPredecessor(groupIdHex)",
-        "test_ids": [
-          "GRP-057"
-        ]
-      }
     ]
   },
   "discovery_exceptions": []

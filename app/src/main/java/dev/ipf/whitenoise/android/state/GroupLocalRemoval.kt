@@ -65,7 +65,6 @@ internal data class LocalGroupRemovalRequest(
     val groupIdHex: String,
     val forgetProtocol: Boolean,
     val allowMissingMedia: Boolean = forgetProtocol,
-    val requireRetiredPredecessor: Boolean = false,
     val onForgetResult: (Boolean) -> Unit = {},
 ) {
     /**
@@ -95,9 +94,6 @@ internal suspend fun WhiteNoiseAppState.deleteChatGroupLocalWithRecovery(
 ): Boolean =
     localGroupDeleteCleanupMutex.withLock {
         if (!isCurrent()) return@withLock false
-        if (request.requireRetiredPredecessor) {
-            requireRetiredPredecessorAtCommit(request.account, request.groupIdHex)
-        }
         onAdmitted()
         val account = request.account
         val groupIdHex = request.groupIdHex
@@ -111,11 +107,30 @@ internal suspend fun WhiteNoiseAppState.deleteChatGroupLocalWithRecovery(
                 readinessBudget = readinessBudget,
             )
         val pending =
-            stageAndDeleteGroupForRequest(
-                request = request,
-                attempt = attempt,
-                present = { nativeGroupPresent(account, groupIdHex) },
-                prepare = { prepareLocalGroupDeleteCleanup(account, groupIdHex) },
+            stageAndDeleteLocalGroup(
+                attempt,
+                LocalGroupDeleteOperations(
+                    previous = {
+                        withContext(Dispatchers.IO) { localGroupDeleteCleanupJournal.find(account, groupIdHex) }
+                    },
+                    present = { nativeGroupPresent(account, groupIdHex) },
+                    prepare = { prepareLocalGroupDeleteCleanup(account, groupIdHex) },
+                    stage = { withContext(Dispatchers.IO) { localGroupDeleteCleanupJournal.stage(it) } },
+                    delete = {
+                        withRevokedPinnedTarget(
+                            accountRef = account,
+                            groupIdHex = groupIdHex,
+                        ) {
+                            attempt.checkCurrent()
+                            if (request.forgetProtocol) {
+                                request.onForgetResult(marmotIo { forgetGroupLocal(account, groupIdHex) })
+                            } else {
+                                marmotIo { deleteGroupLocal(account, groupIdHex) }
+                            }
+                        }
+                    },
+                    preflightFallback = request.mediaPreflightFallback(),
+                ),
             )
         withContext(NonCancellable) {
             withContext(Dispatchers.Main.immediate) {

@@ -2522,7 +2522,6 @@
     <string name="checking_invitation">A verificar o convite…</string>
     <string name="couldnt_check_invitation">Não foi possível verificar o convite</string>
     <string name="toast_leave_not_confirmed_history_kept">Saída não confirmada. Histórico mantido.</string>
-    <string name="toast_chat_changed_confirm_departure">Esta conversa mudou. Histórico mantido. Verifique o grupo atual e confirme a saída.</string>
     <string name="delete_local_does_not_leave">Isso não faz você sair da conversa.</string>
     <string name="user_search_address_unverified">Não foi possível verificar este endereço.</string>
     <string name="user_search_address_result">Endereço não verificado</string>
