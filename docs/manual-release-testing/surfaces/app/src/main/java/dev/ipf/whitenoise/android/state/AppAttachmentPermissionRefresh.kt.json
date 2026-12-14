@@ -20,6 +20,15 @@
           "MED-036",
           "MED-022"
         ]
+      },
+      {
+        "surface": "automatic-attachment-system-saver-gating",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppAttachmentPermissionRefresh.kt",
+        "anchor": "systemSaverRestricted = appState.systemSaverRestrictsAutoDownloads,",
+        "test_ids": [
+          "SET-010",
+          "MED-022"
+        ]
       }
     ]
   }
