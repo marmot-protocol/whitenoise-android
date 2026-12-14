@@ -289,7 +289,7 @@ private suspend fun WhiteNoiseAppState.finishLocalGroupDeleteCleanup(
     cleanupStep("native draft") { deleteRemovedGroupNativeDraft(account, groupIdHex) }
     cleanupStep("local draft") { draftStore.replaceFromAuthoritative(account, groupIdHex, null, null) }
     cleanupStep("composer expansion") { removeComposerExpansionForGroup(account, groupIdHex) }
-    cleanupStep("scoped chat settings") { scopedSettings.removeChat(account, groupIdHex).getOrThrow() }
+    cleanupStep("scoped chat settings") { removeChatSettings(account, groupIdHex).getOrThrow() }
     cleanupStep("notifications") { dismissConversationNotifications(account, groupIdHex) }
     return complete
 }

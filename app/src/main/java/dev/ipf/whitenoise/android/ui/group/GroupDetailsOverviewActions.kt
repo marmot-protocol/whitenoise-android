@@ -182,10 +182,8 @@ private fun ChatSettingsPreferencesGroup(
         if (inputs.sheets.isDm) {
             null
         } else {
-            stringResource(
-                wideGroupMessagesSummaryRes(
-                    appState.wideGroupMessagesForChat(controller.group.groupIdHex, controller.boundAccountRef),
-                ),
+            wideGroupMessagesChatSummary(
+                appState.wideGroupMessagesForChat(controller.group.groupIdHex, controller.boundAccountRef),
             )
         }
     SettingsGroup(

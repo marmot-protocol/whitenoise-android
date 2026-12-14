@@ -54,6 +54,14 @@ internal fun wideGroupMessagesLabelRes(
 internal fun wideGroupMessagesSummaryRes(resolved: ResolvedSetting<Boolean>): Int =
     wideGroupMessagesLabelRes(resolved.explicitValue, resolved.value)
 
+/** The chat row summary: its own choice, or Default with the value it inherits and where that comes from. */
+@Composable
+internal fun wideGroupMessagesChatSummary(resolved: ResolvedSetting<Boolean>): String {
+    val summary = stringResource(wideGroupMessagesSummaryRes(resolved))
+    if (resolved.explicitValue != null) return summary
+    return "$summary · ${stringResource(inheritedSourceRes(resolved))}"
+}
+
 /** Where a level's Default comes from, given its [parent]'s resolved value. */
 @StringRes
 internal fun inheritedSourceRes(parent: ResolvedSetting<*>): Int =

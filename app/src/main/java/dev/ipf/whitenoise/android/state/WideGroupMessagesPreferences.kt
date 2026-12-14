@@ -24,8 +24,9 @@ internal object WideGroupMessagesPreferences {
     internal const val CHAT_KEY_PREFIX = "wide_group_messages_chat:"
 
     /**
-     * Imports the device default and each account's chat choices, retiring each legacy key in the import commit. A
-     * non-boolean value, or a chat key whose trimmed label more than one account shares, stays for residue cleanup.
+     * Imports the device default and each account's chat choices, retiring each legacy key in the import commit. Every
+     * account whose label trims to a chat key's label read that key, so each of them keeps its value. A non-boolean
+     * value stays for residue cleanup.
      */
     val migration =
         ScopedSettingsMigration(
@@ -49,19 +50,22 @@ internal object WideGroupMessagesPreferences {
         owners: List<SettingOwner>,
     ): LegacyImport {
         val account = owner.label.trim()
-        if (owners.map { it.label }.distinct().count { it.trim() == account } != 1) return LegacyImport()
+        val claimants = (owners + owner).filter { it.label.trim() == account }.distinct()
         val values = mutableMapOf<String, String>()
         val retire = mutableSetOf<String>()
         raw.forEach { (legacy, value) ->
-            val scope = legacyChatGroup(legacy, account)?.let { SettingScope.Chat(owner, it) }
-            val key = scope?.let { ScopedPreferenceKey.encode(it, WIDE_GROUP_MESSAGES_SETTING.id) }
-            if (key != null && value is Boolean) {
-                values[key] = BooleanSettingCodec.encode(value)
+            val group = legacyChatGroup(legacy, account)
+            val keys = group?.let { claimants.mapNotNull { chatKey(SettingScope.Chat(it, group)) } }.orEmpty()
+            if (keys.isNotEmpty() && value is Boolean) {
+                keys.forEach { values[it] = BooleanSettingCodec.encode(value) }
                 retire += legacy
             }
         }
         return LegacyImport(values, retire)
     }
+
+    private fun chatKey(scope: SettingScope.Chat): String? =
+        ScopedPreferenceKey.encode(scope, WIDE_GROUP_MESSAGES_SETTING.id)
 
     /** The group of a legacy chat key written for trimmed label [account], or null for any other key. */
     private fun legacyChatGroup(

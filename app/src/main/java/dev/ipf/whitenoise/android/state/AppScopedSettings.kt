@@ -26,9 +26,8 @@ internal fun <T : Any> WhiteNoiseAppState.resolveSetting(
 ): ResolvedSetting<T> {
     val store = scopedSettings
     val migration = SCOPED_SETTINGS_MIGRATIONS[key.id]
-    val raw by lazy { runCatching { store.preferences.all }.getOrDefault(emptyMap<String, Any?>()) }
     return resolveSetting(key, at) { scope ->
-        store.explicit(key, scope) ?: migration?.let { legacyValue(it, key, scope) { raw } }
+        store.explicit(key, scope) ?: migration?.let { legacyValue(it, key, scope, store.legacy) }
     }
 }
 
@@ -36,14 +35,14 @@ private fun <T : Any> WhiteNoiseAppState.legacyValue(
     migration: ScopedSettingsMigration,
     key: SettingKey<T>,
     scope: SettingScope,
-    raw: () -> Map<String, *>,
+    raw: Map<String, *>,
 ): T? {
     val importedAt = if (scope is SettingScope.Chat) scope.parent else scope
     if (scope is SettingScope.Account || scopedSettings.migrated(migration, importedAt)) return null
     val import =
         when (scope) {
-            is SettingScope.Chat -> migration.owner(raw(), scope.owner, accounts.mapNotNull(::settingOwnerOf))
-            else -> migration.device(raw())
+            is SettingScope.Chat -> migration.owner(raw, scope.owner, accounts.mapNotNull(::settingOwnerOf))
+            else -> migration.device(raw)
         }
     return import.values[ScopedPreferenceKey.encode(scope, key.id)]?.let(key.codec::decode)
 }
@@ -69,7 +68,8 @@ internal fun WhiteNoiseAppState.scheduleScopedSettingsMigration(
 
 /**
  * Stores [value] for [key] at [at], or clears it to inherit again when null. Pending legacy imports run first, so a
- * later import can never restore a value this write cleared.
+ * later import can never restore a value this write cleared. A value for an account that has since left the account
+ * list is dropped, since that account's cleanup may already have run.
  */
 internal suspend fun <T : Any> WhiteNoiseAppState.saveSetting(
     key: SettingKey<T>,
@@ -77,7 +77,21 @@ internal suspend fun <T : Any> WhiteNoiseAppState.saveSetting(
     value: T?,
 ): Result<Unit> {
     migrateScopedSettings().onFailure { return Result.failure(it) }
-    return if (value == null) scopedSettings.clear(key, at) else scopedSettings.set(key, at, value)
+    if (value == null) return scopedSettings.clear(key, at)
+    return scopedSettings.set(key, at, value) { owner -> accounts.any { settingOwnerOf(it) == owner } }
+}
+
+/**
+ * Removes every setting of chat [groupIdHex] under account [label]. Pending legacy imports run first, so no legacy
+ * choice is left to bring the deleted chat's value back.
+ */
+internal suspend fun WhiteNoiseAppState.removeChatSettings(
+    label: String,
+    groupIdHex: String,
+): Result<Unit> {
+    val imported = migrateScopedSettings()
+    val removed = scopedSettings.removeChat(label, groupIdHex)
+    return imported.takeIf { it.isFailure } ?: removed
 }
 
 /** Saves like [saveSetting] without blocking the caller; a failed save keeps the old value and says so. */

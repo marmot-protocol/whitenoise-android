@@ -21,13 +21,7 @@ internal data class ScopedPreferenceKey private constructor(
     val settingId: String,
 ) {
     /** The account this key belongs to, or null for a device key. */
-    val owner: SettingOwner?
-        get() =
-            when (scope) {
-                SettingScope.Device -> null
-                is SettingScope.Account -> scope.owner
-                is SettingScope.Chat -> scope.owner
-            }
+    val owner: SettingOwner? get() = scope.owner
 
     /** The stored key string. */
     fun encode(): String =

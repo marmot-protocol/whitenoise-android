@@ -46,8 +46,8 @@ class WideGroupMessagesPreferencesTest {
         assertEquals(ResolvedSetting(true, SettingSource.Chat, true), reloaded.wideGroupMessagesForChat("group-1"))
         assertFalse(reloaded.wideGroupMessagesInGroup("group-2"))
         assertTrue(reloaded.wideGroupMessagesInGroup("group-1", accountRef = "account-b"))
-        val customized = reloaded.scopedSettings.overrideCount(owner("account-a", "aa"), setOf(WIDE_GROUP_MESSAGES_SETTING))
-        assertEquals(1, customized)
+        val customized = setOf(WIDE_GROUP_MESSAGES_SETTING)
+        assertEquals(1, reloaded.scopedSettings.overrideCount(owner("account-a", "aa"), customized))
     }
 
     /** Until the import commits, a legacy choice still shows, so the first frames after an upgrade do not flip. */
@@ -69,6 +69,45 @@ class WideGroupMessagesPreferencesTest {
             assertEquals(ResolvedSetting(false, SettingSource.Chat, false), state.wideGroupMessagesForChat("group-1"))
             assertTrue(state.wideGroupMessagesInGroup("group-1", accountRef = "account-b"))
         }
+
+    /** Legacy fallback reads the committed view, so a key an import is still retiring keeps showing its value. */
+    @Test
+    fun legacyFallbackIgnoresUncommittedRemovals() {
+        preferences.edit().putBoolean(WideGroupMessagesPreferences.KEY_GLOBAL_DEFAULT, true).commit()
+        val state = appState()
+
+        preferences.edit().remove(WideGroupMessagesPreferences.KEY_GLOBAL_DEFAULT).commit()
+
+        assertEquals(ResolvedSetting(true, SettingSource.Device, true), state.wideGroupMessagesForDevice())
+    }
+
+    /** Deleting a chat before its account's import leaves no legacy choice to restore it later. */
+    @Test
+    fun chatRemovalBeforeImportRetiresLegacyChoice() =
+        runBlocking {
+            val legacyKey = "${WideGroupMessagesPreferences.CHAT_KEY_PREFIX}account-a:group-1"
+            preferences.edit().putBoolean(legacyKey, true).commit()
+            val state = appState()
+
+            state.removeChatSettings("account-a", "group-1").getOrThrow()
+            state.migrateScopedSettings().getOrThrow()
+
+            assertFalse(preferences.contains(legacyKey))
+            assertEquals(ResolvedSetting(false, SettingSource.Factory, null), state.wideGroupMessagesForChat("group-1"))
+        }
+
+    /** A save queued for an account that has left the account list writes nothing for it. */
+    @Test
+    fun saveForDepartedAccountIsDropped() {
+        val state = appState()
+        val departed = owner("account-c", "cc")
+
+        state.save(SettingScope.Chat(departed, "group-1"), true)
+        state.save(SettingScope.Account(departed), true)
+
+        assertEquals(0, state.scopedSettings.overrideCount(departed, setOf(WIDE_GROUP_MESSAGES_SETTING)))
+        assertEquals(null, state.scopedSettings.explicit(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Account(departed)))
+    }
 
     /** Legacy chat keys left behind by an unresolved import still go with their account. */
     @Test

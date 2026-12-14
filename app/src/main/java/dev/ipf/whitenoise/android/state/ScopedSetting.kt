@@ -10,15 +10,19 @@ internal sealed interface SettingScope {
     /** The next scope to inherit from, or null at the device. */
     val parent: SettingScope?
 
+    /** The account this scope belongs to, or null at the device. */
+    val owner: SettingOwner?
+
     /** Device-wide value, available before any account loads. */
     data object Device : SettingScope {
         override val level get() = SettingLevel.Device
         override val parent: SettingScope? get() = null
+        override val owner: SettingOwner? get() = null
     }
 
     /** One account's default for its chats. */
     data class Account(
-        val owner: SettingOwner,
+        override val owner: SettingOwner,
     ) : SettingScope {
         override val level get() = SettingLevel.Account
         override val parent: SettingScope get() = Device
@@ -26,7 +30,7 @@ internal sealed interface SettingScope {
 
     /** One chat of one account; two accounts sharing a group keep separate values. */
     data class Chat(
-        val owner: SettingOwner,
+        override val owner: SettingOwner,
         val groupIdHex: String,
     ) : SettingScope {
         override val level get() = SettingLevel.Chat

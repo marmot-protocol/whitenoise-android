@@ -55,7 +55,7 @@ class ScopedSettingsCoverageTest {
     fun confirmedLocalDeletionRemovesChatSettings() {
         val cleanup = mainSource("state/GroupLocalRemoval.kt").functionBody("finishLocalGroupDeleteCleanup")
 
-        assertTrue("scopedSettings.removeChat(account, groupIdHex)" in cleanup)
+        assertTrue("removeChatSettings(account, groupIdHex)" in cleanup)
     }
 
     private fun isComment(line: String): Boolean = line.trimStart().let { it.startsWith("*") || it.startsWith("//") }

@@ -113,6 +113,18 @@ class WideGroupMessagesScreenshotTest : WideGroupMessagesTestFixtures() {
         )
     }
 
+    /** The chat row inheriting the account's Off over the device's On names the account as its source. */
+    @Test
+    fun perGroupRowInheritsAccountLight() {
+        capturePerGroupPicker(
+            "wide_group_messages_chat_row_light",
+            dark = false,
+            amoled = false,
+            accountDefault = false,
+            dialog = false,
+        )
+    }
+
     /** Settings → Account on AMOLED with the Chat defaults row customized in two chats. */
     @Test
     fun accountChatDefaultsAmoled() {
@@ -226,12 +238,13 @@ class WideGroupMessagesScreenshotTest : WideGroupMessagesTestFixtures() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 
-    /** Opens Chat settings for a three-member group and captures the Wide group messages picker. */
+    /** Opens Chat settings for a three-member group and captures the Wide group messages picker, or its row. */
     private fun capturePerGroupPicker(
         name: String,
         dark: Boolean,
         amoled: Boolean,
         accountDefault: Boolean? = null,
+        dialog: Boolean = true,
     ) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         context
@@ -277,9 +290,14 @@ class WideGroupMessagesScreenshotTest : WideGroupMessagesTestFixtures() {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("chat_info.chat_settings").performScrollTo().performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithTag(WIDE_GROUP_MESSAGES_CHAT_ROW_TAG).performScrollTo().performClick()
-            composeRule.waitForIdle()
-            composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/$name.png")
+            val row = composeRule.onNodeWithTag(WIDE_GROUP_MESSAGES_CHAT_ROW_TAG).performScrollTo()
+            if (dialog) {
+                row.performClick()
+                composeRule.waitForIdle()
+                composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/$name.png")
+            } else {
+                row.captureRoboImage("src/test/snapshots/$name.png")
+            }
         } finally {
             controller.onCleared()
         }

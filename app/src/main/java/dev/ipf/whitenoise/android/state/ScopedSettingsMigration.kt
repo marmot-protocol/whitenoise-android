@@ -8,8 +8,8 @@ internal data class LegacyImport(
 
 /**
  * One setting family's one-way import of its legacy preference values. [device] and [owner] decode the raw
- * preferences with the family's historical rules; [owner] receives every known owner so it can leave a legacy record
- * that more than one owner could claim in place instead of guessing.
+ * preferences with the family's historical rules; [owner] receives every known owner so a legacy record that several
+ * owners read can be imported for each of them.
  */
 internal class ScopedSettingsMigration(
     /** Stable setting ID of the completion marker stored at the device and at each account. */

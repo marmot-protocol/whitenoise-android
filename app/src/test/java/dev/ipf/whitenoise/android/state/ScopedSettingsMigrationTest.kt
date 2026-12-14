@@ -76,26 +76,41 @@ class ScopedSettingsMigrationTest {
             assertEquals(null, store.explicit(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Chat(alice, "g2")))
         }
 
-    /** Keys no single account can claim, malformed values and accounts not yet loaded stay for later. */
+    /** Malformed values and keys of accounts not yet loaded stay for later. */
     @Test
     fun retainsUnresolvableLegacyKeys() =
         runBlocking {
-            val twin = SettingOwner("alice ", "cc")
             legacy("wide_group_messages_global" to "yes")
-            legacy("wide_group_messages_chat:alice:g1" to true, "wide_group_messages_chat:carol:g1" to true)
+            legacy("wide_group_messages_chat:carol:g1" to true)
             preferences.edit().putInt("wide_group_messages_chat:dave:g1", 1).commit()
             val store = store()
 
-            store.migrate(migration, listOf(alice, twin)).getOrThrow()
+            store.migrate(migration, listOf(alice)).getOrThrow()
 
             listOf(
                 "wide_group_messages_global",
-                "wide_group_messages_chat:alice:g1",
                 "wide_group_messages_chat:carol:g1",
                 "wide_group_messages_chat:dave:g1",
             ).forEach { assertTrue(it, preferences.contains(it)) }
             assertEquals(0, store.overrideCount(alice, setOf(WIDE_GROUP_MESSAGES_SETTING)))
             assertTrue(store.migrated(migration, SettingScope.Account(alice)))
+        }
+
+    /** Accounts whose labels trim alike all read one legacy chat key, so each keeps its value. */
+    @Test
+    fun sharedLegacyChatKeyImportsForEveryAccountThatReadIt() =
+        runBlocking {
+            val twin = SettingOwner("alice ", "cc")
+            legacy("wide_group_messages_chat:alice:g1" to true)
+            val store = store()
+
+            store.migrate(migration, listOf(alice, twin)).getOrThrow()
+
+            assertFalse(preferences.contains("wide_group_messages_chat:alice:g1"))
+            listOf(alice, twin).forEach { owner ->
+                assertEquals(true, store.explicit(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Chat(owner, "g1")))
+                assertTrue(store.migrated(migration, SettingScope.Account(owner)))
+            }
         }
 
     private fun store() = ScopedSettingsStore(preferences, Mutex(), Dispatchers.Unconfined)
