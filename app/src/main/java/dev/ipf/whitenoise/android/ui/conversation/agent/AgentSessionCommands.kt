@@ -21,8 +21,8 @@ import dev.ipf.whitenoise.android.ui.conversation.rememberTimelineDerived
 /**
  * The slash commands of each agent that has worked in this chat, read from the agent's latest session item. Agents
  * are the senders of agent items seen in the loaded timeline; their sessions are read from MDK, as the activity sheet
- * reads them, again whenever a session row in the loaded timeline changes. Empty while there is none, so chats
- * without an agent session keep their ordinary composer.
+ * reads them, again whenever a session row in the loaded timeline changes. Keep known agents with no commands so
+ * the composer can distinguish a draft addressed to one of them from a draft addressed to a person.
  */
 @Composable
 internal fun rememberAgentCommandSets(controller: ConversationController): List<AgentCommandSet> {
@@ -47,35 +47,38 @@ internal fun rememberAgentCommandSets(controller: ConversationController): List<
     val blocks = controller.appState.runtimeMirrors.blocks
     val allowedAgents = (agents + windowAgents).filterNot { blocks.isBlockedOrUnresolved(account, it) }.toSet()
     val group = controller.group.groupIdHex
-    var read by remember(controller) { mutableStateOf(emptyList<Pair<String, List<AgentSessionCommand>>>()) }
+    var read by remember(controller, account, group) { mutableStateOf(emptyMap<String, List<AgentSessionCommand>>()) }
     LaunchedEffect(account, group, allowedAgents, sessionVersions) {
         if (account == null || allowedAgents.isEmpty()) {
-            read = emptyList()
+            read = emptyMap()
             return@LaunchedEffect
         }
         runCatchingCancellable {
             controller.appState.marmotIo {
-                allowedAgents.mapNotNull { agent ->
-                    val record = latestAgentSession(account, group, agent) ?: return@mapNotNull null
+                allowedAgents.associateWith { agent ->
+                    val record = latestAgentSession(account, group, agent) ?: return@associateWith emptyList()
                     val item = AgentItemReader.read(TimelineProjector.toAppMessageRecord(record), record)
-                    val commands = (item?.body as? AgentItemBody.Session)?.commands.orEmpty()
-                    commands.takeIf { it.isNotEmpty() }?.let { agent to it }
+                    (item?.body as? AgentItemBody.Session)?.commands.orEmpty()
                 }
             }
         }.onSuccess { read = it }
     }
     // A group command reaches the agent through its mention, so an agent that has left offers none.
-    val checkMembership = !controller.isDm && controller.membersLoaded
-    val memberIds =
-        if (checkMembership) controller.members.mapTo(HashSet()) { it.memberIdHex.lowercase() } else emptySet()
+    val memberIds = if (!controller.isDm && controller.membersLoaded) controller.members.map { it.memberIdHex } else null
     // Names are read here so a nickname or profile change relabels the list.
     val sets =
-        read
-            .filterNot { (agent, _) -> blocks.isBlockedOrUnresolved(account, agent) }
-            .filter { (agent, _) -> !checkMembership || agent.lowercase() in memberIds }
-            .map { (agent, commands) ->
-                AgentCommandSet(agent, controller.appState.displayNameForAccount(account, agent), commands)
-            }
+        availableAgentCommandIds(allowedAgents, memberIds).map { agent ->
+            AgentCommandSet(agent, controller.appState.displayNameForAccount(account, agent), read[agent].orEmpty())
+        }
     // Rebuilt on every recomposition here; an equal list keeps its instance so the composer skips.
     return rememberEqualInstance(sets)
+}
+
+/** Keeps all seen agents in a DM or until a group roster loads, then keeps only current members. */
+internal fun availableAgentCommandIds(
+    agentIds: Set<String>,
+    memberIds: List<String>?,
+): Set<String> {
+    val members = memberIds?.mapTo(HashSet()) { it.lowercase() } ?: return agentIds
+    return agentIds.filterTo(LinkedHashSet()) { it.lowercase() in members }
 }

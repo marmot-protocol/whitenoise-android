@@ -119,6 +119,24 @@ class ComposerAgentCommandsTest {
         assertEquals(listOf("Claude", "Codex"), checkNotNull(person).matches.map { it.agentName })
         val unknown = composerAgentCommandList(listOf(claude, codex), typed("@npub1nobody /"), null, null, members)
         assertTrue(checkNotNull(unknown).grouped)
+
+        val mentionOnly = typed("@npub1codex ")
+        val shortcut = composerAgentCommandList(listOf(claude, codex), mentionOnly, mentionOnly.text, null, members)
+        assertEquals(listOf(codex), checkNotNull(shortcut).matches)
+        assertEquals("@npub1codex /model ", shortcut.pick(mentionOnly.text, codex, model, members).text)
+    }
+
+    /** A known agent without usable commands keeps other agents from taking over its mention. */
+    @Test
+    fun knownAgentWithoutCommandsNeverOffersAnotherAgentsRows() {
+        val field = typed("@npub1codex /")
+        val mentionOnly = typed("@npub1codex ")
+        for (unavailable in listOf(emptyList(), listOf(AgentSessionCommand("invalid name", "", null)))) {
+            val commands = listOf(claude, codex.copy(commands = unavailable))
+            assertNull(composerAgentCommandList(commands, field, null, null, members))
+            assertNull(composerAgentCommandList(commands, field, field.text, null, members))
+            assertNull(composerAgentCommandList(commands, mentionOnly, mentionOnly.text, null, members))
+        }
     }
 
     @Test

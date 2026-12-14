@@ -248,6 +248,7 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
         capture(name)
     }
 
+    /** Records keyboard show requests without opening a real IME in the screenshot fixture. */
     private fun countingKeyboard(onShow: () -> Unit) =
         object : SoftwareKeyboardController {
             override fun show() = onShow()

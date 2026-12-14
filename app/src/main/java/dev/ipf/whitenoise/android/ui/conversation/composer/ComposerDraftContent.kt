@@ -8,7 +8,6 @@ import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.core.MentionComposer
-import dev.ipf.whitenoise.android.core.agent.AgentCommandComposer
 import dev.ipf.whitenoise.android.core.agent.AgentCommandSet
 import dev.ipf.whitenoise.android.translation.ComposerTranslationState
 import dev.ipf.whitenoise.android.translation.ComposerTranslationSync
@@ -80,11 +79,11 @@ internal fun ComposerSuggestions(
             if (mentionQuery == null) emptyList() else MentionComposer.filter(mentionQuery.query, mentionCandidates)
         }
     val openQuery = mentionQuery?.takeIf { mentionMatches.isNotEmpty() }
-    val sanitized = remember(agentCommands) { AgentCommandComposer.sanitizeSets(agentCommands) }
+    val catalog = remember(agentCommands) { ComposerCommandCatalog(agentCommands) }
     // In a group a pick also mentions the agent; a DM's agent reads every message without one.
     val mentions = if (mentionPickerEnabled) mentionCandidates else emptyList()
     val commandList =
-        activeAgentCommandList(allowAgentCommands, openQuery != null, sanitized, field, agentCommandState, mentions)
+        activeAgentCommandList(allowAgentCommands, openQuery != null, catalog, field, agentCommandState, mentions)
     SideEffect {
         val nextOpen = commandList != null
         if (agentCommandState.listOpen != nextOpen) agentCommandState.listOpen = nextOpen
@@ -133,17 +132,18 @@ private fun activeMentionQueryForField(
         null
     }
 
+/** Gives an open mention picker precedence unless the Commands shortcut explicitly opened the list. */
 private fun activeAgentCommandList(
     allowAgentCommands: Boolean,
     mentionOpen: Boolean,
-    sanitizedAgentCommands: List<AgentCommandSet>,
+    catalog: ComposerCommandCatalog,
     field: TextFieldValue,
     agentCommandState: ComposerAgentCommandState,
     mentionCandidates: List<MentionComposer.Candidate>,
 ): ComposerAgentCommandList? =
     if (allowAgentCommands && (!mentionOpen || agentCommandState.openedOver != null)) {
         composerSanitizedAgentCommandList(
-            sanitizedAgentCommands,
+            catalog,
             field,
             agentCommandState.openedOver,
             agentCommandState.dismissedOver,

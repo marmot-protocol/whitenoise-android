@@ -20,12 +20,6 @@ internal fun leadingAgentSlashIndex(text: String): Int =
         }
     }
 
-/** The npub of a leading `@npub1... ` mention directly followed by a command `/`, or null. */
-internal fun leadingAgentMentionNpub(text: String): String? {
-    val slash = leadingAgentSlashIndex(text)
-    return if (slash > 0) text.substring(1, slash - 1) else null
-}
-
 /** Resolves any leading `@npub1... ` mention prefix ahead of a command or matching agent mention. */
 internal fun leadingAgentMentionPrefix(
     text: String,

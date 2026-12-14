@@ -17,7 +17,6 @@ import dev.ipf.whitenoise.android.core.MentionComposer
 import dev.ipf.whitenoise.android.core.agent.AgentCommandComposer
 import dev.ipf.whitenoise.android.core.agent.AgentCommandSet
 import dev.ipf.whitenoise.android.core.agent.AgentSessionCommand
-import dev.ipf.whitenoise.android.core.agent.leadingAgentMentionNpub
 import dev.ipf.whitenoise.android.state.ComposerShortcut
 
 /** The composer's transient slash-command state: shortcut-opened, dismissed, and live list visibility. */
@@ -153,9 +152,19 @@ internal fun composerAgentCommandList(
     openedOver: String?,
     dismissedOver: String? = null,
     mentionCandidates: List<MentionComposer.Candidate> = emptyList(),
-): ComposerAgentCommandList? {
+): ComposerAgentCommandList? =
+    composerSanitizedAgentCommandList(
+        ComposerCommandCatalog(commands),
+        field,
+        openedOver,
+        dismissedOver,
+        mentionCandidates,
+    )
+
+/** Keeps agent identities even if sanitizing their advertised commands leaves no rows. */
+internal class ComposerCommandCatalog(commands: List<AgentCommandSet>) {
+    val knownAgentIds = commands.mapTo(HashSet()) { it.agentPubkeyHex.lowercase() }
     val sanitized = AgentCommandComposer.sanitizeSets(commands)
-    return composerSanitizedAgentCommandList(sanitized, field, openedOver, dismissedOver, mentionCandidates)
 }
 
 /**
@@ -163,27 +172,30 @@ internal fun composerAgentCommandList(
  * the agent the user addressed for another; every agent's commands otherwise.
  */
 private fun addressedAgentCommands(
-    commands: List<AgentCommandSet>,
+    catalog: ComposerCommandCatalog,
     text: String,
     mentionCandidates: List<MentionComposer.Candidate>,
 ): List<AgentCommandSet> {
-    val agentHex =
-        leadingAgentMentionNpub(text)?.let { npub -> mentionCandidates.firstOrNull { it.npub == npub }?.accountIdHex }
-    val addressed = agentHex?.let { hex -> commands.filter { it.agentPubkeyHex.equals(hex, ignoreCase = true) } }
-    return addressed?.takeIf { it.isNotEmpty() } ?: commands
+    val leadingNpub = text.takeIf { it.startsWith('@') }?.substringBefore(' ', missingDelimiterValue = "")?.drop(1)
+    val agentHex = mentionCandidates.firstOrNull { it.npub == leadingNpub }?.accountIdHex
+    return if (agentHex != null && agentHex.lowercase() in catalog.knownAgentIds) {
+        catalog.sanitized.filter { it.agentPubkeyHex.equals(agentHex, ignoreCase = true) }
+    } else {
+        catalog.sanitized
+    }
 }
 
-/** Builds the composer command list from already-sanitized [commands] without re-sanitizing on every keystroke. */
+/** Builds the list from the cached catalog without re-sanitizing on every keystroke. */
 internal fun composerSanitizedAgentCommandList(
-    commands: List<AgentCommandSet>,
+    catalog: ComposerCommandCatalog,
     field: TextFieldValue,
     openedOver: String?,
     dismissedOver: String? = null,
     mentionCandidates: List<MentionComposer.Candidate> = emptyList(),
 ): ComposerAgentCommandList? {
-    if (commands.isEmpty() || !field.selection.collapsed) return null
+    if (catalog.sanitized.isEmpty() || !field.selection.collapsed) return null
     val query = AgentCommandComposer.activeQuery(field.text, field.selection.start)
-    val shown = addressedAgentCommands(commands, field.text, mentionCandidates)
+    val shown = addressedAgentCommands(catalog, field.text, mentionCandidates)
     val grouped = shown.size > 1
     val list =
         when {

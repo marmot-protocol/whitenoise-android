@@ -61,6 +61,7 @@ class ComposerSlashCommandMotionDeviceTest {
     @get:Rule
     val scenario = ActivityScenarioRule(BackOptInFixtureActivity::class.java)
 
+    /** Exercises the closed-keyboard tap, Back, a command pick, and a second tap to dismiss. */
     @Test
     fun slashCommandButtonOpensPaletteWithKeyboardClosed() {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
