@@ -140,11 +140,12 @@ The read-only report lists failures, cancellations, later attempts and wall
 time. Set `--since` to the UTC merge time of the fix being measured.
 
 ```sh
-python3 -m scripts.report_android_ci_stability --baseline-run 47816094398
+python3 -m scripts.report_android_ci_stability --baseline-run 47512895911
 ```
 
-The historical 45.8-minute run was cancelled. Use it as a timing reference
-and collect three consecutive full first-attempt passes for issue #4910.
+The historical 45.8-minute run was cancelled. The report computes deltas
+between successful full first attempts. Record three consecutive full
+first-attempt passes for issue #4910.
 
 PRs that change the translation adapter, Binder definitions or the protected-span
 device test also run **Android Offline Translation**. That workflow installs the

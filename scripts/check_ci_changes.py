@@ -48,9 +48,11 @@ KOTLIN_TOP_LEVEL_DECL = re.compile(
 )
 JVM_TEST_FLAVORS = {'test': ('Zapstore', 'Play'), 'testZapstore': ('Zapstore',), 'testPlay': ('Play',)}
 JVM_PACKAGE = re.compile(r'^package ([a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*)\s*;?$', re.MULTILINE | re.ASCII)
-JVM_CLASS = re.compile(
-    r'^(?:(?:public|internal|open|final|abstract|sealed|data|private|value|enum|annotation) )*'
-    r'class ([a-zA-Z_]\w*)\b', re.MULTILINE | re.ASCII,
+JVM_DECLARATION = re.compile(
+    r'^(?:@[^\r\n]*?[ \t]+)*(?P<modifiers>(?:[a-zA-Z_]+[ \t]+)*?)'
+    r'(?:(?P<class>class)[ \t]+(?P<name>[a-zA-Z_]\w*)\b'
+    r'|(?:fun|val|var|object|interface|typealias|enum|record|@interface)\b)',
+    re.MULTILINE | re.ASCII,
 )
 JVM_TEST = re.compile(r'^\s*@(?:org\.junit\.)?Test\b', re.MULTILINE)
 
@@ -247,12 +249,17 @@ def changed_jvm_tests(raw, root=Path('.')):
         except (OSError, UnicodeError):
             return None
         package = JVM_PACKAGE.search(text)
-        classes = list(JVM_CLASS.finditer(text))
-        tests = {
-            entry[1] for index, entry in enumerate(classes)
-            if JVM_TEST.search(text, entry.end(),
-                               classes[index + 1].start() if index + 1 < len(classes) else len(text))
-        }
+        declarations = list(JVM_DECLARATION.finditer(text))
+        tests = set()
+        for index, declaration in enumerate(declarations):
+            modifiers = set(declaration['modifiers'].split())
+            if 'private' in modifiers:
+                continue  # File-private Kotlin helpers are exercised by the tests in this file.
+            end = declarations[index + 1].start() if index + 1 < len(declarations) else len(text)
+            if (not declaration['class'] or modifiers & {'open', 'abstract', 'sealed'}
+                    or not JVM_TEST.search(text, declaration.end(), end)):
+                return None  # An exported helper can change tests in another file.
+            tests.add(declaration['name'])
         if not package or not tests:
             return None
         for flavor in flavors:

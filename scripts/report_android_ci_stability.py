@@ -41,7 +41,8 @@ def report(recent, baseline, out=print):
     reference = wall_minutes(baseline)
     if reference is None:
         raise ValueError('The baseline must be a completed schedule attempt')
-    out(f"Baseline attempt 1: {reference:.1f} min ({baseline['conclusion']}) {baseline['html_url']}/attempts/1")
+    baseline_result = outcome(baseline)
+    out(f"Baseline attempt 1: {reference:.1f} min ({baseline_result}) {baseline['html_url']}/attempts/1")
     results = []
     out('| Scheduled attempt 1 | Outcome | Wall time | Delta | Later attempts |')
     out('| --- | --- | ---: | ---: | ---: |')
@@ -51,7 +52,7 @@ def report(recent, baseline, out=print):
         results.append(result)
         minutes = wall_minutes(first)
         elapsed = f'{minutes:.1f} min' if minutes is not None else '—'
-        delta = f'{minutes - reference:+.1f} min' if result == 'success' else '—'
+        delta = f'{minutes - reference:+.1f} min' if result == baseline_result == 'success' else '—'
         first_link = first['html_url'] + '/attempts/1'
         out(f"| [{first['head_sha'][:10]}]({first_link}) | {result} | {elapsed} | {delta} | {latest['run_attempt'] - 1} |")
     streak = len(list(takewhile(lambda result: result == 'success', results)))

@@ -200,7 +200,7 @@ class CiChangesTest(unittest.TestCase):
             root = Path(directory)
             for path, body in (
                 (common, 'package another.pkg\nclass First {\n    @Test fun case() {}\n}\n'
-                 'internal class Second {\n    @org.junit.Test fun case() {}\n}\nclass Helper {}\n'),
+                 'internal class Second {\n    @org.junit.Test fun case() {}\n}\nprivate class Helper {}\n'),
                 (zapstore, 'package example;\npublic class ZapstoreTest {\n    @Test public void case() {}\n}\n'),
                 (play, 'package example\nclass PlayTest {\n    @Test fun case() {}\n}\n'),
             ):
@@ -213,6 +213,18 @@ class CiChangesTest(unittest.TestCase):
             }, changed_jvm_tests(entry(common) + entry(zapstore) + entry(play), root=root))
             self.assertIsNone(changed_jvm_tests(entry(common, new='000000', status='D'), root=root))
             self.assertIsNone(changed_jvm_tests(entry('app/src/test/java/example/Missing.kt'), root=root))
+
+    def test_a_shared_helper_in_a_test_file_requires_full_validation(self):
+        test = 'app/src/test/java/example/Tests.kt'
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / test
+            source.parent.mkdir(parents=True)
+            for helper in ('class SharedHelper {}', '@JvmName("shared") internal fun sharedHelper() = 0',
+                           'internal val sharedFixture = 0', 'internal object SharedFixture {}'):
+                with self.subTest(helper=helper):
+                    source.write_text(f'package example\nclass First {{\n    @Test fun case() {{}}\n}}\n{helper}\n')
+                    self.assertIsNone(changed_jvm_tests(entry(test), root=root))
 
     def test_selected_jvm_classes_require_a_passing_case_each(self):
         classes = ['example.Passed', 'example.Enclosed', 'example.Absent', 'example.Skipped']

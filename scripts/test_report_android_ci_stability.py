@@ -30,6 +30,17 @@ class AndroidCiStabilityTest(unittest.TestCase):
         lines = []
         report(recent, first_attempt(10, 'cancelled'), out=lines.append)
         self.assertIn('45.0 min (cancelled)', lines[0])
+        self.assertIn('/4/attempts/1) | success | 45.0 min | — | 0 |', lines[3])
         self.assertIn('/3/attempts/1) | failure | 45.0 min | — | 1 |', lines[4])
         self.assertIn('/2/attempts/1) | cancelled | 45.0 min | — | 0 |', lines[5])
         self.assertEqual('\nConsecutive first-attempt full passes: 1.', lines[-1])
+
+    @patch('scripts.report_android_ci_stability.attempt_jobs')
+    @patch('scripts.report_android_ci_stability.scheduled_attempt')
+    def test_delta_compares_two_successful_full_first_attempts(self, fetch, jobs):
+        fetch.return_value = first_attempt(2, 'success')
+        jobs.return_value = [{'name': name, 'conclusion': 'success'} for name in FULL_TEST_JOBS]
+        baseline = {**first_attempt(1, 'success'), 'updated_at': '2026-12-14T01:47:00Z'}
+        lines = []
+        report([{'id': 2, 'run_attempt': 1}], baseline, out=lines.append)
+        self.assertIn('| success | 45.0 min | -2.0 min | 0 |', lines[3])

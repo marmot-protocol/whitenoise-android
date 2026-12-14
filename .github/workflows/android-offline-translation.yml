@@ -10,6 +10,7 @@ on:
       - 'app/src/main/java/dev/ipf/whitenoise/android/translation/**'
       - 'app/src/main/AndroidManifest.xml'
       - 'config/offline-translator-models.sha256'
+      - 'scripts/check_instrumented_required_cases.py'
       - 'scripts/run-offline-translation-fixture.sh'
   workflow_dispatch:
 
@@ -45,7 +46,7 @@ jobs:
       - name: Exercise real translation
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
-          api-level: 34
+          api-level: 36
           target: google_apis
           arch: x86_64
           ram-size: 4096M
