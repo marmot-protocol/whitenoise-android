@@ -17,6 +17,8 @@ import dev.ipf.whitenoise.android.core.MentionComposer
 import dev.ipf.whitenoise.android.core.agent.AgentCommandComposer
 import dev.ipf.whitenoise.android.core.agent.AgentCommandSet
 import dev.ipf.whitenoise.android.core.agent.AgentSessionCommand
+import dev.ipf.whitenoise.android.core.agent.leadingAgentMentionNpub
+import dev.ipf.whitenoise.android.core.canonicalNpubHex
 import dev.ipf.whitenoise.android.state.ComposerShortcut
 
 /** The composer's transient slash-command state: shortcut-opened, dismissed, and live list visibility. */
@@ -151,7 +153,7 @@ internal fun composerAgentCommandList(
     field: TextFieldValue,
     openedOver: String?,
     dismissedOver: String? = null,
-    mentionCandidates: List<MentionComposer.Candidate> = emptyList(),
+    mentionCandidates: List<MentionComposer.Candidate>? = null,
 ): ComposerAgentCommandList? =
     composerSanitizedAgentCommandList(
         ComposerCommandCatalog(commands),
@@ -162,7 +164,9 @@ internal fun composerAgentCommandList(
     )
 
 /** Keeps agent identities even if sanitizing their advertised commands leaves no rows. */
-internal class ComposerCommandCatalog(commands: List<AgentCommandSet>) {
+internal class ComposerCommandCatalog(
+    commands: List<AgentCommandSet>,
+) {
     val knownAgentIds = commands.mapTo(HashSet()) { it.agentPubkeyHex.lowercase() }
     val sanitized = AgentCommandComposer.sanitizeSets(commands)
 }
@@ -174,24 +178,32 @@ internal class ComposerCommandCatalog(commands: List<AgentCommandSet>) {
 private fun addressedAgentCommands(
     catalog: ComposerCommandCatalog,
     text: String,
-    mentionCandidates: List<MentionComposer.Candidate>,
+    mentionCandidates: List<MentionComposer.Candidate>?,
 ): List<AgentCommandSet> {
-    val leadingNpub = text.takeIf { it.startsWith('@') }?.substringBefore(' ', missingDelimiterValue = "")?.drop(1)
-    val agentHex = mentionCandidates.firstOrNull { it.npub == leadingNpub }?.accountIdHex
-    return if (agentHex != null && agentHex.lowercase() in catalog.knownAgentIds) {
-        catalog.sanitized.filter { it.agentPubkeyHex.equals(agentHex, ignoreCase = true) }
-    } else {
-        catalog.sanitized
+    val leadingNpub = leadingAgentMentionNpub(text)
+    if (mentionCandidates == null || leadingNpub == null) return catalog.sanitized
+    val mentionedMember = mentionCandidates.firstOrNull { it.npub == leadingNpub }
+    val agentId = mentionedMember?.accountIdHex?.lowercase() ?: canonicalNpubHex(leadingNpub)
+    return when {
+        agentId == null || agentId !in catalog.knownAgentIds -> catalog.sanitized
+        mentionedMember == null -> emptyList()
+        else -> catalog.sanitized.filter { it.agentPubkeyHex.equals(agentId, ignoreCase = true) }
     }
 }
 
-/** Builds the list from the cached catalog without re-sanitizing on every keystroke. */
+internal fun hasScopedAgentCommands(
+    commands: List<AgentCommandSet>,
+    text: String,
+    mentionCandidates: List<MentionComposer.Candidate>?,
+): Boolean = addressedAgentCommands(ComposerCommandCatalog(commands), text, mentionCandidates).isNotEmpty()
+
+/** Builds the list from the cached catalog. [mentionCandidates] is null in a direct chat. */
 internal fun composerSanitizedAgentCommandList(
     catalog: ComposerCommandCatalog,
     field: TextFieldValue,
     openedOver: String?,
     dismissedOver: String? = null,
-    mentionCandidates: List<MentionComposer.Candidate> = emptyList(),
+    mentionCandidates: List<MentionComposer.Candidate>? = null,
 ): ComposerAgentCommandList? {
     if (catalog.sanitized.isEmpty() || !field.selection.collapsed) return null
     val query = AgentCommandComposer.activeQuery(field.text, field.selection.start)
@@ -275,11 +287,13 @@ internal fun composerCommandsSuppressed(
     emojiPickerOpen: Boolean,
     attachmentSheetOpen: Boolean,
     dismissInProgress: Boolean,
-): Boolean {
-    val overlayOpen = emojiPickerOpen || attachmentSheetOpen
-    val modeBlocked = editing || voicePhase != VoiceComposerPhase.Idle || dismissInProgress
-    return overlayOpen || modeBlocked
-}
+): Boolean = emojiPickerOpen || attachmentSheetOpen || composerCommandsBlocked(editing, voicePhase, dismissInProgress)
+
+internal fun composerCommandsBlocked(
+    editing: Boolean,
+    voicePhase: VoiceComposerPhase,
+    dismissInProgress: Boolean,
+): Boolean = editing || voicePhase != VoiceComposerPhase.Idle || dismissInProgress
 
 /** Dismisses the composer via [onComposerPreImeBack], or clears focus and hides the software keyboard directly. */
 internal fun dismissComposerPreIme(

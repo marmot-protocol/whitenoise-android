@@ -96,6 +96,18 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag("composer.shortcut.${ComposerShortcut.Commands.id}").assertDoesNotExist()
     }
 
+    @Test fun commandsWithoutRowsLeaveEmojiPickerOpen() {
+        val draft = "@npub1codex "
+        val commands = listOf(claude, codex.copy(commands = emptyList()))
+        render(commands, mentions = true, toolbar = withCommands, draft = draft)
+        composeRule.onNodeWithTag("composer.shortcut.${ComposerShortcut.Emoji.id}").performClick()
+        composeRule.onNodeWithTag(EMOJI_PICKER_TEST_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag("composer.shortcut.${ComposerShortcut.Commands.id}").performClick()
+        composeRule.onNodeWithTag(EMOJI_PICKER_TEST_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(AGENT_COMMAND_SUGGESTIONS_TEST_TAG).assertDoesNotExist()
+        assertEquals(draft, observed.text)
+    }
+
     /** On an empty draft the shortcut types `/` and opens the list; tapping it again clears `/` and closes it. */
     @Test fun toolbarShortcutInAgentChatLight() {
         render(listOf(claude), toolbar = withCommands)

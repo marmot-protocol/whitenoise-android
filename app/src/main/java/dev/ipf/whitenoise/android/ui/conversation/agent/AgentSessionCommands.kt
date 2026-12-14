@@ -45,7 +45,8 @@ internal fun rememberAgentCommandSets(controller: ConversationController): List<
         }
     val account = controller.conversationAccountRef
     val blocks = controller.appState.runtimeMirrors.blocks
-    val allowedAgents = (agents + windowAgents).filterNot { blocks.isBlockedOrUnresolved(account, it) }.toSet()
+    val seenAgents = agents + windowAgents
+    val allowedAgents = seenAgents.filterNot { blocks.isBlockedOrUnresolved(account, it) }.toSet()
     val group = controller.group.groupIdHex
     var read by remember(controller, account, group) { mutableStateOf(emptyMap<String, List<AgentSessionCommand>>()) }
     LaunchedEffect(account, group, allowedAgents, sessionVersions) {
@@ -64,11 +65,14 @@ internal fun rememberAgentCommandSets(controller: ConversationController): List<
         }.onSuccess { read = it }
     }
     // A group command reaches the agent through its mention, so an agent that has left offers none.
-    val memberIds = if (!controller.isDm && controller.membersLoaded) controller.members.map { it.memberIdHex } else null
-    // Names are read here so a nickname or profile change relabels the list.
+    val memberIds =
+        if (!controller.isDm && controller.membersLoaded) controller.members.map { it.memberIdHex } else null
+    val availableAgents = availableAgentCommandIds(allowedAgents, memberIds)
     val sets =
-        availableAgentCommandIds(allowedAgents, memberIds).map { agent ->
-            AgentCommandSet(agent, controller.appState.displayNameForAccount(account, agent), read[agent].orEmpty())
+        seenAgents.map { agent ->
+            val commands = if (agent in availableAgents) read[agent].orEmpty() else emptyList()
+            val name = if (commands.isEmpty()) "" else controller.appState.displayNameForAccount(account, agent)
+            AgentCommandSet(agent, name, commands)
         }
     // Rebuilt on every recomposition here; an equal list keeps its instance so the composer skips.
     return rememberEqualInstance(sets)

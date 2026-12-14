@@ -1316,15 +1316,13 @@ internal fun ComposerBar(
                         textState = textState,
                         // Opening closes the emoji pane and attachment sheet, so only modes that outlast it block.
                         canOpen = {
-                            val blocked =
-                                composerCommandsSuppressed(
-                                    editing = editingMessageId != null,
-                                    voicePhase = voicePhase,
-                                    emojiPickerOpen = false,
-                                    attachmentSheetOpen = false,
-                                    dismissInProgress = composerDismissInProgress,
+                            !composerCommandsBlocked(editingMessageId != null, voicePhase, composerDismissInProgress) &&
+                                guards.canEditDraft() &&
+                                hasScopedAgentCommands(
+                                    agentCommands,
+                                    textState.valueState.value.text,
+                                    mentionCandidates.takeIf { mentionPickerEnabled },
                                 )
-                            !blocked && guards.canEditDraft() && inventory.offersCommands
                         },
                         onBeforeOpen = {
                             closeOtherInput()

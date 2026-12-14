@@ -81,7 +81,7 @@ internal fun ComposerSuggestions(
     val openQuery = mentionQuery?.takeIf { mentionMatches.isNotEmpty() }
     val catalog = remember(agentCommands) { ComposerCommandCatalog(agentCommands) }
     // In a group a pick also mentions the agent; a DM's agent reads every message without one.
-    val mentions = if (mentionPickerEnabled) mentionCandidates else emptyList()
+    val mentions = mentionCandidates.takeIf { mentionPickerEnabled }
     val commandList =
         activeAgentCommandList(allowAgentCommands, openQuery != null, catalog, field, agentCommandState, mentions)
     SideEffect {
@@ -97,7 +97,7 @@ internal fun ComposerSuggestions(
                 commandList.grouped,
                 { set, command ->
                     agentCommandState.close()
-                    onValuePick(commandList.pick(textState.valueState.value.text, set, command, mentions))
+                    onValuePick(commandList.pick(textState.valueState.value.text, set, command, mentions.orEmpty()))
                     onDismissOtherInput()
                 },
                 Modifier.floatingDictationAnchor(),
@@ -139,7 +139,7 @@ private fun activeAgentCommandList(
     catalog: ComposerCommandCatalog,
     field: TextFieldValue,
     agentCommandState: ComposerAgentCommandState,
-    mentionCandidates: List<MentionComposer.Candidate>,
+    mentionCandidates: List<MentionComposer.Candidate>?,
 ): ComposerAgentCommandList? =
     if (allowAgentCommands && (!mentionOpen || agentCommandState.openedOver != null)) {
         composerSanitizedAgentCommandList(
