@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.Dp
-import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -65,9 +64,9 @@ private fun ConversationSenderInlinePhoto(
         title = appState.displayName(sender),
         seed = sender,
         size = size,
-        pictureUrl = senderAvatarPictureUrl(appState.contactAvatarSource(sender), picture),
+        pictureUrl = senderAvatarPictureUrl(appState.contactAvatarSource(sender, controller.boundAccountRef), picture),
         picture = picture,
-        pictureDomain = AvatarImageLoader.publicProfiles(),
+        pictureDomain = MediaTrustDomain.publicProfiles(controller.boundAccountRef),
         allowRemoteFetch = allowRemoteFetch,
     )
 }

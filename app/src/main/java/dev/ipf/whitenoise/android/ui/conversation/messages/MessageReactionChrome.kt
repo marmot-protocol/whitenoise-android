@@ -36,6 +36,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.ReactionTally
+import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
@@ -65,7 +66,7 @@ internal fun RowScope.ConversationMessageSenderAvatarSlot(
         showSenderAvatar = showSenderAvatar,
         title = appState.displayName(sender),
         seed = sender,
-        pictureUrl = appState.contactAvatarSource(sender),
+        pictureUrl = appState.contactAvatarSource(sender, controller.boundAccountRef),
         picture =
             if (showSenderAvatar) {
                 rememberConversationSenderAvatarPicture(sender, controller, appState, allowRemoteFetch)
@@ -76,6 +77,7 @@ internal fun RowScope.ConversationMessageSenderAvatarSlot(
         alignToBubbleBottom = alignToBubbleBottom,
         rowOwnsSemantics = rowOwnsSemantics,
         allowRemoteFetch = allowRemoteFetch,
+        pictureDomain = MediaTrustDomain.publicProfiles(controller.boundAccountRef),
         onClick = onClick,
     )
 }
@@ -96,6 +98,7 @@ internal fun RowScope.MessageSenderAvatarSlot(
     // The merged message row offers Open profile instead of a separate avatar stop (#3603).
     rowOwnsSemantics: Boolean = false,
     allowRemoteFetch: Boolean = true,
+    pictureDomain: MediaTrustDomain = AvatarImageLoader.publicProfiles(),
 ) {
     val avatarAlignment =
         if (alignToBubbleBottom) {
@@ -125,7 +128,7 @@ internal fun RowScope.MessageSenderAvatarSlot(
                         size = 30.dp,
                         pictureUrl = senderAvatarPictureUrl(pictureUrl, picture),
                         picture = picture,
-                        pictureDomain = AvatarImageLoader.publicProfiles(),
+                        pictureDomain = pictureDomain,
                         allowRemoteFetch = allowRemoteFetch,
                     )
                 }

@@ -466,6 +466,8 @@ class OpenedInviteBlockedZeroFetchGuardTest {
                     "= rememberConversationSenderAvatarPicture(sender, controller, appState, allowRemoteFetch)",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageSenderInlinePhoto.kt" to
                     "acquireMissing = allowRemoteFetch",
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageSenderInlinePhoto.kt" to
+                    "allowRemoteFetch = allowRemoteFetch",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/AgentOperationRow.kt" to
                     "allowRemoteFetch = sender.allowRemoteFetch",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemTimelineRow.kt" to
