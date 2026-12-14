@@ -294,15 +294,17 @@ class ComposerAgentCommandsTest {
         state.close()
         assertFalse(state.listOpen)
 
-        // Reopening bare `/` (e.g. from Manual mode or after Back) and tapping `/` again clears `/` and closes.
+        // Over a `/` the user typed, tapping again closes the list but keeps their `/`.
         draft = typed("/")
         assertTrue(state.onShortcut(draft) { draft = it })
         assertEquals(typed("/"), draft)
         state.listOpen = composerAgentCommandList(commands, draft, state.openedOver, state.dismissedOver) != null
         assertTrue(state.listOpen)
         assertFalse(state.onShortcut(draft) { draft = it })
-        assertEquals(TextFieldValue("", TextRange(0)), draft)
+        assertEquals(typed("/"), draft)
         assertFalse(state.listOpen)
+        assertNull(composerAgentCommandList(commands, draft, state.openedOver, state.dismissedOver))
+        state.close()
 
         // Opening over an active `@mention` query sets openedOver so commands take priority over mentions.
         draft = typed("@ali")

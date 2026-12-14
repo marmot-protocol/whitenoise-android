@@ -93,9 +93,8 @@ internal class ComposerAgentCommandState {
      * Toggles the Commands shortcut based on actual list visibility ([listOpen]). Returns `true` when opening the
      * list and `false` when closing it.
      * - Empty draft: inserts `/` and opens the list.
-     * - List currently visible over bare `/`: removes `/` and closes the list.
-     * - List currently visible over any other text (including `/prefix` or `@npub1... /`): dismisses it cleanly and
-     *   suppresses the underlying typed query for this exact text so the list never snaps back open.
+     * - List currently visible: closes it as Back does, removing a `/` this shortcut typed and keeping a typed one,
+     *   and suppresses the underlying typed query for this exact text so the list never snaps back open.
      * - List not visible (including Manual/FullScreen mode, unmatched `/prefix`, dismissed prefix, or non-collapsed
      *   selection): collapses any selection, clears dismissal, and opens the full list.
      */
@@ -110,11 +109,7 @@ internal class ComposerAgentCommandState {
                 insertedSlash = true
                 apply(TextFieldValue("/", TextRange(1)))
             }
-            !opening && field.text == "/" && field.selection.collapsed -> {
-                close()
-                apply(TextFieldValue("", TextRange(0)))
-            }
-            !opening -> dismiss(field)
+            !opening -> dismiss(field, apply)
             else -> {
                 if (!field.selection.collapsed) {
                     apply(field.copy(selection = TextRange(field.selection.end)))
