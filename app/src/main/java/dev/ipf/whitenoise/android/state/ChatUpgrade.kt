@@ -135,16 +135,15 @@ private suspend fun WhiteNoiseAppState.moveVoiceTake(
     withContext(Dispatchers.Main.immediate) {
         if (!current()) return@withContext
         val recorder = voiceNotes
-        var destination = head
 
-        suspend fun attempt(): Boolean =
+        suspend fun attempt(destination: VoiceNoteKey): Boolean =
             runCatchingCancellable {
                 val moved = recorder.moveDraft(old, destination, current)
                 if (moved) withContext(Dispatchers.IO) { complete(destination) }
                 moved
             }.onFailure { appStateDebug(it) { "voice draft upgrade pending" } }.getOrDefault(false)
 
-        if (!attempt() && current()) {
+        if (!attempt(head) && current()) {
             val resources = conversationAlertPreferences.resources
             recorder.upgrades.defer(old, head, { recorder.upgradeBusy(old, it) }, current) {
                 localGroupDeleteCleanupMutex.withLock {
@@ -156,9 +155,8 @@ private suspend fun WhiteNoiseAppState.moveVoiceTake(
                     if (target.isFailure) return@withLock false
                     val latest = target.getOrNull() ?: return@withLock true
                     val next = head.copy(groupIdHex = latest)
-                    recorder.upgrades.retarget(destination, next)
-                    destination = next
-                    attempt()
+                    recorder.upgrades.retarget(old, next)
+                    attempt(next)
                 }
             }
         }

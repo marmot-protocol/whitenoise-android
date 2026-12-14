@@ -43,7 +43,10 @@ class ChatUpgradeRetryTest {
             }
             advanceUntilIdle()
             queue.retarget(head, latest)
-            queue.cancel(old.accountRef, latest.groupIdHex)
+            // Simulate another hop interrupted after the inventory advanced, before the recorder was notified.
+            val final = head.copy(groupIdHex = "dddd")
+            queue.retarget(old, final)
+            queue.cancel(old.accountRef, final.groupIdHex)
             Snapshot.sendApplyNotifications()
             advanceUntilIdle()
             assertEquals(0, attempts)

@@ -57,7 +57,9 @@ internal class VoiceDraftUpgrades(
         next: VoiceNoteKey,
     ) {
         if (previous.accountRef != next.accountRef) return
-        retries.values.filter { it.head == previous }.forEach { it.head = next }
+        retries.forEach { (source, pending) ->
+            if (source == previous || pending.head == previous) pending.head = next
+        }
     }
 
     /** Removal wins over an already scheduled retry, on either side of the move. */
