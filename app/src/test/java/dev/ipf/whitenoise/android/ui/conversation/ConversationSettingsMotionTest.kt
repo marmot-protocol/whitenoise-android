@@ -143,7 +143,12 @@ class ConversationSettingsMotionTest {
                             CompositionLocalProvider(LocalConversationSettingsMotion provides motion) {
                                 ConversationHeaderFrame(
                                     header = {
-                                        Box(Modifier.padding(start = 200.dp, top = 8.dp).size(32.dp).background(Color.Blue))
+                                        Box(
+                                            Modifier
+                                                .padding(start = 200.dp, top = 8.dp)
+                                                .size(32.dp)
+                                                .background(Color.Blue),
+                                        )
                                     },
                                     playbackTransport = {},
                                 )
@@ -197,7 +202,8 @@ class ConversationSettingsMotionTest {
                 previous?.let { last ->
                     val direction = if (opening) 1f else -1f
                     assertTrue("page reversed direction at $at", (ink.page - last.page) * direction >= -STEP)
-                    assertTrue("transcript reversed direction at $at", (last.transcript - ink.transcript) * direction >= -STEP)
+                    val transcriptStep = (last.transcript - ink.transcript) * direction
+                    assertTrue("transcript reversed direction at $at", transcriptStep >= -STEP)
                 }
                 sawPartialConversation = sawPartialConversation || ink.transcript in VISIBLE..1f - VISIBLE
                 sawPartialPage = sawPartialPage || ink.page in VISIBLE..1f - VISIBLE
