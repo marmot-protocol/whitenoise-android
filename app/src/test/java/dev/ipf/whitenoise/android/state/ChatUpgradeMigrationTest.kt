@@ -6,9 +6,11 @@ import dev.ipf.whitenoise.android.notifications.ConversationNotificationChannels
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationRoutingPreferences
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationScope
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
+import dev.ipf.whitenoise.android.notifications.NotificationChannelWriteGuard
 import dev.ipf.whitenoise.android.notifications.NotificationChannels
 import dev.ipf.whitenoise.android.notifications.OverridableConversationNotificationCategory
 import dev.ipf.whitenoise.android.notifications.PinnedConversationTokens
+import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup
 import dev.ipf.whitenoise.android.notifications.conversationShortcutId
 import dev.ipf.whitenoise.android.notifications.setPinnedConversationTestKey
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.ACCOUNT
@@ -124,6 +126,23 @@ class ChatUpgradeMigrationTest {
             } finally {
                 setPinnedConversationTestKey(null)
             }
+        }
+
+    /** Local removal between lookup and migration prevents recreating state for a deleted group. */
+    @Test
+    fun removedHeadRejectsLateLookup() =
+        runTest {
+            val app = appState()
+            val owner = checkNotNull(app.chatUpgradeOwner(ACCOUNT))
+            val epoch = NotificationChannelWriteGuard.captureEpoch()
+            val shortcut = checkNotNull(conversationShortcutId(ACCOUNT, head))
+            app.ttsAutoReadPreferences.setConversationOverride(ACCOUNT, old, TtsAutoReadOverride.ON)
+            synchronized(UserEventNotificationGroup.mutationLock) {
+                NotificationChannelWriteGuard.recordConversationCleanup(setOf(shortcut))
+            }
+            app.moveChatPreferences(owner, old, head, epoch)
+            assertNull(app.ttsAutoReadPreferences.overrideFor(ACCOUNT, head))
+            assertTrue(ChatUpgradeResources(app.appContext).entries(ACCOUNT).isEmpty())
         }
 
     /** A slow first probe can finish after the second replacement has already been verified. */

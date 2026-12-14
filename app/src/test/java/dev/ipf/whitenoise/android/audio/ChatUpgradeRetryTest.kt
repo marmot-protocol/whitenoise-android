@@ -30,6 +30,25 @@ class ChatUpgradeRetryTest {
             assertEquals(2, attempts)
         }
 
+    /** A second upgrade retargets even a suspended recording and deletion cancels the new target. */
+    @Test
+    fun replacementRemovalCancelsRetargetedRetry() =
+        runTest {
+            val queue = VoiceDraftUpgrades(this)
+            val latest = head.copy(groupIdHex = "cccc")
+            var attempts = 0
+            queue.defer(old, head, { it == head }, { true }) {
+                attempts++
+                true
+            }
+            advanceUntilIdle()
+            queue.retarget(head, latest)
+            queue.cancel(old.accountRef, latest.groupIdHex)
+            Snapshot.sendApplyNotifications()
+            advanceUntilIdle()
+            assertEquals(0, attempts)
+        }
+
     /** Delete, sign-out and a replaced runtime all invalidate an outstanding retry. */
     @Test
     fun removalCancelsBothDirections() =

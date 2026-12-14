@@ -9,7 +9,6 @@ import dev.ipf.whitenoise.android.notifications.conversationChannelShortcutId
 import dev.ipf.whitenoise.android.notifications.groupChannelShortcutIds
 import dev.ipf.whitenoise.android.notifications.pinnedGroupIds
 import dev.ipf.whitenoise.android.notifications.sha256Hex
-import kotlinx.coroutines.sync.Mutex
 
 /**
  * Reconciliation inventory for resources whose paths or platform ids are one-way hashes.
@@ -19,8 +18,6 @@ import kotlinx.coroutines.sync.Mutex
 internal class ChatUpgradeResources(
     private val context: Context,
 ) {
-    /** UI and headless probes must finish a transfer before the next link in the chain starts. */
-    val transfers = Mutex()
     private val store =
         KeystoreSecureStore(
             context.applicationContext,

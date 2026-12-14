@@ -4,6 +4,9 @@ import androidx.compose.runtime.mutableStateMapOf
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.audio.VoiceNoteKey
+import dev.ipf.whitenoise.android.notifications.NotificationChannelWriteGuard
+import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup
+import dev.ipf.whitenoise.android.notifications.conversationShortcutId
 import dev.ipf.whitenoise.android.notifications.copyUpgradedChannels
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -51,9 +54,10 @@ internal suspend fun ChatsController.readChatUpgrade(
             appState.chatUpgradeOwner(owner.label) == owner
 
     if (!current()) return null
+    val cleanupEpoch = NotificationChannelWriteGuard.captureEpoch()
     val record = runCatchingCancellable { read(owner.label, requestedId) }.getOrNull() ?: return null
     if (current() && record.isStitchedSuccessorOf(requestedId)) {
-        appState.moveChatPreferences(owner, requestedId, record.groupIdHex)
+        appState.moveChatPreferences(owner, requestedId, record.groupIdHex, cleanupEpoch)
         if (current()) upgrades.confirm(requestedId, record.groupIdHex)
     }
     return record.takeIf { current() }
@@ -64,6 +68,7 @@ internal suspend fun WhiteNoiseAppState.moveChatPreferences(
     owner: ChatUpgradeOwner,
     previousId: String,
     currentId: String,
+    cleanupEpoch: Long = NotificationChannelWriteGuard.captureEpoch(),
 ) {
     withContext(Dispatchers.IO) {
         val account = owner.label
@@ -71,7 +76,9 @@ internal suspend fun WhiteNoiseAppState.moveChatPreferences(
         val resources = conversationAlertPreferences.resources
         if (!current()) return@withContext
         runCatchingCancellable {
-            resources.transfers.withLock {
+            // A confirmed local deletion retires captures before it deletes the platform inventory.
+            localGroupDeleteCleanupMutex.withLock {
+                if (!upgradeStillAllowed(cleanupEpoch, account, previousId, currentId)) return@withLock
                 val target = resources.begin(account, previousId, currentId, current) ?: return@withLock
                 val platform =
                     runCatchingCancellable {
@@ -98,6 +105,19 @@ internal suspend fun WhiteNoiseAppState.moveChatPreferences(
     }
 }
 
+/** A removal committed while a native read was suspended invalidates both sides of that read. */
+private fun upgradeStillAllowed(
+    epoch: Long,
+    account: String,
+    old: String,
+    head: String,
+): Boolean =
+    synchronized(UserEventNotificationGroup.mutationLock) {
+        listOf(old, head).all { id ->
+            NotificationChannelWriteGuard.isCurrent(epoch, account, conversationShortcutId(account, id))
+        }
+    }
+
 /** A failed transfer can resume within this process, or from the encrypted inventory at next launch. */
 private suspend fun WhiteNoiseAppState.moveVoiceTake(
     old: VoiceNoteKey,
@@ -105,6 +125,9 @@ private suspend fun WhiteNoiseAppState.moveVoiceTake(
     current: () -> Boolean,
     complete: (VoiceNoteKey) -> Unit,
 ) {
+    if (voiceNotesLazy.isInitialized()) {
+        withContext(Dispatchers.Main.immediate) { voiceNotes.upgrades.retarget(old, head) }
+    }
     if (!voiceDraftEvictions.draftStore.directory(old).isDirectory) {
         complete(head)
         return
@@ -123,8 +146,8 @@ private suspend fun WhiteNoiseAppState.moveVoiceTake(
 
         if (!attempt() && current()) {
             val resources = conversationAlertPreferences.resources
-            recorder.upgrades.defer(old, head, { recorder.upgradeBusy(old, destination) }, current) {
-                resources.transfers.withLock {
+            recorder.upgrades.defer(old, head, { recorder.upgradeBusy(old, it) }, current) {
+                localGroupDeleteCleanupMutex.withLock {
                     // A later verified replacement may have superseded the original destination.
                     val target =
                         withContext(Dispatchers.IO) {
@@ -132,7 +155,9 @@ private suspend fun WhiteNoiseAppState.moveVoiceTake(
                         }
                     if (target.isFailure) return@withLock false
                     val latest = target.getOrNull() ?: return@withLock true
-                    destination = head.copy(groupIdHex = latest)
+                    val next = head.copy(groupIdHex = latest)
+                    recorder.upgrades.retarget(destination, next)
+                    destination = next
                     attempt()
                 }
             }

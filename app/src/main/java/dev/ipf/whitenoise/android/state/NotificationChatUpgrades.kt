@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.whitenoise.android.notifications.NotificationChannelWriteGuard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -123,11 +124,12 @@ internal class NotificationChatUpgrades {
             var complete = true
             for (id in preferenceIds) {
                 if (id.equals(incomingId, ignoreCase = true)) continue
+                val epoch = NotificationChannelWriteGuard.captureEpoch()
                 val result = runCatchingCancellable { resolve(identity.label, id) }
                 if (app.chatUpgradeOwner(identity.label) != identity) return
                 if (result.isFailure) complete = false
                 if (incomingId.equals(result.getOrNull(), ignoreCase = true)) {
-                    app.moveChatPreferences(identity, id, incomingId)
+                    app.moveChatPreferences(identity, id, incomingId, epoch)
                 }
             }
             if (complete) {

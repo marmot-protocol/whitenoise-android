@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.audio
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -13,9 +16,11 @@ internal class VoiceDraftUpgrades(
     private val scope: CoroutineScope,
 ) {
     private class Pending(
-        val head: VoiceNoteKey,
-        val job: Job,
-    )
+        initialHead: VoiceNoteKey,
+    ) {
+        var head by mutableStateOf(initialHead)
+        lateinit var job: Job
+    }
 
     private val retries = mutableMapOf<VoiceNoteKey, Pending>()
 
@@ -23,25 +28,36 @@ internal class VoiceDraftUpgrades(
     fun defer(
         old: VoiceNoteKey,
         head: VoiceNoteKey,
-        busy: () -> Boolean,
+        busy: (VoiceNoteKey) -> Boolean,
         current: () -> Boolean,
         retry: suspend () -> Boolean,
     ) {
         retries[old]?.job?.cancel()
+        val pending = Pending(head)
         val job =
             scope.launch(start = CoroutineStart.LAZY) {
                 try {
                     repeat(RETRIES) { attempt ->
                         delay(RETRY_DELAY_MS * (attempt + 1))
-                        snapshotFlow { !current() || !busy() }.first { it }
+                        snapshotFlow { !current() || !busy(pending.head) }.first { it }
                         if (!current() || retry()) return@launch
                     }
                 } finally {
                     if (retries[old]?.job == coroutineContext[Job]) retries.remove(old)
                 }
             }
-        retries[old] = Pending(head, job)
+        pending.job = job
+        retries[old] = pending
         job.start()
+    }
+
+    /** A later successor changes which recorder blocks the retry and which deletion must cancel it. */
+    fun retarget(
+        previous: VoiceNoteKey,
+        next: VoiceNoteKey,
+    ) {
+        if (previous.accountRef != next.accountRef) return
+        retries.values.filter { it.head == previous }.forEach { it.head = next }
     }
 
     /** Removal wins over an already scheduled retry, on either side of the move. */
