@@ -349,8 +349,9 @@ internal fun rememberChatListConnectivityState(
  * returned floor to [recoveryEvidence], so a read from before the reconnect cannot settle it. The owner, account and
  * runtime key the state, so another account or runtime never inherits a pending reconnect or its reads. [connection]
  * keeps a pending reconnect while the list is out of composition, so returning shows it again and requests a fresh
- * read. Its evidence epoch identifies the connection attempt, so each attempt requests its own read. It also records
- * each rendered state in its diagnostics.
+ * read. Its evidence epoch identifies the connection attempt, so each attempt requests its own read. Each attempt
+ * shows catching up for at most 30 seconds, timed by [connection] so navigation does not restart
+ * it, and then shows Connected. [connection] also records each rendered state in its diagnostics.
  */
 @Composable
 @Suppress("LongParameterList") // Each input is one independently owned fact.
@@ -376,7 +377,8 @@ internal fun rememberConnectivityBannerPresentation(
         } else {
             presentation.copy(recoveryReadFloor = null, recoveryReadAttempt = null)
         }
-    val recovery = recoveryEvidence(current.recoveryReadFloor)
+    val capReached = attempt != null && connection?.catchingUpCapReached == attempt
+    val recovery = if (capReached) MessageRecoveryEvidence.Settled else recoveryEvidence(current.recoveryReadFloor)
     val renderedPresentation =
         if (current.target == target && current.recovery == recovery) {
             current
@@ -389,6 +391,10 @@ internal fun rememberConnectivityBannerPresentation(
     }
     LaunchedEffect(connection, target, renderedPresentation.displayed, foregroundEpoch) {
         connection?.notePresentation(renderedPresentation.displayed.diagnosticPhase())
+    }
+    val catchingUp = renderedPresentation.displayed == ConnectivityBannerState.CatchingUp
+    LaunchedEffect(connection, attempt, catchingUp) {
+        if (catchingUp) connection?.startCatchingUpCap()
     }
     val readNeeded = renderedPresentation.needsRecoveryRead
     LaunchedEffect(owner, accountRef, runtimeGeneration, readNeeded, attempt) {

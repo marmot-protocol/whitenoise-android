@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 internal enum class ChatListConnectionPhase(
@@ -180,6 +181,12 @@ private fun ChatListConnectionState.sessionIdentityOrNull(): ChatListConnectionS
  * hasValidatedInternet input is foreground route availability, not OS probe validation.
  */
 @Suppress("TooManyFunctions") // Readiness transitions and their diagnostics share one fenced owner.
+/**
+ * How long one reconnect attempt may show "Catching up…" before the list shows Connected anyway. MDK can keep a route
+ * catching up for a long time, and a healthy list must never look stuck (#4753).
+ */
+internal const val CHAT_LIST_CATCHING_UP_CAP_MS = 30_000L
+
 /** The account and runtime whose reconnect has not yet seen message recovery settle. */
 internal data class ChatListPendingRecovery(
     val accountRef: String?,
@@ -216,6 +223,25 @@ internal class ChatListConnectionOwner(
      * list's composition so leaving the list (Settings) and returning keeps showing it until recovery settles.
      */
     var pendingRecovery: ChatListPendingRecovery? = null
+
+    /** The connection attempt, by evidence epoch, that has shown catching up for [CHAT_LIST_CATCHING_UP_CAP_MS]. */
+    var catchingUpCapReached by mutableStateOf<Long?>(null)
+        private set
+    private var catchingUpCapAttempt: Long? = null
+    private var catchingUpCapJob: Job? = null
+
+    /** Starts the current attempt's catching-up cap once; leaving and re-entering catching up keeps the first start. */
+    fun startCatchingUpCap() {
+        val attempt = state.evidenceEpoch
+        if (cleared || catchingUpCapAttempt == attempt) return
+        catchingUpCapJob?.cancel()
+        catchingUpCapAttempt = attempt
+        catchingUpCapJob =
+            scope.launch {
+                delay(CHAT_LIST_CATCHING_UP_CAP_MS)
+                catchingUpCapReached = attempt
+            }
+    }
 
     /** Starts a new bind lifetime and clears readiness inherited from the previous account. */
     fun reset(

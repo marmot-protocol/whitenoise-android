@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.chats
 
+import android.os.Looper
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -24,6 +25,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.state.AccountCatchUpOutcome
 import dev.ipf.whitenoise.android.state.AccountCatchUpResult
+import dev.ipf.whitenoise.android.state.CHAT_LIST_CATCHING_UP_CAP_MS
 import dev.ipf.whitenoise.android.state.ChatListConnectionOwner
 import dev.ipf.whitenoise.android.state.ChatListConnectionPhase
 import dev.ipf.whitenoise.android.state.ChatListConnectionState
@@ -39,12 +41,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "en")
@@ -532,6 +537,42 @@ class ChatListConnectivityLifecycleTest {
         composeRule.runOnUiThread { fixture.listShown = true }
         composeRule.waitForIdle()
         assertEquals(ConnectivityBannerState.Hidden, fixture.renderedStates.last())
+    }
+
+    /**
+     * MDK can keep a route catching up for a long time. Each attempt shows catching up for at most the cap, timed by the
+     * connection owner so leaving the list and returning does not restart it, and then shows Connected (#4753).
+     */
+    @Test fun catchingUpGivesWayToConnectedAtTheCap() {
+        val fixture = RecoveryFixture()
+        composeRule.setContent { fixture.Content() }
+        fixture.reconnect(ACCOUNT, bindEpoch = 1L)
+        composeRule.runOnUiThread { fixture.takeRead().complete(recoveryStatus(catchingUp = false)) }
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread { fixture.takeRead().complete(recoveryStatus(catchingUp = true)) }
+        composeRule.waitForIdle()
+        fixture.assertCatchingUp()
+
+        idleMainLooper(CHAT_LIST_CATCHING_UP_CAP_MS - 1L)
+        fixture.assertCatchingUp()
+        composeRule.runOnUiThread { fixture.listShown = false }
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread { fixture.listShown = true }
+        composeRule.waitForIdle()
+        fixture.assertCatchingUp()
+
+        idleMainLooper(1L)
+        assertTrue(ConnectivityBannerState.JustConnected in fixture.renderedStates)
+        composeRule.mainClock.advanceTimeBy(CONNECTIVITY_BANNER_FLASH_MILLIS + FLASH_MARGIN_MILLIS)
+        composeRule.waitForIdle()
+        assertEquals(ConnectivityBannerState.Hidden, fixture.renderedStates.last())
+        assertNull(fixture.owner.pendingRecovery)
+    }
+
+    /** Runs main-thread work, such as the connection owner's timers, that is due within [millis]. */
+    private fun idleMainLooper(millis: Long) {
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
+        composeRule.waitForIdle()
     }
 
     /** A real readiness owner and recovery status reader behind the production banner presentation. */
