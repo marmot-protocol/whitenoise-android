@@ -56,6 +56,7 @@ class ChatRowPreviewLinesTest {
                 AccountSwitchProfileSeed(ChatRowPortFixtures.DRAFT_MENTION_ACCOUNT_HEX, null, "Morgan", null),
             )
         }
+        composeRule.waitUntil(5_000) { hasRenderedPreview("Draft: Hi @Morgan!") }
         composeRule.onNodeWithText("Draft: Hi @Morgan!").assertExists()
     }
 

@@ -7,6 +7,7 @@ import android.content.pm.ResolveInfo
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -47,8 +48,7 @@ class ConversationTranscriptShareCoverageTest {
         registerReceiver(activity)
         showDetails()
 
-        composeRule.onNodeWithTag("chat_info.developer_tools").performScrollTo().performClick()
-        composeRule.onNodeWithTag("chat_info.share_transcript").performScrollTo().performClick()
+        shareTranscript()
         val started = awaitChooser()
         val send =
             checkNotNull(IntentCompat.getParcelableExtra(started.intent, Intent.EXTRA_INTENT, Intent::class.java))
@@ -74,8 +74,7 @@ class ConversationTranscriptShareCoverageTest {
     @Test
     fun shareWithNoRecipientRemovesStagedTranscript() {
         val fixture = showDetails()
-        composeRule.onNodeWithTag("chat_info.developer_tools").performScrollTo().performClick()
-        composeRule.onNodeWithTag("chat_info.share_transcript").performScrollTo().performClick()
+        shareTranscript()
         val expectedTitle = AppText.Resource(R.string.toast_couldnt_export_transcript)
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.runOnIdle { fixture.appState.toast?.title == expectedTitle }
@@ -87,6 +86,15 @@ class ConversationTranscriptShareCoverageTest {
         val cache = File(activity.cacheDir, "transcripts")
         assertTrue(cache.isDirectory)
         assertTrue(cache.listFiles().orEmpty().isEmpty())
+    }
+
+    /** Opens Developer tools and waits for its share action to enter the semantics tree. */
+    private fun shareTranscript() {
+        composeRule.onNodeWithTag("chat_info.developer_tools").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("chat_info.share_transcript").fetchSemanticsNodes().size == 1
+        }
+        composeRule.onNodeWithTag("chat_info.share_transcript").performScrollTo().performClick()
     }
 
     /** Opens the real group details screen with transcript actions active. */

@@ -9,13 +9,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /** The candidate gate's own contract: which reads decide each outcome, in which order, and how failures resolve. */
@@ -103,17 +107,7 @@ class NotificationCandidateGateTest {
     /** A pending row whose group record times out fails closed as Unknown for a governed message. */
     @Test
     fun aTimedOutPendingConfirmationFailsClosedForGovernedMessage() {
-        notificationCandidateTimeoutMillis = 50L
-        val host =
-            FakeHost(
-                row = row(pending = true),
-                groupPending = {
-                    Thread.sleep(250L)
-                    false
-                },
-            )
-        assertEquals(NotificationCandidateState.Unknown, host.stateOf(message()))
-        assertEquals(emptyList<UInt>(), host.pageLimits)
+        assertTimedOutPendingConfirmation(message())
     }
 
     /** A message the latest page holds is judged from that page alone. */
@@ -185,17 +179,30 @@ class NotificationCandidateGateTest {
     /** An ungoverned update whose pending-confirmation check times out fails closed as Unknown. */
     @Test
     fun anUngovernedUpdateFailsClosedWhenPendingCheckTimesOut() {
+        assertTimedOutPendingConfirmation(message().copy(reactionEmoji = "+", reactedToPreview = "hello"))
+    }
+
+    /** The caller must time out while the blocking read still holds the answer. */
+    private fun assertTimedOutPendingConfirmation(update: NotificationUpdateFfi) {
         notificationCandidateTimeoutMillis = 50L
+        val readStarted = CountDownLatch(1)
+        val releaseRead = CountDownLatch(1)
         val host =
             FakeHost(
                 row = row(pending = true),
                 groupPending = {
-                    Thread.sleep(250L)
+                    readStarted.countDown()
+                    releaseRead.await()
                     false
                 },
             )
-        val reaction = message().copy(reactionEmoji = "+", reactedToPreview = "hello")
-        assertEquals(NotificationCandidateState.Unknown, host.stateOf(reaction))
+        try {
+            assertEquals(NotificationCandidateState.Unknown, host.stateOf(update))
+            assertTrue("The group-record read never started", readStarted.await(5, TimeUnit.SECONDS))
+            assertEquals(emptyList<UInt>(), host.pageLimits)
+        } finally {
+            releaseRead.countDown()
+        }
     }
 
     /** A host whose reads answer from fixed state and count every call. */
@@ -249,7 +256,9 @@ class NotificationCandidateGateTest {
 
         /** Runs the gate once for [update] against this host. */
         fun stateOf(update: NotificationUpdateFfi): NotificationCandidateState =
-            runBlocking { NotificationCandidateGate(scope, this@FakeHost).state(update, "test") }
+            runBlocking {
+                withTimeout(5_000L) { NotificationCandidateGate(scope, this@FakeHost).state(update, "test") }
+            }
     }
 
     /** The conversation's chat row, pending when [pending], with its read marker at [marker]. */
