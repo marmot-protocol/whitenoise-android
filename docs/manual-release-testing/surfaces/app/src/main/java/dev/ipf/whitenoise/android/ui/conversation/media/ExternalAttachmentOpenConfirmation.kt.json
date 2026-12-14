@@ -60,6 +60,70 @@
         "test_ids": [
           "MED-089"
         ]
+      },
+      {
+        "surface": "External attachment open confirmation PDF category label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ExternalAttachmentOpenConfirmation.kt",
+        "anchor": "R.string.attachment_type_pdf_description",
+        "test_ids": [
+          "MED-089"
+        ]
+      },
+      {
+        "surface": "External attachment open confirmation text category label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ExternalAttachmentOpenConfirmation.kt",
+        "anchor": "R.string.attachment_type_text",
+        "test_ids": [
+          "MED-089"
+        ]
+      },
+      {
+        "surface": "External attachment open confirmation image category label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ExternalAttachmentOpenConfirmation.kt",
+        "anchor": "R.string.attachment_type_image",
+        "test_ids": [
+          "MED-089"
+        ]
+      },
+      {
+        "surface": "External attachment open confirmation video category label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ExternalAttachmentOpenConfirmation.kt",
+        "anchor": "R.string.attachment_type_video",
+        "test_ids": [
+          "MED-089"
+        ]
+      },
+      {
+        "surface": "External attachment open confirmation audio category label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ExternalAttachmentOpenConfirmation.kt",
+        "anchor": "R.string.attachment_type_audio",
+        "test_ids": [
+          "MED-089"
+        ]
+      },
+      {
+        "surface": "External attachment open confirmation spreadsheet category label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ExternalAttachmentOpenConfirmation.kt",
+        "anchor": "R.string.attachment_type_spreadsheet",
+        "test_ids": [
+          "MED-089"
+        ]
+      },
+      {
+        "surface": "External attachment open confirmation presentation category label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ExternalAttachmentOpenConfirmation.kt",
+        "anchor": "R.string.attachment_type_presentation",
+        "test_ids": [
+          "MED-089"
+        ]
+      },
+      {
+        "surface": "External attachment open confirmation document category label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ExternalAttachmentOpenConfirmation.kt",
+        "anchor": "R.string.attachment_type_document",
+        "test_ids": [
+          "MED-089"
+        ]
       }
     ]
   },

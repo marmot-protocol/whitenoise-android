@@ -17,6 +17,10 @@ import dev.ipf.marmotkit.AttachmentKindFfi
 import dev.ipf.marmotkit.AttachmentOpenClassFfi
 import dev.ipf.marmotkit.AttachmentVerificationFfi
 import dev.ipf.whitenoise.android.BuildConfig
+import dev.ipf.whitenoise.android.media.AttachmentPlaintext
+import dev.ipf.whitenoise.android.media.DiskByteCacheLease
+import dev.ipf.whitenoise.android.media.verifiedMime
+import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope
@@ -182,6 +186,84 @@ class InstallWarningAttachmentOpenerTest {
         composeRule.onNodeWithTag(EXTERNAL_OPEN_CONFIRM_TAG).assertDoesNotExist()
         assertNull(shadowApplication().peekNextStartedActivity())
     }
+
+    @Test fun verifiedMaterializationRefusesMissingNativeVerdictEvenWhenUnverifiedCacheExists() =
+        runBlocking {
+            val context = ApplicationProvider.getApplicationContext<Application>()
+            val reference = testInvoiceReference()
+            // Pre-populate an unverified cache entry; requireVerification = true must never short-circuit to it.
+            val unverified =
+                materializeDocumentAttachmentSource(
+                    context = context,
+                    accountRef = "acct-verify",
+                    messageIdHex = "11".repeat(32),
+                    attachmentIndex = 0,
+                    reference = reference,
+                    requireVerification = false,
+                ) { AttachmentPlaintext.Bytes(byteArrayOf(1, 2, 3, 4)) }
+            assertNull(unverified.documentVerification)
+
+            val missingVerdict =
+                runCatching {
+                    materializeDocumentAttachmentSource(
+                        context = context,
+                        accountRef = "acct-verify",
+                        messageIdHex = "11".repeat(32),
+                        attachmentIndex = 0,
+                        reference = reference,
+                        requireVerification = true,
+                    ) { AttachmentPlaintext.Bytes(byteArrayOf(1, 2, 3, 4)) }
+                }.exceptionOrNull()
+            assertTrue("missing verification must refuse materialization", missingVerdict is java.io.IOException)
+        }
+
+    @Test fun reopeningVerifiedDocumentPreservesNativeVerdictAcrossCacheHits() =
+        runBlocking {
+            val context = ApplicationProvider.getApplicationContext<Application>()
+            val reference = testInvoiceReference()
+            val pdfVerdict =
+                AttachmentVerificationFfi(
+                    kind = AttachmentKindFfi.PDF,
+                    declaredMatch = AttachmentDeclaredMatchFfi.MATCHES,
+                    openClass = AttachmentOpenClassFfi.DOCUMENT,
+                    declaredMediaType = "application/pdf",
+                    fileName = "invoice.pdf",
+                )
+            val first =
+                materializeDocumentAttachmentSource(
+                    context = context,
+                    accountRef = "acct-verify-hit",
+                    messageIdHex = "22".repeat(32),
+                    attachmentIndex = 0,
+                    reference = reference,
+                    requireVerification = true,
+                ) {
+                    val leaseFile = folder.newFile("lease1.pdf").apply { writeBytes(byteArrayOf(5, 6, 7, 8)) }
+                    AttachmentPlaintext.Lease(DiskByteCacheLease(leaseFile), pdfVerdict)
+                }
+            val second =
+                materializeDocumentAttachmentSource(
+                    context = context,
+                    accountRef = "acct-verify-hit",
+                    messageIdHex = "22".repeat(32),
+                    attachmentIndex = 0,
+                    reference = reference,
+                    requireVerification = true,
+                ) {
+                    val leaseFile = folder.newFile("lease2.pdf").apply { writeBytes(byteArrayOf(5, 6, 7, 8)) }
+                    AttachmentPlaintext.Lease(DiskByteCacheLease(leaseFile), pdfVerdict)
+                }
+            assertEquals("application/pdf", first.documentVerification?.verifiedMime)
+            assertEquals("application/pdf", second.documentVerification?.verifiedMime)
+            assertEquals(first.path, second.path)
+        }
+
+    private fun testInvoiceReference() =
+        MediaDownloadIntegrationFixture.reference(0).copy(
+            mediaType = "application/octet-stream",
+            fileName = "invoice.bin",
+            displayName = "invoice.bin",
+        )
 
     private lateinit var opener: AttachmentOpener
 

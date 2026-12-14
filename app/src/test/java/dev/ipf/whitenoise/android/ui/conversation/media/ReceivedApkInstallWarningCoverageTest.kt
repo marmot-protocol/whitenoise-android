@@ -75,6 +75,13 @@ class ReceivedApkInstallWarningCoverageTest {
         assertTrue("canOpenDocument(requestedInstaller = false)" in confirmation)
         assertTrue("verification?.verifiedMime" in confirmation)
         assertTrue("AttachmentPlaintextCache.protectPublicationFile(source)" in confirmation)
+        val externalOpen = appModuleSource("$MAIN/$EXTERNAL_OPEN")
+        assertTrue("if (requireVerification && verification == null)" in externalOpen)
+        assertTrue("source.requireDocumentVerification(requireVerification)" in externalOpen)
+        val fileAccess = appModuleSource("$MAIN/$FILE_ACCESS")
+        assertTrue("requireVerification = retained == null," in fileAccess)
+        val installerHandoff = appModuleSource("$MAIN/$INSTALLER_HANDOFF")
+        assertTrue("requireVerification = true," in installerHandoff)
     }
 
     private companion object {
@@ -82,6 +89,9 @@ class ReceivedApkInstallWarningCoverageTest {
         const val HANDOFF_CALL = "requestAttachmentInstallerHandoff("
         const val LAUNCHERS = "ui/conversation/media/AttachmentPlatformLaunchers.kt"
         const val EXTERNAL_CONFIRMATION = "ui/conversation/media/ExternalAttachmentOpenConfirmation.kt"
+        const val EXTERNAL_OPEN = "ui/conversation/media/AttachmentExternalOpen.kt"
+        const val FILE_ACCESS = "ui/conversation/media/MediaFileAccess.kt"
+        const val INSTALLER_HANDOFF = "ui/conversation/media/AttachmentInstallerHandoffEffect.kt"
         const val WARNING = "ui/conversation/media/ReceivedApkInstallConfirmation.kt"
         const val BUBBLE = "ui/conversation/media/MediaFileBubble.kt"
         const val RAW_OPENER = "rememberAttachmentOpener()"
@@ -91,7 +101,7 @@ class ReceivedApkInstallWarningCoverageTest {
             mapOf(
                 LAUNCHERS to "defines the raw opener",
                 WARNING to "wraps it behind the install warning",
-                "ui/conversation/media/AttachmentInstallerHandoffEffect.kt" to "runs only after the warning's handoff",
+                INSTALLER_HANDOFF to "runs only after the warning's handoff",
                 BUBBLE to "routes received APKs to the warning first; only the reader's own APKs open directly",
             )
     }

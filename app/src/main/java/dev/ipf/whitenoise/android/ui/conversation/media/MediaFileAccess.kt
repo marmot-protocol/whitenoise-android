@@ -57,6 +57,7 @@ internal suspend fun materializeDocumentFile(
         messageIdHex = messageIdHex,
         attachmentIndex = attachmentIndex,
         reference = reference,
+        requireVerification = retained == null,
         resolveSource = {
             if (retained != null) {
                 AttachmentPlaintext.Bytes(

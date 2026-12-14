@@ -307,6 +307,7 @@ private suspend fun materializeInstallerArtifact(
                     messageIdHex = request.transfer.messageIdHex,
                     attachmentIndex = request.transfer.attachmentIndex,
                     reference = reference,
+                    requireVerification = true,
                     resolveSource = {
                         appState.downloadAttachmentPlaintextSource(
                             request = request.transfer,
