@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -339,6 +340,7 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
         val longName = "Alexandra Konstantinopoulou-Vanderbergh of the Northern Reading Circle"
         val agentId = "a".repeat(64)
         var photoSize = 0.dp
+        val tightWidth = mutableStateOf(0.dp)
         val photo: @Composable (Dp) -> Unit = { size ->
             photoSize = size
             Avatar(title = SENDER_NAME, seed = incomingSender, size = size, allowRemoteFetch = false)
@@ -355,6 +357,11 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
                         SenderHeader(longName, incomingSender, null, "long")
                         SenderHeader(longName, incomingSender, photo, "long-photo")
                         SenderHeader(longName, agentId, photo, "agent")
+                        if (tightWidth.value > 0.dp) {
+                            Box(Modifier.width(tightWidth.value)) {
+                                SenderHeader(SENDER_NAME, incomingSender, photo, "tight-photo")
+                            }
+                        }
                     }
                 }
             }
@@ -380,12 +387,31 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
         val photoBounds = shortPhoto.getUnclippedBoundsInRoot()
         assertTrue("photo was not drawn", photoSize > 0.dp && photoBounds.height > 0.dp)
         assertTrue("photo exceeds the name line", photoBounds.height.value <= height("short") + 0.5f)
+        val shortPhotoHeader = composeRule.onNodeWithTag("short-photo").getUnclippedBoundsInRoot()
+        assertEquals(
+            "RTL puts the photo on the trailing side",
+            shortPhotoHeader.right.value,
+            photoBounds.right.value,
+            0.5f,
+        )
         composeRule
             .onNode(hasTestTag(MESSAGE_SENDER_HEADER_TEST_TAG) and hasAnyAncestor(hasTestTag("short-photo")))
             .assertTextEquals(SENDER_NAME)
         composeRule
             .onNode(hasContentDescription("AI agent") and hasAnyAncestor(hasTestTag("agent")), useUnmergedTree = true)
             .assertExists()
+
+        // A name that just fits its line would wrap with the photo, so the photo is left out instead.
+        val shortWidth = composeRule.onNodeWithTag("short").getUnclippedBoundsInRoot().width
+        composeRule.runOnIdle { tightWidth.value = shortWidth + 1.dp }
+        assertEquals(height("short"), height("tight-photo"), 0.5f)
+        val tightPhotos =
+            composeRule
+                .onAllNodes(
+                    hasTestTag(SENDER_INLINE_PHOTO_TEST_TAG) and hasAnyAncestor(hasTestTag("tight-photo")),
+                    useUnmergedTree = true,
+                ).fetchSemanticsNodes()
+        assertTrue("a photo that would wrap the name must not be placed", tightPhotos.none { it.layoutInfo.isPlaced })
     }
 
     /** The shared group sender header outside a merged row, so its own merged semantics are what TalkBack reads. */
