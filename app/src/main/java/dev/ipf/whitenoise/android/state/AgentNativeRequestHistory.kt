@@ -6,7 +6,6 @@ import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import org.json.JSONObject
 
@@ -61,15 +60,32 @@ internal class AgentNativeRequestHistory(
             ?.let { AgentRequestAdmission(it.messageIdHex) }
 }
 
+/** Snapshot of pending UI choices. Duplicate prevention always uses the default exhaustive read. */
+internal data class AgentRequestReplay(
+    val admittedIds: Set<String> = emptySet(),
+    val models: Map<String, AgentModelChange> = emptyMap(),
+    val recentOnly: Set<String> = emptySet(),
+    val finishedIds: Set<String> = emptySet(),
+)
+
 /** The native send transaction records the raw request before returning durable acceptance. */
 internal suspend fun MarmotInterface.agentNativeRequestHistory(
     account: String,
     group: String,
     targets: List<AgentRequestTarget>,
-    admittedIds: Set<String> = emptySet(),
-    liveIds: Set<String> = emptySet(),
+    replay: AgentRequestReplay = AgentRequestReplay(),
+): AgentNativeRequestHistory =
+    readAgentRequestHistory(ownAgentRequests(account, group), targets, replay) { limit ->
+        messages(account, group, limit, AGENT_SETTLEMENT_KINDS)
+    }
+
+/** Select the newest requests before excluding finished ones so an older request cannot resurface. */
+internal suspend fun readAgentRequestHistory(
+    requests: List<AppMessageRecordFfi>,
+    targets: List<AgentRequestTarget>,
+    replay: AgentRequestReplay,
+    read: (UInt) -> List<AppMessageRecordFfi>,
 ): AgentNativeRequestHistory {
-    val requests = ownAgentRequests(account, group)
     val targetsById = targets.associateBy(AgentRequestTarget::rowId)
     // Only each target's newest request, with its ties, can be outstanding. Older ones would make the
     // settlement replay page back to the session's first control, or the whole chat once one is pruned.
@@ -80,16 +96,16 @@ internal suspend fun MarmotInterface.agentNativeRequestHistory(
             }.groupBy({ it.first }, { it.second })
             .values
             .flatMap(::newestWithTies)
-    val relevant = (requests.filter { it.messageIdHex in admittedIds } + newestPerTarget).distinctBy { it.messageIdHex }
+    val relevant =
+        (requests.filter { it.messageIdHex in replay.admittedIds } + newestPerTarget)
+            .distinctBy { it.messageIdHex }
+            .filterNot { it.messageIdHex in replay.finishedIds }
     val awaiting =
         relevant
             .filterNot { it.invalidated }
             .mapNotNull { request -> request.singleTag("p")?.let { it to request.messageIdHex } }
             .toSet()
-    val settlements =
-        readAgentSettlements(awaiting, liveIds) { limit ->
-            messages(account, group, limit, AGENT_SETTLEMENT_KINDS)
-        }
+    val settlements = readAgentSettlements(awaiting, replay, read)
     return AgentNativeRequestHistory(relevant + settlements)
 }
 
@@ -102,34 +118,46 @@ internal fun MarmotInterface.ownAgentRequests(
     return messages(account, group, null, kinds).filter { it.direction == "sent" }
 }
 
-/** Agent-created timestamps can predate the request by any amount. Stop on a match or exhaustion. */
+/** Agent-created timestamps can predate the request. Widen only for requests that need recovery. */
 internal suspend fun readAgentSettlements(
     awaiting: Set<Pair<String, String>>,
-    liveIds: Set<String> = emptySet(),
+    replay: AgentRequestReplay = AgentRequestReplay(),
     read: (UInt) -> List<AppMessageRecordFfi>,
 ): List<AppMessageRecordFfi> {
     if (awaiting.isEmpty()) return emptyList()
     var limit = AGENT_RECENT_SETTLEMENTS
     while (true) {
         currentCoroutineContext().ensureActive()
-        val replay = read(limit)
+        val rows = read(limit)
         val unmatched = awaiting.toMutableSet()
-        val matched = mutableListOf<AppMessageRecordFfi>()
-        for (row in replay.asSequence().filterNot { it.invalidated }) {
-            val count = unmatched.size
-            row.tags.agentSettlementIds().forEach { unmatched.remove(row.sender to it) }
-            if (unmatched.size < count) matched.add(row)
-            if (unmatched.isEmpty()) break
-        }
-        if (unmatched.isEmpty() || replay.size.toUInt() < limit) return matched
-        // The live stream can answer immediately. Give it a chance to cancel the expensive
-        // fallback, but still recover a missed or superseded edit with an old timestamp.
-        if (limit == AGENT_RECENT_SETTLEMENTS && unmatched.all { it.second in liveIds }) {
-            delay(AGENT_LIVE_REPLAY_GRACE_MS)
-        }
+        val matched = rows.filter { it.settlesAwaitedRequest(unmatched, replay.models) }
+        if (rows.size.toUInt() < limit || unmatched.all { it.second in replay.recentOnly }) return matched
         limit = if (limit == AGENT_RECENT_SETTLEMENTS) AGENT_SETTLEMENT_REPLAY_PAGE else limit * 2u
     }
 }
+
+/** A generic acknowledgement cannot stop recovery before the matching model receipt or refusal. */
+private fun AppMessageRecordFfi.settlesAwaitedRequest(
+    unmatched: MutableSet<Pair<String, String>>,
+    models: Map<String, AgentModelChange>,
+): Boolean {
+    if (invalidated) return false
+    var matched = false
+    for (id in tags.agentSettlementIds()) {
+        val key = sender to id
+        if (key !in unmatched) continue
+        matched = true
+        val change = models[id]
+        if (change == null || agentModelSettlements().any { it.answers(id, change) }) unmatched.remove(key)
+    }
+    return matched
+}
+
+/** The caller already checked the sender against the addressed agent. */
+private fun AgentModelSettlement.answers(
+    id: String,
+    change: AgentModelChange,
+): Boolean = requestId == id && (refused || matches(change))
 
 /** The most recently recorded requests; equal timestamps all count, so ties resolve by event ID later. */
 private fun newestWithTies(requests: List<AppMessageRecordFfi>): List<AppMessageRecordFfi> {
@@ -168,5 +196,4 @@ private val ITEM_ACTIONS = setOf("choice", "questions", "interrupt")
 private val SESSION_ACTIONS = setOf("set", "new_session", "own")
 internal val AGENT_SETTLEMENT_KINDS = listOf(9uL, MESSAGE_EDIT_EVENT_KIND, 1111uL, AgentItemReader.ITEM_KIND)
 private const val AGENT_RECENT_SETTLEMENTS = 32u
-private const val AGENT_LIVE_REPLAY_GRACE_MS = 1_500L
 private const val AGENT_SETTLEMENT_REPLAY_PAGE = 400u

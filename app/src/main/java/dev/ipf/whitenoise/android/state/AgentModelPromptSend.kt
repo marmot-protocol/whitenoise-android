@@ -108,6 +108,8 @@ internal suspend fun WhiteNoiseAppState.admitAgentModelPrompt(
     val oneExplicitFollowUp = allowFollowUp && changes.size == 1
     val settled = mutableListOf<AgentModelChange>()
     for (selected in changes) {
+        progress.expireModelChange(selected)
+        if (progress.awaitingLiveModel(selected)) return refuseAgentModelPrompt()
         val session = resolveModelPromptSession(progress, account, group, selected) ?: return refuseAgentModelPrompt()
         val change =
             progress.modelChange(selected.target.agent)?.takeIf { it.samePromptChoice(selected) }
@@ -131,8 +133,6 @@ private suspend fun WhiteNoiseAppState.resolveModelPromptSession(
     group: String,
     selected: AgentModelChange,
 ): AgentModelSession? {
-    progress.expireModelChange(selected)
-    if (progress.awaitingLiveModel(selected)) return null
     val awaiting = selected.eventId.takeIf { selected.status == AgentModelChangeStatus.Pending }
     val revision = progress.historyRevision
     val current =
@@ -140,7 +140,8 @@ private suspend fun WhiteNoiseAppState.resolveModelPromptSession(
             marmotIo {
                 val history =
                     awaiting?.let { id ->
-                        agentNativeRequestHistory(account, group, listOf(selected.target), setOf(id))
+                        val replay = AgentRequestReplay(setOf(id), mapOf(id to selected))
+                        agentNativeRequestHistory(account, group, listOf(selected.target), replay)
                     }
                 readAgentModelSession(account, group, selected.target.agent) to history
             }

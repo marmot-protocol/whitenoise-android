@@ -73,9 +73,6 @@ class AgentModelPromptCoverageTest {
             assertFalse(progress.awaitingLiveModel(change.copy(status = AgentModelChangeStatus.Unconfirmed)))
             observer.cancelAndJoin()
             assertFalse(progress.awaitingLiveModel(change))
-
-            val send = appModuleSource("$MAIN/state/AgentModelPromptSend.kt").functionBody("resolveModelPromptSession")
-            assertTrue(send.indexOf("awaitingLiveModel(") in 0 until send.indexOf("agentNativeRequestHistory("))
         }
 
     /** Keeps an unrelated group recipient available while the selected agent waits. */

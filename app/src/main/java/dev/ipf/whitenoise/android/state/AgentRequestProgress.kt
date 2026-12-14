@@ -29,7 +29,10 @@ internal class AgentRequestProgress {
 
     private var settlementObservers = 0
 
-    /** A mounted chat already watches the live stream and recovers missed receipts from history. */
+    private val recentModelTokens = mutableStateMapOf<String, String>()
+    private val confirmedModelAdmissions = mutableStateMapOf<String, String>()
+
+    /** Only count a subscription after the native stream has returned its initial snapshot. */
     suspend fun observeLiveSettlements(observe: suspend () -> Unit) {
         settlementObservers++
         try {
@@ -37,6 +40,26 @@ internal class AgentRequestProgress {
         } finally {
             settlementObservers--
         }
+    }
+
+    /** A stream gap or chat exit makes older receipts eligible for recovery, including during admission. */
+    fun recoverMissedModelReceipts() {
+        if (settlementObservers == 0) recentModelTokens.clear()
+    }
+
+    /** Freeze the scope before leaving the UI dispatcher for a native read. */
+    fun requestReplay(): AgentRequestReplay {
+        val models =
+            modelChanges.values
+                .filter { it.status == AgentModelChangeStatus.Pending }
+                .mapNotNull { change -> change.eventId?.let { it to change } }
+                .toMap()
+        return AgentRequestReplay(
+            admittedIds = admittedEventIds,
+            models = models,
+            recentOnly = models.filterValues { it.token == recentModelTokens[it.target.agent.lowercase()] }.keys,
+            finishedIds = confirmedModelAdmissions.values.toSet() + retiredModelAdmissions.values,
+        )
     }
 
     /** Send can leave the draft in place immediately while the chat owns confirmation. */
@@ -70,6 +93,8 @@ internal class AgentRequestProgress {
         answersUnaddressed: Boolean = false,
     ) {
         val agent = change.target.agent.lowercase()
+        // An existing admission with no live stream may already have lost its subscription.
+        if (!hasAdmittedRequests || settlementObservers > 0) recentModelTokens[agent] = change.token
         unaddressedAnswerAgents[agent] = answersUnaddressed
         modelChanges[agent] = change
     }
@@ -99,12 +124,14 @@ internal class AgentRequestProgress {
                 } ?: return@forEach
             when {
                 settlement.refused -> failModelChange(change)
-                settlement.matches(change) ->
+                settlement.matches(change) -> {
+                    confirmedModelAdmissions[change.target.rowId] = settlement.requestId
                     modelChanges[change.target.agent.lowercase()] =
                         change.copy(
                             status = AgentModelChangeStatus.Confirmed,
                             confirmedVersion = settlement.version,
                         )
+                }
             }
         }
     }
@@ -246,6 +273,8 @@ internal class AgentRequestProgress {
         modelChanges.clear()
         unaddressedAnswerAgents.clear()
         retiredModelAdmissions.clear()
+        confirmedModelAdmissions.clear()
+        recentModelTokens.clear()
         historyRevision += 1L
     }
 
@@ -268,6 +297,7 @@ internal class AgentRequestProgress {
                 history
                     .outstanding(target)
                     ?.takeUnless { it.eventId == retiredModelAdmission(target.rowId) }
+                    ?.takeUnless { it.eventId == confirmedModelAdmissions[target.rowId] }
                     ?.let { pending[target.rowId] = Pending(target.agent, it) }
             }
         }

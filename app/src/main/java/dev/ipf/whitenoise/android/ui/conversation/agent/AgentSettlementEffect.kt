@@ -3,6 +3,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
@@ -36,15 +37,16 @@ internal fun ObserveAgentSettlements(
     val account = controller.conversationAccountRef ?: return
     val group = controller.group.groupIdHex
     val targets = remember(rows) { rows.mapNotNull { it.requestTarget() } }
-    val ids = progress.admittedEventIds
+    val replay = progress.requestReplay()
+    val ids = replay.admittedIds
     val revision = progress.historyRevision
     if (ids.isNotEmpty()) SideEffect { progress.reconcile(rows.asSequence()) }
-    LaunchedEffect(controller, progress, targets, controller.groupRecoveryStatus, ids, revision) {
+    LaunchedEffect(controller, progress, targets, controller.groupRecoveryStatus, replay, revision) {
         if (targets.isEmpty() && ids.isEmpty()) return@LaunchedEffect
         val native =
             runCatchingCancellable {
                 controller.appState.marmotIo {
-                    agentNativeRequestHistory(account, group, targets, ids, liveIds = ids)
+                    agentNativeRequestHistory(account, group, targets, replay)
                 }
             }.getOrNull() ?: return@LaunchedEffect
         if (progress.reconcileHistory(native, targets, revision)) controller.presentAgentDeliveryFailure()
@@ -59,11 +61,15 @@ internal fun ObserveAgentSettlementEvents(
 ) {
     val account = controller.conversationAccountRef ?: return
     val group = controller.group.groupIdHex
+    // A person may leave before the native admission callback starts the subscription.
+    DisposableEffect(controller, progress, account, group) {
+        onDispose { progress.recoverMissedModelReceipts() }
+    }
     val admitted = progress.hasAdmittedRequests
     LaunchedEffect(controller, progress, account, group, admitted) {
         if (!admitted) return@LaunchedEffect
         launch { observeAgentDeliveryFailures(controller, progress, account, group) }
-        progress.observeLiveSettlements {
+        try {
             runCatchingCancellable {
                 val stream =
                     withContext(NonCancellable) {
@@ -75,14 +81,18 @@ internal fun ObserveAgentSettlementEvents(
                         progress.observeModelSettlements(it.agentModelSettlements())
                         progress.confirm(it.sender, it.tags.agentSettlementIds())
                     }
-                    while (true) {
-                        val update = withContext(Dispatchers.IO) { stream.next() }
-                        val event = (update as? MessageUpdateFfi.Message)?.received?.message ?: break
-                        progress.observeModelSettlements(event.agentModelSettlements())
-                        progress.confirm(event.sender, event.tags.agentSettlementIds())
+                    progress.observeLiveSettlements {
+                        while (true) {
+                            val update = withContext(Dispatchers.IO) { stream.next() }
+                            val event = (update as? MessageUpdateFfi.Message)?.received?.message ?: break
+                            progress.observeModelSettlements(event.agentModelSettlements())
+                            progress.confirm(event.sender, event.tags.agentSettlementIds())
+                        }
                     }
                 }
             }
+        } finally {
+            progress.recoverMissedModelReceipts()
         }
     }
 }

@@ -10,10 +10,11 @@ import dev.ipf.whitenoise.android.state.AgentRequestAdmission
 import dev.ipf.whitenoise.android.state.AgentRequestProgress
 import dev.ipf.whitenoise.android.state.AgentRequestStatus
 import dev.ipf.whitenoise.android.state.AgentRequestTarget
+import dev.ipf.whitenoise.android.state.agentModelSettlements
+import dev.ipf.whitenoise.android.state.currentAgentModelSession
+import dev.ipf.whitenoise.android.state.readAgentRequestHistory
 import dev.ipf.whitenoise.android.state.readAgentSettlements
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -83,42 +84,109 @@ class AgentRequestProgressTest {
             assertEquals(0L, testScheduler.currentTime)
         }
 
-    /** A live receipt cancels recovery before it can materialize the long chat. */
+    /** A delayed live reply and a visible session must not start a deep search, even after Send. */
     @Test
     fun liveConfirmationNeedsOnlyOneSmallHistoryPage() =
         runTest {
-            val row = AgentRecordingFixtures.load("codex_approval_allowed", events = 1).single().record
-            val history = List(10_000) { row }
-            val limits = mutableListOf<UInt>()
-            val replay =
-                launch(start = CoroutineStart.UNDISPATCHED) {
-                    readAgentSettlements(setOf(row.sender to "request"), setOf("request")) { limit ->
-                        limits += limit
-                        history.takeLast(limit.toInt())
-                    }
-                }
-            assertEquals(listOf(32u), limits)
-            replay.cancelAndJoin()
-            assertEquals(listOf(32u), limits)
+            val chat = ModelChat()
+            val progress = chat.progress
+            progress.observeLiveSettlements {
+                chat.replay()
+                delay(5_000)
+                assertEquals(AgentModelChangeStatus.Pending, progress.modelChange(chat.agent)?.status)
+                progress.observeModelSettlements(chat.receipt.agentModelSettlements())
+                progress.confirm(chat.agent, sequenceOf("request"))
+                chat.replay()
+                val choice = requireNotNull(progress.modelChange(chat.agent))
+                assertEquals(AgentModelChangeStatus.Confirmed, choice.status)
+                progress.finishModelPrompt(choice)
+                chat.replay()
+            }
+            assertEquals(AgentRequestStatus.Idle, progress.status(chat.target.rowId))
+            assertEquals(listOf(32u), chat.limits)
         }
 
-    /** A missed live event still recovers from older history, even with a skewed agent clock. */
+    /** A generic acknowledgement in the latest page cannot hide a backdated model edit after a stream gap. */
     @Test
     fun missingLiveConfirmationFallsBackToOlderHistory() =
         runTest {
-            val row = AgentRecordingFixtures.load("codex_approval_allowed", events = 1).single().record
-            val receipt = row.copy(tags = listOf(MessageTagFfi(listOf("settles", "request"))))
-            val history = listOf(receipt) + List(500) { row }
-            val limits = mutableListOf<UInt>()
-            val matches =
-                readAgentSettlements(setOf(row.sender to "request"), setOf("request")) { limit ->
+            val chat = ModelChat(withAcknowledgement = true)
+            val progress = chat.progress
+            progress.observeLiveSettlements { chat.replay() }
+            assertEquals(listOf(32u), chat.limits)
+            assertEquals(AgentModelChangeStatus.Pending, progress.modelChange(chat.agent)?.status)
+            progress.recoverMissedModelReceipts()
+            chat.replay()
+            assertEquals(listOf(32u, 32u, 400u, 800u), chat.limits)
+            assertEquals(AgentModelChangeStatus.Confirmed, progress.modelChange(chat.agent)?.status)
+            assertEquals(AgentRequestStatus.Idle, progress.status(chat.target.rowId))
+        }
+
+    /** A visible session with a request, a backdated edit and a more recent generic acknowledgement. */
+    private class ModelChat(
+        withAcknowledgement: Boolean = false,
+    ) {
+        private val row = AgentRecordingFixtures.load("codex_approval_allowed", events = 1).single()
+        private val session = requireNotNull(row.projected)
+        private val item = requireNotNull(session.agentItem)
+        private val current = requireNotNull(session.currentAgentModelSession(null))
+        val agent = session.sender
+        val target = AgentRequestTarget(session.messageIdHex, agent, isSession = true)
+        val limits = mutableListOf<UInt>()
+        val progress = AgentRequestProgress()
+        private val request =
+            row.record.copy(
+                messageIdHex = "request",
+                direction = "sent",
+                kind = AgentItemReader.REQUEST_KIND,
+                tags =
+                    listOf(
+                        MessageTagFfi(listOf("p", agent)),
+                        MessageTagFfi(listOf("e", target.rowId)),
+                        MessageTagFfi(listOf("details", """{"action":"set"}""")),
+                    ),
+            )
+        private val settles = MessageTagFfi(listOf("settles", "request"))
+        val receipt =
+            row.record.copy(
+                kind = 1009uL,
+                tags =
+                    listOf(
+                        settles,
+                        MessageTagFfi(listOf("session", current.session)),
+                        MessageTagFfi(listOf("e", target.rowId)),
+                        MessageTagFfi(listOf("v", current.version.toString())),
+                        MessageTagFfi(listOf("fields", item.fieldsJson)),
+                    ),
+            )
+        private val generic = row.record.copy(kind = 9uL, tags = listOf(settles))
+        private val history =
+            if (withAcknowledgement) {
+                listOf(receipt) + List(500) { row.record } + generic
+            } else {
+                List(10_000) { row.record }
+            }
+
+        init {
+            val change =
+                AgentModelChange(target, current.session, requireNotNull(current.model), "t", "request", 45_000L)
+            progress.beginModelChange(change)
+            progress.begin(target.rowId, agent)
+            progress.completeAdmission(target.rowId, AgentRequestAdmission("request"))
+        }
+
+        /** Re-run the same native selection and reconciliation as a restarted history effect. */
+        suspend fun replay() {
+            val targets = listOf(target)
+            val revision = progress.historyRevision
+            val result =
+                readAgentRequestHistory(listOf(request), targets, progress.requestReplay()) { limit ->
                     limits += limit
                     history.takeLast(limit.toInt())
                 }
-            assertEquals(listOf(32u, 400u, 800u), limits)
-            assertEquals(listOf(receipt), matches)
-            assertTrue(testScheduler.currentTime in 1L..2_000L)
+            progress.reconcileHistory(result, targets, revision)
         }
+    }
 
     /** The selector can observe the receipt on a session older than the chat viewport. */
     @Test
