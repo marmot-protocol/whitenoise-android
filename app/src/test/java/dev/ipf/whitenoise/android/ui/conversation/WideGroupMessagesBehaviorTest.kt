@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -14,7 +15,6 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -46,6 +46,7 @@ import dev.ipf.whitenoise.android.state.wideGroupMessagesOverrideInGroup
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
+import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_SENDER_HEADER_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageSenderNameHeader
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleColumnTestTag
 import dev.ipf.whitenoise.android.ui.conversation.messages.wideBubbleSenderPhoto
@@ -246,9 +247,8 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
         }
         composeRule.waitForIdle()
         val bubbleTag = messageBubbleColumnTestTag(longMessage.record.messageIdHex)
-        val senderName = SENDER_NAME
         val standardBounds = composeRule.onNodeWithTag(bubbleTag, useUnmergedTree = true).getUnclippedBoundsInRoot()
-        val standardHeader = senderHeaderBounds(senderName)
+        val standardHeader = senderHeaderBounds()
 
         // Enable globally -> incoming bubble moves left and gets wider; sender name remains visible.
         composeRule.runOnIdle { pollState.updateWideGroupMessagesGlobalDefault(true) }
@@ -263,7 +263,10 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
             wideBounds.width.value > standardBounds.width.value + 30f,
         )
         // The header gains only the inline photo, one name line square plus its gap, and no height.
-        val wideHeader = senderHeaderBounds(senderName)
+        val wideHeader = senderHeaderBounds()
+        composeRule
+            .onNodeWithTag(MESSAGE_SENDER_HEADER_TEST_TAG, useUnmergedTree = true)
+            .assertTextEquals(SENDER_NAME)
         assertEquals(standardHeader.height.value, wideHeader.height.value, 0.5f)
         assertEquals(
             standardHeader.width.value + standardHeader.height.value + Dimens.spaceXs.value,
@@ -280,17 +283,14 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
             composeRule.onNodeWithTag(bubbleTag, useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertEquals(standardBounds.left.value, overriddenOffBounds.left.value, 1f)
         assertEquals(standardBounds.width.value, overriddenOffBounds.width.value, 1f)
-        val overriddenOffHeader = senderHeaderBounds(senderName)
+        val overriddenOffHeader = senderHeaderBounds()
         assertEquals(standardHeader.width.value, overriddenOffHeader.width.value, 0.5f)
         controller.onCleared()
     }
 
-    /**
-     * Bounds of the clickable sender header. With the photo the name is a child of the header row, and the unmerged
-     * tree keeps that cleared child, so matching the text alone would find two nodes.
-     */
-    private fun senderHeaderBounds(name: String) =
-        composeRule.onNode(hasText(name) and hasClickAction(), useUnmergedTree = true).getUnclippedBoundsInRoot()
+    /** Bounds of the transcript's one sender header, by tag, since with the photo its name is a child node. */
+    private fun senderHeaderBounds() =
+        composeRule.onNodeWithTag(MESSAGE_SENDER_HEADER_TEST_TAG, useUnmergedTree = true).getUnclippedBoundsInRoot()
 
     /** Only incoming messages in a wide group get the inline photo: not standard groups, overrides, DMs or own rows. */
     @Test
@@ -359,7 +359,8 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
             }
         }
         val plainHeight = composeRule.onNodeWithTag("plain").getUnclippedBoundsInRoot().height
-        val photoHeader = composeRule.onNodeWithTag("photo")
+        val photoHeader =
+            composeRule.onNode(hasTestTag(MESSAGE_SENDER_HEADER_TEST_TAG) and hasAnyAncestor(hasTestTag("photo")))
         assertEquals(plainHeight.value, photoHeader.getUnclippedBoundsInRoot().height.value, 0.5f)
         assertTrue("photo $photoSize exceeds the name line $plainHeight", photoSize.value <= plainHeight.value + 0.5f)
         assertTrue("photo was not drawn", photoSize > 0.dp)
@@ -379,18 +380,20 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
         photo: (@Composable (Dp) -> Unit)?,
         tag: String,
     ) {
-        MessageSenderNameHeader(
-            displayName = name,
-            senderAccountIdHex = sender,
-            insideBubble = true,
-            bubbleContentColor = Color.Black,
-            rowMerged = false,
-            clickableEnabled = true,
-            onClick = {},
-            onLongClick = {},
-            modifier = Modifier.testTag(tag),
-            leadingPhoto = photo,
-        )
+        // The tag sits on a wrapper so it does not compete with the header's own test tag.
+        Box(Modifier.testTag(tag)) {
+            MessageSenderNameHeader(
+                displayName = name,
+                senderAccountIdHex = sender,
+                insideBubble = true,
+                bubbleContentColor = Color.Black,
+                rowMerged = false,
+                clickableEnabled = true,
+                onClick = {},
+                onLongClick = {},
+                leadingPhoto = photo,
+            )
+        }
     }
 
     /** A chat opened for an inactive account resolves its own override, not the active account's. */

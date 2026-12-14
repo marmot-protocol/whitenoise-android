@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
@@ -22,6 +23,9 @@ import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.AgentAccountBadge
 import dev.ipf.whitenoise.android.ui.common.isKnownAgentAccount
 import dev.ipf.whitenoise.android.ui.theme.Dimens
+
+/** Tags the whole sender header, name and any inline photo, so tests can measure it in every layout. */
+internal const val MESSAGE_SENDER_HEADER_TEST_TAG = "message-sender-header"
 
 /**
  * Group message sender-name header: shows the sender's display name and, when the sender is a known AI agent,
@@ -49,6 +53,7 @@ internal fun MessageSenderNameHeader(
     val mergedLabel = if (isAgent) "$displayName, $agentDescription" else displayName
     val labelModifier =
         modifier
+            .testTag(MESSAGE_SENDER_HEADER_TEST_TAG)
             .messageRowChrome(rowMerged, mergedLabel)
             .combinedClickable(
                 enabled = clickableEnabled,
