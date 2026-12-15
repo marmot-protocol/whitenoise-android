@@ -19,6 +19,12 @@ internal fun ChatsController.advanceBindEpoch() {
     upgrades.cancelDiscoveryRetry()
 }
 
+/** Resets presentation scheduling and cancels any scheduled cold-start discovery retry for a new bind. */
+internal fun ChatsController.resetPresentationAndUpgrades() {
+    presentationLifetime.reset()
+    upgrades.cancelDiscoveryRetry()
+}
+
 /** Invalidates connection readiness and cancels scheduled cold-start discovery retries when detaching. */
 internal fun ChatsController.detachReadinessAndUpgrades() {
     invalidateConnectionReadiness()

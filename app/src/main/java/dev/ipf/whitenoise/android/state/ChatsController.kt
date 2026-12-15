@@ -652,8 +652,8 @@ class ChatsController private constructor(
             hasLoadedLocalSnapshot = accountRef == null
             resetBackingState()
         }
-        advanceBindEpoch()
-        presentationLifetime.reset()
+        bindLifetime.advance()
+        resetPresentationAndUpgrades()
         val epoch = bindEpoch
         initialLoadWatchdog?.cancel()
         if (isLoading) {
