@@ -75,6 +75,7 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsBottomAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsContour
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
+import dev.ipf.whitenoise.android.ui.theme.AmoledProfileActionContainerColor
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
@@ -456,8 +457,6 @@ internal fun PersonProfileBottomAction(
     }
 }
 
-/** Dark neutral pill fill for the borderless profile footer on pure black AMOLED (#5351). */
-internal val AmoledProfileActionContainerColor = Color(0xFF262626)
 private const val AMOLED_PROFILE_ACTION_DISABLED_CONTAINER_ALPHA = 0.6f
 private const val AMOLED_PROFILE_ACTION_DISABLED_CONTENT_ALPHA = 0.38f
 
