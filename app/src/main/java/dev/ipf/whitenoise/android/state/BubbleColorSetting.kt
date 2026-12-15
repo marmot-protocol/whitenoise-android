@@ -59,10 +59,10 @@ internal object BubbleColorsCodec : SettingCodec<BubbleColors> {
     /** One `<theme>:<mine>:<other>` entry, or null when it is malformed. */
     private fun entry(text: String): Pair<BubbleTheme, BubbleColorPair>? {
         val parts = text.split(':')
-        val theme = BubbleTheme.entries.firstOrNull { it.id == parts.first() }
+        val theme = BubbleTheme.entries.firstOrNull { it.id == parts.first() }?.takeIf { parts.size == PARTS }
         val mine = parts.getOrNull(1)?.let(::color)
         val other = parts.getOrNull(2)?.let(::color)
-        if (parts.size != PARTS || theme == null || mine == null || other == null) return null
+        if (theme == null || mine == null || other == null) return null
         return theme to BubbleColorPair(mine.getOrNull(), other.getOrNull())
     }
 
