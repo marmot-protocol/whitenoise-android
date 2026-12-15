@@ -170,6 +170,15 @@ class ScopedSettingsMigrationTest {
             assertTrue(preferences.contains(legacyKey))
             assertEquals(null, store.explicit(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Chat(alice, "g1")))
 
+            listCurrent = true
+            val requiredImport =
+                store.migrate(refreshedDuringDecode, listOf(alice), requireCurrent = true) {
+                    ScopedSettingsOwners(listOf(alice)) { listCurrent }
+                }
+            assertTrue(requiredImport.isFailure)
+            assertFalse(store.migrated(migration, SettingScope.Account(alice)))
+            assertTrue(preferences.contains(legacyKey))
+
             store.migrate(migration, listOf(alice)).getOrThrow()
 
             assertTrue(store.migrated(migration, SettingScope.Account(alice)))

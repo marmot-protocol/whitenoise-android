@@ -65,7 +65,7 @@ internal suspend fun WhiteNoiseAppState.migrateScopedSettings(
 ): Result<Unit> {
     val imported =
         SCOPED_SETTINGS_MIGRATIONS.values.map { migration ->
-            scopedSettings.migrate(migration, owners) {
+            scopedSettings.migrate(migration, owners, requireCurrent = accountListToken == null) {
                 val token = accountListToken ?: accountListLifetime.capture()
                 val published = accounts
                 ScopedSettingsOwners(scopedSettingOwners(published)) {
@@ -111,7 +111,7 @@ internal suspend fun <T : Any> WhiteNoiseAppState.saveSetting(
 /**
  * Removes every setting of chat [groupIdHex] under account [label] and retires its legacy keys in the same commit, so
  * a later import cannot bring the deleted chat's value back. Pending imports run first, so another account that read
- * the same legacy key keeps its choice; if that import fails, its copy of this chat's choice is dropped with the key.
+ * the same legacy key keeps its choice. The local delete journal can retry if an import or the removal fails.
  * Earlier saves finish before cleanup takes the lock, so a queued save cannot recreate the removed choice.
  */
 internal suspend fun WhiteNoiseAppState.removeChatSettings(
@@ -119,7 +119,8 @@ internal suspend fun WhiteNoiseAppState.removeChatSettings(
     groupIdHex: String,
 ): Result<Unit> =
     scopedSettings.saveOrder.withLock {
-        migrateScopedSettings()
+        val imported = migrateScopedSettings()
+        if (imported.isFailure) return@withLock imported
         val legacy = SCOPED_SETTINGS_MIGRATIONS.values.flatMapTo(mutableSetOf()) { it.chatKeys(label, groupIdHex) }
         scopedSettings.removeChat(label, groupIdHex, legacy)
     }

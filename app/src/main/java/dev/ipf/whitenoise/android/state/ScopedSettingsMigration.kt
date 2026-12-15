@@ -42,11 +42,13 @@ internal fun ScopedSettingsStore.migrated(
  * cannot come back from legacy data an older version wrote. One scope's failure leaves it for the next attempt.
  *
  * Each commit reads one [currentOwners] snapshot under the lock. A removed account gets neither its marker nor
- * its values back, and accounts that share a legacy key are checked against the same snapshot.
+ * its values back, and accounts that share a legacy key are checked against the same snapshot. [requireCurrent]
+ * reports an interrupted import as a failure to callers that need it to finish before changing settings.
  */
 internal suspend fun ScopedSettingsStore.migrate(
     migration: ScopedSettingsMigration,
     owners: List<SettingOwner>,
+    requireCurrent: Boolean = false,
     currentOwners: () -> ScopedSettingsOwners = { ScopedSettingsOwners(owners) },
 ): Result<Unit> {
     val scopes =
@@ -55,7 +57,7 @@ internal suspend fun ScopedSettingsStore.migrate(
     var failure: Throwable? = null
     scopes.forEach { scope ->
         if (!migrated(migration, scope)) {
-            migrateScope(migration, scope, currentOwners).onFailure { failure = failure ?: it }
+            migrateScope(migration, scope, requireCurrent, currentOwners).onFailure { failure = failure ?: it }
         }
     }
     return failure?.let { Result.failure(it) } ?: Result.success(Unit)
@@ -65,6 +67,7 @@ internal suspend fun ScopedSettingsStore.migrate(
 private suspend fun ScopedSettingsStore.migrateScope(
     migration: ScopedSettingsMigration,
     scope: SettingScope,
+    requireCurrent: Boolean,
     currentOwners: () -> ScopedSettingsOwners,
 ): Result<Unit> {
     val marker = ScopedPreferenceKey.encode(scope, migration.markerId) ?: return Result.success(Unit)
@@ -78,7 +81,10 @@ private suspend fun ScopedSettingsStore.migrateScope(
                 is SettingScope.Account -> migration.owner(raw, scope.owner, current.owners)
                 else -> migration.device(raw)
             }
-        if (!current.isCurrent()) return@edit null
+        if (!current.isCurrent()) {
+            check(!requireCurrent) { "Account list changed during scoped settings import" }
+            return@edit null
+        }
         ScopedSettingsEdit(
             puts =
                 import.values.filterKeys { it !in snapshot && importable(it, snapshot, migration, live) } +
