@@ -324,13 +324,7 @@ internal fun rememberChatListConnectivityState(
         activeAccountRef = activeAccountRef,
         runtimeGeneration = appState.runtimeGeneration,
         connectivitySignals = appState.connectivitySignals,
-        onAvailabilityChanged = { online ->
-            if (online) {
-                controller.refreshConnectionReadiness()
-            } else {
-                controller.invalidateConnectionReadinessOnNetworkLoss()
-            }
-        },
+        onAvailabilityChanged = { online -> onChatListNetworkAvailabilityChanged(controller, online) },
     )
     ConnectivityEdgeRefreshEffects(
         effectOwner = controller,
