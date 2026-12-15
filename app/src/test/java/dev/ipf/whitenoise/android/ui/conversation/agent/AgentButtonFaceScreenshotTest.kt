@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertContentDescriptionEquals
@@ -36,7 +37,7 @@ class AgentButtonFaceScreenshotTest : ShotsComposeV2Test() {
         assertButton("Codex, working. Agent options")
 
         composeRule.mainClock.autoAdvance = false
-        entries = listOf(codex, claude)
+        Snapshot.withMutableSnapshot { entries = listOf(codex, claude) }
         composeRule.mainClock.advanceTimeBy(BEFORE_HOLD_ENDS_MILLIS)
         assertButton("Codex, ready. Agent options")
 
@@ -48,16 +49,16 @@ class AgentButtonFaceScreenshotTest : ShotsComposeV2Test() {
     @Test fun resumingCancelsThePendingRelease() {
         var entries by mutableStateOf(listOf(codexWorking, claude))
         setSelector { entries }
-        entries = listOf(claudeWorking, codexWorking)
+        Snapshot.withMutableSnapshot { entries = listOf(claudeWorking, codexWorking) }
         composeRule.waitForIdle()
         assertButton("Codex, working. Agent options. Also working: Claude Code")
 
         composeRule.mainClock.autoAdvance = false
-        entries = listOf(claudeWorking, codex)
+        Snapshot.withMutableSnapshot { entries = listOf(claudeWorking, codex) }
         composeRule.mainClock.advanceTimeBy(STEP_MILLIS)
         assertButton("Codex, ready. Agent options. Also working: Claude Code")
 
-        entries = listOf(claudeWorking, codexWorking)
+        Snapshot.withMutableSnapshot { entries = listOf(claudeWorking, codexWorking) }
         composeRule.mainClock.advanceTimeBy(STEP_MILLIS)
         assertButton("Codex, working. Agent options. Also working: Claude Code")
     }
@@ -69,12 +70,12 @@ class AgentButtonFaceScreenshotTest : ShotsComposeV2Test() {
         assertButton("Codex, working. Agent options. Also working: Claude Code")
 
         composeRule.mainClock.autoAdvance = false
-        entries = listOf(codex, claudeWorking)
+        Snapshot.withMutableSnapshot { entries = listOf(codex, claudeWorking) }
         composeRule.mainClock.advanceTimeBy(STEP_MILLIS)
         assertButton("Codex, ready. Agent options. Also working: Claude Code")
         assertRearMark(shown = true)
 
-        entries = listOf(codex, claude)
+        Snapshot.withMutableSnapshot { entries = listOf(codex, claude) }
         composeRule.mainClock.advanceTimeByFrame()
         assertButton("Codex, ready. Agent options")
         assertRearMark(shown = true)

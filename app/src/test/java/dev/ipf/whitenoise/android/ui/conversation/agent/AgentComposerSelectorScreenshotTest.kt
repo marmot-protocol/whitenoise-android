@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -140,7 +141,9 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithTag(AGENT_SELECTOR_ALSO_WORKING_TAG, useUnmergedTree = true).assertExists()
 
         composeRule.mainClock.autoAdvance = false
-        entries = listOf(codex.copy(status = AgentStatus.Idle), claude.copy(targeted = true))
+        // With the clock paused, only an applied snapshot reaches the next frame.
+        val codexStopped = listOf(codex.copy(status = AgentStatus.Idle), claude.copy(targeted = true))
+        Snapshot.withMutableSnapshot { entries = codexStopped }
         composeRule.mainClock.advanceTimeByFrame()
         composeRule
             .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
