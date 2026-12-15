@@ -11,10 +11,6 @@
     <string name="translation_source_model_missing">Installez le pack de la langue source dans le moteur.</string>
     <string name="translation_engine_failed">La traduction a échoué. Vérifiez les packs de langues et réessayez.</string>
     <string name="translation_recovery_notice">Traduction indisponible. Appuyez sur Traduire pour réessayer.</string>
-    <string name="translation_inherit">Utiliser le réglage global</string>
-    <string name="translation_on">Activé</string>
-    <string name="translation_off">Désactivé</string>
-    <string name="translation_inherit_language">Utiliser la langue cible globale</string>
     <string name="translation_privacy_warning">Offline Translator peut écrire les messages et leurs traductions dans les journaux du système Android.</string>
     <string name="translation_choose_language">Choisir une langue</string>
     <string name="translation_unsupported_target">La langue cible enregistrée n’est pas disponible dans Offline Translator. Choisissez une autre langue.</string>

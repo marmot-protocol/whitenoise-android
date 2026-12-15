@@ -67,7 +67,7 @@ internal data class GroupDetailsOverviewInputs(
     val developer: GroupDetailsDeveloperInputs,
 )
 
-/** What the overview's read-aloud, translation, disappearing and folder pickers read and open. */
+/** What the overview's read-aloud, disappearing and folder pickers read and open. */
 @Stable
 internal data class GroupDetailsPickerInputs(
     val ttsAutoReadPrefs: TtsAutoReadPreferenceState,
@@ -76,7 +76,6 @@ internal data class GroupDetailsPickerInputs(
     val autoReadPopupOwner: Any,
     val autoReadPopupSourceState: MutableState<PopupSourceActivation?>,
     val showAutoReadPickerState: MutableState<Boolean>,
-    val showTranslationPickerState: MutableState<Boolean>,
     val showDisappearingPickerState: MutableState<Boolean>,
     val showFolderPickerState: MutableState<Boolean>,
 )

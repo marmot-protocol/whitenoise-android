@@ -4,20 +4,12 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Unsupported saved target recovery",
+        "surface": "One-time reset of pre-notice automatic opt-ins",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationPreferences.kt",
-        "anchor": "private fun usableTarget(",
-        "test_ids": [
-          "SET-036"
-        ]
-      },
-      {
-        "surface": "Catalog-validated saved targets",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationPreferences.kt",
-        "anchor": "fun setTargetOverride(",
+        "anchor": "private fun resetLegacyAutomaticChoices(",
         "test_ids": [
           "SET-033",
-          "SET-036"
+          "SET-103"
         ]
       }
     ]

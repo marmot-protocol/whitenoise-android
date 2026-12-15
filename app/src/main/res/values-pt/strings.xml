@@ -2991,8 +2991,6 @@
     <string name="chat_reading_and_language">Leitura e idioma</string>
     <string name="chat_reading_default">Padrão</string>
     <string name="chat_reading_collapse_on">Mensagens longas recolhidas</string>
-    <string name="chat_reading_translate_on">Tradução automática: Ativada</string>
-    <string name="chat_reading_translate_off">Tradução automática: Desativada</string>
     <string name="group_management_title">Gerenciamento do grupo</string>
     <string name="group_policy_section">Política do grupo</string>
     <string name="group_policy_admin_only_hint">Somente administradores podem alterar a política do grupo.</string>

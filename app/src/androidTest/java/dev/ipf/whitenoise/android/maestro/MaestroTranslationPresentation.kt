@@ -8,12 +8,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import dev.ipf.whitenoise.android.state.ScopedSettingEditRequest
+import dev.ipf.whitenoise.android.state.settingChatParent
+import dev.ipf.whitenoise.android.state.settingForChat
+import dev.ipf.whitenoise.android.state.updateSettingInChat
 import dev.ipf.whitenoise.android.translation.ComposerTranslationNotice
 import dev.ipf.whitenoise.android.translation.ComposerTranslationPreview
 import dev.ipf.whitenoise.android.translation.ComposerTranslationState
@@ -21,13 +28,14 @@ import dev.ipf.whitenoise.android.translation.LocalConversationTranslation
 import dev.ipf.whitenoise.android.translation.MessageTranslationNotice
 import dev.ipf.whitenoise.android.translation.MessageTranslationToggle
 import dev.ipf.whitenoise.android.translation.MessageTranslationToggleSlotWidth
-import dev.ipf.whitenoise.android.translation.TranslationChatSettingsDialog
+import dev.ipf.whitenoise.android.translation.TRANSLATION_ENABLED
 import dev.ipf.whitenoise.android.translation.TranslationEngine
 import dev.ipf.whitenoise.android.translation.TranslationEngineIdentity
-import dev.ipf.whitenoise.android.translation.TranslationOverride
-import dev.ipf.whitenoise.android.translation.TranslationPreferences
 import dev.ipf.whitenoise.android.translation.TranslationTrust
 import dev.ipf.whitenoise.android.translation.recoveryNotice
+import dev.ipf.whitenoise.android.ui.settings.ScopedSettingPicker
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
 
 /** Actual translation UI/session; controlled local engine outputs do not claim Binder or installed language packs. */
 @Composable
@@ -74,37 +82,49 @@ private fun MaestroMessageTranslationPresentation(fixture: MaestroPresentationFi
     }
 }
 
+/**
+ * The chat's Automatic translation picker as Chat settings opens it: the shared scoped-settings dialog, saving for the
+ * fixture chat of the active account. The chosen option must reach exactly that chat's own choice.
+ */
 @Composable
 @Suppress("FunctionNaming")
 private fun MaestroChatTranslationPresentation(fixture: MaestroPresentationFixture) {
-    val context = LocalContext.current
-    val account = checkNotNull(fixture.appState.activeAccount).accountIdHex
+    val appState = fixture.appState
+    val account = checkNotNull(appState.activeAccountRef)
     val group = "fixture-translation-group"
-    val preferences = remember(context) { TranslationPreferences(context) }
-    val baseline = remember { preferences.override(account, group) to preferences.targetOverride(account, group) }
-    DisposableEffect(preferences) {
-        onDispose {
-            preferences.setOverride(account, group, baseline.first)
-            preferences.setTargetOverride(account, group, baseline.second)
-            preferences.close()
-        }
-    }
-    TranslationChatSettingsDialog(
-        account = account,
-        group = group,
-        onDismiss = {
+    val key = TRANSLATION_ENABLED.key
+    val baseline = remember { appState.settingForChat(key, group, account).explicitValue }
+    var dismissed by remember { mutableStateOf(false) }
+    DisposableEffect(account) { onDispose { appState.updateSettingInChat(key, group, baseline, account) } }
+    if (dismissed) {
+        LaunchedEffect(Unit) {
             val expected =
                 when (fixture.scenario.substringAfterLast('-')) {
-                    "on" -> TranslationOverride.ON
-                    "off" -> TranslationOverride.OFF
-                    "inherit" -> TranslationOverride.INHERIT
-                    else -> error("Unregistered translation override")
+                    "on" -> true
+                    "off" -> false
+                    "inherit" -> null
+                    else -> error("Unregistered translation choice")
                 }
-            check(preferences.override(account, group) == expected)
+            // Saves land off the main thread; the chat's own choice must reach exactly the tapped option.
+            withTimeout(CHAT_CHOICE_TIMEOUT_MS) {
+                snapshotFlow { appState.settingForChat(key, group, account).explicitValue }.first { it == expected }
+            }
             fixture.finish("override-verified")
-        },
+        }
+        return
+    }
+    ScopedSettingPicker(
+        TRANSLATION_ENABLED,
+        ScopedSettingEditRequest(
+            explicit = appState.settingForChat(key, group, account).explicitValue,
+            parent = appState.settingChatParent(key, account),
+            onDismiss = { dismissed = true },
+            onSelect = { appState.updateSettingInChat(key, group, it, account) },
+        ),
     )
 }
+
+private const val CHAT_CHOICE_TIMEOUT_MS = 5_000L
 
 private const val COMPOSER_FIXTURE_DRAFT = "Fixture source text"
 private const val COMPOSER_FIXTURE_TRANSLATION = "Fixture translated text"

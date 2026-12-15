@@ -3197,8 +3197,6 @@
     <string name="chat_reading_and_language">Reading &amp; language</string>
     <string name="chat_reading_default">Default</string>
     <string name="chat_reading_collapse_on">Long messages collapsed</string>
-    <string name="chat_reading_translate_on">Auto-translate: On</string>
-    <string name="chat_reading_translate_off">Auto-translate: Off</string>
     <string name="group_management_title">Group management</string>
     <string name="group_policy_section">Group policy</string>
     <string name="group_policy_admin_only_hint">Only admins can change group policy.</string>

@@ -383,7 +383,6 @@ internal fun ConversationScreen(
             appState,
             conversationAccountRef,
             controller,
-            translationPreferences,
             routeActive = !routeTransitionInProgress && !routePresentationFrozen && !transcriptRoutedAway,
         )
     val freezeRoutePresentation =

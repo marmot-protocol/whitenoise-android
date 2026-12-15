@@ -8,7 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt",
         "anchor": "R.string.setting_from_device",
         "test_ids": [
-          "SET-120"
+          "SET-120",
+          "SET-103"
         ]
       },
       {
@@ -16,7 +17,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt",
         "anchor": "R.string.setting_from_account",
         "test_ids": [
-          "SET-120"
+          "SET-120",
+          "SET-103"
         ]
       },
       {
@@ -24,7 +26,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt",
         "anchor": "R.string.setting_this_chat",
         "test_ids": [
-          "SET-120"
+          "SET-120",
+          "SET-103"
         ]
       },
       {
@@ -32,7 +35,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt",
         "anchor": "R.string.setting_default_value",
         "test_ids": [
-          "SET-120"
+          "SET-120",
+          "SET-103"
         ]
       },
       {
@@ -40,7 +44,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt",
         "anchor": "R.plurals.setting_customized_in_chats",
         "test_ids": [
-          "SET-120"
+          "SET-120",
+          "SET-103"
         ]
       }
     ],
@@ -51,7 +56,8 @@
         "anchor": "fun <T : Any> ScopedSettingPicker(",
         "test_ids": [
           "SET-100",
-          "SET-120"
+          "SET-120",
+          "SET-103"
         ]
       },
       {
@@ -60,7 +66,8 @@
         "anchor": "fun <T : Any> ScopedChoiceDialog(",
         "test_ids": [
           "SET-100",
-          "SET-120"
+          "SET-120",
+          "SET-103"
         ]
       },
       {
@@ -68,7 +75,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt",
         "anchor": "fun ScopedSourceIcon(",
         "test_ids": [
-          "SET-120"
+          "SET-120",
+          "SET-103"
         ]
       },
       {
@@ -76,7 +84,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt",
         "anchor": "fun <T : Any> ScopedSettingSpec<T>.valueLabel(",
         "test_ids": [
-          "SET-120"
+          "SET-120",
+          "SET-103"
         ]
       },
       {
@@ -84,7 +93,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt",
         "anchor": "fun <T : Any> ScopedSettingSpec<T>.rowState(",
         "test_ids": [
-          "SET-120"
+          "SET-120",
+          "SET-103"
         ]
       },
       {
@@ -92,7 +102,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt",
         "anchor": "fun ScopedSettingValueLine(",
         "test_ids": [
-          "SET-120"
+          "SET-120",
+          "SET-103"
         ]
       }
     ]

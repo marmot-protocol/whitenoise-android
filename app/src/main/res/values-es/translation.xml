@@ -11,10 +11,6 @@
     <string name="translation_source_model_missing">Instala el paquete del idioma de origen en el motor.</string>
     <string name="translation_engine_failed">La traducción falló. Revisa los paquetes de idiomas y vuelve a intentarlo.</string>
     <string name="translation_recovery_notice">Traducción no disponible. Toca Traducir para reintentar.</string>
-    <string name="translation_inherit">Usar ajuste global</string>
-    <string name="translation_on">Activado</string>
-    <string name="translation_off">Desactivado</string>
-    <string name="translation_inherit_language">Usar idioma de destino global</string>
     <string name="translation_privacy_warning">Offline Translator puede escribir mensajes y traducciones en los registros del sistema Android.</string>
     <string name="translation_choose_language">Elige un idioma</string>
     <string name="translation_unsupported_target">El idioma de destino guardado no está disponible en Offline Translator. Elige otro idioma.</string>

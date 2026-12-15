@@ -603,7 +603,6 @@ internal fun GroupDetailsScreen(
                 mutableStateOf<dev.ipf.whitenoise.android.ui.common.PopupSourceActivation?>(null)
             }
         val showAutoReadPickerState = remember(autoReadPopupOwner) { mutableStateOf(false) }
-        val showTranslationPickerState = remember(controller) { mutableStateOf(false) }
         val showDisappearingPickerState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
         val showFolderPickerState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
 
@@ -795,7 +794,6 @@ internal fun GroupDetailsScreen(
                         autoReadPopupOwner = autoReadPopupOwner,
                         autoReadPopupSourceState = autoReadPopupSourceState,
                         showAutoReadPickerState = showAutoReadPickerState,
-                        showTranslationPickerState = showTranslationPickerState,
                         showDisappearingPickerState = showDisappearingPickerState,
                         showFolderPickerState = showFolderPickerState,
                     ),

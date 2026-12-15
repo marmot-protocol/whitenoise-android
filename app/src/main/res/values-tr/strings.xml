@@ -2983,8 +2983,6 @@
     <string name="chat_reading_and_language">Okuma ve dil</string>
     <string name="chat_reading_default">Varsayılan</string>
     <string name="chat_reading_collapse_on">Uzun mesajlar daraltıldı</string>
-    <string name="chat_reading_translate_on">Otomatik çeviri: Açık</string>
-    <string name="chat_reading_translate_off">Otomatik çeviri: Kapalı</string>
     <string name="group_management_title">Grup yönetimi</string>
     <string name="group_policy_section">Grup politikası</string>
     <string name="group_policy_admin_only_hint">Grup politikasını yalnızca yöneticiler değiştirebilir.</string>

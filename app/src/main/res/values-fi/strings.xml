@@ -3075,8 +3075,6 @@
     <string name="chat_reading_and_language">Lukeminen ja kieli</string>
     <string name="chat_reading_default">Oletus</string>
     <string name="chat_reading_collapse_on">Pitkät viestit tiivistetty</string>
-    <string name="chat_reading_translate_on">Automaattinen käännös: Päällä</string>
-    <string name="chat_reading_translate_off">Automaattinen käännös: Pois</string>
     <string name="group_management_title">Ryhmän hallinta</string>
     <string name="group_policy_section">Ryhmän käytännöt</string>
     <string name="group_policy_admin_only_hint">Vain ylläpitäjät voivat muuttaa ryhmän käytäntöjä.</string>

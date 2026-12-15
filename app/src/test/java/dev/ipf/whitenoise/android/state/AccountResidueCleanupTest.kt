@@ -4,7 +4,6 @@ import android.app.Application
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.os.Looper
 import androidx.work.Constraints
 import androidx.work.Data
 import androidx.work.NetworkType
@@ -29,8 +28,9 @@ import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
 import dev.ipf.whitenoise.android.notifications.OverridableConversationNotificationCategory
 import dev.ipf.whitenoise.android.notifications.conversationShortcutId
 import dev.ipf.whitenoise.android.notifications.testNotificationAction
+import dev.ipf.whitenoise.android.translation.TRANSLATION_ENABLED_SETTING
 import dev.ipf.whitenoise.android.translation.TRANSLATION_PREFERENCES_NAME
-import dev.ipf.whitenoise.android.translation.TranslationPreferences
+import dev.ipf.whitenoise.android.translation.TRANSLATION_TARGET_SETTING
 import dev.ipf.whitenoise.android.ui.common.copySensitiveToClipboard
 import dev.ipf.whitenoise.android.ui.conversation.WAVE_DISMISSAL_PREFERENCES_NAME
 import dev.ipf.whitenoise.android.widget.ConversationWidgetChoice
@@ -49,7 +49,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 import java.util.UUID
@@ -150,16 +149,22 @@ class AccountResidueCleanupTest {
         }
 
     @Test
-    fun wipeTellsTheOpenTranslationStoreThatChoicesChanged() =
+    fun wipeDropsTheLeavingAccountsScopedTranslationChoices() =
         runBlocking {
             val state = appState()
-            seed(state, LEAVING)
-            val translation = TranslationPreferences(context)
-            shadowOf(Looper.getMainLooper()).idle()
-            val before = translation.changes.value
+            val leaving = checkNotNull(state.settingOwner(LEAVING))
+            val staying = checkNotNull(state.settingOwner(STAYING))
+            for (owner in listOf(leaving, staying)) {
+                val chat = SettingScope.Chat(owner, GROUP)
+                assertTrue(state.saveSetting(TRANSLATION_ENABLED_SETTING, chat, true).isSuccess)
+                assertTrue(state.saveSetting(TRANSLATION_TARGET_SETTING, SettingScope.Account(owner), "de").isSuccess)
+            }
             state.clearWipedAccountResidue(LEAVING, wipedShareAccount = null, knownGroupIds = setOf(GROUP))
-            shadowOf(Looper.getMainLooper()).idle()
-            assertTrue(translation.changes.value > before)
+            val settings = state.scopedSettings
+            assertNull(settings.explicit(TRANSLATION_ENABLED_SETTING, SettingScope.Chat(leaving, GROUP)))
+            assertNull(settings.explicit(TRANSLATION_TARGET_SETTING, SettingScope.Account(leaving)))
+            assertEquals(true, settings.explicit(TRANSLATION_ENABLED_SETTING, SettingScope.Chat(staying, GROUP)))
+            assertEquals("de", settings.explicit(TRANSLATION_TARGET_SETTING, SettingScope.Account(staying)))
         }
 
     @Test

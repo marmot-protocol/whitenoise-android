@@ -1,0 +1,104 @@
+package dev.ipf.whitenoise.android.translation
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.ON_OFF_OPTIONS
+import dev.ipf.whitenoise.android.state.ScopedSettingEditRequest
+import dev.ipf.whitenoise.android.state.ScopedSettingEditor
+import dev.ipf.whitenoise.android.state.ScopedSettingSpec
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseChoicePage
+import dev.ipf.whitenoise.android.ui.common.WhiteNoisePageChoice
+import dev.ipf.whitenoise.android.ui.settings.ScopedSourceIcon
+import dev.ipf.whitenoise.android.ui.settings.settingSourceDescription
+
+/**
+ * Automatic incoming translation in the shared scoped-settings UI. Its picker carries the provider disclosure, since
+ * every control that can turn translation on shows it.
+ */
+internal val TRANSLATION_ENABLED =
+    ScopedSettingSpec(
+        key = TRANSLATION_ENABLED_SETTING,
+        title = R.string.translation_automatic,
+        icon = R.drawable.ic_translate,
+        options = ON_OFF_OPTIONS,
+        description = R.string.translation_privacy_warning,
+        migration = TranslationLegacyImport.migration,
+    )
+
+/** The language automatic translation writes into, chosen from the reviewed catalog with [TranslationTargetEditor]. */
+internal val TRANSLATION_TARGET =
+    ScopedSettingSpec(
+        key = TRANSLATION_TARGET_SETTING,
+        title = R.string.translation_target_language,
+        icon = R.drawable.ic_language,
+        editor = TranslationTargetEditor,
+        migration = TranslationLegacyImport.migration,
+    )
+
+/**
+ * The searchable language page for one account or chat: Default first, naming the inherited language beside its
+ * source icon, then each catalog target with its flag. A saved code outside the catalog selects no row and reads as
+ * "Choose a language", so it is replaced rather than kept silently.
+ */
+internal object TranslationTargetEditor : ScopedSettingEditor<String> {
+    @Composable
+    override fun label(value: String): String = rememberTranslationLanguageChoices(allowDetection = false).label(value)
+
+    @Suppress("FunctionNaming")
+    @Composable
+    override fun Editor(request: ScopedSettingEditRequest<String>) {
+        val choices = rememberTranslationLanguageChoices(allowDetection = false)
+        val languages =
+            choices.codes.map { code ->
+                WhiteNoisePageChoice<String?>(
+                    value = code,
+                    title = choices.label(code),
+                    leading = { TranslationLanguageCue(translationLanguageFlag(code)) },
+                )
+            }
+        WhiteNoiseChoicePage(
+            title = stringResource(R.string.translation_target_language),
+            choices = listOf(defaultChoice(request, choices)) + languages,
+            selected = request.explicit,
+            onSelect = request.onSelect,
+            onDismiss = request.onDismiss,
+            searchPlaceholder = stringResource(R.string.translation_search_languages),
+            matches = { choice, query ->
+                val code = choice.value
+                if (code == null) {
+                    foldForLanguageSearch(choice.title).contains(foldForLanguageSearch(query))
+                } else {
+                    filterLanguageCodes(listOf(code), choices.label, query).isNotEmpty()
+                }
+            },
+            rowTag = { _, code -> "translation.language.${code ?: DEFAULT_ROW}" },
+            searchTag = "translation.language.search",
+            emptyText = stringResource(R.string.no_matches),
+        )
+    }
+
+    @Composable
+    private fun defaultChoice(
+        request: ScopedSettingEditRequest<String>,
+        choices: TranslationLanguageChoices,
+    ): WhiteNoisePageChoice<String?> {
+        val parent = request.parent
+        val title = stringResource(R.string.setting_default_value, choices.label(parent.value))
+        val spoken = title + ", " + stringResource(settingSourceDescription(parent.source))
+        val muted = MaterialTheme.colorScheme.onSurfaceVariant
+        return WhiteNoisePageChoice(
+            value = null,
+            title = title,
+            accessibilityLabel = spoken,
+            leading = {
+                TranslationCueSlot { ScopedSourceIcon(parent.source, muted, Modifier.clearAndSetSemantics {}) }
+            },
+        )
+    }
+
+    private const val DEFAULT_ROW = "default"
+}

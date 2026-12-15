@@ -2928,8 +2928,6 @@
     <string name="chat_reading_and_language">閱讀與語言</string>
     <string name="chat_reading_default">預設</string>
     <string name="chat_reading_collapse_on">已摺疊長訊息</string>
-    <string name="chat_reading_translate_on">自動翻譯：開</string>
-    <string name="chat_reading_translate_off">自動翻譯：關</string>
     <string name="group_management_title">群組管理</string>
     <string name="group_policy_section">群組原則</string>
     <string name="group_policy_admin_only_hint">只有管理員可以變更群組原則。</string>

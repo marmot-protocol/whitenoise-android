@@ -7086,23 +7086,6 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
-      "symbol": "TranslationChatSettingsDialog",
-      "bindings": [
-        {
-          "case": "presentation-modal-translation-chat-on",
-          "selector": {
-            "text": "Use global setting"
-          },
-          "scope": "Audited production owner and distinctive asserted child; controlled presentation and real Android entrypoint/engine/launcher proof remain separately qualified.",
-          "entry_assertion": {
-            "text": "Use global setting"
-          },
-          "visible_on_entry": true
-        }
-      ]
-    },
-    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/MessageTranslationControls.kt",
       "symbol": "MessageTranslationNotice",
       "bindings": [
@@ -8158,6 +8141,17 @@
       "symbol": "ScopedSettingPicker",
       "bindings": [
         {
+          "case": "presentation-modal-translation-chat-on",
+          "selector": {
+            "text": "Default · (On|Off)"
+          },
+          "scope": "Per-chat Automatic translation picker in a controlled presentation, showing the provider warning, Default and its choices; the tapped choice must reach the chat's own setting.",
+          "entry_assertion": {
+            "text": "Offline Translator may write messages and translations to Android system logs."
+          },
+          "visible_on_entry": true
+        },
+        {
           "case": "groups-notifications-back",
           "selector": {
             "text": "On"
@@ -8189,6 +8183,17 @@
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt",
       "symbol": "ScopedChoiceDialog",
       "bindings": [
+        {
+          "case": "presentation-modal-translation-chat-on",
+          "selector": {
+            "text": "Default · (On|Off)"
+          },
+          "scope": "Per-chat Automatic translation picker in a controlled presentation, showing the provider warning, Default and its choices; the tapped choice must reach the chat's own setting.",
+          "entry_assertion": {
+            "text": "Offline Translator may write messages and translations to Android system logs."
+          },
+          "visible_on_entry": true
+        },
         {
           "case": "groups-notifications-back",
           "selector": {

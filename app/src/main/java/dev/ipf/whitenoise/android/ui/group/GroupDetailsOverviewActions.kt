@@ -169,7 +169,6 @@ private fun ChatSettingsPreferencesGroup(
     val readingLanguageValue =
         chatReadingLanguageSummary(
             appState = appState,
-            accountRef = controller.boundAccountRef,
             groupIdHex = controller.group.groupIdHex,
             pickers = inputs.pickers,
         ).takeUnless { it == defaultReadingLabel }

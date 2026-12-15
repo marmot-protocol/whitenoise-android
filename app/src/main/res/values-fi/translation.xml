@@ -12,10 +12,6 @@
     <string name="translation_source_model_missing">Asenna lähdekielen kielipaketti käännösohjelmaan.</string>
     <string name="translation_engine_failed">Käännös epäonnistui. Tarkista käännösohjelman kielipaketit ja yritä sitten uudelleen.</string>
     <string name="translation_recovery_notice">Käännös ei ole saatavilla. Yritä uudelleen napauttamalla Käännä tai avaa käännösohjelma.</string>
-    <string name="translation_inherit">Käytä yleistä asetusta</string>
-    <string name="translation_on">Päällä</string>
-    <string name="translation_off">Pois</string>
-    <string name="translation_inherit_language">Käytä yleistä kohdekieltä</string>
     <string name="translation_privacy_warning">Offline Translator voi kirjoittaa viestejä ja käännöksiä Androidin järjestelmälokeihin.</string>
     <string name="translation_choose_language">Valitse kieli</string>
     <string name="translation_unsupported_target">Tallennettu kohdekieli ei ole saatavilla Offline Translatorissa. Valitse toinen kieli.</string>

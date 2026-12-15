@@ -21,10 +21,21 @@ class ScopedSettingsCoverageTest {
             assertNotNull(id, ScopedPreferenceKey.encode(SettingScope.Device, id))
             assertFalse(id, id.startsWith(MIGRATION_MARKER_PREFIX))
         }
-        assertTrue(WideGroupMessagesPreferences.migration.markerId.startsWith(MIGRATION_MARKER_PREFIX))
     }
 
-    /** Every registered setting is editable, names its factory default and owns a distinct migration marker. */
+    /** Every imported setting is registered, and each legacy family has its own marker in the reserved namespace. */
+    @Test
+    fun migrationsCoverRegisteredKeysWithDistinctMarkers() {
+        val registered = SCOPED_SETTING_KEYS.map { it.id }.toSet()
+        val migrations = SCOPED_SETTINGS_MIGRATIONS.values.distinct()
+        val markers = migrations.map { it.markerId }
+
+        assertTrue(SCOPED_SETTINGS_MIGRATIONS.keys.toString(), registered.containsAll(SCOPED_SETTINGS_MIGRATIONS.keys))
+        assertEquals(markers.distinct(), markers)
+        markers.forEach { assertTrue(it, it.startsWith(MIGRATION_MARKER_PREFIX)) }
+    }
+
+    /** Every registered setting is editable, and a setting without an editor names its factory default. */
     @Test
     fun registeredSettingsAreEditableAndMigrateOnce() {
         SCOPED_SETTINGS.forEach { spec ->
@@ -35,10 +46,6 @@ class ScopedSettingsCoverageTest {
             assertEquals(id, spec.options.map { it.value }.distinct(), spec.options.map { it.value })
             if (spec.editor == null) assertNotNull(id, typed.optionFor(typed.key.default()))
         }
-        val markers = SCOPED_SETTINGS.mapNotNull { it.migration?.markerId }
-
-        assertEquals(markers.distinct(), markers)
-        markers.forEach { assertTrue(it, it.startsWith(MIGRATION_MARKER_PREFIX)) }
     }
 
     /** Each key's factory default survives its codec, so a stored default reads back as itself. */
