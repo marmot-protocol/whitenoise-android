@@ -137,13 +137,18 @@ class ChatFolderArrivalTest {
         var folder by mutableStateOf<String?>(FOLDER_A)
         val clicks = mutableListOf<String?>()
         mount(LayoutDirection.Ltr, onClick = { clicks.add(it) }) { folder }
+        // The departing layer exists only after a draw. An idle composition alone can still have no snapshot.
+        assertEquals("first folder is drawn before switching", SOURCE, samplePixel(10, 100))
         rule.mainClock.autoAdvance = false
         try {
             rule.runOnIdle {
                 folder = FOLDER_B
                 Snapshot.sendApplyNotifications()
             }
-            repeat(MID_GLIDE_FRAMES) { rule.mainClock.advanceTimeByFrame() }
+            repeat(MID_GLIDE_FRAMES) {
+                rule.mainClock.advanceTimeByFrame()
+                rule.waitForIdle()
+            }
             assertEquals(SOURCE, samplePixel(10, 100))
             assertEquals(DESTINATION, samplePixel(190, 100))
             rule.runOnIdle {

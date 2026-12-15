@@ -3,16 +3,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedContentTransitionScope
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -49,11 +39,11 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
-import dev.ipf.whitenoise.android.ui.common.SurfaceMotion
 import dev.ipf.whitenoise.android.ui.common.boundedIntrinsicWidth
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.outgoingPageGuard
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.common.surfacePageTransition
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAttachmentMenuPositionProvider
 import dev.ipf.whitenoise.android.ui.design.KeyboardSafePopup
 import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
@@ -142,9 +132,9 @@ private fun AgentSelectorPopupBody(
         targetState = effectiveShown,
         contentKey = { it.key },
         transitionSpec = {
-            agentSelectorPageTransition(
+            surfacePageTransition(
                 motion = motion,
-                enteringForward = targetState.key.depth >= initialState.key.depth,
+                forward = targetState.key.depth >= initialState.key.depth,
                 targetZIndex = (++pageOrder[0]).toFloat(),
             )
         },
@@ -254,34 +244,6 @@ private fun chooseAgentOption(
         }
     }
 }
-
-private fun AnimatedContentTransitionScope<*>.agentSelectorPageTransition(
-    motion: Boolean,
-    enteringForward: Boolean,
-    targetZIndex: Float,
-): ContentTransform =
-    if (!motion) {
-        ContentTransform(
-            EnterTransition.None,
-            ExitTransition.None,
-            targetContentZIndex = targetZIndex,
-            sizeTransform = SizeTransform(clip = true) { _, _ -> snap() },
-        )
-    } else {
-        val sign = if (enteringForward) 1 else -1
-        val enter =
-            slideInHorizontally(SurfaceMotion.Open.spec()) { width -> sign * width / AGENT_PAGE_SLIDE_DIVISOR } +
-                fadeIn(SurfaceMotion.Open.spec())
-        val exit =
-            slideOutHorizontally(SurfaceMotion.Close.spec()) { width -> -sign * width / AGENT_PAGE_SLIDE_DIVISOR } +
-                fadeOut(SurfaceMotion.Close.spec())
-        ContentTransform(
-            enter,
-            exit,
-            targetContentZIndex = targetZIndex,
-            sizeTransform = SizeTransform(clip = true) { _, _ -> SurfaceMotion.Open.spec() },
-        )
-    }
 
 private fun PopupSurfaceMotion.closeIfAccepting(
     onDismiss: () -> Unit,
@@ -524,4 +486,3 @@ internal const val AGENT_SELECTOR_OPTIONS_TAG = "composer.agent.options"
 internal const val AGENT_SELECTOR_TARGET_ROW_TAG = "composer.agent.menu.target"
 private val AgentMenuMinWidth = 248.dp
 private val AgentMenuMaxWidth = 320.dp
-private const val AGENT_PAGE_SLIDE_DIVISOR = 4

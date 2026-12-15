@@ -124,26 +124,36 @@ class ReactionMotionSurfaceTest {
         val target = ReactionMotionTarget(Rect(100f, 300f, 114f, 314f))
         rule.mainClock.autoAdvance = false
         rule.setContent { motion = rememberLocalReactionMotion("message", enabled = true) }
-        rule.runOnIdle {
-            motion.viewport = Rect(0f, 80f, 360f, 520f)
-            motion.targets["👍"] = target
-            motion.accept("👍", true, source)
-        }
+        // Publish each change before the paused clock advances the effect and its visibility watcher.
+        val clippedAdd =
+            rule.runOnIdle {
+                motion.viewport = Rect(0f, 80f, 360f, 520f)
+                motion.targets["👍"] = target
+                motion.accept("👍", true, source)
+                Snapshot.sendApplyNotifications()
+                checkNotNull(motion.effect)
+            }
         rule.mainClock.advanceTimeUntil(timeoutMillis = 1_000L) { motion.progress.value > 0f }
-        rule.runOnIdle {
-            motion.viewport = Rect(0f, 0f, 360f, 520f)
-            assertTrue(motion.progress.value < 1f)
-            assertNull(motion.flightTarget("👍"))
-            motion.accept("👍", true, source)
-        }
+        val visibleAdd =
+            rule.runOnIdle {
+                motion.viewport = Rect(0f, 0f, 360f, 520f)
+                assertSame(clippedAdd, motion.effect)
+                assertTrue(motion.progress.value < 1f)
+                assertNull(motion.flightTarget("👍"))
+                motion.accept("👍", true, source)
+                Snapshot.sendApplyNotifications()
+                checkNotNull(motion.effect)
+            }
         rule.mainClock.advanceTimeUntil(timeoutMillis = 1_000L) { motion.progress.value > 0f }
         rule.runOnIdle {
             assertEquals(target, motion.flightTarget("👍"))
             motion.targets.remove("👍")
+            Snapshot.sendApplyNotifications()
         }
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
             motion.targets["👍"] = target
+            assertSame(visibleAdd, motion.effect)
             assertTrue(motion.progress.value < 1f)
             assertNull(motion.flightTarget("👍"))
         }

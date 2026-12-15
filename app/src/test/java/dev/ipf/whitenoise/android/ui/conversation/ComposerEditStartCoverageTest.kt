@@ -132,6 +132,28 @@ class ComposerEditStartCoverageTest {
         assertEquals(1f, brightness(), 0.02f)
     }
 
+    @Test
+    fun hardwareMenuStartsWhenTheWindowSkipsItsFirstCommitCallback() {
+        val lift = FocusedMessageLift(source = null, motionEnabled = true)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LaunchedEffect(lift) {
+                lift.present()
+                lift.startMotionAfterFirstDraw(hardware = true)
+            }
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.runOnIdle {
+            assertTrue(lift.ready)
+            assertFalse(lift.motionStarted)
+        }
+        composeRule.mainClock.advanceTimeBy(64)
+        composeRule.runOnIdle {
+            assertFalse(lift.firstFrame.isReleased)
+            assertTrue(lift.motionStarted)
+        }
+    }
+
     /** A popup can lose its IME visibility guard before the activity submits its replacement. */
     @Test
     fun previewRemainsDrawableUntilTheReplacementFrameCommits() =
@@ -188,7 +210,7 @@ class ComposerEditStartCoverageTest {
         assertTrue(wake.canProjectFlight)
         assertFalse(wake.copy(heldImeBottomPx = 220).canProjectFlight)
         val state = EditFlightImeState(imeCoupled = true)
-        state.pinHeldRestoreTarget(wake)
+        state.pinDockTarget(wake)
         val start = Rect(36f, 440f, 340f, 530f)
         val target = Rect(8f, 314f, 352f, 410f)
         var previous = 0f
@@ -200,6 +222,21 @@ class ComposerEditStartCoverageTest {
             previous = fraction
         }
         assertEquals(1f, previous, 0f)
+    }
+
+    @Test
+    fun backDuringColdRiseDoesNotMoveTheDestinationBeforeTheKeyboardMoves() {
+        val state = EditFlightImeState(imeCoupled = true)
+        val rising = EditImeMetrics(44, 220, 0, null)
+        state.pinDockTarget(rising)
+        val back = rising.copy(imeTargetBottomPx = 0)
+        val lift = state.effectiveLiftPx(rising, 600f)
+        assertEquals(176f, lift, 0f)
+        assertEquals(lift, state.effectiveLiftPx(back, 600f), 0f)
+        assertFalse(state.isProjectionAligned(back))
+        assertEquals(220f, state.effectiveLiftPx(back.copy(imeBottomPx = 0), 600f), 0f)
+        state.lockAligned()
+        assertEquals(0f, state.effectiveLiftPx(back, 600f), 0f)
     }
 
     /** A single inset update can replace the whole rising animation after the cold wait. */

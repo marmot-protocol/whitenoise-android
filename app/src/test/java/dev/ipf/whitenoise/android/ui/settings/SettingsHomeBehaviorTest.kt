@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -301,11 +302,20 @@ class SettingsHomeBehaviorTest {
         composeRule.mainClock.advanceTimeBy(250)
         val settled = darkestRed()
         assertTrue("Expected a dim first frame. First $first, settled $settled", first > settled + 0.1f)
-        composeRule.runOnIdle { visible.value = false }
-        composeRule.mainClock.advanceTimeByFrame()
+
+        // Publish each host change before ticking the paused clock so we inspect the first restored frame.
+        fun showHome(show: Boolean) {
+            composeRule.runOnUiThread {
+                visible.value = show
+                Snapshot.sendApplyNotifications()
+            }
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+        }
+
+        showHome(false)
         composeRule.onNodeWithTag("settings.active_profile").assertDoesNotExist()
-        composeRule.runOnIdle { visible.value = true }
-        composeRule.mainClock.advanceTimeByFrame()
+        showHome(true)
         assertEquals(settled, darkestRed(), 0.02f)
     }
 

@@ -11,9 +11,7 @@ import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
@@ -43,12 +41,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.common.PageEntryFade
+import dev.ipf.whitenoise.android.ui.common.PageExitFade
 import dev.ipf.whitenoise.android.ui.common.SurfaceMotion
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlin.math.roundToInt
-
-private const val SHEET_PAGE_SLIDE_WIDTH_DIVISOR = 4
 
 /** The custom duration being edited: a value in one of [disappearingCustomUnits], read back as [secs]. */
 @Stable
@@ -167,25 +165,6 @@ private fun DisappearingCustomUnitGrid(
     }
 }
 
-internal fun AnimatedContentTransitionScope<*>.disappearingPageTransition(
-    motion: Boolean,
-    forward: Boolean,
-): ContentTransform =
-    if (!motion) {
-        (EnterTransition.None togetherWith ExitTransition.None)
-            .using(SizeTransform(clip = true) { _, _ -> snap() })
-    } else {
-        val sign = if (forward) 1 else -1
-        val enter =
-            slideInHorizontally(SurfaceMotion.Open.spec()) { width -> sign * width / SHEET_PAGE_SLIDE_WIDTH_DIVISOR } +
-                fadeIn(SurfaceMotion.Open.spec())
-        val exit =
-            slideOutHorizontally(SurfaceMotion.Close.spec()) { width ->
-                -sign * width / SHEET_PAGE_SLIDE_WIDTH_DIVISOR
-            } + fadeOut(SurfaceMotion.Close.spec())
-        (enter togetherWith exit).using(SizeTransform(clip = true) { _, _ -> SurfaceMotion.Open.spec() })
-    }
-
 internal fun roundDisappearingSliderValue(
     raw: Float,
     maxValue: Int,
@@ -201,9 +180,9 @@ private fun AnimatedContentTransitionScope<*>.disappearingReadoutTransition(
     } else {
         val enter =
             slideInVertically(SurfaceMotion.Open.spec()) { h -> if (up) h / 2 else -h / 2 } +
-                fadeIn(SurfaceMotion.Open.spec())
+                fadeIn(PageEntryFade)
         val exit =
             slideOutVertically(SurfaceMotion.Close.spec()) { h -> if (up) -h / 2 else h / 2 } +
-                fadeOut(SurfaceMotion.Close.spec())
+                fadeOut(PageExitFade)
         (enter togetherWith exit).using(SizeTransform(clip = true) { _, _ -> SurfaceMotion.Open.spec() })
     }

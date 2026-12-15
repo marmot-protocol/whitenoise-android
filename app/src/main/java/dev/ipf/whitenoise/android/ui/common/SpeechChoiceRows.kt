@@ -1,16 +1,6 @@
 package dev.ipf.whitenoise.android.ui.common
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedContentTransitionScope
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,8 +33,6 @@ import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlin.math.roundToInt
-
-private const val SPEECH_PAGE_SLIDE_DIVISOR = 4
 
 /** How far into the first hidden row an overflowing speech list ends: past the edge fade, short of a whole row. */
 internal val SpeechChoicePeek = SCROLL_EDGE_FADE_HEIGHT + 8.dp
@@ -153,7 +141,7 @@ internal fun PopupSurfaceMotion.SpeechChoiceDialogBody(
     AnimatedContent(
         targetState = showingEditorTarget,
         transitionSpec = {
-            speechChoicePageTransition(motion, forward = targetState, targetZIndex = (++pageOrder[0]).toFloat())
+            surfacePageTransition(motion, forward = targetState, targetZIndex = (++pageOrder[0]).toFloat())
         },
         label = "speech-choice-body",
     ) { showingEditor ->
@@ -223,32 +211,4 @@ private fun Modifier.recordSpeechChoiceBounds(
         val top = placed.positionInParent().y.roundToInt()
         val bounds = top until top + placed.size.height
         if (rows.bounds[index] != bounds) rows.bounds[index] = bounds
-    }
-
-private fun AnimatedContentTransitionScope<*>.speechChoicePageTransition(
-    motion: Boolean,
-    forward: Boolean,
-    targetZIndex: Float,
-): ContentTransform =
-    if (!motion) {
-        ContentTransform(
-            EnterTransition.None,
-            ExitTransition.None,
-            targetContentZIndex = targetZIndex,
-            sizeTransform = SizeTransform(clip = true) { _, _ -> snap() },
-        )
-    } else {
-        val sign = if (forward) 1 else -1
-        val enter =
-            slideInHorizontally(SurfaceMotion.Open.spec()) { width -> sign * width / SPEECH_PAGE_SLIDE_DIVISOR } +
-                fadeIn(SurfaceMotion.Open.spec())
-        val exit =
-            slideOutHorizontally(SurfaceMotion.Close.spec()) { width -> -sign * width / SPEECH_PAGE_SLIDE_DIVISOR } +
-                fadeOut(SurfaceMotion.Close.spec())
-        ContentTransform(
-            enter,
-            exit,
-            targetContentZIndex = targetZIndex,
-            sizeTransform = SizeTransform(clip = true) { _, _ -> SurfaceMotion.Open.spec() },
-        )
     }

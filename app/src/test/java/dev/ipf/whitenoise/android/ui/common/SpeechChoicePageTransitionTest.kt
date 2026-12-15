@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.ui.common
 
+import androidx.compose.animation.core.TargetBasedAnimation
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,6 +39,19 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 class SpeechChoicePageTransitionTest {
     @get:Rule val rule = createComposeRule()
+
+    @Test
+    fun pageHeadingsNeverDrawOverEachOther() {
+        val leaving = TargetBasedAnimation(PageExitFade, Float.VectorConverter, 1f, 0f)
+        val entering = TargetBasedAnimation(PageEntryFade, Float.VectorConverter, 0f, 1f)
+        for (millis in 0..APP_MOTION_OPEN_MILLIS) {
+            val nanos = millis * 1_000_000L
+            val overlap = leaving.getValueFromNanos(nanos) * entering.getValueFromNanos(nanos)
+            assertEquals("Headings overlap at $millis ms", 0f, overlap, 0.001f)
+        }
+        assertEquals(1f, leaving.getValueFromNanos(0L), 0.001f)
+        assertEquals(1f, entering.getValueFromNanos(APP_MOTION_OPEN_MILLIS * 1_000_000L), 0.001f)
+    }
 
     @Test
     fun outgoingChoiceListAndEditorPagesIgnoreClicksAndClearSemantics() {

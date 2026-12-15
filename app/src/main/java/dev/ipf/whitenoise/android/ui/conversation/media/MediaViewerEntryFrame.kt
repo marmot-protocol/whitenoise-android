@@ -27,6 +27,8 @@ internal fun rememberMediaViewerEntryFrame(
         // Keep the platform animation disabled whenever Compose owns entry or exit motion.
         SideEffect {
             if (window.attributes.windowAnimations != 0) window.setWindowAnimations(0)
+            // Travel already paints its own backdrop. A second dim layer snaps off at dialog disposal.
+            if (window.attributes.dimAmount != 0f) window.setDimAmount(0f)
         }
     }
     return remember(view, window) {

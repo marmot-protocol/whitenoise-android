@@ -39,6 +39,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.sqrt
 
+private const val POPUP_FRAME_LIMIT = 3
 private const val FOCUSED_LANDING_DRAW_TIMEOUT_MILLIS = 180L
 private const val FOCUSED_SIZE_MATCH_TOLERANCE_PX = 2f
 private const val FOCUSED_COMPACT_TRAVEL_END = 0.90f
@@ -105,7 +106,13 @@ internal class FocusedMessageLift(
     suspend fun startMotionAfterFirstDraw(hardware: Boolean) {
         if (motionStarted) return
         if (hardware) {
-            firstFrame.awaitRelease()
+            // A hardware window can skip a commit callback. Keep requesting frames so the
+            // popup cannot stall at zero opacity when no other animation is running.
+            var remaining = POPUP_FRAME_LIMIT
+            while (!firstFrame.isReleased && remaining > 0) {
+                withFrameNanos {}
+                remaining--
+            }
         } else {
             // Software hosts have no window commit callbacks.
             withFrameNanos {}

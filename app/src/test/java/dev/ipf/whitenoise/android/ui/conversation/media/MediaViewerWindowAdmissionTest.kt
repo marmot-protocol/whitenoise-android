@@ -53,6 +53,7 @@ class MediaViewerWindowAdmissionTest {
     @Test
     @Suppress("LongMethod") // One real window lifecycle verifies content-owned motion and host isolation.
     fun thumbnailTravelDisablesTheDialogsAdditionalPlatformAnimation() {
+        var dialogDim: Float? = null
         var hostAnimation: Int? = null
         var dialogAnimation: Int? = null
         var currentHostAnimation: Int? = null
@@ -99,8 +100,9 @@ class MediaViewerWindowAdmissionTest {
                                 Box(it.fillMaxSize())
                             }
                             SideEffect {
-                                dialogAnimation =
-                                    (view.parent as DialogWindowProvider).window.attributes.windowAnimations
+                                val attributes = (view.parent as DialogWindowProvider).window.attributes
+                                dialogAnimation = attributes.windowAnimations
+                                dialogDim = attributes.dimAmount
                                 currentHostAnimation = activity.window.attributes.windowAnimations
                             }
                         }
@@ -116,6 +118,7 @@ class MediaViewerWindowAdmissionTest {
             composeRule.submitMediaViewerDialogFrame()
             composeRule.runOnIdle {
                 assertEquals(0, checkNotNull(dialogAnimation))
+                assertEquals(0f, checkNotNull(dialogDim), 0f)
                 assertEquals(hostAnimation, currentHostAnimation)
             }
         } finally {

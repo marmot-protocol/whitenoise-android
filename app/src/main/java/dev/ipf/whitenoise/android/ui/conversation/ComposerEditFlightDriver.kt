@@ -148,14 +148,14 @@ internal class EditFlightImeState(
 ) {
     private var aligned by mutableStateOf(!imeCoupled)
 
-    /** Remembers the target at wake for the rest of a held restore, including after the hold releases. */
-    private var heldRestoreTargetPx by mutableStateOf<Int?>(null)
+    /** Retain the announced dock until the live inset settles or the projection eases away. */
+    private var dockTargetPx by mutableStateOf<Int?>(null)
     private var followLiveEdge by mutableStateOf(false)
     private val liftWeight = Animatable(1f)
 
-    /** Keeps a held restore's destination steady if the IME is retargeted mid-descent. */
-    fun pinHeldRestoreTarget(metrics: EditImeMetrics) {
-        heldRestoreTargetPx = metrics.heldImeBottomPx?.let { metrics.imeTargetBottomPx }
+    /** Back may clear the target before the keyboard starts moving down. Keep the current landing steady. */
+    fun pinDockTarget(metrics: EditImeMetrics) {
+        dockTargetPx = metrics.imeTargetBottomPx.takeIf { it > metrics.navBottomPx }
         followLiveEdge = metrics.usesImeProjection && metrics.heldImeBottomPx == null && metrics.wakeDetected
     }
 
@@ -176,7 +176,7 @@ internal class EditFlightImeState(
     fun isProjectionAligned(ime: EditImeMetrics): Boolean = abs(projectedLiftPx(ime)) <= EDIT_SURFACE_ALIGN_TOLERANCE_PX
 
     /** Projects from the current composer bounds toward the pinned or live keyboard target. */
-    private fun projectedLiftPx(ime: EditImeMetrics): Float = ime.liftTo(heldRestoreTargetPx ?: ime.imeTargetBottomPx)
+    private fun projectedLiftPx(ime: EditImeMetrics): Float = ime.liftTo(dockTargetPx ?: ime.imeTargetBottomPx)
 
     /** Locks projection offset to zero once live composer bounds align with the settled keyboard. */
     fun lockAligned() {
@@ -278,7 +278,7 @@ internal suspend fun runUnifiedEditFlight(
                     }
                 // A cold keyboard can jump straight to its dock. Alignment stops projection,
                 // but the new live edge must still constrain the bubble on this first frame.
-                woke?.let(imeState::pinHeldRestoreTarget)
+                woke?.let(imeState::pinDockTarget)
                 if (woke == null || woke.alreadyDocked) {
                     imeState.lockAligned()
                     animateStandardFlight(progress, scaledBaseMillis)

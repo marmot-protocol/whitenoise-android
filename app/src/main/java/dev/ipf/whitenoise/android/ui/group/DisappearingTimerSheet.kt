@@ -73,6 +73,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.common.surfacePageTransition
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
@@ -192,7 +193,7 @@ internal fun DisappearingMessagesPickerSheet(
         }
         AnimatedContent(
             targetState = page,
-            transitionSpec = { disappearingPageTransition(motion, targetState == DisappearingSheetPage.Custom) },
+            transitionSpec = { surfacePageTransition(motion, targetState == DisappearingSheetPage.Custom) },
             label = "disappearing-sheet-page",
         ) { shown ->
             Column(Modifier.fillMaxWidth().fadingVerticalScroll(rememberScrollState())) {
