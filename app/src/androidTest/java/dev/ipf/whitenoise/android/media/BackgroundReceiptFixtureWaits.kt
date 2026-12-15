@@ -11,6 +11,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
 
 /** The automatic worker asks MDK this many times per run before it retries a transfer that stays paused. */
 private const val ADMISSIONS_PER_RUN = 2
@@ -60,6 +62,7 @@ private enum class WaitFailure(
     RunsExhausted("resumed-runs-exhausted"),
 }
 
+/** Emits the closed row the host runner copies into its redacted report: wait name, reason and bound. */
 private fun reportWaitFailure(
     wait: BackgroundReceiptWait,
     failure: WaitFailure,
@@ -74,23 +77,30 @@ private fun reportWaitFailure(
     )
 }
 
-/** Runs [block] under [boundMillis]; an expiry first reports which closed wait ran out, then propagates unchanged. */
+/**
+ * Runs [block] under [boundMillis]. When this wait's own bound has run out, it first reports which closed wait expired;
+ * a timeout from inside [block] or an enclosing one that fires earlier propagates unreported. Either way it propagates
+ * unchanged.
+ */
 internal suspend fun <T> awaitWithin(
     wait: BackgroundReceiptWait,
     boundMillis: Long,
     block: suspend CoroutineScope.() -> T,
-): T =
-    try {
+): T {
+    val started = TimeSource.Monotonic.markNow()
+    return try {
         withTimeout(boundMillis, block)
     } catch (expired: TimeoutCancellationException) {
-        reportWaitFailure(wait, WaitFailure.Expired, boundMillis)
+        if (started.elapsedNow() >= boundMillis.milliseconds) reportWaitFailure(wait, WaitFailure.Expired, boundMillis)
         throw expired
     }
+}
 
 /**
  * Waits for the stopped owner to succeed in this process, following its own runs rather than a fixed wall time. A run
  * that MDK keeps paused ends in a retry with exponential backoff, so one more run is allowed. The wait fails as soon as
- * the work finishes unsuccessfully or retries after that last run, and [onStall] records closed state first.
+ * the work finishes unsuccessfully or retries after that last run. The closed failure row is reported first, so a
+ * diagnostic read in [onStall] that throws or hangs cannot lose it.
  */
 internal suspend fun awaitResumedWork(
     manager: WorkManager,
@@ -107,8 +117,8 @@ internal suspend fun awaitResumedWork(
             current
         }
     val failure = if (end == null) WaitFailure.Expired else end.failure ?: return
-    onStall()
     reportWaitFailure(BackgroundReceiptWait.ResumedWork, failure, RESUMED_WORK_BOUND_MILLIS)
+    onStall()
     throw AssertionError("resumed work did not succeed: ${failure.label}")
 }
 

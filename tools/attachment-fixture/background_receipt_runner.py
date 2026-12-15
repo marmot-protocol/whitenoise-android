@@ -56,8 +56,8 @@ def wait_failure(output):
     wait, reason, bound = rows[-1].get("wait"), rows[-1].get("reason"), rows[-1].get("bound_ms")
     bounded = (isinstance(bound, int) and not isinstance(bound, bool)
                and 0 <= bound <= INSTRUMENT_TIMEOUT_SECONDS * 1000)
-    return {"wait": wait if wait in WAIT_LABELS else "unlisted",
-            "reason": reason if reason in WAIT_FAILURES else "unlisted",
+    return {"wait": wait if isinstance(wait, str) and wait in WAIT_LABELS else "unlisted",
+            "reason": reason if isinstance(reason, str) and reason in WAIT_FAILURES else "unlisted",
             "bound_ms": bound if bounded else None}
 
 

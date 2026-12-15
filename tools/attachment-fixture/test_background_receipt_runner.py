@@ -128,6 +128,10 @@ class BackgroundReceiptRunnerTest(unittest.TestCase):
         self.assertEqual(runner.wait_failure(output), {"wait": "unlisted", "reason": "unlisted", "bound_ms": None})
         self.assertEqual(runner.wait_failure(output.split("\n", 1)[0] + "\n")["reason"], "resumed-runs-exhausted")
         self.assertIsNone(runner.wait_failure("INSTRUMENTATION_CODE: -1\n"))
+        unhashable = {"phase": "background-receipt-wait-failed", "wait": ["resumed-work"], "reason": {"x": 1},
+                      "bound_ms": 1}
+        self.assertEqual(runner.wait_failure(f"{STATUS_PREFIX}{json.dumps(unhashable)}\n"),
+                         {"wait": "unlisted", "reason": "unlisted", "bound_ms": 1})
 
     def test_the_closed_wait_names_match_the_fixture_that_reports_them(self):
         """A wait renamed or added on the device side must be added here too, or the runner would hide it."""
