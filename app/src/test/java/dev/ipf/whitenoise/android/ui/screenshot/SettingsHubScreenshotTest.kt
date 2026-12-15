@@ -155,8 +155,8 @@ class SettingsHubScreenshotTest : ShotsRobolectricTest() {
                 composeRule.mainClock.advanceTimeBy(600)
                 composeRule
                     .onNodeWithTag(LEARN_TOPICS_LIST_TAG)
-                    .performScrollToNode(hasTestTag(learnTopicRowTag(LearnScreen.Marmot)))
-                composeRule.onNodeWithTag(learnTopicRowTag(LearnScreen.Marmot)).performClick()
+                    .performScrollToNode(hasTestTag(learnTopicRowTag(LearnScreen.BuiltOnMarmot)))
+                composeRule.onNodeWithTag(learnTopicRowTag(LearnScreen.BuiltOnMarmot)).performClick()
                 composeRule.mainClock.advanceTimeBy(600)
                 composeRule.onNodeWithText("Built on Marmot").assertExists()
             },

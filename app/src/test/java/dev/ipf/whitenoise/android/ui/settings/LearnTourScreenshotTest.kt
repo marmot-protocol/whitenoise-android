@@ -151,7 +151,7 @@ class LearnTourScreenshotTest : ShotsComposeTest() {
     @Test
     fun linkRowsOpenTheirPageAndSurviveAMissingBrowser() {
         showTour()
-        jumpTo(LearnScreen.Marmot)
+        jumpTo(LearnScreen.BuiltOnMarmot)
         val apps = composeRule.onNodeWithText("chat with you from any Marmot app", substring = true)
         apps.performClick()
         assertEquals(listOf(WhiteNoiseUrls.MARMOT_APPS), openedUris)

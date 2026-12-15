@@ -99,6 +99,7 @@ class SentenceCaseStringsTest {
                 "group_image_search_preview_subtitle_ready",
                 "key_export_expired_body",
                 "learn_open_setting",
+                "learn_screen_yours_notifications",
                 "native_push_google_play_unavailable_subtitle",
                 "native_push_subtitle",
                 "notification_delivery_push_detail",

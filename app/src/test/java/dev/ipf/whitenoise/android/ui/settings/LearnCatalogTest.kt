@@ -21,7 +21,7 @@ class LearnCatalogTest {
                 LearnScreen.Privacy,
                 LearnScreen.Account,
                 LearnScreen.Yours,
-                LearnScreen.Marmot,
+                LearnScreen.BuiltOnMarmot,
                 LearnScreen.Explore,
             ),
             LearnScreen.entries,

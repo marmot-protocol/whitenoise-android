@@ -167,7 +167,7 @@ internal enum class LearnScreen(
             ),
         ),
     ),
-    Marmot(
+    BuiltOnMarmot(
         R.string.learn_screen_marmot_title,
         R.drawable.ic_forum,
         R.drawable.learn_marmot,
