@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.LayoutDirection
@@ -99,8 +100,14 @@ class AgentMessageTargetScreenshotTest : ShotsComposeV2Test() {
         }
         composeRule.onNodeWithTag(AGENT_SELECTOR_SELECTED_TAG, useUnmergedTree = true).assertExists()
         composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
-        composeRule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertIsOn().performClick()
+        composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertExists()
+        composeRule
+            .onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG)
+            .assertTextEquals("Mention Claude Code in my messages")
+            .assertIsOn()
+            .performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertDoesNotExist()
         assertEquals(listOf("Claude Code"), chosen)
         assertEquals(null, targeted)
         composeRule.onNodeWithTag(AGENT_SELECTOR_SELECTED_TAG, useUnmergedTree = true).assertDoesNotExist()

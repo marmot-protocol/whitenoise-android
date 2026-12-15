@@ -3,18 +3,26 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.setFeatureShotSurface
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -88,6 +96,62 @@ class AgentButtonFaceScreenshotTest : ShotsComposeV2Test() {
         assertButton("2 agents in this chat. Agent options")
     }
 
+    /** When the targeted agent sits behind a working agent, its ring stays steady while only its avatar breathes. */
+    @Test fun targetedRearRingStaysSteadyWhileItsAvatarBreathes() {
+        val face =
+            agentButtonFace(
+                entries = listOf(codexWorking, claudeWorking.copy(targeted = true)),
+                held = codexWorking.pubkeyHex,
+            )
+        var ringColor = 0
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setFeatureShotSurface(darkTheme = false) {
+            ringColor = MaterialTheme.colorScheme.primary.toArgb()
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                Box(Modifier.padding(8.dp)) {
+                    AgentSelectorButton(face, expanded = false, onClick = {}, agentCount = 2)
+                }
+            }
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        val atStart =
+            composeRule
+                .onNodeWithTag(AGENT_SELECTOR_SELECTED_TAG, useUnmergedTree = true)
+                .captureToImage()
+                .asAndroidBitmap()
+        composeRule.mainClock.advanceTimeBy(BREATH_HALF_PERIOD_MILLIS)
+        val atHalfPeriod =
+            composeRule
+                .onNodeWithTag(AGENT_SELECTOR_SELECTED_TAG, useUnmergedTree = true)
+                .captureToImage()
+                .asAndroidBitmap()
+
+        // Every visible primary-colored ring pixel clear of the bottom-right front mark must stay unchanged.
+        var steadyRingPixels = 0
+        for (y in 0 until atStart.height) {
+            for (x in 0 until atStart.width) {
+                if (x + y < atStart.width && atStart.getPixel(x, y) == ringColor) {
+                    assertEquals(
+                        "Rear target ring pixel ($x, $y) must stay steady while its avatar breathes",
+                        ringColor,
+                        atHalfPeriod.getPixel(x, y),
+                    )
+                    steadyRingPixels++
+                }
+            }
+        }
+        assertTrue("Expected visible rear target ring pixels, got $steadyRingPixels", steadyRingPixels >= 20)
+
+        // Pixels inside the rear avatar's upper-left quadrant (away from the bottom-right cutout) must change.
+        var changedAvatarPixels = 0
+        for (y in (atStart.height / 4)..(atStart.height / 2)) {
+            for (x in (atStart.width / 4)..(atStart.width / 2)) {
+                if (atStart.getPixel(x, y) != atHalfPeriod.getPixel(x, y)) changedAvatarPixels++
+            }
+        }
+        assertTrue("Rear avatar pixels must breathe across half a breath period", changedAvatarPixels > 0)
+    }
+
     /** Records each face the issue lists side by side. */
     private fun recordStates(
         dark: Boolean,
@@ -150,6 +214,9 @@ class AgentButtonFaceScreenshotTest : ShotsComposeV2Test() {
 
         /** Enough to pass the end of any hold still running. */
         const val PAST_HOLD_END_MILLIS = 2_000L
+
+        /** Half of one full reverse-repeating breath cycle (high alpha at 0 ms -> low alpha at 2000 ms). */
+        const val BREATH_HALF_PERIOD_MILLIS = 2_000L
 
         val codex = entry("Codex", "a1", AgentLab.OpenAi, AgentStatus.Idle)
         val claude = entry("Claude Code", "b2", AgentLab.Anthropic, AgentStatus.Idle)
