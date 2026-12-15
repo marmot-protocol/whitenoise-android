@@ -55,7 +55,7 @@ internal fun WhiteNoiseAppState.toggleTtsAutoReadInChat(
 internal suspend fun WhiteNoiseAppState.removeWipedLegacyAutoRead(match: AccountResidueMatch) {
     val migration = TtsAutoReadPreferences.migration
     val survivors = { legacyAutoReadSurvivors(match) }
-    val pendingOwners = survivors()
+    val pendingOwners = survivors().owners
     if (pendingOwners.isNotEmpty()) {
         scopedSettings
             .migrate(migration, pendingOwners, migration.legacyPreferences(appContext), currentOwners = survivors)
@@ -63,23 +63,31 @@ internal suspend fun WhiteNoiseAppState.removeWipedLegacyAutoRead(match: Account
     }
     scopedSettings
         .edit { snapshot, _ ->
+            val current = survivors()
             val saved =
-                survivors().all { owner ->
+                current.owners.all { owner ->
                     val marker = ScopedPreferenceKey.encode(SettingScope.Account(owner), migration.markerId)
                     marker != null && marker in snapshot
                 }
-            check(saved) { "legacy auto-read choices still needed" }
+            check(saved && current.isCurrent()) { "legacy auto-read choices still needed" }
             ttsAutoReadPreferences.removeAccounts(match::trimmedLabel)
             null
         }.getOrThrow()
 }
 
 /** The accepted account list can still contain the departing account when its preferences are wiped. */
-private fun WhiteNoiseAppState.legacyAutoReadSurvivors(match: AccountResidueMatch): List<SettingOwner> =
-    accounts.mapNotNull { account ->
-        if (match.label(account.label) || !match.trimmedLabel(account.label.trim())) return@mapNotNull null
-        ScopedPreferenceKey.normalizedOwner(SettingOwner(account.label, account.accountIdHex))
+private fun WhiteNoiseAppState.legacyAutoReadSurvivors(match: AccountResidueMatch): ScopedSettingsOwners {
+    val token = accountListLifetime.capture()
+    val published = accounts
+    val owners =
+        published.mapNotNull { account ->
+            if (match.label(account.label) || !match.trimmedLabel(account.label.trim())) return@mapNotNull null
+            ScopedPreferenceKey.normalizedOwner(SettingOwner(account.label, account.accountIdHex))
+        }
+    return ScopedSettingsOwners(owners) {
+        accounts === published && accountListLifetime.isCurrent(token)
     }
+}
 
 /**
  * After every committed auto-read change, from any screen or import, revokes pending auto-read and stops owned

@@ -54,7 +54,6 @@ internal suspend fun WhiteNoiseAppState.clearWipedAccountResidue(
         attemptResidueCleanup("notification action") { cancelAccountNotificationActions(appContext, wipedRef) }
         val departing = AccountResidueMatch.departing(wipedRef, wipedShareAccount)
         attemptResidueCleanup("kept unlinked account") { removeKeptUnlinkedAccounts(departing) }
-        attemptResidueCleanup("legacy auto-read choices") { removeWipedLegacyAutoRead(departing) }
         accountResidueStores().forEach { store ->
             attemptResidueCleanup("account choice") { store.removeAccounts(departing) }
         }
@@ -71,13 +70,20 @@ internal suspend fun WhiteNoiseAppState.clearWipedAccountResidue(
     return editorCleanup.failure
 }
 
-/** Clears a confirmed wipe's scoped values and legacy keys after earlier setting saves finish. */
+/**
+ * Clears a confirmed wipe's settings after earlier saves finish. Retire the separate auto-read file's choices before
+ * clearing the departing account's import marker, so nothing can reimport them.
+ */
 internal suspend fun WhiteNoiseAppState.removeWipedScopedSettings(
     account: String,
     shareAccount: String?,
 ): Result<Unit> =
     scopedSettings.saveOrder.withLock {
-        removeScopedSettings(AccountResidueMatch.departing(account, shareAccount))
+        val match = AccountResidueMatch.departing(account, shareAccount)
+        runCatchingCancellable {
+            removeWipedLegacyAutoRead(match)
+            removeScopedSettings(match).getOrThrow()
+        }
     }
 
 /** Replays per-account cleanup for a successful, still-current native inventory, keeping signed-out accounts. */
