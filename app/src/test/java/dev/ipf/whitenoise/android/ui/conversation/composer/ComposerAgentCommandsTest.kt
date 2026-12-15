@@ -106,6 +106,57 @@ class ComposerAgentCommandsTest {
         assertEquals("/model ", list.pick("/mo", codex, model, emptyList()).text)
     }
 
+    /** A draft that already mentions an agent lists only that agent's commands, so a pick keeps the mention. */
+    @Test
+    fun mentionedAgentListsOnlyItsOwnCommandsAndKeepsTheMention() {
+        val addressed = typed("@npub1codex /")
+        val list = checkNotNull(composerAgentCommandList(listOf(claude, codex), addressed, null, null, members))
+        assertFalse(list.grouped)
+        assertEquals(listOf("Codex"), list.matches.map { it.agentName })
+        assertEquals("@npub1codex /model ", list.pick(addressed.text, codex, model, members).text)
+        // A person or an unknown mention up front does not narrow the list.
+        val person = composerAgentCommandList(listOf(claude, codex), typed("@npub1person /"), null, null, members)
+        assertEquals(listOf("Claude", "Codex"), checkNotNull(person).matches.map { it.agentName })
+        val unknown = composerAgentCommandList(listOf(claude, codex), typed("@npub1nobody /"), null, null, members)
+        assertTrue(checkNotNull(unknown).grouped)
+
+        for (text in listOf("@npub1codex ", "@npub1codex", "@npub1codex\n", "@npub1codex\n/")) {
+            val draft = typed(text)
+            val shortcut = composerAgentCommandList(listOf(claude, codex), draft, text, null, members)
+            assertEquals(listOf(codex), checkNotNull(shortcut).matches)
+            assertEquals("@npub1codex /model ", shortcut.pick(text, codex, model, members).text)
+        }
+        val onNextLine = composerAgentCommandList(listOf(claude, codex), typed("@npub1codex\n/"), null, null, members)
+        assertEquals(listOf(codex), checkNotNull(onNextLine).matches)
+    }
+
+    /** A known agent without usable commands keeps other agents from taking over its mention. */
+    @Test
+    fun knownAgentWithoutCommandsNeverOffersAnotherAgentsRows() {
+        val field = typed("@npub1codex /")
+        val mentionOnly = typed("@npub1codex")
+        for (unavailable in listOf(emptyList(), listOf(AgentSessionCommand("invalid name", "", null)))) {
+            val commands = listOf(claude, codex.copy(commands = unavailable))
+            assertNull(composerAgentCommandList(commands, field, null, null, members))
+            assertNull(composerAgentCommandList(commands, field, field.text, null, members))
+            assertNull(composerAgentCommandList(commands, mentionOnly, mentionOnly.text, null, members))
+        }
+    }
+
+    /** A known agent without a roster entry keeps its draft mention and offers no pick. */
+    @Test
+    fun departedAgentCannotBeReplacedInAnExistingDraft() {
+        val departedNpub = "npub1hwamhwamhwamhwamhwamhwamhwamhwamhwamhwamhwamhwamhwasxw04hu"
+        val departed = AgentCommandSet("bb".repeat(32), "", emptyList())
+        val field = typed("@$departedNpub /")
+        val commands = listOf(claude, departed)
+        assertNull(composerAgentCommandList(commands, field, null, null, emptyList()))
+        assertNull(composerAgentCommandList(commands, field, field.text, null, emptyList()))
+        assertEquals(listOf(claude), checkNotNull(composerAgentCommandList(commands, field, null)).matches)
+        val unknown = composerAgentCommandList(listOf(claude), field, null, null, members)
+        assertEquals(listOf(claude), checkNotNull(unknown).matches)
+    }
+
     @Test
     fun shortcutIsOfferedOnlyWithAnAgentAndNeverWhileEditing() {
         assertEquals(setOf(ComposerShortcut.Commands), composerAgentCommandShortcuts(listOf(claude), editing = false))
@@ -279,15 +330,17 @@ class ComposerAgentCommandsTest {
         state.close()
         assertFalse(state.listOpen)
 
-        // Reopening bare `/` (e.g. from Manual mode or after Back) and tapping `/` again clears `/` and closes.
+        // Over a `/` the user typed, tapping again closes the list but keeps their `/`.
         draft = typed("/")
         assertTrue(state.onShortcut(draft) { draft = it })
         assertEquals(typed("/"), draft)
         state.listOpen = composerAgentCommandList(commands, draft, state.openedOver, state.dismissedOver) != null
         assertTrue(state.listOpen)
         assertFalse(state.onShortcut(draft) { draft = it })
-        assertEquals(TextFieldValue("", TextRange(0)), draft)
+        assertEquals(typed("/"), draft)
         assertFalse(state.listOpen)
+        assertNull(composerAgentCommandList(commands, draft, state.openedOver, state.dismissedOver))
+        state.close()
 
         // Opening over an active `@mention` query sets openedOver so commands take priority over mentions.
         draft = typed("@ali")
