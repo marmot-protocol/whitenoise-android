@@ -2,13 +2,14 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
@@ -36,6 +37,7 @@ import dev.ipf.whitenoise.android.ui.common.APP_MOTION_CLOSE_MILLIS
 import dev.ipf.whitenoise.android.ui.common.APP_MOTION_OPEN_MILLIS
 import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.common.withTransitionClock
 
 internal const val FOCUSED_ACTION_DISCLOSURE_TEST_TAG = "focused-action-disclosure"
 
@@ -194,11 +196,13 @@ internal fun rememberFocusedActionReveal(showingAll: Boolean): FocusedActionReve
     val progress =
         if (rememberSystemAnimationsEnabled()) {
             val duration = if (showingAll) APP_MOTION_OPEN_MILLIS else APP_MOTION_CLOSE_MILLIS
-            animateFloatAsState(
-                target,
-                tween(duration, easing = DisclosureResizeEasing),
-                label = "focused-action-reveal",
-            )
+            val reveal = remember { Animatable(target) }
+            LaunchedEffect(target) {
+                if (reveal.value != target) {
+                    withTransitionClock { reveal.animateTo(target, tween(duration, easing = DisclosureResizeEasing)) }
+                }
+            }
+            reveal.asState()
         } else {
             rememberUpdatedState(target)
         }

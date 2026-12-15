@@ -79,6 +79,16 @@ internal class ComposerEditPreviewCapture {
     var borderColor: Color = Color.Transparent
     var strokeWidthPx: Float = 0f
     var cornerRadiusPx: Float = 0f
+
+    /** Depth of the footer and last line in the measured compact preview, including font scaling. */
+    fun lastLineDepth(): Float? {
+        val frame = frameBoundsOnScreen
+        val text = textBoundsOnScreen
+        val layout = textLayout?.takeIf { it.lineCount > 0 }
+        if (frame == null || text == null || layout == null) return null
+        val top = text.top + layout.getLineTop(layout.lineCount - 1)
+        return (frame.bottom - top).takeIf { it > 0f && it <= frame.height }
+    }
 }
 
 /** Presentation-only snapshot captured on Edit tap; lives for at most one flight. */

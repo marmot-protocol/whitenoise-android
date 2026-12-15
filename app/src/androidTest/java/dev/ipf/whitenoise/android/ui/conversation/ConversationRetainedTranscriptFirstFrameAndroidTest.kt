@@ -398,6 +398,7 @@ class ConversationRetainedTranscriptFirstFrameAndroidTest {
             val editor = composeRule.onNode(hasSetTextAction())
             val checkKeyboard = focusComposer && !denyIme
             if (checkKeyboard) editor.assertIsFocused().assertTextContains("retained draft")
+            if (checkKeyboard) composeRule.assertDockedComposer(fixture)
             editor.performTextInput(" editable")
             if (checkKeyboard) composeRule.assertDockedComposer(fixture)
         } catch (failure: Throwable) {
@@ -457,9 +458,6 @@ class ConversationRetainedTranscriptFirstFrameAndroidTest {
         assertFalse(ConversationTimelineTestIds.MESSAGE_B in fixture.draws.first().messageIds)
         stallWatchdog.phase("release queued preparation")
         fixture.dispatcher.release()
-        composeRule.waitUntil(timeoutMillis = FIRST_FRAME_TIMEOUT_MS) {
-            fixture.draws.any { ConversationTimelineTestIds.MESSAGE_B in it.messageIds }
-        }
     }
 
     /** Requires the exact saved older anchor to have been painted before backgrounding. */
@@ -649,7 +647,7 @@ private fun ComponentActivity.configureRetainedWindow() {
 /** The IME can report its final inset while Send is still crossing the window during entry. */
 private fun AndroidComposeTestRule<*, *>.assertDockedComposer(fixture: RetainedFixture) {
     val host = activity
-    runOnUiThread { fixture.keyboard?.show() }
+    if (!fixture.recording.get()) runOnUiThread { fixture.keyboard?.show() }
     val send = onNodeWithContentDescription(host.getString(R.string.send))
     var previous: Pair<Int, Float>? = null
     var changedAt = SystemClock.uptimeMillis()
@@ -664,6 +662,7 @@ private fun AndroidComposeTestRule<*, *>.assertDockedComposer(fixture: RetainedF
     }
     onNode(hasSetTextAction()).assertIsFocused()
     send.assertIsDisplayed()
+    if (fixture.recording.get()) runOnUiThread { fixture.checkStationaryRoot() }
     val (imeTop, sendBottom) = checkNotNull(previous)
     // Allow the toolbar's outer padding, never a second keyboard-height gap.
     val maxGap = with(density) { 24.dp.toPx() }

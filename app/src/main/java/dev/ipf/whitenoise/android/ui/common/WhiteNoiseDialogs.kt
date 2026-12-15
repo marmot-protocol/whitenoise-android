@@ -55,7 +55,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 
-private object ChoiceDialogDefaults {
+internal object ChoiceDialogDefaults {
     /** AlertDialog owns a 24 dp content inset; rows extend 16 dp into it and keep an 8 dp gutter. */
     val RowOverhang = 16.dp
 

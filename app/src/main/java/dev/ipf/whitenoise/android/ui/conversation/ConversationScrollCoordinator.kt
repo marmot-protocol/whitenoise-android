@@ -50,7 +50,8 @@ internal class ConversationScrollCoordinator(
     private val intentLifetime = StalenessGuard()
     private var activeCommand: Job? = null
     private val foregroundRestoreLifetime = StalenessGuard()
-    private var foregroundSnapshot by mutableStateOf<ConversationForegroundSnapshot?>(null)
+    internal var foregroundSnapshot by mutableStateOf<ConversationForegroundSnapshot?>(null)
+        private set
 
     var mode by mutableStateOf(settledMode)
         private set
@@ -215,9 +216,8 @@ internal class ConversationScrollCoordinator(
         get() = foregroundSnapshot != null
 
     /**
-     * Opens the freshness draw gate while keeping the captured snapshot, so the next settled geometry can still apply
-     * the one deferred correction. User intent, navigation, and disposal discard the retained snapshot through the
-     * existing cancellation paths.
+     * Lets the transcript draw while keeping the paused geometry for keyboard and anchor restoration.
+     * User intent, navigation and disposal still discard this snapshot.
      */
     fun releaseForegroundRestoreGate(token: ConversationForegroundRestoreToken) {
         if (!foregroundRestoreLifetime.isCurrent(token.revision)) return

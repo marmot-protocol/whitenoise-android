@@ -62,6 +62,7 @@ internal data class FocusedLiftContainerStyle(
     val borderWidth: Dp = 1.dp,
     val cornerRadius: Dp = DefaultFocusedBubbleCornerRadius,
     val lockSourceWidth: Boolean = true,
+    val lastLineDepth: () -> Float? = { null },
 )
 
 /** Matches the preview to the actual source drawing across the host and popup windows. */
@@ -426,7 +427,7 @@ private fun ContentDrawScope.drawCompactingRoundedBubble(
         drawPath(shapePath, containerStyle.fillColor)
     }
     clipPath(shapePath) {
-        this@drawCompactingRoundedBubble.drawLiftContent(source, bounds, frame, containerStyle?.fillColor)
+        this@drawCompactingRoundedBubble.drawLiftContent(source, bounds, frame, containerStyle)
     }
     if (containerStyle != null && containerStyle.borderColor.isSpecified && containerStyle.borderWidth > 0.dp) {
         val strokePx = containerStyle.borderWidth.toPx()
@@ -447,18 +448,18 @@ private fun ContentDrawScope.drawLiftContent(
     source: FocusedMessageSource?,
     bounds: Rect,
     frame: FocusedLiftFrame,
-    featherColor: Color? = null,
+    style: FocusedLiftContainerStyle? = null,
 ) {
     drawLiftLayer(bounds, frame.opacity) {
         val hasSource = source != null && source.drawingWidth > 0
         when {
             hasSource && !frame.showPreview && frame.previewBlend <= 0f -> {
                 source.drawTravelPicture(this, bounds)
-                drawCompactBottomFeather(bounds, frame.compactTravel, featherColor)
+                drawCompactBottomFeather(bounds, frame.compactTravel, style)
             }
             hasSource && !frame.showPreview && frame.previewBlend < 1f -> {
                 source.drawTravelPicture(this, bounds)
-                drawCompactBottomFeather(bounds, frame.compactTravel, featherColor)
+                drawCompactBottomFeather(bounds, frame.compactTravel, style)
                 drawLiftLayer(bounds, frame.previewBlend) {
                     withTransform({ translate(bounds.left, bounds.top) }) {
                         this@drawLiftContent.drawContent()
@@ -477,16 +478,16 @@ private fun ContentDrawScope.drawLiftContent(
 }
 
 /**
- * Feathers the bottom edge of a compacting text bubble into [featherColor] so outgoing lines dissolve
+ * Feathers the bottom edge of a compacting text bubble into the bubble fill so outgoing lines dissolve
  * softly instead of clipping mid-glyph and the source's bottom line clears before the ellipsized footer fades in.
  */
-private fun DrawScope.drawCompactBottomFeather(
+internal fun DrawScope.drawCompactBottomFeather(
     bounds: Rect,
     compactTravel: Float,
-    featherColor: Color?,
+    style: FocusedLiftContainerStyle?,
 ) {
-    val color = featherColor?.takeIf { it.isSpecified }
-    if (color == null || compactTravel <= 0f || bounds.height <= 0f) return
+    if (style == null || !style.fillColor.isSpecified || compactTravel <= 0f) return
+    val color = style.fillColor
     val baseHeightPx = FocusedCompactFeatherTravelHeight.toPx()
     val handoffHeightPx = FocusedCompactFeatherHandoffHeight.toPx()
     val handoffRamp = focusedRamp(compactTravel, FOCUSED_COMPACT_FEATHER_SETTLE_START, 1f)
@@ -494,8 +495,16 @@ private fun DrawScope.drawCompactBottomFeather(
     val featherHeight =
         ((baseHeightPx + (handoffHeightPx - baseHeightPx) * handoffRamp) * entryRamp)
             .coerceAtMost(bounds.height * FOCUSED_COMPACT_FEATHER_MAX_RATIO)
-    if (featherHeight <= 0f) return
-    val top = bounds.bottom - featherHeight
+    // Finish covering the old line before the ellipsis appears. Leave all earlier lines intact.
+    val depth = style.lastLineDepth()?.coerceIn(0f, bounds.height) ?: 0f
+    val coverRamp = if (depth > 0f) handoffRamp else 0f
+    val covered = depth * coverRamp
+    val end = bounds.bottom - covered
+    val top = (end - featherHeight * (1f - coverRamp * 0.9f)).coerceAtLeast(bounds.top)
+    if (end <= top) {
+        drawRect(color, bounds.topLeft, bounds.size)
+        return
+    }
     drawRect(
         brush =
             Brush.verticalGradient(
@@ -503,10 +512,10 @@ private fun DrawScope.drawCompactBottomFeather(
                 FOCUSED_COMPACT_FEATHER_MID_STOP to color.copy(alpha = FOCUSED_COMPACT_FEATHER_MID_ALPHA),
                 1f to color,
                 startY = top,
-                endY = bounds.bottom,
+                endY = end,
             ),
         topLeft = Offset(bounds.left, top),
-        size = Size(bounds.width, featherHeight),
+        size = Size(bounds.width, bounds.bottom - top),
     )
 }
 
