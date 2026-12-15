@@ -7799,6 +7799,17 @@
             <sha256 value="7466339be3325c8645711d63c9cc65357dc9ecded62cff86d302e81a172e5efd" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="com.github.ajalt.clikt" name="clikt-core-jvm" version="5.0.2">
+         <artifact name="clikt-core-jvm-5.0.2.module">
+            <sha256 value="2016cc15ab9bbf50ab36a60f481973535523ebd32cd1bae103998a60d9b19c38" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="clikt-core-jvm-5.0.2.pom">
+            <sha256 value="394338ffe9b64c1e1a0f3376e16e135e397c1f543ce89a7c1b820847a69db1f4" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="clikt-jvm.jar">
+            <sha256 value="18b2df30a3395a37823ec432375a15b485d292b6575e30ef184cc9e7c07d8b87" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="com.github.ajalt.clikt" name="clikt-core-jvm" version="5.1.0">
          <artifact name="clikt-core-jvm-5.1.0.module">
             <sha256 value="3c699c873aff8e2b2b6cd7cd22cc549eea4293278f38f531ac3317632d77b4c2" origin="Independent official supplier audit" />
@@ -7808,6 +7819,14 @@
          </artifact>
          <artifact name="clikt-jvm.jar">
             <sha256 value="7f78049fa8159bac05ce09ddef4313248d4cad0014a744214c1150d14e3661e7" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="com.github.ajalt.clikt" name="clikt-core" version="5.0.2">
+         <artifact name="clikt-core-5.0.2.module">
+            <sha256 value="c1ac6535f361e6cb80510b2fcf37cc8f54a48911522ae9ec62cef71dc2021af9" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="clikt-core-5.0.2.pom">
+            <sha256 value="f8e05e607d2883ef2ff115afadbe094f03f9f4799b3cc691892c235b8c5c8d58" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="com.github.ajalt.clikt" name="clikt-core" version="5.1.0">
@@ -7828,6 +7847,9 @@
          <artifact name="clikt-mordant-jvm-sources.jar">
             <sha256 value="c6d420f7d4d1064444d3290dad435eba1a1164f3f87cf6b20a99fc0d48e0ed4d" origin="Independent official supplier audit" />
          </artifact>
+         <artifact name="clikt-mordant-jvm.jar">
+            <sha256 value="0835107b51d57214d5a2e15d4b214fdd66b3eee5bb3acf96ff35b23bd4a36cde" origin="Independent official supplier audit" />
+         </artifact>
       </component>
       <component group="com.github.ajalt.clikt" name="clikt" version="5.0.2">
          <artifact name="clikt-5.0.2.module">
@@ -7835,6 +7857,120 @@
          </artifact>
          <artifact name="clikt-5.0.2.pom">
             <sha256 value="a1fb753547504a9fd7521fa730dd4f67097571667cadff75382986c389175b66" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="com.github.ajalt.colormath" name="colormath-jvm" version="3.6.0">
+         <artifact name="colormath-jvm-3.6.0.module">
+            <sha256 value="3fa76730f989e0284df182fcec85620d9b48ae3221398841ac6caf88462f62f8" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="colormath-jvm-3.6.0.pom">
+            <sha256 value="f03c35d505110d0673345f4740e55bcd976a9a9fa5a1b13caa2ad398f3bc1e5d" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="colormath-jvm.jar">
+            <sha256 value="59f741adfe62053066782d8b1a45afd06685a4bc64b33277e54876b993ed885c" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="com.github.ajalt.colormath" name="colormath" version="3.6.0">
+         <artifact name="colormath-3.6.0.module">
+            <sha256 value="6907aa497adb9af63812c75366389ced3e6bb8bee80e7b239adb4c53673f8884" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="colormath-3.6.0.pom">
+            <sha256 value="ce1ded8c0db9f4bc4d3634bae159fd8d5bb6a960f2cd3b96a00c8f0e79ce640b" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="com.github.ajalt.mordant" name="mordant-core-jvm" version="3.0.1">
+         <artifact name="mordant-core-jvm-3.0.1.module">
+            <sha256 value="e4744c471074e5ecd4161f7070b4594df00ef178af044265905e5ed1ceb5ac92" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="mordant-core-jvm-3.0.1.pom">
+            <sha256 value="d5896de5e34a9d56ab2786398b260724b181f39cc0508cbb2a1f7e886cd25d87" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="mordant-jvm.jar">
+            <sha256 value="9cf9b46d1f49f2d6cf2635462b29dc59e0c29b1fb2f085b3312888bbe9c7cd31" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="com.github.ajalt.mordant" name="mordant-core" version="3.0.1">
+         <artifact name="mordant-core-3.0.1.module">
+            <sha256 value="05697ac5c055f14876709fd4e9fd5e8c3d15a61ac77ac572f916449932a08c2f" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="mordant-core-3.0.1.pom">
+            <sha256 value="021dd801d29d58996a0c9bffbb1f151d6907cad536d2cc8d1a7a07b9c93850da" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="com.github.ajalt.mordant" name="mordant-jvm-ffm-jvm" version="3.0.1">
+         <artifact name="mordant-jvm-ffm-jvm-3.0.1.module">
+            <sha256 value="884d71fcb7c1010ae6d75aa891ae54a989861154b07f1215cd545f0e4837e15d" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="mordant-jvm-ffm-jvm-3.0.1.pom">
+            <sha256 value="6b36e7661ad828de03a28992d8ae96256ceadf3fda128f8ec489a8d65bbbac53" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="mordant-jvm-ffm-jvm.jar">
+            <sha256 value="2041c2f5f7b87095b115cb19155ee9257451854d08e5b8671165b43bc7e114cf" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="com.github.ajalt.mordant" name="mordant-jvm-ffm" version="3.0.1">
+         <artifact name="mordant-jvm-ffm-3.0.1.module">
+            <sha256 value="d85ae0fb49fb6d714789b43f31b567528c9b8adf86d0ebb98694a41a91e09a67" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="mordant-jvm-ffm-3.0.1.pom">
+            <sha256 value="fccce92fc1a19f1633806843cae5532c8c7fd984a793145b6fbcb7894a64fecd" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="com.github.ajalt.mordant" name="mordant-jvm-graal-ffi-jvm" version="3.0.1">
+         <artifact name="mordant-jvm-graal-ffi-jvm-3.0.1.module">
+            <sha256 value="0d819b6bfbbca4ee97b33078668129690766aff948fc1c831788f4e034853ac3" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="mordant-jvm-graal-ffi-jvm-3.0.1.pom">
+            <sha256 value="0a6f792f1c936095f8746991d64da8b3ff8409acde3948abe5de2fd56888783a" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="mordant-jvm-graal-ffi-jvm.jar">
+            <sha256 value="6dd4bebc164aeacddacc8f98e8f871e00fd21ce7bc2eb0d18230ea83bddfc86a" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="com.github.ajalt.mordant" name="mordant-jvm-graal-ffi" version="3.0.1">
+         <artifact name="mordant-jvm-graal-ffi-3.0.1.module">
+            <sha256 value="aaefda20672483b3b0b260dd1ef1342ce6b34ece88bad6df39ae1b26050c8c0a" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="mordant-jvm-graal-ffi-3.0.1.pom">
+            <sha256 value="54089cac7f570b3a3ce31ddc083f8e460b3b103eb6a1733c9141351a068b47f3" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="com.github.ajalt.mordant" name="mordant-jvm-jna-jvm" version="3.0.1">
+         <artifact name="mordant-jvm-jna-jvm-3.0.1.module">
+            <sha256 value="78170d925d3baa758662f97633616390de90d42a2c94e3763eaa590576378e1e" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="mordant-jvm-jna-jvm-3.0.1.pom">
+            <sha256 value="fe15a8c64b47e07f2f99d883286e4efb14746245658746b2550f6f9688645f80" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="mordant-jvm-jna-jvm.jar">
+            <sha256 value="41063442c8891b2774536a9b87a5062a7fd20e6f1949974c6da72f49472d6f4d" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="com.github.ajalt.mordant" name="mordant-jvm-jna" version="3.0.1">
+         <artifact name="mordant-jvm-jna-3.0.1.module">
+            <sha256 value="727fb516234e8bafc92795e2ecbd0da3854d723a16c69842ac61920bf58879b9" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="mordant-jvm-jna-3.0.1.pom">
+            <sha256 value="c5bc648a4a9e2a6cf7f9d18024c8bf66b2180950e93f16083834c7bff3aa7861" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="com.github.ajalt.mordant" name="mordant-jvm" version="3.0.1">
+         <artifact name="mordant-jvm-3.0.1.module">
+            <sha256 value="a5e4f2312b7af420c6d832c303891c1a0d8637ccfa5a94d89f1146c4866980ba" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="mordant-jvm-3.0.1.pom">
+            <sha256 value="b009da4c37db8e1736b8482b44f209d82771ff1c8d3bdf946eb684d3b9ce9965" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="mordant-omnibus-jvm.jar">
+            <sha256 value="9ed3b976fcccc78da746d49866fa8ebb8f10530a93c544ea0420259a607dd95e" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="com.github.ajalt.mordant" name="mordant" version="3.0.1">
+         <artifact name="mordant-3.0.1.module">
+            <sha256 value="9492dc7f636026df2e9429229b9d807b5774d2e641510d90bf829bd2acb3b615" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="mordant-3.0.1.pom">
+            <sha256 value="0652b9b7d63492ba3c27c648900348651c5b28574402987b8fe2aa05496a91a4" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="com.github.ben-manes.caffeine" name="caffeine" version="2.9.3">
@@ -8232,11 +8368,6 @@
             <sha256 value="134de8ff81d245d730ffccedeafd5c7e4e84d405c5dfb6498555ebe5a00fea05" origin="Independent official supplier audit" />
          </artifact>
       </component>
-      <component group="com.google.firebase" name="firebase-bom" version="35.3.0">
-         <artifact name="firebase-bom-35.3.0.pom">
-            <sha256 value="a4193d3b5b5055c35ed79a476e5cb9717bfd3796c385f72e106bfda00fcb0951" origin="Independent official supplier audit" />
-         </artifact>
-      </component>
       <component group="com.google.firebase" name="firebase-common" version="23.0.0">
          <artifact name="firebase-common-23.0.0.aar">
             <sha256 value="f8595dd404aa37bb4a92824ffd7b0325428432079ce4908ea3f97af1c6b33f0f" origin="Independent official supplier audit" />
@@ -8315,14 +8446,6 @@
             <sha256 value="82bb1f21109b8a75c19abc9a4fdc8067719d2c763991ccecb74aacc9065c56ae" origin="Independent official supplier audit" />
          </artifact>
       </component>
-      <component group="com.google.firebase" name="firebase-installations" version="20.0.1">
-         <artifact name="firebase-installations-20.0.1.aar">
-            <sha256 value="cdd2c0c5a8b83a8890ae1290eb2bf69084701c52e7e49054a1258f8b7a0eb093" origin="Independent official supplier audit" />
-         </artifact>
-         <artifact name="firebase-installations-20.0.1.pom">
-            <sha256 value="720249266293342a10591a897f0296acca61b5b993285477bc94516e14f8407a" origin="Independent official supplier audit" />
-         </artifact>
-      </component>
       <component group="com.google.firebase" name="firebase-measurement-connector" version="19.0.0">
          <artifact name="firebase-measurement-connector-19.0.0.aar">
             <sha256 value="dba74d6bf94647ee397bf7afb2ab07f6fe8d13157e56785fa540a2a13ed82c99" origin="Independent official supplier audit" />
@@ -8353,14 +8476,6 @@
          </artifact>
          <artifact name="firebase-messaging-26.0.2.pom">
             <sha256 value="6346ab4a84c256ffd69ab244ebe9ec7879b34f64781ed97699d1a690a827eca6" origin="Independent official supplier audit" />
-         </artifact>
-      </component>
-      <component group="com.google.firebase" name="firebase-messaging" version="26.0.3">
-         <artifact name="firebase-messaging-26.0.3.aar">
-            <sha256 value="ba602eaf3086ec20423470d32936899e00ce18ef981bf64c658c7a6c0869a886" origin="Independent official supplier audit" />
-         </artifact>
-         <artifact name="firebase-messaging-26.0.3.pom">
-            <sha256 value="fc08adcc4909ad48c246fdf36375b6366a4e2e3a93ce4a87556ff9a6ed0981f0" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="com.google.flatbuffers" name="flatbuffers-java" version="1.12.0">
@@ -10319,6 +10434,14 @@
             <sha256 value="1beb35cb4184e6c906a7e32eaebd852dd3da0a263962e99134ab945832394e28" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="net.java.dev.jna" name="jna" version="5.14.0">
+         <artifact name="jna-5.14.0.jar">
+            <sha256 value="34ed1e1f27fa896bca50dbc4e99cf3732967cec387a7a0d5e3486c09673fe8c6" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="jna-5.14.0.pom">
+            <sha256 value="e04e25951501df25adc7b1dcdb6c53373c94897b84d3e14921292763ee07ae3d" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="net.java.dev.jna" name="jna" version="5.19.1">
          <artifact name="jna-5.19.1.aar">
             <sha256 value="b57125cb7d16253f0d65a80f7d3a4c3664effa711b8bdbb7f87fb572ce1624ed" origin="Independent official supplier audit" />
@@ -12106,6 +12229,11 @@
             <sha256 value="9124e34344dca9abea1e28618a83a3a714ed8fa193dac90bf73561aee177cf8b" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="org.jlleitschuh.gradle.ktlint" name="org.jlleitschuh.gradle.ktlint.gradle.plugin" version="15.0.1">
+         <artifact name="org.jlleitschuh.gradle.ktlint.gradle.plugin-15.0.1.pom">
+            <sha256 value="a8966cbc544e7b252ece20912713eed542bb063ff4dbed2a214b3e594659285b" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="org.jlleitschuh.gradle" name="ktlint-gradle" version="14.2.0">
          <artifact name="ktlint-gradle-14.2.0.jar">
             <sha256 value="58cc481b07bbadd75fd7e73cec34b5773c29d1633c256f2a23e6e678047278dc" origin="Independent official supplier audit" />
@@ -12115,6 +12243,17 @@
          </artifact>
          <artifact name="ktlint-gradle-14.2.0.pom">
             <sha256 value="b666a51dc238cf02235da03609ffb9390a0208be8e75ae0ba00a5918de66596d" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="org.jlleitschuh.gradle" name="ktlint-gradle" version="15.0.1">
+         <artifact name="ktlint-gradle-15.0.1.jar">
+            <sha256 value="a2d27728445a0605c772387d907494397951b3b4bc5bb6ad436361e9aea6ca79" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="ktlint-gradle-15.0.1.module">
+            <sha256 value="9867f82d193535f7cecb1fdd9dca7a23363a9bf444a70f56dc16b1560892e55b" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="ktlint-gradle-15.0.1.pom">
+            <sha256 value="2ced31eabef91da8ee03ec1bfaf09852dc0712f6d3e5a095aa075e49b343ad70" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="org.json" name="json" version="20260814">
