@@ -7,10 +7,12 @@ import dev.ipf.whitenoise.android.state.AccountResidueMatch
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.ResolvedSetting
 import dev.ipf.whitenoise.android.state.ScopedPreferenceKey
+import dev.ipf.whitenoise.android.state.ScopedSettingsOwners
 import dev.ipf.whitenoise.android.state.SettingOwner
 import dev.ipf.whitenoise.android.state.SettingScope
 import dev.ipf.whitenoise.android.state.SettingSource
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.migrate
 import dev.ipf.whitenoise.android.state.migrateScopedSettings
 import dev.ipf.whitenoise.android.state.overrideCount
 import dev.ipf.whitenoise.android.state.removeChatSettings
@@ -140,6 +142,34 @@ class TranslationScopedSettingsTest {
             } finally {
                 beforeImport.dispose()
             }
+        }
+
+    /** A shared legacy record still serves a claimant that appeared between the canonical commit and retirement. */
+    @Test
+    fun retirementWaitsForAClaimantOutsideTheOriginalImport() =
+        runBlocking {
+            val key = chatKey(ownerA.label)
+            val migration = TranslationLegacyImport.migration
+            val claimant = ownerA.copy(accountIdHex = ownerB.accountIdHex)
+            val marker = checkNotNull(ScopedPreferenceKey.encode(SettingScope.Account(ownerA), migration.markerId))
+            main.edit().putString(marker, "1").commit()
+            legacy
+                .edit()
+                .putInt("privacy_notice_version", 1)
+                .putString(key, "OFF")
+                .commit()
+            val store = appState().scopedSettings
+            val live = listOf(ownerA, claimant)
+
+            store.migrate(migration, listOf(ownerA), legacy) { ScopedSettingsOwners(live) }.getOrThrow()
+
+            assertTrue(legacy.contains(key))
+            assertNull(store.explicit(TRANSLATION_ENABLED_SETTING, SettingScope.Chat(ownerA, GROUP)))
+
+            store.migrate(migration, live, legacy).getOrThrow()
+
+            assertFalse(legacy.contains(key))
+            assertEquals(false, store.explicit(TRANSLATION_ENABLED_SETTING, SettingScope.Chat(claimant, GROUP)))
         }
 
     /** Account cleanup refreshes an unimported fallback when only the separate file had data for that label. */

@@ -186,7 +186,8 @@ internal fun ScopedSettingsMigration.accountRemovalEdit(
 
 /**
  * Removes the keys a committed import at [scope] replaced from the separate [legacy] file. It runs under the store's
- * lock, so it never races another import or a chat removal; malformed keys the import skipped stay for recovery.
+ * lock, so it never races another import or a chat removal. If a surviving account still needs an imported value,
+ * the separate keys remain for its import. Malformed keys the import skipped stay for recovery.
  */
 private suspend fun ScopedSettingsStore.retireLegacy(
     migration: ScopedSettingsMigration,
@@ -203,14 +204,14 @@ private suspend fun ScopedSettingsStore.retireLegacy(
         val live = current.owners.mapNotNullTo(mutableSetOf(), ScopedPreferenceKey::normalizedOwner)
         if (scope.owner?.let { it in live } == false) return@edit null
         val import = migration.importAt(scope, legacy.all, current.owners)
-        // An account that appeared after the canonical commit may still need this shared record.
+        if (import.retire.isEmpty()) return@edit null
         if (import.values.keys.any { it !in snapshot && importable(it, snapshot, migration, live) }) return@edit null
         if (!current.isCurrent()) {
             if (requireCurrent) throw ScopedSettingsOwnersChanged()
             return@edit null
         }
         legacy.removeCommitted(import.retire)
-        null
+        ScopedSettingsEdit()
     }
 }
 
