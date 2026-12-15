@@ -23,8 +23,10 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.ui.chats.CHAT_LIST_HEAD_INPUT_GATE_MILLIS
 import dev.ipf.whitenoise.android.ui.common.LocalWindowLayout
 import dev.ipf.whitenoise.android.ui.common.WindowLayout
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Rule
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -39,6 +41,9 @@ import org.robolectric.annotation.Config
  */
 @Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 class TwoPaneChatLayoutScreenshotTest : ShotsComposeV2Test() {
+    /** Pins dates and times to UTC, so baselines match on CI and on any developer's machine. */
+    @get:Rule val clock = ShotsClockRule()
+
     @Test fun listBesideEmptyPaneLight() = capture(darkTheme = false, openChat = false, name = "two_pane_empty_light")
 
     @Test fun listBesideEmptyPaneDark() = capture(darkTheme = true, openChat = false, name = "two_pane_empty_dark")
@@ -121,6 +126,7 @@ class TwoPaneChatLayoutScreenshotTest : ShotsComposeV2Test() {
     @Config(qualifiers = "en-w1920dp-h1080dp-mdpi")
     fun desktopExchange() = captureExchange("two_pane_exchange_desktop_light", DpSize(1920.dp, 1080.dp))
 
+    /** Records an open chat with a real message exchange in [window] as the baseline [name]. */
     private fun captureExchange(
         name: String,
         window: DpSize,
@@ -128,6 +134,7 @@ class TwoPaneChatLayoutScreenshotTest : ShotsComposeV2Test() {
         darkTheme: Boolean = false,
     ) = capture(darkTheme = darkTheme, openChat = true, name = name, window = window, cutout = cutout, exchange = true)
 
+    /** Records the shell in [window], optionally with a chat open and a display cutout, as the baseline [name]. */
     private fun capture(
         darkTheme: Boolean,
         openChat: Boolean,
@@ -179,6 +186,7 @@ class TwoPaneChatLayoutScreenshotTest : ShotsComposeV2Test() {
         }
     }
 
+    /** Opens the fixture's target chat and waits until its transcript has rendered. */
     private fun openAndSettleChat(
         fixture: ReturnFixture,
         holder: MainShellStateHolder,

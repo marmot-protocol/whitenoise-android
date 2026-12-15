@@ -97,6 +97,7 @@ class ChatPaneSplitTest {
         separating: Boolean,
     ) = WindowFold(start.dp, end.dp, separating)
 
+    /** Runs [chatPaneSplit] for a [width]dp window with the given folds, direction, height class and insets. */
     private fun split(
         width: Int,
         vararg folds: WindowFold,

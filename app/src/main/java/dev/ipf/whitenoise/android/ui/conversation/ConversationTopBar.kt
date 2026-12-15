@@ -258,7 +258,7 @@ internal fun ConversationTopBar(
                                 .toDp()
                         } /
                             BASE_TITLE_SIZE
-                    val shortcutCapacity = headerShortcutCapacity(maxWidth, titleScale)
+                    val shortcutCapacity = conversationHeaderShortcutCapacity(maxWidth, titleScale)
                     TopAppBar(
                         modifier = Modifier.testTag(CONVERSATION_TOP_BAR_TAG),
                         expandedHeight =

@@ -32,6 +32,7 @@ class WidePaneBubbleWidthScreenshotTest : WideGroupMessagesTestFixtures() {
 
     @get:Rule val clock = ShotsClockRule()
 
+    /** Restores the global Wide default and releases the poll fixture's controller. */
     @After
     fun releaseController() {
         pollState.updateWideGroupMessagesGlobalDefault(false)
@@ -58,6 +59,7 @@ class WidePaneBubbleWidthScreenshotTest : WideGroupMessagesTestFixtures() {
     @Test
     fun tabletPaneRtlLarge() = capture("wide_pane_bubbles_rtl_large", dark = true, amoled = true, rtl = true)
 
+    /** Asserts both long bubbles, incoming and outgoing, are exactly [MessageBubbleMaxWidth] wide. */
     private fun assertCappedBubbles(wide: Boolean) {
         pollState.updateWideGroupMessagesGlobalDefault(wide)
         nameIncomingSender()
@@ -75,6 +77,7 @@ class WidePaneBubbleWidthScreenshotTest : WideGroupMessagesTestFixtures() {
         controller.onCleared()
     }
 
+    /** Records the [rows] transcript in a tablet-wide pane as the baseline [name]. */
     private fun capture(
         name: String,
         dark: Boolean,
@@ -101,6 +104,7 @@ class WidePaneBubbleWidthScreenshotTest : WideGroupMessagesTestFixtures() {
         controller.onCleared()
     }
 
+    /** Two incoming and two outgoing messages, one long and one short on each side. */
     private fun rows() =
         listOf(
             message(

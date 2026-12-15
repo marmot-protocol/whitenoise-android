@@ -41,6 +41,7 @@ class MessageBubbleLayoutTest {
         )
     }
 
+    /** The column narrows with rows under 608dp and stays at the 560dp cap from there up, with or without a photo. */
     @Test
     fun bubbleColumnStopsAtTheReadingWidthInWidePanes() {
         assertEquals(

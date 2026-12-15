@@ -30,6 +30,10 @@ internal val MessageBubbleSenderAvatarSlotWidth = WhiteNoiseSizes.AvatarCompact
  */
 internal val MessageBubbleMaxWidth = 560.dp
 
+/**
+ * Width a bubble column may take in a [containerWidth] row: what is left after the sender photo slot and
+ * the larger of the selection and opposite-side gutters, capped at [MessageBubbleMaxWidth].
+ */
 internal fun messageBubbleColumnMaxWidth(
     containerWidth: Dp,
     selectionGutterWidth: Dp,

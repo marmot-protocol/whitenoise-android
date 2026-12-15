@@ -36,9 +36,10 @@ internal const val TWO_PANE_LIST_TAG = "two_pane_list"
 internal const val CONVERSATION_PANE_PLACEHOLDER_TAG = "conversation_pane_placeholder"
 
 /**
- * Whether the chat list is on screen beside the conversation. The list is then the way back, so the
- * conversation header drops its back arrow, as in Material's list-detail layout. System Back is
- * unchanged: beside the list it leaves the app, as it does from the list (#3685).
+ * Whether the frame is split, with a main destination (usually the chat list) beside the conversation.
+ * That pane is then the way back, so the conversation header drops its back arrow, as in Material's
+ * list-detail layout. System Back is unchanged: beside the list it leaves the app, as it does from the
+ * list (#3685).
  */
 internal val LocalChatListBesideConversation = compositionLocalOf { false }
 

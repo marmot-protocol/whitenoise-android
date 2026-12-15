@@ -32,15 +32,15 @@ internal fun ConversationTransientNoticeLayout(
 ) {
     val slot = rememberTopNoticeSlot()
     Column(modifier.fillMaxSize()) {
-        // Notices share the transcript's reading column on a very wide pane.
-        Column(Modifier.conversationReadingColumn()) {
-            TopNoticeRegion(
-                slot = slot,
-                notice = notice,
-                scope = accountRef?.let { ConversationNoticeDestination(it, groupIdHex) },
-            )
-            persistentNotice()
-        }
+        // Notices share the transcript's reading column on a very wide pane. The region stays a direct child
+        // of this column so its zIndex keeps a hanging confirmation drawn over the transcript.
+        TopNoticeRegion(
+            slot = slot,
+            modifier = Modifier.conversationReadingColumn(),
+            notice = notice,
+            scope = accountRef?.let { ConversationNoticeDestination(it, groupIdHex) },
+        )
+        Column(Modifier.conversationReadingColumn()) { persistentNotice() }
         Box(
             modifier = Modifier.fillMaxWidth().weight(1f),
             content = content,

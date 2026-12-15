@@ -183,10 +183,12 @@ class TwoPaneChatLayoutTest {
     @Config(qualifiers = "en-w915dp-h412dp-mdpi")
     fun theSplitLeavesRoomForTheListsCutout() = assertCutoutSplit(Insets.of(CUTOUT_PX, 0, 0, 0))
 
+    /** Right to left, the list is on the right, so a cutout on that edge is the list's. */
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w915dp-h412dp-mdpi")
     fun theSplitLeavesRoomForTheListsCutoutRightToLeft() = assertCutoutSplit(Insets.of(0, 0, CUTOUT_PX, 0))
 
+    /** Asserts a landscape phone with [cutout] on the list's edge gives the list the short-window share. */
     private fun assertCutoutSplit(cutout: Insets) {
         lateinit var view: View
         composeRule.setContent {
@@ -331,9 +333,11 @@ class TwoPaneChatLayoutTest {
     @Suppress("MaxLineLength")
     private fun inTranscript(text: String): SemanticsMatcher = hasText(text, substring = true) and !hasAnyAncestor(hasTestTag(TWO_PANE_LIST_TAG))
 
+    /** Whether [text] is anywhere in the conversation transcript. */
     @Suppress("MaxLineLength")
     private fun textShown(text: String): Boolean = composeRule.onAllNodes(inTranscript(text), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
+    /** Bounds of [text] in the conversation transcript. */
     @Suppress("MaxLineLength")
     private fun textBounds(text: String): DpRect = composeRule.onNode(inTranscript(text), useUnmergedTree = true).getUnclippedBoundsInRoot()
 
