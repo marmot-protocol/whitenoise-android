@@ -1,0 +1,242 @@
+package dev.ipf.whitenoise.android.ui.conversation.agent
+
+import android.os.Looper
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.ipf.marmotkit.BlockListSnapshotFfi
+import dev.ipf.marmotkit.BlockedUserFfi
+import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ConversationTimelineSubscriptionHandle
+import dev.ipf.whitenoise.android.state.TimelinePageOutcome
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRecordingFixtures.AGENT_ID
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRecordingFixtures.VIEWER_ID
+import kotlinx.coroutines.awaitCancellation
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * The chat's agent reads: which agents they cover, that every surface of a chat shares them, that a failed read keeps
+ * the last good one, also across a stop and restart, and that a new chat starts without the old chat's reads.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36])
+class ConversationAgentSessionsTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val harness = AgentTranscriptHarness()
+    private val tracked = mutableListOf<ConversationController>()
+
+    /** A session with slash commands, its running turn and a waiting approval. */
+    private val rows = AgentRecordingFixtures.load("claude_approval_denied", events = 4)
+
+    /** Clears every controller the test made. */
+    @After
+    fun tearDown() {
+        tracked.forEach { runCatching { it.onCleared() } }
+        tracked.clear()
+    }
+
+    /** The agents are the known ones and those a surface met, once each, without the viewer or blocked accounts. */
+    @Test
+    fun agentsJoinKnownAndMetWithoutViewerOrBlocked() {
+        val state = harness.appState("Claude")
+        val controller = harness.controller(state, group = true).also { tracked += it }
+        val met = "aa".repeat(32)
+        val sessions = ConversationAgentSessions(controller) { listOf(AGENT_ID, VIEWER_ID, AGENT_ID.uppercase()) }
+        sessions.see(listOf(met, met.uppercase()))
+        assertEquals(listOf(AGENT_ID, met), sessions.agents)
+
+        block(state, met)
+        assertEquals(listOf(AGENT_ID), sessions.agents)
+    }
+
+    /** Surfaces under the chat's provider share its reads instead of starting their own. */
+    @Test
+    fun providedSessionsAreShared() {
+        val state = harness.appState("Claude")
+        val controller = harness.controller(state, group = true).also { tracked += it }
+        val other = harness.controller(state, group = true).also { tracked += it }
+        var owner: ConversationAgentSessions? = null
+        var shared: ConversationAgentSessions? = null
+        var separate: ConversationAgentSessions? = null
+        composeRule.setContent {
+            val sessions = rememberAgentSessionsOwner(controller) { emptyList() }
+            owner = sessions
+            CompositionLocalProvider(LocalConversationAgentSessions provides sessions) {
+                shared = rememberConversationAgentSessions(controller)
+                separate = rememberConversationAgentSessions(other)
+            }
+        }
+        composeRule.waitForIdle()
+        assertSame(owner, shared)
+        assertNotSame(owner, separate)
+    }
+
+    /** A failed read, and its retry, keep the agent's last good read; the next success replaces it. */
+    @Test
+    fun failedReadsKeepTheLastGoodRead() {
+        val native = FakeAgentTimeline(rows)
+        val state = harness.appState("Claude", native.marmot())
+        val controller = harness.controller(state, group = true).also { tracked += it }
+        lateinit var sessions: ConversationAgentSessions
+        composeRule.setContent { sessions = rememberAgentSessionsOwner(controller) { listOf(AGENT_ID) } }
+        awaitReads { sessions.read(AGENT_ID) != null }
+        val good = checkNotNull(sessions.read(AGENT_ID))
+        assertTrue(AGENT_ID.lowercase() in sessions.attempted)
+
+        native.failing = true
+        composeRule.runOnIdle { sessions.refresh() }
+        awaitReads { native.failures > 1 }
+        assertSame(good, sessions.read(AGENT_ID))
+
+        val since = sessions.nextSerial
+        native.failing = false
+        composeRule.runOnIdle { sessions.refresh() }
+        awaitReads { (sessions.read(AGENT_ID)?.serial ?: 0L) >= since }
+        assertTrue(checkNotNull(sessions.read(AGENT_ID)).serial > good.serial)
+    }
+
+    /** A screen that stops and starts again keeps the agent's last session and turn while the first reads fail. */
+    @Test
+    fun restartKeepsTheLastGoodReadWhileReadsFail() {
+        val native = FakeAgentTimeline(rows)
+        val state = harness.appState("Claude", native.marmot())
+        val controller = harness.controller(state, group = true).also { tracked += it }
+        val owner = SessionsLifecycleOwner()
+        lateinit var sessions: ConversationAgentSessions
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                sessions = rememberAgentSessionsOwner(controller) { listOf(AGENT_ID) }
+            }
+        }
+        awaitReads { sessions.read(AGENT_ID) != null }
+        val good = checkNotNull(sessions.read(AGENT_ID))
+        assertNotNull(good.session)
+        assertNotNull(good.turn)
+
+        native.failing = true
+        composeRule.runOnIdle { owner.lifecycle.currentState = Lifecycle.State.CREATED }
+        val before = native.failures
+        composeRule.runOnIdle { owner.lifecycle.currentState = Lifecycle.State.STARTED }
+        awaitReads { native.failures > before + 1 }
+        assertSame(good, sessions.read(AGENT_ID))
+    }
+
+    /** A new chat starts without the old chat's reads and reads its own agents. */
+    @Test
+    fun aNewChatStartsEmpty() {
+        val native = FakeAgentTimeline(rows)
+        val state = harness.appState("Claude", native.marmot())
+        val first = harness.controller(state, group = true).also { tracked += it }
+        val second = harness.controller(state, group = true).also { tracked += it }
+        val chat = mutableStateOf(first)
+        lateinit var sessions: ConversationAgentSessions
+        composeRule.setContent { sessions = rememberAgentSessionsOwner(chat.value) { listOf(AGENT_ID) } }
+        awaitReads { sessions.read(AGENT_ID) != null }
+        val old = sessions
+
+        native.failing = true
+        composeRule.runOnIdle { chat.value = second }
+        awaitReads { native.failures > 0 }
+        assertNotSame(old, sessions)
+        assertNull(sessions.read(AGENT_ID))
+
+        native.failing = false
+        awaitReads { sessions.read(AGENT_ID) != null }
+    }
+
+    /** Once the overviews have loaded, a failed read keeps them while it is retried. */
+    @Test
+    fun overviewsKeepTheirReadsWhileAReadFails() {
+        val native = FakeAgentTimeline(rows)
+        val state = harness.appState("Claude", native.marmot())
+        val controller = harness.controller(state, group = true).also { tracked += it }
+        val page = TimelinePageFfi(rows.mapNotNull { it.projected }, hasMoreBefore = false, hasMoreAfter = false)
+        lateinit var sessions: ConversationAgentSessions
+        var load: AgentOverviewLoad? = null
+        composeRule.setContent {
+            sessions = rememberAgentSessionsOwner(controller) { listOf(AGENT_ID) }
+            CompositionLocalProvider(LocalConversationAgentSessions provides sessions) {
+                load = rememberAgentOverviews(state, controller, emptyList()) { FixedPage(page) }
+            }
+        }
+        awaitReads { !load?.overviews.isNullOrEmpty() }
+        val loaded = load?.overviews
+
+        native.failing = true
+        composeRule.runOnIdle { sessions.refresh() }
+        awaitReads { native.failures > 1 }
+        assertEquals(loaded, load?.overviews)
+        assertNotNull(sessions.read(AGENT_ID))
+    }
+
+    /** Blocks [agent] for the signed-in account. */
+    private fun block(
+        state: WhiteNoiseAppState,
+        agent: String,
+    ) = state.runtimeMirrors.blocks.install(
+        BlockListSnapshotFfi(revision = 1uL, users = listOf(BlockedUserFfi(agent, false, 1L))),
+        accountRef = checkNotNull(state.activeAccountRef),
+    )
+
+    /**
+     * Waits for [condition] while applying state writes, running the main looper and stepping the clock, so a read
+     * runs its throttle or retry delay and posts its result.
+     */
+    private fun awaitReads(condition: () -> Boolean) =
+        composeRule.waitUntil(TIMEOUT_MS) {
+            Snapshot.sendApplyNotifications()
+            shadowOf(Looper.getMainLooper()).idle()
+            composeRule.mainClock.advanceTimeBy(STEP_MS)
+            condition()
+        }
+
+    /** A lifecycle the test moves between started and stopped. */
+    private class SessionsLifecycleOwner : LifecycleOwner {
+        override val lifecycle = LifecycleRegistry(this).apply { currentState = Lifecycle.State.STARTED }
+    }
+
+    /** An activity page that stays at [page]. */
+    private class FixedPage(
+        private val page: TimelinePageFfi,
+    ) : ConversationTimelineSubscriptionHandle {
+        override fun snapshot(): TimelinePageFfi = page
+
+        override suspend fun nextWindow(): TimelinePageFfi? = awaitCancellation()
+
+        override suspend fun paginateBackwards(count: UInt): TimelinePageOutcome = TimelinePageOutcome.Advanced(page)
+
+        override suspend fun paginateForwards(count: UInt): TimelinePageOutcome = TimelinePageOutcome.Advanced(page)
+
+        override suspend fun cancel() = Unit
+
+        override fun close() = Unit
+    }
+
+    private companion object {
+        const val TIMEOUT_MS = 15_000L
+        const val STEP_MS = 100L
+    }
+}

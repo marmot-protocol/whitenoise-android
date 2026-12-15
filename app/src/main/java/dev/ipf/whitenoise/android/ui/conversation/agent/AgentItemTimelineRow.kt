@@ -151,7 +151,7 @@ private fun rememberTimelineActions(
         onSend = requests::send,
         sessionControls = context.sessionControls,
         approvalHolders =
-            rememberApprovalHolderKeys(agentItem, controller, appState)?.map {
+            rememberApprovalHolderKeys(agentItem, controller)?.map {
                 appState.displayNameForAccount(controller.conversationAccountRef, it)
             },
         secretAnswers = secretAnswersFor(controller, agentItem),

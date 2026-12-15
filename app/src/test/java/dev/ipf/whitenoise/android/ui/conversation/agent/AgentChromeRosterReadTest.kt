@@ -114,10 +114,10 @@ class AgentChromeRosterReadTest {
         }
         awaitReads { working.isNotEmpty() }
 
-        // A new message asks for a read, which fails.
+        // Loading the agent's other rows asks for a read, which fails, and so does its retry.
         native.failing = true
-        composeRule.runOnIdle { controller.timeline = chatRow() }
-        awaitReads { native.failures > 0 }
+        composeRule.runOnIdle { controller.timeline = rows.withoutTurn() }
+        awaitReads { native.failures > 1 }
         composeRule.waitForIdle()
         assertEquals(listOf(AGENT_ID), working.map { it.agentPubkeyHex })
 
@@ -141,7 +141,7 @@ class AgentChromeRosterReadTest {
         // A new version of the approval asks for a read, which fails.
         native.failing = true
         composeRule.runOnIdle { controller.timeline = rows.withoutSession().withApprovalVersion(2uL) }
-        awaitReads { native.failures > 0 && waiting.singleOrNull()?.version == 2L }
+        awaitReads { native.failures > 1 && waiting.singleOrNull()?.version == 2L }
         composeRule.waitForIdle()
         assertEquals(2L, waiting.single().version)
     }
@@ -193,8 +193,8 @@ class AgentChromeRosterReadTest {
             row.copy(projected = row.projected?.copy(agentItem = item.copy(version = version)))
         }
 
-    /** A timeline holding only a chat message. */
-    private fun chatRow() = AgentRecordingFixtures.load("claude_approval_denied", events = 0, prompt = "Stop?")
+    /** These rows without the turn row, as when it sits outside the loaded window. */
+    private fun List<TimelineMessage>.withoutTurn() = filterNot { it.projected?.agentItem?.itemType == "turn" }
 
     private companion object {
         const val TIMEOUT_MS = 15_000L

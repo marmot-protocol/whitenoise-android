@@ -14,9 +14,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,24 +62,20 @@ internal fun rememberAgentWaitingItems(
     val rawWaiting = rememberTimelineDerived(controller) { it.waitingAgentItems() }
     val account = controller.conversationAccountRef
     val waiting = rawWaiting.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
-    val group = controller.group.groupIdHex
     val agents = remember(waiting) { waiting.map { it.agentPubkeyHex }.distinctBy { it.lowercase() } }
     // A new session version can change rights while the waiting rows stay the same; its loaded row changes then.
     val loadedSessions = rememberTimelineDerived(controller, agents) { it.loadedSessionItems(agents) }
-    // A failed read keeps the sessions last read and is retried; another chat starts without them. A first read that
-    // fails still lets the loaded sessions count.
-    val sessions by key(controller) {
-        produceState<List<AgentItem>?>(null, waiting, loadedSessions, account, group) {
-            value =
-                if (waiting.isEmpty() || account == null) {
-                    emptyList()
-                } else {
-                    readUntilSuccess(onFailure = { if (value == null) value = emptyList() }) {
-                        appState.readAgentSessions(account, group, agents)
-                    }.sessions
-                }
+    // A failed read keeps the sessions last read and is retried; another chat starts without them. Once every waiting
+    // agent's first read has ended, even in failure, the loaded sessions count.
+    val chatSessions = rememberConversationAgentSessions(controller)
+    chatSessions.See(agents)
+    val keys = agents.map { it.lowercase() }
+    val sessions =
+        when {
+            waiting.isEmpty() || account == null -> emptyList()
+            chatSessions.attempted.containsAll(keys) -> keys.mapNotNull { chatSessions.read(it)?.session }
+            else -> null
         }
-    }
     val viewer = controller.conversationAccountIdHex
     // A member change can make a secret question answerable here or not, so the roster is a key too.
     val members = controller.members
