@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Empty composer hint in a group whose agent answers only messages that mention it or reply to it. Keep the instruction before %1$s so narrow screens cut only the agent's name. -->
-    <string name="composer_hint_mention_agent">Type @ to ask %1$s</string>
-    <!-- Empty composer hint in a group with several agents that answer only messages that mention them or reply to them. Keep the instruction first for narrow screens. -->
-    <string name="composer_hint_mention_agents">Type @ to ask an agent</string>
+    <!-- Empty composer hint in a group whose agent answers only messages that mention it or reply to it. Keep the instruction short and before %1$s so narrow and large-text composers cut only the agent's name. -->
+    <string name="composer_hint_mention_agent">@ to ask %1$s</string>
+    <!-- Empty composer hint in a group with several agents that answer only messages that mention them or reply to them. Keep the full phrase short enough to fit unclipped at 360 dp. -->
+    <string name="composer_hint_mention_agents">@ to ask agents</string>
     <!-- Spoken description of the composer's agent button while other agents work too. %1$s is the shown agent's description and %2$s lists the other working agents' names. -->
     <string name="agent_selector_description_also_working">%1$s. Also working: %2$s</string>
     <!-- Spoken description of the composer's agent button while it shows another agent and one waits for the viewer. %1$s is the shown agent's description and %2$s is the waiting agent's name. -->

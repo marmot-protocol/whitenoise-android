@@ -25,9 +25,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -47,6 +49,8 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.LocalComposerPlacehol
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -144,32 +148,59 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
     }
 
     /** A group whose agent answers only mentions and replies says how to ask it in the empty composer. */
-    @Test fun mentionHintLight() = recordMentionHint(dark = false, suffix = "light", entries = listOf(claude))
+    @Test fun mentionHintLight() = recordMentionHint(false, "light", listOf(claude), requiredVisiblePrefix = "@ to ask")
 
     /** The mention hint in the AMOLED theme. */
-    @Test fun mentionHintDark() = recordMentionHint(dark = true, suffix = "dark", entries = listOf(claude))
+    @Test fun mentionHintDark() = recordMentionHint(true, "dark", listOf(claude), requiredVisiblePrefix = "@ to ask")
 
-    /** A group with several mention-only agents keeps the instruction visible at 360 dp. */
-    @Test fun mentionHintMultiAgentLight() = recordMentionHint(false, "multi_light", listOf(claude, codex))
+    /** A group with several mention-only agents keeps the full instruction visible at 360 dp. */
+    @Test fun mentionHintMultiAgentLight() =
+        recordMentionHint(
+            dark = false,
+            suffix = "multi_light",
+            entries = listOf(claude, codex),
+            requiredVisiblePrefix = "@ to ask agents",
+            requireFullText = true,
+        )
 
     /** German keeps the instruction before the agent's name at 360 dp. */
     @Config(qualifiers = "de-w360dp-h780dp-xhdpi")
     @Test
-    fun mentionHintGermanLight() = recordMentionHint(dark = false, suffix = "de", entries = listOf(claude))
+    fun mentionHintGermanLight() =
+        recordMentionHint(
+            dark = false,
+            suffix = "de",
+            entries = listOf(claude),
+            requiredVisiblePrefix = "Mit @ fragen",
+        )
 
     /** Turkish keeps the instruction before the agent's name at 360 dp. */
     @Config(qualifiers = "tr-w360dp-h780dp-xhdpi")
     @Test
-    fun mentionHintTurkishLight() = recordMentionHint(dark = false, suffix = "tr", entries = listOf(claude))
+    fun mentionHintTurkishLight() =
+        recordMentionHint(
+            dark = false,
+            suffix = "tr",
+            entries = listOf(claude),
+            requiredVisiblePrefix = "@ ile sor",
+        )
 
-    /** At a large font scale, the mention hint keeps the instruction first and truncates only the trailing name. */
-    @Test fun mentionHintLargeFontLight() = recordMentionHint(false, "large_font", listOf(claude), fontScale = 1.3f)
+    /** At a large font scale, the mention hint keeps the full instruction visible and cuts only the trailing name. */
+    @Test fun mentionHintLargeFontLight() =
+        recordMentionHint(
+            dark = false,
+            suffix = "large_font",
+            entries = listOf(claude),
+            fontScale = 1.3f,
+            requiredVisiblePrefix = "@ to ask",
+        )
 
     /** Without a hint the empty composer keeps its usual Message placeholder. */
     @Test fun noHintKeepsTheMessagePlaceholder() {
         renderConversation(title = "Design review", subtitle = "3 members", entries = listOf(claude), popup = {})
         rule.onNodeWithText("Message", useUnmergedTree = true).assertExists()
-        rule.onNodeWithText("Type @ to ask Claude Code", useUnmergedTree = true).assertDoesNotExist()
+        val expectedHint = context.getString(R.string.composer_hint_mention_agent, claude.name)
+        rule.onNodeWithText(expectedHint, useUnmergedTree = true).assertDoesNotExist()
     }
 
     /** Records the group chat with Claude Code targeted and the agent menu open at its root. */
@@ -189,11 +220,14 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
     }
 
     /** Records a group chat whose mention-only agents compute the composer hint through [agentComposerHint]. */
+    @Suppress("LongParameterList") // Screenshot helper covering theme, locale, font scale and layout visibility.
     private fun recordMentionHint(
         dark: Boolean,
         suffix: String,
         entries: List<AgentSelectorEntry>,
         fontScale: Float = 1f,
+        requiredVisiblePrefix: String,
+        requireFullText: Boolean = false,
     ) {
         val slots = entries.map(::mentionOnlySlot)
         val expectedHint =
@@ -213,9 +247,37 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
                 agentComposerHint(slots, VIEWER_HEX) { key -> entries.first { it.pubkeyHex == key }.name }
             },
         )
-        rule.onNodeWithText(expectedHint, useUnmergedTree = true).assertExists()
+        assertMentionHintVisible(expectedHint, requiredVisiblePrefix, requireFullText)
         rule.onNodeWithText(context.getString(R.string.message), useUnmergedTree = true).assertDoesNotExist()
         rule.onNodeWithTag(ROOT_TAG).captureRoboImage("src/test/snapshots/agent_chrome_mention_hint_$suffix.png")
+    }
+
+    /** Verifies via [SemanticsActions.GetTextLayoutResult] that the rendered line shows [requiredVisiblePrefix]. */
+    private fun assertMentionHintVisible(
+        expectedHint: String,
+        requiredVisiblePrefix: String,
+        requireFullText: Boolean,
+    ) {
+        val node = rule.onNodeWithText(expectedHint, useUnmergedTree = true).assertExists()
+        val layouts = mutableListOf<TextLayoutResult>()
+        val invoked =
+            node
+                .fetchSemanticsNode()
+                .config[SemanticsActions.GetTextLayoutResult]
+                .action
+                ?.invoke(layouts) == true
+        assertTrue("Expected GetTextLayoutResult on composer hint '$expectedHint'", invoked && layouts.isNotEmpty())
+        val layout = layouts.single()
+        val ellipsized = layout.isLineEllipsized(0)
+        if (requireFullText) {
+            assertFalse("Expected full hint '$expectedHint' without ellipsis", ellipsized)
+        }
+        val visibleEnd = layout.getLineEnd(0, visibleEnd = true)
+        val visibleText = expectedHint.substring(0, visibleEnd)
+        assertTrue(
+            "Expected rendered hint '$visibleText' (ellipsized=$ellipsized) to show '$requiredVisiblePrefix'",
+            visibleText.startsWith(requiredVisiblePrefix),
+        )
     }
 
     /** Shows the conversation chrome with [entries] on the Agent button, [popup] open and optional hint provider. */
