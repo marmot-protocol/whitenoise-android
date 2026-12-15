@@ -522,54 +522,71 @@ internal class MediaDownloadIntegrationFixture(
     /** Emits an initial snapshot like a native feed: open until a job exists, silent after READY. */
     private fun subscription(key: String): AttachmentTransferSubscription {
         val initialSnapshot = AttachmentTransferSnapshotFfi(listOf(status(key)))
+        val cursor = FixtureSubscriptionCursor(initialSnapshot.items.single().state, emitAdmissionSnapshot)
+        val released = AtomicBoolean(false)
         return nativeStub(FixtureTransferFeed::class.java).also {
-            var initial = true
-            var admittedDelivered =
-                !emitAdmissionSnapshot ||
-                    initialSnapshot.items.single().state != AttachmentTransferStateFfi.NOT_REQUESTED
-            var pauseDelivered = false
-            var resumeDelivered = false
-            var readyDelivered = initialSnapshot.items.single().state == AttachmentTransferStateFfi.READY
-            val released = AtomicBoolean(false)
             it.onRelease = {
                 if (released.compareAndSet(false, true)) activeNativeSubscriptions.decrementAndGet()
             }
-            it.nextSnapshot = {
-                if (initial) {
-                    initial = false
-                    initialSnapshot
-                } else {
-                    if (readyDelivered) awaitCancellation()
-                    jobAdmissions.first { jobs[key] != null }
-                    val call = checkNotNull(jobs[key])
-                    call.observed.complete(Unit)
-                    if (!admittedDelivered) {
-                        admittedDelivered = true
-                    } else {
-                        val deliverPause =
-                            !pauseDelivered &&
-                                select {
-                                    call.result.onJoin { false }
-                                    call.pausedSignal.onJoin { true }
-                                }
-                        val deliverResume =
-                            !deliverPause &&
-                                pauseDelivered &&
-                                !resumeDelivered &&
-                                select {
-                                    call.result.onJoin { false }
-                                    call.resumedSignal.onJoin { true }
-                                }
-                        when {
-                            deliverPause -> pauseDelivered = true
-                            deliverResume -> resumeDelivered = true
-                            else -> call.result.await()
-                        }
+            it.nextSnapshot = { nextSubscriptionSnapshot(key, initialSnapshot, cursor) }
+        }
+    }
+
+    private suspend fun nextSubscriptionSnapshot(
+        key: String,
+        initialSnapshot: AttachmentTransferSnapshotFfi,
+        cursor: FixtureSubscriptionCursor,
+    ): AttachmentTransferSnapshotFfi {
+        if (cursor.takeInitial()) return initialSnapshot
+        if (cursor.readyDelivered) awaitCancellation()
+        jobAdmissions.first { jobs[key] != null }
+        val call = checkNotNull(jobs[key])
+        call.observed.complete(Unit)
+        cursor.awaitNextStep(call)
+        return AttachmentTransferSnapshotFfi(listOf(status(key))).also { snapshot ->
+            cursor.readyDelivered = snapshot.items.single().state == AttachmentTransferStateFfi.READY
+        }
+    }
+
+    private class FixtureSubscriptionCursor(
+        initialState: AttachmentTransferStateFfi,
+        emitAdmissionSnapshot: Boolean,
+    ) {
+        private var initial = true
+        private var admittedDelivered =
+            !emitAdmissionSnapshot || initialState != AttachmentTransferStateFfi.NOT_REQUESTED
+        private var pauseDelivered = false
+        private var resumeDelivered = false
+        var readyDelivered = initialState == AttachmentTransferStateFfi.READY
+
+        fun takeInitial(): Boolean = initial.also { initial = false }
+
+        suspend fun awaitNextStep(call: Call) {
+            if (!admittedDelivered) {
+                admittedDelivered = true
+                return
+            }
+            val deliverPause =
+                !pauseDelivered &&
+                    select {
+                        call.result.onJoin { false }
+                        call.pausedSignal.onJoin { true }
                     }
-                    AttachmentTransferSnapshotFfi(listOf(status(key))).also { snapshot ->
-                        readyDelivered = snapshot.items.single().state == AttachmentTransferStateFfi.READY
+            if (deliverPause) {
+                pauseDelivered = true
+                return
+            }
+            val deliverResume =
+                pauseDelivered &&
+                    !resumeDelivered &&
+                    select {
+                        call.result.onJoin { false }
+                        call.resumedSignal.onJoin { true }
                     }
-                }
+            if (deliverResume) {
+                resumeDelivered = true
+            } else {
+                call.result.await()
             }
         }
     }
