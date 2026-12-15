@@ -180,10 +180,15 @@ class TtsAutoReadStateTest {
             assertEquals(true, absent.scopedSettings.explicit(TTS_AUTO_READ_SETTING, survivorChat))
             assertEquals(false, absent.scopedSettings.explicit(TTS_AUTO_READ_SETTING, wipedChat))
             assertTrue(absent.scopedSettings.migrated(TtsAutoReadPreferences.migration, wipedAccount))
+
+            absent.removeScopedSettings(AccountResidueMatch.absentFrom(listOf(surviving))).getOrThrow()
             separate.restart()
             assertEquals(sharedChoice, separate.getStringSet(LEGACY_ON, mutableSetOf()))
             val reopened = appState(accounts = listOf(departing, surviving), appContext = wrappedContext)
+            reopened.migrateScopedSettings().getOrThrow()
+            assertEquals(true, reopened.scopedSettings.explicit(TTS_AUTO_READ_SETTING, wipedChat))
             assertFalse(reopened.clearWipedDrafts(departing.label))
+            assertEquals(cleanup, reopened.readAccountWipeCleanup { pendingFor(departing.label) })
 
             separate.failCommits = false
             assertTrue(reopened.clearWipedDrafts(departing.label))
