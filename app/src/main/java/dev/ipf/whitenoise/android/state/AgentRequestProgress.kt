@@ -29,8 +29,12 @@ internal class AgentRequestProgress(
         val admission: AgentRequestAdmission? = null,
         val deadline: Long? = null,
         val noResponse: Boolean = false,
-        val retryOf: String? = null,
-    )
+        val retryOf: AgentRequestAdmission? = null,
+    ) {
+        // A pending retry hides the note but still accepts a receipt for the previous attempt.
+        val expired: AgentRequestAdmission? get() = if (noResponse) admission else retryOf
+        val trackedId: String? get() = (admission ?: retryOf)?.eventId
+    }
 
     private val pending = mutableStateMapOf<String, Pending>()
     private val modelChanges = mutableStateMapOf<String, AgentModelChange>()
@@ -190,11 +194,11 @@ internal class AgentRequestProgress(
 
     /** Keep listening for authenticated settlements after the timer has released the controls. */
     val hasAdmittedRequests: Boolean
-        get() = hasPendingDeliveries || pending.values.any { it.noResponse }
+        get() = hasPendingDeliveries || pending.values.any { it.expired != null }
     val admittedEventIds: Set<String>
         get() =
             (
-                pending.values.mapNotNull { it.admission?.eventId } +
+                pending.values.mapNotNull { it.trackedId } +
                     modelChanges.values
                         .filter { it.status == AgentModelChangeStatus.Pending }
                         .mapNotNull { it.eventId }
@@ -218,29 +222,28 @@ internal class AgentRequestProgress(
         rowId: String,
         agent: String,
     ) {
-        pending[rowId] = Pending(agent, retryOf = expiredId(rowId))
+        val previous = pending[rowId]?.takeIf { it.agent == agent }
+        pending[rowId] = Pending(agent, retryOf = previous?.expired)
     }
 
-    /**
-     * Records the admitted event for a sending row, or forgets the request when `admission` is null, and ignores rows
-     * that are no longer pending.
-     */
+    /** A failed retry restores the previous unanswered event unless a late receipt already cleared it. */
     fun completeAdmission(
         rowId: String,
         admission: AgentRequestAdmission?,
     ) {
         val request = pending[rowId] ?: return
-        if (admission == null) pending.remove(rowId) else pending[rowId] = admitted(rowId, request.agent, admission)
+        when {
+            admission != null -> pending[rowId] = admitted(rowId, request.agent, admission)
+            request.retryOf != null -> pending[rowId] = Pending(request.agent, request.retryOf, noResponse = true)
+            else -> pending.remove(rowId)
+        }
     }
 
     /** Keep the event for late replies even after the user can try again. */
     fun noResponse(rowId: String): Boolean = pending[rowId]?.noResponse == true
 
     /** A retry must not reuse the previous event, even if the wall clock changed. */
-    fun expiredId(rowId: String): String? {
-        val request = pending[rowId] ?: return null
-        return if (request.noResponse) request.admission?.eventId else request.retryOf
-    }
+    fun expiredId(rowId: String): String? = pending[rowId]?.expired?.eventId
 
     /** The model picker owns its own timeout and requires explicit recovery. */
     private fun admitted(
@@ -339,11 +342,13 @@ internal class AgentRequestProgress(
     /** Removes admitted requests that `matches` accepts and bumps [historyRevision] only when something was removed. */
     private fun removeAdmissions(matches: (agent: String, eventId: String) -> Boolean): Boolean {
         val completed =
-            pending.entries.mapNotNull { (rowId, request) ->
-                rowId.takeIf { request.admission?.eventId?.let { matches(request.agent, it) } == true }
+            pending.filterValues { request ->
+                request.trackedId?.let { matches(request.agent, it) } == true
             }
         if (completed.isEmpty()) return false
-        completed.forEach(pending::remove)
+        completed.forEach { (rowId, request) ->
+            if (request.retryOf == null) pending.remove(rowId) else pending[rowId] = request.copy(retryOf = null)
+        }
         historyRevision += 1L
         return true
     }

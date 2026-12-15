@@ -236,6 +236,53 @@ class AgentRequestProgressTest {
         assertEquals(AgentRequestStatus.AwaitingAgent, progress.status("turn"))
     }
 
+    /** Elapsed time can expire the wait even when the wall clock still makes the old event look recent. */
+    @Test
+    fun failedRetryKeepsTheExpiredEventOutOfAdmission() {
+        val (target, request) = approvalRequest(recordedAt = (System.currentTimeMillis() / 1000L).toULong())
+        val history = AgentNativeRequestHistory(listOf(request))
+        val row = target.rowId
+        var now = 0L
+        val progress = AgentRequestProgress { now }
+        progress.reconcileHistory(history, listOf(target), progress.historyRevision)
+        now = AGENT_REPLY_TIMEOUT_MILLIS
+        progress.expireRequests()
+        assertEquals(request.messageIdHex, history.reusableRequest(target, null, null)?.eventId)
+        repeat(2) {
+            progress.begin(row, target.agent)
+            assertEquals(AgentRequestStatus.Sending, progress.status(row))
+            assertNull(history.reusableRequest(target, null, progress.expiredId(row)))
+            progress.completeAdmission(row, null)
+            assertTrue(progress.noResponse(row))
+            progress.reconcileHistory(history, listOf(target), progress.historyRevision)
+            assertEquals(AgentRequestStatus.Idle, progress.status(row))
+            assertNull(progress.nextDeadline)
+        }
+        progress.begin(row, target.agent)
+        progress.completeAdmission(row, AgentRequestAdmission("replacement"))
+        progress.confirm(target.agent, sequenceOf(request.messageIdHex))
+        assertEquals(setOf("replacement"), progress.admittedEventIds)
+        assertEquals(AgentRequestStatus.AwaitingAgent, progress.status(row))
+    }
+
+    /** A late receipt during a retry retires only its fallback, even if the new tap then fails. */
+    @Test
+    fun failedRetryDoesNotResurrectAnAlreadyConfirmedRequest() {
+        val progress = AgentRequestProgress { 0L }
+        progress.begin("turn", "agent")
+        progress.completeAdmission("turn", AgentRequestAdmission("first", recordedAt = 1uL))
+        progress.begin("turn", "agent")
+        assertTrue(progress.hasAdmittedRequests)
+        assertFalse(progress.hasPendingDeliveries)
+        progress.confirm("agent", sequenceOf("first"))
+        assertEquals(AgentRequestStatus.Sending, progress.status("turn"))
+        progress.completeAdmission("turn", null)
+        assertEquals(AgentRequestStatus.Idle, progress.status("turn"))
+        assertFalse(progress.noResponse("turn"))
+        assertNull(progress.expiredId("turn"))
+        assertFalse(progress.hasAdmittedRequests)
+    }
+
     /** One early wake must still release Stop without waiting for a resume or any other state change. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
