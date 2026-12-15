@@ -240,7 +240,7 @@ class NativeAttachmentProgressTest {
         total: ULong? = 100u,
         retryAt: ULong? = null,
         reference: String? = "reference",
-    ) = AttachmentTransferStatusFfi(reference, phase, attempt, received, total, retryAt)
+    ) = AttachmentTransferStatusFfi(reference, phase, null, attempt, received, total, retryAt)
 
     private class Feed(
         statuses: List<AttachmentTransferStatusFfi>,

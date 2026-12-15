@@ -54,14 +54,15 @@ internal fun rememberProfileBannerLoadState(
     bannerUrl: String,
     targetWidthPx: Int,
     peek: (String, Int) -> ImageBitmap? = AvatarImageLoader::peekBanner,
+    owner: String? = null,
     load: suspend (String, Int) -> ImageBitmap? = { url, width ->
         // A kind-0 banner is published, so it decodes in the public profiles.
-        AvatarImageLoader.loadBanner(url, width, AvatarImageLoader.publicProfiles())
+        AvatarImageLoader.loadBanner(url, width, AvatarImageLoader.publicProfiles(), owner)
     },
 ): ProfileBannerLoadState {
-    var image by remember(bannerUrl, targetWidthPx) { mutableStateOf(peek(bannerUrl, targetWidthPx)) }
-    var settled by remember(bannerUrl, targetWidthPx) { mutableStateOf(image != null) }
-    LaunchedEffect(bannerUrl, targetWidthPx) {
+    var image by remember(bannerUrl, targetWidthPx, owner) { mutableStateOf(peek(bannerUrl, targetWidthPx)) }
+    var settled by remember(bannerUrl, targetWidthPx, owner) { mutableStateOf(image != null) }
+    LaunchedEffect(bannerUrl, targetWidthPx, owner) {
         if (image == null) {
             image = load(bannerUrl, targetWidthPx)
             settled = true
@@ -82,7 +83,7 @@ internal fun ProfileBannerImage(
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val targetWidthPx = profileBannerTargetWidthPx(maxWidth)
-        ProfileBannerImage(rememberProfileBannerLoadState(bannerUrl, targetWidthPx, peek, load))
+        ProfileBannerImage(rememberProfileBannerLoadState(bannerUrl, targetWidthPx, peek, load = load))
     }
 }
 

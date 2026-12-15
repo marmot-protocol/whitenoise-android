@@ -197,12 +197,15 @@ internal object GroupImageDraftProcessor {
      * The sanitized URL and at most [REMOTE_PROFILE_IMAGE_MAX_BYTES] of its body, shared by the group path
      * and the profile path so both keep one fetch policy. Call off the main thread.
      */
-    internal fun fetchRemoteImage(rawUrl: String): Pair<String, ByteArray> {
+    internal fun fetchRemoteImage(
+        rawUrl: String,
+        limit: Int = REMOTE_PROFILE_IMAGE_MAX_BYTES,
+    ): Pair<String, ByteArray> {
         val url = sanitizeHttpsAvatarUrl(rawUrl) ?: throw ImageUploadPreparationException.InvalidUrl
         val source =
             SafeHttpsGet.get(
                 url = url,
-                maxBodyBytes = REMOTE_PROFILE_IMAGE_MAX_BYTES,
+                maxBodyBytes = minOf(limit, REMOTE_PROFILE_IMAGE_MAX_BYTES),
                 connectTimeoutMillis = CONNECT_TIMEOUT_MS,
                 readTimeoutMillis = READ_TIMEOUT_MS,
                 requestHeaders =

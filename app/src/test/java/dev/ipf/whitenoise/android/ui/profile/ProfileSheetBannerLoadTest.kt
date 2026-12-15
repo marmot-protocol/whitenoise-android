@@ -53,7 +53,7 @@ class ProfileSheetBannerLoadTest {
     private fun bannerVisibility(load: suspend (String, Int) -> ImageBitmap?): List<Boolean> {
         val seen = mutableListOf<Boolean>()
         composeRule.setUiOtherContent {
-            seen += rememberProfileBannerLoadState(BANNER_URL, TARGET_WIDTH_PX, { _, _ -> null }, load).visible
+            seen += rememberProfileBannerLoadState(BANNER_URL, TARGET_WIDTH_PX, { _, _ -> null }, load = load).visible
         }
         composeRule.waitForIdle()
         return seen

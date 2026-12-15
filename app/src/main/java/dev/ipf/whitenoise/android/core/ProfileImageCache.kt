@@ -5,6 +5,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 
+internal const val MAX_AVATAR_BYTES = 2 * 1024 * 1024
+private const val MAX_BANNER_BYTES = 4 * 1024 * 1024
+
 /** The two decode policies the shared profile-image loader serves (#2762). */
 internal enum class ProfileImageVariant {
     AVATAR,
@@ -24,8 +27,25 @@ internal data class ProfileImageRequest(
     val maxBytes: Int,
     /** The worker domain a decode for this request uses; never part of the cache key. */
     val domain: MediaTrustDomain = MediaTrustDomain.Unique,
+    val owner: String? = null,
+    val publicUrl: Boolean = false,
 ) {
     val cacheKey: String get() = profileImageCacheKey(url, variant, maxDimension)
+
+    /** Network requests may coalesce only when the same viewer and supplier authorize the same fetch. */
+    val flight: ProfileFetchKey
+        get() = ProfileFetchKey(cacheKey, (domain as? MediaTrustDomain.PublicProfiles)?.account, owner, publicUrl)
+}
+
+/** An account-specific hold must not prevent a different viewer from starting an eligible download. */
+internal data class ProfileFetchKey(
+    val cacheKey: String,
+    val viewer: String?,
+    val owner: String?,
+    val publicUrl: Boolean,
+) {
+    /** Keep identifiers and URLs out of diagnostics. */
+    override fun toString(): String = "ProfileFetchKey"
 }
 
 /** Marks a banner cache key, so the partition an entry belongs to can be read back off its key. */
@@ -182,3 +202,32 @@ internal class PartitionedProfileImageCache(
         }
     }
 }
+
+/** The avatar-variant request for [url], whose cache key stays the bare URL. */
+internal fun avatarRequest(
+    url: String,
+    domain: MediaTrustDomain,
+    owner: String? = null,
+) = ProfileImageRequest(
+    url = url,
+    variant = ProfileImageVariant.AVATAR,
+    maxDimension = PROFILE_AVATAR_MAX_DIMENSION,
+    maxBytes = MAX_AVATAR_BYTES,
+    domain = domain,
+    owner = owner,
+)
+
+/** The banner-variant request for [url] at the bucket [targetWidthPx] rounds up into. */
+internal fun bannerRequest(
+    url: String,
+    targetWidthPx: Int,
+    domain: MediaTrustDomain,
+    owner: String? = null,
+) = ProfileImageRequest(
+    url = url,
+    variant = ProfileImageVariant.BANNER,
+    maxDimension = profileBannerDecodeDimension(targetWidthPx),
+    maxBytes = MAX_BANNER_BYTES,
+    domain = domain,
+    owner = owner,
+)

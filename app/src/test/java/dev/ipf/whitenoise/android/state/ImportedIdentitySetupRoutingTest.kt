@@ -402,8 +402,10 @@ class ImportedIdentitySetupRoutingTest {
                         reply?.invoke() ?: accountList
                     }
                     "attachmentDownloadPolicy" -> AttachmentDownloadPolicyFfi(true, 2_000uL, 300uL, 40uL)
-                    "beginAttachmentPermissionUpdate" -> 1uL
-                    "setAttachmentAutomaticPermission" -> true
+                    "automaticFetchPolicy" -> NativeFetchPolicyFixture().policy
+                    "setAutomaticFetchPolicy" -> Unit
+                    "beginNetworkClassUpdate" -> "fixture-generation"
+                    "setRuntimeNetworkClass" -> true
                     "accountUnreadSummary", "chatList" -> emptyList<Any>()
                     "onboardingRecoveryRequired" -> arguments?.firstOrNull() == imported.label && recoveryRequired
                     "onboardingSnapshot" -> pending.takeIf { arguments?.firstOrNull() == imported.label }

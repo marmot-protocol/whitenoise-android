@@ -49,6 +49,7 @@ internal fun rememberGroupAvatarPresentation(
     durableAvatarIsPersonPicture: Boolean = false,
     compatibility: RetainedGroupCompatibilityPixels? = null,
     allowRemoteFetch: Boolean = !group.pendingConfirmation,
+    profileOwner: String? = null,
 ): GroupAvatarPresentation {
     val effectiveAllowRemoteFetch = allowRemoteFetch && !group.pendingConfirmation
     val ownedFallback =
@@ -65,18 +66,15 @@ internal fun rememberGroupAvatarPresentation(
         key(appState, accountRef, privateSource, lifetime) {
             val storedMissing = remember { mutableStateOf(false) }
             val image by rememberRecoverableAvatar(
-                initialImage =
-                    privateSource?.let { PrivateContactAvatarLoader.peek(it, accountRef) },
+                initialImage = privateSource?.let { PrivateContactAvatarLoader.peek(it, accountRef) },
                 enabled = privateSource != null,
                 awaitCached = {
-                    PrivateContactAvatarLoader.awaitCached(
-                        checkNotNull(privateSource),
-                        accountRef,
-                        lifetime,
-                    )
+                    PrivateContactAvatarLoader.awaitCached(checkNotNull(privateSource), accountRef, lifetime)
                 },
             ) {
-                PrivateContactAvatarLoader.load(checkNotNull(privateSource), accountRef) { storedMissing.value = true }
+                PrivateContactAvatarLoader.load(checkNotNull(privateSource), accountRef, profileOwner) {
+                    storedMissing.value = true
+                }
             }
             image to storedMissing.value
         }
@@ -191,7 +189,7 @@ private fun rememberLegacyRemoteGroupAvatar(
                 enabled = legacyUrl != null,
                 awaitCached = { AvatarImageLoader.awaitCached(checkNotNull(legacyUrl), lifetime) },
             ) {
-                AvatarImageLoader.load(checkNotNull(legacyUrl), MediaTrustDomain.Unique)
+                AvatarImageLoader.load(checkNotNull(legacyUrl), MediaTrustDomain.Unique, publicUrl = true)
             }
             image
         }
@@ -236,7 +234,11 @@ private fun rememberLegacyGroupAvatarBytes(
                         if (legacyUrl != null) {
                             AvatarImageLoader.peekAnimatedSource(legacyUrl)
                                 ?: (
-                                    AvatarImageLoader.fetchBytes(legacyUrl, GROUP_AVATAR_MAX_PAYLOAD_BYTES)
+                                    AvatarImageLoader.fetchBytes(
+                                        legacyUrl,
+                                        GROUP_AVATAR_MAX_PAYLOAD_BYTES,
+                                        publicUrl = true,
+                                    )
                                         as? AvatarByteFetchResult.Success
                                 )?.bytes
                         } else {
@@ -275,6 +277,7 @@ internal fun rememberChatListGroupAvatar(
                 ?.let { appState.privateContactAvatarSource(it, accountRef) }
                 ?: fallbackPictureUrl,
         firstFrameAvatar = item.firstFrameAvatar,
+        profileOwner = item.avatarAccount,
         durableAvatarIsPersonPicture = item.selectedPresentation?.avatarSource?.isPeerSourced() == true,
     )
 
@@ -317,6 +320,7 @@ internal fun rememberConversationGroupAvatar(
             privatePicture ?: controller.avatarUrl,
             matchingItem?.firstFrameAvatar,
             durableAvatarIsPersonPicture = peerPicture,
+            profileOwner = peer,
             allowRemoteFetch = !controller.headerRemoteAvatarFetchBlocked(peer),
         )
     return presentation.copy(

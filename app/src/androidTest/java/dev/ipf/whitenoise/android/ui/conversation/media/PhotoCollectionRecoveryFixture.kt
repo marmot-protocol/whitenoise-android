@@ -309,14 +309,22 @@ internal class PhotoCollectionRecoveryFixture(
                     run.session.marmot
                         .timelineMessages(run.peers.receiver.label, query)
                         .messages
-                val photos = rows.flatMap { MessageAttachments.acceptedReferences(it.media) }
+                val photos =
+                    rows.flatMap { row ->
+                        MessageAttachments.acceptedReferences(row.media).map { row.messageIdHex to it }
+                    }
                 if (photos.size >= count) {
                     assertEquals(count, photos.size)
                     assertEquals(1, rows.count { it.plaintext == CAPTION })
                     val colors =
-                        photos.map { reference ->
+                        photos.map { (id, reference) ->
                             val photo =
-                                run.session.marmot.downloadMedia(run.peers.receiver.label, run.peers.group, reference)
+                                run.session.marmot.downloadMedia(
+                                    run.peers.receiver.label,
+                                    run.peers.group,
+                                    id,
+                                    reference,
+                                )
                             BitmapFactory.decodeByteArray(photo.plaintext, 0, photo.plaintext.size).let {
                                 try {
                                     val pixel = it.getPixel(30, 30)

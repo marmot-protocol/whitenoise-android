@@ -78,6 +78,7 @@ internal fun Avatar(
     initialUrlImage: ImageBitmap? = null,
     onUrlImageDisplayed: ((ImageBitmap?) -> Unit)? = null,
     followedAccount: String? = null,
+    publicUrl: Boolean = false,
     allowRemoteFetch: Boolean = true,
 ) {
     val color = AvatarPalette.colors[avatarPaletteIndex(seed.hashCode(), AvatarPalette.colors.size)]
@@ -92,16 +93,18 @@ internal fun Avatar(
     // key instead of displaying the old bitmap transiently.
     val privateSource = PrivateContactAvatarLoader.isPrivate(effectivePictureUrl)
     val lifetime = AvatarImageLoader.currentCacheLifetime()
-    val loadedUrlImage by key(seed, effectivePictureUrl, picture, lifetime) {
-        rememberRecoverableAvatar(
-            initialImage = AvatarImageLoader.peek(effectivePictureUrl) ?: initialUrlImage.takeIf { allowRemoteFetch },
-            enabled = effectivePictureUrl != null && (picture == null || privateSource),
-            awaitCached = { AvatarImageLoader.awaitCached(checkNotNull(effectivePictureUrl), lifetime) },
-        ) {
-            val url = checkNotNull(effectivePictureUrl)
-            AvatarImageLoader.load(url, pictureDomain)
+    val seedImage = initialUrlImage.takeIf { allowRemoteFetch }
+    val loadedUrlImage by
+        key(seed, effectivePictureUrl, picture, lifetime, followedAccount, pictureDomain, publicUrl) {
+            rememberRecoverableAvatar(
+                initialImage = AvatarImageLoader.peek(effectivePictureUrl) ?: seedImage,
+                enabled = effectivePictureUrl != null && (picture == null || privateSource),
+                awaitCached = { AvatarImageLoader.awaitCached(checkNotNull(effectivePictureUrl), lifetime) },
+            ) {
+                val url = checkNotNull(effectivePictureUrl)
+                AvatarImageLoader.load(url, pictureDomain, followedAccount ?: seed, publicUrl)
+            }
         }
-    }
     val privateOwnerCurrent =
         !privateSource ||
             PrivateContactAvatarLoader.belongsToActiveAccount(checkNotNull(effectivePictureUrl))
@@ -114,14 +117,7 @@ internal fun Avatar(
     if (onUrlImageDisplayed != null) {
         SideEffect { onUrlImageDisplayed(loadedUrlImage.takeIf { image === loadedUrlImage }) }
     }
-    val animatedKey =
-        if (privateSource) {
-            null
-        } else if (picture == null) {
-            effectivePictureUrl
-        } else {
-            animationKey
-        }
+    val animatedKey = avatarAnimationKey(privateSource, picture, effectivePictureUrl, animationKey)
     if (followedAccount != null) {
         FollowedPersonAvatarFrame(followedAccount, size) {
             AvatarCircle(title, size, color, image, animatedKey, groupAnimation)
@@ -130,6 +126,19 @@ internal fun Avatar(
         AvatarCircle(title, size, color, image, animatedKey, groupAnimation)
     }
 }
+
+/** Private images stay local. For remote images, use the key that supplied the displayed pixels. */
+private fun avatarAnimationKey(
+    privateSource: Boolean,
+    picture: ImageBitmap?,
+    pictureUrl: String?,
+    animationKey: String?,
+): String? =
+    when {
+        privateSource -> null
+        picture == null -> pictureUrl
+        else -> animationKey
+    }
 
 /** The clipped picture or monogram; [Avatar] decides which pixels and who they show. */
 @Composable

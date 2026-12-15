@@ -66,6 +66,7 @@ import dev.ipf.whitenoise.android.core.MAX_ANIMATED_PROFILE_AVATAR_EDGE
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.profileAvatarAnimationSource
 import dev.ipf.whitenoise.android.media.MediaPipeline
+import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.common.AnimatedProfileAvatarLayer
 import dev.ipf.whitenoise.android.ui.common.Avatar
@@ -97,15 +98,16 @@ private const val AVATAR_VIEWER_MAX_BYTES = 8 * 1024 * 1024
 @Composable
 internal fun rememberAvatarImageAvailable(
     pictureUrl: String?,
-    domain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
+    domain: MediaTrustDomain,
+    owner: String? = null,
 ): Boolean {
     val available by produceState(
         initialValue = pictureUrl?.let { AvatarImageLoader.peek(it) != null } == true,
         key1 = pictureUrl,
         key2 = domain,
+        key3 = owner,
     ) {
-        value =
-            pictureUrl?.let { url -> AvatarImageLoader.load(url, domain) != null } == true
+        value = pictureUrl?.let { url -> AvatarImageLoader.load(url, domain, owner) != null } == true
     }
     return available
 }
@@ -139,7 +141,7 @@ internal fun AvatarFullScreenViewer(
             if (privateSource) {
                 // A private contact handle decodes in its account's local domain inside the private loader.
                 value = AvatarImageLoader
-                    .load(checkNotNull(pictureUrl), dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique)
+                    .load(checkNotNull(pictureUrl), MediaTrustDomain.Unique, seed)
                     ?.let(AvatarViewerImageState::Local) ?: AvatarViewerImageState.Failed
             }
         }
@@ -171,7 +173,7 @@ internal fun AvatarFullScreenViewer(
                 AvatarViewerImageState.Failed
             }
         } else {
-            rememberAvatarViewerImageState(safePictureUrl, displayPicture, readLocalBytes.takeUnless { privateSource })
+            rememberAvatarViewerImageState(safePictureUrl, displayPicture, readLocalBytes, seed)
         }
 
     val ready = imageState as? AvatarViewerImageState.Ready
@@ -251,8 +253,9 @@ internal fun rememberAvatarViewerImageState(
     safePictureUrl: String?,
     picture: ImageBitmap?,
     readLocalBytes: (suspend () -> ByteArray?)? = null,
+    owner: String? = null,
 ): AvatarViewerImageState =
-    key(safePictureUrl, picture, readLocalBytes) {
+    key(safePictureUrl, picture, readLocalBytes, owner) {
         val state =
             produceState<AvatarViewerImageState>(
                 initialValue = picture?.let(AvatarViewerImageState::Local) ?: AvatarViewerImageState.Loading,
@@ -273,6 +276,7 @@ internal fun rememberAvatarViewerImageState(
                                     AvatarImageLoader.fetchBytes(
                                         checkNotNull(safePictureUrl),
                                         AVATAR_VIEWER_MAX_BYTES,
+                                        owner = owner,
                                     )
                                 (result as? AvatarByteFetchResult.Success)?.bytes
                             }
@@ -352,10 +356,7 @@ private fun BoxScope.AvatarViewerImageContent(
     }
 }
 
-/**
- * Full-screen avatar chrome over [body]: drag-down dismissal, the close and actions row, and the viewer's own
- * snackbars directly below that row (#3312).
- */
+/** Hosts drag-down dismissal and the viewer’s actions and snackbars over [body] (#3312). */
 @Composable
 internal fun AvatarViewerFrame(
     scale: Float,
@@ -602,10 +603,7 @@ internal suspend fun decodeAvatarViewerBitmap(
         discard = { it.recycle() },
     )
 
-/**
- * Samples a still avatar source to the shared viewer preview edge; its caller owns cancellation and pixel
- * disposal.
- */
+/** Samples a still source to the viewer preview edge. The caller owns cancellation and disposal. */
 private fun decodeAvatarViewerStill(bytes: ByteArray): Bitmap? =
     MediaPipeline.decodeSampledBitmap(
         bytes,

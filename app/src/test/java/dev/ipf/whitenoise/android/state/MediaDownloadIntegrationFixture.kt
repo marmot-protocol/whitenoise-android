@@ -160,6 +160,7 @@ internal class MediaDownloadIntegrationFixture(
     @Volatile var enforceNativePermission = false
 
     @Volatile private var nativeImagesAllowed = false
+    private val fetchPolicy = NativeFetchPolicyFixture()
     val permissionApplications = AtomicInteger()
     val permissionHistory = CopyOnWriteArrayList<AttachmentAutomaticPermissionFfi>()
     var onPermissionApplied: () -> Unit = {}
@@ -368,7 +369,7 @@ internal class MediaDownloadIntegrationFixture(
                             onAutomaticPolicyBlock()
                             val blocked = if (denied) AttachmentTransferStateFfi.POLICY_BLOCKED else automaticRefusal
                             return@newProxyInstance AutomaticAttachmentRequestFfi(
-                                AttachmentTransferStatusFfi(null, blocked, 0u, 0u, null, null),
+                                AttachmentTransferStatusFfi(null, blocked, null, 0u, 0u, null, null),
                                 false,
                             )
                         }
@@ -391,15 +392,19 @@ internal class MediaDownloadIntegrationFixture(
                     cancellationObserved.complete(Unit)
                     true
                 }
-                "beginAttachmentPermissionUpdate" -> {
+                "automaticFetchPolicy" -> fetchPolicy.policy
+                "setAutomaticFetchPolicy" -> {
+                    fetchPolicy.policy = args!![1] as dev.ipf.marmotkit.AutomaticFetchPolicyFfi
+                }
+                "beginNetworkClassUpdate" -> {
                     // Beginning an update revokes the current approval, as MDK does.
                     permissionBegins.incrementAndGet()
                     nativeImagesAllowed = false
                     "fixture-generation"
                 }
-                "setAttachmentAutomaticPermission" -> {
+                "setRuntimeNetworkClass" -> {
                     permissionApplications.incrementAndGet()
-                    val permission = args!![2] as AttachmentAutomaticPermissionFfi
+                    val permission = fetchPolicy.applied(args!![2])
                     nativeImagesAllowed = permission.images
                     permissionHistory.add(permission)
                     onPermissionApplied()
@@ -413,7 +418,7 @@ internal class MediaDownloadIntegrationFixture(
                     Unit
                 }
                 "downloadProfileImage" ->
-                    onDownloadProfileImage(args!![0] as String, (args[1] as Number).toLong().toULong())
+                    onDownloadProfileImage(args!![2] as String, (args[3] as Number).toLong().toULong())
                 "reactionAttachment" -> onReactionAttachment(args!![0] as String, args[1] as String, args[2] as String)
                 "stickerPacks" -> onStickerPacks()
                 "fetchStickerAsset" ->
@@ -508,7 +513,7 @@ internal class MediaDownloadIntegrationFixture(
                     call.paused -> call.heldState
                     else -> AttachmentTransferStateFfi.DOWNLOADING
                 }
-        return AttachmentTransferStatusFfi(if (call == null) null else key, state, 0u, 0u, null, null)
+        return AttachmentTransferStatusFfi(if (call == null) null else key, state, null, 0u, 0u, null, null)
     }
 
     /** Emits the DOWNLOADING snapshot when a subscription opened before the job was admitted (off by default). */

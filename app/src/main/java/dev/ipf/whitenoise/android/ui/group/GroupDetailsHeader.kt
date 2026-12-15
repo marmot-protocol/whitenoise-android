@@ -82,8 +82,8 @@ internal fun GroupDetailsHeader(
             .rememberSettingsRouteClick { onAddDescription?.invoke() }
     val copier = rememberClipboardCopier()
     val safePictureUrl = ProfileSanitizer.protocolImageUrl(pictureUrl)
-    val remoteImageAvailable = rememberAvatarImageAvailable(safePictureUrl.takeIf { picture == null }, pictureDomain)
-    val avatarImageAvailable = picture != null || remoteImageAvailable
+    val remote = rememberAvatarImageAvailable(safePictureUrl.takeIf { picture == null }, pictureDomain, followedAccount)
+    val avatarImageAvailable = picture != null || remote
     var viewerOpen by remember(safePictureUrl, picture) { mutableStateOf(false) }
     var copied by remember(descriptionCopyValue) { mutableStateOf(false) }
     LaunchedEffect(copied) {
