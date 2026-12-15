@@ -104,11 +104,13 @@ class ConversationLiveAutoReadDeviceTest {
                 state.ttsController.queuedMessagesSnapshot().map { it.messageIdHex },
             )
 
+            val speakingSession = state.ttsController.state.value.sessionId
             stop(state, group)
             composeRule.waitUntil(timeoutMillis = SPEECH_TIMEOUT_MS) {
-                state.ttsController.state.value is TtsState.Idle
+                val playback = state.ttsController.state.value
+                // A naturally completed queue still reports its played chunks.
+                playback is TtsState.Idle && playback.sessionId == speakingSession && playback.chunkCount == 0
             }
-            val stoppedSession = state.ttsController.state.value.sessionId
             val second = fixture.arrival(fixture.records.size + 1, "A message after playback stopped.")
             fixture.publish(first, second)
             composeRule.waitUntil(timeoutMillis = SPEECH_TIMEOUT_MS) {
@@ -116,11 +118,11 @@ class ConversationLiveAutoReadDeviceTest {
             }
             val quietUntil = SystemClock.uptimeMillis() + QUIET_WINDOW_MS
             while (SystemClock.uptimeMillis() < quietUntil) {
-                fixture.assertQuiet(stoppedSession)
+                fixture.assertQuiet(speakingSession)
                 Thread.sleep(QUIET_POLL_MS)
             }
             composeRule.waitForIdle()
-            fixture.assertQuiet(stoppedSession)
+            fixture.assertQuiet(speakingSession)
         } finally {
             composeRule.runOnUiThread { state.stopSpeaking() }
             state.saveChatAutoRead(group, null)
