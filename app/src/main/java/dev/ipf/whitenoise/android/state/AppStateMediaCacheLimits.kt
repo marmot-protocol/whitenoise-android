@@ -7,16 +7,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 // 24 MiB cap on decrypted attachment bytes resident in memory — roughly ten
-// 1920px JPEGs. Persists across conversation re-entry.
+// 1920px JPEGs. Persists across conversation re-entry while the UI is shown.
+// Every memory trim, including UI_HIDDEN, empties it: bubbles draw from decoded
+// thumbnails, and a later read comes back from the encrypted disk cache or
+// MarmotKit's retained copy.
 internal const val MEDIA_PLAINTEXT_CACHE_MAX_BYTES: Long = 24L * 1024L * 1024L
 
 // Admit ordinary photos while keeping large documents on the file-lease path.
 internal const val MEDIA_PLAINTEXT_CACHE_MAX_ENTRY_BYTES: Long = 8L * 1024L * 1024L
 
 // Decoded thumbnails (sampled to <=1280px): the floor keeps visible bubbles spinner-free on a low-memory device, the
-// ceiling bounds what a long photo chat keeps decoded while it is scrolled back through.
+// ceiling bounds what a long photo chat keeps decoded while it is scrolled back through. An entry evicted past the
+// ceiling reloads from its persisted display thumbnail when one was written and is still kept; otherwise the row shows
+// its placeholder, and the original decodes in the isolated worker when its bytes are available and materialization is
+// allowed.
 internal const val MEDIA_THUMBNAIL_CACHE_MIN_BYTES: Long = 48L * 1024L * 1024L
-internal const val MEDIA_THUMBNAIL_CACHE_MAX_BYTES: Long = 256L * 1024L * 1024L
+internal const val MEDIA_THUMBNAIL_CACHE_MAX_BYTES: Long = 96L * 1024L * 1024L
 private const val MEDIA_THUMBNAIL_CACHE_MEMORY_SHARE = 16L
 
 @Volatile private var mediaThumbnailCacheBytes = 0L
@@ -47,7 +53,7 @@ internal suspend fun loadMediaThumbnailCacheBudget(
  * The thumbnail bytes a memory trim keeps. Hiding the UI keeps half the floor, the warm share of the former fixed
  * budget, and a background trim keeps none. The RAM-scaled share is therefore held only while the app is visible: a
  * process kept alive by its connection service may get only the UI-hidden trim, so halving the larger budget would
- * keep up to 128 MiB of thumbnails in the background.
+ * keep up to 48 MiB of thumbnails in the background.
  */
 internal fun mediaThumbnailTrimTargetBytes(trim: dev.ipf.whitenoise.android.media.PresentationMemoryTrim): Long =
     trim.targetBytes(MEDIA_THUMBNAIL_CACHE_MIN_BYTES)
