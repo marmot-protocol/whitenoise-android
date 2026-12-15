@@ -482,7 +482,7 @@ internal fun ComposerPill(
             } * 6,
         )
     val inputContentAlpha =
-        recordingContent?.returningInputAlpha ?: animateFloatAsState(
+        recordingContent?.inputAlpha ?: animateFloatAsState(
             targetValue = if (inputContentVisible) 1f else 0f,
             animationSpec = voiceTween(open = inputContentVisible),
             label = "composer input visibility",

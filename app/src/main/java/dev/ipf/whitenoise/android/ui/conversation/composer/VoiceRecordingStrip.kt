@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -87,7 +88,7 @@ private class RecordingStripStatusMemory {
 
 /**
  * The recording strip drawn over the composer pill: status on the leading side, the gesture hint trailing.
- * Its content follows the finger toward the cancel side; [exit] (0 to 1) slides and fades it out after a cancel.
+ * Its content follows the finger toward cancel. The shared [motion] keeps the toolbar clear of its slide and fade.
  * A [settled] (locked) take sits in the pill without a panel; the slot passes it so the look holds while closing.
  */
 @Composable
@@ -95,17 +96,19 @@ private class RecordingStripStatusMemory {
 internal fun RecordingStripLeading(
     controller: VoiceRecordingController,
     modifier: Modifier = Modifier,
-    exit: () -> Float = { 0f },
+    motion: VoiceStripMotion? = null,
     slideOnExit: Boolean = true,
     settled: Boolean = controller.locked || controller.isPaused,
 ) {
-    val enter by rememberVoiceEnterProgress()
+    val entry = motion?.stripEntry ?: rememberVoiceEnterProgress()
     val translation = rememberStripTranslation(controller)
     Box(
         modifier =
             modifier
                 .graphicsLayer {
-                    val leaving = exit()
+                    val enter = entry.value
+                    val exit = motion?.exit?.value ?: 0f
+                    val leaving = if (slideOnExit) voiceCancelStripExit(exit) else exit
                     val cancelDir = controller.hold.cancelDirection
                     val micSide = -cancelDir
                     val exitSlide = if (slideOnExit) leaving * cancelDir else 0f
@@ -152,6 +155,8 @@ internal fun rememberStripTranslation(controller: VoiceRecordingController): () 
     val tracking = controller.isRecording && !controller.locked
     val settling = controller.locked || controller.isClosing
     val motion = rememberSystemAnimationsEnabled()
+    // Spend half the side padding on the drag so the armed trash and timer clear the rounded clip.
+    val travel = with(LocalDensity.current) { Dimens.spaceMd.toPx() / 2f }
     val lastDrawn = remember(controller) { floatArrayOf(0f) }
     val settle = remember(controller, tracking) { Animatable(if (tracking) 0f else lastDrawn[0]) }
     val spec = voiceTween<Float>(open = false, easing = AppMotionOpenEasing)
@@ -161,7 +166,9 @@ internal fun rememberStripTranslation(controller: VoiceRecordingController): () 
     return {
         when {
             tracking -> {
-                if (controller.isRecording && !controller.locked) lastDrawn[0] = controller.hold.dragOffsetPx
+                if (controller.isRecording && !controller.locked) {
+                    lastDrawn[0] = controller.hold.cancelDirection * controller.hold.cancelProgress * travel
+                }
                 lastDrawn[0]
             }
             motion -> settle.value

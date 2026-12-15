@@ -9,6 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -84,7 +85,7 @@ class ComposerMotionHandoffTest {
             }
             rule.mainClock.advanceTimeByFrame()
             rule.runOnIdle {
-                assertEquals(-90f, drawn, 0f)
+                assertEquals(-4.5f, drawn, 0f)
                 val beforeRelease = hint.read(controller)
                 assertTrue(beforeRelease > 0f && beforeRelease < 1f)
                 // The event crossing the threshold resets both axes before the next frame.
@@ -100,17 +101,137 @@ class ComposerMotionHandoffTest {
                 Snapshot.sendApplyNotifications()
             }
             rule.mainClock.advanceTimeByFrame()
-            rule.runOnIdle { assertEquals(if (motion) -90f else 0f, drawn, 0f) }
+            rule.runOnIdle { assertEquals(if (motion) -4.5f else 0f, drawn, 0f) }
             rule.mainClock.advanceTimeBy(80L)
             rule.runOnIdle {
-                if (motion && !discard) assertTrue("expected a partial settle, got $drawn", drawn > -90f && drawn < 0f)
+                if (motion && !discard) assertTrue("expected a partial settle, got $drawn", drawn > -4.5f && drawn < 0f)
             }
             rule.mainClock.advanceTimeBy(APP_MOTION_CLOSE_MILLIS.toLong())
-            rule.runOnIdle { assertEquals(if (discard) -90f else 0f, drawn, 0f) }
+            rule.runOnIdle { assertEquals(if (discard) -4.5f else 0f, drawn, 0f) }
         } finally {
             controller.release()
             scope.cancel()
         }
+    }
+
+    /** Both cancel directions retain the whole status row without changing the physical swipe threshold. */
+    @Test fun cancelTravelStaysInsideTheStripPadding() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val controller = syntheticRecorder(scope)
+        var drawn = 0f
+        try {
+            assertTrue(controller.start())
+            rule.setContent {
+                val read = rememberStripTranslation(controller)
+                Box(Modifier.fillMaxSize().graphicsLayer { drawn = read() })
+            }
+            for (direction in listOf(-1f, 1f)) {
+                rule.runOnIdle { controller.hold.aimCancel(direction) }
+                for (distance in listOf(0f, 60f, 120f, 150f, 60f, 0f)) {
+                    rule.runOnIdle { controller.updateDrag(direction * distance, 0f, 120f, 80f) }
+                    rule.runOnIdle {
+                        assertEquals(direction * distance.coerceAtMost(120f) / 20f, drawn, 0.001f)
+                        assertEquals(distance > 120f, controller.hold.willCancel)
+                    }
+                }
+            }
+        } finally {
+            controller.release()
+            scope.cancel()
+        }
+    }
+
+    /** Inspect the strip, toolbar and external launcher at the same clock tick through entry and discard. */
+    @Test fun startingAndDiscardingNeverSuperimposeVoiceAndIdleControls() = checkVoiceHandoff(motion = true)
+
+    /** Start and discard replace the controls in a single frame when motion is disabled. */
+    @Test fun reducedMotionVoiceControlsSwitchImmediately() = checkVoiceHandoff(motion = false)
+
+    /** Green marks the waveform slot and red the toolbar, both outside the actual strip's bounds. */
+    private fun checkVoiceHandoff(motion: Boolean) {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val controller = syntheticRecorder(scope)
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.setContent {
+                CompositionLocalProvider(LocalSystemAnimationsEnabled provides motion) {
+                    val slot =
+                        rememberVoiceRecordingSlot(
+                            controller,
+                            voiceComposerPhase(controller, null),
+                            48.dp,
+                            ComposerActionRowAlignment(Alignment.End) { 0f },
+                            expandedControlLayout = false,
+                        )
+                    Box(Modifier.size(320.dp, 48.dp).background(Color.Black).testTag("voice")) {
+                        slot?.content?.invoke(this)
+                        Box(
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .size(12.dp)
+                                .graphicsLayer { alpha = slot?.inputAlpha?.value ?: 1f }
+                                .background(Color.Red),
+                        )
+                        Box(Modifier.align(Alignment.BottomEnd)) {
+                            VoiceLauncher(slot) {
+                                Box(Modifier.size(12.dp).background(Color.Green).testTag("launcher"))
+                            }
+                        }
+                    }
+                }
+            }
+            rule.mainClock.advanceTimeByFrame()
+            rule.runOnIdle {
+                assertTrue(controller.start())
+                Snapshot.sendApplyNotifications()
+            }
+            checkVoiceFrames(motion, entering = true)
+            rule.runOnIdle {
+                controller.lock()
+                Snapshot.sendApplyNotifications()
+            }
+            rule.mainClock.advanceTimeBy(320L)
+            rule.runOnIdle {
+                controller.cancel()
+                Snapshot.sendApplyNotifications()
+            }
+            checkVoiceFrames(motion, entering = false)
+        } finally {
+            controller.release()
+            scope.cancel()
+        }
+    }
+
+    /** Keep Stop lit on entry. On discard, remove Pause before the normal waveform returns. */
+    private fun checkVoiceFrames(
+        motion: Boolean,
+        entering: Boolean,
+    ) {
+        var sawStrip = false
+        var sawFade = false
+        val frameCount = if (motion) 21 else 1
+        repeat(frameCount) { frame ->
+            rule.mainClock.advanceTimeByFrame()
+            val pixels = rule.onNodeWithTag("voice").captureToImage().toPixelMap()
+            val strip = (0 until 260).any { pixels[it, 24].red > 0f }
+            val toolbar = pixels[314, 6].red
+            val launcher = pixels[314, 42].green
+            if (strip) {
+                sawStrip = true
+                assertEquals("toolbar overlap at frame $frame", 0f, toolbar, 0f)
+                if (!entering) rule.onNodeWithTag("launcher").assertDoesNotExist()
+            }
+            if (entering) assertEquals(1f, launcher, 0f)
+            if (toolbar in 0.01f..0.99f) sawFade = true
+            if (!entering && launcher > 0f) assertEquals(toolbar, launcher, 0.01f)
+            if (frame == frameCount - 1) {
+                assertEquals(entering, strip)
+                assertEquals(if (entering) 0f else 1f, toolbar, 0f)
+                assertEquals(1f, launcher, 0f)
+            }
+        }
+        assertEquals(motion || entering, sawStrip)
+        assertEquals(motion, sawFade)
     }
 
     /** Runs the recording controller synchronously so only the test clock advances the animation. */

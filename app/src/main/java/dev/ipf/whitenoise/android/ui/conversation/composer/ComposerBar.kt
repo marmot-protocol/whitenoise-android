@@ -1400,6 +1400,14 @@ internal fun ComposerBar(
                     // stays open and a closed IME is never raised implicitly.
                     val openComposerOverlay = composerEmojiPickerOpen || attachmentSheetState.isOpen
                     val closeExplanation = composerExplanationClose()
+                    val recordingSlot =
+                        rememberVoiceRecordingSlot(
+                            voiceRecordingController,
+                            voicePhase,
+                            primaryTrailingActionWidth,
+                            recordingActionAlignment,
+                            expandedControlLayout,
+                        )
                     ComposerDraftEditor(textState, installedEmoji, conversationEmojiForSend, sendMotion) {
                         renderedMotionValue,
                         renderedMotionGeneration,
@@ -1432,14 +1440,7 @@ internal fun ComposerBar(
                             accessoryContent = accessoryContent.takeIf { !voiceReviewActive },
                             accessoryTopInset = accessoryTopInset,
                             voiceReviewContent = voiceReviewSlot,
-                            recordingContent =
-                                rememberVoiceRecordingSlot(
-                                    voiceRecordingController,
-                                    voicePhase,
-                                    primaryTrailingActionWidth,
-                                    recordingActionAlignment,
-                                    expandedControlLayout,
-                                ),
+                            recordingContent = recordingSlot,
                             textFieldValue = renderedMotionValue,
                             emojiPainters = composerEmoji.painters,
                             readAcceptedValue = { textState.valueState.value },
@@ -1731,14 +1732,13 @@ internal fun ComposerBar(
                         if (showPrimaryTrailingAction && showMicButton && voiceRecordingController.locked) {
                             VoiceLockedActions(voiceRecordingController, actionTargetWidth, actionColors)
                         } else if (showPrimaryTrailingAction && showConfiguredMic) {
-                            Box(contentAlignment = Alignment.BottomCenter) {
+                            VoiceLauncher(recordingSlot) {
                                 LockHintAbove(controller = voiceRecordingController)
                                 val voiceExplainable = !isRecordingVoice && !transactionActive
-                                val micPitch =
-                                    if (configuredVoiceUsesSlot) toolbarSlotPitch.value else actionTargetWidth
+                                val pitch = if (configuredVoiceUsesSlot) toolbarSlotPitch.value else actionTargetWidth
                                 MicHoldButton(
                                     controller = voiceRecordingController,
-                                    slotWidth = micPitch,
+                                    slotWidth = pitch,
                                     onHoldStart = { heldVoiceBounds = voiceSlotBounds },
                                     canStart = canAcquireVoice,
                                     // Holding records; TalkBack still gets Explain and Customize composer.
