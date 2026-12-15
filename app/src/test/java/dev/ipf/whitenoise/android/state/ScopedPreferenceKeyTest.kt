@@ -69,6 +69,8 @@ class ScopedPreferenceKeyTest {
             "ss1:c:5:alice:aa:wide",
             "ss1:c:-1:alice:aa:g:wide",
             "ss1:a::alice:aa:wide",
+            "ss1:a:2147483647:x",
+            "ss1:c:2147483647:alice:aa:g:wide",
             "wide_group_messages_global",
         ).forEach { assertNull(it, ScopedPreferenceKey.parse(it)) }
     }

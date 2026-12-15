@@ -87,6 +87,7 @@ internal data class ScopedPreferenceKey private constructor(
             return parsed?.takeIf { it.encode() == key }
         }
 
+        /** Parses `<label length>:<label>:<account ID>:...` with [trailingParts] parts after the label. */
         private fun parseOwned(
             body: String,
             trailingParts: Int,
@@ -94,7 +95,8 @@ internal data class ScopedPreferenceKey private constructor(
             val lengthEnd = body.indexOf(SEPARATOR)
             val lengthText = body.takeIf { lengthEnd > 0 }?.substring(0, lengthEnd)
             val length = lengthText?.takeIf { it.all(Char::isDigit) }?.toIntOrNull()
-            val labelEnd = length?.let { lengthEnd + 1 + it }
+            // Compared before adding, so a huge stated length cannot overflow into a negative index.
+            val labelEnd = length?.takeIf { it < body.length - lengthEnd - 1 }?.let { lengthEnd + 1 + it }
             if (labelEnd == null || labelEnd >= body.length || body[labelEnd] != SEPARATOR) return null
             val label = body.substring(lengthEnd + 1, labelEnd)
             val parts = body.substring(labelEnd + 1).split(SEPARATOR).takeIf { it.size == trailingParts }
@@ -118,6 +120,7 @@ internal data class ScopedPreferenceKey private constructor(
                 .lowercase(Locale.ROOT)
                 .takeIf { it.isNotEmpty() && SEPARATOR !in it && it.none(Char::isWhitespace) }
 
+        /** Appends [owner] as `<label length>:<label>:<account ID>`, so any label text decodes unambiguously. */
         private fun StringBuilder.appendOwner(owner: SettingOwner): StringBuilder =
             append(owner.label.length)
                 .append(SEPARATOR)
