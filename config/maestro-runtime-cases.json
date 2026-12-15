@@ -263,6 +263,14 @@
       "assertions": "Devices opens from Account for an account that has linked no device and says so; Back returns to Account without starting a link.",
       "postcondition": "none"
     },
+    "settings-chat-defaults": {
+      "suite": "settings",
+      "manual_ids": [
+        "SET-102"
+      ],
+      "assertions": "Chat defaults opens from Account and its Wide group messages picker offers Default following the device, then On and Off; Back closes the picker and returns through Account without saving a choice.",
+      "postcondition": "none"
+    },
     "navigation-profile-edit-cancel": {
       "suite": "navigation",
       "manual_ids": [

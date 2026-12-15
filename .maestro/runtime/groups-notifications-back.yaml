@@ -30,7 +30,7 @@ name: groups-notifications-back
 - assertVisible: "Chat settings"
 - tapOn: "Wide group messages"
 - assertVisible: "Hide sender photos beside group messages for extra width."
-- assertVisible: "Use default (Off)"
+- assertVisible: "Default · Off.*"
 - assertVisible: "On"
 - assertVisible: "Off"
 - back

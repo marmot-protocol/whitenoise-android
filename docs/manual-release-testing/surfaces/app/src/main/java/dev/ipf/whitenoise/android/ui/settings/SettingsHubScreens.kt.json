@@ -245,12 +245,11 @@
         ]
       },
       {
-        "surface": "R.string.wide_group_messages_device_subtitle",
+        "surface": "R.string.wide_group_messages_subtitle",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsHubScreens.kt",
-        "anchor": "R.string.wide_group_messages_device_subtitle",
+        "anchor": "R.string.wide_group_messages_subtitle",
         "test_ids": [
-          "SET-100",
-          "SET-102"
+          "SET-100"
         ]
       },
       {
@@ -326,6 +325,14 @@
         "anchor": "R.string.linked_devices",
         "test_ids": [
           "SET-060"
+        ]
+      },
+      {
+        "surface": "Chat defaults: R.string.chat_defaults",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsHubScreens.kt",
+        "anchor": "R.string.chat_defaults",
+        "test_ids": [
+          "SET-102"
         ]
       },
       {

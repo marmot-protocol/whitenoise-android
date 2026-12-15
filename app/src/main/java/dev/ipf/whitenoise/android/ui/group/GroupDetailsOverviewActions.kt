@@ -19,7 +19,6 @@ import dev.ipf.whitenoise.android.core.ChatLink
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.setArchived
 import dev.ipf.whitenoise.android.state.updateMessageRetention
-import dev.ipf.whitenoise.android.state.wideGroupMessagesForChat
 import dev.ipf.whitenoise.android.ui.chats.ChatFolderPickerSheet
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
@@ -111,7 +110,7 @@ internal fun ChatSettingsScreen(
     val folderNames = rememberChatDetailsFolders(inputs, chatIdLower)
     var showFolderCreate by inputs.sheets.showFolderCreateState
     var showFolderPicker by inputs.pickers.showFolderPickerState
-    var showWideGroupMessagesPicker by rememberSaveable(controller.group.groupIdHex) { mutableStateOf(false) }
+    var openScopedSetting by rememberSaveable(controller.group.groupIdHex) { mutableStateOf<String?>(null) }
     val folderSummary =
         folderNames
             .takeIf { it.isNotEmpty() }
@@ -128,19 +127,15 @@ internal fun ChatSettingsScreen(
                     inputs = inputs,
                     folderSummary = folderSummary,
                     onOpenChild = onOpenChild,
-                    onOpenWideGroupMessages = { showWideGroupMessagesPicker = true },
+                    onOpenScopedSetting = { openScopedSetting = it },
                     onOpenFolders = { showFolderPicker = true },
                 )
             }
             item(key = "chat_actions") { ChatSettingsActionsGroup(inputs = inputs, actions = actions) }
         }
     }
-    if (showWideGroupMessagesPicker && !inputs.sheets.isDm) {
-        WideGroupMessagesPickerDialog(
-            appState = appState,
-            controller = controller,
-            onDismiss = { showWideGroupMessagesPicker = false },
-        )
+    openScopedSetting?.let { settingId ->
+        ChatScopedSettingPicker(appState, controller, settingId, inputs.sheets.isDm) { openScopedSetting = null }
     }
     if (showFolderPicker) {
         ChatFolderPickerSheet(
@@ -159,13 +154,13 @@ internal fun ChatSettingsScreen(
     }
 }
 
-/** Preferences card on Layer 2 Chat settings: notifications, bubble colors, reading & language, and folders. */
+/** Preferences card on Layer 2 Chat settings: notifications, bubble colors, scoped settings, reading, folders. */
 @Composable
 private fun ChatSettingsPreferencesGroup(
     inputs: GroupDetailsOverviewInputs,
     folderSummary: String?,
     onOpenChild: (ChatDetailsDestination) -> Unit,
-    onOpenWideGroupMessages: () -> Unit,
+    onOpenScopedSetting: (String) -> Unit,
     onOpenFolders: () -> Unit,
 ) {
     val appState = inputs.sheets.appState
@@ -178,14 +173,7 @@ private fun ChatSettingsPreferencesGroup(
             groupIdHex = controller.group.groupIdHex,
             pickers = inputs.pickers,
         ).takeUnless { it == defaultReadingLabel }
-    val wideGroupMessagesValue =
-        if (inputs.sheets.isDm) {
-            null
-        } else {
-            wideGroupMessagesChatSummary(
-                appState.wideGroupMessagesForChat(controller.group.groupIdHex, controller.boundAccountRef),
-            )
-        }
+    val scopedRows = chatScopedRowStates(appState, controller, inputs.sheets.isDm)
     SettingsGroup(
         modifier = Modifier.testTag("chat_info.actions"),
         destination = "chat-settings",
@@ -202,9 +190,7 @@ private fun ChatSettingsPreferencesGroup(
                 leading = { SettingsLeadingIcon(R.drawable.ic_palette) },
             )
         }
-        if (wideGroupMessagesValue != null) {
-            wideGroupMessagesRow(value = wideGroupMessagesValue, onOpen = onOpenWideGroupMessages)
-        }
+        chatScopedSettingRows(scopedRows, onOpenScopedSetting)
         readingAndLanguageRow(readingLanguageValue) {
             onOpenChild(ChatDetailsDestination.ReadingAndLanguage)
         }

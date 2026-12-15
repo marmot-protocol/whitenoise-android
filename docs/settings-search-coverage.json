@@ -831,6 +831,14 @@
         }
       ]
     },
+    "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt": {
+      "controls": [
+        {
+          "declaration": "spec.key.id",
+          "represented_by": "ChatDefaults.wide_group_messages"
+        }
+      ]
+    },
     "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsHubScreens.kt": {
       "controls": [
         {
@@ -852,6 +860,10 @@
         {
           "declaration": "\"linked_devices\"",
           "represented_by": "Account.linked_devices"
+        },
+        {
+          "declaration": "\"chat_defaults\"",
+          "represented_by": "Account.chat_defaults"
         },
         {
           "declaration": "\"chat_folders\"",
@@ -1119,6 +1131,9 @@
     "AgentKeyReview": {
       "owner": "The agent key check, a page reached from the AI Agents Review agent key row",
       "catalog_id": "AiAgents.review_agent_key"
+    },
+    "ChatDefaults": {
+      "catalog_id": "Account.chat_defaults"
     }
   },
   "exclusions": {

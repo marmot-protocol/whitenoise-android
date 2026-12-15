@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -38,6 +40,7 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.KnownAgentAccounts
 import dev.ipf.whitenoise.android.state.SettingSource
+import dev.ipf.whitenoise.android.state.WIDE_GROUP_MESSAGES
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.hidesTranscriptSenderAvatars
 import dev.ipf.whitenoise.android.state.wideGroupMessagesForAccount
@@ -53,11 +56,11 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.SENDER_INLINE_PHOTO_T
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleColumnTestTag
 import dev.ipf.whitenoise.android.ui.conversation.messages.wideBubbleSenderPhoto
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
-import dev.ipf.whitenoise.android.ui.group.WIDE_GROUP_MESSAGES_CHAT_ROW_TAG
-import dev.ipf.whitenoise.android.ui.settings.ACCOUNT_WIDE_GROUP_MESSAGES_ROW_TAG
-import dev.ipf.whitenoise.android.ui.settings.AccountScreen
+import dev.ipf.whitenoise.android.ui.group.chatSettingRowTag
+import dev.ipf.whitenoise.android.ui.settings.ChatDefaultsScreen
 import dev.ipf.whitenoise.android.ui.settings.ChatsScreen
 import dev.ipf.whitenoise.android.ui.settings.SettingsSearchEligibility
+import dev.ipf.whitenoise.android.ui.settings.chatDefaultsRowTag
 import dev.ipf.whitenoise.android.ui.settings.prepareSettingsSearch
 import dev.ipf.whitenoise.android.ui.settings.searchSettings
 import dev.ipf.whitenoise.android.ui.settings.settingsSearchCatalog
@@ -124,10 +127,10 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
                 searchSettings(documents, query).any { it.entry.id == "Chats.wide_group_messages" },
             )
         }
-        assertTrue(searchSettings(documents, "wide group").any { it.entry.id == "Account.wide_group_messages" })
+        assertTrue(searchSettings(documents, "wide group").any { it.entry.id == "ChatDefaults.wide_group_messages" })
     }
 
-    /** The per-group picker writes an Off over a device On, names the inherited source, and Default clears it. */
+    /** The chat picker writes an Off over a device On, shows where each value comes from, and Default clears it. */
     @Test
     fun perGroupPickerOverridesGlobalAndIsHiddenForDms() {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -171,17 +174,20 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
             }
         }
         composeRule.onNodeWithTag("chat_info.chat_settings").performScrollTo().performClick()
-        composeRule.onNodeWithTag(WIDE_GROUP_MESSAGES_CHAT_ROW_TAG).assertExists()
-        composeRule.onNodeWithText("Use default (On)").assertExists()
-        composeRule.onNodeWithTag(WIDE_GROUP_MESSAGES_CHAT_ROW_TAG).performClick()
-        composeRule.onNode(hasText("Uses the device setting") and hasAnyAncestor(isDialog())).assertExists()
+        val row = chatSettingRowTag(WIDE_GROUP_MESSAGES)
+        composeRule.onNodeWithTag(row).assert(hasText("On")).assert(hasContentDescription("From device"))
+        composeRule.onNodeWithTag(row).performClick()
+        composeRule
+            .onNode(hasText("Default · On") and hasAnyAncestor(isDialog()))
+            .assert(hasContentDescription("Default · On, From device"))
         composeRule.onNode(hasText("Off") and hasAnyAncestor(isDialog())).performClick()
         composeRule.waitUntil(WRITE_TIMEOUT_MS) {
             appState.wideGroupMessagesForChat("group-wide").explicitValue == false
         }
         assertFalse(appState.wideGroupMessagesInGroup("group-wide"))
-        composeRule.onNodeWithTag(WIDE_GROUP_MESSAGES_CHAT_ROW_TAG).performClick()
-        composeRule.onNode(hasText("Use default (On)") and hasAnyAncestor(isDialog())).performClick()
+        composeRule.onNodeWithTag(row).assert(hasText("Off")).assert(hasContentDescription("This chat"))
+        composeRule.onNodeWithTag(row).performClick()
+        composeRule.onNode(hasText("Default · On") and hasAnyAncestor(isDialog())).performClick()
         composeRule.waitUntil(WRITE_TIMEOUT_MS) {
             appState.wideGroupMessagesForChat("group-wide").explicitValue == null
         }
@@ -230,7 +236,7 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
             }
         }
         composeRule.onNodeWithTag("chat_info.chat_settings").performScrollTo().performClick()
-        composeRule.onNodeWithTag(WIDE_GROUP_MESSAGES_CHAT_ROW_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(chatSettingRowTag(WIDE_GROUP_MESSAGES)).assertDoesNotExist()
         dmController.onCleared()
     }
 
@@ -541,11 +547,11 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
             )
         appState.saveWideChat("group-off", false)
         composeRule.setContent {
-            WhiteNoiseTheme { AccountScreen(appState, onBack = {}, onOpenDetail = {}) }
+            WhiteNoiseTheme { ChatDefaultsScreen(appState, onBack = {}) }
         }
-        composeRule.onNodeWithText("Customized in 1 chat").assertExists()
-        composeRule.onNodeWithTag(ACCOUNT_WIDE_GROUP_MESSAGES_ROW_TAG).performScrollTo().performClick()
-        composeRule.onNode(hasText("Uses the device setting") and hasAnyAncestor(isDialog())).assertExists()
+        composeRule.onNodeWithContentDescription("Customized in 1 chat").assertExists()
+        composeRule.onNodeWithTag(chatDefaultsRowTag(WIDE_GROUP_MESSAGES)).performClick()
+        composeRule.onNode(hasText("Default · Off") and hasAnyAncestor(isDialog())).assertExists()
         composeRule.onNode(hasText("On") and hasAnyAncestor(isDialog())).performClick()
         composeRule.waitUntil(WRITE_TIMEOUT_MS) {
             appState.wideGroupMessagesForAccount("account-a")?.explicitValue == true

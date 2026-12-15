@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="chat_defaults">Valores predeterminados de chats</string>
-    <string name="setting_source_device">Usa el ajuste del dispositivo</string>
-    <string name="setting_source_account">Usa el ajuste de esta cuenta</string>
     <string name="scoped_setting_save_failed">No se pudo guardar el ajuste. Inténtalo de nuevo.</string>
     <plurals name="setting_customized_in_chats">
         <item quantity="one">Personalizado en %1$d chat</item>
         <item quantity="other">Personalizado en %1$d chats</item>
     </plurals>
-    <string name="setting_value_with_source">%1$s · %2$s</string>
+    <string name="setting_on">Activado</string>
+    <string name="setting_off">Desactivado</string>
+    <string name="setting_default_value">Predeterminado · %1$s</string>
+    <string name="setting_from_device">Del dispositivo</string>
+    <string name="setting_from_account">De la cuenta</string>
+    <string name="setting_this_chat">Este chat</string>
 </resources>

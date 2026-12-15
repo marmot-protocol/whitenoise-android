@@ -1,0 +1,26 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+name: settings-chat-defaults
+---
+- runFlow: ../fixtures/runtime-ready.yaml
+- assertVisible: "Maestro group"
+- runFlow: ../fixtures/open-settings.yaml
+- assertVisible: "Settings"
+- tapOn: "Account"
+- assertVisible:
+    id: "settings.account.group"
+- tapOn:
+    id: "settings.account.chat_defaults"
+- assertVisible:
+    id: "settings.chat_defaults.group"
+- tapOn: "Wide group messages"
+- assertVisible: "Hide sender photos beside group messages for extra width."
+- assertVisible: "Default · Off.*"
+- assertVisible: "On"
+- back
+- assertVisible:
+    id: "settings.chat_defaults.group"
+- back
+- assertVisible:
+    id: "settings.account.group"
+- back
+- assertVisible: "Settings"

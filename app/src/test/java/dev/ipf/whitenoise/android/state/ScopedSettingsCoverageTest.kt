@@ -9,7 +9,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Unique storable IDs, lossless codecs, `ss1:` keys built only by the key codec, and chat cleanup on deletion. */
+/** Unique storable IDs, editable registry entries, lossless codecs, `ss1:` keys only from the key codec, cleanup. */
 class ScopedSettingsCoverageTest {
     /** IDs are unique, storable and clear of the reserved migration marker namespace. */
     @Test
@@ -22,6 +22,23 @@ class ScopedSettingsCoverageTest {
             assertFalse(id, id.startsWith(MIGRATION_MARKER_PREFIX))
         }
         assertTrue(WideGroupMessagesPreferences.migration.markerId.startsWith(MIGRATION_MARKER_PREFIX))
+    }
+
+    /** Every registered setting is editable, names its factory default and owns a distinct migration marker. */
+    @Test
+    fun registeredSettingsAreEditableAndMigrateOnce() {
+        SCOPED_SETTINGS.forEach { spec ->
+            @Suppress("UNCHECKED_CAST")
+            val typed = spec as ScopedSettingSpec<Any>
+            val id = spec.key.id
+            assertTrue("$id has neither options nor an editor", spec.options.isNotEmpty() != (spec.editor != null))
+            assertEquals(id, spec.options.map { it.value }.distinct(), spec.options.map { it.value })
+            if (spec.editor == null) assertNotNull(id, typed.optionFor(typed.key.default()))
+        }
+        val markers = SCOPED_SETTINGS.mapNotNull { it.migration?.markerId }
+
+        assertEquals(markers.distinct(), markers)
+        markers.forEach { assertTrue(it, it.startsWith(MIGRATION_MARKER_PREFIX)) }
     }
 
     /** Each key's factory default survives its codec, so a stored default reads back as itself. */

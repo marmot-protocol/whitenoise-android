@@ -27,6 +27,7 @@ internal fun settingsSearchCatalog(): List<SettingsSearchEntry> =
         addAll(diagnosticsAndDeveloperSearchEntries())
         addAll(accountAndCustomizationSearchEntries())
         addAll(settingsSearchAdditionalControls())
+        addAll(chatDefaultsSearchEntries())
     }
 
 internal fun hubEntry(
@@ -117,7 +118,7 @@ private fun accountAndChatsHubEntries(): List<SettingsSearchEntry> =
                 "wide_group_messages",
                 R.string.wide_group_messages,
                 "1",
-                summaryRes = R.string.wide_group_messages_device_subtitle,
+                summaryRes = R.string.wide_group_messages_subtitle,
                 aliasesRes = R.string.settings_search_alias_wide_group_messages,
             ),
             CatalogRow(
@@ -130,53 +131,8 @@ private fun accountAndChatsHubEntries(): List<SettingsSearchEntry> =
 
 /** Destinations and controls reached through Voice & language, Help & support, Notifications and Account devices. */
 private fun voiceHelpAndNotificationHubEntries(): List<SettingsSearchEntry> {
-    val help = R.string.settings_help_support
-    return voiceLanguageHubEntries() +
-        listOf(
-            hubEntry("home.Help", R.string.help, help, SettingsDetail.Help),
-            hubEntry("home.ChatWithSupport", R.string.chat_with_support, help, SettingsDetail.Support, account = true),
-            hubEntry("home.Donate", R.string.settings_donate, help, SettingsDetail.Donate),
-            hubEntry("home.DeveloperTools", R.string.developer_tools, help, SettingsDetail.Developer),
-            hubEntry(
-                "home.NotificationSounds",
-                R.string.notification_sounds_vibration,
-                R.string.notifications,
-                SettingsDetail.NotificationSounds,
-            ),
-            hubEntry(
-                "home.NotificationDelivery",
-                R.string.notification_delivery_battery,
-                R.string.notifications,
-                SettingsDetail.NotificationDelivery,
-            ),
-            hubEntry(
-                "Account.linked_devices",
-                R.string.linked_devices,
-                R.string.account,
-                SettingsDetail.Account,
-                "search.Account.1",
-                "linked_devices",
-                alias = R.string.settings_search_alias_linked_devices,
-                account = true,
-            ),
-            hubEntry(
-                "Account.wide_group_messages",
-                R.string.wide_group_messages,
-                R.string.account,
-                SettingsDetail.Account,
-                "search.Account.3",
-                "wide_group_messages",
-                summary = R.string.chat_defaults,
-                alias = R.string.settings_search_alias_wide_group_messages,
-                account = true,
-            ),
-            hubEntry("home.LearnWhiteNoise", R.string.learn_white_noise, help, SettingsDetail.LearnWhiteNoise),
-        )
-}
-
-/** Destinations and controls reached through Voice & language. */
-private fun voiceLanguageHubEntries(): List<SettingsSearchEntry> {
     val voice = R.string.settings_voice_language
+    val help = R.string.settings_help_support
     return listOf(
         hubEntry(
             "VoiceLanguage.language",
@@ -195,6 +151,33 @@ private fun voiceLanguageHubEntries(): List<SettingsSearchEntry> {
         ),
         hubEntry("home.Dictation", R.string.dictation_settings_title, voice, SettingsDetail.Dictation),
         hubEntry("home.Translation", R.string.translation_title, voice, SettingsDetail.Translation),
+        hubEntry("home.Help", R.string.help, help, SettingsDetail.Help),
+        hubEntry("home.ChatWithSupport", R.string.chat_with_support, help, SettingsDetail.Support, account = true),
+        hubEntry("home.Donate", R.string.settings_donate, help, SettingsDetail.Donate),
+        hubEntry("home.DeveloperTools", R.string.developer_tools, help, SettingsDetail.Developer),
+        hubEntry(
+            "home.NotificationSounds",
+            R.string.notification_sounds_vibration,
+            R.string.notifications,
+            SettingsDetail.NotificationSounds,
+        ),
+        hubEntry(
+            "home.NotificationDelivery",
+            R.string.notification_delivery_battery,
+            R.string.notifications,
+            SettingsDetail.NotificationDelivery,
+        ),
+        hubEntry(
+            "Account.linked_devices",
+            R.string.linked_devices,
+            R.string.account,
+            SettingsDetail.Account,
+            "search.Account.1",
+            "linked_devices",
+            alias = R.string.settings_search_alias_linked_devices,
+            account = true,
+        ),
+        hubEntry("home.LearnWhiteNoise", R.string.learn_white_noise, help, SettingsDetail.LearnWhiteNoise),
     )
 }
 

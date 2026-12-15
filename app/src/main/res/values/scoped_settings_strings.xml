@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="chat_defaults">Chat defaults</string>
-    <string name="setting_source_device">Uses the device setting</string>
-    <string name="setting_source_account">Uses this account’s setting</string>
     <string name="scoped_setting_save_failed">Couldn’t save setting. Try again.</string>
     <plurals name="setting_customized_in_chats">
         <item quantity="one">Customized in %1$d chat</item>
         <item quantity="other">Customized in %1$d chats</item>
     </plurals>
-    <string name="setting_value_with_source">%1$s · %2$s</string>
+    <string name="setting_on">On</string>
+    <string name="setting_off">Off</string>
+    <string name="setting_default_value">Default · %1$s</string>
+    <string name="setting_from_device">From device</string>
+    <string name="setting_from_account">From account</string>
+    <string name="setting_this_chat">This chat</string>
 </resources>

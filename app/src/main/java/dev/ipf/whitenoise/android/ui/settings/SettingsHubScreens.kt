@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.state.EnterKeyBehavior
 import dev.ipf.whitenoise.android.state.SignInAlertTier
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.quickAccountSwitching
+import dev.ipf.whitenoise.android.state.settingOwner
 import dev.ipf.whitenoise.android.state.updateQuickAccountSwitching
 import dev.ipf.whitenoise.android.state.updateWideGroupMessagesDeviceDefault
 import dev.ipf.whitenoise.android.state.wideGroupMessagesForDevice
@@ -60,9 +61,9 @@ internal fun AccountScreen(
                     onOpenLinkedDevices = { onOpenDetail(SettingsDetail.LinkedDevices) },
                     onOpenDetail = onOpenDetail,
                     devicesTier = appState.devicesRowTier(),
+                    showChatDefaults = appState.settingOwner() != null,
                 )
             }
-            accountChatDefaultsItems(appState)
         }
     }
 }
@@ -85,7 +86,7 @@ internal fun LinkedDevicesRoute(
 /**
  * The Account hub's connected group; the Profile row carries the live readiness summary. The Devices row is
  * present only when [onOpenLinkedDevices] is given, with a badge for a sign-in to review or an open security warning
- * per [devicesTier].
+ * per [devicesTier]. [showChatDefaults] adds the Chat defaults row once the account can hold its own values.
  */
 @Suppress("FunctionNaming", "LongMethod")
 @Composable
@@ -93,6 +94,7 @@ internal fun AccountHubGroup(
     readiness: ProfileReadiness,
     onOpenLinkedDevices: (() -> Unit)? = null,
     devicesTier: SignInAlertTier = SignInAlertTier.Passive,
+    showChatDefaults: Boolean = false,
     onOpenDetail: (SettingsDetail?) -> Unit,
 ) {
     SettingsGroup(
@@ -142,6 +144,18 @@ internal fun AccountHubGroup(
                     modifier = Modifier.testTag("settings.account.linked_devices"),
                     trailing = { DevicesRowTrailing(devicesTier) },
                     leading = { SettingsLeadingIcon(R.drawable.ic_devices) },
+                )
+            }
+        }
+        if (showChatDefaults) {
+            row("chat_defaults") { context ->
+                SettingsLink(
+                    context = context,
+                    title = stringResource(R.string.chat_defaults),
+                    routeKey = SettingsDetail.ChatDefaults,
+                    onClick = { onOpenDetail(SettingsDetail.ChatDefaults) },
+                    modifier = Modifier.testTag("settings.account.chat_defaults"),
+                    leading = { SettingsLeadingIcon(R.drawable.ic_settings_chat_bubble_outline) },
                 )
             }
         }
@@ -256,7 +270,7 @@ private fun SettingsGroupScope.wideGroupMessagesRow(appState: WhiteNoiseAppState
             title = stringResource(R.string.wide_group_messages),
             explanation = stringResource(R.string.wide_group_messages_explanation),
             checked = appState.wideGroupMessagesForDevice().value,
-            subtitle = stringResource(R.string.wide_group_messages_device_subtitle),
+            subtitle = stringResource(R.string.wide_group_messages_subtitle),
             modifier = Modifier.testTag("settings.chats.wide_group_messages"),
             onCheckedChange = appState::updateWideGroupMessagesDeviceDefault,
             leading = { SettingsLeadingIcon(R.drawable.ic_forum) },

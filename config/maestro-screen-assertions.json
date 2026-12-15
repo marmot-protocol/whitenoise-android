@@ -8107,15 +8107,15 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/WideGroupMessagesControls.kt",
-      "symbol": "WideGroupMessagesPickerDialog",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatScopedSettings.kt",
+      "symbol": "ChatScopedSettingPicker",
       "bindings": [
         {
           "case": "groups-notifications-back",
           "selector": {
             "text": "On"
           },
-          "scope": "Per-group Wide group messages picker opened from Chat settings, showing its choices and dismissed with Back without changing the override.",
+          "scope": "Per-chat Wide group messages picker opened from Chat settings, showing Default and its choices, dismissed with Back without changing the chat's choice.",
           "entry_assertion": {
             "text": "Hide sender photos beside group messages for extra width."
           },
@@ -8126,10 +8126,122 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/WideGroupMessagesControls.kt",
-      "symbol": "WideGroupMessagesChoiceDialog",
-      "bindings": [],
-      "remaining": "The account Chat defaults dialog has no Maestro flow yet. SET-102 covers opening it from Settings → Account → Chat defaults, its Use default, On and Off choices, the inherited source line and saving the account choice."
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatScopedSettings.kt",
+      "symbol": "ChatSettingPicker",
+      "bindings": [
+        {
+          "case": "groups-notifications-back",
+          "selector": {
+            "text": "On"
+          },
+          "scope": "Per-chat Wide group messages picker opened from Chat settings, showing Default and its choices, dismissed with Back without changing the chat's choice.",
+          "entry_assertion": {
+            "text": "Hide sender photos beside group messages for extra width."
+          },
+          "opened_by": {
+            "text": "Wide group messages"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt",
+      "symbol": "ScopedSettingPicker",
+      "bindings": [
+        {
+          "case": "groups-notifications-back",
+          "selector": {
+            "text": "On"
+          },
+          "scope": "Per-chat Wide group messages picker opened from Chat settings, showing Default and its choices, dismissed with Back without changing the chat's choice.",
+          "entry_assertion": {
+            "text": "Hide sender photos beside group messages for extra width."
+          },
+          "opened_by": {
+            "text": "Wide group messages"
+          }
+        },
+        {
+          "case": "settings-chat-defaults",
+          "selector": {
+            "text": "On"
+          },
+          "scope": "Account Wide group messages picker opened from Chat defaults, showing Default and its choices, dismissed with Back without changing the account's choice.",
+          "entry_assertion": {
+            "text": "Hide sender photos beside group messages for extra width."
+          },
+          "opened_by": {
+            "text": "Wide group messages"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt",
+      "symbol": "ScopedChoiceDialog",
+      "bindings": [
+        {
+          "case": "groups-notifications-back",
+          "selector": {
+            "text": "On"
+          },
+          "scope": "Per-chat Wide group messages picker opened from Chat settings, showing Default and its choices, dismissed with Back without changing the chat's choice.",
+          "entry_assertion": {
+            "text": "Hide sender photos beside group messages for extra width."
+          },
+          "opened_by": {
+            "text": "Wide group messages"
+          }
+        },
+        {
+          "case": "settings-chat-defaults",
+          "selector": {
+            "text": "On"
+          },
+          "scope": "Account Wide group messages picker opened from Chat defaults, showing Default and its choices, dismissed with Back without changing the account's choice.",
+          "entry_assertion": {
+            "text": "Hide sender photos beside group messages for extra width."
+          },
+          "opened_by": {
+            "text": "Wide group messages"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatDefaultsScreen.kt",
+      "symbol": "ChatDefaultsScreen",
+      "bindings": [
+        {
+          "case": "settings-chat-defaults",
+          "selector": {
+            "id": "settings.chat_defaults.group"
+          },
+          "scope": "Chat defaults destination opened from Account, listing the account's scoped settings; Back returns to Account.",
+          "opened_by": {
+            "id": "settings.account.chat_defaults"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatDefaultsScreen.kt",
+      "symbol": "AccountSettingPicker",
+      "bindings": [
+        {
+          "case": "settings-chat-defaults",
+          "selector": {
+            "text": "On"
+          },
+          "scope": "Account Wide group messages picker opened from Chat defaults, showing Default and its choices, dismissed with Back without changing the account's choice.",
+          "entry_assertion": {
+            "text": "Hide sender photos beside group messages for extra width."
+          },
+          "opened_by": {
+            "text": "Wide group messages"
+          }
+        }
+      ]
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverviewActions.kt",

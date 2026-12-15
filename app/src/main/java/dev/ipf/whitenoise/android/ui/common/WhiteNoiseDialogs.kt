@@ -75,7 +75,8 @@ private object ChoiceDialogDefaults {
 /**
  * Dialog of radio choices. Selecting a value applies it through [onSelect] and the caller
  * closes the dialog; Cancel only dismisses. [label] and [labelFontFamily] receive resolved values so
- * callers precompute localized strings and preview typefaces in composition.
+ * callers precompute localized strings and preview typefaces in composition. [trailing] draws an optional cue after a
+ * choice's text and [accessibilityLabel] replaces what TalkBack reads for that choice.
  */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
@@ -90,6 +91,8 @@ internal fun <T> ChoiceDialog(
     labelFontFamily: (T) -> FontFamily? = { null },
     supportingText: String? = null,
     subtitle: (T) -> String? = { null },
+    trailing: (T) -> (@Composable () -> Unit)? = { null },
+    accessibilityLabel: (T) -> String? = { null },
 ) {
     WhiteNoiseAlertDialog(
         onDismissRequest = onDismiss,
@@ -110,6 +113,8 @@ internal fun <T> ChoiceDialog(
                             enabled = acceptsInput,
                             fontFamily = labelFontFamily(value),
                             subtitle = subtitle(value),
+                            accessibilityLabel = accessibilityLabel(value),
+                            trailing = trailing(value),
                         )
                     }
                 }

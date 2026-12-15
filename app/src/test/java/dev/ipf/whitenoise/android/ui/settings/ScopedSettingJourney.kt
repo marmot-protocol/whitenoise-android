@@ -1,0 +1,136 @@
+package dev.ipf.whitenoise.android.ui.settings
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ApplicationProvider
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
+import dev.ipf.whitenoise.android.state.ScopedSettingSpec
+import dev.ipf.whitenoise.android.state.SettingScope
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.saveSetting
+import dev.ipf.whitenoise.android.state.settingOwner
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
+import dev.ipf.whitenoise.android.ui.group.chatSettingRowTag
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.runBlocking
+
+/**
+ * One scoped setting's light-theme journey: the [device] value set at [deviceRowTag] on [deviceScreen], the [account]
+ * value on Chat defaults, and the [chat] value one chat chooses over it. Goldens: `<feature>_journey_<n>_<step>`.
+ */
+internal class ScopedSettingJourney<T : Any>(
+    val feature: String,
+    val spec: ScopedSettingSpec<T>,
+    val device: T,
+    val account: T,
+    val chat: T,
+    val deviceRowTag: String,
+    val deviceScreen: @Composable (WhiteNoiseAppState) -> Unit,
+)
+
+/**
+ * Captures [journey] in five full-screen steps: the device row, the Chat defaults page, the account picker, a chat's
+ * row inheriting the account, and that chat's picker once it chose its own value.
+ */
+internal fun <T : Any> ComposeContentTestRule.captureScopedSettingJourney(journey: ScopedSettingJourney<T>) {
+    val appState = journeyAppState()
+    val owner = requireNotNull(appState.settingOwner())
+    appState.save(journey.spec, SettingScope.Device, journey.device)
+    appState.save(journey.spec, SettingScope.Account(owner), journey.account)
+    val controller = journeyController(appState)
+    var step by mutableIntStateOf(STEP_DEVICE)
+    try {
+        setContent {
+            WhiteNoiseTheme(darkTheme = false) {
+                when (step) {
+                    STEP_DEVICE -> journey.deviceScreen(appState)
+                    STEP_ACCOUNT -> ChatDefaultsScreen(appState, onBack = {})
+                    else -> GroupDetailsScreen(appState = appState, controller = controller, onBack = {}, onLeft = {})
+                }
+            }
+        }
+        waitForIdle()
+        onNodeWithTag(journey.deviceRowTag).performScrollTo()
+        capture(journey, 1, "device")
+        step = STEP_ACCOUNT
+        waitForIdle()
+        capture(journey, 2, "account")
+        onNodeWithTag(chatDefaultsRowTag(journey.spec)).performClick()
+        capture(journey, 3, "account_picker")
+        step = STEP_CHAT
+        waitForIdle()
+        onNodeWithTag("chat_info.chat_settings").performScrollTo().performClick()
+        waitForIdle()
+        val row = onNodeWithTag(chatSettingRowTag(journey.spec)).performScrollTo()
+        capture(journey, 4, "chat")
+        appState.save(journey.spec, SettingScope.Chat(owner, controller.group.groupIdHex), journey.chat)
+        row.performClick()
+        capture(journey, 5, "chat_picker")
+    } finally {
+        controller.onCleared()
+    }
+}
+
+private fun ComposeContentTestRule.capture(
+    journey: ScopedSettingJourney<*>,
+    number: Int,
+    step: String,
+) {
+    waitForIdle()
+    captureScreenRoboImage("src/test/snapshots/${journey.feature}_journey_${number}_$step.png")
+}
+
+private fun <T : Any> WhiteNoiseAppState.save(
+    spec: ScopedSettingSpec<T>,
+    at: SettingScope,
+    value: T,
+) {
+    runBlocking { saveSetting(spec.key, at, value).getOrThrow() }
+}
+
+private fun journeyAppState(): WhiteNoiseAppState {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    context
+        .getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
+        .edit()
+        .clear()
+        .commit()
+    return WhiteNoiseAppState(
+        context = context,
+        draftStore = DraftStore(UiOtherFixtures.NoDrafts),
+        accountIdHexResolver = { "self-a" },
+        accounts = listOf(UiOtherFixtures.account("account-a", "self-a")),
+        activeAccountRef = "account-a",
+        profileReader = { null },
+    )
+}
+
+private fun journeyController(appState: WhiteNoiseAppState): ConversationController =
+    ConversationController(
+        appState = appState,
+        initialGroup = UiOtherFixtures.groupRecord("group-journey", "nostr-group-journey").copy(name = "Design team"),
+        initialMemberSnapshot =
+            GroupMemberSnapshot(
+                listOf(
+                    AppGroupMemberRecordFfi("self-a", account = "account-a", local = true),
+                    AppGroupMemberRecordFfi("member-b", account = null, local = false),
+                    AppGroupMemberRecordFfi("member-c", account = null, local = false),
+                ),
+            ),
+    )
+
+private const val STEP_DEVICE = 0
+private const val STEP_ACCOUNT = 1
+private const val STEP_CHAT = 2

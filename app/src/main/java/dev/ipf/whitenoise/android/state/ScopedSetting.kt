@@ -114,6 +114,3 @@ private val SettingLevel.source: SettingSource
             SettingLevel.Account -> SettingSource.Account
             SettingLevel.Chat -> SettingSource.Chat
         }
-
-/** Every registered scoped setting. ScopedSettingsCoverageTest checks their IDs and codecs. */
-internal val SCOPED_SETTING_KEYS: List<SettingKey<*>> = listOf(WIDE_GROUP_MESSAGES_SETTING)

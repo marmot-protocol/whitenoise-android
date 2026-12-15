@@ -5,9 +5,9 @@ import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.launch
 
-/** Legacy preference families each scoped setting imports once, keyed by setting ID. */
+/** Legacy preference families each registered scoped setting imports once, keyed by setting ID. */
 private val SCOPED_SETTINGS_MIGRATIONS: Map<String, ScopedSettingsMigration> =
-    mapOf(WIDE_GROUP_MESSAGES_SETTING.id to WideGroupMessagesPreferences.migration)
+    SCOPED_SETTINGS.mapNotNull { spec -> spec.migration?.let { spec.key.id to it } }.toMap()
 
 /** The scoped settings owner of loaded account [accountRef], or null before the account list holds it. */
 internal fun WhiteNoiseAppState.settingOwner(accountRef: String? = activeAccountRef): SettingOwner? =
