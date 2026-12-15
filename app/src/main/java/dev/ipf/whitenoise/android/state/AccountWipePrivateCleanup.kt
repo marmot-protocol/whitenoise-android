@@ -325,13 +325,13 @@ internal suspend fun WhiteNoiseAppState.recordWipedAccountEditorCleanup(account:
 }
 
 /**
- * Deletes the removed account's voice takes and its inbound-share leases with the originals no other lease holds.
- * Reports success only once both are gone and the record is dropped; otherwise the record stays for a retry. A call
+ * Deletes the removed account's private state, including its scoped settings after confirmed native removal.
+ * Reports success only once cleanup finishes and the record is dropped; otherwise the record stays for a retry. A call
  * that waited behind another finds the record already dropped and deletes nothing, so a retry queued before the
  * account signed in again cannot remove the new session's drafts. [stillCurrent] is checked under the lock, so a
  * confirmation from an account list that went stale while waiting deletes nothing.
  */
-@Suppress("CyclomaticComplexMethod") // Serializes voice, share, editor and journal settlement under one lock.
+@Suppress("CyclomaticComplexMethod") // Serializes voice, share, editor, scoped settings and journal settlement.
 internal suspend fun WhiteNoiseAppState.finishAccountWipeCleanup(
     cleanup: AccountWipeCleanup,
     shareFiles: PrivateShareFiles,
@@ -369,6 +369,12 @@ internal suspend fun WhiteNoiseAppState.finishAccountWipeCleanup(
                 !voiceOnlyAttempt &&
                     (pending.editorPending || cleanup.account in unrecordedWipedEditorCleanups)
             val editor = !needsEditor || purgeWipedAccountEditorState(cleanup.account).complete
+            val scopedSettingsCleared =
+                voiceOnlyAttempt ||
+                    !(cleanup.removed || pending.removed) ||
+                    runCatchingCancellable {
+                        removeWipedScopedSettings(cleanup.account, cleanup.shareAccount).getOrThrow()
+                    }.isSuccess
             val fcmDeleteHandedOff =
                 settlePendingVoiceOnly ||
                     !pending.fcmTokenDelete ||
@@ -379,7 +385,7 @@ internal suspend fun WhiteNoiseAppState.finishAccountWipeCleanup(
             val finished =
                 when {
                     settlePendingVoiceOnly -> voice && journal.record(pending.copy(voicePending = false))
-                    !editor || !fcmDeleteHandedOff -> false
+                    !editor || !scopedSettingsCleared || !fcmDeleteHandedOff -> false
                     else -> voice && shares && journal.finish(cleanup.account)
                 }
             if (finished) {
@@ -394,9 +400,9 @@ internal suspend fun WhiteNoiseAppState.finishAccountWipeCleanup(
     }
 
 /**
- * Finishes a removed account's recorded draft cleanup before a session for the same label opens. Signing the account
- * in again restores its label, so the account-list retry would skip it and the old drafts would return. Returns false,
- * and the session must not open, while that cleanup still cannot finish. A record whose native removal was never
+ * Finishes a removed account's recorded private cleanup before a session for the same label opens. Signing the account
+ * in again restores its label, so the account-list retry would skip it and the old private data would return.
+ * Returns false while cleanup still cannot finish, keeping the session closed. A record whose native removal was never
  * confirmed is left to the account-list retry, so drafts recorded under an account that was never removed survive.
  * An unreadable record may hold a confirmed removal, so signing that label in finishes it as removed: the label's
  * drafts and shares are deleted, or the session stays closed while they cannot be, including while the label's
@@ -431,7 +437,7 @@ internal suspend fun WhiteNoiseAppState.clearWipedDrafts(account: String): Boole
         presentFailure(
             R.string.toast_couldnt_sign_in_account,
             "ACCOUNT_WIPE_CLEANUP",
-            IllegalStateException("Removed account drafts are still on disk"),
+            IllegalStateException("Removed account cleanup is still pending"),
         )
     }
     return finished
@@ -486,7 +492,7 @@ internal fun WhiteNoiseAppState.retryAccountWipeCleanup(
                     else -> finishAccountWipeCleanup(cleanup.copy(voiceOnly = true), shareFiles, current)
                 }
             if (!settled) {
-                appStateDebug { "account draft cleanup retry failed" }
+                appStateDebug { "account wipe cleanup retry failed" }
             }
         }
     }

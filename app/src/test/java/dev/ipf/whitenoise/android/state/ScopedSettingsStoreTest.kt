@@ -75,7 +75,7 @@ class ScopedSettingsStoreTest {
         runBlocking {
             store().set(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Device, false).getOrThrow()
             preferences.edit().putBoolean(WideGroupMessagesPreferences.KEY_GLOBAL_DEFAULT, true).commit()
-            val store = ScopedSettingsStore(FailingCommits(preferences), Mutex(), Dispatchers.Unconfined)
+            val store = ScopedSettingsStore(FailingScopedCommits(preferences), Mutex(), Dispatchers.Unconfined)
 
             val result =
                 store.edit { _, _ ->
@@ -168,11 +168,12 @@ class ScopedSettingsStoreTest {
 }
 
 /** Preferences whose commits apply in memory but report a failed disk write, like a full disk. */
-private class FailingCommits(
+internal class FailingScopedCommits(
     private val delegate: SharedPreferences,
+    private val shouldFail: () -> Boolean = { true },
 ) : SharedPreferences by delegate {
-    /** An editor whose commit applies in memory and then reports failure. */
-    override fun edit(): SharedPreferences.Editor = FailingEditor(delegate.edit())
+    /** While the fault is active, returns an editor whose commit applies in memory and then reports failure. */
+    override fun edit(): SharedPreferences.Editor = delegate.edit().let { if (shouldFail()) FailingEditor(it) else it }
 
     private class FailingEditor(
         private val editor: SharedPreferences.Editor,

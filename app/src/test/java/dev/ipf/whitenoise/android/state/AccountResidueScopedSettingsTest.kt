@@ -5,18 +5,21 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.work.testing.WorkManagerTestInitHelper
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.whitenoise.android.share.PrivateShareFiles
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 
@@ -42,7 +45,7 @@ class AccountResidueScopedSettingsTest {
             val state = appState()
             seed(state)
 
-            state.clearWipedAccountResidue(LEAVING, wipedShareAccount = accountId(LEAVING), knownGroupIds = emptySet())
+            assertTrue(state.finishWipe())
 
             assertNull(explicit(state, LEAVING))
             assertEquals(true, explicit(state, STAYING))
@@ -61,10 +64,48 @@ class AccountResidueScopedSettingsTest {
             val state = appState(preferences, listOf(account(LEAVING), account(alias)))
             state.scopedSettings.set(WIDE_GROUP_MESSAGES_SETTING, wipedChat, false).getOrThrow()
 
-            state.clearWipedAccountResidue(LEAVING, wipedShareAccount = accountId(LEAVING), knownGroupIds = emptySet())
+            assertTrue(state.finishWipe())
 
             assertFalse(preferences.contains(legacyKey))
             val reloaded = appState(preferences, listOf(account(alias)))
+            reloaded.migrateScopedSettings().getOrThrow()
+            assertNull(reloaded.scopedSettings.explicit(WIDE_GROUP_MESSAGES_SETTING, wipedChat))
+            assertEquals(true, reloaded.scopedSettings.explicit(WIDE_GROUP_MESSAGES_SETTING, keptChat))
+        }
+
+    /** An isolated preference write failure retains the wipe receipt and blocks reuse of only the wiped label. */
+    @Test
+    fun failedScopedWipeStaysOwedUntilActivationCanRetry() =
+        runBlocking {
+            val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+            val refusing = AtomicBoolean(false)
+            val alias = "$LEAVING "
+            val keptChat = SettingScope.Chat(SettingOwner(alias, accountId(alias)), "group-1")
+            val wipedChat = SettingScope.Chat(scope(LEAVING).owner, "group-1")
+            val legacyKey = "${WideGroupMessagesPreferences.CHAT_KEY_PREFIX}$LEAVING:group-1"
+            preferences.edit().putBoolean(legacyKey, true).commit()
+            val loaded = listOf(account(LEAVING), account(alias))
+            val scopedPreferences = FailingScopedCommits(preferences, refusing::get)
+            val state = appState(scopedPreferences, loaded)
+            state.scopedSettings.set(WIDE_GROUP_MESSAGES_SETTING, scope(LEAVING), true).getOrThrow()
+
+            refusing.set(true)
+            assertFalse(state.finishWipe())
+            assertTrue(state.readAccountWipeCleanup { pendingFor(LEAVING) }?.removed == true)
+            state.accounts = loaded
+            assertFalse(state.clearWipedDrafts(LEAVING))
+            assertTrue(state.clearWipedDrafts(alias))
+            assertEquals(true, explicit(state, LEAVING))
+            assertTrue(preferences.contains(legacyKey))
+
+            val reloaded = appState(scopedPreferences, loaded)
+            assertFalse(reloaded.clearWipedDrafts(LEAVING))
+            assertTrue(reloaded.clearWipedDrafts(alias))
+            refusing.set(false)
+            assertTrue(reloaded.clearWipedDrafts(LEAVING))
+            assertNull(reloaded.readAccountWipeCleanup { pendingFor(LEAVING) })
+            assertNull(explicit(reloaded, LEAVING))
+            assertFalse(preferences.contains(legacyKey))
             reloaded.migrateScopedSettings().getOrThrow()
             assertNull(reloaded.scopedSettings.explicit(WIDE_GROUP_MESSAGES_SETTING, wipedChat))
             assertEquals(true, reloaded.scopedSettings.explicit(WIDE_GROUP_MESSAGES_SETTING, keptChat))
@@ -141,6 +182,17 @@ class AccountResidueScopedSettingsTest {
 
     /** The account scope of [label]. */
     private fun scope(label: String) = SettingScope.Account(SettingOwner(label, accountId(label)))
+
+    /** Models the successful native wipe between preparing its receipt and attempting local cleanup. */
+    private suspend fun WhiteNoiseAppState.finishWipe(): Boolean {
+        val shareAccount = accountId(LEAVING)
+        assertTrue(prepareAccountWipeCleanup(LEAVING, shareAccount, retireSession = false))
+        accounts = accounts.filterNot { it.label == LEAVING }
+        return finishAccountWipeCleanup(
+            AccountWipeCleanup(LEAVING, shareAccount, removed = true),
+            PrivateShareFiles(context),
+        )
+    }
 
     /** Two loaded accounts over [preferences], or the app's own preferences when null. */
     private fun appState(

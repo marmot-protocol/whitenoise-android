@@ -127,10 +127,12 @@ class AccountResidueCleanupTest {
             val exports = File(context.cacheDir, AUDIT_LOG_SHARE_DIRECTORY).apply { mkdirs() }
             File(exports, "staged.zip").writeText("audit copy")
             val capture = cameraCapture()
-            state.wipeDecryptedMediaFromDisk(LEAVING, retireSession = true)
+            val shareAccount = accountId(LEAVING)
+            assertTrue(state.prepareAccountWipeCleanup(LEAVING, shareAccount, retireSession = true))
+            state.wipeDecryptedMediaFromDisk(LEAVING, retireSession = true, wipedShareAccount = shareAccount)
             state.clearWipedAccountResidue(
                 LEAVING,
-                wipedShareAccount = accountId(LEAVING),
+                wipedShareAccount = shareAccount,
                 knownGroupIds = setOf(GROUP),
             )
             assertFalse(clipboard.hasPrimaryClip())

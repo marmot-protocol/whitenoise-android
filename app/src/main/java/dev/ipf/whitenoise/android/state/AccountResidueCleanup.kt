@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.ui.common.clearOwnedSensitiveClipboard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** Clears process-wide image and web image-search caches at account boundaries. */
@@ -32,7 +33,7 @@ internal suspend fun WhiteNoiseAppState.clearSignedOutAccountResidue(accountRef:
 
 /**
  * Sign Out & Wipe: after the account's notification channels are deleted, clears any owned sensitive clipboard, drops
- * its kept-unlinked safety marker, per-chat choices, notification routing, queued attachment transfers and notification
+ * its kept-unlinked safety marker, notification routing, queued attachment transfers and notification
  * actions, and staged diagnostic exports, then prunes finished work so no cancelled row keeps the account's
  * identifiers. One failing store never stops the others.
  */
@@ -56,7 +57,6 @@ internal suspend fun WhiteNoiseAppState.clearWipedAccountResidue(
         accountResidueStores().forEach { store ->
             attemptResidueCleanup("account choice") { store.removeAccounts(departing) }
         }
-        attemptResidueCleanup("scoped settings") { removeScopedSettings(departing).getOrThrow() }
         attemptResidueCleanup("diagnostic export") { clearPreparedAuditLogShares(appContext.cacheDir) }
         // Nothing reads a finished row back, and cancelled rows hold the account label and chat ids in plaintext.
         attemptResidueCleanup("finished work") {
@@ -69,6 +69,15 @@ internal suspend fun WhiteNoiseAppState.clearWipedAccountResidue(
     }
     return editorCleanup.failure
 }
+
+/** Clears a confirmed wipe's scoped values and legacy keys after earlier setting saves finish. */
+internal suspend fun WhiteNoiseAppState.removeWipedScopedSettings(
+    account: String,
+    shareAccount: String?,
+): Result<Unit> =
+    scopedSettings.saveOrder.withLock {
+        removeScopedSettings(AccountResidueMatch.departing(account, shareAccount))
+    }
 
 /** Replays per-account cleanup for a successful, still-current native inventory, keeping signed-out accounts. */
 internal fun WhiteNoiseAppState.scheduleAccountResidueReconciliation(
