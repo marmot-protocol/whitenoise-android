@@ -131,7 +131,7 @@ class ErrorPresentationTest {
             "ui/conversation/media/MediaViewer.kt" to
                 listOf("MEDIA_VIEWER_IMAGE_SHARE", "MEDIA_VIEWER_VIDEO_SHARE"),
             "ui/medialibrary/MediaLibraryVoiceTab.kt" to listOf("MEDIA_LIBRARY_VOICE_LOAD"),
-            "ui/medialibrary/MediaLibrary.kt" to listOf("MEDIA_LIBRARY_FILE_OPEN"),
+            "ui/medialibrary/MediaLibraryFileSave.kt" to listOf("MEDIA_LIBRARY_FILE_OPEN"),
             "ui/medialibrary/LibraryFileShare.kt" to listOf("MEDIA_LIBRARY_FILE_SHARE"),
             "ui/medialibrary/MediaLibraryUrlTab.kt" to listOf("MEDIA_LIBRARY_URL_OPEN"),
         )
