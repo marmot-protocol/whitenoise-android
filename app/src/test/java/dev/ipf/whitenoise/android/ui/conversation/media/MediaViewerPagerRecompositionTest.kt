@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -42,6 +43,23 @@ import org.robolectric.annotation.GraphicsMode
 class MediaViewerPagerRecompositionTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun dismissalOnlyTargetsACenteredAndSelectedPage() {
+        val first = page("first")
+
+        fun exit(
+            index: Int,
+            offset: Float,
+        ): MediaViewerExitMotion {
+            val state = PagerState(currentPage = index, currentPageOffsetFraction = offset) { 2 }
+            return MediaViewerPagerSelection(state, currentPageIndex = 0, currentPage = first).exitMotion()
+        }
+        assertEquals(MediaViewerExitMotion.Thumbnail, exit(0, 0f))
+        assertEquals(MediaViewerExitMotion.Fade, exit(0, 0.25f))
+        assertEquals(MediaViewerExitMotion.Fade, exit(1, -0.25f))
+        assertEquals(MediaViewerExitMotion.Fade, exit(1, 0f))
+    }
 
     @Test
     fun prependingTheLoadedGalleryNeverRebindsTheMountedViewerToTheOldIndex() {

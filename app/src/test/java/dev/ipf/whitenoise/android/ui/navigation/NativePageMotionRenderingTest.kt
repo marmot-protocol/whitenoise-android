@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
+import dev.ipf.whitenoise.android.ui.common.drawNativePage
 import dev.ipf.whitenoise.android.ui.common.nativePageBody
 import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -44,6 +46,34 @@ class NativePageMotionRenderingTest {
     @get:Rule val rule = createComposeRule()
     private var dialog = false
     private val origin = Rect(210f, 340f, 330f, 392f)
+
+    @Test fun settledPageDrawsOnceWhileNarrowViewportStillClipsBody() {
+        val body = Rect(0f, 80f, 360f, 500f)
+        val limit = mutableStateOf(body)
+        var passes = 0
+        setNativeContent {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .drawWithContent {
+                        passes = 0
+                        drawNativePage(body, chrome = true, bodyPresence = 1f, bodyLimit = limit.value)
+                    }.drawWithContent {
+                        passes++
+                        drawContent()
+                    }.background(Color.Red),
+            )
+        }
+        assertEquals(Color.Red, pixels()[170, 200])
+        rule.runOnIdle {
+            assertEquals(1, passes)
+            limit.value = body.copy(right = 100f)
+        }
+        val clipped = pixels()
+        assertEquals(Color.Red, clipped[50, 200])
+        assertTrue(clipped[170, 200] != Color.Red)
+        rule.runOnIdle { assertEquals(2, passes) }
+    }
 
     @Test fun measuredConversationKeepsNativeHeaderAndBodyOnOpeningAndBack() {
         val route = mutableStateOf<String?>(null)

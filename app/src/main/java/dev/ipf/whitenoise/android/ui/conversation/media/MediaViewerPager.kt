@@ -72,6 +72,21 @@ internal data class MediaViewerPagerSelection(
     val currentPage: MediaViewerPage,
 )
 
+internal fun MediaViewerPage.motionAttachment() = ConversationMediaViewerAttachmentId(messageIdHex, attachmentIndex)
+
+internal enum class MediaViewerExitMotion { Thumbnail, Fade }
+
+/** Decide once at dismissal. A swipe can settle on a different item while the viewer fades. */
+internal fun MediaViewerPagerSelection.exitMotion(): MediaViewerExitMotion =
+    if (!pagerState.isScrollInProgress &&
+        pagerState.currentPageOffsetFraction == 0f &&
+        pagerState.currentPage == currentPageIndex
+    ) {
+        MediaViewerExitMotion.Thumbnail
+    } else {
+        MediaViewerExitMotion.Fade
+    }
+
 /** Preserves the selected logical attachment while an authoritative gallery replaces its references. */
 @Composable
 internal fun rememberMediaViewerPagerSelection(

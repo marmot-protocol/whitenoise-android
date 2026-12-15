@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
@@ -52,16 +53,20 @@ internal class LazyListConversationScrollWriterEvidenceTest {
     @Test
     fun unmeasuredAnimatedTailReportsOneOriginWrite() = assertTailWrites(animated = true, visible = false)
 
-    /** A tall incoming row is reached by the tail write, then corrected by exactly its measured overhang. */
+    /** The first frame after a measured tail write already shows the first line without a pending entrance. */
     @Test
     fun oversizedIncomingAppendWritesTailThenMeasuredReadingStart() {
         val fixture = mountReversedList()
         fixture.runWriterCommand {
             val viewport = ConversationTimelineViewport(listState)
             val coordinator = ConversationScrollCoordinator(writer)
+            val motion = requireNotNull(entrance)
+            val queue = ConversationIncomingAppendLandingQueue(motion::snap)
+            val appended = listOf(ConversationAppendedRow("incoming", "msg:incoming", mine = false))
+            var checkedFrames = 0
             val outcome =
                 coordinator.followAppendOrRevealIncomingStart(
-                    candidates = listOf(ConversationIncomingAppendCandidate("incoming", "msg:incoming")),
+                    candidates = queue.admit(appended, coordinator.intentToken),
                     probeFor = {
                         ConversationReadingStartProbe(
                             resolveTargetIndex = { 0 },
@@ -70,7 +75,19 @@ internal class LazyListConversationScrollWriterEvidenceTest {
                         )
                     },
                     resolveTailIndex = { 0 },
+                    onOversized = queue::markOversized,
+                    awaitFrame = {
+                        if (evidence.writes.isNotEmpty()) {
+                            val layout = listState.layoutInfo
+                            val row = layout.visibleItemsInfo.first { it.index == 0 }
+                            assertEquals("tail flashed", layout.viewportEndOffset, row.offset + row.size)
+                            assertEquals("the first line moved below the reading top", 0f, motion.shiftPx, 0f)
+                            checkedFrames++
+                        }
+                        withFrameNanos { }
+                    },
                 )
+            assertTrue("the first measured landing must be checked", checkedFrames > 0)
             assertTrue(outcome is ConversationIncomingAppendOutcome.RevealedReadingStart)
         }
         composeRule.runOnIdle {
@@ -138,20 +155,30 @@ internal class LazyListConversationScrollWriterEvidenceTest {
         lateinit var listState: LazyListState
         lateinit var writer: LazyListConversationScrollWriter
         lateinit var scope: CoroutineScope
+        lateinit var entrance: ConversationTailEntrance
         composeRule.setContent {
             listState = rememberLazyListState(initialFirstVisibleItemIndex = 1)
             writer = remember(listState, evidence) { LazyListConversationScrollWriter(listState, evidence) }
             scope = rememberCoroutineScope()
+            entrance =
+                remember {
+                    ConversationTailEntrance(scope, rowSpacingPx = 0f).apply {
+                        enteringItemId = "msg:incoming"
+                        tailReached = { listState.firstVisibleItemIndex == 0 }
+                    }
+                }
             LazyColumn(
                 state = listState,
                 reverseLayout = true,
                 modifier = Modifier.height(VIEWPORT_HEIGHT_DP.dp),
             ) {
-                items(ITEM_COUNT, key = { it }) { index ->
+                items(ITEM_COUNT, key = { if (it == 0) "msg:incoming" else "history:$it" }) { index ->
+                    val id = if (index == 0) "msg:incoming" else "history:$index"
                     Text(
                         text = "Message $index",
                         modifier =
                             Modifier
+                                .conversationTailEntranceMotion(entrance, id)
                                 .fillMaxWidth()
                                 .height(if (index == 0) ROW_HEIGHT_DP.dp else SHORT_ROW_HEIGHT_DP.dp),
                     )
@@ -159,7 +186,7 @@ internal class LazyListConversationScrollWriterEvidenceTest {
             }
         }
         composeRule.waitForIdle()
-        return WriterFixture(listState, writer, scope, evidence)
+        return WriterFixture(listState, writer, scope, evidence, entrance)
     }
 
     /** Describes the exact boundary event expected from one list-state mutation. */
@@ -175,6 +202,7 @@ internal class LazyListConversationScrollWriterEvidenceTest {
         val writer: LazyListConversationScrollWriter,
         private val scope: CoroutineScope,
         val evidence: RecordingEvidence,
+        val entrance: ConversationTailEntrance? = null,
     ) {
         /** Proves [index] starts outside the composed viewport before materialization. */
         fun assertNotVisible(index: Int) {

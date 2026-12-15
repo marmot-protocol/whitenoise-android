@@ -10,6 +10,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.APP_MOTION_OPEN_MILLIS
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal const val CHAT_FOLDER_TRANSITION_MILLIS = APP_MOTION_OPEN_MILLIS
@@ -87,6 +89,7 @@ internal fun chatFolderSlideOffsets(
     hasDepartingSnapshot: Boolean,
     fallbackSlidePx: Float = widthPx,
     gutterPx: Float = 0f,
+    travelPages: Int = 1,
 ): ChatFolderSlideOffsets {
     val p = progress.coerceIn(0f, 1f)
     val span =
@@ -96,13 +99,13 @@ internal fun chatFolderSlideOffsets(
             minOf(widthPx, fallbackSlidePx)
         }
     val sign = if (physicalDirection >= 0) 1f else -1f
-    val incomingX = span * sign * (1f - p)
-    val outgoingX = if (hasDepartingSnapshot) -span * sign * p else 0f
+    val incomingX = span * sign * (1f - p) * travelPages
+    val outgoingX = if (hasDepartingSnapshot) incomingX - span * sign else 0f
     return ChatFolderSlideOffsets(outgoingX = outgoingX, incomingX = incomingX)
 }
 
 /**
- * Holds the dual GPU-layer transition state for switching between chat folders within one unlocked
+ * Holds the GPU-layer transition state for switching between chat folders within one unlocked
  * account. The departing layer is purely draw-phase (never interactive) and is cleared immediately
  * on settle, account/runtime change, app lock, sign-out, wipe, or disabled system motion.
  */
@@ -113,13 +116,29 @@ internal class ChatFolderTransitionState(
 ) {
     internal var committedFolderKey: String? = initialFolderKey
     internal var committedIndex: Int = initialIndex
-    internal var departingFolderKey: String? = null
-    internal var activeSlot: Int = 0
-    internal var departingSlot: Int? = null
+
+    private data class Page(
+        val slot: Int,
+        val key: String?,
+    )
+
+    private data class VisiblePage(
+        val page: Page,
+        val offset: Float,
+    )
+
+    // The target comes first. Each older page is one width plus the gutter farther behind it.
+    private var pages = listOf(Page(0, initialFolderKey))
+    internal val activeSlot get() = pages.first().slot
+    internal val departingSlot get() = pages.getOrNull(1)?.slot
+    internal val departingFolderKey get() = pages.getOrNull(1)?.key
+    internal val trailingSlot get() = pages.getOrNull(2)?.slot
+    internal val travelPages get() = pages.lastIndex.coerceAtLeast(1)
+    internal var switching by mutableStateOf(false)
+        private set
     internal var hasRecordedActive: Boolean = false
     internal var logicalDirection: Int = 1
     internal var pendingStartProgress: Float? = null
-    internal var pendingSwitch: Boolean = false
     internal var transitionGeneration by mutableIntStateOf(0)
     internal val progress = Animatable(1f)
 
@@ -138,42 +157,42 @@ internal class ChatFolderTransitionState(
             committedIndex = folderIndex
             return
         }
-        val currentProgress = currentProgress()
-        val isMidFlightReversal =
-            departingSlot != null &&
-                currentProgress < 1f &&
-                folderKey == departingFolderKey
-        if (isMidFlightReversal) {
-            val previousDeparting = requireNotNull(departingSlot)
-            departingSlot = activeSlot
-            departingFolderKey = committedFolderKey
-            activeSlot = previousDeparting
-            logicalDirection = -logicalDirection
-            pendingStartProgress = (1f - currentProgress).coerceIn(0f, 1f)
-        } else {
-            logicalDirection = if (folderIndex >= committedIndex) 1 else -1
-            if (hasRecordedActive) {
-                departingSlot = activeSlot
-                departingFolderKey = committedFolderKey
-                activeSlot = 1 - activeSlot
-            } else {
-                departingSlot = null
-                departingFolderKey = null
-            }
-            pendingStartProgress = 0f
-        }
+        retarget(folderKey, folderIndex)
         hasRecordedActive = false
         committedFolderKey = folderKey
         committedIndex = folderIndex
-        pendingSwitch = true
+        switching = true
         transitionGeneration += 1
     }
 
-    /** Returns the live transition progress (`0f..1f`), including synchronous Frame 0 before effects run. */
-    internal fun currentProgress(): Float {
-        val raw = if (pendingSwitch) pendingStartProgress ?: 0f else progress.value
-        return raw.coerceIn(0f, 1f)
+    /**
+     * At most two pages intersect the viewport. Keep both at their current offsets, even if a
+     * third folder is selected. Reuse an on-screen target or place a new one just beyond the
+     * leading page. Offscreen slots are immediately recyclable, including on repeated taps.
+     */
+    private fun retarget(
+        folderKey: String?,
+        folderIndex: Int,
+    ) {
+        val distance = (1f - currentProgress()) * pages.lastIndex
+        val visible =
+            pages.mapIndexedNotNull { index, page ->
+                val x = (distance - index) * logicalDirection
+                if ((index != 0 || hasRecordedActive) && abs(x) < 1f) VisiblePage(page, x) else null
+            }
+        val returning = visible.firstOrNull { it.page.key == folderKey }
+        val advancing = returning?.let { it.offset >= 0f } ?: (folderIndex >= committedIndex)
+        logicalDirection = if (advancing) 1 else -1
+        val departing = visible.filterNot { it == returning }.sortedByDescending { it.offset * logicalDirection }
+        val target = returning?.page ?: Page((0..2).first { slot -> visible.none { it.page.slot == slot } }, folderKey)
+        val leadingOffset = departing.firstOrNull()?.offset ?: 0f
+        val remaining = returning?.let { abs(it.offset) } ?: (1f + leadingOffset * logicalDirection)
+        pages = listOf(target) + departing.map { it.page }
+        pendingStartProgress = (1f - remaining / travelPages).coerceIn(0f, 1f)
     }
+
+    /** Returns the live transition progress (`0f..1f`), including synchronous Frame 0 before effects run. */
+    internal fun currentProgress(): Float = (pendingStartProgress ?: progress.value).coerceIn(0f, 1f)
 
     /** Clears all departing visual state so no previous folder survives past settle or security boundaries. */
     internal fun clear(
@@ -182,19 +201,15 @@ internal class ChatFolderTransitionState(
     ) {
         committedFolderKey = folderKey
         committedIndex = folderIndex
-        departingFolderKey = null
-        departingSlot = null
         hasRecordedActive = false
-        pendingStartProgress = null
-        pendingSwitch = false
+        finishTransition()
     }
 
     /** Marks an in-flight switch complete and drops the departing snapshot reference. */
     internal fun finishTransition() {
-        departingSlot = null
-        departingFolderKey = null
+        pages = listOf(Page(activeSlot, committedFolderKey))
         pendingStartProgress = null
-        pendingSwitch = false
+        switching = false
     }
 }
 
@@ -236,46 +251,52 @@ internal fun rememberChatFolderTransition(
     val folderKey = chatFolderTransitionKey(chips, folderId)
     val folderIndex = chatFolderSelectedIndex(chips, folderId)
     val state = remember(owner) { ChatFolderTransitionState(folderKey, folderIndex) }
-    val layer0 = key(owner) { rememberGraphicsLayer() }
-    val layer1 = key(owner) { rememberGraphicsLayer() }
+    val layers =
+        key(owner) {
+            val first = rememberGraphicsLayer()
+            val second = rememberGraphicsLayer()
+            val third = rememberGraphicsLayer()
+            remember { listOf(first, second, third) }
+        }
     state.syncFolder(folderKey, folderIndex, animationsEnabled, allowed)
 
-    LaunchedEffect(owner, state.transitionGeneration, animationsEnabled, allowed) {
+    val generation = state.transitionGeneration
+    LaunchedEffect(owner, generation, animationsEnabled, allowed) {
         if (!animationsEnabled || !allowed) {
             state.clear(folderKey, folderIndex)
             state.progress.snapTo(1f)
             return@LaunchedEffect
         }
         val start = state.pendingStartProgress ?: return@LaunchedEffect
-        state.pendingSwitch = false
         state.pendingStartProgress = null
         state.progress.snapTo(start)
-        val remaining = (1f - start).coerceIn(0f, 1f)
+        val remaining = (1f - start) * state.travelPages
         val duration = (CHAT_FOLDER_TRANSITION_MILLIS * remaining).roundToInt().coerceAtLeast(1)
         try {
             state.progress.animateTo(1f, tween(duration, easing = ChatFolderTransitionEasing))
         } finally {
-            if (!state.pendingSwitch) state.finishTransition()
+            if (state.transitionGeneration == generation) state.finishTransition()
         }
     }
 
-    return Modifier.chatFolderTransitionDraw(
-        state = state,
-        layer0 = layer0,
-        layer1 = layer1,
-        enabled = animationsEnabled && allowed,
-        layoutDirection = layoutDirection,
-        fallbackSlidePx = fallbackSlidePx,
-        pageGutterPx = pageGutterPx,
-    )
+    // Keep the new folder's semantics current, but do not hit-test rows at their future positions.
+    return Modifier
+        .cancelPointersAcrossChatListMotion(!state.switching)
+        .chatFolderTransitionDraw(
+            state = state,
+            layers = layers,
+            enabled = animationsEnabled && allowed,
+            layoutDirection = layoutDirection,
+            fallbackSlidePx = fallbackSlidePx,
+            pageGutterPx = pageGutterPx,
+        )
 }
 
 /** Records the live folder into its active GPU layer and composites the departing/entering horizontal slide. */
 @Suppress("LongParameterList")
 private fun Modifier.chatFolderTransitionDraw(
     state: ChatFolderTransitionState,
-    layer0: GraphicsLayer,
-    layer1: GraphicsLayer,
+    layers: List<GraphicsLayer>,
     enabled: Boolean,
     layoutDirection: LayoutDirection,
     fallbackSlidePx: Float,
@@ -286,8 +307,8 @@ private fun Modifier.chatFolderTransitionDraw(
             drawContent()
             return@drawWithContent
         }
-        val activeLayer = if (state.activeSlot == 0) layer0 else layer1
-        val departingLayer = state.departingSlot?.let { slot -> if (slot == 0) layer0 else layer1 }
+        val activeLayer = layers[state.activeSlot]
+        val departingLayer = state.departingSlot?.let(layers::get)
         activeLayer.record { this@drawWithContent.drawContent() }
         state.hasRecordedActive = true
         val p = state.currentProgress()
@@ -305,7 +326,12 @@ private fun Modifier.chatFolderTransitionDraw(
                 hasDepartingSnapshot = departingLayer != null,
                 fallbackSlidePx = fallbackSlidePx,
                 gutterPx = pageGutterPx,
+                travelPages = state.travelPages,
             )
+        state.trailingSlot?.let { slot ->
+            val x = offsets.outgoingX - physicalDirection * (size.width + pageGutterPx)
+            translate(left = x) { drawLayer(layers[slot]) }
+        }
         if (departingLayer != null) {
             translate(left = offsets.outgoingX) { drawLayer(departingLayer) }
         }

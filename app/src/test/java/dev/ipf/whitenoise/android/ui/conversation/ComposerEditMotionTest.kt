@@ -510,7 +510,7 @@ class ComposerEditMotionTest {
             val (src, dst) = editTextCrossfadeAlphas(p)
             assertTrue(
                 "Combined text coverage dipped too low at p=$p (src=$src, dst=$dst)",
-                src + dst >= 0.45f,
+                src + dst >= 0.999f,
             )
         }
     }

@@ -6,12 +6,14 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -61,15 +63,25 @@ internal fun Modifier.focusedStackInputGuard(visible: Boolean): Modifier =
 internal fun focusedStackDrawable(
     stackVisible: Boolean,
     lift: FocusedMessageLift,
-): Boolean = (stackVisible || lift.handedOff) && lift.ready
+): Boolean = (stackVisible || lift.handoffPending || lift.handedOff) && lift.ready
 
 /**
  * Hides or reveals the lifted stack without changing its layout geometry. The stack's first visible draw is an open
  * `message_menu_open` interaction's useful frame; the stack lives in a popup window.
  */
-internal fun Modifier.focusedStackAlpha(visible: Boolean): Modifier =
-    interactionUsefulDraw(PerformanceInteraction.MESSAGE_MENU_OPEN, enabled = visible, popupWindow = true)
+@Composable
+internal fun Modifier.focusedStackAlpha(
+    visible: Boolean,
+    lift: FocusedMessageLift,
+): Modifier {
+    val popupView = LocalView.current
+    return interactionUsefulDraw(PerformanceInteraction.MESSAGE_MENU_OPEN, enabled = visible, popupWindow = true)
         .graphicsLayer { alpha = if (visible) 1f else 0f }
+        .drawWithContent {
+            drawContent()
+            if (visible && !lift.motionStarted) lift.firstFrame.drawn(popupView)
+        }
+}
 
 /** Keeps non-media text and poll previews at their transcript width so lines never widen or reflow on lift. */
 internal fun focusedPreviewMaxWidth(

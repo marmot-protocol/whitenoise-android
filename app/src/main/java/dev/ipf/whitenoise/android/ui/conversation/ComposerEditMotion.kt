@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
@@ -58,10 +59,8 @@ internal const val EDIT_SHELL_FADE_START = 0.68f
 internal const val EDIT_SHELL_FADE_INTERVAL = 0.32f
 private const val EDIT_SURFACE_MIN_SCALE = 0.82f
 private const val EDIT_SURFACE_MAX_SCALE = 1.18f
-private const val EDIT_SOURCE_TEXT_FADE_START = 0.20f
-private const val EDIT_SOURCE_TEXT_FADE_INTERVAL = 0.34f
-private const val EDIT_TARGET_TEXT_FADE_START = 0.38f
-private const val EDIT_TARGET_TEXT_FADE_INTERVAL = 0.34f
+private const val EDIT_TEXT_FADE_START = 0.30f
+private const val EDIT_TEXT_FADE_INTERVAL = 0.34f
 internal const val EDIT_MOTION_DEADLINE_BUFFER_MILLIS = 320L
 
 internal val LocalComposerEditMotion = staticCompositionLocalOf<ComposerEditMotion?> { null }
@@ -105,6 +104,7 @@ internal class ComposerEditFlight(
     val source: ComposerEditSource,
     initialScrimColor: Color = Color.Transparent,
 ) {
+    val preview = BubbleFrameHandoff()
     var scrimColor by mutableStateOf(initialScrimColor)
     var reactionChrome: EditChromeLayerSnapshot? = null
     var menuChrome: EditChromeLayerSnapshot? = null
@@ -120,10 +120,8 @@ internal data class ComposerEditFlightGeometry(
 )
 
 /**
- * Owns the edit transition from a lifted message bubble into the rising composer pill. Dismisses
- * the popup immediately on tap, starts parting the reaction rail and action menu plus softening the
- * backdrop on frame 0 (no startup freeze), and lands the bubble, text, and composer pill onto the
- * rising keyboard without plunging to the closed bottom or dropping back.
+ * Owns the edit transition from a lifted message bubble into the rising composer pill.
+ * The popup retires once the activity has submitted the replacement picture.
  */
 internal class ComposerEditMotion {
     var flight: ComposerEditFlight? by mutableStateOf(null)
@@ -206,7 +204,9 @@ internal class ComposerEditMotion {
                 } ?: 0f
             val targetSurface = if (liftPx != 0f) liveSurface.translate(0f, -liftPx) else liveSurface
             val horizontal = editHorizontalProgress(p, chromeDismissProgress)
-            val bounds = editFlightBounds(active.source.frameBoundsOnScreen, targetSurface, horizontal, p)
+            val source = active.source.frameBoundsOnScreen
+            val vertical = activeImeState?.verticalProgress(source, targetSurface, liveSurface, p) ?: p
+            val bounds = editFlightBounds(source, targetSurface, horizontal, vertical)
             ComposerEditSurfaceTransform(
                 alpha = alpha,
                 translationX = bounds.center.x - liveSurface.center.x,
@@ -227,6 +227,7 @@ internal class ComposerEditMotion {
         progressState = null
         chromeProgressState = null
         activeImeState = null
+        flight?.preview?.release()
         flight = ComposerEditFlight(source = source)
         return true
     }
@@ -262,6 +263,7 @@ internal class ComposerEditMotion {
         activeMetricsReader = null
         reactionChromeBounds = null
         menuChromeBounds = null
+        flight?.preview?.release()
         flight = null
     }
 
@@ -284,6 +286,7 @@ internal class ComposerEditMotion {
         val chromeProgress = remember(active) { Animatable(0f) }
         leaseFlightBackdrop(active, progress, chromeProgress, imeState, sendMotion, readMetrics)
         launchFlightAnimation(active, progress, chromeProgress, imeState, readMetrics)
+        val view = LocalView.current
         val fallbackDestTextColor = MaterialTheme.colorScheme.onSurface
         val geometryObserver = LocalComposerEditGeometryObserver.current
         var canvasCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -308,7 +311,10 @@ internal class ComposerEditMotion {
                 metrics = readMetrics(),
                 fallbackDestTextColor = fallbackDestTextColor,
                 targetCache = targetCache,
-                onRendered = { lastRenderedGeometry = it },
+                onRendered = {
+                    lastRenderedGeometry = it
+                    active.preview.drawn(view)
+                },
                 geometryObserver = geometryObserver,
             )
         }
@@ -419,18 +425,18 @@ private fun DrawScope.drawEditFlightFrame(
     val targetEditor = if (liftPx != 0f) resolved.editor.translate(0f, -liftPx) else resolved.editor
     val targetViewport = if (liftPx != 0f) resolved.viewport.translate(0f, -liftPx) else resolved.viewport
     val horizontal = editHorizontalProgress(progress, chromeProgress)
-    val bounds = editFlightBounds(source.frameBoundsOnScreen, targetSurface, horizontal, progress)
+    val vertical = imeState.verticalProgress(source.frameBoundsOnScreen, targetSurface, resolved.surface, progress)
+    val bounds = editFlightBounds(source.frameBoundsOnScreen, targetSurface, horizontal, vertical)
     val topRadius = lerpFloat(source.cornerRadiusPx, sendMotion.sourceTopRadius, horizontal)
     val bottomRadius = lerpFloat(source.cornerRadiusPx, sendMotion.sourceBottomRadius, horizontal)
     val fill = lerpColor(source.fill, sendMotion.sourceFill, horizontal)
     val shellAlpha = imeState.shellAlpha(progress)
     val geometry = ComposerEditFlightGeometry(progress, bounds, targetEditor, fill, shellAlpha, drawnScrimAlpha)
-    onRendered(geometry)
 
     val (outline, path) = targetCache.buildShell(bounds, topRadius, bottomRadius)
     val destLayout = sendMotion.sourceLayout?.takeIf { it.layoutInput.text.text == source.text }
     val keepSingleLayout = targetCache.matchesWrapping(source.layout, destLayout)
-    val textClip = editFlightBounds(source.frameBoundsOnScreen, targetViewport, horizontal, progress)
+    val textClip = editFlightBounds(source.frameBoundsOnScreen, targetViewport, horizontal, vertical)
     val textColor = fallbackDestTextColor
     translate(-canvasOrigin.x, -canvasOrigin.y) {
         drawEditHandoffChrome(active.reactionChrome, active.menuChrome, chromeProgress, progress)
@@ -440,10 +446,11 @@ private fun DrawScope.drawEditFlightFrame(
         }
         clipPath(path) {
             clipRect(textClip.left, textClip.top, textClip.right, textClip.bottom) {
-                val axes = Offset(horizontal, progress)
-                drawEditText(source, destLayout, keepSingleLayout, targetEditor, axes, fill, textColor)
+                val axes = Offset(horizontal, vertical)
+                drawEditText(source, destLayout, keepSingleLayout, targetEditor, axes, fill, textColor, progress)
             }
         }
+        onRendered(geometry)
         geometryObserver?.invoke(geometry)
     }
 }
@@ -524,7 +531,7 @@ private fun DrawScope.drawEditBorder(
     )
 }
 
-/** Draws the edited text, moving its column by [axes] x and its baseline and crossfade by [axes] y. */
+/** Draws the edited text, moving its column and baseline by [axes] and blending reflow by [progress]. */
 @Suppress("LongParameterList")
 private fun DrawScope.drawEditText(
     source: ComposerEditSource,
@@ -534,8 +541,8 @@ private fun DrawScope.drawEditText(
     axes: Offset,
     fill: Color,
     fallbackDestTextColor: Color,
+    progress: Float,
 ) {
-    val progress = axes.y
     val rightAnchored = source.paragraphDirection == ResolvedTextDirection.Rtl
     val anchorX =
         if (rightAnchored) {
@@ -543,7 +550,7 @@ private fun DrawScope.drawEditText(
         } else {
             lerpFloat(source.textBoundsOnScreen.left, destEditor.left, axes.x)
         }
-    val textY = lerpFloat(source.textBoundsOnScreen.top, destEditor.top, progress)
+    val textY = lerpFloat(source.textBoundsOnScreen.top, destEditor.top, axes.y)
     val sourceColor =
         source.layout.layoutInput.style.color
             .takeOrElse { source.contentColor }
@@ -565,11 +572,8 @@ private fun DrawScope.drawEditText(
 
 /** Overlapping cross-dissolve prevents a dark brightness flash when bubble and composer wrap differently. */
 internal fun editTextCrossfadeAlphas(progress: Float): Pair<Float, Float> {
-    val sourceAlpha =
-        1f - ((progress - EDIT_SOURCE_TEXT_FADE_START) / EDIT_SOURCE_TEXT_FADE_INTERVAL).coerceIn(0f, 1f)
-    val targetAlpha =
-        ((progress - EDIT_TARGET_TEXT_FADE_START) / EDIT_TARGET_TEXT_FADE_INTERVAL).coerceIn(0f, 1f)
-    return sourceAlpha to targetAlpha
+    val targetAlpha = ((progress - EDIT_TEXT_FADE_START) / EDIT_TEXT_FADE_INTERVAL).coerceIn(0f, 1f)
+    return (1f - targetAlpha) to targetAlpha
 }
 
 internal fun sameLineWrapping(

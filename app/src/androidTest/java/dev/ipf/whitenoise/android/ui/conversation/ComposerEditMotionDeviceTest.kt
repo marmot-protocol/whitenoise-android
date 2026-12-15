@@ -54,6 +54,28 @@ class ComposerEditMotionDeviceTest {
     @get:Rule
     val scenario = ActivityScenarioRule(BackOptInFixtureActivity::class.java)
 
+    /** Real chat row and conversation body, once cold and once after returning to the list. */
+    @Test
+    fun openAndReturnToChatTwice() {
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val controller = renderConversation(startOnList = true)
+        try {
+            repeat(2) {
+                val row = device.awaitNode(By.res("motion-row"))
+                SystemClock.sleep(INSPECTION_PAUSE_MS)
+                row.click()
+                device.awaitNode(By.textContains("glides cleanly into"))
+                SystemClock.sleep(INSPECTION_PAUSE_MS)
+                device.pressBack()
+                assertTrue(device.wait(Until.gone(By.textContains("glides cleanly into")), TIMEOUT_MS))
+                device.awaitNode(By.res("motion-row"))
+            }
+            SystemClock.sleep(INSPECTION_PAUSE_MS)
+        } finally {
+            scenario.scenario.onActivity { controller.onCleared() }
+        }
+    }
+
     /** Opens Edit from both keyboard states and checks that cancelling restores the unsent draft. */
     @Test
     fun editMessageGlidesBubbleAndTextIntoComposerSmoothly() {
@@ -155,7 +177,7 @@ class ComposerEditMotionDeviceTest {
     /** Loads the fixture transcript in an AMOLED window on the Android frame clock. */
     @OptIn(ExperimentalComposeUiApi::class)
     @Suppress("DEPRECATION")
-    private fun renderConversation(): ConversationController {
+    private fun renderConversation(startOnList: Boolean = false): ConversationController {
         val records = fixtureRecords()
         val group = conversationTimelineTestGroup()
         val members = conversationTimelineMemberSnapshot()
@@ -184,20 +206,23 @@ class ComposerEditMotionDeviceTest {
             activity.setContent {
                 WhiteNoiseTheme(darkTheme = true, amoled = true) {
                     Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
-                        ConversationScreen(
-                            appState = appState,
-                            chat = ChatListItem(group, null, null, 1, memberSnapshot = members),
-                            controller = controller,
-                            onBack = {},
-                            surfaceState = ConversationSurfaceState(),
-                            restoredScrollSnapshot =
-                                ConversationScrollSnapshot(
-                                    firstVisibleItemIndex = 0,
-                                    firstVisibleItemScrollOffset = 0,
-                                    anchorItemId = "msg:${records.last().messageIdHex}",
-                                    anchorMessageIdHex = records.last().messageIdHex,
-                                ),
-                        )
+                        val chat = ChatListItem(group, null, null, 1, memberSnapshot = members)
+                        RecordedChatRoute(startOnList, appState, chat) { back ->
+                            ConversationScreen(
+                                appState = appState,
+                                chat = chat,
+                                controller = controller,
+                                onBack = back,
+                                surfaceState = androidx.compose.runtime.remember { ConversationSurfaceState() },
+                                restoredScrollSnapshot =
+                                    ConversationScrollSnapshot(
+                                        firstVisibleItemIndex = 0,
+                                        firstVisibleItemScrollOffset = 0,
+                                        anchorItemId = "msg:${records.last().messageIdHex}",
+                                        anchorMessageIdHex = records.last().messageIdHex,
+                                    ),
+                            )
+                        }
                     }
                 }
             }

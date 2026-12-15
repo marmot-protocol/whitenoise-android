@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -20,15 +21,20 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 @Composable
 @Suppress("FunctionNaming")
-internal fun SettingsExpandedProfileKey(npub: String) {
+internal fun SettingsExpandedProfileKey(
+    npub: String,
+    expanded: Boolean,
+) {
+    // Observe the tap before the text mounts. A restored expanded row starts at full opacity.
+    val reveal = key(npub) { Modifier.animatePublicKeyExpansion(expanded) }
+    if (!expanded) return
     val style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center)
     PublicKeyCopyText(
         publicKeyDisplayGroups(npub).joinToString(" "),
         npub,
-        Modifier
+        reveal
             .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
-            .padding(bottom = WhiteNoiseSpacing.Related)
-            .animatePublicKeyExpansion(expanded = true),
+            .padding(bottom = WhiteNoiseSpacing.Related),
         style = style,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = Int.MAX_VALUE,

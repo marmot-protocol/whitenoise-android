@@ -32,6 +32,7 @@ import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import dev.ipf.whitenoise.android.ui.conversation.BubbleFrameHandoff
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -71,12 +72,16 @@ internal class FocusedMessageLift(
     var target by mutableStateOf<Rect?>(null)
     var ready by mutableStateOf(false)
         private set
+    val firstFrame = BubbleFrameHandoff()
     var motionStarted by mutableStateOf(false)
         private set
     private var origin by mutableStateOf<FocusedMessageSourceBounds?>(null)
     private var exit by mutableStateOf<FocusedLiftExit?>(null)
     var clearLandingPicture by mutableStateOf(false)
         private set
+
+    /** Retire input immediately while the popup still owns the picture. */
+    var handoffPending by mutableStateOf(false)
     var handedOff by mutableStateOf(false)
         private set
     private var landingPictureCleared by mutableStateOf(false)
@@ -84,6 +89,7 @@ internal class FocusedMessageLift(
     /** Hands the lifted bubble over to an overlay (e.g. edit flight) without returning it to the transcript. */
     fun handoffToOverlay() {
         handedOff = true
+        handoffPending = false
         source?.routeDrawingToOverlay(false)
     }
 
@@ -96,10 +102,12 @@ internal class FocusedMessageLift(
     }
 
     /** Starts the shared transition clock once the popup's first resting frame has committed. */
-    suspend fun startMotionAfterFirstDraw() {
+    suspend fun startMotionAfterFirstDraw(hardware: Boolean) {
         if (motionStarted) return
-        if (motionEnabled) {
-            // Let the popup window draw and commit frame 0 (surface + fonts) before the clock ticks.
+        if (hardware) {
+            firstFrame.awaitRelease()
+        } else {
+            // Software hosts have no window commit callbacks.
             withFrameNanos {}
             withFrameNanos {}
         }

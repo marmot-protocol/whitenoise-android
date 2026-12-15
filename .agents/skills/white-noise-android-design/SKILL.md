@@ -21,6 +21,20 @@ Use the guide’s screenshot to see the pattern in context. Trace what selection
 dismissal, and Back do where they matter. Explain any gap that needs a custom treatment.
 Check other callers when changing a shared component.
 
+For animation changes, identify what the eye follows across gesture, entry, travel,
+settle and interruption. Match the last visible pose across windows and keep the
+source visible until the receiving window draws. Separate keyboard targets, reserved
+space and live insets. Keep frame reads in drawing or placement where possible.
+Check rapid reversal, reduced motion and input while an outgoing layer remains visible.
+
+Record the real interaction at normal speed with synthetic content. Inspect every
+frame from before input through the first stable live frame. Compare the selected
+element’s bounds, text baseline, opacity and clearance from moving edges against
+presentation timestamps. Check first use and repeat use. Investigate gaps with
+frame timing data before attributing them to rendering. Keep the unmodified
+recording, report the build and untested states, and re-record after repairs.
+A test that starts on the first overlay draw cannot detect a missing handoff frame.
+
 For a requested design review, read the affected code and inspect the relevant
 baseline or capture. For each finding give the screen, state, user consequence,
 and evidence. Separate an observed defect from an open design decision.

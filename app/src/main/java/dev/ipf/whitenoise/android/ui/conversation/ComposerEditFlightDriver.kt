@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -56,6 +57,15 @@ private const val EDIT_PROJECTION_RELEASE_MILLIS = 110
 private const val EDIT_MAX_SCALED_FLIGHT_MILLIS = 10_000L
 private const val EDIT_CHROME_INITIAL_SCALE = 0.94f
 private val EditChromePartingDistance = 10.dp
+private const val EDIT_CHROME_FADE_END = 0.64f
+private const val EDIT_WAKE_GLIDE_SHARE = 0.44f
+
+/** Dismiss controls promptly, then keep widening through a slow keyboard wake without a dead interval. */
+private val EditWakeEasing =
+    Easing { fraction ->
+        val early = (fraction * EDIT_IME_WAKE_TIMEOUT_MILLIS / EDIT_CHROME_DISMISS_MILLIS).coerceIn(0f, 1f)
+        (1f - EDIT_WAKE_GLIDE_SHARE) * LinearOutSlowInEasing.transform(early) + EDIT_WAKE_GLIDE_SHARE * fraction
+    }
 
 /** Reads current window geometry across the menu's hand-back of the held inset. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -112,6 +122,10 @@ internal data class EditImeMetrics(
     val imeStartedRising: Boolean
         get() = imeBottomPx > navBottomPx && (heldImeBottomPx == null || hasDockedTarget)
 
+    /** A cold target can lead the IME. A held return still needs a live inset to distinguish a hide. */
+    val canProjectFlight: Boolean
+        get() = imeStartedRising || (heldImeBottomPx == null && usesImeProjection && hasDockedTarget)
+
     /** Whether the live composer is within a few pixels of the current keyboard target. */
     val projectionAligned: Boolean
         get() = abs(remainingLiftPx) <= EDIT_SURFACE_ALIGN_TOLERANCE_PX
@@ -145,12 +159,27 @@ internal class EditFlightImeState(
 
     /** Remembers the target at wake for the rest of a held restore, including after the hold releases. */
     private var heldRestoreTargetPx by mutableStateOf<Int?>(null)
+    private var followLiveEdge by mutableStateOf(false)
     private val liftWeight = Animatable(1f)
 
     /** Keeps a held restore's destination steady if the IME is retargeted mid-descent. */
     fun pinHeldRestoreTarget(metrics: EditImeMetrics) {
         heldRestoreTargetPx = metrics.heldImeBottomPx?.let { metrics.imeTargetBottomPx }
+        followLiveEdge = metrics.usesImeProjection && metrics.heldImeBottomPx == null && metrics.expectsDockedIme
     }
+
+    /** A held or already docked composer does not move with the live keyboard edge. */
+    fun verticalProgress(
+        source: Rect,
+        projected: Rect,
+        live: Rect,
+        progress: Float,
+    ): Float =
+        if (imeCoupled && !aligned && followLiveEdge) {
+            editVerticalProgress(source, projected, live, progress)
+        } else {
+            progress
+        }
 
     /** Checks whether the projected landing point has caught up with the live composer. */
     fun isProjectionAligned(ime: EditImeMetrics): Boolean = abs(projectedLiftPx(ime)) <= EDIT_SURFACE_ALIGN_TOLERANCE_PX
@@ -216,8 +245,8 @@ internal fun editBackdropPresence(
  * 1. Immediately on frame 0, starts parting and fading the reaction rail and action menu
  *    ([chromeProgress]), softening the backdrop and widening the bubble toward the composer
  *    ([editHorizontalProgress]) so tapping Edit shows motion on the first frame.
- * 2. When a soft keyboard is expected to rise, holds the bubble's vertical descent until
- *    [EditImeMetrics.imeStartedRising] fires (bounded by the wake timeout), then drives the bubble,
+ * 2. When a soft keyboard is expected to rise, holds the vertical glide until
+ *    [EditImeMetrics.canProjectFlight] fires (bounded by the wake timeout), then drives the bubble,
  *    text morph, remaining backdrop clear, and composer pill reveal on a fixed
  *    `tween(EDIT_IME_SYNC_FLIGHT_MILLIS, LinearOutSlowInEasing)` curve sized to the platform IME
  *    animation (not frame-locked to it), projecting the target to the settled keyboard height and
@@ -238,12 +267,13 @@ internal suspend fun runUnifiedEditFlight(
     // Start both clocks during the composition that mounts the overlay. Each Animatable takes its start
     // time from the next frame; the decelerating chrome curve makes the lead-in visible on the frame after.
     coroutineScope {
-        val chromeDeadline =
-            scaledMillis(EDIT_CHROME_DISMISS_MILLIS.toLong() + EDIT_MOTION_DEADLINE_BUFFER_MILLIS, scale)
+        val leadMillis = if (imeState.imeCoupled) EDIT_IME_WAKE_TIMEOUT_MILLIS.toInt() else EDIT_CHROME_DISMISS_MILLIS
+        val easing = if (imeState.imeCoupled) EditWakeEasing else LinearOutSlowInEasing
+        val chromeDeadline = scaledMillis(leadMillis.toLong() + EDIT_MOTION_DEADLINE_BUFFER_MILLIS, scale)
         val chromeJob =
             launch {
                 withTimeoutOrNull(chromeDeadline) {
-                    chromeProgress.animateTo(1f, tween(EDIT_CHROME_DISMISS_MILLIS, easing = LinearOutSlowInEasing))
+                    chromeProgress.animateTo(1f, tween(leadMillis, easing = easing))
                 }
             }
         try {
@@ -253,7 +283,7 @@ internal suspend fun runUnifiedEditFlight(
                 val wakeTimeout = scaledMillis(EDIT_IME_WAKE_TIMEOUT_MILLIS, scale)
                 val woke =
                     withTimeoutOrNull(wakeTimeout) {
-                        snapshotFlow(readMetrics).first { it.imeStartedRising }
+                        snapshotFlow(readMetrics).first { it.canProjectFlight }
                     }
                 if (woke == null || woke.alreadyDocked) {
                     imeState.lockAligned()
@@ -327,7 +357,7 @@ internal fun DrawScope.drawEditHandoffChrome(
     flightProgress: Float,
 ) {
     val flightChrome = editChromeAlpha(1f, handedOff = true, handoffProgress = flightProgress)
-    val chromeAlpha = minOf((1f - chromeDismissProgress).coerceIn(0f, 1f), flightChrome)
+    val chromeAlpha = minOf((1f - chromeDismissProgress / EDIT_CHROME_FADE_END).coerceIn(0f, 1f), flightChrome)
     if (chromeAlpha <= 0f) return
     val scale = EDIT_CHROME_INITIAL_SCALE + (1f - EDIT_CHROME_INITIAL_SCALE) * chromeAlpha
     val partingPx = (1f - chromeAlpha) * EditChromePartingDistance.toPx()

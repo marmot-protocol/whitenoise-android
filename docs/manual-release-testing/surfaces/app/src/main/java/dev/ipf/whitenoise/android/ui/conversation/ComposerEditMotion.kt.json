@@ -34,6 +34,14 @@
         "test_ids": [
           "MSG-007"
         ]
+      },
+      {
+        "surface": "Visible edit bubble through the popup handoff",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ComposerEditMotion.kt",
+        "anchor": "active.preview.drawn(view)",
+        "test_ids": [
+          "MSG-007"
+        ]
       }
     ]
   },

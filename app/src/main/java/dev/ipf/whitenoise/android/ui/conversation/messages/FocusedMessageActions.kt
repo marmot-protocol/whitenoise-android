@@ -48,6 +48,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -251,7 +252,7 @@ internal fun FocusedMessageActions(
             val stackVisible = measured && previewReady && travel.placed && !imeVisible
             PrepareFocusedLift(lift, stackVisible, hasPreview = preview != null)
             val stackDrawable = focusedStackDrawable(stackVisible, lift)
-            val controlsVisible = stackDrawable && popupMotion.acceptsInput && !lift.handedOff
+            val controlsVisible = stackDrawable && popupMotion.acceptsInput && !lift.handedOff && !lift.handoffPending
             Column(
                 modifier =
                     Modifier
@@ -267,7 +268,7 @@ internal fun FocusedMessageActions(
                         ).onSizeChanged {
                             measured = it.width > 0 && it.height > 0
                             stackHeightPx = it.height
-                        }.focusedStackAlpha(stackDrawable)
+                        }.focusedStackAlpha(stackDrawable, lift)
                         // Children consume their own taps first, so a tap that reaches the column
                         // landed on empty stack space or its padding and dismisses like the scrim.
                         .focusedDismissOnTap(
@@ -550,10 +551,11 @@ internal fun PrepareFocusedLift(
     hasPreview: Boolean,
 ) {
     val canPresent = stackVisible && (!hasPreview || lift.source == null || lift.target != null)
-    LaunchedEffect(lift, canPresent) {
+    val view = LocalView.current
+    LaunchedEffect(lift, canPresent, view) {
         if (!canPresent) return@LaunchedEffect
         lift.present()
-        lift.startMotionAfterFirstDraw()
+        lift.startMotionAfterFirstDraw(view.isHardwareAccelerated)
     }
 }
 
@@ -570,6 +572,7 @@ internal fun rememberFocusedMessagePopupMotion(
             onDismiss()
         },
         presentationReady = lift.motionStarted,
+        dismissEnabled = { !lift.handoffPending },
         onCloseStart = lift::dismiss,
         awaitExitFrame = lift::awaitTranscriptDraw,
     )

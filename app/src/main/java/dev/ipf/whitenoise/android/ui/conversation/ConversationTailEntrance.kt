@@ -91,6 +91,17 @@ internal class ConversationTailEntrance internal constructor(
         if (startedForItemId == itemId) animation?.join()
     }
 
+    /**
+     * The reading-start placement owns a tall arrival. Its full-height shift would put every laid-out row below
+     * the viewport. Retire even a pending start so the placement's remeasure cannot restart that shift.
+     */
+    internal fun snap() {
+        startedForItemId = enteringItemId
+        animation?.cancel()
+        animation = null
+        shiftPx = 0f
+    }
+
     /** How far below its laid-out slot every row is drawn right now, in pixels. */
     var shiftPx: Float by mutableFloatStateOf(0f)
         private set

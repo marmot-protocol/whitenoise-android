@@ -1786,7 +1786,7 @@ internal fun ComposerBar(
                     ComposerEmojiPickerPane(
                         height = renderedEmojiPaneHeight,
                         modifier = Modifier.fillMaxWidth(),
-                        alpha = 1f,
+                        acceptsInput = { composerEmojiPickerRequested && draftOverlays.isCurrent },
                         recentEmojis = recentEmojis,
                         onEmojiUsed = onEmojiUsed,
                         onEmojiPicked = { emoji ->

@@ -1786,7 +1786,7 @@ internal fun ConversationScreen(
             }
         }
         // Survives the follow effect's restart within a burst, never a chat, account or runtime change.
-        val incomingAppendLanding = remember(controller) { ConversationIncomingAppendLandingQueue() }
+        val incomingAppendLanding = remember(controller) { ConversationIncomingAppendLandingQueue(tailEntrance::snap) }
         val arrivalView = LocalView.current
         val arrivalResources = LocalResources.current
         val arrivalBaseline = remember(controller) { ConversationArrivalBaseline() }

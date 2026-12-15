@@ -3,12 +3,17 @@ package dev.ipf.whitenoise.android.ui.settings
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
@@ -25,6 +30,7 @@ import dev.ipf.whitenoise.android.AppRevision
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
+import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.common.LocalTopNoticeHost
 import dev.ipf.whitenoise.android.ui.common.TopNoticeHost
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
@@ -37,6 +43,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** Behaviour contract of the Settings home: every row, header action and sheet trigger a restyle must keep. */
 @RunWith(RobolectricTestRunner::class)
@@ -54,6 +61,7 @@ class SettingsHomeBehaviorTest {
     private var appUpdateCount = 0
     private var backCount = 0
     private var searchOpenCount = 0
+    private var homeHost: @Composable (@Composable () -> Unit) -> Unit = { it() }
 
     @Test fun versionFooterCopiesInstalledBuildIdentity() {
         mount(profileCount = 1)
@@ -265,6 +273,42 @@ class SettingsHomeBehaviorTest {
         assertEquals(1, shareConnectCount)
     }
 
+    /** A tap reveals the full key once. Returning to the saved row must never dim it again. */
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun activeProfileKeyFadesInOnlyOnFreshExpansion() {
+        val npub = "npub1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqzqujme"
+        val visible = mutableStateOf(true)
+        homeHost = { home ->
+            val holder = rememberSaveableStateHolder()
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                if (visible.value) holder.SaveableStateProvider("home", home)
+            }
+        }
+        mount(profileCount = 1, npub = npub)
+
+        // The text is dark on a light card. Compare its darkest pixel across frames independent of glyph positions.
+        fun darkestRed(): Float {
+            val grouped = publicKeyDisplayGroups(npub).joinToString(" ")
+            val pixels = composeRule.onNodeWithText(grouped, useUnmergedTree = true).captureToImage().toPixelMap()
+            return (0 until pixels.height).minOf { y -> (0 until pixels.width).minOf { x -> pixels[x, y].red } }
+        }
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithTag("settings.active_profile_public_key", useUnmergedTree = true).performClick()
+        composeRule.mainClock.advanceTimeByFrame()
+        val first = darkestRed()
+        composeRule.mainClock.advanceTimeBy(250)
+        val settled = darkestRed()
+        assertTrue("Expected a dim first frame. First $first, settled $settled", first > settled + 0.1f)
+        composeRule.runOnIdle { visible.value = false }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.onNodeWithTag("settings.active_profile").assertDoesNotExist()
+        composeRule.runOnIdle { visible.value = true }
+        composeRule.mainClock.advanceTimeByFrame()
+        assertEquals(settled, darkestRed(), 0.02f)
+    }
+
     /** Mounts the composable under test. */
     private fun mount(
         profileCount: Int,
@@ -273,7 +317,7 @@ class SettingsHomeBehaviorTest {
         updateInfo: AppUpdateInfo = updateInfo(),
         npub: String = "",
     ) {
-        composeRule.setUiOtherContent(darkTheme = false) {
+        val home: @Composable () -> Unit = {
             SettingsHomeContent(
                 state = settingsHomeState(hasActiveAccount = hasActiveAccount, selfUpdateEnabled = selfUpdateEnabled),
                 account =
@@ -302,6 +346,7 @@ class SettingsHomeBehaviorTest {
                 onSearchOpenChange = { if (it) searchOpenCount++ },
             )
         }
+        composeRule.setUiOtherContent(darkTheme = false) { homeHost(home) }
     }
 
     /** Updates info. */

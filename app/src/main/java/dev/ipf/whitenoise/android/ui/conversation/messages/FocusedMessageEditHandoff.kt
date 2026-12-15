@@ -8,6 +8,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
@@ -27,6 +29,7 @@ import dev.ipf.whitenoise.android.ui.conversation.LocalComposerEditPreviewCaptur
 import dev.ipf.whitenoise.android.ui.conversation.resolveEditParagraphDirection
 import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
+import kotlinx.coroutines.launch
 
 private val FallbackBubbleCornerRadius = 16.dp
 private val FallbackBubbleHorizontalInset = 12.dp
@@ -141,9 +144,8 @@ internal fun Modifier.captureFocusedEditChrome(
 }
 
 /**
- * Returns the edit handoff callback for [FocusedMessageActions]: transfers the lifted bubble,
- * backdrop scrim, and recorded chrome layers to [LocalComposerEditMotion] and unmounts the popup
- * window immediately so WindowManager teardown finishes well before Gboard rises.
+ * Keep drawing the popup until the host has actually submitted the replacement bubble.
+ * The waiting job belongs to this popup and cannot dismiss a replacement after disposal.
  */
 @Composable
 internal fun rememberFocusedEditHandoff(
@@ -153,12 +155,20 @@ internal fun rememberFocusedEditHandoff(
 ): () -> Unit {
     val editMotion = LocalComposerEditMotion.current
     val scrimColor = MaterialTheme.colorScheme.surfaceContainerLowest
+    val scope = rememberCoroutineScope()
+    val dismiss = rememberUpdatedState(onDismiss)
     return {
-        lift.handoffToOverlay()
-        if (editMotion != null) {
+        val flight = editMotion?.flight
+        if (editMotion != null && flight != null) {
+            lift.handoffPending = true
             editMotion.attachHandoffScrim(scrimColor)
-            onDismiss()
+            scope.launch {
+                flight.preview.awaitRelease()
+                lift.handoffToOverlay()
+                dismiss.value()
+            }
         } else {
+            lift.handoffToOverlay()
             popupMotion.close(onDismiss)
         }
     }

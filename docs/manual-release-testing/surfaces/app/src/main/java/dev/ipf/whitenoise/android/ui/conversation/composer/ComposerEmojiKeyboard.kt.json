@@ -10,6 +10,14 @@
         "test_ids": [
           "CON-010"
         ]
+      },
+      {
+        "surface": "EmojiSearchFrame",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerEmojiKeyboard.kt",
+        "anchor": "fun EmojiSearchFrame(",
+        "test_ids": [
+          "CON-010"
+        ]
       }
     ]
   },

@@ -3,7 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 import androidx.compose.ui.geometry.Rect
 
 /** Share of the bubble's horizontal morph that the chrome lead-in clock drives before the keyboard rises. */
-internal const val EDIT_LEAD_IN_HORIZONTAL_FRACTION = 0.3f
+internal const val EDIT_LEAD_IN_HORIZONTAL_FRACTION = 0.55f
 
 /**
  * Horizontal morph progress for the bubble shell, corner radius, fill and text column. It starts on
@@ -31,3 +31,20 @@ internal fun editFlightBounds(
         right = source.right + (target.right - source.right) * horizontal,
         bottom = source.bottom + (target.bottom - source.bottom) * vertical,
     )
+
+/**
+ * A keyboard can advance several frames before a tween gets its first tick. For an upward
+ * flight the live composer bottom bounds the visible space. Move the entire picture together
+ * when that edge catches it, leaving the independent text reflow and reveal clocks intact.
+ */
+internal fun editVerticalProgress(
+    source: Rect,
+    projected: Rect,
+    live: Rect,
+    progress: Float,
+): Float {
+    val distance = source.bottom - projected.bottom
+    if (distance <= 0f || live.bottom < projected.bottom) return progress
+    val clearance = (source.bottom - live.bottom) / distance
+    return maxOf(progress, clearance.coerceIn(0f, 1f))
+}

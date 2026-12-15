@@ -50,7 +50,9 @@ import dev.ipf.whitenoise.android.BackOptInFixtureActivity
 import dev.ipf.whitenoise.android.ManualDeviceFixture
 import dev.ipf.whitenoise.android.state.SystemFolderKind
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,7 +61,7 @@ import org.junit.runner.RunWith
  * Clockless real-device verification of Wave 8 chat folder switching: exercises production
  * [ChatFolderPills] gliding selection capsule and [rememberChatFolderTransition] edge-to-edge
  * directional horizontal slide across populated folders, empty folders, backward switches, and
- * rapid mid-flight reversals on AMOLED.
+ * rapid reversals and third-folder selections on AMOLED.
  */
 @ManualDeviceFixture
 @RunWith(AndroidJUnit4::class)
@@ -67,7 +69,9 @@ class ChatFolderSwitchMotionDeviceTest {
     @get:Rule
     val scenario = ActivityScenarioRule(BackOptInFixtureActivity::class.java)
 
-    /** Exercises forward, empty-folder, backward, and rapid-reversal folder switches at real speed. */
+    private val selections = mutableListOf<Pair<String?, Long>>()
+
+    /** Exercises forward, empty-folder, backward and interrupted folder switches at real speed. */
     @Test
     fun chatFolderSwitchesAnimateSmoothlyOnDevice() {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
@@ -101,6 +105,26 @@ class ChatFolderSwitchMotionDeviceTest {
         tapFolder(device, CHAT_LIST_FILTER_CHIP_ALL_TAG)
         assertNotNull(device.wait(Until.findObject(By.text("Design sync")), TIMEOUT_MS))
         SystemClock.sleep(HOLD_MS)
+
+        // Pre-resolve both tap positions so accessibility idle waits cannot let the first slide finish.
+        fun center(folder: String): android.graphics.Point {
+            val chip = By.res(chatListFilterChipTag(folder))
+            return checkNotNull(device.wait(Until.findObject(chip), TIMEOUT_MS)).visibleCenter
+        }
+        val groups = center("groups")
+        val work = center("work")
+        assertTrue(device.click(groups.x, groups.y))
+        SystemClock.sleep(RETARGET_DELAY_MS)
+        assertTrue(device.click(work.x, work.y))
+        assertNotNull(device.wait(Until.findObject(By.text("Design review")), TIMEOUT_MS))
+        scenario.scenario.onActivity {
+            val (first, last) = selections.takeLast(2)
+            assertEquals("groups", first.first)
+            assertEquals("work", last.first)
+            val interval = last.second - first.second
+            assertTrue("The third tap must interrupt the slide", interval < CHAT_FOLDER_TRANSITION_MILLIS)
+        }
+        SystemClock.sleep(HOLD_MS)
     }
 
     private fun tapFolder(
@@ -121,7 +145,7 @@ class ChatFolderSwitchMotionDeviceTest {
                         modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true },
                         color = MaterialTheme.colorScheme.background,
                     ) {
-                        ChatFolderSwitchShowcase()
+                        ChatFolderSwitchShowcase { selections.add(it to SystemClock.uptimeMillis()) }
                     }
                 }
             }
@@ -132,6 +156,7 @@ class ChatFolderSwitchMotionDeviceTest {
         const val TIMEOUT_MS = 5_000L
         const val HOLD_MS = 550L
         const val REVERSAL_DELAY_MS = 125L
+        const val RETARGET_DELAY_MS = 80L
     }
 }
 
@@ -145,7 +170,7 @@ private data class DemoChatRow(
 )
 
 @Composable
-private fun ChatFolderSwitchShowcase() {
+private fun ChatFolderSwitchShowcase(record: (String?) -> Unit) {
     val chips =
         remember {
             listOf(
@@ -169,7 +194,10 @@ private fun ChatFolderSwitchShowcase() {
         ChatFolderPills(
             chips = chips,
             selectedFolderId = selectedFolderId,
-            onSelect = { selectedFolderId = it },
+            onSelect = {
+                record(it)
+                selectedFolderId = it
+            },
             onEditFolder = {},
             onFolders = {},
             chatsUnreadCount = 6uL,

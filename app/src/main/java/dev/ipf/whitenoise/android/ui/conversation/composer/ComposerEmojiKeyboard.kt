@@ -5,8 +5,10 @@ package dev.ipf.whitenoise.android.ui.conversation.composer
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyListState
@@ -17,9 +19,19 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
@@ -65,20 +77,23 @@ internal fun ComposerEmojiKeyboard(
         label = "composerEmojiSearch",
     ) { searchOpen ->
         if (searchOpen) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .onSizeChanged { onSearchContentHeightChange(with(density) { it.height.toDp() }) },
-            ) {
-                EmojiSearchField(search, onSearchActiveChange, Modifier.fillMaxWidth())
-                val rowSections =
-                    if (searching) sections else sections.filter { it.category == EmojiCategory.Recent }
-                EmojiSearchRow(rowSections, noResults, rowState, selectionEnabled, onPick = onPick)
+            EmojiSearchFrame(active = search.isOpen, motionEnabled = motionEnabled) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .onSizeChanged { onSearchContentHeightChange(with(density) { it.height.toDp() }) },
+                ) {
+                    EmojiSearchField(search, onSearchActiveChange, Modifier.fillMaxWidth())
+                    val rowSections =
+                        if (searching) sections else sections.filter { it.category == EmojiCategory.Recent }
+                    EmojiSearchRow(rowSections, noResults, rowState, selectionEnabled, onPick = onPick)
+                }
             }
         } else {
             Column(
                 Modifier
                     .fillMaxSize()
+                    .emojiInputGate { !search.isOpen }
                     .pinEmojiBrowsingHeight(
                         searchOpen = { search.isOpen },
                         lastHeightPx = { browsingHeightPx },
@@ -108,6 +123,46 @@ internal fun ComposerEmojiKeyboard(
                 )
             }
         }
+    }
+}
+
+/** A closing pane can still occupy space while the keyboard rises. Retire its actions immediately. */
+internal fun Modifier.emojiInputGate(acceptsInput: () -> Boolean): Modifier =
+    then(if (acceptsInput()) Modifier else Modifier.clearAndSetSemantics {})
+        .onPreviewKeyEvent { !acceptsInput() && it.key != Key.Back }
+        .pointerInput(acceptsInput) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    if (!acceptsInput()) event.changes.forEach { it.consume() }
+                }
+            }
+        }
+
+/**
+ * Search clears its query immediately on close. Let Crossfade fade the last drawn field and results together
+ * without keeping focus, callbacks, or a copy of the query. The layer belongs only to the search branch.
+ */
+@Composable
+internal fun EmojiSearchFrame(
+    active: Boolean,
+    motionEnabled: Boolean,
+    content: @Composable () -> Unit,
+) {
+    val frame = if (motionEnabled) rememberGraphicsLayer() else null
+    if (active) {
+        Box(
+            Modifier.drawWithContent {
+                if (frame == null || size.isEmpty()) {
+                    drawContent()
+                } else {
+                    frame.record { this@drawWithContent.drawContent() }
+                    drawLayer(frame)
+                }
+            },
+        ) { content() }
+    } else if (frame != null) {
+        Spacer(Modifier.fillMaxSize().drawBehind { if (frame.size.height > 0) drawLayer(frame) })
     }
 }
 

@@ -1,0 +1,159 @@
+package dev.ipf.whitenoise.android.ui.conversation.composer
+
+import android.graphics.PointF
+import android.os.SystemClock
+import android.view.WindowManager
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.lifecycle.lifecycleScope
+import androidx.test.ext.junit.rules.ActivityScenarioRule
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+import dev.ipf.whitenoise.android.BackOptInFixtureActivity
+import dev.ipf.whitenoise.android.ManualDeviceFixture
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.audio.VoiceRecordingController
+import dev.ipf.whitenoise.android.audio.VoiceRecordingSession
+import dev.ipf.whitenoise.android.core.MessageTextCopy
+import dev.ipf.whitenoise.android.ui.conversation.media.injectTouchPath
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Real-time capture of the production composer using an empty draft and an in-memory, silent recorder. */
+@ManualDeviceFixture
+@RunWith(AndroidJUnit4::class)
+class ComposerVoiceEmojiMotionDeviceTest {
+    @get:Rule val scenario = ActivityScenarioRule(BackOptInFixtureActivity::class.java)
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val device = UiDevice.getInstance(instrumentation)
+    private val context = instrumentation.targetContext
+
+    /** Track the timer across a diagonal lock and check that the cancel hint stays faded after release. */
+    @Test fun diagonalLockAndCancel() {
+        mountComposer()
+        slideMic(towardCancel = 102f, up = 90f)
+        assertTrue(device.wait(Until.hasObject(By.res("composer.voice.pause")), TIMEOUT_MS))
+        SystemClock.sleep(SETTLE_MS)
+        val delete = By.desc(context.getString(R.string.voice_message_cancel))
+        checkNotNull(device.wait(Until.findObject(delete), TIMEOUT_MS)).click()
+        slideMic(towardCancel = 145f, up = 0f)
+        SystemClock.sleep(SETTLE_MS)
+        val idle = By.res("composer.voice.launcher").desc(context.getString(R.string.voice_message_record))
+        assertTrue(device.wait(Until.hasObject(idle), TIMEOUT_MS))
+    }
+
+    /** Track the typed query and its matches until they disappear, then check that a new search is empty. */
+    @Test fun closeAndReopenSearch() {
+        mountComposer()
+        val open = By.desc(context.getString(R.string.open_emoji_picker))
+        checkNotNull(device.wait(Until.findObject(open), TIMEOUT_MS)).click()
+        val search = By.res(EMOJI_PICKER_SEARCH_OPEN_TEST_TAG)
+        val field = By.res(EMOJI_PICKER_SEARCH_TEST_TAG)
+        val close = By.res(EMOJI_PICKER_SEARCH_CLOSE_TEST_TAG)
+        checkNotNull(device.wait(Until.findObject(search), TIMEOUT_MS)).click()
+        val editor = checkNotNull(device.wait(Until.findObject(field), TIMEOUT_MS))
+        SystemClock.sleep(SETTLE_MS)
+        editor.text = "happy"
+        assertTrue(device.wait(Until.hasObject(By.text("happy")), TIMEOUT_MS))
+        SystemClock.sleep(SETTLE_MS)
+        checkNotNull(device.wait(Until.findObject(close), TIMEOUT_MS)).click()
+        assertTrue(device.wait(Until.gone(field), TIMEOUT_MS))
+        SystemClock.sleep(SETTLE_MS)
+        checkNotNull(device.wait(Until.findObject(search), TIMEOUT_MS)).click()
+        assertTrue(device.wait(Until.hasObject(field), TIMEOUT_MS))
+        SystemClock.sleep(SETTLE_MS)
+        assertTrue(device.wait(Until.gone(By.text("happy")), TIMEOUT_MS))
+        checkNotNull(device.wait(Until.findObject(close), TIMEOUT_MS)).click()
+        SystemClock.sleep(SETTLE_MS)
+        device.pressBack()
+        assertTrue(device.wait(Until.gone(search), TIMEOUT_MS))
+        SystemClock.sleep(SETTLE_MS)
+    }
+
+    private fun slideMic(
+        towardCancel: Float,
+        up: Float,
+    ) {
+        val launcher = By.res("composer.voice.launcher")
+        val mic = checkNotNull(device.wait(Until.findObject(launcher), TIMEOUT_MS))
+        SystemClock.sleep(SETTLE_MS)
+        val center = mic.visibleCenter
+        val density = context.resources.displayMetrics.density
+        val direction = if (center.x > device.displayWidth / 2) -1f else 1f
+        injectTouchPath(
+            from = PointF(center.x.toFloat(), center.y.toFloat()),
+            to = PointF(center.x + direction * towardCancel * density, center.y - up * density),
+            steps = 48,
+        )
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Suppress("DEPRECATION")
+    private fun mountComposer() {
+        scenario.scenario.onActivity { activity ->
+            activity.enableEdgeToEdge()
+            activity.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            val controller =
+                VoiceRecordingController(
+                    context = activity,
+                    outputDirectory = activity.cacheDir,
+                    scope = activity.lifecycleScope,
+                    onPermissionRequest = { true },
+                    onRecordingComplete = { _, _ -> error("The fixture never produces a voice note") },
+                    onError = { throw it },
+                    recorderFactory = { _, _, _ -> SilentSession },
+                )
+            activity.setContent {
+                DisposableEffect(controller) { onDispose { controller.release() } }
+                WhiteNoiseTheme(darkTheme = true, amoled = true) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background)
+                            .navigationBarsPadding()
+                            .semantics { testTagsAsResourceId = true },
+                        contentAlignment = Alignment.BottomCenter,
+                    ) {
+                        ComposerBar(
+                            replyingTo = null,
+                            messageTextCopy = MessageTextCopy.Default,
+                            onCancelReply = {},
+                            onSend = { _, _ -> },
+                            voiceRecordingController = controller,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private object SilentSession : VoiceRecordingSession {
+        override fun start() = Unit
+
+        override fun stop() = null
+
+        override fun cancel() = Unit
+    }
+
+    private companion object {
+        const val TIMEOUT_MS = 10_000L
+        const val SETTLE_MS = 800L
+    }
+}

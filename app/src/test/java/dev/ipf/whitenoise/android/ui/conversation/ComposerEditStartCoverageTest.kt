@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,8 +24,15 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.conversation.messages.FocusedMessageLift
+import dev.ipf.whitenoise.android.ui.conversation.messages.focusedStackDrawable
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -84,6 +92,100 @@ class ComposerEditStartCoverageTest {
         val menuChrome = checkNotNull(motion.menuChromeLayer)
         assertTrue("Popup chrome draws fading within three frames, alpha ${menuChrome.alpha}", menuChrome.alpha < 1f)
         assertTrue("Scrim softens within three frames", drawn.scrimAlpha < EDIT_HANDOFF_SCRIM_ALPHA)
+    }
+
+    /** A popup can lose its IME visibility guard before the activity submits its replacement. */
+    @Test
+    fun previewRemainsDrawableUntilTheReplacementFrameCommits() =
+        runBlocking {
+            val lift = FocusedMessageLift(source = null, motionEnabled = true)
+            lift.present()
+            lift.handoffPending = true
+            val frame = BubbleFrameHandoff()
+            val view =
+                object : View(ApplicationProvider.getApplicationContext()) {
+                    override fun isHardwareAccelerated(): Boolean = true
+                }
+            val waiting =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    frame.awaitRelease()
+                    lift.handoffToOverlay()
+                }
+            assertTrue(focusedStackDrawable(stackVisible = false, lift = lift))
+            assertFalse(lift.shouldSkipPreviewDraw(200f, 60f))
+            frame.drawn(view)
+            frame.drawn(view)
+            yield()
+            assertFalse(lift.handedOff)
+            val callbacks = view.viewTreeObserver.javaClass.getDeclaredMethod("captureFrameCommitCallbacks")
+            callbacks.isAccessible = true
+            val commit = (callbacks.invoke(view.viewTreeObserver) as List<*>).single() as Runnable
+            commit.run()
+            waiting.join()
+            assertTrue(lift.handedOff)
+            assertTrue(lift.shouldSkipPreviewDraw(200f, 60f))
+        }
+
+    /** Clearing an edit before first draw must unblock the popup immediately. */
+    @Test
+    fun interruptedFlightRetiresOnlyItsOwnPreview() {
+        val (motion, layout) = mountEditHost(ComposerSendMotion(), mutableStateOf(null), mutableListOf())
+        val source = editSource(Rect(120f, 120f, 340f, 190f), layout)
+        composeRule.runOnIdle {
+            assertTrue(motion.start(source))
+            val old = checkNotNull(motion.flight)
+            motion.onUserDraftChanged()
+            assertTrue(old.preview.isReleased)
+            assertTrue(motion.start(source))
+            old.preview.release()
+            assertFalse(checkNotNull(motion.flight).preview.isReleased)
+            motion.clear()
+        }
+    }
+
+    /** A rising keyboard may move farther in a single frame than the flight clock. */
+    @Test
+    fun coldKeyboardCannotOvertakeAnUpwardGlide() {
+        val wake = EditImeMetrics(0, 220, 0, null)
+        assertTrue(wake.canProjectFlight)
+        assertFalse(wake.copy(heldImeBottomPx = 220).canProjectFlight)
+        val state = EditFlightImeState(imeCoupled = true)
+        state.pinHeldRestoreTarget(wake)
+        val start = Rect(36f, 440f, 340f, 530f)
+        val target = Rect(8f, 314f, 352f, 410f)
+        var previous = 0f
+        for (inset in listOf(0, 44, 120, 194, 220, 220)) {
+            val live = target.translate(0f, (220 - inset).toFloat())
+            val fraction = state.verticalProgress(start, target, live, 0.1f)
+            assertTrue(fraction >= previous)
+            assertTrue(editFlightBounds(start, target, 0.5f, fraction).bottom <= live.bottom + 0.01f)
+            previous = fraction
+        }
+        assertEquals(1f, previous, 0f)
+    }
+
+    /** Even if the keyboard stays cold, the bubble keeps widening after the menu has cleared. */
+    @Test
+    fun coldKeyboardWaitDoesNotFreezeTheBubbleAfterChromeDismissal() {
+        val editingId = mutableStateOf<String?>(null)
+        val observed = mutableListOf<ComposerEditFlightGeometry>()
+        val (motion, layout) = mountEditHost(ComposerSendMotion(), editingId, observed)
+        val source = editSource(Rect(120f, 120f, 340f, 190f), layout)
+        motion.imeMetricsProvider = { EditImeMetrics(0, 0, 0, null) }
+        composeRule.publishEditMotionState {
+            editingId.value = source.messageIdHex
+            assertTrue(motion.start(source))
+        }
+        composeRule.mainClock.advanceTimeBy(240)
+        var width = source.frameBoundsOnScreen.width
+        repeat(5) {
+            composeRule.mainClock.advanceTimeBy(80)
+            composeRule.onRoot().captureToImage()
+            val frame = observed.last()
+            assertTrue("Bubble stopped widening at $width", frame.bounds.width > width)
+            assertEquals(source.frameBoundsOnScreen.top, frame.bounds.top, 0.5f)
+            width = frame.bounds.width
+        }
     }
 
     /** The menu's reserved height and target inset cannot start descent before the real keyboard rises. */
