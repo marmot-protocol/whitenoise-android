@@ -209,6 +209,7 @@ private suspend fun saveTextAttachmentOutcome(
                             attachmentIndex = attachmentIndex,
                             reference = reference,
                             retained = retained,
+                            requireVerification = false,
                         )
                     },
                     publish = { file, beforePublish ->
