@@ -90,6 +90,13 @@
         <item quantity="one">%1$d Anfrage braucht dich</item>
         <item quantity="other">%1$d Anfragen brauchen dich</item>
     </plurals>
+    <string name="agent_working_two">%1$s und %2$s arbeiten</string>
+    <plurals name="agent_working_many">
+        <item quantity="one">%1$d Agent arbeitet</item>
+        <item quantity="other">%1$d Agenten arbeiten</item>
+    </plurals>
+    <string name="agent_working_show_stops">Stopp für jeden Agenten zeigen</string>
+    <string name="agent_working_description">Arbeiten: %1$s</string>
     <string name="agent_needs_you_review">Ansehen</string>
     <string name="agent_needs_you_review_description">Anfrage von %1$s ansehen</string>
     <string name="agent_selector_description_several">%1$d Agenten in diesem Chat. Agent-Optionen</string>
