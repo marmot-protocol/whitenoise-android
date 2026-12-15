@@ -82,6 +82,7 @@ internal class FocusedActionReveal(
 ) {
     private fun <T> open(): FiniteAnimationSpec<T> = if (animated) SurfaceMotion.Open.spec() else snap()
 
+    /** Use the same curve for panel bounds and chevron travel so they stop together. */
     private fun <T> close(): FiniteAnimationSpec<T> =
         if (animated) {
             tween(APP_MOTION_CLOSE_MILLIS, easing = DisclosureResizeEasing)

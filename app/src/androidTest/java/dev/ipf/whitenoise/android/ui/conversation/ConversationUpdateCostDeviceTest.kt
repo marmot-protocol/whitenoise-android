@@ -102,6 +102,7 @@ class ConversationUpdateCostDeviceTest {
     @Test
     fun arrivalMotionSample() = measureArrivals(8)
 
+    /** Keep the recording sample and the longer benchmark on the same arrival path. */
     private fun measureArrivals(count: Int) =
         withConversation { fixture ->
             var published = emptyList<TimelineMessageRecordFfi>()

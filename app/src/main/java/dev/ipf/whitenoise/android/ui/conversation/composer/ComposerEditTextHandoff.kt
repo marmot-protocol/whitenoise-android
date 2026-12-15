@@ -106,8 +106,10 @@ private class ComposerEditSurfaceAnchorNode :
 private data class EditSurfaceHandoffElement(
     val action: Boolean,
 ) : ModifierNodeElement<ComposerEditSurfaceHandoffNode>() {
+    /** Bind the new layer to either the pill or its adjacent action row. */
     override fun create(): ComposerEditSurfaceHandoffNode = ComposerEditSurfaceHandoffNode(action)
 
+    /** Reused layers must follow the pivot of their current role. */
     override fun update(node: ComposerEditSurfaceHandoffNode) {
         node.action = action
     }

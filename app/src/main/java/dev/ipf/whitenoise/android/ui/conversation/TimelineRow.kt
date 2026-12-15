@@ -145,6 +145,7 @@ internal fun TimelineRow(
             )
         val sameSenderAsOlderBubble = previousBubbleBoundary == ConversationBubbleGrouping.SameRun
 
+        /** A new sender run needs its own tail avatar as soon as the first bubble arrives. */
         fun sameSenderAsNewerBubble(): Boolean =
             newer != null &&
                 conversationBubbleRowsShareSenderRun(

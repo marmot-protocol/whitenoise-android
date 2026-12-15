@@ -254,11 +254,13 @@ private const val DETAIL = "The count includes all available samples."
 private const val CODE_LEAF = "b0/d/b1/code"
 private const val CODE = "val samples = morningSamples + afternoonSamples + eveningSamples + nightSamples + finalCount"
 
+/** Use a distinct notice ID for each replacement, even when its text repeats. */
 private fun confirmation(
     id: Long,
     text: String,
 ) = TransientNotice(id, AppText.Plain(text), kind = TransientNoticeKind.Confirmation)
 
+/** Exercise chip selection while the settings bar presents feedback. */
 @Composable
 private fun ExampleControls(onFeedback: () -> Unit) {
     var selected by remember { mutableStateOf("Slate") }
@@ -279,6 +281,7 @@ private fun ExampleControls(onFeedback: () -> Unit) {
     }
 }
 
+/** Put a wide code block behind a disclosure to exercise expansion and horizontal scrolling. */
 private fun sampleDocument() =
     MarkdownDocumentFfi(
         truncated = false,
@@ -304,8 +307,10 @@ private class CodeWord(
     private val token: String,
 ) : Function2<String, String, TtsLeafHighlight?>,
     TtsActiveLeafPrefixMatcher {
+    /** Only ancestors of the highlighted code line should follow the spoken word. */
     override fun hasActiveLeafUnder(pathPrefixes: List<String>): Boolean = pathPrefixes.any { CODE_LEAF.startsWith(it) }
 
+    /** Locate the word only in the expected rendered code leaf. */
     override fun invoke(
         leafId: String,
         renderedText: String,
@@ -316,6 +321,7 @@ private class CodeWord(
     }
 }
 
+/** Keep the settings page underneath the speech and audit dialogs. */
 @Composable
 private fun DialogLaunchers(
     inventory: Result<List<AuditLogFileFfi>>?,
@@ -350,6 +356,7 @@ private fun DialogLaunchers(
     }
 }
 
+/** Exercise the custom rate page without changing device speech settings. */
 @Composable
 private fun RatePicker(onDismiss: () -> Unit) {
     var custom by remember { mutableStateOf(false) }

@@ -132,6 +132,7 @@ class ConversationMediaMotionDeviceTest {
         SystemClock.sleep(HOLD_MS)
     }
 
+    /** Mount the conversation controls in the activity that owns the thumbnail. */
     @OptIn(ExperimentalComposeUiApi::class)
     private fun mountShowcase(trace: MediaDialogTrace) {
         scenario.scenario.onActivity { activity ->
@@ -346,10 +347,12 @@ private class MediaDialogTrace {
             frames.append("$start:$duration:$deadline:$lost,")
         }
 
+    /** Use the renderer time base for input markers. */
     fun mark(action: String) {
         actions.append("$action:${System.nanoTime()},")
     }
 
+    /** Measure the dialog window separately from the activity under the viewer. */
     fun attach(window: Window) {
         check(active == null)
         window.addOnFrameMetricsAvailableListener(listener, handler)
@@ -357,6 +360,7 @@ private class MediaDialogTrace {
         pass++
     }
 
+    /** Ignore stale disposal from an earlier opening of the viewer. */
     fun detach(window: Window) {
         if (window !== active) return
         window.removeOnFrameMetricsAvailableListener(listener)
@@ -365,6 +369,7 @@ private class MediaDialogTrace {
         target = null
     }
 
+    /** Keep the latest measured endpoints for the next draw sample. */
     fun geometry(
         thumbnail: Rect?,
         body: Rect,
@@ -373,6 +378,7 @@ private class MediaDialogTrace {
         target = body
     }
 
+    /** Capture the actual draw progress before a later layout can replace its endpoints. */
     fun sample(
         closing: Boolean,
         progress: Float,
@@ -399,6 +405,7 @@ private class MediaDialogTrace {
         )
     }
 
+    /** Require an initial thumbnail and intermediate draws in both directions on each visit. */
     fun assertTravelRecorded() {
         assertTrue("No renderer timing from the viewer window", frames.isNotEmpty())
         repeat(2) { index ->
@@ -422,6 +429,7 @@ private data class PhotoDraw(
 ) {
     val inFlight get() = progress > 0f && progress < 1f
 
+    /** Project the square for frame comparisons, leaving unknown dimensions explicit. */
     fun encode(): String {
         val bounds = if (source != null && target != null) lerp(source, target, progress) else null
         return "$nanos:$pass:$closing:$progress:${bounds?.left}:${bounds?.top}:${bounds?.width}"

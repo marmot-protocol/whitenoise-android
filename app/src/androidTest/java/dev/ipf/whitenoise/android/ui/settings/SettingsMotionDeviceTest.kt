@@ -33,10 +33,10 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
-import dev.ipf.whitenoise.android.core.NPUB_PREFIX
 import dev.ipf.whitenoise.android.BackOptInFixtureActivity
 import dev.ipf.whitenoise.android.ManualDeviceFixture
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.NPUB_PREFIX
 import dev.ipf.whitenoise.android.state.StorageUsage
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.common.WHITE_NOISE_TOP_BAR_BACK_TAG
@@ -139,6 +139,7 @@ class SettingsMotionDeviceTest {
         val row = scene.find(firstRow).visibleBounds
         val barY = (scene.find(header).visibleBounds.bottom + row.top) / 2
 
+        /** Select a segment using its measured bounds and the current layout direction. */
         fun tapSegment(fraction: Float) {
             val x = row.left + scene.xFromStart(fraction, row.width())
             assertTrue(scene.device.click(x, barY))
@@ -168,6 +169,7 @@ class SettingsMotionDeviceTest {
 private val FIRST_KEY = NPUB_PREFIX + "q".repeat(52) + "zqujme"
 private val SECOND_KEY = NPUB_PREFIX + "q".repeat(21) + "p".repeat(8) + "q".repeat(23) + "krvh2t"
 
+/** Retain the settings host while changing the profile that owns the displayed key. */
 @Composable
 private fun ProfileKeyRoutes(
     copied: Boolean,
@@ -261,6 +263,7 @@ internal class SettingsRecording(
         @StringRes id: Int,
     ): BySelector = By.text(string(id))
 
+    /** Mirror gesture coordinates when the device uses a right-to-left layout. */
     fun xFromStart(
         fraction: Float,
         width: Int = device.displayWidth,
@@ -276,12 +279,14 @@ internal class SettingsRecording(
 
     fun tap(selector: BySelector) = find(selector).click()
 
+    /** Recheck the target after settling so a transient match cannot advance the test. */
     fun hold(selector: BySelector) {
         find(selector)
         SystemClock.sleep(HOLD_MS)
         find(selector)
     }
 
+    /** Wait for the outgoing node to leave the accessibility tree. */
     fun absent(selector: BySelector) {
         assertTrue("Still visible: $selector", device.wait(Until.gone(selector), TIMEOUT_MS))
     }

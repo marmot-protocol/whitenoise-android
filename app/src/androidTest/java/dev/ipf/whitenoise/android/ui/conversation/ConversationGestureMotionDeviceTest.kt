@@ -194,6 +194,7 @@ class ConversationGestureMotionDeviceTest {
         return checkNotNull(result) { "Missing $selector" }
     }
 
+    /** Measure the actual row centre and mirror the reply threshold in RTL. */
     private fun replyDrag(row: TimelineMessageRecordFfi): ReplyDrag {
         val y = node(By.textContains(row.plaintext)).visibleBounds.centerY().toFloat()
         val rtl = context.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
@@ -206,6 +207,7 @@ class ConversationGestureMotionDeviceTest {
         )
     }
 
+    /** A short, reversed or cancelled swipe must leave neither a cue nor an active reply. */
     private fun assertNoReply(fixture: GestureTranscript) {
         SystemClock.sleep(SETTLE_MS)
         assertTrue(device.wait(Until.gone(cue), GESTURE_WAIT_MS))
@@ -213,6 +215,7 @@ class ConversationGestureMotionDeviceTest {
         assertReply(fixture, null, keyboard = false)
     }
 
+    /** Check both the controller target and the real window inset after the swipe. */
     private fun assertReply(
         fixture: GestureTranscript,
         target: String?,
@@ -227,6 +230,7 @@ class ConversationGestureMotionDeviceTest {
         }
     }
 
+    /** Start each gesture from the newest message with the keyboard hidden. */
     private fun record(
         name: String,
         tail: List<TimelineMessageRecordFfi>,
@@ -247,6 +251,7 @@ class ConversationGestureMotionDeviceTest {
         }
     }
 
+    /** Keep the real resize behaviour and expose viewport changes to the gesture assertions. */
     @OptIn(ExperimentalComposeUiApi::class)
     @Suppress("DEPRECATION")
     private fun mount(fixture: GestureTranscript) {
@@ -306,6 +311,7 @@ private class ReplyDrag(
         }
     }
 
+    /** Interpolate from the current displacement so a reversal starts under the finger. */
     private fun moveTo(target: Float) {
         val start = current
         val begin = SystemClock.uptimeMillis()
@@ -319,6 +325,7 @@ private class ReplyDrag(
         } while (elapsed < duration)
     }
 
+    /** Keep the same down time through the entire drag, including cancellation. */
     private fun send(action: Int) {
         val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x + current * threshold, y, 0)
         try {
@@ -361,6 +368,7 @@ private class GestureTranscript(
         )
     private val viewport = MutableStateFlow<ConversationViewportEvidence?>(null)
 
+    /** Record the visible result of scrolling independently of the requested destination. */
     override fun onViewport(snapshot: ConversationViewportEvidence) {
         viewport.value = snapshot
     }
@@ -369,6 +377,7 @@ private class GestureTranscript(
 
     fun latest(): ConversationViewportEvidence = checkNotNull(viewport.value)
 
+    /** Wait for the last message to reach the pinned edge before measuring the next gesture. */
     fun awaitTail() {
         awaitViewport { sample ->
             sample.mode == ConversationScrollMode.FollowingTail &&
@@ -377,6 +386,7 @@ private class GestureTranscript(
         }
     }
 
+    /** Resume on the first matching layout, even if the device skipped an intermediate frame. */
     fun awaitViewport(ready: (ConversationViewportEvidence) -> Boolean) {
         runBlocking {
             withTimeout(GESTURE_WAIT_MS) { viewport.filterNotNull().first { sample -> ready(sample) } }
@@ -384,11 +394,13 @@ private class GestureTranscript(
     }
 }
 
+/** Find a message by stable key across insertions and changes in grouping. */
 private fun ConversationViewportEvidence.containsRow(row: TimelineMessageRecordFfi): Boolean {
     val key = "msg:${row.messageIdHex}"
     return visibleItems.any { it.key == key }
 }
 
+/** Require exactly one visible instance of the message when comparing its position. */
 private fun ConversationViewportEvidence.row(row: TimelineMessageRecordFfi): ConversationVisibleItemEvidence {
     val key = "msg:${row.messageIdHex}"
     return visibleItems.single { it.key == key }
