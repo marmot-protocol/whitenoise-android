@@ -25,6 +25,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveDestinationP
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentTreeAccess
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.waitUntilIdleLooper
+import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -164,7 +165,7 @@ class ManageStorageDocumentDestinationTest {
         val latestState = AtomicReference<StorageDocumentDestinationState>()
         composeRule.setUiOtherContent {
             CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
-                val current = rememberStorageDocumentDestinationState(treeAccess)
+                val current = rememberStorageDocumentDestinationState(treeAccess, ioDispatcher = Dispatchers.Unconfined)
                 SideEffect { latestState.set(current) }
             }
         }
@@ -174,8 +175,10 @@ class ManageStorageDocumentDestinationTest {
         }
         val checksBeforePause = treeAccess.accessibilityChecks
 
-        composeRule.runOnIdle { lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE) }
-        treeAccess.accessible = false
+        composeRule.runOnIdle {
+            lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            treeAccess.accessible = false
+        }
         composeRule.runOnIdle { lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME) }
         composeRule.waitUntilIdleLooper { latestState.get()?.folderAccessLost == true }
 
