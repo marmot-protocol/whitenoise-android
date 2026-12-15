@@ -14,10 +14,13 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
 import dev.ipf.whitenoise.android.state.ChatsController
+import dev.ipf.whitenoise.android.state.StateRecords
+import dev.ipf.whitenoise.android.state.foldGroup
 import dev.ipf.whitenoise.android.ui.chats.ChatDepartureDecision
 import dev.ipf.whitenoise.android.ui.chats.ChatDepartureSuccessor
 import dev.ipf.whitenoise.android.ui.chats.ChatDepartureTarget
@@ -165,6 +168,15 @@ class GroupTransferAdminPickerScreenshotTest : ShotsComposeTest() {
                     departureCallbacks(request, chats, departure, { true }, { false }).choose
                 }
             val other = detailsMember("4".repeat(64))
+            // Exercise a retained chat row for leave and an off-window group for leave and delete.
+            if (keepHistory) {
+                chats.applyChatListRow(
+                    StateRecords.chatListRow(
+                        groupIdHex = target.groupId,
+                        conversationKind = ChatConversationKindFfi.GROUP,
+                    ),
+                )
+            }
             chats.groupRecordsById = mapOf(target.groupId to group)
             chats.applyLocalGroupDetails(group, listOf(self, bob, other))
             val read = departure.prepare(chats) { _: String -> listOf(bob, other) }
@@ -184,6 +196,14 @@ class GroupTransferAdminPickerScreenshotTest : ShotsComposeTest() {
                 assertEquals(nora, departure.selected)
                 assertEquals(nora, pending.current(nora))
             }
+            composeRule.onNodeWithTag("confirmation.confirm").assertIsDisplayed()
+            composeRule.runOnIdle {
+                assertEquals(keepHistory, chats.chatRows.any { it.groupIdHex == target.groupId })
+                chats.foldGroup(group.copy(name = "Renamed"))
+                assertFalse(chats.hasMemberSnapshot(target.groupId))
+            }
+            composeRule.waitForIdle()
+            assertFalse(pending.answer.isCompleted)
             composeRule.onNodeWithTag("confirmation.confirm").assertIsDisplayed().performClick()
             // ConfirmDialog delivers the choice after the popup's last exit frame.
             composeRule.waitForIdle()

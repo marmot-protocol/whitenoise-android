@@ -83,8 +83,8 @@ internal class BulkChatDepartureSuccessorTest : ComposerExpansionDestructiveLife
         }
     }
 
-    /** A roster refresh alone must respect existing roles, and invalidation must drop stale choices. */
-    @Test fun refreshedRosterExcludesExistingAdminAndInvalidationDoesNotRevivePreparedList() {
+    /** Invalidation retains the last published roster, including removals, until another refresh. */
+    @Test fun refreshedRosterExcludesExistingAdminAndSurvivesInvalidation() {
         val group = group().copy(admins = listOf(ACCOUNT_ID, extra.memberIdHex))
         val chats = fixture(groupRecord = group).seededChatsController()
         try {
@@ -93,7 +93,29 @@ internal class BulkChatDepartureSuccessorTest : ComposerExpansionDestructiveLife
             val prepared = listOf(members().last())
             chats.applyLocalGroupDetails(group, members() + extra)
             assertEquals(listOf(PEER_ID), roster.candidates(prepared).map { it.memberIdHex })
-            chats.memberCacheByGroup = chats.memberCacheByGroup - GROUP_ID
+            chats.foldGroup(group.copy(name = "Renamed"))
+            assertNull(chats.memberCacheByGroup[GROUP_ID])
+            assertEquals(listOf(PEER_ID), roster.candidates(prepared).map { it.memberIdHex })
+            chats.applyLocalGroupDetails(group, members().take(1))
+            assertTrue(roster.candidates(prepared).isEmpty())
+            chats.foldGroup(group.copy(name = "Renamed again"))
+            assertTrue(roster.candidates(prepared).isEmpty())
+        } finally {
+            chats.onCleared()
+        }
+    }
+
+    /** A stale admin projection cannot overrule the newer native read when only the roster changes. */
+    @Test fun rosterOnlyRefreshPreservesNativeEligibilityUntilNewRolesArrive() {
+        val group = group().copy(admins = listOf(ACCOUNT_ID, PEER_ID))
+        val chats = fixture(groupRecord = group).seededChatsController()
+        try {
+            chats.applyLocalGroupDetails(group, members())
+            val roster = DepartureRoster(chats, GROUP_ID)
+            val prepared = listOf(members().last())
+            chats.applyLocalGroupDetails(group, members() + extra)
+            assertEquals(listOf(PEER_ID, extra.memberIdHex), roster.candidates(prepared).map { it.memberIdHex })
+            chats.foldGroup(group.copy(admins = listOf(ACCOUNT_ID, PEER_ID, extra.memberIdHex)))
             assertTrue(roster.candidates(prepared).isEmpty())
         } finally {
             chats.onCleared()

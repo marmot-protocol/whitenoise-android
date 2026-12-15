@@ -123,6 +123,7 @@ internal class DepartureRoster(
 ) {
     private val initialGroup = chats.groupRecordsById[groupId]
     private val initialRoster = chats.memberCacheByGroup[groupId]
+    private var lastPublished: List<AppGroupMemberRecordFfi>? = null
 
     /** Ignore updates to other chats while preparing this group. */
     fun changed(): Boolean =
@@ -132,25 +133,36 @@ internal class DepartureRoster(
     /** A sole admin can offer any other member until a newer role projection says otherwise. */
     fun candidates(prepared: List<AppGroupMemberRecordFfi>): List<AppGroupMemberRecordFfi> {
         chats.memberSnapshotsRevision
+        val actor = chats.boundAccountIdHex() ?: return emptyList()
         val current = chats.memberCacheByGroup[groupId]
-        // A dropped projection cannot revive members from the earlier native read.
-        val actor = chats.boundAccountIdHex()
-        if (actor == null || (current == null && initialRoster != null)) return emptyList()
-        val roster = current?.takeUnless { it === initialRoster }
-        val group = chats.groupRecordsById[groupId]?.takeIf { roster != null || it !== initialGroup }
-        val members = roster?.withoutActor(actor, prepared) ?: prepared
-        return if (group == null) members else members.filter { GroupProjector.canTransferAdminTo(group, it, actor) }
+        // A live group update evicts the roster even on a rename. Off-window rows may never
+        // reload it. Keep the last published membership, including an explicitly empty list.
+        if (current != null && current !== initialRoster) lastPublished = current
+        val group = chats.groupRecordsById[groupId]
+        val published = lastPublished
+        val known = if (published == null) emptySet() else prepared.mapTo(hashSetOf()) { it.memberIdHex.lowercase() }
+        val members = published?.withoutActor(actor, known) ?: prepared
+        return when {
+            group == null -> members
+            group !== initialGroup -> members.filter { GroupProjector.canTransferAdminTo(group, it, actor) }
+            published == null -> prepared
+            // A roster refresh alone cannot supersede the roles checked by native preflight.
+            // Consult the older group projection only for members outside that result.
+            else ->
+                members.filter {
+                    it.memberIdHex.lowercase() in known || GroupProjector.canTransferAdminTo(group, it, actor)
+                }
+        }
     }
 
     /** An ID-only snapshot can lose the account mapping for the acting member's distinct MLS seat. */
     private fun List<AppGroupMemberRecordFfi>.withoutActor(
         actor: String,
-        prepared: List<AppGroupMemberRecordFfi>,
+        known: Set<String>,
     ): List<AppGroupMemberRecordFfi> {
         val others = filterNot { GroupProjector.isActiveAccountMember(it, actor) }
         if (others.size < size) return others
         // Without proof of which seat is ours, only retain members already cleared by native preparation.
-        val known = prepared.mapTo(hashSetOf()) { it.memberIdHex.lowercase() }
         return filter { it.memberIdHex.lowercase() in known }
     }
 }
