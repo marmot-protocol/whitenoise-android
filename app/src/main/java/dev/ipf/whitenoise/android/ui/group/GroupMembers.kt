@@ -169,11 +169,11 @@ internal fun WhiteNoiseAppState.showTransferAdminPicker(
     val needsKeys = query.isNotEmpty() && (key.isEmpty() || resolution.canRetry)
     val encoded = rememberTransferKeys(eligible, needsKeys)
     val filtered =
-        remember(query, eligible, profileRevisionForCompose, resolved, encoded) {
+        remember(query, eligible, profileRevisionForCompose, resolved, encoded, accounts) {
             rankedTransferAdminCandidates(
                 query = query,
                 candidates = eligible,
-                displayName = { contactDisplayNameCached(it.memberIdHex) },
+                displayName = { contactNickname(it.memberIdHex) ?: accountDisplayNameCached(it.memberIdHex) },
                 npub = { hex ->
                     if (hex.equals(resolved, ignoreCase = true)) {
                         key
@@ -250,10 +250,8 @@ private fun soleAdminEmptyPickerTag(empty: Boolean): Modifier =
     }
 
 /**
- * Picker shown when deleting a group as sole admin of a 3+ member group (#1131):
- * choose who becomes admin before leaving. Self-contained (resolves member
- * identity off [appState]) so the chat-list surface doesn't depend on a
- * ConversationController the way [TransferAdminSheet] does.
+ * Choose a successor before deleting a group as its sole admin (#1131).
+ * The chat list resolves identity through [appState] without a conversation controller.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -131,10 +131,13 @@ internal class DepartureRoster(
 
     /** A sole admin can offer any other member until a newer role projection says otherwise. */
     fun candidates(prepared: List<AppGroupMemberRecordFfi>): List<AppGroupMemberRecordFfi> {
-        val group = chats.groupRecordsById[groupId]?.takeUnless { it === initialGroup }
         chats.memberSnapshotsRevision
-        val roster = chats.memberCacheByGroup[groupId]?.takeUnless { it === initialRoster }
-        val actor = chats.boundAccountIdHex() ?: return emptyList()
+        val current = chats.memberCacheByGroup[groupId]
+        // A dropped projection cannot revive members from the earlier native read.
+        val actor = chats.boundAccountIdHex()
+        if (actor == null || (current == null && initialRoster != null)) return emptyList()
+        val roster = current?.takeUnless { it === initialRoster }
+        val group = chats.groupRecordsById[groupId]?.takeIf { roster != null || it !== initialGroup }
         val members = roster?.withoutActor(actor, prepared) ?: prepared
         return if (group == null) members else members.filter { GroupProjector.canTransferAdminTo(group, it, actor) }
     }
@@ -414,6 +417,7 @@ private suspend fun removeChatDepartureTarget(
             }
     }
 
+/** Show only current successors and check the same choice again after the confirmation closes. */
 @Composable
 @Suppress("FunctionNaming")
 internal fun ChatDepartureSuccessor(

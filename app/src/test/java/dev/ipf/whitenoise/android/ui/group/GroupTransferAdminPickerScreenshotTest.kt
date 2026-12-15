@@ -118,6 +118,20 @@ class GroupTransferAdminPickerScreenshotTest : ShotsComposeTest() {
         assertSkipped()
     }
 
+    /** A second local account without a profile can be found by the name displayed on its row. */
+    @Test fun bulkLeaveFindsLocalAccountByLabel() {
+        val localState =
+            emptyAppState(
+                accounts = state.accounts + testAccount("Work", nora.memberIdHex),
+                activeAccountRef = DETAILS_ACCOUNT_REF,
+            )
+        val ui = ChatDepartureUi().also { it.decision = ChatDepartureDecision(target, listOf(bob, nora)) }
+        composeRule.setFeatureShotContent { ChatDepartureSuccessor(ui, localState) }
+        search.performTextReplacement("Work")
+        composeRule.onNodeWithTag(noraTag).assert(hasText("Work")).assertIsDisplayed()
+        composeRule.onNodeWithTag(bobTag).assertDoesNotExist()
+    }
+
     /** Both bulk actions can confirm someone who joins after the search begins. */
     @Test fun leaveCanChooseANewMember() = checkNewMember(keepHistory = true)
 
@@ -166,6 +180,10 @@ class GroupTransferAdminPickerScreenshotTest : ShotsComposeTest() {
             composeRule.onNodeWithTag(noraTag).assertDoesNotExist()
             composeRule.runOnIdle { chats.applyLocalGroupDetails(group, joined) }
             composeRule.onNodeWithTag(noraTag).assertIsDisplayed().performClick()
+            composeRule.runOnIdle {
+                assertEquals(nora, departure.selected)
+                assertEquals(nora, pending.current(nora))
+            }
             composeRule.onNodeWithTag("confirmation.confirm").assertIsDisplayed().performClick()
             // ConfirmDialog delivers the choice after the popup's last exit frame.
             composeRule.waitForIdle()

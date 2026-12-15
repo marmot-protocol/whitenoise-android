@@ -30,8 +30,10 @@ internal class BulkChatDepartureSuccessorTest : ComposerExpansionDestructiveLife
     private val target = ChatDepartureTarget(GROUP_ID, "Group", false)
     private val extra = AppGroupMemberRecordFfi("c3".repeat(32), null, false)
 
+    /** Leave with history must discard a projection that overlapped the membership read. */
     @Test fun leaveOrdersRosterChangesAroundNativeRead() = checkOrdering(keepHistory = true)
 
+    /** Leave and delete must obey the same ordering before a handover. */
     @Test fun leaveAndDeleteOrdersRosterChangesAroundNativeRead() = checkOrdering(keepHistory = false)
 
     /** Deliver a stale addition before groupDetails reads its roster and a real removal after the read. */
@@ -62,7 +64,7 @@ internal class BulkChatDepartureSuccessorTest : ComposerExpansionDestructiveLife
                 withTimeout(10_000) { started.await() }
                 chats.applyLocalGroupDetails(fixture.groupRecord, members() + extra)
                 resume.countDown()
-                val prepared = read.await()
+                val prepared = withTimeout(10_000) { read.await() }
                 assertTrue(fixture.calls.chatListRow.get() >= 2)
                 val choose = if (keepHistory) leave.choose else delete.choose
                 val choice = async(start = CoroutineStart.UNDISPATCHED) { choose(target, prepared) }
@@ -77,6 +79,23 @@ internal class BulkChatDepartureSuccessorTest : ComposerExpansionDestructiveLife
             }
         } finally {
             resume.countDown()
+            chats.onCleared()
+        }
+    }
+
+    /** A roster refresh alone must respect existing roles, and invalidation must drop stale choices. */
+    @Test fun refreshedRosterExcludesExistingAdminAndInvalidationDoesNotRevivePreparedList() {
+        val group = group().copy(admins = listOf(ACCOUNT_ID, extra.memberIdHex))
+        val chats = fixture(groupRecord = group).seededChatsController()
+        try {
+            chats.applyLocalGroupDetails(group, members())
+            val roster = DepartureRoster(chats, GROUP_ID)
+            val prepared = listOf(members().last())
+            chats.applyLocalGroupDetails(group, members() + extra)
+            assertEquals(listOf(PEER_ID), roster.candidates(prepared).map { it.memberIdHex })
+            chats.memberCacheByGroup = chats.memberCacheByGroup - GROUP_ID
+            assertTrue(roster.candidates(prepared).isEmpty())
+        } finally {
             chats.onCleared()
         }
     }

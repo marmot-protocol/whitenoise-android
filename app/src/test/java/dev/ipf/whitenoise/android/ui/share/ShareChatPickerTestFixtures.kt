@@ -91,6 +91,7 @@ internal fun appStateWithUnresolvedChat(groupId: String): WhiteNoiseAppState {
     return appState
 }
 
+/** Builds a picker state with injectable profile and public key readers and no live subscriptions. */
 internal fun emptyAppState(
     profiles: MutableMap<String, UserProfileMetadataFfi> = mutableMapOf(),
     profileRefresh: suspend (String) -> Unit = {},
