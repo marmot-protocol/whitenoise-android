@@ -78,6 +78,7 @@ internal data class ToastSnackbarVisuals(
         }
 }
 
+/** Only confirmations and short, single-line information notices without actions can use the bubble. */
 private fun ToastSnackbarVisuals.canShowBubble(): Boolean =
     tier == NoticeTier.Confirmation &&
         actionLabel == null &&
