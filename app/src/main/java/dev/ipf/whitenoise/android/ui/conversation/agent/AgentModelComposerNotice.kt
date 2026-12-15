@@ -10,6 +10,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -35,7 +36,6 @@ import dev.ipf.whitenoise.android.state.readAgentPromptMentions
 import dev.ipf.whitenoise.android.state.reportedModel
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 
 /** Observes profile references in the text the composer will actually send. */
@@ -56,29 +56,33 @@ internal fun rememberComposerModelMentions(
     return mentions
 }
 
-/** Loads only agents with a model selection and follows their session and turn changes. */
+/**
+ * The chat's agent reads for agents with a model selection. Each choice is checked against the first read that starts
+ * after it was made, and against every read after that.
+ */
 @Composable
 internal fun rememberComposerModelSessions(controller: ConversationController): Map<String, AgentSelectorRead> {
     val progress = rememberAgentRequestProgress(controller)
     val agents = progress.trackedModelAgents.sorted()
     val account = controller.conversationAccountRef
     if (account == null || agents.isEmpty()) return emptyMap()
-    val group = controller.group.groupIdHex
-    val triggers = remember(controller, account, group) { Channel<Unit>(Channel.CONFLATED) }
-    LaunchedEffect(triggers) { observeAgentSessionChanges(controller, account, group, triggers) }
-    val choices = agents.mapNotNull(progress::modelChange)
-    for (change in choices.filter { it.status == AgentModelChangeStatus.Pending }) {
-        LaunchedEffect(progress, change) {
-            delay((change.expiresAt - SystemClock.elapsedRealtime()).coerceAtLeast(0))
-            progress.expireModelChange(change)
+    val sessions = rememberConversationAgentSessions(controller)
+    sessions.See(agents)
+    for (change in agents.mapNotNull(progress::modelChange)) {
+        key(change.target.agent.lowercase()) {
+            if (change.status == AgentModelChangeStatus.Pending) {
+                LaunchedEffect(progress, change) {
+                    delay((change.expiresAt - SystemClock.elapsedRealtime()).coerceAtLeast(0))
+                    progress.expireModelChange(change)
+                }
+            }
+            val since = remember(change) { sessions.nextSerial }
+            LaunchedEffect(change) { sessions.refresh() }
+            val read = sessions.read(change.target.agent)?.takeIf { it.serial >= since }
+            LaunchedEffect(change, read) { if (read != null) progress.observeSelectorSession(change, read) }
         }
     }
-    return rememberAgentSelectorReads(triggers, agents, choices to controller.timeline) { agent ->
-        val change = progress.modelChange(agent)
-        controller.appState.readAgentSelectorSession(account, group, agent)?.also { read ->
-            if (change != null) progress.observeSelectorSession(change, read)
-        }
-    }
+    return agents.mapNotNull { agent -> sessions.read(agent)?.let { agent.lowercase() to it } }.toMap()
 }
 
 /** An off-screen session can carry the receipt, even when the visible rows contain only newer messages. */

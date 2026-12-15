@@ -34,6 +34,7 @@ import dev.ipf.whitenoise.android.ui.chats.ConversationSearchNavBar
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentAttachmentLimit
 import dev.ipf.whitenoise.android.ui.conversation.agent.ComposerWithAgentFiles
 import dev.ipf.whitenoise.android.ui.conversation.agent.ConversationAgentActivity
+import dev.ipf.whitenoise.android.ui.conversation.agent.ProvideConversationAgentSessions
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentCommandSets
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberComposerAgentChrome
 import dev.ipf.whitenoise.android.ui.conversation.composer.BlockedDmComposerNotice
@@ -51,6 +52,7 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.rememberComposerSecre
 import dev.ipf.whitenoise.android.ui.conversation.messages.rememberReplyReceivedEmoji
 import dev.ipf.whitenoise.android.ui.group.BlockedLeaveComposerNotice
 import dev.ipf.whitenoise.android.ui.navigation.floatingDictationAnchor
+import dev.ipf.whitenoise.android.ui.rememberConversationEmojiPicker
 
 private val ConversationTopInteractionClearance = 64.dp
 
@@ -217,129 +219,129 @@ internal fun ConversationBottomBar(
                             },
                             onBack = onBack,
                         )
-                    ComposerGate.COMPOSER -> {
-                        val editingRecord = controller.composerEditingRecord()
-                        val agentChrome =
-                            rememberComposerAgentChrome(
-                                controller,
-                                agentActivity,
-                                composerTextState,
-                                hasPendingAttachments,
-                                onReviewAgentItem,
-                            )
-                        val draftKey = composerDraftOwnerKey(controller.boundAccountRef, controller.group.groupIdHex)
-                        val secretGuard =
-                            rememberComposerSecretGuard(
-                                ownerKey = draftKey,
-                                textState = composerTextState,
-                                isEditing = { controller.editingMessageId != null },
-                                onDraftChange = onDraftChange,
-                            )
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            agentChrome.status()
-                            ComposerSecretWarningHost(secretGuard, composerTextState)
-                            ComposerWithAgentFiles(controller, agentActivity, hasPendingAttachments) { slot, limits ->
-                                ComposerBar(
-                                    conversationEmoji =
-                                        dev.ipf.whitenoise.android.ui
-                                            .rememberConversationEmojiPicker(controller),
-                                    replyingToEmoji =
-                                        rememberReplyReceivedEmoji(
-                                            controller.replyingTo?.messageIdHex,
-                                            controller,
-                                            appState,
-                                        ),
-                                    replyingTo = controller.replyingTo,
-                                    ownerAccountIdHex = controller.boundAccountIdHex,
-                                    replyingToMedia =
-                                        controller.replyingTo
-                                            ?.let(controller::mediaReferencesFor)
-                                            .orEmpty(),
-                                    replyingToDisplay =
-                                        controller.replyingTo
-                                            ?.let { controller.replyTargetPreview(it, messageTextCopy) },
-                                    messageTextCopy = messageTextCopy,
-                                    onCancelReply = { controller.replyingTo = null },
-                                    onSend =
-                                        secretGuard.wrapSend { text, onAccepted ->
-                                            appState.sendTypedText(controller, text, onAccepted)
-                                        },
-                                    onSendWithPresentation =
-                                        secretGuard.wrapSend { text, onAccepted ->
-                                            appState.sendTypedTextWithPresentation(
-                                                controller,
-                                                text,
-                                                onAccepted,
-                                            )
-                                        },
-                                    agentModelAllowsSend = agentChrome.allowsPrompt,
-                                    initialDraft = initialDraft,
-                                    onDraftChange = onDraftChange,
-                                    draftKey = draftKey,
-                                    draftAccountRef = controller.boundAccountRef,
-                                    draftGroupIdHex = controller.group.groupIdHex,
-                                    textState = composerTextState,
-                                    attachmentSheetState = composerAttachmentSheet,
-                                    attachmentContent = attachmentContent?.let { { it(limits) } },
-                                    hasPendingAttachments = hasPendingAttachments,
-                                    agentStop = agentChrome.stop,
-                                    agentSelector = slot,
-                                    attachmentsPreparing = attachmentsPreparing,
-                                    onSendAttachments = secretGuard.wrapSendAttachments(onSendAttachments),
-                                    editingMessageId = controller.editingMessageId,
-                                    editingInitialText = editingRecord?.let { controller.displayedText(it) },
-                                    onCancelEdit = controller::cancelMessageEdit,
-                                    onAfterSend = onAfterSend,
-                                    onPickFromGallery = onPickFromGallery,
-                                    onCaptureFromCamera = onCaptureFromCamera,
-                                    onPickDocument = onPickDocument,
-                                    onShareLocation = onShareLocation,
-                                    onAttachmentRouteOrigin = onAttachmentRouteOrigin,
-                                    onShareUser = onShareUser,
-                                    onShareContact = onShareContact,
-                                    onCreatePoll = onCreatePoll,
-                                    onOpenStickers = onOpenStickers,
-                                    onSearchGifs = onSearchGifs,
-                                    onBrowseEmojiSets = onBrowseEmojiSets,
-                                    onOpenEmojiSettings = onOpenEmojiSettings,
-                                    onPasteImageUris = onPasteImageUris,
-                                    voiceRecordingController = voiceRecordingController,
-                                    voiceReview = voiceReview,
-                                    dictationController = appState.conversationDictation,
-                                    dictationAccountRef = controller.boundAccountRef,
-                                    dictationGroupIdHex = controller.group.groupIdHex,
-                                    dictationControlsVisible = dictationControlsVisible,
-                                    dictationOriginVisible = dictationOriginVisible,
-                                    appState = appState,
-                                    onCustomizeToolbar = onCustomizeComposer,
-                                    mentionCandidates = mentionCandidates,
-                                    mentionPickerEnabled = mentionPickerEnabled,
-                                    agentCommands = rememberAgentCommandSets(controller),
-                                    autoFocusOnEnter = autoFocusOnEnter,
-                                    autoFocusOnDraftRestore = autoFocusOnDraftRestore,
-                                    autoFocusConsumedState = autoFocusConsumedState,
-                                    enterKeyBehavior = appState.enterKeyBehavior,
-                                    composerFocus = composerFocus,
-                                    onComposerFocusChanged = onComposerFocusChanged,
-                                    onComposerPreImeBack = onComposerPreImeBack,
-                                    composerDismissInProgress = composerDismissInProgress,
-                                    preserveComposerEditingLayout = preserveComposerEditingLayout,
-                                    onBottomInputChanged = onBottomInputChanged,
-                                    onTimelineComposerMeasured = onTimelineComposerMeasured,
-                                    onKeyboardRestoreFromCustomInput = onKeyboardRestoreFromCustomInput,
-                                    onKeyboardRestoreFromCustomInputFailed = onKeyboardRestoreFromCustomInputFailed,
-                                    recentEmojis = recentEmojis,
-                                    onEmojiUsed = onEmojiUsed,
-                                    topInteractionClearance =
-                                        if (compactHeight) {
-                                            compactTopClearanceFor(LocalDensity.current.fontScale)
-                                        } else {
-                                            ConversationTopInteractionClearance
-                                        },
+                    ComposerGate.COMPOSER ->
+                        ProvideConversationAgentSessions(agentActivity) {
+                            val editingRecord = controller.composerEditingRecord()
+                            val agentChrome =
+                                rememberComposerAgentChrome(
+                                    controller,
+                                    agentActivity,
+                                    composerTextState,
+                                    hasPendingAttachments,
+                                    onReviewAgentItem,
                                 )
+                            val draftKey =
+                                composerDraftOwnerKey(controller.boundAccountRef, controller.group.groupIdHex)
+                            val secretGuard =
+                                rememberComposerSecretGuard(
+                                    ownerKey = draftKey,
+                                    textState = composerTextState,
+                                    isEditing = { controller.editingMessageId != null },
+                                    onDraftChange = onDraftChange,
+                                )
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                agentChrome.status()
+                                ComposerSecretWarningHost(secretGuard, composerTextState)
+                                ComposerWithAgentFiles(
+                                    controller,
+                                    agentActivity,
+                                    hasPendingAttachments,
+                                ) { slot, limits ->
+                                    ComposerBar(
+                                        conversationEmoji = rememberConversationEmojiPicker(controller),
+                                        replyingToEmoji =
+                                            rememberReplyReceivedEmoji(
+                                                controller.replyingTo?.messageIdHex,
+                                                controller,
+                                                appState,
+                                            ),
+                                        replyingTo = controller.replyingTo,
+                                        ownerAccountIdHex = controller.boundAccountIdHex,
+                                        replyingToMedia =
+                                            controller.replyingTo
+                                                ?.let(controller::mediaReferencesFor)
+                                                .orEmpty(),
+                                        replyingToDisplay =
+                                            controller.replyingTo
+                                                ?.let { controller.replyTargetPreview(it, messageTextCopy) },
+                                        messageTextCopy = messageTextCopy,
+                                        onCancelReply = { controller.replyingTo = null },
+                                        onSend =
+                                            secretGuard.wrapSend { text, onAccepted ->
+                                                appState.sendTypedText(controller, text, onAccepted)
+                                            },
+                                        onSendWithPresentation =
+                                            secretGuard.wrapSend { text, onAccepted ->
+                                                appState.sendTypedTextWithPresentation(controller, text, onAccepted)
+                                            },
+                                        agentModelAllowsSend = agentChrome.allowsPrompt,
+                                        initialDraft = initialDraft,
+                                        onDraftChange = onDraftChange,
+                                        draftKey = draftKey,
+                                        draftAccountRef = controller.boundAccountRef,
+                                        draftGroupIdHex = controller.group.groupIdHex,
+                                        textState = composerTextState,
+                                        attachmentSheetState = composerAttachmentSheet,
+                                        attachmentContent = attachmentContent?.let { { it(limits) } },
+                                        hasPendingAttachments = hasPendingAttachments,
+                                        agentStop = agentChrome.stop,
+                                        agentSelector = slot,
+                                        attachmentsPreparing = attachmentsPreparing,
+                                        onSendAttachments = secretGuard.wrapSendAttachments(onSendAttachments),
+                                        editingMessageId = controller.editingMessageId,
+                                        editingInitialText = editingRecord?.let { controller.displayedText(it) },
+                                        onCancelEdit = controller::cancelMessageEdit,
+                                        onAfterSend = onAfterSend,
+                                        onPickFromGallery = onPickFromGallery,
+                                        onCaptureFromCamera = onCaptureFromCamera,
+                                        onPickDocument = onPickDocument,
+                                        onShareLocation = onShareLocation,
+                                        onAttachmentRouteOrigin = onAttachmentRouteOrigin,
+                                        onShareUser = onShareUser,
+                                        onShareContact = onShareContact,
+                                        onCreatePoll = onCreatePoll,
+                                        onOpenStickers = onOpenStickers,
+                                        onSearchGifs = onSearchGifs,
+                                        onBrowseEmojiSets = onBrowseEmojiSets,
+                                        onOpenEmojiSettings = onOpenEmojiSettings,
+                                        onPasteImageUris = onPasteImageUris,
+                                        voiceRecordingController = voiceRecordingController,
+                                        voiceReview = voiceReview,
+                                        dictationController = appState.conversationDictation,
+                                        dictationAccountRef = controller.boundAccountRef,
+                                        dictationGroupIdHex = controller.group.groupIdHex,
+                                        dictationControlsVisible = dictationControlsVisible,
+                                        dictationOriginVisible = dictationOriginVisible,
+                                        appState = appState,
+                                        onCustomizeToolbar = onCustomizeComposer,
+                                        mentionCandidates = mentionCandidates,
+                                        mentionPickerEnabled = mentionPickerEnabled,
+                                        agentCommands = rememberAgentCommandSets(controller),
+                                        autoFocusOnEnter = autoFocusOnEnter,
+                                        autoFocusOnDraftRestore = autoFocusOnDraftRestore,
+                                        autoFocusConsumedState = autoFocusConsumedState,
+                                        enterKeyBehavior = appState.enterKeyBehavior,
+                                        composerFocus = composerFocus,
+                                        onComposerFocusChanged = onComposerFocusChanged,
+                                        onComposerPreImeBack = onComposerPreImeBack,
+                                        composerDismissInProgress = composerDismissInProgress,
+                                        preserveComposerEditingLayout = preserveComposerEditingLayout,
+                                        onBottomInputChanged = onBottomInputChanged,
+                                        onTimelineComposerMeasured = onTimelineComposerMeasured,
+                                        onKeyboardRestoreFromCustomInput = onKeyboardRestoreFromCustomInput,
+                                        onKeyboardRestoreFromCustomInputFailed = onKeyboardRestoreFromCustomInputFailed,
+                                        recentEmojis = recentEmojis,
+                                        onEmojiUsed = onEmojiUsed,
+                                        topInteractionClearance =
+                                            if (compactHeight) {
+                                                compactTopClearanceFor(LocalDensity.current.fontScale)
+                                            } else {
+                                                ConversationTopInteractionClearance
+                                            },
+                                    )
+                                }
                             }
                         }
-                    }
                 }
         }
     }

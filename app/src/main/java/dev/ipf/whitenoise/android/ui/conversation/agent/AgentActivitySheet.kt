@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.ProvidedValue
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
@@ -57,19 +58,18 @@ internal fun rememberConversationAgentActivity(
     val showShortcut = windowHasActivity || hasActivity.value
     val target = rememberAgentMessageTarget(appState, controller)
     // The entry keeps every agent it has seen while the viewport moves past their rows, so a picked agent stays known.
-    val agents = remember(controller) { mutableStateOf(emptyList<String>()) }
-    val windowAgents =
-        remember(timeline) { timeline.mapNotNull { row -> row.projected?.takeIf { it.agentItem != null }?.sender } }
-    val seen = remember(windowAgents, agents.value) { seenAgents(agents.value, windowAgents) }
-    if (seen != agents.value) SideEffect { agents.value = seen }
-    // Readers get this composition's agents, so the composer's agent button appears in the frame its rows load.
-    val shownAgents = rememberUpdatedState(seen)
+    val shownAgents = rememberSeenAgents(controller)
+    val seen = shownAgents.value
     val account = controller.conversationAccountRef
     LaunchedEffect(account, seen) {
         if (account != null && seen.isNotEmpty()) controller.appState.rememberKnownAgents(account, seen)
     }
     // Known agents in the roster count from the start, wherever the timeline is, and leave with the roster.
     val rosterAgents = rememberUpdatedState(rememberRosterAgents(controller))
+    val sessions =
+        rememberAgentSessionsOwner(controller) {
+            seenAgents(shownAgents.value, rosterAgents.value + listOfNotNull(target.agent?.pubkeyHex))
+        }
     val open = remember(controller) { mutableStateOf(false) }
     val logOpen = remember(controller) { mutableStateOf(false) }
     val threadPath = remember(controller) { mutableStateOf(emptyList<String>()) }
@@ -92,6 +92,7 @@ internal fun rememberConversationAgentActivity(
             displayedAgent = displayedAgent,
             requestProgress = progress,
             messageTarget = target,
+            sessions = sessions,
         )
     }
 }
@@ -111,6 +112,8 @@ internal class ConversationAgentActivity(
     val requestProgress: AgentRequestProgress,
     /** The agent the viewer's messages go to, picked in the composer's agent menu. */
     val messageTarget: AgentMessageTarget = AgentMessageTarget(),
+    /** The chat's agents and their latest sessions and turns, for every agent surface of this chat. */
+    val sessions: ConversationAgentSessions? = null,
 ) {
     val headerSlots: Int get() = if (showShortcut) 1 else 0
 
@@ -157,6 +160,14 @@ internal class ConversationAgentActivity(
         open.value = true
     }
 
+    /** What the transcript's agent rows read from this chat: request progress, the thread opener and agent reads. */
+    fun transcriptLocals(): Array<ProvidedValue<*>> =
+        arrayOf(
+            LocalAgentRequestProgress provides requestProgress,
+            LocalOpenAgentThread provides ::showThread,
+            LocalConversationAgentSessions provides sessions,
+        )
+
     /** Shows the activity shortcut when enabled, calling `onOpen` before opening the sheet at the top level. */
     @Composable
     fun ActivityButton(onOpen: () -> Unit) {
@@ -180,7 +191,7 @@ internal class ConversationAgentActivity(
     fun ActivitySheet(
         appState: WhiteNoiseAppState,
         readOnly: Boolean,
-    ) {
+    ) = ProvideConversationAgentSessions(this) {
         if (open.value && controller.ownsRetainedForegroundPresentation) {
             val taskId = threadPath.value.lastOrNull()
             val load = rememberAgentOverviews(appState, controller, knownAgents)
