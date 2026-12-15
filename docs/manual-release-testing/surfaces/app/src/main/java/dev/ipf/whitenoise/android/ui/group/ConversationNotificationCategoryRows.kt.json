@@ -8,7 +8,10 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationNotificationCategoryRows.kt",
         "anchor": "fun notificationChannelTitle(",
         "test_ids": [
-          "NTF-031"
+          "NTF-031",
+          "NTF-067",
+          "SET-077",
+          "SET-078"
         ]
       },
       {
@@ -29,14 +32,6 @@
       }
     ],
     "settings_controls": [
-      {
-        "surface": "Summary channel excluded from conversation notification settings",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationNotificationCategoryRows.kt",
-        "anchor": "settings.forEach { setting ->",
-        "test_ids": [
-          "NTF-026"
-        ]
-      },
       {
         "surface": "string:notification_scope_custom_chat",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationNotificationCategoryRows.kt",

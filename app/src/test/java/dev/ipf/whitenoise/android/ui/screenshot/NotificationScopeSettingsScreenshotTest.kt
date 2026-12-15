@@ -92,7 +92,9 @@ class NotificationScopeSettingsScreenshotTest : ShotsComposeTest() {
             ).assertDoesNotExist()
     }
 
-    @Test fun everyConversationRowOpensItsSelectedSettingsTarget() {
+    @Config(qualifiers = "de-w360dp-h1200dp-mdpi")
+    @Test
+    fun everyConversationRowOpensItsSelectedSettingsTarget() {
         var opened: ConversationNotificationCategorySetting? = null
         val expectedSettings = conversationSettings()
         renderConversation(onOpen = { opened = it })

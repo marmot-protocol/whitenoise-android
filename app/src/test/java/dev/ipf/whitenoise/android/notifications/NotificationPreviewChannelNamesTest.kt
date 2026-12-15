@@ -7,6 +7,7 @@ import android.content.res.Configuration
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -37,14 +38,48 @@ class NotificationPreviewChannelNamesTest {
             )
         assertEquals(NotificationChannelSpec.entries.toSet(), expected.keys)
         val app = RuntimeEnvironment.getApplication()
+        val english = app.createConfigurationContext(Configuration().apply { setLocale(Locale.ENGLISH) })
         for (locale in listOf(Locale.ENGLISH, Locale.GERMAN)) {
             val context = app.createConfigurationContext(Configuration().apply { setLocale(locale) })
             expected.forEach { (spec, resource) ->
+                if (locale == Locale.GERMAN) assertNotEquals(english.getString(resource), context.getString(resource))
                 assertEquals(resource, NotificationChannels.baseNameRes(spec))
                 assertEquals(context.getString(resource), NotificationChannels.baseName(context, spec))
             }
         }
     }
+
+    @Test
+    fun reopeningCustomMentionsInGermanRefreshesTheSameAndroidChannel() =
+        runBlocking {
+            val app = RuntimeEnvironment.getApplication()
+            val manager = app.getSystemService(NotificationManager::class.java)
+            val english = app.createConfigurationContext(Configuration().apply { setLocale(Locale.ENGLISH) })
+            val german = app.createConfigurationContext(Configuration().apply { setLocale(Locale.GERMAN) })
+            NotificationChannels.ensureChannels(english)
+            val id = prepareMentions(english)
+            val original = manager.getNotificationChannel(id)
+            assertEquals("Garden · Mentions (custom)", original.name.toString())
+
+            assertEquals(id, prepareMentions(german))
+            val refreshed = manager.getNotificationChannel(id)
+            assertEquals("Garden · Erwähnungen (benutzerdefiniert)", refreshed.name.toString())
+            assertEquals(original.importance, refreshed.importance)
+            assertEquals(original.sound, refreshed.sound)
+        }
+
+    private suspend fun prepareMentions(context: Context): String =
+        checkNotNull(
+            AndroidConversationNotificationSettingsPlatform.ensureChannel(
+                context = context,
+                parent = NotificationChannelSpec.MENTIONS,
+                shortcutId = "conversation-language-change",
+                conversationTitle = "Garden",
+                vibrationPattern = ConversationVibrationPattern.SYSTEM_DEFAULT,
+                accountRef = null,
+                groupIdHex = "ab".repeat(32),
+            ),
+        )
 
     /** Upgraded installs can scrub and locate a legacy child without creating the retired parent on fresh installs. */
     @Test

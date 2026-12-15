@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
@@ -40,6 +41,15 @@ class ConversationAlertSettingsScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag("alerts").captureRoboImage(
             "src/test/snapshots/conversation_alerts_blocked_large_rtl.png",
         )
+    }
+
+    @Config(qualifiers = "de-w360dp-h780dp-mdpi")
+    @Test
+    fun alertSwitchesUseTheSameGermanCategoryNames() {
+        render(isDm = true)
+        composeRule.onNodeWithTag("conversation-alert-messages_dm").assertTextContains("Direktnachrichten")
+        composeRule.onNodeWithTag("conversation-alert-mentions").assertTextContains("Erwähnungen")
+        composeRule.onNodeWithTag("conversation-alert-reactions_v2").assertTextContains("Reaktionen")
     }
 
     @Test fun independentSwitchesReportTheirCategory() {
