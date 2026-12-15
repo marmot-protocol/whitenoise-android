@@ -1451,6 +1451,7 @@
     <string name="media_tap_to_retry">Yritä uudelleen napauttamalla</string>
     <string name="media_too_large_to_preview">Liian suuri esikatseltavaksi</string>
     <string name="media_too_large_to_preview_hint">Tallenna tai jaa tämä kuva, niin voit katsoa sitä toisella sovelluksella</string>
+    <string name="media_animation_preview_limit_hint">Ylittää automaattisen esikatselun rajan. Toista kerran tässä tai tallenna katsoaksesi sitä toisella sovelluksella.</string>
     <string name="media_tap_to_download">Lataa napauttamalla</string>
     <string name="media_preparing_download">Valmistellaan latausta</string>
     <string name="media_preparing_attachment">Valmistellaan liitettä</string>
