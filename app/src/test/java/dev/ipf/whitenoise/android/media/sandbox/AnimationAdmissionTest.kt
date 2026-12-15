@@ -44,18 +44,18 @@ class AnimationAdmissionTest {
         val viewer = Thread { viewerLease.set(admission.acquire(false, 5000)) }
         try {
             group.start()
-            assertTrue(started.await(2, TimeUnit.SECONDS))
+            assertTrue(started.await(ADMISSION_HANG_GUARD_MS, TimeUnit.MILLISECONDS))
             viewer.start()
-            assertTrue(preempted.await(2, TimeUnit.SECONDS))
+            assertTrue(preempted.await(ADMISSION_HANG_GUARD_MS, TimeUnit.MILLISECONDS))
             awaitBlocked(group)
             assertEquals(1, attempts.get())
             firstLease.get()!!.release()
-            viewer.join(2000)
+            viewer.join(ADMISSION_HANG_GUARD_MS)
             val interactive = checkNotNull(viewerLease.get())
             assertEquals(1, attempts.get())
             assertNull(result.get())
             interactive.release()
-            group.join(2000)
+            group.join(ADMISSION_HANG_GUARD_MS)
             assertFalse(group.isAlive)
             assertEquals("resumed", result.get())
             assertEquals(2, attempts.get())
@@ -180,7 +180,7 @@ class AnimationAdmissionTest {
             group.start()
             awaitBlocked(group)
             viewer.start()
-            awaitBlocked(viewer)
+            awaitAdmissionWait(viewer, "acquireUntil")
             assertTrue(retirement.await(2, TimeUnit.SECONDS))
             previous.release()
             viewer.join(2000)
@@ -202,20 +202,8 @@ class AnimationAdmissionTest {
         }
     }
 
-    /** Waits for the real blocking operation, so a returned-null regression cannot pass by scheduling luck. */
-    private fun awaitBlocked(thread: Thread) {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
-        while (thread.isAlive &&
-            thread.state !in setOf(Thread.State.WAITING, Thread.State.TIMED_WAITING) &&
-            System.nanoTime() < deadline
-        ) {
-            Thread.yield()
-        }
-        assertTrue(
-            "group must block inside its finite wait",
-            thread.state in setOf(Thread.State.WAITING, Thread.State.TIMED_WAITING),
-        )
-    }
+    /** Waits for the real admission wait, so a returned-null regression cannot pass by scheduling luck. */
+    private fun awaitBlocked(thread: Thread) = awaitAdmissionWait(thread, "awaitDecorativeUntil")
 
     /** A retirement request, late callback or timed-out viewer must never manufacture another worker slot. */
     @org.junit.Test
