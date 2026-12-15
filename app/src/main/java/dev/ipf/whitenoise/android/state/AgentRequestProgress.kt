@@ -62,7 +62,7 @@ internal class AgentRequestProgress {
     fun recoverMissingRequests(ids: Set<String>) {
         val missing = modelChanges.values.filter { it.eventId in ids && it.status == AgentModelChangeStatus.Pending }
         // After EOF the first recovery may have finished before a reply arrived during backoff.
-        if (missing.any { !awaitingMountedModel(it) }) historyRevision += 1L
+        if (missing.any { !awaitingMountedModel(it) }) recoveryRevision += 1L
         missing.forEach { recentModelTokens.remove(it.target.agent.lowercase()) }
     }
 
@@ -242,6 +242,10 @@ internal class AgentRequestProgress {
         retiredModelAdmissions[rowId] = id
         removeAdmissions { _, eventId -> eventId == id }
     }
+
+    /** A reconnect can request another read without invalidating the one already in progress. */
+    var recoveryRevision by mutableLongStateOf(0L)
+        private set
 
     var historyRevision by mutableLongStateOf(0L)
         private set

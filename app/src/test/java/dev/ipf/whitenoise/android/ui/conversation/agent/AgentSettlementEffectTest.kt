@@ -77,6 +77,14 @@ class AgentSettlementEffectTest {
         assertEquals(listOf(32u, 32u), native.subscriptions)
     }
 
+    /** Further full snapshots must let a slow history read deliver the receipt it already found. */
+    @Test
+    fun repeatedReconnectsKeepAnInFlightRecovery() {
+        val native = Receipts(buried = true, holdRecovery = true)
+        observe(native)
+        assertEquals(1, native.reads.count { it == 400u })
+    }
+
     /** Hold the snapshot until both independent effects have started. */
     private fun observe(
         native: Receipts,
@@ -97,8 +105,17 @@ class AgentSettlementEffectTest {
                 onOpening(controller)
             }
             native.release.countDown()
+            if (native.holdRecovery) {
+                rule.waitUntil(10_000) { 400u in native.reads }
+                rule.runOnIdle {
+                    repeat(3) { chat.progress.recoverMissingRequests(setOf(chat.request.messageIdHex)) }
+                }
+                rule.waitForIdle()
+                native.resumeRecovery.countDown()
+            }
             rule.waitUntil(10_000) { chat.progress.modelChange(chat.agent)?.status == AgentModelChangeStatus.Confirmed }
         } finally {
+            native.resumeRecovery.countDown()
             native.release.countDown()
             controller.onCleared()
         }
@@ -107,12 +124,14 @@ class AgentSettlementEffectTest {
     private class Receipts(
         val disconnect: Boolean = false,
         val buried: Boolean = false,
+        val holdRecovery: Boolean = false,
     ) {
         val chat = ModelChat()
         val reads = CopyOnWriteArrayList<UInt>()
         val subscriptions = CopyOnWriteArrayList<UInt>()
         val opening = CountDownLatch(1)
         val release = CountDownLatch(1)
+        val resumeRecovery = CountDownLatch(1)
 
         /** Script the two native reads independently so the history can finish before the snapshot. */
         fun engine(): MarmotInterface =
@@ -135,6 +154,7 @@ class AgentSettlementEffectTest {
             if (limit == null) return listOf(chat.request)
             val older = if (buried && release.count == 0L && limit > 32u) listOf(chat.receipt) else emptyList()
             reads.add(limit)
+            if (holdRecovery && limit > 32u) assertTrue(resumeRecovery.await(15, TimeUnit.SECONDS))
             return older + List(32) { chat.row.record }
         }
 

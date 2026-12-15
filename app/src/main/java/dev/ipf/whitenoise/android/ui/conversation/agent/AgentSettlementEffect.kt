@@ -48,13 +48,17 @@ internal fun ObserveAgentSettlements(
     if (ids.isNotEmpty()) SideEffect { progress.reconcile(rows.asSequence()) }
     LaunchedEffect(controller, progress, targets, controller.groupRecoveryStatus, replay, revision) {
         if (targets.isEmpty() && ids.isEmpty()) return@LaunchedEffect
-        val native =
-            runCatchingCancellable {
-                controller.appState.marmotIo {
-                    agentNativeRequestHistory(account, group, targets, replay)
-                }
-            }.getOrNull() ?: return@LaunchedEffect
-        if (progress.reconcileHistory(native, targets, revision)) controller.presentAgentDeliveryFailure()
+        // Collect serially so a burst of reconnects cannot keep cancelling a slow recovery read.
+        snapshotFlow { progress.recoveryRevision }.collect {
+            if (progress.historyRevision != revision || progress.requestReplay() != replay) return@collect
+            val native =
+                runCatchingCancellable {
+                    controller.appState.marmotIo {
+                        agentNativeRequestHistory(account, group, targets, replay)
+                    }
+                }.getOrNull() ?: return@collect
+            if (progress.reconcileHistory(native, targets, revision)) controller.presentAgentDeliveryFailure()
+        }
     }
 }
 
