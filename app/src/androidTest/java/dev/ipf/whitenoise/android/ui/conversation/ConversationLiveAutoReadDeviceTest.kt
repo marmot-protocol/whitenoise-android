@@ -43,8 +43,19 @@ class ConversationLiveAutoReadDeviceTest {
 
     /** An arrival is read aloud by the real engine after consent, and a reader Stop keeps the next one quiet. */
     @Test
-    @Suppress("LongMethod") // One real-engine sequence spans consent, speech, reader Stop and the quiet window.
     fun anArrivalInAnOpenReadChatIsSpokenUntilTheReaderStops() {
+        checkPlaybackStops { state, _ -> composeRule.runOnUiThread { state.stopSpeaking(byReader = true) } }
+    }
+
+    /** Committing a chat choice of Off stops the active queue and prevents speech for the next arrival. */
+    @Test
+    fun disablingChatAutoReadStopsOwnedSpeechAndKeepsTheNextArrivalQuiet() {
+        checkPlaybackStops { state, group -> state.saveChatAutoRead(group, false) }
+    }
+
+    /** Starts real speech and runs [stop] while the owned queue is still playing. */
+    @Suppress("LongMethod")
+    private fun checkPlaybackStops(stop: (WhiteNoiseAppState, String) -> Unit) {
         val engine = InstrumentationRegistry.getArguments().getString("ttsEngine").orEmpty()
         assumeTrue("This case requires an explicitly selected installed speech engine", engine.isNotEmpty())
         val fixture = instrumentedConversationFixture(voiceIndices = emptySet(), idOffset = LIVE_ID_OFFSET)
@@ -79,7 +90,8 @@ class ConversationLiveAutoReadDeviceTest {
             composeRule.waitForIdle()
             assertTrue("a chat with nothing unread starts no speech", state.ttsController.state.value is TtsState.Idle)
 
-            val first = fixture.arrival(fixture.records.size, "A message that arrives while the chat is open.")
+            val first =
+                fixture.arrival(fixture.records.size, "A message that arrives while the chat is open. ".repeat(12))
             fixture.publish(first)
             composeRule.waitUntil(timeoutMillis = SPEECH_TIMEOUT_MS) {
                 // The real engine asks for consent once per connection; the reader approves it.
@@ -92,12 +104,12 @@ class ConversationLiveAutoReadDeviceTest {
                 state.ttsController.queuedMessagesSnapshot().map { it.messageIdHex },
             )
 
-            composeRule.runOnUiThread { state.stopSpeaking(byReader = true) }
+            stop(state, group)
             composeRule.waitUntil(timeoutMillis = SPEECH_TIMEOUT_MS) {
                 state.ttsController.state.value is TtsState.Idle
             }
             val stoppedSession = state.ttsController.state.value.sessionId
-            val second = fixture.arrival(fixture.records.size + 1, "A message after the reader pressed Stop.")
+            val second = fixture.arrival(fixture.records.size + 1, "A message after playback stopped.")
             fixture.publish(first, second)
             composeRule.waitUntil(timeoutMillis = SPEECH_TIMEOUT_MS) {
                 fixture.controller.timeline.any { it.record.messageIdHex == second.messageIdHex }
