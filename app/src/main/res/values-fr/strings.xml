@@ -1732,6 +1732,8 @@
     <string name="notification_channel_account_security_global_description">Comportement d’alerte Android pour les connexions inconnues et les avertissements de sécurité</string>
 
     <string name="chat_bubble_colors">Couleurs des bulles</string>
+    <string name="bubble_colors_theme">Couleurs du thème</string>
+    <string name="bubble_colors_custom">Couleurs personnalisées</string>
     <string name="custom_emoji">Emoji personnalisés</string>
     <string name="emoji_sets_title">Ensembles d’emoji</string>
     <string name="emoji_sets_account_required">Choisissez un profil pour parcourir et installer des ensembles d’emoji.</string>
@@ -1808,12 +1810,9 @@
     <string name="color_hex">Couleur hexadécimale</string>
     <string name="color_hex_error">Saisissez six chiffres hexadécimaux, par exemple #1D4ED8.</string>
     <string name="action_color_detail">Accent d’action pour le thème %1$s. Les arrière-plans et surfaces restent neutres.</string>
-    <string name="chat_bubble_colors_global_detail">Couleurs de message par défaut pour le thème %1$s.</string>
-    <string name="chat_bubble_colors_chat_detail">Remplace celles de cette discussion dans tous les thèmes. Réinitialiser utilise les valeurs par défaut de %1$s.</string>
-    <string name="chat_bubble_colors_global_amoled_detail">Couleurs de contour par défaut pour AMOLED. Les bulles restent noires à l’intérieur.</string>
-    <string name="chat_bubble_colors_chat_amoled_detail">Remplace celles de cette discussion dans tous les thèmes : contours en AMOLED, fonds en clair et sombre. Réinitialiser utilise les valeurs AMOLED du compte.</string>
+    <string name="chat_bubble_colors_global_detail">Couleurs de message pour le thème %1$s.</string>
+    <string name="chat_bubble_colors_global_amoled_detail">Couleurs de contour pour AMOLED. Les bulles restent noires à l’intérieur.</string>
     <string name="more_options">Plus d’options</string>
-    <string name="reset_to_global_colors">Rétablir les couleurs globales</string>
 
     <string name="tts_warning_title">Moteur de synthèse vocale externe</string>
     <string name="tts_warning_message">Le moteur de synthèse vocale sélectionné est une application distincte qui peut envoyer le texte déchiffré du message aux serveurs de son développeur. Pour une voix sur l\'appareil, installez RHVoice ou eSpeak NG depuis F-Droid ou Zapstore et choisissez-le dans les réglages.</string>

@@ -3,7 +3,7 @@
     <!-- Hold-to-explain bodies for appearance controls; titles reuse each control's own label. -->
     <string name="explanation_appearance_theme">Chooses whether White Noise follows your device\'s light or dark setting, or always uses Light, Dark or AMOLED (pure black). The choice applies on this device only and takes effect immediately.</string>
     <string name="explanation_appearance_action_color">Sets the accent color of buttons and highlights for the current theme. It applies to the active profile on this device, and backgrounds and surfaces stay neutral. You can reset it to the default.</string>
-    <string name="explanation_appearance_chat_bubble_colors">Sets the default colors of your message bubbles and of other people\'s bubbles for the current theme. It applies to the active profile on this device. Each chat can still have its own colors.</string>
+    <string name="explanation_appearance_chat_bubble_colors">Sets the colors of your message bubbles and of other people\'s bubbles for the current theme. Each account and chat can choose its own.</string>
     <string name="explanation_appearance_app_font">Opens a list of typefaces for all text in White Noise. The choice applies on this device only and takes effect immediately. System uses your device\'s own font, and the other typefaces are built into the app.</string>
     <string name="explanation_appearance_font_size">Opens the text size choices for White Noise. The size is added on top of your Android system font size, so both settings affect how large text looks. It applies on this device only and takes effect immediately.</string>
     <string name="explanation_appearance_date_time">Opens the choices for how times and dates are written, such as 12-hour or 24-hour time and the order of day, month and year. The choice applies on this device only and takes effect immediately.</string>
@@ -58,6 +58,5 @@
     <string name="explanation_appearance_color_brightness">Sets how light or dark the color is. Drag the slider below to change it. Nothing is saved until you press Save.</string>
     <string name="explanation_appearance_action_color_save">Saves this action color for the active profile and the current theme on this device. It is available once the color is valid and different from the saved one.</string>
     <string name="explanation_appearance_action_color_reset">Removes your custom action color for the current theme and goes back to the default. It applies to the active profile on this device.</string>
-    <string name="explanation_appearance_bubble_colors_save">Saves the chosen bubble colors. They apply to the active profile on this device, or only to this chat when you opened this screen from a chat.</string>
-    <string name="explanation_appearance_bubble_colors_reset">Clears your custom bubble colors here and goes back to the defaults, or to your global colors in a chat. Nothing changes until you save.</string>
+    <string name="explanation_appearance_bubble_colors_save">Saves the chosen bubble colors.</string>
 </resources>

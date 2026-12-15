@@ -3811,7 +3811,7 @@
           "selector": {
             "id": "bubble_colors.mine.picker"
           },
-          "scope": "Save both colors, inline Reset to default, Save and reopen with both brand defaults under their own picker ancestors. UI reopening only; no process-death or other-account proof. Generation-private preference cleanup remains required."
+          "scope": "Save both colors, pick the Default row, Save and reopen with both brand defaults under their own picker ancestors. UI reopening only; no process-death or other-account proof. Generation-private preference cleanup remains required."
         },
         {
           "case": "preferences-bubble-colors-cancel",
@@ -3846,7 +3846,7 @@
           "selector": {
             "id": "bubble_colors.mine.picker"
           },
-          "scope": "Save a per-chat override, use Reset to global colors and Save, then reopen both inherited defaults with unchanged Save disabled. No process-death or peer-transport proof. Generation-private preference cleanup is required."
+          "scope": "Save a per-chat override, pick the Default row and Save, then reopen both inherited defaults with unchanged Save disabled. No process-death or peer-transport proof. Generation-private preference cleanup is required."
         },
         {
           "case": "preferences-chat-bubble-colors-amoled",
@@ -3860,7 +3860,39 @@
           "selector": {
             "id": "bubble_colors.mine.picker"
           },
-          "scope": "Invalidate both bubble fields, inline Reset and verify both default payloads. Change only mine to valid: enabled Save proves both stale invalid flags cleared. Back/reopen retains both defaults. UI reopening only; no process-death or cross-account proof. Generation-private preference cleanup remains required."
+          "scope": "Invalidate both bubble fields, pick the Default row and verify both default payloads. Change only mine to valid: enabled Save proves both stale invalid flags cleared. Back/reopen retains both defaults. UI reopening only; no process-death or cross-account proof. Generation-private preference cleanup remains required."
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/BubbleColorsEditor.kt",
+      "symbol": "Editor",
+      "bindings": [
+        {
+          "case": "preferences-chat-bubble-colors-save",
+          "selector": {
+            "id": "bubble_colors.mine.picker"
+          },
+          "scope": "Per-chat bubble colour page opened from the Chat bubble colors row in Chat settings; Save stores the chat's colours and closes it.",
+          "entry_assertion": {
+            "id": "bubble_colors.mine.picker"
+          },
+          "opened_by": {
+            "text": "Chat bubble colors"
+          }
+        },
+        {
+          "case": "preferences-chat-bubble-colors-reset",
+          "selector": {
+            "id": "bubble_colors.mine.picker"
+          },
+          "scope": "Per-chat bubble colour page where the Default row and Save remove the chat's colours, so it reopens on the account's.",
+          "entry_assertion": {
+            "id": "bubble_colors.mine.picker"
+          },
+          "opened_by": {
+            "text": "Chat bubble colors"
+          }
         }
       ]
     },

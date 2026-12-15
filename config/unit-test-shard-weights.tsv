@@ -717,6 +717,7 @@ dev/ipf/whitenoise/android/state/BoundedEntryCacheTest	0.1
 dev/ipf/whitenoise/android/state/BoundedInitialReadTest	0.1
 dev/ipf/whitenoise/android/state/BoundedNpubCacheTest	0.1
 dev/ipf/whitenoise/android/state/BubbleColorPreferencesTest	0.2
+dev/ipf/whitenoise/android/state/BubbleColorSettingTest	0.2
 dev/ipf/whitenoise/android/state/BuiltinEmojiArtworkTest	0.5
 dev/ipf/whitenoise/android/state/CachedAttachmentPlaintextBoundedReadTest	0.3
 dev/ipf/whitenoise/android/state/CameraCoveredConversationNotificationTest	1.5
@@ -2781,6 +2782,7 @@ dev/ipf/whitenoise/android/ui/settings/AuditLogExportRecreationTest	2.6
 dev/ipf/whitenoise/android/ui/settings/AuditPopupMotionTest	0.7
 dev/ipf/whitenoise/android/ui/settings/AutoDownloadBacklogControlTest	0.4
 dev/ipf/whitenoise/android/ui/settings/BackgroundPresentationLifecycleTest	0.1
+dev/ipf/whitenoise/android/ui/settings/BubbleColorsJourneyScreenshotTest	0.5
 dev/ipf/whitenoise/android/ui/settings/BuildIdentityTest	0.1
 dev/ipf/whitenoise/android/ui/settings/ChatBubbleColorsScreenBehaviorTest	0.8
 dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContentTest	0.9

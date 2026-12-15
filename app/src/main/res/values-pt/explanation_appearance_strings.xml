@@ -3,7 +3,7 @@
     <!-- Hold-to-explain bodies for appearance controls; titles reuse each control's own label. -->
     <string name="explanation_appearance_theme">Escolhe se o White Noise segue a configuração clara ou escura do seu dispositivo ou usa sempre Claro, Escuro ou AMOLED (preto puro). A escolha vale somente neste dispositivo e tem efeito imediato.</string>
     <string name="explanation_appearance_action_color">Define a cor de destaque de botões e elementos realçados no tema atual. Ela vale para o perfil ativo neste dispositivo, e fundos e superfícies continuam neutros. Você pode redefinir para o padrão.</string>
-    <string name="explanation_appearance_chat_bubble_colors">Define as cores padrão dos seus balões de mensagem e dos balões de outras pessoas no tema atual. Elas valem para o perfil ativo neste dispositivo. Cada conversa ainda pode ter as próprias cores.</string>
+    <string name="explanation_appearance_chat_bubble_colors">Define as cores dos seus balões de mensagem e dos balões de outras pessoas no tema atual. Cada conta e cada conversa pode escolher as próprias.</string>
     <string name="explanation_appearance_app_font">Abre uma lista de fontes para todo o texto do White Noise. A escolha vale somente neste dispositivo e tem efeito imediato. Sistema usa a fonte do seu dispositivo, e as demais fontes são incluídas no aplicativo.</string>
     <string name="explanation_appearance_font_size">Abre as opções de tamanho do texto do White Noise. O tamanho é somado ao tamanho da fonte do sistema Android, então as duas configurações influenciam o tamanho do texto. Vale somente neste dispositivo e tem efeito imediato.</string>
     <string name="explanation_appearance_date_time">Abre as opções de como horas e datas são escritas, como o formato de 12 ou 24 horas e a ordem de dia, mês e ano. A escolha vale somente neste dispositivo e tem efeito imediato.</string>
@@ -57,7 +57,6 @@
     <string name="explanation_appearance_color_brightness">Define quão clara ou escura é a cor. Arraste o controle deslizante abaixo para mudá-la. Nada é salvo até você tocar em Salvar.</string>
     <string name="explanation_appearance_action_color_save">Salva esta cor de ação para o perfil ativo e o tema atual neste dispositivo. Disponível quando a cor é válida e diferente da salva.</string>
     <string name="explanation_appearance_action_color_reset">Remove a sua cor de ação personalizada do tema atual e volta à padrão. Vale para o perfil ativo neste dispositivo.</string>
-    <string name="explanation_appearance_bubble_colors_save">Salva as cores de balão escolhidas. Elas valem para o perfil ativo neste dispositivo, ou somente para esta conversa se você abriu a tela a partir de uma conversa.</string>
-    <string name="explanation_appearance_bubble_colors_reset">Apaga aqui suas cores de balão personalizadas e volta às cores padrão, ou às suas cores globais em uma conversa. Nada muda até você salvar.</string>
+    <string name="explanation_appearance_bubble_colors_save">Salva as cores de balão escolhidas.</string>
     <string name="explanation_appearance_dictation_transcribe_voice_messages">O Offline Speech to Text transcreve neste dispositivo. Use o botão ao lado da mensagem para ocultar a transcrição.</string>
 </resources>

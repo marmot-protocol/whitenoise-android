@@ -1011,24 +1011,10 @@ class WhiteNoiseAppState private constructor(
     @Suppress("MaxLineLength")
     internal fun profileAccountRevisionForCompose(accountIdHex: String): ProfileAccountRevision = profiles.profileAccountRevisionForCompose(accountIdHex)
 
-    internal val globalBubbleColors =
-        ScopedCache<AccountBubbleColorSlot, MutableState<Long?>>(
-            registry = accountScopedCaches,
-            name = "global-bubble-colors",
-            maxEntries = MAX_ACCOUNT_SCOPED_UI_CACHE_ENTRIES,
-            observable = true,
-        )
     internal val actionColors =
         ScopedCache<AccountActionColorSlot, MutableState<Long?>>(
             registry = accountScopedCaches,
             name = "action-colors",
-            maxEntries = MAX_ACCOUNT_SCOPED_UI_CACHE_ENTRIES,
-            observable = true,
-        )
-    internal val chatBubbleColors =
-        ScopedCache<String, MutableState<Long?>>(
-            registry = accountScopedCaches,
-            name = "chat-bubble-colors",
             maxEntries = MAX_ACCOUNT_SCOPED_UI_CACHE_ENTRIES,
             observable = true,
         )
@@ -2948,19 +2934,6 @@ class WhiteNoiseAppState private constructor(
             val requestToken = accountListLifetime.advance()
             val refreshedAccounts = marmotIo(MarmotTraceSection.ACCOUNT_LIST) { listAccountsWithAppAttachmentPolicy() }
             val setupAccounts = accountSetup.accountsState(refreshedAccounts)
-            val bubbleColorMigrationSucceeded =
-                withContext(Dispatchers.IO) {
-                    LegacyBubbleColorMigration.migrate(
-                        preferences = preferences,
-                        accountRefs = refreshedAccounts.map(AccountSummaryFfi::label),
-                    )
-                }
-            if (bubbleColorMigrationSucceeded) {
-                // A getter may have cached null while bootstrap was still loading
-                // accounts. Re-read migrated slots now so the copied color appears
-                // in this process instead of waiting for a restart.
-                globalBubbleColors.clear()
-            }
             var publishedAccounts = accounts
             val accepted =
                 accountListLifetime.runIfCurrent(requestToken) {

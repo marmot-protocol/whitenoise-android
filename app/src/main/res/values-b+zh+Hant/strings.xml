@@ -1688,6 +1688,8 @@
     <string name="notification_channel_account_security_global_description">未知登入和安全警告的 Android 提醒方式</string>
 
     <string name="chat_bubble_colors">聊天氣泡顏色</string>
+    <string name="bubble_colors_theme">主題顏色</string>
+    <string name="bubble_colors_custom">自訂顏色</string>
     <string name="custom_emoji">自訂表情</string>
     <string name="emoji_sets_title">表情包</string>
     <string name="emoji_sets_account_required">選擇個人檔案以瀏覽及安裝表情包。</string>
@@ -1760,12 +1762,9 @@
     <string name="color_hex">十六進位顏色</string>
     <string name="color_hex_error">請輸入六位十六進位數字，例如 #1D4ED8。</string>
     <string name="action_color_detail">%1$s主題的操作強調色。背景和表面保持中性。</string>
-    <string name="chat_bubble_colors_global_detail">%1$s主題的預設訊息顏色。</string>
-    <string name="chat_bubble_colors_chat_detail">在所有主題中覆寫此聊天。重設後使用%1$s預設值。</string>
-    <string name="chat_bubble_colors_global_amoled_detail">AMOLED 的預設外框顏色。氣泡內部維持純黑。</string>
-    <string name="chat_bubble_colors_chat_amoled_detail">在所有主題中覆寫此聊天：AMOLED 用於外框，淺色和深色用於填滿。重設後使用 AMOLED 帳戶預設值。</string>
+    <string name="chat_bubble_colors_global_detail">%1$s主題的訊息顏色。</string>
+    <string name="chat_bubble_colors_global_amoled_detail">AMOLED 的外框顏色。氣泡內部維持純黑。</string>
     <string name="more_options">更多選項</string>
-    <string name="reset_to_global_colors">重設為全域顏色</string>
 
     <string name="tts_warning_title">外部文字轉語音引擎</string>
     <string name="tts_warning_message">所選文字轉語音引擎是獨立應用程式，可能會將解密後的訊息文字傳送到其開發者的伺服器。若要在本機朗讀，請從 F-Droid 或 Zapstore 安裝 RHVoice 或 eSpeak NG，並在設定中選擇。</string>

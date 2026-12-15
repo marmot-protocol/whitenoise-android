@@ -1716,6 +1716,8 @@
     <string name="notification_channel_account_security_global_description">Bilinmeyen oturum açmalar ve güvenlik uyarıları için Android uyarı davranışı</string>
 
     <string name="chat_bubble_colors">Sohbet balonu renkleri</string>
+    <string name="bubble_colors_theme">Tema renkleri</string>
+    <string name="bubble_colors_custom">Özel renkler</string>
     <string name="custom_emoji">Özel emoji</string>
     <string name="emoji_sets_title">Emoji setleri</string>
     <string name="emoji_sets_account_required">Emoji setlerine göz atmak ve yüklemek için bir profil seçin.</string>
@@ -1792,12 +1794,9 @@
     <string name="color_hex">Altıgen renk</string>
     <string name="color_hex_error">#1D4ED8 gibi altı onaltılık rakam girin.</string>
     <string name="action_color_detail">%1$s teması için eylem vurgusu. Arka planlar ve yüzeyler nötr kalır.</string>
-    <string name="chat_bubble_colors_global_detail">%1$s teması için varsayılan mesaj renkleri.</string>
-    <string name="chat_bubble_colors_chat_detail">Bu sohbeti her temada geçersiz kılar. %1$s varsayılanlarını kullanmak için sıfırlayın.</string>
-    <string name="chat_bubble_colors_global_amoled_detail">AMOLED için varsayılan dış çizgi renkleri. Balonların içi saf siyah kalır.</string>
-    <string name="chat_bubble_colors_chat_amoled_detail">Bu sohbeti her temada geçersiz kılar: AMOLED’de dış çizgiler, Açık ve Koyu’da dolgular. AMOLED hesap varsayılanlarını kullanmak için sıfırlayın.</string>
+    <string name="chat_bubble_colors_global_detail">%1$s teması için mesaj renkleri.</string>
+    <string name="chat_bubble_colors_global_amoled_detail">AMOLED için dış çizgi renkleri. Balonların içi saf siyah kalır.</string>
     <string name="more_options">Daha fazla seçenek</string>
-    <string name="reset_to_global_colors">Genel renklere sıfırla</string>
 
     <string name="tts_warning_title">Harici metin okuma motoru</string>
     <string name="tts_warning_message">Seçilen metin okuma motoru, şifresi çözülmüş mesaj metnini geliştiricisinin sunucularına gönderebilen ayrı bir uygulamadır. Cihaz üzerinde konuşma için F-Droid veya Zapstore\'dan RHVoice veya eSpeak NG yükleyin ve Ayarlar\'dan seçin.</string>

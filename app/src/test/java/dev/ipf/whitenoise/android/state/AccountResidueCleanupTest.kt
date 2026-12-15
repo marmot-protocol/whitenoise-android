@@ -484,8 +484,8 @@ class AccountResidueCleanupTest {
             "${LongMessageCollapsePreferences.KEY_PREFIX}$account:$GROUP",
             "${AgentMessageTargetPreferences.CHAT_KEY_PREFIX}$account:$GROUP",
             "${ActionColorPreferences.PREFIX}$account:dark",
-            "${BubbleColorPreferences.CHAT_PREFIX}$account:$GROUP:outgoing",
-            "${BubbleColorPreferences.GLOBAL_PREFIX}$account:dark:outgoing",
+            "${LegacyBubbleColors.CHAT_PREFIX}$account:$GROUP:outgoing",
+            "${LegacyBubbleColors.GLOBAL_PREFIX}$account:dark:outgoing",
             "${AppHostSettings.MEDIA_AUTO_DOWNLOAD_MATRIX_KEY_PREFIX}${accountId(account)}",
             checkNotNull(DefaultDisappearingMessagesPreferences.preferenceKey(account)),
         )
@@ -541,6 +541,6 @@ class AccountResidueCleanupTest {
         val GROUP = "ab".repeat(32)
         val MESSAGE = "cd".repeat(32)
         val MATRIX_DEFAULT = "${AppHostSettings.MEDIA_AUTO_DOWNLOAD_MATRIX_KEY_PREFIX}default"
-        val LEGACY_BUBBLE_GLOBAL = "${BubbleColorPreferences.GLOBAL_PREFIX}dark:outgoing"
+        val LEGACY_BUBBLE_GLOBAL = "${LegacyBubbleColors.GLOBAL_PREFIX}dark:outgoing"
     }
 }

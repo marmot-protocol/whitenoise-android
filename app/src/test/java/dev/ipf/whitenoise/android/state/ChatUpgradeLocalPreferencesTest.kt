@@ -67,13 +67,14 @@ class ChatUpgradeLocalPreferencesTest {
         }
 
     private suspend fun assertMainPrefsMoved(app: WhiteNoiseAppState) {
-        assertNull(BubbleColorPreferences.readChatColor(app.preferences, ACCOUNT, old, BubbleSide.Mine))
-        assertNull(BubbleColorPreferences.readChatColor(app.preferences, ACCOUNT, old, BubbleSide.Other))
-        assertEquals(0xFF112233L, app.chatBubbleColorArgb(head, BubbleSide.Mine))
-        assertEquals(0xFF445566L, app.chatBubbleColorArgb(head, BubbleSide.Other))
+        assertNull(app.scopedSettings.explicit(BUBBLE_COLORS_SETTING, chat(app, ACCOUNT, old)))
         assertEquals(
-            0xFF778899L,
-            BubbleColorPreferences.readChatColor(app.preferences, OTHER_ACCOUNT, old, BubbleSide.Mine),
+            bubbles(0xFF112233L, 0xFF445566L),
+            app.scopedSettings.explicit(BUBBLE_COLORS_SETTING, chat(app, ACCOUNT, head)),
+        )
+        assertEquals(
+            bubbles(0xFF778899L, 0xFF102030L),
+            app.scopedSettings.explicit(BUBBLE_COLORS_SETTING, chat(app, OTHER_ACCOUNT, old)),
         )
         assertTrue(app.collapseLongMessagesInGroup(old))
         assertFalse(app.collapseLongMessagesInGroup(head))
@@ -127,7 +128,9 @@ class ChatUpgradeLocalPreferencesTest {
             seedAllEightStores(app, ACCOUNT, old, agentA, 0xFF112233L, 0xFF445566L)
 
             // Newer head choices already saved before the late upgrade finishes.
-            BubbleColorPreferences.writeChatColor(app.preferences, ACCOUNT, head, BubbleSide.Mine, 0xFFAA0000L)
+            app.scopedSettings
+                .set(BUBBLE_COLORS_SETTING, chat(app, ACCOUNT, head), bubbles(0xFFAA0000L, null))
+                .getOrThrow()
             app.scopedSettings.set(WIDE_GROUP_MESSAGES_SETTING, chat(app, ACCOUNT, head), false).getOrThrow()
             app.agentMessageTargetPreferences.updateTarget(ACCOUNT, head, agentB)
             val translation = TranslationPreferences(app.appContext)
@@ -142,8 +145,10 @@ class ChatUpgradeLocalPreferencesTest {
 
             assertTrue(app.moveChatPreferences(owner, old, head))
 
-            assertEquals(0xFFAA0000L, app.chatBubbleColorArgb(head, BubbleSide.Mine))
-            assertEquals(0xFF445566L, app.chatBubbleColorArgb(head, BubbleSide.Other))
+            assertEquals(
+                bubbles(0xFFAA0000L, null),
+                app.scopedSettings.explicit(BUBBLE_COLORS_SETTING, chat(app, ACCOUNT, head)),
+            )
             assertEquals(false, app.wideGroupMessagesForChat(head, ACCOUNT).explicitValue)
             assertEquals(agentB, app.agentMessageTargetPreferences.targetPubkeyHex(ACCOUNT, head))
             val checkTranslation = TranslationPreferences(app.appContext)
@@ -473,6 +478,11 @@ class ChatUpgradeLocalPreferencesTest {
             }
         }
 
+    private fun bubbles(
+        mine: Long?,
+        other: Long?,
+    ) = BubbleColors.THEME.with(BubbleTheme.Light, BubbleColorPair(mine, other))
+
     private fun chat(
         app: WhiteNoiseAppState,
         account: String,
@@ -487,8 +497,9 @@ class ChatUpgradeLocalPreferencesTest {
         mineColor: Long,
         otherColor: Long,
     ) {
-        BubbleColorPreferences.writeChatColor(app.preferences, account, groupId, BubbleSide.Mine, mineColor)
-        BubbleColorPreferences.writeChatColor(app.preferences, account, groupId, BubbleSide.Other, otherColor)
+        app.scopedSettings
+            .set(BUBBLE_COLORS_SETTING, chat(app, account, groupId), bubbles(mineColor, otherColor))
+            .getOrThrow()
         app.longMessageCollapseState.updateCollapseLongMessages(account, groupId, false)
         app.scopedSettings.set(WIDE_GROUP_MESSAGES_SETTING, chat(app, account, groupId), true).getOrThrow()
         app.agentMessageTargetPreferences.updateTarget(account, groupId, agentHex)

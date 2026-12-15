@@ -150,38 +150,6 @@ class WhiteNoiseAppStatePreferencesTest {
         assertTrue(LongMessageCollapsePreferences.readCollapseLongMessages(preferences, "account-a", ""))
     }
 
-    /** App-state color access uses the active account and never falls back to legacy unscoped writes. */
-    @Test
-    fun globalBubbleColorReadsAndWritesUseTheActiveAccountScope() {
-        BubbleColorPreferences.writeGlobalColor(
-            preferences,
-            accountRef = "account-a",
-            theme = BubbleTheme.Dark,
-            side = BubbleSide.Mine,
-            argb = 0xFF112233,
-        )
-        val appState =
-            WhiteNoiseAppState(
-                context = RuntimeEnvironment.getApplication().applicationContext,
-                draftStore = DraftStore(StateBNoDrafts),
-                accountIdHexResolver = { null },
-                accounts = listOf(account("account-a", "self-a"), account("account-b", "self-b")),
-                activeAccountRef = "account-a",
-            )
-        assertEquals(0xFF112233, appState.globalBubbleColorArgb(BubbleTheme.Dark, BubbleSide.Mine))
-        appState.updateGlobalBubbleColor(BubbleTheme.Dark, BubbleSide.Mine, 0xFF445566)
-        assertEquals(
-            0xFF445566,
-            BubbleColorPreferences.readGlobalColor(
-                preferences,
-                accountRef = "account-a",
-                theme = BubbleTheme.Dark,
-                side = BubbleSide.Mine,
-            ),
-        )
-        assertNull(BubbleColorPreferences.readLegacyGlobalColor(preferences, BubbleTheme.Dark, BubbleSide.Mine))
-    }
-
     /** Rendering can read a represented account while an edit belongs only to the active account. */
     @Test
     fun actionColorReadsRepresentedAccountsAndWritesTheActiveAccount() {

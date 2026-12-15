@@ -18,10 +18,7 @@ internal enum class ChatDetailsDestination {
     /** The chat's sounds and notifications screen. */
     NotificationSettings,
 
-    /** The chat's bubble colours. */
-    BubbleColors,
-
-    /** Per-chat preferences and actions (notifications, bubble colors, reading & language, folders, actions). */
+    /** Per-chat preferences and actions (notifications, scoped settings, reading & language, folders, actions). */
     ChatSettings,
 
     /** Shared groups and group-creation actions for a direct message peer. */

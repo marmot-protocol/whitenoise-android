@@ -3,7 +3,7 @@
     <!-- Hold-to-explain bodies for appearance controls; titles reuse each control's own label. -->
     <string name="explanation_appearance_theme">Elige si White Noise sigue el ajuste claro u oscuro de tu dispositivo o usa siempre Claro, Oscuro o AMOLED (negro puro). La opción se aplica solo en este dispositivo y surte efecto al instante.</string>
     <string name="explanation_appearance_action_color">Define el color de acento de los botones y los elementos destacados en el tema actual. Se aplica al perfil activo en este dispositivo, y los fondos y las superficies siguen siendo neutros. Puedes restablecerlo al valor predeterminado.</string>
-    <string name="explanation_appearance_chat_bubble_colors">Define los colores predeterminados de tus burbujas de mensaje y de las de otras personas en el tema actual. Se aplican al perfil activo en este dispositivo. Cada chat puede seguir teniendo sus propios colores.</string>
+    <string name="explanation_appearance_chat_bubble_colors">Define los colores de tus burbujas de mensaje y de las de otras personas en el tema actual. Cada cuenta y cada chat pueden elegir los suyos.</string>
     <string name="explanation_appearance_app_font">Abre una lista de tipos de letra para todo el texto de White Noise. La opción se aplica solo en este dispositivo y surte efecto al instante. Sistema usa la fuente de tu dispositivo, y los demás tipos de letra están incluidos en la app.</string>
     <string name="explanation_appearance_font_size">Abre las opciones de tamaño de texto de White Noise. El tamaño se suma al tamaño de fuente de tu sistema Android, así que ambos ajustes influyen en lo grande que se ve el texto. Se aplica solo en este dispositivo y surte efecto al instante.</string>
     <string name="explanation_appearance_date_time">Abre las opciones para escribir las horas y las fechas, como el formato de 12 o 24 horas y el orden de día, mes y año. La opción se aplica solo en este dispositivo y surte efecto al instante.</string>
@@ -57,7 +57,6 @@
     <string name="explanation_appearance_color_brightness">Define lo claro u oscuro que es el color. Arrastra el control deslizante de debajo para cambiarlo. No se guarda nada hasta que toques Guardar.</string>
     <string name="explanation_appearance_action_color_save">Guarda este color de acción para el perfil activo y el tema actual en este dispositivo. Está disponible cuando el color es válido y distinto del guardado.</string>
     <string name="explanation_appearance_action_color_reset">Quita tu color de acción personalizado del tema actual y vuelve al predeterminado. Se aplica al perfil activo en este dispositivo.</string>
-    <string name="explanation_appearance_bubble_colors_save">Guarda los colores de burbuja elegidos. Se aplican al perfil activo en este dispositivo, o solo a este chat si abriste la pantalla desde un chat.</string>
-    <string name="explanation_appearance_bubble_colors_reset">Borra tus colores de burbuja personalizados aquí y vuelve a los colores predeterminados, o a tus colores globales en un chat. Nada cambia hasta que guardes.</string>
+    <string name="explanation_appearance_bubble_colors_save">Guarda los colores de burbuja elegidos.</string>
     <string name="explanation_appearance_dictation_transcribe_voice_messages">Offline Speech to Text transcribe en este dispositivo. Usa el botón junto al mensaje para ocultar su transcripción.</string>
 </resources>

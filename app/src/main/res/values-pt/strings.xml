@@ -1721,6 +1721,8 @@
     <string name="notification_channel_account_security_global_description">Comportamento de alertas do Android para entradas desconhecidas e avisos de segurança</string>
 
     <string name="chat_bubble_colors">Cores dos balões</string>
+    <string name="bubble_colors_theme">Cores do tema</string>
+    <string name="bubble_colors_custom">Cores personalizadas</string>
     <string name="custom_emoji">Emoji personalizados</string>
     <string name="emoji_sets_title">Conjuntos de emoji</string>
     <string name="emoji_sets_account_required">Escolha um perfil para explorar e instalar conjuntos de emoji.</string>
@@ -1797,12 +1799,9 @@
     <string name="color_hex">Cor hexadecimal</string>
     <string name="color_hex_error">Digite seis dígitos hexadecimais, como #1D4ED8.</string>
     <string name="action_color_detail">Destaque de ação para o tema %1$s. Fundos e superfícies permanecem neutros.</string>
-    <string name="chat_bubble_colors_global_detail">Cores padrão das mensagens para o tema %1$s.</string>
-    <string name="chat_bubble_colors_chat_detail">Substitui esta conversa em todos os temas. Redefina para usar os padrões de %1$s.</string>
-    <string name="chat_bubble_colors_global_amoled_detail">Cores padrão de contorno para AMOLED. O interior dos balões permanece preto puro.</string>
-    <string name="chat_bubble_colors_chat_amoled_detail">Substitui esta conversa em todos os temas: contornos no AMOLED, preenchimentos no Claro e Escuro. Redefina para usar os padrões AMOLED da conta.</string>
+    <string name="chat_bubble_colors_global_detail">Cores das mensagens para o tema %1$s.</string>
+    <string name="chat_bubble_colors_global_amoled_detail">Cores de contorno para AMOLED. O interior dos balões permanece preto puro.</string>
     <string name="more_options">Mais opções</string>
-    <string name="reset_to_global_colors">Redefinir para as cores globais</string>
 
     <string name="tts_warning_title">Motor de texto para fala externo</string>
     <string name="tts_warning_message">O motor de texto para fala selecionado é um app separado que pode enviar o texto descriptografado da mensagem aos servidores do desenvolvedor. Para fala no dispositivo, instale o RHVoice ou o eSpeak NG pelo F-Droid ou Zapstore e escolha-o nas definições.</string>

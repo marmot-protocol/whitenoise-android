@@ -695,6 +695,10 @@
     "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatBubbleColorsScreen.kt": {
       "controls": [
         {
+          "declaration": "\"default\"",
+          "represented_by": "Appearance.chat_bubble_colors"
+        },
+        {
           "declaration": "\"mine\"",
           "represented_by": "Appearance.chat_bubble_colors"
         },
@@ -836,6 +840,10 @@
         {
           "declaration": "spec.key.id",
           "represented_by": "ChatDefaults.wide_group_messages"
+        },
+        {
+          "declaration": "spec.key.id",
+          "represented_by": "ChatDefaults.bubble_colors"
         }
       ]
     },
