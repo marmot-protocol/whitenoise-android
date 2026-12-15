@@ -27,12 +27,12 @@ class AnimationAdmissionTest {
         val group =
             Thread {
                 result.set(
-                    admission.decode(true, true, 5000) { lease ->
+                    admission.decode(true, true, ADMISSION_HANG_GUARD_MS) { lease ->
                         if (attempts.incrementAndGet() == 1) {
                             firstLease.set(lease)
                             lease.onRetire { preempted.countDown() }
                             started.countDown()
-                            check(preempted.await(5, TimeUnit.SECONDS))
+                            check(preempted.await(ADMISSION_HANG_GUARD_MS, TimeUnit.MILLISECONDS))
                             null // Startup closed before delivering pixels, but its process is still alive.
                         } else {
                             lease.release()
@@ -41,7 +41,7 @@ class AnimationAdmissionTest {
                     },
                 )
             }
-        val viewer = Thread { viewerLease.set(admission.acquire(false, 5000)) }
+        val viewer = Thread { viewerLease.set(admission.acquire(false, ADMISSION_HANG_GUARD_MS)) }
         try {
             group.start()
             assertTrue(started.await(ADMISSION_HANG_GUARD_MS, TimeUnit.MILLISECONDS))
@@ -113,7 +113,7 @@ class AnimationAdmissionTest {
         val admission = AnimationAdmission()
         val previous = checkNotNull(admission.acquire(true, 100))
         val result = AtomicReference<AnimationAdmission.Lease?>()
-        val replacement = Thread { result.set(admission.awaitDecorative()) }
+        val replacement = Thread { result.set(admission.awaitDecorative(ADMISSION_HANG_GUARD_MS)) }
         try {
             replacement.start()
             awaitBlocked(replacement)
@@ -121,7 +121,7 @@ class AnimationAdmissionTest {
             assertNull(result.get())
             assertNull(admission.acquire(true, 100))
             previous.release()
-            replacement.join(2000)
+            replacement.join(ADMISSION_HANG_GUARD_MS)
             assertFalse(replacement.isAlive)
             checkNotNull(result.get())
             assertNull(admission.acquire(true, 100))
@@ -143,7 +143,7 @@ class AnimationAdmissionTest {
         val waiting =
             Thread {
                 try {
-                    result.set(admission.awaitDecorative())
+                    result.set(admission.awaitDecorative(ADMISSION_HANG_GUARD_MS))
                 } catch (_: InterruptedException) {
                     cancelled.countDown()
                 }
@@ -152,8 +152,8 @@ class AnimationAdmissionTest {
             waiting.start()
             awaitBlocked(waiting)
             waiting.interrupt()
-            assertTrue(cancelled.await(2, TimeUnit.SECONDS))
-            waiting.join(2000)
+            assertTrue(cancelled.await(ADMISSION_HANG_GUARD_MS, TimeUnit.MILLISECONDS))
+            waiting.join(ADMISSION_HANG_GUARD_MS)
             previous.release()
             assertNull(result.get())
             checkNotNull(admission.acquire(true, 100)).release()
@@ -174,20 +174,20 @@ class AnimationAdmissionTest {
         previous.onRetire { retirement.countDown() }
         val groupResult = AtomicReference<AnimationAdmission.Lease?>()
         val viewerResult = AtomicReference<AnimationAdmission.Lease?>()
-        val group = Thread { groupResult.set(admission.awaitDecorative()) }
-        val viewer = Thread { viewerResult.set(admission.acquire(false, 2000)) }
+        val group = Thread { groupResult.set(admission.awaitDecorative(ADMISSION_HANG_GUARD_MS)) }
+        val viewer = Thread { viewerResult.set(admission.acquire(false, ADMISSION_HANG_GUARD_MS)) }
         try {
             group.start()
             awaitBlocked(group)
             viewer.start()
             awaitAdmissionWait(viewer, "acquireUntil")
-            assertTrue(retirement.await(2, TimeUnit.SECONDS))
+            assertTrue(retirement.await(ADMISSION_HANG_GUARD_MS, TimeUnit.MILLISECONDS))
             previous.release()
-            viewer.join(2000)
+            viewer.join(ADMISSION_HANG_GUARD_MS)
             val interactive = checkNotNull(viewerResult.get())
             assertNull(groupResult.get())
             interactive.release()
-            group.join(2000)
+            group.join(ADMISSION_HANG_GUARD_MS)
             assertFalse(group.isAlive)
             checkNotNull(groupResult.get())
             assertNull(admission.acquire(true, 100))
@@ -214,13 +214,13 @@ class AnimationAdmissionTest {
         val retirement = CountDownLatch(1)
         thumbnail.onRetire { retirement.countDown() }
         val result = AtomicReference<AnimationAdmission.Lease?>()
-        val viewer = Thread { result.set(admission.acquire(false, 1000)) }
+        val viewer = Thread { result.set(admission.acquire(false, ADMISSION_HANG_GUARD_MS)) }
         viewer.start()
-        check(retirement.await(1, TimeUnit.SECONDS))
+        check(retirement.await(ADMISSION_HANG_GUARD_MS, TimeUnit.MILLISECONDS))
         check(admission.acquire(true, 100) == null)
         check(result.get() == null) // Retirement is not actual process death.
         thumbnail.release() // Simulated system-confirmed death boundary.
-        viewer.join(1000)
+        viewer.join(ADMISSION_HANG_GUARD_MS)
         val interactive = checkNotNull(result.get())
         check(admission.acquire(true, 100) == null)
         interactive.release()
@@ -232,7 +232,7 @@ class AnimationAdmissionTest {
         val late = checkNotNull(admission.acquire(true, 100))
         val waiting = Thread { admission.acquire(false, 20)?.release() }
         waiting.start()
-        waiting.join(1000)
+        waiting.join(ADMISSION_HANG_GUARD_MS)
         var requested = false
         late.onRetire { requested = true }
         check(requested) // Viewer arriving before callback installation still retires thumbnail.

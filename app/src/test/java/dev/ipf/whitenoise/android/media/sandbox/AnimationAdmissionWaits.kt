@@ -3,7 +3,11 @@ package dev.ipf.whitenoise.android.media.sandbox
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.LockSupport
 
-/** Hang guard for admission threads; a starved CI fork can leave a thread unscheduled for seconds. */
+/**
+ * Hang guard for admission threads; a starved CI fork can leave a thread unscheduled for seconds. A test that is
+ * not about a deadline derives every timeout it hands [AnimationAdmission] from this guard, so a stall cannot
+ * expire a production budget first.
+ */
 internal const val ADMISSION_HANG_GUARD_MS = 30_000L
 
 /**
@@ -23,6 +27,7 @@ internal fun awaitAdmissionWait(
     }
 }
 
+/** True when the thread is parked and a stack sample between two state reads shows `AnimationAdmission.[method]`. */
 private fun Thread.isParkedIn(method: String): Boolean {
     if (!isParked()) return false
     val inMethod =
@@ -31,6 +36,7 @@ private fun Thread.isParkedIn(method: String): Boolean {
     return inMethod && isParked()
 }
 
+/** WAITING or TIMED_WAITING; a BLOCKED thread is still entering the monitor, so it does not count. */
 private fun Thread.isParked(): Boolean = state == Thread.State.WAITING || state == Thread.State.TIMED_WAITING
 
 private const val POLL_NANOS = 1_000_000L
