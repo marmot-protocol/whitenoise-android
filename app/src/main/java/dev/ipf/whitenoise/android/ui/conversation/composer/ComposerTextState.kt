@@ -57,19 +57,6 @@ internal class ComposerTextState(
         focusRequestedForEdit = false
     }
 
-    /**
-     * Restore the draft on the Cancel tap so the first frame without the Edit pill already shows it.
-     * An outgoing pill cannot cancel a different message that has taken over the editor.
-     */
-    fun cancelEdit(
-        id: String,
-        onCancelEdit: () -> Unit,
-    ) {
-        if (editOwnerId != id) return
-        finishEdit()
-        onCancelEdit()
-    }
-
     /** Restore the original selection even after switching directly between two edits. */
     fun finishEdit() {
         preEditState.value?.let(::updateValue)
@@ -183,4 +170,17 @@ internal fun ConversationController.rememberConversationComposerTextState(
     return remember(this, composerDraftOwnerKey(account, groupId), externalRevision) {
         ComposerTextState(initialDraft, agentAnswerWrites(), ::captureAnswerDraft)
     }
+}
+
+/**
+ * Restore the draft on the Cancel tap so the first frame without the Edit pill already shows it.
+ * An outgoing pill cannot cancel a different message that has taken over the editor.
+ */
+internal fun ComposerTextState.cancelEdit(
+    id: String,
+    onCancelEdit: () -> Unit,
+) {
+    if (editOwnerId != id) return
+    finishEdit()
+    onCancelEdit()
 }

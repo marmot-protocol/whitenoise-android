@@ -2,11 +2,13 @@ package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -280,6 +283,15 @@ private fun androidx.compose.foundation.layout.RowScope.VoiceReviewTrack(
     }
 }
 
+/** Both labels share the trailing edge. Only one can paint there, even when a rejection reverses Send. */
+internal fun voiceReviewLabelAlpha(
+    sendingProgress: Float,
+    sendingLabel: Boolean,
+): Float {
+    val progress = if (sendingLabel) sendingProgress else 1f - sendingProgress
+    return (2f * progress - 1f).coerceIn(0f, 1f)
+}
+
 /** Remaining time as LTR digits, or "Sending" in the reading direction while Send prepares, on one line. */
 @Composable
 @Suppress("FunctionNaming")
@@ -290,20 +302,26 @@ private fun VoiceReviewTime(
     val label = MaterialTheme.typography.labelLarge
     val fadeSpec = voiceTween<Float>(open = false)
     val sizeSpec = voiceTween<IntSize>(open = false)
-    AnimatedContent(
-        targetState = sending,
+    val handoff = updateTransition(targetState = sending, label = "voice-review-time")
+    val progress =
+        handoff.animateFloat(transitionSpec = { fadeSpec }, label = "voice-review-label") { if (it) 1f else 0f }
+    handoff.AnimatedContent(
         contentAlignment = Alignment.CenterEnd,
         transitionSpec = {
-            (fadeIn(fadeSpec) togetherWith fadeOut(fadeSpec))
-                .using(SizeTransform(clip = false) { _, _ -> sizeSpec })
+            (EnterTransition.None togetherWith ExitTransition.KeepUntilTransitionsFinished)
+                .using(SizeTransform { _, _ -> sizeSpec })
         },
-        label = "voice-review-time",
     ) { isSending ->
         Text(
             if (isSending) stringResource(R.string.sending) else formatVoiceTime(remainingMs),
             // Hug the digits: an LTR run inside an RTL row is otherwise laid out across the whole
             // remaining width to be aligned, which reads as visual overflow at large type.
-            modifier = Modifier.padding(start = 12.dp, end = 8.dp).boundedIntrinsicWidth(IntrinsicSize.Max),
+            modifier =
+                Modifier
+                    .graphicsLayer { alpha = voiceReviewLabelAlpha(progress.value, isSending) }
+                    .then(if (isSending == sending) Modifier else Modifier.clearAndSetSemantics {})
+                    .padding(start = 12.dp, end = 8.dp)
+                    .boundedIntrinsicWidth(IntrinsicSize.Max),
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,

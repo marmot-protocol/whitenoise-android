@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.ui.group
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,18 +12,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.window.DialogWindowProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.common.SurfaceMotion
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDialogChoiceRow
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
@@ -63,7 +70,7 @@ internal fun DefaultDisappearingTimerDialog(
         },
         text = {
             Column(
-                Modifier.fillMaxWidth().fadingVerticalScroll(rememberScrollState()),
+                Modifier.fillMaxWidth().defaultTimerViewport(),
                 verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
             ) {
                 if (custom) {
@@ -129,6 +136,22 @@ internal fun DefaultDisappearingTimerDialog(
                 null
             },
     )
+}
+
+/**
+ * Resize the scroll viewport so the title and actions stay outside the clip. This dialog owns its window.
+ * On Android 14 and newer, let each height change recenter immediately without a second platform animation.
+ */
+@Composable
+private fun Modifier.defaultTimerViewport(): Modifier {
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && window != null) {
+        LaunchedEffect(window) {
+            window.attributes = window.attributes.apply { setCanPlayMoveAnimation(false) }
+        }
+    }
+    val frame = if (rememberSystemAnimationsEnabled()) animateContentSize(SurfaceMotion.Open.spec()) else this
+    return frame.fadingVerticalScroll(rememberScrollState())
 }
 
 /** Test tag on the default-timer dialog. */

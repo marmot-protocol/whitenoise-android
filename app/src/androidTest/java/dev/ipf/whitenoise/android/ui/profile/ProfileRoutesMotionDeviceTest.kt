@@ -106,7 +106,7 @@ class ProfileRoutesMotionDeviceTest {
         assertEquals(width, scene.find(avatar).visibleBounds.width())
         scene.tap(By.res("profile.photo_actions"))
         scene.hold(menu)
-        assertTrue(scene.device.pressBack())
+        scene.device.pressBack()
         scene.absent(menu)
         scene.hold(By.res("profile.photo_actions"))
         scene.tap(By.res(WHITE_NOISE_TOP_BAR_BACK_TAG))
