@@ -288,7 +288,7 @@ class SettingsHomeBehaviorTest {
         }
         mount(profileCount = 1, npub = npub)
 
-        // The text is dark on a light card. Compare its darkest pixel across frames independent of glyph positions.
+        /** Measures the darkest key text against the light card without relying on fixed glyph positions. */
         fun darkestRed(): Float {
             val grouped = publicKeyDisplayGroups(npub).joinToString(" ")
             val pixels = composeRule.onNodeWithText(grouped, useUnmergedTree = true).captureToImage().toPixelMap()
@@ -303,7 +303,7 @@ class SettingsHomeBehaviorTest {
         val settled = darkestRed()
         assertTrue("Expected a dim first frame. First $first, settled $settled", first > settled + 0.1f)
 
-        // Publish each host change before ticking the paused clock so we inspect the first restored frame.
+        /** Applies the visibility change before advancing one frame so the first restored frame can be sampled. */
         fun showHome(show: Boolean) {
             composeRule.runOnUiThread {
                 visible.value = show

@@ -78,6 +78,7 @@ class GroupDetailsScrollTimingDeviceTest {
         withPopulatedGroup { _, bounds -> scrollPair(bounds) }
     }
 
+    /** Runs the gesture against the visible overview bounds once the group title appears. */
     private fun withPopulatedGroup(exercise: (Window, Rect) -> Unit) {
         val app = instrumentation.targetContext
         check(ValueAnimator.areAnimatorsEnabled()) { "AMOLED contour motion requires system animations." }

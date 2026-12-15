@@ -143,6 +143,7 @@ internal fun ContentDrawScope.drawNativePage(
     }
 }
 
+/** Allows a single draw only when the page includes both chrome and body at full opacity. */
 private fun fullyVisible(
     chrome: Boolean,
     chromeAlpha: Float,

@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
@@ -35,6 +36,7 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_EDITOR_VIEWPORT_TAG
 import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_EDIT_CANCEL_TAG
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -82,13 +84,20 @@ class ComposerEditMotionDeviceTest {
 
     /** Opens Edit from both keyboard states and checks that cancelling restores the unsent draft. */
     @Test
-    fun editMessageGlidesBubbleAndTextIntoComposerSmoothly() {
+    fun editMessageGlidesBubbleAndTextIntoComposerSmoothly() = exerciseEdit(reducedMotion = false)
+
+    /** Use the app's reduced-motion preference with the real system keyboard still animating. */
+    @Test
+    fun reducedMotionEditRestoresTheDraftWithBothKeyboardStates() = exerciseEdit(reducedMotion = true)
+
+    /** Use identical pointer input and draft assertions for both animation preferences. */
+    private fun exerciseEdit(reducedMotion: Boolean) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val device = UiDevice.getInstance(instrumentation)
         val editLabel = instrumentation.targetContext.getString(R.string.edit)
-        val controller = renderConversation()
+        val controller = renderConversation(reducedMotion = reducedMotion)
         try {
-            scenario.scenario.traceMotionFrames("edit") { mark ->
+            scenario.scenario.traceMotionFrames(if (reducedMotion) "reduced_edit" else "edit") { mark ->
                 assertTrue("keyboard should start closed", waitForIme(visible = false))
                 SystemClock.sleep(INSPECTION_PAUSE_MS)
 
@@ -192,7 +201,10 @@ class ComposerEditMotionDeviceTest {
     /** Loads the fixture transcript in an AMOLED window on the Android frame clock. */
     @OptIn(ExperimentalComposeUiApi::class)
     @Suppress("DEPRECATION")
-    private fun renderConversation(startOnList: Boolean = false): ConversationController {
+    private fun renderConversation(
+        startOnList: Boolean = false,
+        reducedMotion: Boolean = false,
+    ): ConversationController {
         val records = fixtureRecords()
         val group = conversationTimelineTestGroup()
         val members = conversationTimelineMemberSnapshot()
@@ -220,23 +232,25 @@ class ComposerEditMotionDeviceTest {
             controller.markAuthoritativeTimelinePublishedForTest()
             activity.setContent {
                 WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                    Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
-                        val chat = ChatListItem(group, null, null, 1, memberSnapshot = members)
-                        RecordedChatRoute(startOnList, appState, chat) { back ->
-                            ConversationScreen(
-                                appState = appState,
-                                chat = chat,
-                                controller = controller,
-                                onBack = back,
-                                surfaceState = androidx.compose.runtime.remember { ConversationSurfaceState() },
-                                restoredScrollSnapshot =
-                                    ConversationScrollSnapshot(
-                                        firstVisibleItemIndex = 0,
-                                        firstVisibleItemScrollOffset = 0,
-                                        anchorItemId = "msg:${records.last().messageIdHex}",
-                                        anchorMessageIdHex = records.last().messageIdHex,
-                                    ),
-                            )
+                    CompositionLocalProvider(LocalSystemAnimationsEnabled provides if (reducedMotion) false else null) {
+                        Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
+                            val chat = ChatListItem(group, null, null, 1, memberSnapshot = members)
+                            RecordedChatRoute(startOnList, appState, chat) { back ->
+                                ConversationScreen(
+                                    appState = appState,
+                                    chat = chat,
+                                    controller = controller,
+                                    onBack = back,
+                                    surfaceState = androidx.compose.runtime.remember { ConversationSurfaceState() },
+                                    restoredScrollSnapshot =
+                                        ConversationScrollSnapshot(
+                                            firstVisibleItemIndex = 0,
+                                            firstVisibleItemScrollOffset = 0,
+                                            anchorItemId = "msg:${records.last().messageIdHex}",
+                                            anchorMessageIdHex = records.last().messageIdHex,
+                                        ),
+                                )
+                            }
                         }
                     }
                 }

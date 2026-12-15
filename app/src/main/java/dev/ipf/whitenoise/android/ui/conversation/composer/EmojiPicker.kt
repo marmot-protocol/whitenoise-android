@@ -124,10 +124,11 @@ internal fun ComposerEmojiPickerPane(
     onBrowseSets: (() -> Unit)? = null,
     onOpenSettings: (() -> Unit)? = null,
     acceptsInput: () -> Boolean = { true },
+    browseHeight: Dp = 0.dp,
 ) {
     // The panel shape clips the animated height, so content never draws past the rounded corners.
     BottomPanelSurface(
-        modifier = modifier.composerMeasuredHeight(exact = true) { height() }.alpha(alpha).emojiInputGate(acceptsInput),
+        modifier = modifier.emojiRevealViewport(browseHeight, height).alpha(alpha).emojiInputGate(acceptsInput),
         horizontalPadding = ComposerEmojiPaneHorizontalPadding,
     ) {
         EmojiPickerContent(

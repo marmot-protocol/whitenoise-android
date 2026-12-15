@@ -357,6 +357,17 @@ private fun RecordingStripTrailing(controller: VoiceRecordingController) {
     }
 }
 
+/** Hold the last drawn opacity once the gesture resets, until the outgoing hint is removed. */
+internal class RecordingHintOpacity {
+    private var last = 1f
+
+    /** Only live drag frames may change the hint during the exit. */
+    fun read(controller: VoiceRecordingController): Float {
+        if (controller.isRecording && !controller.locked) last = 1f - controller.hold.cancelProgress
+        return last
+    }
+}
+
 /** The cancel hint fades as the finger slides toward the cancel threshold. */
 @Composable
 @Suppress("FunctionNaming")
@@ -364,14 +375,13 @@ private fun RecordingStripHint(controller: VoiceRecordingController) {
     val hint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = VOICE_HINT_ALPHA)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     // AnimatedContent keeps the hint for its fade. Resetting the gesture must not make it flash back on.
-    val opacity = remember(controller) { floatArrayOf(1f) }
+    val opacity = remember(controller) { RecordingHintOpacity() }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
         modifier =
             Modifier.graphicsLayer {
-                if (controller.isRecording && !controller.locked) opacity[0] = 1f - controller.hold.cancelProgress
-                alpha = opacity[0]
+                alpha = opacity.read(controller)
             },
     ) {
         Icon(

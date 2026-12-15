@@ -1785,6 +1785,7 @@ internal fun ComposerBar(
                 ComposerEmojiLibrary(installedEmoji, conversationEmojiForSend) {
                     ComposerEmojiPickerPane(
                         height = renderedEmojiPaneHeight,
+                        browseHeight = lockedComposerEmojiPaneHeight,
                         modifier = Modifier.fillMaxWidth(),
                         acceptsInput = { composerEmojiPickerRequested && draftOverlays.isCurrent },
                         recentEmojis = recentEmojis,
@@ -1793,10 +1794,7 @@ internal fun ComposerBar(
                             applyComposerFieldValue(insertEmojiAtSelection(textFieldValue, emoji))
                         },
                         onBackspace = { deleteFromComposer() },
-                        onSearchActiveChange = {
-                            composerEmojiSearchActive = it
-                            if (draftOverlays.isCurrent) onBottomInputChanged()
-                        },
+                        onSearchActiveChange = { draftOverlays.updateEmojiSearch(it, onBottomInputChanged) },
                         onSearchContentHeightChange = { measured ->
                             if (measured > 0.dp) composerEmojiSearchRowHeight = measured
                         },

@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
@@ -58,6 +59,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerMotion
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerThumbnailHost
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerThumbnailRegistry
 import dev.ipf.whitenoise.android.ui.conversation.media.mediaViewerThumbnail
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMediaTileShape
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -80,15 +82,16 @@ class ConversationMediaMotionDeviceTest {
     fun mediaViewerAndConversationControlsAnimateSmoothlyOnDevice() {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         mountShowcase()
-        val thumb = checkNotNull(device.wait(Until.findObject(By.text("Tap photo")), TIMEOUT_MS))
-        SystemClock.sleep(HOLD_MS)
-
-        thumb.click()
-        val closeViewer = checkNotNull(device.wait(Until.findObject(By.text("Close viewer")), TIMEOUT_MS))
-        SystemClock.sleep(VIEWER_HOLD_MS)
-        closeViewer.click()
-        assertTrue(device.wait(Until.gone(By.text("Close viewer")), TIMEOUT_MS))
-        SystemClock.sleep(HOLD_MS)
+        repeat(2) {
+            val thumb = checkNotNull(device.wait(Until.findObject(By.desc("Tap photo")), TIMEOUT_MS))
+            SystemClock.sleep(HOLD_MS)
+            thumb.click()
+            val closeViewer = checkNotNull(device.wait(Until.findObject(By.text("Close viewer")), TIMEOUT_MS))
+            SystemClock.sleep(VIEWER_HOLD_MS)
+            closeViewer.click()
+            assertTrue(device.wait(Until.gone(By.text("Close viewer")), TIMEOUT_MS))
+            SystemClock.sleep(HOLD_MS)
+        }
 
         val playBtn = checkNotNull(device.wait(Until.findObject(By.desc("Toggle playback")), TIMEOUT_MS))
         playBtn.click()
@@ -185,20 +188,14 @@ private fun ConversationMediaShowcaseBody(
     ) {
         Text("Media Viewer & Conversation", style = MaterialTheme.typography.headlineSmall)
         Box(
-            modifier =
-                Modifier
-                    .size(168.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .mediaViewerThumbnail(mediaId.messageIdHex, mediaId.attachmentIndex, 1uL)
-                    .background(
-                        Brush.linearGradient(
-                            listOf(Color(0xFF1E3A8A), Color(0xFF0F766E), Color(0xFF312E81)),
-                        ),
-                    ).clickable(onClick = onOpenViewer),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("Tap photo", color = Color.White, style = MaterialTheme.typography.titleMedium)
-        }
+            Modifier
+                .size(168.dp)
+                .clip(ConversationMediaTileShape)
+                .mediaViewerThumbnail(mediaId.messageIdHex, mediaId.attachmentIndex, 1uL)
+                .motionTestPhoto()
+                .semantics { contentDescription = "Tap photo" }
+                .clickable(onClick = onOpenViewer),
+        )
         PlaybackStrip(
             progress = { if (playing) 0.48f else 0.15f },
             leading = {
@@ -255,20 +252,12 @@ private fun MediaViewerShowcaseDialog(
             Box(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().graphicsLayer { alpha = travel() }.background(Color.Black))
                 Box(
-                    modifier =
-                        mediaModifier
-                            .align(Alignment.Center)
-                            .fillMaxWidth()
-                            .aspectRatio(1f)
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(Color(0xFF1E3A8A), Color(0xFF0F766E), Color(0xFF312E81)),
-                                ),
-                            ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("Full-screen media", color = Color.White, style = MaterialTheme.typography.headlineSmall)
-                }
+                    mediaModifier
+                        .align(Alignment.Center)
+                        .fillMaxWidth()
+                        .aspectRatio(1f)
+                        .motionTestPhoto(),
+                )
                 Row(
                     modifier =
                         Modifier
@@ -286,4 +275,10 @@ private fun MediaViewerShowcaseDialog(
             }
         }
     }
+}
+
+/** The thumbnail and expanded square have identical pixels, without a text or corner swap on landing. */
+private fun Modifier.motionTestPhoto(): Modifier {
+    val colors = listOf(Color(0xFF1E3A8A), Color(0xFF0F766E), Color(0xFF312E81))
+    return background(Brush.linearGradient(colors))
 }

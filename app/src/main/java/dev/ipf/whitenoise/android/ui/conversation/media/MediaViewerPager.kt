@@ -72,6 +72,7 @@ internal data class MediaViewerPagerSelection(
     val currentPage: MediaViewerPage,
 )
 
+/** Identifies the thumbnail by message and attachment slot even when the page index changes. */
 internal fun MediaViewerPage.motionAttachment() = ConversationMediaViewerAttachmentId(messageIdHex, attachmentIndex)
 
 internal enum class MediaViewerExitMotion { Thumbnail, Fade }

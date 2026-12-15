@@ -19,6 +19,7 @@ import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
 import dev.ipf.whitenoise.android.ui.common.animatePublicKeyExpansion
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
+/** Fades in the full public key on expansion and keeps a restored key at full opacity. */
 @Composable
 @Suppress("FunctionNaming")
 internal fun SettingsExpandedProfileKey(

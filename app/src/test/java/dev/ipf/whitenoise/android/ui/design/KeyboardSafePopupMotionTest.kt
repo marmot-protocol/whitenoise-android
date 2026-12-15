@@ -29,6 +29,7 @@ import org.robolectric.annotation.Config
 class KeyboardSafePopupMotionTest {
     @get:Rule val rule = createComposeRule()
 
+    /** Checks that the keyboard can receive Back while the popup still draws its preview. */
     @Test fun retainedPreviewReleasesOverlayBackBeforeItsWindowsDisappear() {
         val ownsBack = mutableStateOf(true)
         var registered = false

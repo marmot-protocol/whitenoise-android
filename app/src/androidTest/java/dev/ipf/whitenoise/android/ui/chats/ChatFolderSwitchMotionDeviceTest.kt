@@ -106,7 +106,7 @@ class ChatFolderSwitchMotionDeviceTest {
         assertNotNull(device.wait(Until.findObject(By.text("Design sync")), TIMEOUT_MS))
         SystemClock.sleep(HOLD_MS)
 
-        // Pre-resolve both tap positions so accessibility idle waits cannot let the first slide finish.
+        /** Resolves the chip before either tap so an accessibility wait cannot outlast the slide. */
         fun center(folder: String): android.graphics.Point {
             val chip = By.res(chatListFilterChipTag(folder))
             return checkNotNull(device.wait(Until.findObject(chip), TIMEOUT_MS)).visibleCenter
@@ -169,6 +169,7 @@ private data class DemoChatRow(
     val unread: Int = 0,
 )
 
+/** Reports each folder selection as it retargets the transition between sample chat lists. */
 @Composable
 private fun ChatFolderSwitchShowcase(record: (String?) -> Unit) {
     val chips =

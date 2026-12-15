@@ -14,6 +14,15 @@ internal class ComposerDraftOverlays {
     var isCurrent = true
         private set
 
+    /** Only the active draft can move the transcript when search opens or closes. */
+    fun updateEmojiSearch(
+        active: Boolean,
+        onBottomInputChanged: () -> Unit,
+    ) {
+        emojiSearchActive.value = active
+        if (isCurrent) onBottomInputChanged()
+    }
+
     /** Rejects callbacks retained past a draft switch or composer disposal. */
     fun guard(action: () -> Unit): () -> Unit = { if (isCurrent) action() }
 

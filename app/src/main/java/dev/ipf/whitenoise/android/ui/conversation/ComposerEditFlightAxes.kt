@@ -63,6 +63,7 @@ internal fun editTextAnchorX(
     rightAnchored: Boolean,
     progress: Float,
 ): Float {
+    /** Uses the same text anchor edge for the source, moving bubble and editor. */
     fun edge(rect: Rect) = if (rightAnchored) rect.right else rect.left
     val padding = lerp(edge(sourceText) - edge(sourceFrame), edge(targetEditor) - edge(targetFrame), progress)
     return edge(bounds) + padding

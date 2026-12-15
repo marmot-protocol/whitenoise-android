@@ -47,6 +47,7 @@ class NativePageMotionRenderingTest {
     private var dialog = false
     private val origin = Rect(210f, 340f, 330f, 392f)
 
+    /** Counts draw passes and samples both sides of the clip when the body viewport narrows. */
     @Test fun settledPageDrawsOnceWhileNarrowViewportStillClipsBody() {
         val body = Rect(0f, 80f, 360f, 500f)
         val limit = mutableStateOf(body)

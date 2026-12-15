@@ -117,6 +117,7 @@ class ComposerEditStartCoverageTest {
             }
         }
 
+        /** Samples the white transcript beneath the scrim to detect a second dim layer. */
         fun brightness() =
             composeRule
                 .onRoot()
@@ -132,6 +133,7 @@ class ComposerEditStartCoverageTest {
         assertEquals(1f, brightness(), 0.02f)
     }
 
+    /** Checks that a missing frame callback can delay the menu entrance only briefly. */
     @Test
     fun hardwareMenuStartsWhenTheWindowSkipsItsFirstCommitCallback() {
         val lift = FocusedMessageLift(source = null, motionEnabled = true)
@@ -154,6 +156,35 @@ class ComposerEditStartCoverageTest {
         }
     }
 
+    /** A real Edit tap keeps the picture until the host commits, then fades the controls in their popup. */
+    @Test
+    fun editPopupWaitsForTheReplacementDrawBeforeGivingUpItsPicture() {
+        val popup = ComposerEditPopupFixture(composeRule)
+        val commit = popup.tapEditAndHoldCommit()
+        popup.assertWaitingForCommit()
+
+        composeRule.publishEditMotionState { commit.run() }
+        composeRule.mainClock.advanceTimeBy(32)
+        popup.assertPreviewRetired()
+        composeRule.mainClock.advanceTimeBy(400)
+        popup.assertClosedOnce()
+    }
+
+    /** Typing while the host commit is pending must immediately release the menu and reveal the editor. */
+    @Test
+    fun draftInputRetiresTheWaitingPopupEvenIfItsFrameCommitsLate() {
+        val popup = ComposerEditPopupFixture(composeRule)
+        val commit = popup.tapEditAndHoldCommit()
+        popup.assertWaitingForCommit()
+
+        composeRule.publishEditMotionState { popup.motion.onUserDraftChanged() }
+        composeRule.mainClock.advanceTimeBy(48)
+        popup.assertClosedOnce()
+        composeRule.publishEditMotionState { commit.run() }
+        composeRule.mainClock.advanceTimeBy(400)
+        popup.assertClosedOnce()
+    }
+
     /** A popup can lose its IME visibility guard before the activity submits its replacement. */
     @Test
     fun previewRemainsDrawableUntilTheReplacementFrameCommits() =
@@ -164,6 +195,7 @@ class ComposerEditStartCoverageTest {
             val frame = BubbleFrameHandoff()
             val view =
                 object : View(ApplicationProvider.getApplicationContext()) {
+                    /** Forces the commit callback path so the test controls when the preview can disappear. */
                     override fun isHardwareAccelerated(): Boolean = true
                 }
             val waiting =
@@ -177,10 +209,7 @@ class ComposerEditStartCoverageTest {
             frame.drawn(view)
             yield()
             assertFalse(lift.handedOff)
-            val callbacks = view.viewTreeObserver.javaClass.getDeclaredMethod("captureFrameCommitCallbacks")
-            callbacks.isAccessible = true
-            val commit = (callbacks.invoke(view.viewTreeObserver) as List<*>).single() as Runnable
-            commit.run()
+            view.takeEditFrameCommit().run()
             waiting.join()
             assertTrue(lift.handedOff)
             assertTrue(lift.shouldSkipPreviewDraw(200f, 60f))
@@ -224,6 +253,7 @@ class ComposerEditStartCoverageTest {
         assertEquals(1f, previous, 0f)
     }
 
+    /** Checks that clearing the keyboard target on Back preserves the projected landing until the inset moves. */
     @Test
     fun backDuringColdRiseDoesNotMoveTheDestinationBeforeTheKeyboardMoves() {
         val state = EditFlightImeState(imeCoupled = true)

@@ -88,16 +88,17 @@ class ConversationScrollMotionDeviceTest {
                 dragHistory(device)
                 device.awaitNode(jump)
                 SystemClock.sleep(RECORDING_HOLD_MS)
-                mark("jump")
-                device.awaitNode(jump).click()
-                fixture.awaitInitialTail()
-                assertTrue(device.wait(Until.gone(jump), TIMEOUT_MS))
-                SystemClock.sleep(RECORDING_HOLD_MS)
                 if (openKeyboard) {
                     mark("keyboard")
                     device.awaitNode(By.res(COMPOSER_EDITOR_VIEWPORT_TAG)).click()
                     SystemClock.sleep(RECORDING_HOLD_MS)
                 }
+                assertKeyboard(openKeyboard)
+                mark("jump")
+                device.awaitNode(jump).click()
+                fixture.awaitInitialTail()
+                assertTrue(device.wait(Until.gone(jump), TIMEOUT_MS))
+                SystemClock.sleep(RECORDING_HOLD_MS)
                 assertKeyboard(openKeyboard)
                 mark("short")
                 fixture.receiveShortMessage()
@@ -121,6 +122,7 @@ class ConversationScrollMotionDeviceTest {
         val end = 3f * start
         val down = SystemClock.uptimeMillis()
 
+        /** Injects one point of the drag without waiting for the app between moves. */
         fun send(
             action: Int,
             y: Float,
@@ -212,10 +214,12 @@ private class ScrollMotionFixture : ConversationScrollEvidenceSink {
         )
     private val viewport = MutableStateFlow<ConversationViewportEvidence?>(null)
 
+    /** Publishes the latest measured rows to the checks for each landing. */
     override fun onViewport(snapshot: ConversationViewportEvidence) {
         viewport.value = snapshot
     }
 
+    /** Ignores scroll requests because only the resulting viewport proves where a row landed. */
     override fun onWrite(write: ConversationScrollWriteEvidence) = Unit
 
     /** Exposes only the accessibility tags the production controls already provide. */

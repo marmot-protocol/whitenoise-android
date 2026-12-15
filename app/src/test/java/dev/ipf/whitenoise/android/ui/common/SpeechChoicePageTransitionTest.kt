@@ -40,6 +40,7 @@ import org.robolectric.annotation.GraphicsMode
 class SpeechChoicePageTransitionTest {
     @get:Rule val rule = createComposeRule()
 
+    /** Samples both fade curves every millisecond to catch even a brief overlap. */
     @Test
     fun pageHeadingsNeverDrawOverEachOther() {
         val leaving = TargetBasedAnimation(PageExitFade, Float.VectorConverter, 1f, 0f)

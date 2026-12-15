@@ -494,6 +494,7 @@ class ComposerEditMotionTest {
         assertNull("User typing must immediately release backdrop blur ownership", backdrop.owner)
     }
 
+    /** Checks for a single change in line wrapping before the editor controls appear. */
     @Test
     fun multilineReflowChangesLayoutOnlyOnceBeforeControlsAppear() {
         val frames = (0..100).map { useEditorWrapping(sameWrap = false, progress = it / 100f) }
@@ -504,6 +505,7 @@ class ComposerEditMotionTest {
         assertFalse(useEditorWrapping(true, 1f))
     }
 
+    /** Checks that either text anchor keeps the original bubble padding until the keyboard rises. */
     @Test
     fun keyboardWakeIgnoresThePlaceholderInsetOnBothEdges() {
         val bubble = Rect(120f, 20f, 320f, 80f)

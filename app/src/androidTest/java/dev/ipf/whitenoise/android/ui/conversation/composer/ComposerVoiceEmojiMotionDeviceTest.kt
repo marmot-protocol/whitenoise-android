@@ -91,6 +91,7 @@ class ComposerVoiceEmojiMotionDeviceTest {
         SystemClock.sleep(SETTLE_MS)
     }
 
+    /** Drags the microphone by the given distances in dp, mirroring the cancel gesture for either side. */
     private fun slideMic(
         towardCancel: Float,
         up: Float,
@@ -108,6 +109,7 @@ class ComposerVoiceEmojiMotionDeviceTest {
         )
     }
 
+    /** Hosts the composer with real keyboard resizing and a silent recording session. */
     @OptIn(ExperimentalComposeUiApi::class)
     @Suppress("DEPRECATION")
     private fun mountComposer() {
@@ -149,10 +151,13 @@ class ComposerVoiceEmojiMotionDeviceTest {
     }
 
     private inner class SilentSession : VoiceRecordingSession {
+        /** Lets the hold gesture start without opening the microphone. */
         override fun start() = Unit
 
+        /** Returns no audio because the fixture only exercises discard gestures. */
         override fun stop() = null
 
+        /** Counts each discard so the test can verify both the button and the swipe. */
         override fun cancel() = discarded.countDown()
     }
 

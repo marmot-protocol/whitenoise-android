@@ -35,6 +35,14 @@ frame timing data before attributing them to rendering. Keep the unmodified
 recording, report the build and untested states, and re-record after repairs.
 A test that starts on the first overlay draw cannot detect a missing handoff frame.
 
+For Android device tests, use `traceMotionFrames` to mark input and collect the
+activity window’s frame deadlines. Check late frames and lost callbacks separately.
+Popup, dialog and IME windows need their own evidence. Follow a unique row through
+drag, release, reversal and jump. Repeated rows can disguise a large skipped distance.
+Verify the keyboard state at the gesture itself. Use a patterned image for zoom
+and pan so a stationary or displaced frame is visible. A paused Compose clock
+can test exact positions but cannot demonstrate real-time smoothness.
+
 For a requested design review, read the affected code and inspect the relevant
 baseline or capture. For each finding give the screen, state, user consequence,
 and evidence. Separate an observed defect from an open design decision.

@@ -86,6 +86,7 @@ private fun emojiSectionRanges(sections: List<EmojiSection>): List<EmojiSectionR
 }
 
 private class EmojiPickerModel(
+    val browsing: List<EmojiSection>,
     val sections: List<EmojiSection>,
     val searching: Boolean,
     val searchedQuery: String,
@@ -137,6 +138,7 @@ private fun rememberEmojiPickerModel(
     val searching = query.isNotBlank()
     return remember(browseSections, searchSections, searching, searchedQuery, pickerSets) {
         EmojiPickerModel(
+            browsing = browseSections,
             sections =
                 if (searching) {
                     emojiSearchLayout(
@@ -215,12 +217,12 @@ internal fun EmojiPickerContent(
         }
     }
     val noResults = model.searching && model.searchedQuery == query && model.sections.isEmpty()
-    val categories = model.sections.map { it.category }
     val onCategory: (EmojiPickerTab) -> Unit = { category ->
         model.firstItemIndex(category)?.let { scope.launch { gridState.animateScrollToItem(it) } }
     }
     if (searchBehindIcon) {
         ComposerEmojiKeyboard(
+            browsing = model.browsing,
             search = search,
             sections = model.sections,
             searching = model.searching,
@@ -254,7 +256,7 @@ internal fun EmojiPickerContent(
         if (!model.searching) {
             AppDivider()
             EmojiCategoryBar(
-                categories = categories,
+                categories = model.sections.map { it.category },
                 selected = activeCategory,
                 state = categoryState,
                 onSearch = null,

@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
@@ -53,12 +54,16 @@ class ComposerMotionHandoffTest {
     @get:Rule val rule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
+    /** Checks that locking eases the timer back from its last visible position. */
     @Test fun diagonalLockSettlesFromTheLastDrawnDrag() = checkRelease(motion = true)
 
+    /** Checks that the timer follows the finger and recenters on the first locked frame. */
     @Test fun reducedMotionStillTracksTheHoldAndLocksImmediately() = checkRelease(motion = false)
 
+    /** Checks that discarding holds the timer at its last visible drag offset through the exit. */
     @Test fun cancellationSlidesOutWithoutRecenteringTheTimer() = checkRelease(motion = true, discard = true)
 
+    /** Crosses the gesture threshold between draws to expose a jump when the controller resets its offsets. */
     private fun checkRelease(
         motion: Boolean,
         discard: Boolean = false,
@@ -66,6 +71,7 @@ class ComposerMotionHandoffTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val controller = syntheticRecorder(scope)
         var drawn = 0f
+        val hint = RecordingHintOpacity()
         rule.mainClock.autoAdvance = false
         try {
             assertTrue(controller.start())
@@ -79,6 +85,8 @@ class ComposerMotionHandoffTest {
             rule.mainClock.advanceTimeByFrame()
             rule.runOnIdle {
                 assertEquals(-90f, drawn, 0f)
+                val beforeRelease = hint.read(controller)
+                assertTrue(beforeRelease > 0f && beforeRelease < 1f)
                 // The event crossing the threshold resets both axes before the next frame.
                 if (discard) {
                     controller.updateDrag(-126f, -70f, 120f, 80f)
@@ -88,6 +96,7 @@ class ComposerMotionHandoffTest {
                     controller.lock()
                 }
                 assertEquals(0f, controller.hold.dragOffsetPx, 0f)
+                assertEquals(beforeRelease, hint.read(controller), 0f)
                 Snapshot.sendApplyNotifications()
             }
             rule.mainClock.advanceTimeByFrame()
@@ -104,6 +113,7 @@ class ComposerMotionHandoffTest {
         }
     }
 
+    /** Runs the recording controller synchronously so only the test clock advances the animation. */
     private fun syntheticRecorder(scope: CoroutineScope) =
         VoiceRecordingController(
             context = context,
@@ -114,10 +124,13 @@ class ComposerMotionHandoffTest {
             onError = { throw it },
             recorderFactory = { _, _, _ ->
                 object : VoiceRecordingSession {
+                    /** Enters the held state without waiting for microphone startup. */
                     override fun start() = Unit
 
+                    /** Returns no recording because the session captures no samples. */
                     override fun stop() = null
 
+                    /** Leaves the controller to reset the drag without any audio cleanup. */
                     override fun cancel() = Unit
                 }
             },
@@ -125,6 +138,30 @@ class ComposerMotionHandoffTest {
             recorderDispatcher = Dispatchers.Unconfined,
         )
 
+    /** Repeated reveals must leave the grid at its final measured height. */
+    @Test fun pickerMeasuresTheGridAtRestWhileRevealingTheViewport() {
+        val heights = mutableListOf<Int>()
+        val visible = mutableStateOf(1.dp)
+        var exposed = 0
+        rule.setContent {
+            Box(Modifier.fillMaxSize()) {
+                Box(
+                    Modifier
+                        .onSizeChanged { exposed = it.height }
+                        .emojiRevealViewport(320.dp) { visible.value }
+                        .onSizeChanged { heights += it.height }
+                        .fillMaxSize(),
+                )
+            }
+        }
+        for (height in listOf(1, 18, 123, 320, 95)) {
+            rule.runOnIdle { visible.value = height.dp }
+            rule.runOnIdle { assertEquals(height, exposed) }
+        }
+        assertEquals(listOf(320), heights)
+    }
+
+    /** Uses distinct colors to catch a redraw of the search results after their controls disappear. */
     @Test fun searchFadesItsPreviousPixelsWithoutKeepingLiveContent() {
         val open = mutableStateOf(true)
         rule.mainClock.autoAdvance = false
@@ -161,6 +198,7 @@ class ComposerMotionHandoffTest {
         assertEquals(Color.Red, rule.onRoot().captureToImage().toPixelMap()[20, 20])
     }
 
+    /** Tries both a saved accessibility action and a tap at the former backspace position during dismissal. */
     @Test fun closingPaneDropsItsActionsEvenThoughItStillOccupiesSpace() {
         val requested = mutableStateOf(true)
         var deletes = 0

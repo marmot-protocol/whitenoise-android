@@ -27,12 +27,15 @@ class MessageFlightMotionDeviceTest {
     @get:Rule
     val scenario = ActivityScenarioRule(BackOptInFixtureActivity::class.java)
 
+    /** Exercises repeated sends from the lower text sample to the upper one. */
     @Test
     fun measuredSendFlights() = record("send")
 
+    /** Exercises repeated thumbs-up reactions from the measured glyph to the reaction chip. */
     @Test
     fun measuredReactionFlights() = record("reaction")
 
+    /** Runs the selected motion for three seconds and verifies the start and dismissal events. */
     private fun record(kind: String) {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         val expected = listOf("motion-started", "dismiss")

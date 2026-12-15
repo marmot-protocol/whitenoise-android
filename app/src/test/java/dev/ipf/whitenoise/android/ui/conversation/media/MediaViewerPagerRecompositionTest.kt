@@ -6,6 +6,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,10 +45,12 @@ class MediaViewerPagerRecompositionTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    /** Requires a fade when the pager is between pages or has moved past the selected attachment. */
     @Test
     fun dismissalOnlyTargetsACenteredAndSelectedPage() {
         val first = page("first")
 
+        /** Keeps the first attachment selected while varying the visible page and its offset. */
         fun exit(
             index: Int,
             offset: Float,
@@ -59,6 +62,29 @@ class MediaViewerPagerRecompositionTest {
         assertEquals(MediaViewerExitMotion.Fade, exit(0, 0.25f))
         assertEquals(MediaViewerExitMotion.Fade, exit(1, -0.25f))
         assertEquals(MediaViewerExitMotion.Fade, exit(1, 0f))
+    }
+
+    /** A drag can start before the first offset changes. Dismissing then must already choose the fade. */
+    @Test
+    fun dismissalAtTheStartOfACenteredSwipeFades() {
+        val pages = listOf(page("first"), page("second"))
+        var sampled: MediaViewerExitMotion? = null
+        composeRule.setContent {
+            val selection = rememberMediaViewerPagerSelection(pages, startIndex = 0)
+            StableMediaViewerPager(
+                pages = pages,
+                selection = selection,
+                modifier = Modifier.fillMaxSize(),
+                pagePositionDescription = null,
+                userScrollEnabled = true,
+            ) { page, _ -> Text(page.messageIdHex) }
+            LaunchedEffect(selection.pagerState) {
+                selection.pagerState.scroll {
+                    sampled = selection.exitMotion()
+                }
+            }
+        }
+        composeRule.runOnIdle { assertEquals(MediaViewerExitMotion.Fade, sampled) }
     }
 
     @Test

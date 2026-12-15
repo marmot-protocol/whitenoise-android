@@ -3,6 +3,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
@@ -17,10 +18,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.key.Key
@@ -49,6 +54,7 @@ import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 @Suppress("LongParameterList")
 @Composable
 internal fun ComposerEmojiKeyboard(
+    browsing: List<EmojiSection>,
     search: EmojiSearchState,
     sections: List<EmojiSection>,
     searching: Boolean,
@@ -67,77 +73,97 @@ internal fun ComposerEmojiKeyboard(
     onBrowseSets: (() -> Unit)? = null,
     onOpenSettings: (() -> Unit)? = null,
 ) {
-    val density = LocalDensity.current
     val motionEnabled = rememberSystemAnimationsEnabled()
     var browsingHeightPx by remember { mutableIntStateOf(0) }
+    val browseAlpha by animateFloatAsState(
+        targetValue = if (search.isOpen) 0f else 1f,
+        animationSpec = if (motionEnabled) tween(COMPOSER_EMOJI_PANE_MOTION_MILLIS) else snap(),
+        label = "emoji browser",
+    )
+    // Keep the measured grid through search. Recreating visible cells on close blocks the IME hand-back.
+    Box(modifier) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = browseAlpha }
+                .focusProperties { if (search.isOpen) canFocus = false }
+                .emojiInputGate { !search.isOpen }
+                .pinEmojiBrowsingHeight(
+                    searchOpen = { search.isOpen },
+                    lastHeightPx = { browsingHeightPx },
+                    onMeasured = { browsingHeightPx = it },
+                ),
+        ) {
+            EmojiSectionGrid(
+                sections = browsing,
+                state = gridState,
+                selectionEnabled = selectionEnabled,
+                onPick = onPick,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                modifier = Modifier.fillMaxWidth().weight(1f),
+            )
+            EmojiCategoryBar(
+                categories = browsing.map { it.category },
+                selected = activeCategory,
+                state = categoryState,
+                onSearch = search::open,
+                onConfigure = null,
+                onBackspace = onBackspace,
+                onCategory = onCategory,
+                onBrowseSets = onBrowseSets,
+                onOpenSettings = onOpenSettings,
+                // The pane sits inside the composer card, which has no rounded corners to clear.
+                edgeInset = 0.dp,
+            )
+        }
+        ComposerSearchOverlay(search, motionEnabled, onSearchContentHeightChange, onSearchActiveChange) {
+            val matches = if (searching) sections else sections.filter { it.category == EmojiCategory.Recent }
+            EmojiSearchRow(matches, noResults, rowState, selectionEnabled, onPick = onPick)
+        }
+    }
+}
+
+/** Fades the outgoing search pixels while the retained grid resumes input. */
+@Composable
+private fun ComposerSearchOverlay(
+    search: EmojiSearchState,
+    motionEnabled: Boolean,
+    onContentHeight: (Dp) -> Unit,
+    onActiveChange: (Boolean) -> Unit,
+    results: @Composable () -> Unit,
+) {
+    val density = LocalDensity.current
     Crossfade(
         targetState = search.isOpen,
-        modifier = modifier,
-        animationSpec = if (motionEnabled) tween(durationMillis = COMPOSER_EMOJI_PANE_MOTION_MILLIS) else snap(),
+        animationSpec = if (motionEnabled) tween(COMPOSER_EMOJI_PANE_MOTION_MILLIS) else snap(),
         label = "composerEmojiSearch",
     ) { searchOpen ->
         if (searchOpen) {
             EmojiSearchFrame(active = search.isOpen, motionEnabled = motionEnabled) {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .onSizeChanged { onSearchContentHeightChange(with(density) { it.height.toDp() }) },
-                ) {
-                    EmojiSearchField(search, onSearchActiveChange, Modifier.fillMaxWidth())
-                    val rowSections =
-                        if (searching) sections else sections.filter { it.category == EmojiCategory.Recent }
-                    EmojiSearchRow(rowSections, noResults, rowState, selectionEnabled, onPick = onPick)
+                Column(Modifier.fillMaxWidth().onSizeChanged { onContentHeight(with(density) { it.height.toDp() }) }) {
+                    EmojiSearchField(search, onActiveChange, Modifier.fillMaxWidth())
+                    results()
                 }
-            }
-        } else {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .emojiInputGate { !search.isOpen }
-                    .pinEmojiBrowsingHeight(
-                        searchOpen = { search.isOpen },
-                        lastHeightPx = { browsingHeightPx },
-                        onMeasured = { browsingHeightPx = it },
-                    ),
-            ) {
-                EmojiSectionGrid(
-                    sections = sections,
-                    state = gridState,
-                    selectionEnabled = selectionEnabled,
-                    onPick = onPick,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                )
-                EmojiCategoryBar(
-                    categories = sections.map { it.category },
-                    selected = activeCategory,
-                    state = categoryState,
-                    onSearch = search::open,
-                    onConfigure = null,
-                    onBackspace = onBackspace,
-                    onCategory = onCategory,
-                    onBrowseSets = onBrowseSets,
-                    onOpenSettings = onOpenSettings,
-                    // The pane sits inside the composer card, which has no rounded corners to clear.
-                    edgeInset = 0.dp,
-                )
             }
         }
     }
 }
 
 /** A closing pane can still occupy space while the keyboard rises. Retire its actions immediately. */
-internal fun Modifier.emojiInputGate(acceptsInput: () -> Boolean): Modifier =
-    then(if (acceptsInput()) Modifier else Modifier.clearAndSetSemantics {})
-        .onPreviewKeyEvent { !acceptsInput() && it.key != Key.Back }
-        .pointerInput(acceptsInput) {
+@Composable
+internal fun Modifier.emojiInputGate(acceptsInput: () -> Boolean): Modifier {
+    val latest by rememberUpdatedState(acceptsInput)
+    return then(if (acceptsInput()) Modifier else Modifier.clearAndSetSemantics {})
+        .onPreviewKeyEvent { !latest() && it.key != Key.Back }
+        .pointerInput(Unit) {
             awaitPointerEventScope {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
-                    if (!acceptsInput()) event.changes.forEach { it.consume() }
+                    if (!latest()) event.changes.forEach { it.consume() }
                 }
             }
         }
+}
 
 /**
  * Search clears its query immediately on close. Let Crossfade fade the last drawn field and results together
@@ -193,3 +219,15 @@ internal fun shouldStartComposerKeyboardRestore(
     paneOpen: Boolean,
     keyboardRestorePending: Boolean,
 ): Boolean = paneOpen && !keyboardRestorePending
+
+/** The backing grid keeps its final dimensions as the pane slides into view. */
+internal fun Modifier.emojiRevealViewport(
+    browseHeight: Dp,
+    height: () -> Dp,
+): Modifier =
+    clipToBounds().layout { measurable, constraints ->
+        val visible = height().roundToPx().coerceIn(constraints.minHeight, constraints.maxHeight)
+        val backing = maxOf(visible, browseHeight.roundToPx()).coerceAtMost(constraints.maxHeight)
+        val pane = measurable.measure(constraints.copy(minHeight = backing, maxHeight = backing))
+        layout(pane.width, visible) { pane.placeRelative(0, 0) }
+    }
