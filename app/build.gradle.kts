@@ -8,6 +8,7 @@ import kotlinx.kover.gradle.plugin.dsl.CoverageUnit
 import org.gradle.api.tasks.Exec
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.testing.Test
+import org.jlleitschuh.gradle.ktlint.KtlintExtension
 import java.net.URI
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -17,7 +18,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.androidx.baselineprofile)
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.ktlint)
+    alias(libs.plugins.ktlint) apply false
     alias(libs.plugins.detekt)
     alias(libs.plugins.roborazzi)
     alias(libs.plugins.kover)
@@ -1243,7 +1244,11 @@ afterEvaluate {
     }
 }
 
-ktlint {
+// ktlint snapshots Android source directories when applied. Register it after
+// the Android DSL adds the shared test fixtures so they stay in its lint inputs.
+apply(plugin = libs.plugins.ktlint.get().pluginId)
+
+configure<KtlintExtension> {
     // Pin the ktlint engine from the version catalog so rule behavior is
     // stable across plugin upgrades.
     version.set(libs.versions.ktlint.get())
