@@ -26,6 +26,7 @@ internal fun BoxScope.MediaViewerPendingFrame(
     tooLarge: Boolean = false,
     onPlayAnimation: (() -> Unit)? = null,
     animationPlayLoading: Boolean = false,
+    animationPlayFailed: Boolean = false,
     transfer: TileTransfer? = null,
 ) {
     val activeTransfer = transfer?.takeIf { it.visible }
@@ -40,7 +41,11 @@ internal fun BoxScope.MediaViewerPendingFrame(
         }
         tooLarge -> {
             MediaViewerUnderlayImage(cachedThumbnail ?: thumbhashImage, contentDescription = null)
-            MediaViewerTooLargeToPreview(modifier = Modifier.align(Alignment.Center), onPlay = onPlayAnimation)
+            MediaViewerTooLargeToPreview(
+                modifier = Modifier.align(Alignment.Center),
+                onPlay = onPlayAnimation,
+                playFailed = animationPlayFailed,
+            )
         }
         else -> {
             MediaViewerUnderlayImage(

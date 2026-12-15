@@ -107,6 +107,51 @@ internal sealed interface ViewerGifBudgetClassification {
     data object ExceedsViewerBudget : ViewerGifBudgetClassification
 }
 
+/** Combined automatic and viewer-GIF admission produced from a single container walk (#5365). */
+internal data class AttachmentAnimationAdmission(
+    val automatic: AnimationSourceAdmission,
+    val viewerGifBudget: ViewerGifBudgetClassification,
+)
+
+/**
+ * Classifies [bytes] for both automatic preview admission and the explicit fullscreen viewer GIF budget
+ * in a single container walk, so large GIFs are never scanned twice before decoding or Play (#5365).
+ */
+internal fun admitAttachmentAnimation(bytes: ByteArray): AttachmentAnimationAdmission {
+    if (!isGif(bytes)) {
+        return AttachmentAnimationAdmission(
+            automatic = admitAnimationSource(bytes),
+            viewerGifBudget = ViewerGifBudgetClassification.None,
+        )
+    }
+    return when (val viewer = admitGifAnimationSource(bytes, maxWorkPixels = MAX_VIEWER_GIF_WORK_PIXELS)) {
+        is AnimationSourceAdmission.Admitted -> {
+            val workPixels =
+                viewer.canvasWidth.toLong() * viewer.canvasHeight.toLong() * viewer.frameCount.toLong()
+            if (workPixels <= MAX_ANIMATION_SOURCE_WORK_PIXELS) {
+                AttachmentAnimationAdmission(viewer, ViewerGifBudgetClassification.None)
+            } else {
+                AttachmentAnimationAdmission(
+                    automatic = AnimationSourceAdmission.Refused(AnimationSourceRefusal.WorkLimit),
+                    viewerGifBudget = ViewerGifBudgetClassification.PlayableInViewer(viewer),
+                )
+            }
+        }
+        is AnimationSourceAdmission.Refused ->
+            AttachmentAnimationAdmission(
+                automatic = viewer,
+                viewerGifBudget =
+                    if (viewer.reason == AnimationSourceRefusal.WorkLimit) {
+                        ViewerGifBudgetClassification.ExceedsViewerBudget
+                    } else {
+                        ViewerGifBudgetClassification.None
+                    },
+            )
+        AnimationSourceAdmission.NotAnimation ->
+            AttachmentAnimationAdmission(viewer, ViewerGifBudgetClassification.None)
+    }
+}
+
 /** Classifies whether [bytes] is a received GIF over the automatic preview budget. */
 internal fun classifyViewerGifBudget(
     bytes: ByteArray,

@@ -160,6 +160,45 @@ class AnimationSourceAdmissionTest {
     }
 
     @Test
+    fun admitAttachmentAnimation_matchesTwoPassClassification() {
+        val automaticControl = gif(width = 498, height = 282, frames = List(238) { gifFrame() })
+        val reported = gif(width = 498, height = 282, frames = List(256) { gifFrame() })
+        val overCeiling = gif(width = 498, height = 282, frames = List(269) { gifFrame() })
+        val missingTrailer = gif(width = 498, height = 282, frames = List(256) { gifFrame() }, trailer = false)
+        val overBudgetWebp = animatedWebp(width = 2048, height = 2048, frames = List(9) { anmf() })
+
+        assertEquals(
+            AttachmentAnimationAdmission(admitAnimationSource(automaticControl), ViewerGifBudgetClassification.None),
+            admitAttachmentAnimation(automaticControl),
+        )
+        assertEquals(
+            AttachmentAnimationAdmission(
+                AnimationSourceAdmission.Refused(WorkLimit),
+                classifyViewerGifBudget(reported),
+            ),
+            admitAttachmentAnimation(reported),
+        )
+        assertEquals(
+            AttachmentAnimationAdmission(
+                AnimationSourceAdmission.Refused(WorkLimit),
+                ViewerGifBudgetClassification.ExceedsViewerBudget,
+            ),
+            admitAttachmentAnimation(overCeiling),
+        )
+        assertEquals(
+            AttachmentAnimationAdmission(MALFORMED, ViewerGifBudgetClassification.None),
+            admitAttachmentAnimation(missingTrailer),
+        )
+        assertEquals(
+            AttachmentAnimationAdmission(
+                AnimationSourceAdmission.Refused(WorkLimit),
+                ViewerGifBudgetClassification.None,
+            ),
+            admitAttachmentAnimation(overBudgetWebp),
+        )
+    }
+
+    @Test
     fun gif_extensionsAreWalkedAsBoundedMetadata() {
         val plainText = gifExtension(0x01, ByteArray(12), "hello".encodeToByteArray())
         val comment = gifExtension(0xfe, "note".encodeToByteArray())

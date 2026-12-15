@@ -54,6 +54,15 @@
     ],
     "source_coverage": [
       {
+        "surface": "R.string.media_couldnt_open",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewerStates.kt",
+        "anchor": "R.string.media_couldnt_open",
+        "test_ids": [
+          "MED-017",
+          "MED-026"
+        ]
+      },
+      {
         "surface": "R.string.media_tap_to_retry",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewerStates.kt",
         "anchor": "R.string.media_tap_to_retry",

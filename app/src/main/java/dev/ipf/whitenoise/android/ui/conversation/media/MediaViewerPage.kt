@@ -174,11 +174,17 @@ internal fun ViewerPage(
                     originalInspection = outcome.inspection
                     original = outcome.original
                     sourcePrepared = true
+                    gifPlayback.playFailed = false
                     gifPlayback.activeSinglePass = outcome.singlePassGif
                     presentation = outcome.presentation
                 }
                 is ViewerPageLoadOutcome.TooLarge -> {
                     gifPlayback.playableGif = outcome.playableGif
+                    gifPlayback.playFailed = false
+                    viewerTooLarge = !promoteAnimation
+                }
+                ViewerPageLoadOutcome.GifPlaybackFailed -> {
+                    gifPlayback.markPlayFailed()
                     viewerTooLarge = !promoteAnimation
                 }
                 ViewerPageLoadOutcome.Failed -> if (!promoteAnimation) viewerFailed = true
@@ -229,6 +235,7 @@ internal fun ViewerPage(
             viewerTooLarge = viewerTooLarge,
             onPlayAnimation = if (gifPlayback.playableGif && animationsEnabled) gifPlayback::requestPlay else null,
             animationPlayLoading = gifPlayback.playLoading,
+            animationPlayFailed = gifPlayback.playFailed,
             transfer = transfer.takeIf { latestImageBytes == null },
             onRestartAnimation = {
                 if (!animationRestartRequested) {
@@ -264,6 +271,7 @@ private fun androidx.compose.foundation.layout.BoxScope.ViewerPagePresentationCo
     viewerTooLarge: Boolean,
     onPlayAnimation: (() -> Unit)?,
     animationPlayLoading: Boolean,
+    animationPlayFailed: Boolean,
     transfer: TileTransfer?,
     onRestartAnimation: () -> Unit,
     onRetryTransfer: () -> Unit,
@@ -298,6 +306,7 @@ private fun androidx.compose.foundation.layout.BoxScope.ViewerPagePresentationCo
                 tooLarge = viewerTooLarge,
                 onPlayAnimation = onPlayAnimation,
                 animationPlayLoading = animationPlayLoading,
+                animationPlayFailed = animationPlayFailed,
                 transfer = transfer,
                 onRetry = onRetryTransfer,
             )

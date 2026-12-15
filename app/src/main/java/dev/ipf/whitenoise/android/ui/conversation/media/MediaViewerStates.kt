@@ -69,20 +69,22 @@ internal fun MediaViewerTooLargeToPreview(
     modifier: Modifier = Modifier,
     contentColor: Color = MaterialTheme.colorScheme.onBackground,
     onPlay: (() -> Unit)? = null,
+    playFailed: Boolean = false,
 ) {
+    val failedPlayback = playFailed && onPlay != null
     Column(
         modifier = modifier.padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Icon(
-            Icons.Outlined.OpenInFull,
+            if (failedPlayback) Icons.Default.BrokenImage else Icons.Outlined.OpenInFull,
             contentDescription = null,
             tint = contentColor,
             modifier = Modifier.size(48.dp),
         )
         Text(
-            stringResource(R.string.media_too_large_to_preview),
+            stringResource(if (failedPlayback) R.string.media_couldnt_open else R.string.media_too_large_to_preview),
             color = contentColor,
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,

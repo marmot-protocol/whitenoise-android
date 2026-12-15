@@ -31,8 +31,9 @@ internal fun <T : Any> decodeAdmittedAttachmentImage(
  */
 internal fun <T : Any> decodeAdmittedNativeAnimation(
     bytes: ByteArray,
+    admission: AnimationSourceAdmission = admitAnimationSource(bytes),
     decode: () -> T?,
-): T? = if (admitAnimationSource(bytes) is AnimationSourceAdmission.Admitted) decode() else null
+): T? = if (admission is AnimationSourceAdmission.Admitted) decode() else null
 
 /**
  * Native animated-decoder chokepoint for explicit fullscreen playback of a received GIF attachment
@@ -40,5 +41,11 @@ internal fun <T : Any> decodeAdmittedNativeAnimation(
  */
 internal fun <T : Any> decodeAdmittedViewerGifAnimation(
     bytes: ByteArray,
+    admission: AnimationSourceAdmission = admitViewerGifAnimationSource(bytes),
     decode: () -> T?,
-): T? = if (admitViewerGifAnimationSource(bytes) is AnimationSourceAdmission.Admitted) decode() else null
+): T? =
+    if (admission is AnimationSourceAdmission.Admitted && admission.kind == AnimationSourceKind.Gif) {
+        decode()
+    } else {
+        null
+    }

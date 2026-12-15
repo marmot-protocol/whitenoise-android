@@ -8,6 +8,7 @@ import android.graphics.ColorFilter
 import android.graphics.PixelFormat
 import android.graphics.drawable.Animatable
 import android.graphics.drawable.Drawable
+import android.os.Looper
 import android.provider.Settings
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,7 +37,9 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.AnimationSourceFixtures.gif
 import dev.ipf.whitenoise.android.media.AnimationSourceFixtures.gifFrame
 import dev.ipf.whitenoise.android.media.AnimationTermination
+import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.media.PreemptibleAnimation
+import dev.ipf.whitenoise.android.media.admitAttachmentAnimation
 import dev.ipf.whitenoise.android.media.sandbox.ImageInspection
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTransport
@@ -57,6 +60,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -378,6 +382,100 @@ class ViewerGifBudgetPlaybackTest {
         assertEquals(0, spy.animationCalls)
     }
 
+    @Test
+    fun workerStartFailureKeepsPlayableRetryWithZeroTransferRetries() {
+        val reportedGif = gif(width = 498, height = 282, frames = List(256) { gifFrame() })
+        spy.failNextAnimationStarts = 1
+        val lifecycle = MutableLifecycleOwner(Lifecycle.State.RESUMED)
+        composeRule.setThemed {
+            CompositionLocalProvider(LocalLifecycleOwner provides lifecycle) {
+                Box(Modifier.fillMaxSize()) {
+                    ViewerPage(
+                        controller = controller,
+                        messageIdHex = request(0).messageIdHex,
+                        attachmentIndex = 0,
+                        reference = reference(0).copy(mediaType = "image/gif"),
+                        scale = 1f,
+                        offset = Offset.Zero,
+                        onScaleChange = {},
+                        onOffsetChange = {},
+                        mine = false,
+                        isCurrent = true,
+                        onChromeToggle = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitUntil(WAIT_MILLIS) {
+            composeRule.waitForIdle()
+            fixture.calls.size == 1
+        }
+        composeRule.runOnIdle { fixture.calls.single().succeed(reportedGif) }
+        awaitPlayButton()
+
+        // First worker start fails: viewer keeps Play against the verified bytes with zero transfer retries.
+        composeRule.onNodeWithTag("media.viewer.play_animation").performClick()
+        val failed = appString(R.string.media_couldnt_open)
+        composeRule.waitUntil(WAIT_MILLIS) {
+            composeRule.waitForIdle()
+            composeRule.onAllNodesWithText(failed).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("media.viewer.play_animation").assertIsDisplayed()
+        composeRule.onAllNodesWithText(appString(R.string.media_tap_to_retry)).assertCountEquals(0)
+        assertEquals(1, spy.animationCalls)
+        assertEquals(1, fixture.calls.size)
+
+        // Second Play starts the worker directly against the verified bytes with zero transfer retries.
+        composeRule.onNodeWithTag("media.viewer.play_animation").performClick()
+        awaitStartedDrawable(index = 0)
+        assertEquals(2, spy.animationCalls)
+        assertEquals(1, fixture.calls.size)
+    }
+
+    @Test
+    fun bubbleAndViewerAdmissionRunOffMainThreadAndShareSinglePassResult() {
+        val admittedGif = gif(width = 32, height = 32, frames = List(2) { gifFrame() })
+        var bubbleMainThread: Boolean? = null
+        var bubbleWalks = 0
+        runBlocking {
+            decodeBubbleAttachmentImage(
+                bytes = admittedGif,
+                mediaType = "image/gif",
+                staticMaxEdgePx = 256,
+                domain = MediaTrustDomain.Unique,
+            ) { bytes ->
+                bubbleMainThread = Looper.getMainLooper().isCurrentThread
+                bubbleWalks++
+                admitAttachmentAnimation(bytes)
+            }
+        }
+        assertFalse("Bubble animation admission must run off the main thread", bubbleMainThread ?: true)
+        assertEquals(1, bubbleWalks)
+
+        var viewerMainThread: Boolean? = null
+        var viewerWalks = 0
+        val outcome =
+            runBlocking {
+                loadViewerPageOutcome(
+                    data = admittedGif,
+                    reference = reference(0).copy(mediaType = "image/gif"),
+                    domain = MediaTrustDomain.Unique,
+                    hasExistingPresentation = false,
+                    promoteAnimation = false,
+                    replaceTerminatedAnimation = false,
+                    animateCurrent = true,
+                    explicitGifPlayRequested = false,
+                ) { bytes ->
+                    viewerMainThread = Looper.getMainLooper().isCurrentThread
+                    viewerWalks++
+                    admitAttachmentAnimation(bytes)
+                }
+            }
+        assertFalse("Viewer animation admission must run off the main thread", viewerMainThread ?: true)
+        assertEquals(1, viewerWalks)
+        assertTrue(outcome is ViewerPageLoadOutcome.Ready)
+    }
+
     private class MutableLifecycleOwner(
         initial: Lifecycle.State,
     ) : LifecycleOwner {
@@ -394,6 +492,7 @@ class ViewerGifBudgetPlaybackTest {
         var decodeCalls = 0
         var inspectCalls = 0
         var animationCalls = 0
+        var failNextAnimationStarts = 0
         val drawables = mutableListOf<FakeSinglePassDrawable>()
 
         override fun decode(
@@ -414,8 +513,12 @@ class ViewerGifBudgetPlaybackTest {
         override fun animation(
             bytes: ByteArray,
             edge: Int,
-        ): Drawable {
+        ): Drawable? {
             animationCalls++
+            if (failNextAnimationStarts > 0) {
+                failNextAnimationStarts--
+                return null
+            }
             return FakeSinglePassDrawable().also { drawables += it }
         }
     }

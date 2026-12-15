@@ -6,31 +6,37 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.media.AnimationSourceAdmission
+import dev.ipf.whitenoise.android.media.AttachmentAnimationAdmission
 import dev.ipf.whitenoise.android.media.AttachmentTooLargeToPresentException
 import dev.ipf.whitenoise.android.media.MAX_ANIMATION_SOURCE_WORK_PIXELS
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.media.ViewerGifBudgetClassification
-import dev.ipf.whitenoise.android.media.admitAnimationSource
-import dev.ipf.whitenoise.android.media.classifyViewerGifBudget
+import dev.ipf.whitenoise.android.media.admitAttachmentAnimation
 import dev.ipf.whitenoise.android.media.decodeOwnedMedia
 import dev.ipf.whitenoise.android.media.decodeViewerGifPlaybackDrawable
 import dev.ipf.whitenoise.android.media.sandbox.ImageInspection
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.MediaDecodePolicy
 import dev.ipf.whitenoise.android.media.sandbox.ViewerSvgRegion
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
- * Decodes an in-bubble image attachment while routing received GIFs over the automatic preview
- * work budget straight to the preview-limit state without invoking either native decoder (#5365).
+ * Decodes an in-bubble image attachment while running combined animation admission off the main thread,
+ * routing received GIFs over the automatic preview budget straight to the preview-limit state, and
+ * sharing the admission result with [decodeMessageAttachmentImage] (#5365).
  */
 internal suspend fun decodeBubbleAttachmentImage(
     bytes: ByteArray,
     mediaType: String,
     staticMaxEdgePx: Int,
     domain: MediaTrustDomain,
+    admit: (ByteArray) -> AttachmentAnimationAdmission = ::admitAttachmentAnimation,
 ): DecodedAttachmentPresentation? {
-    if (classifyViewerGifBudget(bytes) != ViewerGifBudgetClassification.None) {
+    val admitted = withContext(Dispatchers.Default) { admit(bytes) }
+    if (admitted.viewerGifBudget != ViewerGifBudgetClassification.None) {
         throw AttachmentTooLargeToPresentException(MAX_ANIMATION_SOURCE_WORK_PIXELS, bytes.size.toLong())
     }
     return decodeMessageAttachmentImage(
@@ -38,6 +44,7 @@ internal suspend fun decodeBubbleAttachmentImage(
         mediaType = mediaType,
         staticMaxEdgePx = staticMaxEdgePx,
         domain = domain,
+        precomputedAdmission = admitted.automatic,
     )
 }
 
@@ -47,6 +54,7 @@ internal class ViewerGifPlaybackState {
     var playAttempt by mutableIntStateOf(0)
         private set
     var playLoading by mutableStateOf(false)
+    var playFailed by mutableStateOf(false)
     var activeSinglePass by mutableStateOf(false)
     private var consumedAttempt: Int = 0
 
@@ -56,9 +64,17 @@ internal class ViewerGifPlaybackState {
 
     fun requestPlay() {
         if (playableGif && !hasPendingPlay() && !activeSinglePass) {
+            playFailed = false
             playAttempt++
             playLoading = true
         }
+    }
+
+    fun markPlayFailed() {
+        playableGif = true
+        playFailed = true
+        playLoading = false
+        activeSinglePass = false
     }
 
     fun consumePlayAttempt() {
@@ -70,6 +86,7 @@ internal class ViewerGifPlaybackState {
         val hadActive = activeSinglePass
         consumedAttempt = playAttempt
         playLoading = false
+        playFailed = false
         activeSinglePass = false
         return hadActive
     }
@@ -93,12 +110,16 @@ internal sealed interface ViewerPageLoadOutcome {
         val playableGif: Boolean,
     ) : ViewerPageLoadOutcome
 
+    /** Explicit single-pass GIF playback failed to start; verified bytes stay ready for Play retry. */
+    data object GifPlaybackFailed : ViewerPageLoadOutcome
+
     data object Failed : ViewerPageLoadOutcome
 }
 
 /**
- * Loads one fullscreen viewer page, keeping both decoders idle for GIFs over the automatic
- * preview budget until the user explicitly taps Play (#5365).
+ * Loads one fullscreen viewer page, running combined animation admission off the main thread, keeping
+ * both decoders idle for GIFs over the automatic preview budget until the user taps Play, and reusing
+ * the admission result on the subsequent host decode path (#5365).
  */
 @Suppress("LongParameterList", "ReturnCount") // One explicit viewer decode boundary with fail-closed early exits.
 internal suspend fun loadViewerPageOutcome(
@@ -110,34 +131,24 @@ internal suspend fun loadViewerPageOutcome(
     replaceTerminatedAnimation: Boolean,
     animateCurrent: Boolean,
     explicitGifPlayRequested: Boolean,
+    admit: (ByteArray) -> AttachmentAnimationAdmission = ::admitAttachmentAnimation,
 ): ViewerPageLoadOutcome {
     if (data.size > MediaDecodePolicy.MAX_INPUT_BYTES) {
         return ViewerPageLoadOutcome.TooLarge(playableGif = false)
     }
-    val automaticAdmission = admitAnimationSource(data)
-    when (classifyViewerGifBudget(data, automaticAdmission)) {
+    val admitted = withContext(Dispatchers.Default) { admit(data) }
+    when (val classification = admitted.viewerGifBudget) {
         is ViewerGifBudgetClassification.PlayableInViewer -> {
             if (!explicitGifPlayRequested || !animateCurrent) {
                 return ViewerPageLoadOutcome.TooLarge(playableGif = true)
             }
-            val decoded =
-                decodeOwnedMedia(
-                    decode = {
-                        decodeViewerGifPlaybackDrawable(data)?.let { DecodedAttachmentPresentation.Animated(it) }
-                    },
-                    discard = { it.releaseOwnedPresentation() },
-                )
-            return if (decoded != null) {
-                ViewerPageLoadOutcome.Ready(decoded, inspection = null, original = null, singlePassGif = true)
-            } else {
-                ViewerPageLoadOutcome.Failed
-            }
+            return decodeExplicitViewerGif(data, classification.admission)
         }
         ViewerGifBudgetClassification.ExceedsViewerBudget ->
             return ViewerPageLoadOutcome.TooLarge(playableGif = false)
         ViewerGifBudgetClassification.None -> Unit
     }
-    if (automaticAdmission is AnimationSourceAdmission.Refused) {
+    if (admitted.automatic is AnimationSourceAdmission.Refused) {
         return ViewerPageLoadOutcome.Failed
     }
     return loadStandardViewerPageOutcome(
@@ -148,7 +159,33 @@ internal suspend fun loadViewerPageOutcome(
         promoteAnimation = promoteAnimation,
         replaceTerminatedAnimation = replaceTerminatedAnimation,
         animateCurrent = animateCurrent,
+        precomputedAdmission = admitted.automatic,
     )
+}
+
+private suspend fun decodeExplicitViewerGif(
+    data: ByteArray,
+    admission: AnimationSourceAdmission.Admitted,
+): ViewerPageLoadOutcome {
+    val decoded =
+        try {
+            decodeOwnedMedia(
+                decode = {
+                    decodeViewerGifPlaybackDrawable(data, precomputedAdmission = admission)
+                        ?.let { DecodedAttachmentPresentation.Animated(it) }
+                },
+                discard = { it.releaseOwnedPresentation() },
+            )
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Throwable) {
+            null
+        }
+    return if (decoded != null) {
+        ViewerPageLoadOutcome.Ready(decoded, inspection = null, original = null, singlePassGif = true)
+    } else {
+        ViewerPageLoadOutcome.GifPlaybackFailed
+    }
 }
 
 @Suppress("LongParameterList", "ReturnCount")
@@ -160,8 +197,9 @@ private suspend fun loadStandardViewerPageOutcome(
     promoteAnimation: Boolean,
     replaceTerminatedAnimation: Boolean,
     animateCurrent: Boolean,
+    precomputedAdmission: AnimationSourceAdmission,
 ): ViewerPageLoadOutcome {
-    val inspectedSource = inspectViewerSource(data)
+    val inspectedSource = inspectViewerSource(data, precomputedAdmission = precomputedAdmission)
     val inspected = inspectedSource?.image
     val isVector = inspected?.mime == "image/svg+xml"
     val staticSource = inspectedSource?.staticSource == true
@@ -180,6 +218,7 @@ private suspend fun loadStandardViewerPageOutcome(
                 staticMaxEdgePx = MediaPipeline.VIEWER_MAX_EDGE_PX,
                 viewerOriginalAnimation = true,
                 domain = domain,
+                precomputedAdmission = precomputedAdmission,
             )
         }
     return if (decoded != null) {
