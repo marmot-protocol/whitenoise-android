@@ -53,6 +53,18 @@ class AgentRightsNotesScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/agent_request_timeout_$name.png")
     }
 
+    /** Losing permission to send removes the retry hint along with the action. */
+    @Test fun readOnlyChatDoesNotOfferRetry() {
+        val actions = AgentItemActions("Codex", enabled = false, noResponse = true)
+        setThemed(false, LayoutDirection.Ltr, 1f) {
+            AgentApprovalCard(approval(), actions)
+            AgentTurnLine(approval().copy(body = AgentItemBody.Turn(durationMs = null)), actions)
+        }
+        composeRule.onNodeWithText("Run the build").assertExists()
+        composeRule.onNodeWithText("No response yet. Try again.").assertDoesNotExist()
+        composeRule.onNodeWithText("Stop").assertDoesNotExist()
+    }
+
     /** The approval keeps its choices and says whom it waits for. */
     @Test fun approvalWaitingLight() = recordApproval(dark = false, LayoutDirection.Ltr, 1f, "light")
 

@@ -66,7 +66,7 @@ internal fun AgentTurnLine(
         AgentTurnHeader(item, actions, expanded, onToggle = if (expandable) ({ expanded = !expanded }) else null) {
             // An opening failure carries its cut notes in the details, beside the text they describe.
             val status =
-                if (item.state.isOpen && actions.noResponse) {
+                if (item.state.isOpen && actions.canRetry) {
                     stringResource(R.string.agent_request_unanswered)
                 } else {
                     turnLineStatus(item, preview = !expanded)

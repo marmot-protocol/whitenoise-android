@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.TimelineProjector
@@ -52,11 +53,14 @@ internal fun rememberSubagentThreadTask(
                     retainedThreadParent(account, controller.group.groupIdHex, taskId)
                 }
             }.getOrNull()
-        value =
-            read
-                ?.let { AgentItemReader.read(TimelineProjector.toAppMessageRecord(it), it) }
-                ?.takeIf { it.isSubagentTask() }
+        value = read?.asSubagentTask()
     }.value?.takeIf { it.rowId == taskId }
+
+/** Read the same actionable task kind for the thread header and for request restoration. */
+internal fun TimelineMessageRecordFfi.asSubagentTask(): AgentItem? {
+    if (deleted || invalidationStatus != null || agentItem?.itemType != "task") return null
+    return AgentItemReader.read(TimelineProjector.toAppMessageRecord(this), this)?.takeIf { it.isSubagentTask() }
+}
 
 /** The task's title and state with its Stop, above the thread's rows. */
 @Composable

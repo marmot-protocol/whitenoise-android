@@ -49,6 +49,9 @@ internal data class AgentItemActions(
     val noResponse: Boolean = false,
 ) {
     val canSend: Boolean get() = enabled && status == AgentRequestStatus.Idle
+
+    /** A timed-out action may have become read-only before the agent answered. */
+    val canRetry: Boolean get() = canSend && noResponse
 }
 
 /** The default for rows that never take a secret answer; one shared instance keeps [AgentItemActions] equal. */

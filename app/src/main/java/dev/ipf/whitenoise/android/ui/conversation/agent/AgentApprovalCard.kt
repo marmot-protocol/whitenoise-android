@@ -167,7 +167,7 @@ internal fun AgentRequestStatusLabel(actions: AgentItemActions) {
     val text =
         when (actions.status) {
             AgentRequestStatus.Idle -> {
-                if (!actions.noResponse) return
+                if (!actions.canRetry) return
                 stringResource(R.string.agent_request_unanswered)
             }
             AgentRequestStatus.Sending -> stringResource(R.string.sending)

@@ -13,6 +13,8 @@ import dev.ipf.marmotkit.AgentItemStateFfi
 import dev.ipf.marmotkit.MessageUpdateFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.agent.AgentItem
+import dev.ipf.whitenoise.android.core.agent.isOpenSubagentTask
 import dev.ipf.whitenoise.android.state.AGENT_SETTLEMENT_KINDS
 import dev.ipf.whitenoise.android.state.AgentRequestProgress
 import dev.ipf.whitenoise.android.state.AgentRequestTarget
@@ -34,10 +36,11 @@ internal fun ObserveAgentSettlements(
     controller: ConversationController,
     progress: AgentRequestProgress,
     rows: List<TimelineMessageRecordFfi>,
+    threadTask: AgentItem? = null,
 ) {
     val account = controller.conversationAccountRef ?: return
     val group = controller.group.groupIdHex
-    val targets = remember(rows) { rows.mapNotNull { it.requestTarget() } }
+    val targets = remember(rows, threadTask) { agentRequestTargets(rows, threadTask) }
     val ids = progress.admittedEventIds
     val revision = progress.historyRevision
     if (ids.isNotEmpty()) SideEffect { progress.reconcile(rows.asSequence()) }
@@ -129,16 +132,28 @@ private suspend fun observeAgentDeliveryFailures(
     }
 }
 
-/**
- * Returns the row as a request target while it is a running or waiting turn, approval, question or session with an id,
- * or null for rows the viewer cannot act on.
- */
+/** History targets for the activity page and any open thread parent outside that page. */
+internal fun agentRequestTargets(
+    rows: List<TimelineMessageRecordFfi>,
+    threadTask: AgentItem? = null,
+): List<AgentRequestTarget> =
+    buildList {
+        rows.mapNotNullTo(this) { it.requestTarget() }
+        val parent = threadTask?.takeIf { it.isOpenSubagentTask() }
+        if (parent != null && rows.none { it.messageIdHex == parent.rowId }) {
+            add(AgentRequestTarget(parent.rowId, parent.agentPubkeyHex))
+        }
+    }
+
+/** Only open rows offering controls can restore a pending request. */
 private fun TimelineMessageRecordFfi.requestTarget(): AgentRequestTarget? {
-    val item = agentItem?.takeUnless { deleted || invalidationStatus != null } ?: return null
+    val item =
+        agentItem?.takeUnless { deleted || invalidationStatus != null || it.state !in OPEN_STATES } ?: return null
     val canAct =
         when (item.itemType) {
-            "session" -> item.state in OPEN_STATES && !item.session.isNullOrBlank()
-            "turn", "approval", "question" -> item.state in OPEN_STATES
+            "session" -> !item.session.isNullOrBlank()
+            "turn", "approval", "question" -> true
+            "task" -> asSubagentTask() != null
             else -> false
         }
     return AgentRequestTarget(messageIdHex, sender, isSession = item.itemType == "session").takeIf { canAct }

@@ -1,7 +1,10 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
+import dev.ipf.marmotkit.AgentItemStateFfi
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MessageTagFfi
+import dev.ipf.whitenoise.android.core.TimelineProjector
+import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.state.AGENT_REPLY_TIMEOUT_MILLIS
 import dev.ipf.whitenoise.android.state.AgentNativeRequestHistory
@@ -151,6 +154,42 @@ class AgentRequestProgressTest {
         assertNull(history.reusableRequest(target, retired = null, expired = null))
         progress.confirm(target.agent, sequenceOf(request.messageIdHex))
         assertFalse(progress.noResponse(target.rowId))
+    }
+
+    /** A thread may load its running task from retained history, outside the visible activity page. */
+    @Test
+    fun reopeningRestoresSubagentStopOnTheRowAndTheRetainedThreadParent() {
+        val rows = AgentRecordingFixtures.load("codex_approval_allowed", events = 6).mapNotNull { it.projected }
+        val base = rows.single { it.agentItem?.itemType == "approval" }
+        val task =
+            requireNotNull(base.agentItem).copy(
+                itemType = "task",
+                state = AgentItemStateFfi.RUNNING,
+                fieldsJson = """{"type":"task","body":{"kind":"subagent"}}""",
+            )
+        val row = base.copy(agentItem = task)
+        val parent = requireNotNull(AgentItemReader.read(TimelineProjector.toAppMessageRecord(row), row))
+        val (target, answer) = approvalRequest(recordedAt = (System.currentTimeMillis() / 1000L).toULong())
+        val interrupt = MessageTagFfi(listOf("details", """{"action":"interrupt"}"""))
+        val stop = answer.copy(tags = answer.tags.filterNot { it.values.first() == "details" } + interrupt)
+        val visible = agentRequestTargets(listOf(row))
+        val retained = agentRequestTargets(emptyList(), parent)
+        assertEquals(listOf(target), visible)
+        assertEquals(visible, retained)
+        assertEquals(visible, agentRequestTargets(listOf(row), parent))
+        val ordinary = row.copy(agentItem = task.copy(fieldsJson = """{"type":"task","body":{"kind":"build"}}"""))
+        assertTrue(agentRequestTargets(listOf(ordinary, row.copy(deleted = true))).isEmpty())
+        val progress = AgentRequestProgress { 0L }
+        progress.reconcileHistory(AgentNativeRequestHistory(listOf(stop)), visible, progress.historyRevision)
+        assertEquals(AgentRequestStatus.AwaitingAgent, progress.status(target.rowId))
+        assertFalse(progress.noResponse(target.rowId))
+        val restored = AgentRequestProgress { 0L }
+        val expired = AgentNativeRequestHistory(listOf(stop.copy(recordedAt = 1uL)))
+        restored.reconcileHistory(expired, retained, restored.historyRevision)
+        assertEquals(AgentRequestStatus.Idle, restored.status(target.rowId))
+        assertTrue(restored.noResponse(target.rowId))
+        restored.confirm(target.agent, sequenceOf(stop.messageIdHex))
+        assertFalse(restored.noResponse(target.rowId))
     }
 
     /** The wait ends once. A forged receipt cannot clear the notice, and a late genuine one can. */
