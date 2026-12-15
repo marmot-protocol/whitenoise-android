@@ -275,6 +275,13 @@ internal class MessageBubblePressState {
         }
         return lastMessageBounds
     }
+
+    /** Anchors a menu opened without a touch point to the bubble; text selection then seeds from the first word. */
+    fun anchorMenuToMessage() {
+        longPressWindowPosition = null
+        selectionSeedVisibleOffset = null
+        actionMenuAnchorBounds = messageBoundsInWindow()
+    }
 }
 
 /** Rendered text-layout registries and selection seeding for one message, reset when the message id changes. */

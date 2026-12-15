@@ -1168,9 +1168,7 @@ internal fun MessageBubble(
                                     onLongClick(label = messageActionsLabel) {
                                         // Accessibility entry has no touch point;
                                         // anchor to the bubble top and seed the first word.
-                                        pressState.longPressWindowPosition = null
-                                        pressState.selectionSeedVisibleOffset = null
-                                        pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow()
+                                        pressState.anchorMenuToMessage()
                                         onActionMenuOpenChange(true)
                                         true
                                     }
@@ -1502,9 +1500,7 @@ internal fun MessageBubble(
                     ) {
                         {
                             if (!selectionMode && !textSelectionMode) {
-                                pressState.longPressWindowPosition = null
-                                pressState.selectionSeedVisibleOffset = null
-                                pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow()
+                                pressState.anchorMenuToMessage()
                                 onActionMenuOpenChange(true)
                             }
                         }
@@ -1665,12 +1661,11 @@ internal fun MessageBubble(
                             onClick = { appState.presentProfile(appState.npub(record.sender)) },
                             onLongClick = {
                                 if (!deleted && !selectionMode && !textSelectionMode) {
-                                    pressState.longPressWindowPosition = null
-                                    pressState.selectionSeedVisibleOffset = null
-                                    pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow()
+                                    pressState.anchorMenuToMessage()
                                     onActionMenuOpenChange(true)
                                 }
                             },
+                            leadingPhoto = wideBubbleSenderPhoto(controller, appState, record.sender, mine),
                         )
                     }
                 }
