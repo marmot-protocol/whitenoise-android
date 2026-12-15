@@ -114,6 +114,7 @@ internal data class ComposerEditFlightGeometry(
     val fill: Color,
     val shellAlpha: Float,
     val scrimAlpha: Float = 0f,
+    val textClip: Rect = textTarget,
 )
 
 /**
@@ -270,7 +271,10 @@ internal class ComposerEditMotion {
                 .fillMaxSize()
                 .testTag(COMPOSER_EDIT_OVERLAY_TAG)
                 .editFlightTouchShield(active, shielding)
-                .onGloballyPositioned { canvasCoordinates = it },
+                .onGloballyPositioned {
+                    canvasCoordinates = it
+                    if (active.fromPopup) active.preview.beforeDraw(view)
+                },
         ) {
             drawEditFlightFrame(
                 active = active,
@@ -396,13 +400,14 @@ private fun DrawScope.drawEditFlightFrame(
     val topRadius = lerpFloat(source.cornerRadiusPx, sendMotion.sourceTopRadius, progress)
     val bottomRadius = lerpFloat(source.cornerRadiusPx, sendMotion.sourceBottomRadius, progress)
     val fill = lerpColor(source.fill, sendMotion.sourceFill, progress)
-    val shellAlpha = imeState.shellAlpha(progress)
-    val geometry = ComposerEditFlightGeometry(progress, bounds, targetEditor, fill, shellAlpha, drawnScrimAlpha)
+    val shellAlpha = editShellAlpha(progress)
 
     val (outline, path) = targetCache.buildShell(bounds, topRadius, bottomRadius)
     val destLayout = sendMotion.sourceLayout?.takeIf { it.layoutInput.text.text == source.text }
     val keepSingleLayout = targetCache.matchesWrapping(source.layout, destLayout)
     val textClip = editTextViewport(bounds, targetSurface, targetViewport, progress, keepSingleLayout)
+    val geometry =
+        ComposerEditFlightGeometry(progress, bounds, targetEditor, fill, shellAlpha, drawnScrimAlpha, textClip)
     val anchorX =
         editTextAnchorX(
             source.frameBoundsOnScreen,

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imeAnimationTarget
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,10 +44,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.coroutineContext
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 internal const val EDIT_SURFACE_ALIGN_TOLERANCE_PX = 2f
 internal const val EDIT_IME_SETTLE_TAIL_MILLIS = 350L
 private const val EDIT_DOCK_ADJUST_MILLIS = 96
+private const val EDIT_ESTIMATE_LIMIT = 0.45f
 private const val EDIT_PROJECTION_RELEASE_MILLIS = 110
 private const val EDIT_MAX_SCALED_FLIGHT_MILLIS = 10_000L
 private val EditGlide = CubicBezierEasing(0.25f, 0f, 0.35f, 1f)
@@ -59,6 +62,7 @@ internal fun rememberEditImeMetrics(
     readTestMetrics: () -> EditImeMetrics?,
 ): () -> EditImeMetrics {
     val density = LocalDensity.current
+    val imeVisible = WindowInsets.isImeVisible
     val imeInsets = WindowInsets.ime
     val imeTargetInsets = WindowInsets.imeAnimationTarget
     val navInsets = WindowInsets.navigationBars
@@ -73,6 +77,7 @@ internal fun rememberEditImeMetrics(
                 navBottomPx = navInsets.getBottom(density),
                 heldImeBottomPx = heldImeBottom?.invoke(),
                 usesImeProjection = usesImeProjection,
+                imeVisible = imeVisible,
                 expectedPanePx =
                     with(density) {
                         composerImePaneHeightMemory[layout]?.roundToPx()
@@ -92,6 +97,7 @@ internal data class EditImeMetrics(
     val heldImeBottomPx: Int?,
     val usesImeProjection: Boolean = true,
     val expectedPanePx: Int = 0,
+    val imeVisible: Boolean = false,
 ) {
     private val hasDockedTarget: Boolean
         get() = imeTargetBottomPx > navBottomPx
@@ -160,11 +166,31 @@ internal class EditFlightImeState(
 
     private var initialDockPx by mutableStateOf<Int?>(null)
     private val toMeasuredDock = Animatable(0f)
+    private var estimatedPanePx = 0
+    private var estimateEnd = EDIT_ESTIMATE_LIMIT
 
     /** Start at the held or remembered dock while the system prepares the input window. */
     fun prepare(metrics: EditImeMetrics) {
         initialDockPx = metrics.initialDockPx
+        if (!metrics.wakeDetected && !metrics.expectsDockedIme && metrics.usesImeProjection) {
+            estimatedPanePx = metrics.expectedPanePx
+        }
         followLiveEdge = metrics.usesImeProjection && metrics.heldImeBottomPx == null
+    }
+
+    /**
+     * A floating or unavailable keyboard never announces a dock. Retire only a guess, on the
+     * flight clock, so the live editor owns the last frame without a pause and return trip.
+     * An actual dock announcement takes over from the last drawn estimate.
+     */
+    fun advanceEstimate(
+        metrics: EditImeMetrics,
+        progress: Float,
+    ) {
+        if (estimatedPanePx == 0 || dockTargetPx != null || metrics.expectsDockedIme) return
+        if (metrics.imeVisible || metrics.imeStartedRising) estimateEnd = minOf(estimateEnd, progress)
+        val weight = ((1f - progress) / (1f - estimateEnd)).coerceIn(0f, 1f)
+        initialDockPx = metrics.navBottomPx + (estimatedPanePx * weight).roundToInt()
     }
 
     /** Morph only the residual difference when the actual keyboard reports a different height. */
@@ -241,12 +267,12 @@ internal class EditFlightImeState(
         val elapsed = progress - EDIT_COMPOSER_REVEAL_START
         return (elapsed / EDIT_COMPOSER_REVEAL_SPAN).coerceIn(0f, 1f)
     }
+}
 
-    /** Alpha of the drawn bubble shell, faded out as the real composer pill takes over. */
-    fun shellAlpha(progress: Float): Float {
-        val elapsed = progress - EDIT_SHELL_FADE_START
-        return 1f - (elapsed / EDIT_SHELL_FADE_INTERVAL).coerceIn(0f, 1f)
-    }
+/** Fade the traveling shell as the real composer takes over. */
+internal fun editShellAlpha(progress: Float): Float {
+    val elapsed = progress - EDIT_SHELL_FADE_START
+    return 1f - (elapsed / EDIT_SHELL_FADE_INTERVAL).coerceIn(0f, 1f)
 }
 
 /** Clear the backdrop before the real editor, which is inside the blurred layer, becomes visible. */
@@ -276,7 +302,9 @@ internal suspend fun runUnifiedEditFlight(
             }
         try {
             withTimeoutOrNull(deadline) {
-                progress.animateTo(1f, tween(COMPOSER_EDIT_MOTION_MILLIS, easing = EditGlide))
+                progress.animateTo(1f, tween(COMPOSER_EDIT_MOTION_MILLIS, easing = EditGlide)) {
+                    if (imeState.imeCoupled) imeState.advanceEstimate(readMetrics(), value)
+                }
             }
             if (imeState.imeCoupled && !imeState.isProjectionAligned(readMetrics())) {
                 withTimeoutOrNull(scaledMillis(EDIT_IME_SETTLE_TAIL_MILLIS, scale)) {

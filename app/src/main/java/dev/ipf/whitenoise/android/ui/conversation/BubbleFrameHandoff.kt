@@ -15,18 +15,31 @@ internal class BubbleFrameHandoff {
     private var submitted = false
     val isReleased: Boolean get() = released.isCompleted
 
-    /** Called at the end of a successful bubble draw, never for a layout-only frame. */
-    fun drawn(view: View) {
-        if (submitted || released.isCompleted) return
-        submitted = true
+    private var commitPending = false
+
+    /** Register during layout, before ViewRoot takes the callbacks for the upcoming draw. */
+    fun beforeDraw(view: View) {
+        if (commitPending || isReleased || !view.isHardwareAccelerated) return
         val observer = view.viewTreeObserver
-        val committed = Runnable { release() }
-        if (view.isHardwareAccelerated && observer.isAlive) {
-            observer.registerFrameCommitCallback(committed)
-            // ViewRoot may already have taken this frame's callbacks before child drawing started.
+        if (!observer.isAlive) return
+        commitPending = true
+        observer.registerFrameCommitCallback {
+            commitPending = false
+            if (submitted) release()
+        }
+    }
+
+    /** Only an actual bubble draw can hand the picture back. A layout alone never releases it. */
+    fun drawn(view: View) {
+        if (submitted || isReleased) return
+        submitted = true
+        if (commitPending) return
+        beforeDraw(view)
+        if (commitPending) {
+            // A draw-only registration may miss this frame's callback collection.
             view.postInvalidateOnAnimation()
         } else {
-            view.postOnAnimation(committed)
+            view.postOnAnimation { release() }
         }
     }
 

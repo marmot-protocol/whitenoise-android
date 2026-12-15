@@ -140,6 +140,7 @@ import dev.ipf.whitenoise.android.ui.common.withPrimaryClipForPaste
 import dev.ipf.whitenoise.android.ui.conversation.ComposerPreImeBackAction
 import dev.ipf.whitenoise.android.ui.conversation.ComposerResizeHandleThickness
 import dev.ipf.whitenoise.android.ui.conversation.ComposerResizeHandleWidth
+import dev.ipf.whitenoise.android.ui.conversation.LocalComposerEditMotion
 import dev.ipf.whitenoise.android.ui.conversation.LocalConversationSettingsMotion
 import dev.ipf.whitenoise.android.ui.conversation.composerPreImeBackAction
 import dev.ipf.whitenoise.android.ui.conversation.conversationSettingsGrip
@@ -688,14 +689,13 @@ internal fun ComposerPill(
     // with a third still in it. Finishing together, the height only claims to be final once the width is.
     // Tween the visible destination, not the overflowing draft: clamping an unbounded tween only
     // after interpolation reaches the ceiling early while the controls are still moving.
-    val renderedTextHeightTarget =
-        (compactTextLayout?.size?.height ?: 0).let { naturalHeight ->
-            automaticTextHeightCeilingPx?.let { naturalHeight.coerceAtMost(it) } ?: naturalHeight
-        }
-    // Replacing only these animation owners retires an in-flight tween even when its target is unchanged.
+    val naturalHeight = compactTextLayout?.size?.height ?: 0
+    val renderedTextHeightTarget = naturalHeight.coerceAtMost(automaticTextHeightCeilingPx ?: Int.MAX_VALUE)
+    // Resolve the destination under the hidden pill before flight text samples its layout.
+    val editFlight = LocalComposerEditMotion.current?.flight
     val forceSendGeometrySnap = collapsedBySend && !animatedSendCollapse
     val animatedTextHeight =
-        key(forceSendGeometrySnap) {
+        key(forceSendGeometrySnap, editFlight) {
             animateIntAsState(
                 targetValue = renderedTextHeightTarget,
                 animationSpec =
@@ -772,7 +772,7 @@ internal fun ComposerPill(
         !multilineControlsSuppressed &&
             (editingRequested || expandedLayout)
     val editingProgress =
-        key(forceSendGeometrySnap) {
+        key(forceSendGeometrySnap, editFlight) {
             animateFloatAsState(
                 targetValue = if (editingLayout) 1f else 0f,
                 animationSpec =
@@ -800,9 +800,8 @@ internal fun ComposerPill(
         } else {
             remember(editingProgress) { ComposerActionRowAlignment(Alignment.End) { editingProgress.value } }
         }
-    // The editor and action edges animate without reserving space above the surface.
     val expansionProgress =
-        key(forceSendGeometrySnap) {
+        key(forceSendGeometrySnap, editFlight) {
             animateFloatAsState(
                 targetValue = if (expandedLayout) 1f else 0f,
                 animationSpec =

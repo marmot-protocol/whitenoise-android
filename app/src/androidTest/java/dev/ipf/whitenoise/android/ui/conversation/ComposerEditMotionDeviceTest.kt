@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import android.os.Bundle
 import android.os.SystemClock
 import android.view.WindowManager
 import androidx.activity.compose.setContent
@@ -56,6 +57,63 @@ class ComposerEditMotionDeviceTest {
     @get:Rule
     val scenario = ActivityScenarioRule(BackOptInFixtureActivity::class.java)
 
+    /** Cross-check a recording against the actual draw clock without logging text or IDs. */
+    private val samples = ArrayList<Pair<Long, ComposerEditFlightGeometry>>()
+
+    /** Return twice, including immediately after the menu appears, and check the actual keyboard edge. */
+    @Test
+    fun rapidMenuBackKeepsEditorAboveKeyboard() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val device = UiDevice.getInstance(instrumentation)
+        val editLabel = instrumentation.targetContext.getString(R.string.edit)
+        val controller = renderConversation()
+        try {
+            scenario.scenario.traceMotionFrames("menu_back") { mark ->
+                device.awaitNode(By.res(COMPOSER_EDITOR_VIEWPORT_TAG)).click()
+                assertTrue(waitForIme(visible = true, docked = true))
+                repeat(2) { pass ->
+                    SystemClock.sleep(INSPECTION_PAUSE_MS)
+                    mark("menu$pass")
+                    device.openMessageMenu("The bookshop opens", editLabel)
+                    assertTrue(waitForIme(visible = false))
+                    if (pass == 0) SystemClock.sleep(MENU_HOLD_MS)
+                    mark("back$pass")
+                    device.pressBack()
+                    assertTrue(device.wait(Until.gone(By.text(editLabel)), TIMEOUT_MS))
+                    assertTrue(waitForIme(visible = true, docked = true))
+                    SystemClock.sleep(INSPECTION_PAUSE_MS)
+                    val editor = device.awaitNode(By.res(COMPOSER_EDITOR_VIEWPORT_TAG))
+                    val bounds = editor.visibleBounds
+                    scenario.scenario.onActivity { activity ->
+                        val view = activity.window.decorView
+                        val insets = checkNotNull(ViewCompat.getRootWindowInsets(view))
+                        val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+                        val location = IntArray(2)
+                        view.getLocationOnScreen(location)
+                        val edge = location[1] + view.height - keyboard
+                        assertTrue("Editor $bounds covered at $edge", !bounds.isEmpty && bounds.bottom <= edge)
+                    }
+                }
+            }
+        } finally {
+            scenario.scenario.onActivity { controller.onCleared() }
+        }
+    }
+
+    /** Serialize after the exercise to keep formatting and IPC outside all measured frames. */
+    private fun reportDraws() {
+        val result = Bundle()
+        scenario.scenario.onActivity {
+            val draws =
+                samples.joinToString(",") { (time, frame) ->
+                    val box = frame.bounds
+                    "$time:${frame.progress}:${box.left}:${box.top}:${box.right}:${box.bottom}:${frame.scrimAlpha}"
+                }
+            result.putString("motion_edit_geometry", draws)
+        }
+        InstrumentationRegistry.getInstrumentation().addResults(result)
+    }
+
     /** Real chat row and conversation body, once cold and once after returning to the list. */
     @Test
     fun openAndReturnToChatTwice() {
@@ -68,11 +126,11 @@ class ComposerEditMotionDeviceTest {
                     SystemClock.sleep(INSPECTION_PAUSE_MS)
                     mark("open$it")
                     row.click()
-                    device.awaitNode(By.textContains("glides cleanly into"))
+                    device.awaitNode(By.textContains("Meet me at the bookshop"))
                     SystemClock.sleep(INSPECTION_PAUSE_MS)
                     mark("return$it")
                     device.pressBack()
-                    assertTrue(device.wait(Until.gone(By.textContains("glides cleanly into")), TIMEOUT_MS))
+                    assertTrue(device.wait(Until.gone(By.textContains("Meet me at the bookshop")), TIMEOUT_MS))
                     device.awaitNode(By.res("motion-row"))
                 }
                 SystemClock.sleep(INSPECTION_PAUSE_MS)
@@ -102,7 +160,7 @@ class ComposerEditMotionDeviceTest {
                 SystemClock.sleep(INSPECTION_PAUSE_MS)
 
                 mark("menu_closed")
-                val edit = device.openMessageMenu("glides cleanly into", editLabel)
+                val edit = device.openMessageMenu("Meet me at the bookshop", editLabel)
                 SystemClock.sleep(MENU_HOLD_MS)
 
                 mark("edit_closed")
@@ -121,6 +179,7 @@ class ComposerEditMotionDeviceTest {
 
                 editWithKeyboardInitiallyOpen(device, editLabel, mark)
             }
+            reportDraws()
         } finally {
             scenario.scenario.onActivity { controller.onCleared() }
         }
@@ -141,7 +200,7 @@ class ComposerEditMotionDeviceTest {
         SystemClock.sleep(INSPECTION_PAUSE_MS)
 
         mark("menu_open")
-        val edit = device.openMessageMenu("Quick update ready", editLabel)
+        val edit = device.openMessageMenu("The bookshop opens", editLabel)
         assertTrue("the message menu should hide the warm keyboard", waitForIme(visible = false))
         SystemClock.sleep(MENU_HOLD_MS)
 
@@ -150,7 +209,7 @@ class ComposerEditMotionDeviceTest {
         SystemClock.sleep(FLIGHT_OBSERVATION_MS)
         device.awaitNode(By.res(COMPOSER_EDIT_CANCEL_TAG))
         assertTrue("keyboard should return on the second edit handoff", waitForIme(visible = true))
-        device.awaitNode(By.res(COMPOSER_EDITOR_VIEWPORT_TAG).text("Quick update ready to refine in the composer."))
+        device.awaitNode(By.res(COMPOSER_EDITOR_VIEWPORT_TAG).text("The bookshop opens at ten."))
         SystemClock.sleep(INSPECTION_PAUSE_MS)
 
         mark("cancel_open")
@@ -232,7 +291,10 @@ class ComposerEditMotionDeviceTest {
             controller.markAuthoritativeTimelinePublishedForTest()
             activity.setContent {
                 WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                    CompositionLocalProvider(LocalSystemAnimationsEnabled provides if (reducedMotion) false else null) {
+                    CompositionLocalProvider(
+                        LocalSystemAnimationsEnabled provides if (reducedMotion) false else null,
+                        LocalComposerEditGeometryObserver provides { samples.add(System.nanoTime() to it) },
+                    ) {
                         Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
                             val chat = ChatListItem(group, null, null, 1, memberSnapshot = members)
                             RecordedChatRoute(startOnList, appState, chat) { back ->
@@ -261,17 +323,17 @@ class ComposerEditMotionDeviceTest {
 
     private fun fixtureRecords() =
         listOf(
-            timelineRecord("1".repeat(64), 100uL, "Hey! Ready to check the message edit transition."),
+            timelineRecord("1".repeat(64), 100uL, "What time are we meeting on Saturday?"),
             timelineRecord(
                 "2".repeat(64),
                 200uL,
-                "When you tap Edit on a multi-line message, the bubble and text " +
-                    "glides cleanly into the rising composer as one smooth motion.",
+                "Meet me at the bookshop across from the station at ten. " +
+                    "We can pick up something for lunch on the walk to the park.",
             ).copy(direction = "sent", sender = ConversationTimelineTestIds.ACCOUNT_ID),
             timelineRecord(
                 "3".repeat(64),
                 300uL,
-                "Quick update ready to refine in the composer.",
+                "The bookshop opens at ten.",
             ).copy(direction = "sent", sender = ConversationTimelineTestIds.ACCOUNT_ID),
         )
 
