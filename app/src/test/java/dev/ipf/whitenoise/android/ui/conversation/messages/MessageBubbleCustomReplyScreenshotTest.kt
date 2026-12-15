@@ -78,7 +78,8 @@ class MessageBubbleCustomReplyScreenshotTest : MessageBubbleV2ClockedScreenshotT
         appState.saveSettingOnMain(BUBBLE_COLORS_SETTING, SettingScope.Account(owner), account)
         if (useChatReceivedColor) {
             val chat = account.with(theme, BubbleColorPair(0xFFFFFFFFL, 0xFF999999L))
-            appState.saveSettingOnMain(BUBBLE_COLORS_SETTING, SettingScope.Chat(owner, controller.group.groupIdHex), chat)
+            val scope = SettingScope.Chat(owner, controller.group.groupIdHex)
+            appState.saveSettingOnMain(BUBBLE_COLORS_SETTING, scope, chat)
         }
     }
 

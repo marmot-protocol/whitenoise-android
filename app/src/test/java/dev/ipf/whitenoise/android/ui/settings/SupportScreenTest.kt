@@ -276,7 +276,7 @@ class SupportScreenTest {
         composeRule.runOnIdle { stack = settingsChain(SettingsDetail.About) }
         composeRule.onNodeWithTag("about.licenses").performScrollTo().performClick()
         composeRule.runOnIdle { assertEquals(settingsChain(SettingsDetail.Licenses), stack) }
-        // Cache the bundled notices first, so the notice page resolves on its first frame instead of after a read off Main.
+        // Cache the bundled notices first, so the notice page resolves at once instead of after a read off Main.
         readOpenSourceNotices(context.resources)
         composeRule.runOnIdle { stack = stack + ShellRoute.Settings(SettingsDetail.LicenseNotice, "missing") }
         // A notice this build does not bundle returns to the list, then Back leaves the list for About.
