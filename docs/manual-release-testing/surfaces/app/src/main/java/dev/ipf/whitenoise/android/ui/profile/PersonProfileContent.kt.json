@@ -171,7 +171,7 @@
       {
         "surface": "AMOLED profile bottom action footer: PersonProfileBottomAction",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonProfileContent.kt",
-        "anchor": "if (scrolled) AppDivider()",
+        "anchor": "personProfileBottomActionColors(",
         "test_ids": [
           "PRO-005"
         ]

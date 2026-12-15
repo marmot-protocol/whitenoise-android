@@ -10,9 +10,17 @@ internal fun addressedToAgent(
     text: String,
     agentNpub: String?,
 ): String {
-    val named = agentNpub.isNullOrBlank() || namesNpub(text, agentNpub)
+    if (agentNpub.isNullOrBlank() || text.isBlank() || isPickedCommand(text)) return text
+    return if (namesNpub(text, agentNpub)) text else prependAgentMention(text, agentNpub)
+}
+
+/** Place a missing recipient before the draft, keeping line-sensitive Markdown on its own line. */
+internal fun prependAgentMention(
+    text: String,
+    agentNpub: String,
+): String {
     val separator = if (BlockStart.containsMatchIn(text)) "\n\n" else " "
-    return if (named || text.isBlank() || isPickedCommand(text)) text else "@$agentNpub$separator$text"
+    return "@$agentNpub$separator$text"
 }
 
 /** Whether [text] holds [npub] as a whole word, not inside a longer token. */
@@ -27,8 +35,11 @@ private fun isPickedCommand(text: String): Boolean = PickedCommand.containsMatch
 private val PickedCommand = Regex("""^\s*((@|nostr:)npub1[0-9a-z]+\s+)+/[^\s/]+(\s|$)""", RegexOption.IGNORE_CASE)
 
 /**
- * A code fence, quote, list item, heading, thematic break or indented code: Markdown blocks that open only at the start
- * of a line, and some only after a blank line.
+ * Keep fences, quotes, tables, disclosures, lists, headings, thematic breaks and indented code at the start
+ * of a line. Some blocks also need a blank line before them.
  */
 private val BlockStart =
-    Regex("""^( {4}|\t| {0,3}(```|~~~|>|[-*+]\s|\d{1,9}[.)]\s|#{1,6}\s|([-*_])([ \t]*\3){2,}[ \t]*(\n|$)))""")
+    Regex(
+        """^( {4}|\t| {0,3}(```|~~~|(?i:<details>)|>|\||[-*+]\s|\d{1,9}[.)]\s|#{1,6}\s|""" +
+            """([-*_])([ \t]*\3){2,}[ \t]*(\n|$)))""",
+    )

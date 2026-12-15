@@ -285,7 +285,8 @@ internal class AppConversationDictation(
                 ConversationDictationReplyTargetResolution.Detached ->
                     request.replyToMessageIdHex == null || isPublishableReplyTarget(request.replyToMessageIdHex)
                 ConversationDictationReplyTargetResolution.Mismatch -> false
-                is ConversationDictationReplyTargetResolution.Mounted -> true
+                is ConversationDictationReplyTargetResolution.Mounted ->
+                    !initialReply.controller.agentAnswerWrites().inProgress
             }
         return draftMatches && replyOriginAvailable && request.beginDispatch()
     }

@@ -33,16 +33,29 @@ private const val WORK_NAME = "disappearing_message_sweep_run"
 private val minGap = TimeUnit.MINUTES.toMillis(1)
 private val retryGap = TimeUnit.MINUTES.toMillis(15)
 
-/** Unknown deadlines get a retry, while an authoritative empty result contributes no wake. */
+/**
+ * Unknown deadlines get a retry, while an authoritative empty result contributes no wake.
+ * Accounts ineligible for background sweeps back off overdue deadlines to [retryGap] instead of spinning every minute.
+ */
 internal suspend fun earliestRetentionDeadline(
     accounts: List<AccountSummaryFfi>,
     now: Long,
+    eligible: (AccountSummaryFfi) -> Boolean = { true },
     read: suspend (String) -> Long?,
 ): Long? =
     accounts
         .filter { it.isSignedInSigningAccount() }
         .mapNotNull { account ->
-            runCatchingCancellable { read(account.label) }.getOrElse { now + retryGap }
+            runCatchingCancellable { read(account.label) }.fold(
+                onSuccess = { due ->
+                    when {
+                        due == null -> null
+                        eligible(account) -> due
+                        else -> maxOf(due, now + retryGap)
+                    }
+                },
+                onFailure = { now + retryGap },
+            )
         }.minOrNull()
 
 /**
@@ -93,12 +106,15 @@ internal class RetentionWakeSchedule(
     }
 
     /** The account inventory is authoritative even in a process started by a background receiver. */
-    suspend fun observe(app: WhiteNoiseAppState) = observe(app.authoritativeAccounts, revisions, app::readDeadline)
+    suspend fun observe(app: WhiteNoiseAppState) {
+        observe(app.authoritativeAccounts, revisions, app.accountSetup::eligible, app::readDeadline)
+    }
 
     /** Coalesce a burst of events without postponing reads indefinitely on a busy account. */
     internal suspend fun observe(
         accounts: StateFlow<List<AccountSummaryFfi>?>,
         changes: Flow<Long>,
+        eligible: (AccountSummaryFfi) -> Boolean = { true },
         read: suspend (String) -> Long?,
     ) {
         val triggers = changes.onEach { if (it != 0L) delay(TimeUnit.SECONDS.toMillis(2)) }
@@ -106,7 +122,7 @@ internal class RetentionWakeSchedule(
             .combine(triggers) { rows, _ -> rows }
             .filterNotNull()
             .conflate()
-            .onEach { reconcile(accounts, read = read) }
+            .onEach { reconcile(accounts, eligible = eligible, read = read) }
             .retryWhen { cause, _ ->
                 if (cause !is Exception) return@retryWhen false
                 Log.w("RetentionWake", "Will retry scheduling retention cleanup")
@@ -118,14 +134,21 @@ internal class RetentionWakeSchedule(
     /** Commit the next timer before giving up the worker’s process lease. */
     suspend fun afterSweep(state: WhiteNoiseAppState) =
         withContext(Dispatchers.IO) {
-            reconcile(state.authoritativeAccounts, completing = true) { state.readDeadline(it) }
+            reconcile(
+                state.authoritativeAccounts,
+                completing = true,
+                eligible = state.accountSetup::eligible,
+            ) { state.readDeadline(it) }
         }
 
     /** A storage error in scheduling must never turn a committed notification reply into a resend. */
     suspend fun afterBackgroundChange(state: WhiteNoiseAppState) {
         runCatchingCancellable {
             withContext(Dispatchers.IO) {
-                reconcile(state.authoritativeAccounts) { state.readDeadline(it) }
+                reconcile(
+                    state.authoritativeAccounts,
+                    eligible = state.accountSetup::eligible,
+                ) { state.readDeadline(it) }
             }
         }.onFailure { invalidate() }
     }
@@ -134,6 +157,7 @@ internal class RetentionWakeSchedule(
     private suspend fun reconcile(
         accounts: StateFlow<List<AccountSummaryFfi>?>,
         completing: Boolean = false,
+        eligible: (AccountSummaryFfi) -> Boolean = { true },
         read: suspend (String) -> Long?,
     ) = mutex.withLock {
         val snapshot = accounts.value
@@ -142,7 +166,7 @@ internal class RetentionWakeSchedule(
             snapshot?.let { rows ->
                 val owners = rows.filter { it.isSignedInSigningAccount() }.map { it.label }.toSet()
                 synchronized(retryAfter) { retryAfter.keys.retainAll(owners) }
-                earliestRetentionDeadline(rows, now) { account ->
+                earliestRetentionDeadline(rows, now, eligible) { account ->
                     read(account)?.let { boundedDeadline(account, it) }
                 }
             }

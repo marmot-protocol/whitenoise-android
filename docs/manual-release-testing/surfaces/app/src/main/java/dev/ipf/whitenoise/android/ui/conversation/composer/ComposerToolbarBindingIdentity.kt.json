@@ -24,7 +24,7 @@
       {
         "surface": "Agent Commands offered from the toolbar or the Plus menu",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerToolbarBindingIdentity.kt",
-        "anchor": "val offersCommands: Boolean",
+        "anchor": "addAll(composerAgentCommandShortcuts(",
         "test_ids": [
           "CON-074"
         ]

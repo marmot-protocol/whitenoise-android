@@ -167,8 +167,8 @@ class ComposeHotPathCoverageTest {
         val messageList = source("conversation/ConversationMessageList.kt").readText()
         assertTrue(
             "lazy row reuse must use the bubble shape",
-            "rememberConversationTimelineContentTypes(list.renderedTimelineNewestFirst, controller)" in messageList &&
-                "contentType = { _, item -> timelineContentTypes.getValue(item.presentationId) }" in messageList,
+            "rememberTimelineContentTypes(controller)" in messageList &&
+                "contentType = { _, item -> timelineContentTypes.typeOf(item) }" in messageList,
         )
     }
 
@@ -187,6 +187,30 @@ class ComposeHotPathCoverageTest {
         assertTrue(
             "a row must be restartable and take its neighbours, not its index",
             "@NonRestartableComposable" !in item && "index" !in signature && "older: TimelineMessage?" in signature,
+        )
+    }
+
+    /** An arriving message builds no whole-timeline selection lookup and types only its own row (#4944). */
+    @Test
+    fun arrivalsBuildSelectionLookupsAndContentTypesOnlyOnDemand() {
+        val conversation =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt")
+                .functionBody("ConversationScreen")
+        assertTrue(
+            "selection lookups must come from the lazy index",
+            "ConversationTimelineSelectionIndex(renderedTimeline, selectableMessages)" in conversation,
+        )
+        assertFalse(
+            "the screen must not build whole-timeline selection maps on every timeline change",
+            Regex("""val (orderedTimelineIds|timelineIdSet|timelineSelectionById|invalidVisibleMessageIds)\b""")
+                .containsMatchIn(conversation),
+        )
+        val contentTypes = source("conversation/ConversationTimelineContentType.kt").readText()
+        val remembered =
+            contentTypes.substringAfter("fun rememberTimelineContentTypes(").substringBefore("\n}\n")
+        assertFalse(
+            "content types must not be resolved for the whole timeline when it changes",
+            Regex("""\.(associateBy|associate|map)\b""").containsMatchIn(remembered),
         )
     }
 

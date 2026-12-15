@@ -49,6 +49,16 @@ class ChatListTopBarScreenshotTest : ShotsComposeV2Test() {
         capture("chat_list_top_bar_one_account_offline_dark.png")
     }
 
+    @Test fun oneAccountCatchingUpDark() {
+        render(accountCount = 1, dark = true, amoled = false, connectivityState = ConnectivityBannerState.CatchingUp)
+        capture("chat_list_top_bar_one_account_catching_up_dark.png")
+    }
+
+    @Test fun oneAccountCatchingUpLight() {
+        render(accountCount = 1, dark = false, amoled = false, connectivityState = ConnectivityBannerState.CatchingUp)
+        capture("chat_list_top_bar_one_account_catching_up_light.png")
+    }
+
     @Test fun searchFiltersActionLight() {
         renderSearch(ShotsLook(), filterActionWithCount = true)
         capture("chat_list_top_bar_search_filters_light.png")

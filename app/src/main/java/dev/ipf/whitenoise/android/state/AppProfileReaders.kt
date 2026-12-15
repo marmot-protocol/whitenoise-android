@@ -144,13 +144,28 @@ internal fun AppProfilePresentations.avatarUrl(accountIdHex: String): String? {
 internal fun AppProfilePresentations.isProfilePresentationUnresolved(id: String): Boolean = !hasCachedPresentation(id)
 
 /** Mention (npub/nprofile) display name or null; reads only that account's revision. A miss defers a fetch. */
-internal fun AppProfilePresentations.mentionDisplayName(bech32: String): String? {
+internal fun AppProfilePresentations.mentionDisplayName(
+    bech32: String,
+    localNickname: (String) -> String? = { null },
+): String? {
     val accountIdHex = nostrEntityAccountIdHex(bech32) ?: return null
     profileAccountRevisionForCompose(accountIdHex)
-    val name = Snapshot.withoutReadObservation { profileDisplayName(accountIdHex) }
-    if (name == null) mentionProfileRequests.request(accountIdHex)
-    return name
+    val resolved =
+        Snapshot.withoutReadObservation {
+            localNickname(accountIdHex) ?: profileDisplayName(accountIdHex)
+        }
+    if (resolved == null) mentionProfileRequests.request(accountIdHex)
+    return resolved
 }
+
+/** Mention (npub/nprofile) display name for [accountRef], preferring that account's private nickname. */
+internal fun WhiteNoiseAppState.mentionDisplayNameFor(
+    accountRef: String?,
+    bech32: String,
+): String? =
+    profiles.mentionDisplayName(bech32) { accountIdHex ->
+        contactDetails.contactNicknameWithoutRevision(accountRef, accountIdHex)
+    }
 
 @Suppress("MaxLineLength")
 internal fun AppProfilePresentations.mentionSpeechName(bech32: String): String? = mentionDisplayName(bech32) ?: unknownMentionSpeech

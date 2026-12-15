@@ -88,7 +88,8 @@ internal fun failureDetail(
         throwable is MarmotKitException.ExternalSignerUnanswered ->
             AppText.Resource(R.string.remote_signer_error_timeout)
         throwable is MarmotKitException.GroupDisbanding -> AppText.Resource(R.string.toast_group_changing)
-        throwable is MarmotKitException.PeerPqKeyUnconfirmed -> AppText.Resource(R.string.peer_key_invite_blocked)
+        detail == AppText.Resource(R.string.error_try_again) &&
+            throwable is MarmotKitException.PeerPqKeyUnconfirmed -> AppText.Resource(R.string.peer_key_invite_blocked)
         detail == AppText.Resource(R.string.error_try_again) &&
             throwable is MarmotKitException.EventTooLarge &&
             throwable.artifact == OversizedArtifactFfi.OTHER -> AppText.Resource(R.string.error_update_too_large)

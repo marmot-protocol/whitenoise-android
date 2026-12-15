@@ -1999,6 +1999,7 @@
     <string name="tts_rate_apply">Применить</string>
     <string name="connectivity_offline">Не в сети</string>
     <string name="connectivity_connecting">Подключение…</string>
+    <string name="connectivity_catching_up">Загрузка сообщений…</string>
     <string name="connectivity_connected">Подключено</string>
     <string name="amber_signin_waiting_request">Подтвердите запрос личности в подписывающем приложении (шаг 1 из 2)…</string>
     <string name="amber_signin_waiting_proof">Подпишите подтверждение личности в подписывающем приложении (шаг 2 из 2)…</string>

@@ -72,7 +72,8 @@ internal fun AgentActivityHistory(
     }
 
     val page = history.page
-    ObserveAgentSettlements(controller, LocalAgentRequestProgress.current, page?.messages.orEmpty())
+    val subagentTask = rememberSubagentThreadTask(controller, page, threadTaskId)
+    ObserveAgentSettlements(controller, LocalAgentRequestProgress.current, page?.messages.orEmpty(), subagentTask)
     val threadParents = rememberAgentThreadParents(controller, page, threadTaskId)
     val deleted = controller.deletedMessageIds
     val rows =
@@ -81,7 +82,6 @@ internal fun AgentActivityHistory(
                 ?.let { activityHistoryRows(it, deleted, threadTaskId = threadTaskId, threadParents = threadParents) }
                 .orEmpty()
         }
-    val subagentTask = rememberSubagentThreadTask(controller, page, threadTaskId)
     subagentTask?.let { AgentSubagentThreadHeader(it, appState, controller, readOnly) }
     if (rows.isNotEmpty()) {
         val sessions =

@@ -75,9 +75,16 @@ class AgentQuestionPickScreenshotTest : ShotsComposeTest() {
         assertEquals(emptyList<AgentRequest>(), sent)
     }
 
-    /** In a group the note says the agent hears only a message that mentions it or replies to it. */
+    /** A group option explains that the composer will already mention the asking agent. */
     @Test fun replyByMessageGroupLight() =
         show("agent_question_reply_message_group_light.png") {
+            card(messageBody(), group = true)
+        }
+
+    /** The group answer hint remains readable in dark mode with large text and reversed layout. */
+    @Test
+    fun replyByMessageGroupAmoledLargeRtl() =
+        show("agent_question_reply_message_group_amoled_large_rtl.png", dark = true, amoled = true, rtl = true) {
             card(messageBody(), group = true)
         }
 

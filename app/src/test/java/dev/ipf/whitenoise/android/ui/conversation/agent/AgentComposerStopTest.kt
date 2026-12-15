@@ -3,6 +3,9 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
+import dev.ipf.whitenoise.android.state.AGENT_REPLY_TIMEOUT_MILLIS
+import dev.ipf.whitenoise.android.state.AgentRequestAdmission
+import dev.ipf.whitenoise.android.state.AgentRequestProgress
 import dev.ipf.whitenoise.android.ui.conversation.composer.VoiceComposerPhase
 import dev.ipf.whitenoise.android.ui.conversation.composer.composerShowsStop
 import org.junit.Assert.assertEquals
@@ -12,6 +15,35 @@ import org.junit.Test
 
 /** Which disc the composer shows: Stop for the chat's working agent while nothing is drafted, otherwise Send. */
 class AgentComposerStopTest {
+    /** Stop retries only on a fresh tap. A delayed acknowledgement belongs to the earlier tap. */
+    @Test
+    fun unansweredStopBecomesAvailableWithoutSendingAgain() {
+        var now = 0L
+        val progress = AgentRequestProgress { now }
+        val tokens = mutableListOf<String>()
+        val sender =
+            AgentRequestSender(progress, "turn", CODEX) { _, token, complete ->
+                tokens += token
+                complete(AgentRequestAdmission(token))
+            }
+
+        fun stop() = sender.composerStopAction("Codex", "Stop")
+        stop().onStop()
+        assertTrue(stop().stopping)
+        now += AGENT_REPLY_TIMEOUT_MILLIS
+        progress.expireRequests()
+        assertFalse(stop().stopping)
+        assertTrue(stop().noResponse)
+        assertEquals(1, tokens.size)
+        stop().onStop()
+        assertEquals(2, tokens.distinct().size)
+        progress.confirm(CODEX, sequenceOf(tokens.first()))
+        assertTrue(stop().stopping)
+        assertFalse(stop().noResponse)
+        progress.confirm(CODEX, sequenceOf(tokens.last()))
+        assertFalse(stop().stopping)
+    }
+
     /** Without a working agent the composer keeps Send. */
     @Test
     fun noAgentKeepsSend() {
@@ -98,7 +130,7 @@ class AgentComposerStopTest {
         voice: VoiceComposerPhase = VoiceComposerPhase.Idle,
     ): Boolean =
         composerStopTurns(items, canSendControls).singleOrNull() != null &&
-            composerShowsStop(text, attachments, editing, voice)
+            composerShowsStop(text.isBlank(), attachments, editing, voice)
 
     /** Merging keeps the higher version of a row and ignores a stale one. */
     @Test
