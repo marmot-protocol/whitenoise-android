@@ -3,12 +3,10 @@ package dev.ipf.whitenoise.android.ui.settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,22 +24,21 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import dev.ipf.marmotkit.AccountKeyPackageFfi
 import dev.ipf.marmotkit.AccountKeyPackageInventoryEntryFfi
 import dev.ipf.marmotkit.AccountKeyPackageLocalStateFfi
 import dev.ipf.marmotkit.AccountKeyPackageRelayEventFfi
+import dev.ipf.marmotkit.DeviceSecurityStatusFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.captureKeyPackageOwner
 import dev.ipf.whitenoise.android.state.deleteKeyPackage
+import dev.ipf.whitenoise.android.state.fetchDeviceSecurityStatus
 import dev.ipf.whitenoise.android.state.fetchKeyPackageInventory
 import dev.ipf.whitenoise.android.state.isCurrentKeyPackageOwner
 import dev.ipf.whitenoise.android.state.keyPackageRelayHistory
 import dev.ipf.whitenoise.android.state.publishNewKeyPackage
 import dev.ipf.whitenoise.android.state.republishKeyPackage
-import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilledTonalButton
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
@@ -119,6 +116,9 @@ internal fun KeyPackagesScreen(
     loadRelayEvents: suspend (refreshFromNetwork: Boolean) -> List<AccountKeyPackageRelayEventFfi> = { refresh ->
         appState.keyPackageRelayHistory(refresh)
     },
+    loadDeviceSecurityStatus: suspend () -> DeviceSecurityStatusFfi? = {
+        appState.fetchDeviceSecurityStatus()
+    },
 ) {
     val accountRef = appState.activeAccountRef
     key(accountRef) {
@@ -129,6 +129,7 @@ internal fun KeyPackagesScreen(
             loadKeyPackages = loadKeyPackages,
             deleteKeyPackage = deleteKeyPackage,
             loadRelayEvents = loadRelayEvents,
+            loadDeviceSecurityStatus = loadDeviceSecurityStatus,
         )
     }
 }
@@ -144,10 +145,12 @@ private fun KeyPackagesScreenForAccount(
     loadKeyPackages: suspend (refreshFromNetwork: Boolean) -> List<AccountKeyPackageInventoryEntryFfi>,
     deleteKeyPackage: suspend (accountRef: String, eventIdHex: String, sourceRelays: List<String>) -> Boolean,
     loadRelayEvents: suspend (refreshFromNetwork: Boolean) -> List<AccountKeyPackageRelayEventFfi>,
+    loadDeviceSecurityStatus: suspend () -> DeviceSecurityStatusFfi?,
 ) {
     val scope = rememberCoroutineScope()
     var inventory by remember { mutableStateOf<List<AccountKeyPackageInventoryEntryFfi>>(emptyList()) }
     var relayEvents by remember { mutableStateOf<List<AccountKeyPackageRelayEventFfi>>(emptyList()) }
+    var deviceSecurityStatus by remember { mutableStateOf<DeviceSecurityStatusFfi?>(null) }
     var loading by remember { mutableStateOf(false) }
     var working by remember { mutableStateOf(false) }
     var loaded by remember { mutableStateOf(false) }
@@ -157,7 +160,10 @@ private fun KeyPackagesScreenForAccount(
     suspend fun reload(refreshFromNetwork: Boolean = false) {
         loading = true
         try {
-            inventory = loadKeyPackages(refreshFromNetwork)
+            val loadedInventory = loadKeyPackages(refreshFromNetwork)
+            val loadedStatus = loadDeviceSecurityStatus()
+            inventory = loadedInventory
+            if (loadedStatus != null) deviceSecurityStatus = loadedStatus
             loaded = true
             refreshFailed = false
             relayEvents = loadRelayEvents(refreshFromNetwork)
@@ -187,6 +193,7 @@ private fun KeyPackagesScreenForAccount(
         packages = inventory.map { it.record },
         inventory = inventory,
         relayEvents = relayEvents,
+        deviceSecurityStatus = deviceSecurityStatus,
         onBack = onBack,
         onRefresh = { scope.launch { reload(refreshFromNetwork = true) } },
         onRepublish = {
@@ -205,10 +212,8 @@ private fun KeyPackagesScreenForAccount(
     )
 
     pendingDelete?.let { kp ->
-        ConfirmDialog(
-            title = stringResource(R.string.delete_key_package_question),
-            message = stringResource(R.string.delete_key_package_help),
-            confirmLabel = stringResource(R.string.delete),
+        KeyPackageDeleteConfirmDialog(
+            keyPackage = kp,
             onConfirm = onConfirm@{
                 val target = pendingDelete?.takeIf { it.isRelayDeletionTarget() } ?: return@onConfirm
                 val targetAccount = accountRef ?: return@onConfirm
@@ -225,21 +230,6 @@ private fun KeyPackagesScreenForAccount(
                 }
             },
             onDismiss = { pendingDelete = null },
-            destructive = true,
-            confirmModifier =
-                Modifier.explainOnLongPress(
-                    Explanation(
-                        stringResource(R.string.delete),
-                        stringResource(R.string.explanation_relays_key_package_delete_confirm),
-                    ),
-                ),
-            identity = {
-                Text(
-                    stringResource(R.string.event_value, IdentityFormatter.short(kp.eventIdHex)),
-                    fontFamily = FontFamily.Monospace,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            },
         )
     }
 }
@@ -268,9 +258,12 @@ internal fun KeyPackagesContent(
                     },
             )
         },
+    deviceSecurityStatus: DeviceSecurityStatusFfi? = null,
 ) {
-    val published = inventory.filter { it.record.relay }
-    val retained = inventory.filter { it.localState != AccountKeyPackageLocalStateFfi.NOT_LOCAL && !it.record.relay }
+    val presentation =
+        remember(inventory, deviceSecurityStatus) {
+            buildKeyPackagesPresentation(inventory, deviceSecurityStatus)
+        }
     SettingsScaffold(
         title = stringResource(R.string.key_packages),
         onBack = onBack,
@@ -317,43 +310,7 @@ internal fun KeyPackagesContent(
             if (state.showRefreshError) {
                 item { SettingsExplainer(stringResource(R.string.key_packages_refresh_failed_preserved)) }
             }
-            item { SettingsSection(stringResource(R.string.published)) }
-            if (KeyPackagesSection.Empty in state.sections) {
-                item {
-                    SettingsExplainer(
-                        stringResource(
-                            if (retained.isEmpty()) {
-                                R.string.developer_not_published
-                            } else {
-                                R.string.retained_key_packages_not_published_help
-                            },
-                        ),
-                    )
-                }
-            }
-            itemsIndexed(
-                published,
-                key = { index, entry -> "published-${entry.record.eventIdHex}:$index" },
-            ) { _, entry ->
-                PublishedKeyPackage(
-                    entry.record,
-                    state.packageActionsEnabled,
-                    localState = entry.localState,
-                    onDelete = { onDelete(entry.record) },
-                )
-            }
-            item { KeyPackageRelayHistory(relayEvents) }
-            item { SettingsSection(stringResource(R.string.developer_retained)) }
-            val packagesResolved =
-                KeyPackagesSection.Empty in state.sections ||
-                    KeyPackagesSection.PackageList in state.sections
-            if (retained.isEmpty() && !state.showLoadingIndicator && packagesResolved) {
-                item { SettingsExplainer(stringResource(R.string.developer_no_retained)) }
-            }
-            itemsIndexed(retained, key = { index, entry -> "local-${entry.record.keyPackageId}:$index" }) { _, entry ->
-                RetainedKeyPackage(entry.record, entry.localState)
-            }
-            item { SettingsExplainer(stringResource(R.string.developer_retained_help)) }
+            keyPackageInventoryItems(state, presentation, relayEvents, onDelete)
         }
     }
 }

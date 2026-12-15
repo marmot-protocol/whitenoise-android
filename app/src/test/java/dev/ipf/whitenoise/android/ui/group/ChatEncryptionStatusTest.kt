@@ -1,0 +1,157 @@
+package dev.ipf.whitenoise.android.ui.group
+
+import dev.ipf.marmotkit.AppBlobEndpointFfi
+import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
+import dev.ipf.marmotkit.AppGroupMlsStateFfi
+import dev.ipf.marmotkit.AppGroupRecordFfi
+import dev.ipf.marmotkit.AppProtocolProfileFfi
+import dev.ipf.marmotkit.EncryptedMediaVersionFfi
+import dev.ipf.marmotkit.GroupLifecycleStateFfi
+import dev.ipf.marmotkit.ReInitSuccessorStatusFfi
+import dev.ipf.marmotkit.SelfMembershipFfi
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class ChatEncryptionStatusTest {
+    @Test fun reinitializedGroupMapsEverySuccessorStatus() {
+        assertEquals(
+            ChatEncryptionStatus.UPGRADING,
+            resolveChatEncryptionStatus(
+                group(reinitialized = true, successorStatus = ReInitSuccessorStatusFfi.AWAITING),
+                isSelfMember = true,
+                mlsState = null,
+            ),
+        )
+        assertEquals(
+            ChatEncryptionStatus.UPGRADED_NOT_RECEIVED,
+            resolveChatEncryptionStatus(
+                group(reinitialized = true, successorStatus = ReInitSuccessorStatusFfi.NOT_RECEIVED),
+                isSelfMember = true,
+                mlsState = null,
+            ),
+        )
+        assertEquals(
+            ChatEncryptionStatus.UPGRADED_PREDECESSOR,
+            resolveChatEncryptionStatus(
+                group(reinitialized = true, successorStatus = ReInitSuccessorStatusFfi.DISMISSED),
+                isSelfMember = true,
+                mlsState = null,
+            ),
+        )
+        assertEquals(
+            ChatEncryptionStatus.UPGRADED_PREDECESSOR,
+            resolveChatEncryptionStatus(
+                group(reinitialized = true, successorStatus = null),
+                isSelfMember = true,
+                mlsState = null,
+            ),
+        )
+    }
+
+    @Test fun activeGroupRequiresGroupReInitComponent0x8010NotIdentityProof0x8011() {
+        val activeGroup = group()
+        assertEquals(
+            ChatEncryptionStatus.QUANTUM_SAFE,
+            resolveChatEncryptionStatus(
+                activeGroup,
+                isSelfMember = true,
+                mlsState = mlsState(listOf(0x8001u, 0x8010u, 0x8011u)),
+            ),
+        )
+        assertNull(
+            resolveChatEncryptionStatus(
+                activeGroup,
+                isSelfMember = true,
+                mlsState = mlsState(listOf(0x8001u, 0x8011u)),
+            ),
+        )
+        assertNull(
+            resolveChatEncryptionStatus(
+                activeGroup,
+                isSelfMember = true,
+                mlsState = null,
+            ),
+        )
+    }
+
+    @Test fun nonActiveOrNonMemberOrLeavingGroupsHideQuantumSafeCard() {
+        val reinitMls = mlsState(listOf(0x8010u))
+        assertNull(resolveChatEncryptionStatus(group(), isSelfMember = false, mlsState = reinitMls))
+        assertNull(
+            resolveChatEncryptionStatus(group(pendingConfirmation = true), isSelfMember = true, mlsState = reinitMls),
+        )
+        assertNull(
+            resolveChatEncryptionStatus(group(leaveRequestPending = true), isSelfMember = true, mlsState = reinitMls),
+        )
+        assertNull(resolveChatEncryptionStatus(group(disbanding = true), isSelfMember = true, mlsState = reinitMls))
+        assertNull(resolveChatEncryptionStatus(group(disbanded = true), isSelfMember = true, mlsState = reinitMls))
+        assertNull(resolveChatEncryptionStatus(group(unrecoverable = true), isSelfMember = true, mlsState = reinitMls))
+    }
+
+    private fun mlsState(components: List<UShort>) =
+        AppGroupMlsStateFfi(
+            groupIdHex = "11".repeat(32),
+            protocolProfile = AppProtocolProfileFfi.LEGACY,
+            lifecycleState = GroupLifecycleStateFfi.STABLE,
+            epoch = 3uL,
+            memberCount = 2u,
+            unrecoverable = false,
+            requiredAppComponents = components,
+            disbandingEnabled = false,
+            disbanding = false,
+            disbandingBlockers = emptyList(),
+            disbandRequest = null,
+            convergenceParked = false,
+        )
+
+    private fun group(
+        reinitialized: Boolean = false,
+        successorStatus: ReInitSuccessorStatusFfi? = null,
+        pendingConfirmation: Boolean = false,
+        leaveRequestPending: Boolean = false,
+        disbanding: Boolean = false,
+        disbanded: Boolean = false,
+        unrecoverable: Boolean = false,
+    ) = AppGroupRecordFfi(
+        selfMembership = SelfMembershipFfi.MEMBER,
+        groupIdHex = "11".repeat(32),
+        protocolProfile = AppProtocolProfileFfi.LEGACY,
+        profilePresent = false,
+        endpoint = "endpoint",
+        name = "Test chat",
+        description = "",
+        admins = listOf("aa".repeat(32)),
+        relays = listOf("wss://relay.example"),
+        nostrGroupIdHex = "22".repeat(32),
+        avatarUrl = null,
+        avatarDim = null,
+        avatarThumbhash = null,
+        imageHashHex = null,
+        encryptedMedia =
+            AppGroupEncryptedMediaComponentFfi(
+                componentId = 0x8008u,
+                component = "marmot.group.encrypted-media.v1",
+                required = true,
+                version = EncryptedMediaVersionFfi.V1,
+                mediaFormat = "encrypted-media-v1",
+                allowedLocatorKinds = listOf("blossom-v1"),
+                defaultBlobEndpoints = listOf(AppBlobEndpointFfi("blossom-v1", "https://blossom.primal.net")),
+            ),
+        archived = false,
+        pendingConfirmation = pendingConfirmation,
+        unrecoverable = unrecoverable,
+        welcomerAccountIdHex = null,
+        viaWelcomeMessageIdHex = null,
+        disappearingMessageSecs = 0uL,
+        leaveRequestPending = leaveRequestPending,
+        leaveRequestedAtMs = null,
+        leaveBlocked = false,
+        disbanding = disbanding,
+        disbanded = disbanded,
+        reinitialized = reinitialized,
+        successorGroupIdHex = null,
+        successorStatus = successorStatus,
+        disbandRequest = null,
+    )
+}

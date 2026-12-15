@@ -1,0 +1,324 @@
+@file:Suppress("FunctionNaming")
+
+package dev.ipf.whitenoise.android.ui.settings
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import dev.ipf.marmotkit.AccountKeyPackageFfi
+import dev.ipf.marmotkit.AccountKeyPackageRelayEventFfi
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
+import dev.ipf.whitenoise.android.ui.common.Explanation
+import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
+import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
+import dev.ipf.whitenoise.android.ui.theme.statusColors
+import java.util.Locale
+
+private const val QUANTUM_PILL_SURFACE_ALPHA = 0.14f
+private val KIND_BADGE_ICON_SIZE = 14.dp
+private val KIND_BADGE_CORNER_RADIUS = 12.dp
+
+/** Localized publication state label for one of this device's KeyPackage slots. */
+@StringRes
+internal fun slotStatusLabelRes(slot: KeyPackageCurrentSlot): Int =
+    when {
+        slot.replacementPending -> R.string.key_package_status_updating
+        slot.published -> R.string.key_package_status_published
+        else -> R.string.key_package_status_not_published
+    }
+
+/** Compact pill badge indicating whether a KeyPackage is quantum-safe, classical, or unknown. */
+@Composable
+internal fun KeyPackageKindBadge(
+    kind: KeyPackageKind,
+    modifier: Modifier = Modifier,
+) {
+    val (labelRes, iconRes) =
+        when (kind) {
+            KeyPackageKind.QUANTUM_SAFE -> R.string.quantum_safe_badge to R.drawable.ic_verified_user
+            KeyPackageKind.CLASSICAL -> R.string.classical_badge to R.drawable.ic_settings_key
+            KeyPackageKind.UNKNOWN -> R.string.unknown to R.drawable.ic_settings_key
+        }
+    val isQuantum = kind == KeyPackageKind.QUANTUM_SAFE
+    val containerColor =
+        if (isQuantum) {
+            MaterialTheme.statusColors.success.copy(alpha = QUANTUM_PILL_SURFACE_ALPHA)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHighest
+        }
+    val contentColor =
+        if (isQuantum) {
+            MaterialTheme.statusColors.success
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        }
+    Surface(
+        color = containerColor,
+        shape = RoundedCornerShape(KIND_BADGE_CORNER_RADIUS),
+        modifier = modifier,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(KIND_BADGE_ICON_SIZE),
+            )
+            Text(
+                text = stringResource(labelRes),
+                style = MaterialTheme.typography.labelSmall,
+                color = contentColor,
+            )
+        }
+    }
+}
+
+/** Emits this device's current slots, other published packages, relay history, and retained local material. */
+internal fun LazyListScope.keyPackageInventoryItems(
+    state: KeyPackagesState,
+    presentation: KeyPackagesPresentation,
+    relayEvents: List<AccountKeyPackageRelayEventFfi>,
+    onDelete: (AccountKeyPackageFfi) -> Unit,
+) {
+    if (presentation.hasCurrentSlots) {
+        item { SettingsSection(stringResource(R.string.key_package_current_slots)) }
+        itemsIndexed(
+            presentation.currentSlots,
+            key = { index, slot -> "slot-${slot.ciphersuite}:$index" },
+        ) { _, slot ->
+            CurrentKeyPackageSlotCard(slot)
+        }
+    }
+    if (!presentation.hasCurrentSlots || presentation.otherPublished.isNotEmpty()) {
+        val headerRes = if (presentation.hasCurrentSlots) R.string.key_package_other_relay else R.string.published
+        item { SettingsSection(stringResource(headerRes)) }
+    }
+    if (!presentation.hasCurrentSlots && KeyPackagesSection.Empty in state.sections) {
+        item {
+            SettingsExplainer(
+                stringResource(
+                    if (presentation.retained.isEmpty()) {
+                        R.string.developer_not_published
+                    } else {
+                        R.string.retained_key_packages_not_published_help
+                    },
+                ),
+            )
+        }
+    }
+    itemsIndexed(
+        presentation.otherPublished,
+        key = { index, entry -> "published-${entry.record.eventIdHex}:$index" },
+    ) { _, entry ->
+        val kind =
+            if (presentation.hasCurrentSlots) {
+                presentation.kindFor(entry.record.eventIdHex, entry.record.keyPackageId)
+            } else {
+                null
+            }
+        PublishedKeyPackage(
+            kp = entry.record,
+            actionsEnabled = state.packageActionsEnabled,
+            localState = entry.localState,
+            kind = kind,
+            onDelete = { onDelete(entry.record) },
+        )
+    }
+    item {
+        KeyPackageRelayHistory(
+            events = relayEvents,
+            kindForEvent = if (presentation.hasCurrentSlots) presentation::kindForRelayEvent else null,
+        )
+    }
+    retainedKeyPackageItems(state, presentation)
+}
+
+private fun LazyListScope.retainedKeyPackageItems(
+    state: KeyPackagesState,
+    presentation: KeyPackagesPresentation,
+) {
+    item { SettingsSection(stringResource(R.string.developer_retained)) }
+    val packagesResolved =
+        KeyPackagesSection.Empty in state.sections ||
+            KeyPackagesSection.PackageList in state.sections
+    if (presentation.retained.isEmpty() && !state.showLoadingIndicator && packagesResolved) {
+        item { SettingsExplainer(stringResource(R.string.developer_no_retained)) }
+    }
+    itemsIndexed(
+        presentation.retained,
+        key = { index, entry -> "local-${entry.record.keyPackageId}:$index" },
+    ) { _, entry ->
+        RetainedKeyPackage(entry.record, entry.localState)
+    }
+    item { SettingsExplainer(stringResource(R.string.developer_retained_help)) }
+}
+
+/** Confirmation dialog for deleting a validated relay KeyPackage event. */
+@Composable
+internal fun KeyPackageDeleteConfirmDialog(
+    keyPackage: AccountKeyPackageFfi,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ConfirmDialog(
+        title = stringResource(R.string.delete_key_package_question),
+        message = stringResource(R.string.delete_key_package_help),
+        confirmLabel = stringResource(R.string.delete),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        destructive = true,
+        confirmModifier =
+            Modifier.explainOnLongPress(
+                Explanation(
+                    stringResource(R.string.delete),
+                    stringResource(R.string.explanation_relays_key_package_delete_confirm),
+                ),
+            ),
+        identity = {
+            Text(
+                stringResource(R.string.event_value, IdentityFormatter.short(keyPackage.eventIdHex)),
+                fontFamily = FontFamily.Monospace,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        },
+    )
+}
+
+/** Displays one active KeyPackage slot on this device with ciphersuite, publication state, and copyable IDs. */
+@Composable
+internal fun CurrentKeyPackageSlotCard(slot: KeyPackageCurrentSlot) {
+    val statusText = stringResource(slotStatusLabelRes(slot))
+    val statusColor =
+        when {
+            slot.replacementPending -> MaterialTheme.colorScheme.primary
+            slot.published -> MaterialTheme.statusColors.success
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
+    val slotTag = "key_packages.slot.${String.format(Locale.US, "%04x", slot.ciphersuite.toInt())}"
+    SettingsGroup(modifier = Modifier.testTag(slotTag)) {
+        row("header") { context ->
+            SettingsGroupPanel(context) {
+                SettingsRichRow(
+                    headlineContent = { KeyPackageKindBadge(slot.kind) },
+                    supportingContent = {
+                        Text(
+                            text = ciphersuiteSummary(slot.ciphersuite),
+                            fontFamily = FontFamily.Monospace,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    trailingContent = {
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = statusColor,
+                        )
+                    },
+                )
+            }
+        }
+        slotMetadataRows(slot)
+    }
+}
+
+private fun SettingsGroupScope.slotMetadataRows(slot: KeyPackageCurrentSlot) {
+    slot.slotIdHex?.let { slotId ->
+        row("d_tag") { context ->
+            KeyPackageCopyValue(
+                context = context,
+                title = stringResource(R.string.key_package_d_tag),
+                value = slotId,
+                icon = R.drawable.ic_fingerprint,
+                explanation = stringResource(R.string.explanation_relays_key_package_id),
+            )
+        }
+    }
+    slot.eventIdHex?.let { eventId ->
+        row("event") { context ->
+            KeyPackageCopyValue(
+                context = context,
+                title = stringResource(R.string.event),
+                value = eventId,
+                icon = R.drawable.ic_data_object,
+                explanation = stringResource(R.string.explanation_relays_key_package_event),
+            )
+        }
+    }
+    slot.accountPqKeyHashHex?.let { pqHash ->
+        row("pq_key") { context ->
+            KeyPackageCopyValue(
+                context = context,
+                title = stringResource(R.string.key_package_quantum_safe_key),
+                value = pqHash,
+                icon = R.drawable.ic_verified_user,
+                explanation = stringResource(R.string.explanation_settings_quantum_safe_badge),
+            )
+        }
+    }
+    slotPublishedAndRelayRows(slot)
+}
+
+private fun SettingsGroupScope.slotPublishedAndRelayRows(slot: KeyPackageCurrentSlot) {
+    slot.publishedAt?.let { publishedAt ->
+        row("published_at") { context ->
+            SettingsValue(
+                context = context,
+                title = stringResource(R.string.published),
+                value =
+                    formatPublishedAt(
+                        publishedAt,
+                        stringResource(R.string.unknown_publish_time),
+                        LocalConfiguration.current.locales[0],
+                        currentDateTimeDisplay(),
+                    ),
+                leading = { SettingsLeadingIcon(R.drawable.ic_calendar_month) },
+            )
+        }
+    }
+    slot.keyPackageBytes?.let { bytes ->
+        row("size") { context ->
+            SettingsValue(
+                context = context,
+                title = stringResource(R.string.size),
+                value = stringResource(R.string.bytes_count, bytes.toLong()),
+                leading = { SettingsLeadingIcon(R.drawable.ic_settings_hard_drive) },
+            )
+        }
+    }
+    if (slot.sourceRelays.isNotEmpty()) {
+        row("relays") { context ->
+            SettingsValue(
+                context = context,
+                title = stringResource(R.string.developer_seen_on),
+                value = slot.sourceRelays.joinToString("\n"),
+                leading = { SettingsLeadingIcon(R.drawable.ic_settings_cell_tower) },
+                explanation = stringResource(R.string.explanation_relays_key_package_seen_on),
+            )
+        }
+    }
+}

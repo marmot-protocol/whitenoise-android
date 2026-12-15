@@ -7,6 +7,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -36,14 +40,18 @@ internal fun SettingsExpandedProfileKey(npub: String) {
     )
 }
 
-/** QR glyph and chevron that announce the profile row as the way to Share & Connect. */
+/** Optional quantum-safe readiness badge, QR glyph and chevron on the Settings profile row. */
 @Composable
 @Suppress("FunctionNaming")
-internal fun SettingsProfileTrailing() {
+internal fun SettingsProfileTrailing(quantumSafeReady: Boolean = false) {
+    var showReadyDialog by remember { mutableStateOf(false) }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
     ) {
+        if (quantumSafeReady) {
+            QuantumSafeReadyBadge(onClick = { showReadyDialog = true })
+        }
         Icon(
             painter = painterResource(R.drawable.ic_settings_qr_code_2),
             contentDescription = null,
@@ -54,5 +62,8 @@ internal fun SettingsProfileTrailing() {
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+    if (showReadyDialog && quantumSafeReady) {
+        QuantumSafeReadyDialog(onDismiss = { showReadyDialog = false })
     }
 }

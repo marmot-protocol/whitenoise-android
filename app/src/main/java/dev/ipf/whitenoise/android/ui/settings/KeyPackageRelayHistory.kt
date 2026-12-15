@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.ui.settings
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -8,6 +10,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AccountKeyPackageRelayEventFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
@@ -26,7 +30,10 @@ internal fun relayHistoryRows(events: List<AccountKeyPackageRelayEventFfi>): Lis
  */
 @Suppress("FunctionNaming")
 @Composable
-internal fun KeyPackageRelayHistory(events: List<AccountKeyPackageRelayEventFfi>) {
+internal fun KeyPackageRelayHistory(
+    events: List<AccountKeyPackageRelayEventFfi>,
+    kindForEvent: ((AccountKeyPackageRelayEventFfi) -> KeyPackageKind)? = null,
+) {
     SettingsSection(stringResource(R.string.key_package_relay_history))
     if (events.isEmpty()) {
         SettingsExplainer(stringResource(R.string.developer_not_published))
@@ -34,38 +41,58 @@ internal fun KeyPackageRelayHistory(events: List<AccountKeyPackageRelayEventFfi>
     }
     SettingsGroup {
         relayHistoryRows(events).forEachIndexed { index, event ->
-            row("relay_event.$index.${event.eventIdHex}") { context -> KeyPackageRelayEventRow(context, event) }
+            row("relay_event.$index.${event.eventIdHex}") { context ->
+                KeyPackageRelayEventRow(context, event, kind = kindForEvent?.invoke(event))
+            }
         }
     }
 }
 
-/** One observed relay event: short KeyPackage reference, publication time and relays, current or superseded. */
+/** One observed relay event: short KeyPackage reference, publication time and relays, current or previous key. */
 @Suppress("FunctionNaming")
 @Composable
 internal fun KeyPackageRelayEventRow(
     context: SettingsRowContext,
     event: AccountKeyPackageRelayEventFfi,
+    kind: KeyPackageKind? = null,
 ) {
     val publishedAt =
         IdentityFormatter
             .dateTime(event.createdAt, LocalConfiguration.current.locales[0], display = currentDateTimeDisplay())
             .ifEmpty { "—" }
     val relays = event.sourceRelays.joinToString().ifEmpty { "—" }
+    val statusRes =
+        when {
+            event.isCurrent -> R.string.key_package_current
+            kind != null -> R.string.key_package_previous_key
+            else -> R.string.key_package_superseded
+        }
     SettingsGroupPanel(context) {
         SettingsRichRow(
             modifier = Modifier.testTag("key_packages.relay_event.${event.eventIdHex}"),
             headlineContent = {
                 val shortRef = IdentityFormatter.short(event.keyPackageRefHex, prefix = 12, suffix = 8)
-                Text(shortRef, fontFamily = FontFamily.Monospace)
+                if (kind == null) {
+                    Text(shortRef, fontFamily = FontFamily.Monospace)
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        KeyPackageKindBadge(kind)
+                        Text(
+                            shortRef,
+                            fontFamily = FontFamily.Monospace,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             },
             supportingContent = {
                 Text(stringResource(R.string.key_package_relay_event_summary, publishedAt, relays))
             },
             trailingContent = {
                 Text(
-                    stringResource(
-                        if (event.isCurrent) R.string.key_package_current else R.string.key_package_superseded,
-                    ),
+                    stringResource(statusRes),
                     style = MaterialTheme.typography.labelMedium,
                     color =
                         if (event.isCurrent) {

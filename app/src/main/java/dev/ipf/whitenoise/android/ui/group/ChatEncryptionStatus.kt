@@ -1,0 +1,171 @@
+@file:Suppress("FunctionNaming")
+
+package dev.ipf.whitenoise.android.ui.group
+
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import dev.ipf.marmotkit.AppGroupMlsStateFfi
+import dev.ipf.marmotkit.AppGroupRecordFfi
+import dev.ipf.marmotkit.ReInitSuccessorStatusFfi
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
+import dev.ipf.whitenoise.android.ui.settings.SettingsGroupPanel
+import dev.ipf.whitenoise.android.ui.settings.SettingsRichRow
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import dev.ipf.whitenoise.android.ui.theme.statusColors
+
+/**
+ * MLS `GroupReInitOriginV1` component ID. Only groups created through quantum-safe ReInit carry this
+ * required component (unlike `0x8011`, which can appear on classical `0x0001` groups).
+ */
+internal const val GROUP_REINIT_COMPONENT_ID: UShort = 0x8010u
+
+internal const val CHAT_ENCRYPTION_STATUS_TAG = "chat_info.encryption_status"
+
+/** Proven encryption/upgrade status shown in Chat and Group Info when MDK state confirms it. */
+internal enum class ChatEncryptionStatus(
+    @StringRes val titleRes: Int,
+    @StringRes val subtitleRes: Int,
+    @DrawableRes val iconRes: Int,
+) {
+    QUANTUM_SAFE(
+        titleRes = R.string.chat_encryption_quantum_safe_title,
+        subtitleRes = R.string.chat_encryption_quantum_safe_subtitle,
+        iconRes = R.drawable.ic_verified_user,
+    ),
+    UPGRADING(
+        titleRes = R.string.chat_encryption_upgrading_title,
+        subtitleRes = R.string.chat_encryption_upgrading_subtitle,
+        iconRes = R.drawable.ic_refresh,
+    ),
+    UPGRADED_NOT_RECEIVED(
+        titleRes = R.string.chat_encryption_upgraded_title,
+        subtitleRes = R.string.chat_encryption_not_received_subtitle,
+        iconRes = R.drawable.ic_warning,
+    ),
+    UPGRADED_PREDECESSOR(
+        titleRes = R.string.chat_encryption_upgraded_title,
+        subtitleRes = R.string.chat_encryption_predecessor_subtitle,
+        iconRes = R.drawable.ic_verified_user,
+    ),
+}
+
+/**
+ * Resolves the encryption status card strictly from authoritative MDK group and MLS state, returning
+ * `null` (hidden) whenever quantum-safe upgrade state is not proven.
+ */
+internal fun resolveChatEncryptionStatus(
+    group: AppGroupRecordFfi,
+    isSelfMember: Boolean,
+    mlsState: AppGroupMlsStateFfi?,
+): ChatEncryptionStatus? =
+    when {
+        group.reinitialized ->
+            when (group.successorStatus) {
+                ReInitSuccessorStatusFfi.AWAITING -> ChatEncryptionStatus.UPGRADING
+                ReInitSuccessorStatusFfi.NOT_RECEIVED -> ChatEncryptionStatus.UPGRADED_NOT_RECEIVED
+                ReInitSuccessorStatusFfi.DISMISSED, null -> ChatEncryptionStatus.UPGRADED_PREDECESSOR
+            }
+        isSelfMember &&
+            !group.pendingConfirmation &&
+            !group.leaveRequestPending &&
+            !group.disbanding &&
+            !group.disbanded &&
+            !group.unrecoverable &&
+            mlsState?.requiredAppComponents?.contains(GROUP_REINIT_COMPONENT_ID) == true ->
+            ChatEncryptionStatus.QUANTUM_SAFE
+        else -> null
+    }
+
+/**
+ * Loads MDK MLS state for the open chat even when Developer mode is off so Chat/Group Info can show
+ * proven quantum-safe upgrade status, preserving cached state across transient read failures while
+ * clearing immediately on account, group, or runtime changes.
+ */
+@Composable
+internal fun rememberChatEncryptionStatus(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+): ChatEncryptionStatus? {
+    val group = controller.group
+    val owner = Triple(controller, appState.activeAccountRef, appState.runtimeGeneration)
+    var mlsState by remember(owner, group.groupIdHex) { mutableStateOf<AppGroupMlsStateFfi?>(null) }
+    LaunchedEffect(
+        owner,
+        group.groupIdHex,
+        group.reinitialized,
+        group.disbanding,
+        group.disbanded,
+        group.unrecoverable,
+        group.pendingConfirmation,
+        group.leaveRequestPending,
+        controller.isSelfMember,
+    ) {
+        if (!group.reinitialized) {
+            val loaded = controller.groupMlsState()
+            if (loaded != null) mlsState = loaded
+        }
+    }
+    return resolveChatEncryptionStatus(group, controller.isSelfMember, mlsState)
+}
+
+/** Displays the Chat/Group Info encryption status section when proven, or renders nothing when hidden. */
+@Composable
+internal fun GroupDetailsEncryptionStatusSection(inputs: GroupDetailsOverviewInputs) {
+    val status = rememberChatEncryptionStatus(inputs.sheets.appState, inputs.sheets.controller)
+    ChatEncryptionStatusSection(status)
+}
+
+/** Stateless encryption status card shared by live Chat/Group Info and screenshot/unit tests. */
+@Composable
+internal fun ChatEncryptionStatusSection(
+    status: ChatEncryptionStatus?,
+    modifier: Modifier = Modifier,
+) {
+    if (status == null) return
+    val iconTint =
+        when (status) {
+            ChatEncryptionStatus.QUANTUM_SAFE, ChatEncryptionStatus.UPGRADED_PREDECESSOR ->
+                MaterialTheme.statusColors.success
+            ChatEncryptionStatus.UPGRADING -> MaterialTheme.colorScheme.primary
+            ChatEncryptionStatus.UPGRADED_NOT_RECEIVED -> MaterialTheme.statusColors.warning
+        }
+    SettingsGroup(
+        modifier = modifier.padding(top = WhiteNoiseSpacing.FormField).testTag(CHAT_ENCRYPTION_STATUS_TAG),
+    ) {
+        row("encryption_status") { context ->
+            SettingsGroupPanel(context) {
+                SettingsRichRow(
+                    headlineContent = { Text(stringResource(status.titleRes)) },
+                    supportingContent = { Text(stringResource(status.subtitleRes)) },
+                    leadingContent = {
+                        Icon(
+                            painter = painterResource(status.iconRes),
+                            contentDescription = null,
+                            tint = iconTint,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    },
+                )
+            }
+        }
+    }
+}

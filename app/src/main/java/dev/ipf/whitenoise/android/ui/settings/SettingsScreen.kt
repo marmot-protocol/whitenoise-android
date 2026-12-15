@@ -426,6 +426,7 @@ internal data class SettingsHomeAccount(
     val seed: String,
     val pictureUrl: String?,
     val npub: String = "",
+    val quantumSafeReady: Boolean = false,
 )
 
 /** The Settings hub. */
@@ -472,24 +473,7 @@ private fun SettingsHomeScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val eligibility = searchEligibility
     val homeConfiguration = LocalConfiguration.current
-    // Query edits retain the existing header presentation without invoking cold identity/profile helpers.
-    val homeAccount =
-        remember(
-            activeAccount,
-            appState.runtimeGeneration,
-            appState.profileRevisionForCompose,
-            homeConfiguration,
-        ) {
-            activeAccount?.let { account ->
-                SettingsHomeAccount(
-                    title = appState.displayName(account.accountIdHex),
-                    subtitle = appState.shortNpub(account.accountIdHex),
-                    seed = account.accountIdHex,
-                    pictureUrl = appState.avatarUrl(account.accountIdHex),
-                    npub = appState.npubForDisplay(account.accountIdHex),
-                )
-            }
-        }
+    val homeAccount = rememberSettingsHomeAccount(appState, activeAccount, homeConfiguration)
     SettingsHomeContent(
         searchOpen = searchOpen,
         searchQuery = searchQuery,
@@ -870,7 +854,7 @@ private fun SettingsProfileRow(
                         Box(Modifier.matchParentSize().shapedPressFeedback(avatarPress, CircleShape))
                     }
                 },
-                trailingContent = { SettingsProfileTrailing() },
+                trailingContent = { SettingsProfileTrailing(quantumSafeReady = account.quantumSafeReady) },
                 modifier =
                     Modifier
                         .fillMaxWidth()

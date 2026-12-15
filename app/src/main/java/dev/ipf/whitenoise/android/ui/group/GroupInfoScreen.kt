@@ -193,7 +193,7 @@ private fun developerPanels(
 }
 
 @Composable
-private fun GroupMlsDiagnosticsPanel(
+internal fun GroupMlsDiagnosticsPanel(
     mlsState: AppGroupMlsStateFfi?,
     mlsLoading: Boolean,
 ) {
@@ -217,10 +217,7 @@ private fun GroupMlsDiagnosticsPanel(
                 )
                 DiagnosticRow(stringResource(R.string.epoch), mlsState.epoch.toString())
                 DiagnosticRow(stringResource(R.string.mls_members), mlsState.memberCount.toString())
-                DiagnosticRow(
-                    stringResource(R.string.required_components),
-                    mlsState.requiredAppComponents.joinToString(", "),
-                )
+                MlsRequiredComponentsSection(mlsState.requiredAppComponents)
             }
         }
     }

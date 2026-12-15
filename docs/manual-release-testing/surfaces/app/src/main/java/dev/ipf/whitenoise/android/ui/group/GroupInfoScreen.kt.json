@@ -42,7 +42,8 @@
         "anchor": "fun GroupMlsDiagnosticsPanel(",
         "test_ids": [
           "GRP-001",
-          "GRP-053"
+          "GRP-053",
+          "GRP-057"
         ]
       },
       {
@@ -160,16 +161,6 @@
         "anchor": "R.string.mls_members",
         "test_ids": [
           "GRP-001"
-        ]
-      },
-      {
-        "surface": "string:required_components",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInfoScreen.kt",
-        "anchor": "R.string.required_components",
-        "test_ids": [
-          "GRP-001",
-          "GRP-004",
-          "GRP-007"
         ]
       }
     ],

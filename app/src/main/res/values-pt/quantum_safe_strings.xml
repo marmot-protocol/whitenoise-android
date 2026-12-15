@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="quantum_safe_ready">Pronto para segurança quântica</string>
+    <string name="quantum_safe_ready_details">Este dispositivo está pronto para conversas com criptografia com segurança quântica.</string>
+    <string name="quantum_safe_badge">Segurança quântica</string>
+    <string name="classical_badge">Clássico</string>
+    <string name="key_package_current_slots">Este dispositivo</string>
+    <string name="key_package_other_relay">Outros pacotes de chaves</string>
+    <string name="key_package_status_published">Publicado</string>
+    <string name="key_package_status_not_published">Não publicado</string>
+    <string name="key_package_status_updating">Atualizando…</string>
+    <string name="key_package_previous_key">Chave anterior</string>
+    <string name="key_package_d_tag">Tag d</string>
+    <string name="key_package_quantum_safe_key">Chave com segurança quântica</string>
+    <string name="chat_encryption_quantum_safe_title">Criptografia com segurança quântica</string>
+    <string name="chat_encryption_quantum_safe_subtitle">Atualizada para criptografia com segurança quântica.</string>
+    <string name="chat_encryption_upgrading_title">Atualizando para segurança quântica…</string>
+    <string name="chat_encryption_upgrading_subtitle">Aguardando a chegada da conversa atualizada.</string>
+    <string name="chat_encryption_upgraded_title">Atualizada para criptografia com segurança quântica</string>
+    <string name="chat_encryption_not_received_subtitle">A conversa atualizada não chegou.</string>
+    <string name="chat_encryption_predecessor_subtitle">Esta conversa foi substituída por uma conversa atualizada.</string>
+    <string name="mls_component_unknown">Desconhecido</string>
+    <string name="explanation_settings_quantum_safe_badge">Mostra se este dispositivo tem um pacote de chaves com segurança quântica publicado.</string>
+</resources>

@@ -2,13 +2,13 @@
 <resources>
     <string name="peer_key_invite_blocked">Vérifiez le changement de clé avant de rejoindre la discussion.</string>
     <string name="peer_key_retry">Revérifier les clés</string>
-    <string name="peer_key_missing">La clé post-quantique d’un contact manque</string>
-    <string name="peer_key_changed">La clé post-quantique d’un contact a changé</string>
+    <string name="peer_key_missing">La clé à sécurité quantique d’un contact manque</string>
+    <string name="peer_key_changed">La clé à sécurité quantique d’un contact a changé</string>
     <string name="peer_key_failed">Impossible de vérifier la clé. Réessayez.</string>
     <string name="peer_key_review">Vérifier</string>
     <string name="peer_key_confirm">J’ai vérifié</string>
     <string name="peer_key_hide">Masquer cet avertissement pour %1$s ? Le changement ne sera pas accepté.</string>
-    <string name="peer_key_verify_missing">Contactez %1$s par un autre moyen. Ne continuez que si ce contact confirme ne plus avoir de clé post-quantique. Vous acceptez de perdre cette protection.</string>
+    <string name="peer_key_verify_missing">Contactez %1$s par un autre moyen. Ne continuez que si ce contact confirme ne plus avoir de clé à sécurité quantique. Vous acceptez de perdre cette protection.</string>
     <string name="peer_key_verify">Contactez %1$s par un autre moyen. Acceptez uniquement si ce contact confirme cette nouvelle empreinte de clé.\n\n%2$s</string>
     <string name="peer_key_contact_blocked">Vérifiez le changement de clé dans le profil du contact avant de l’inviter.</string>
 </resources>

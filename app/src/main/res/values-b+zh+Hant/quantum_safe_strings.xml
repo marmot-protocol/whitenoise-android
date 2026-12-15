@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="quantum_safe_ready">抗量子安全已就緒</string>
+    <string name="quantum_safe_ready_details">此裝置已準備好進行抗量子安全加密聊天。</string>
+    <string name="quantum_safe_badge">抗量子安全</string>
+    <string name="classical_badge">經典</string>
+    <string name="key_package_current_slots">此裝置</string>
+    <string name="key_package_other_relay">其他金鑰套件</string>
+    <string name="key_package_status_published">已發佈</string>
+    <string name="key_package_status_not_published">未發佈</string>
+    <string name="key_package_status_updating">正在更新…</string>
+    <string name="key_package_previous_key">先前的金鑰</string>
+    <string name="key_package_d_tag">d 標籤</string>
+    <string name="key_package_quantum_safe_key">抗量子安全金鑰</string>
+    <string name="chat_encryption_quantum_safe_title">抗量子安全加密</string>
+    <string name="chat_encryption_quantum_safe_subtitle">已升級為抗量子安全加密。</string>
+    <string name="chat_encryption_upgrading_title">正在升級為抗量子安全…</string>
+    <string name="chat_encryption_upgrading_subtitle">正在等待更新後的聊天到達。</string>
+    <string name="chat_encryption_upgraded_title">已升級為抗量子安全加密</string>
+    <string name="chat_encryption_not_received_subtitle">未收到更新後的聊天。</string>
+    <string name="chat_encryption_predecessor_subtitle">此聊天已被更新後的聊天取代。</string>
+    <string name="mls_component_unknown">未知</string>
+    <string name="explanation_settings_quantum_safe_badge">顯示此裝置是否已發佈抗量子安全金鑰套件。</string>
+</resources>
