@@ -35,6 +35,14 @@
         "test_ids": [
           "SET-100"
         ]
+      },
+      {
+        "surface": "Wide sender header inline-photo fit policy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageSenderNameHeader.kt",
+        "anchor": "fun senderNameWithInlinePhotoMeasurePolicy(",
+        "test_ids": [
+          "SET-100"
+        ]
       }
     ],
     "settings_controls": [

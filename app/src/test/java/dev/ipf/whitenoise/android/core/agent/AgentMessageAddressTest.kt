@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.core.agent
 
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentAnswerRecipient
+import dev.ipf.whitenoise.android.ui.conversation.agent.agentDraftInserted
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -58,6 +61,23 @@ class AgentMessageAddressTest {
         assertEquals("@$NPUB /tmp/build.log fails", addressedToAgent("/tmp/build.log fails", NPUB))
         assertEquals("@$NPUB token ${NPUB}xyz", addressedToAgent("token ${NPUB}xyz", NPUB))
     }
+
+    /** An answer drafted for agent A and sent with A chosen keeps one mention; choosing B mentions both. */
+    @Test
+    fun answerDraftWithChosenAgentDoesNotDuplicateMention() =
+        runBlocking {
+            val draft =
+                requireNotNull(
+                    agentDraftInserted(
+                        text = "Use the second plan",
+                        current = "",
+                        recipient = AgentAnswerRecipient(NPUB) { false },
+                    ),
+                )
+            assertEquals("@$NPUB Use the second plan", draft)
+            assertEquals("@$NPUB Use the second plan", addressedToAgent(draft, NPUB))
+            assertEquals("@$OTHER @$NPUB Use the second plan", addressedToAgent(draft, OTHER))
+        }
 
     private companion object {
         const val NPUB = "npub1agent0000000000000000000000000000000000000000000000000000"
