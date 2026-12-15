@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.onboarding
 
 import android.content.Context
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -18,7 +19,7 @@ import dev.ipf.whitenoise.android.state.signInTestAppState
 import dev.ipf.whitenoise.android.ui.common.WHITE_NOISE_TOP_BAR_BACK_TAG
 import dev.ipf.whitenoise.android.ui.settings.FirstRunSettingsAccess
 import dev.ipf.whitenoise.android.ui.settings.LEARN_NEXT_BUTTON_TAG
-import dev.ipf.whitenoise.android.ui.settings.learnTopics
+import dev.ipf.whitenoise.android.ui.settings.LearnScreen
 import dev.ipf.whitenoise.android.ui.settings.settingsSearchCatalog
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -65,21 +66,22 @@ class FirstRunSettingsTest {
         rule.setContent { WhiteNoiseTheme { OnboardingRoute(state) } }
         rule.onNodeWithTag("first_run.learn").performClick()
         rule.onNodeWithText("Private messaging, made simple").assertIsDisplayed()
-        rule.onNodeWithText("Next").performClick()
+        rule.onNodeWithTag(LEARN_NEXT_BUTTON_TAG).performClick()
         rule.mainClock.advanceTimeBy(600)
-        rule.onNodeWithText("Share your profile").assertIsDisplayed()
-        rule.onNodeWithText("Open Share & connect").assertDoesNotExist()
-        rule.onNodeWithText("Next").performClick()
+        rule.onNodeWithText("Find your people").assertIsDisplayed()
+        // Before setup the tour has no Settings pages to open, so the share row is plain text.
+        rule.onNodeWithText("Show your QR code", substring = true).assertHasNoClickAction()
+        rule.onNodeWithTag(LEARN_NEXT_BUTTON_TAG).performClick()
         rule.mainClock.advanceTimeBy(600)
-        rule.onNodeWithText("Tap Find people", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Talk in groups").assertIsDisplayed()
         rule.onNodeWithTag(WHITE_NOISE_TOP_BAR_BACK_TAG).performClick()
         rule.mainClock.advanceTimeBy(600)
-        rule.onNodeWithText("Share your profile").assertIsDisplayed()
+        rule.onNodeWithText("Find your people").assertIsDisplayed()
         rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.onNodeWithText("Hello, Cedar Wren").assertIsDisplayed()
         rule.onNodeWithTag("first_run.learn").performClick()
-        // Walk every topic, across chapter ends, to Done.
-        repeat(learnTopics(firstRun = true).size - 1) {
+        // Walk every screen to Done.
+        repeat(LearnScreen.entries.size - 1) {
             rule.onNodeWithTag(LEARN_NEXT_BUTTON_TAG).performClick()
             rule.mainClock.advanceTimeBy(600)
         }

@@ -7707,9 +7707,9 @@
         {
           "case": "settings-help-support",
           "selector": {
-            "text": "Share your profile"
+            "text": "Private messaging, made simple"
           },
-          "scope": "Help hub navigation to the first visible control.",
+          "scope": "Help hub opens the tour at its welcome screen, then Next walks to the practice chat and Keep exploring.",
           "opened_by": {
             "text": "Learn White Noise"
           }
@@ -7719,8 +7719,22 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnTopicsSheet.kt",
       "symbol": "LearnTopicsSheet",
-      "bindings": [],
-      "remaining": "Open All topics from the tour, jump to a topic in another chapter and continue with Next (SET-101). LearnTourScreenshotTest covers the sheet opening at the current chapter, jumping, and the seen and current rows."
+      "bindings": [
+        {
+          "case": "settings-help-support",
+          "selector": {
+            "id": "learn.topic.Reply"
+          },
+          "scope": "All topics opens the screen list at the current screen, and choosing Send more than text jumps there.",
+          "entry_assertion": {
+            "id": "learn.topicsList"
+          },
+          "opened_by": {
+            "id": "learn.topics"
+          }
+        }
+      ],
+      "remaining": "Seen marks after reading several screens are visual (SET-101). LearnTourScreenshotTest covers the current and seen rows."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/remotesigner/RemoteSignerScreen.kt",

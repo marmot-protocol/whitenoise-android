@@ -1,0 +1,116 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "LearnArtwork",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+        "anchor": "fun LearnArtwork(",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "LearnRowLine",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+        "anchor": "fun LearnRowLine(",
+        "test_ids": [
+          "SET-071",
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "LearnScreenFooter",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+        "anchor": "fun LearnScreenFooter(",
+        "test_ids": [
+          "SET-071",
+          "ONB-032",
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "LearnScreenPage",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+        "anchor": "fun LearnScreenPage(",
+        "test_ids": [
+          "SET-071",
+          "ONB-032",
+          "SET-101"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.done",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+        "anchor": "R.string.done",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.gestures_left",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+        "anchor": "R.string.gestures_left",
+        "test_ids": [
+          "SET-071",
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.gestures_right",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+        "anchor": "R.string.gestures_right",
+        "test_ids": [
+          "SET-071",
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.learn_all_topics",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+        "anchor": "R.string.learn_all_topics",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.learn_next_chapter",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+        "anchor": "R.string.learn_next_chapter",
+        "test_ids": [
+          "SET-101",
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.learn_open_link",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+        "anchor": "R.string.learn_open_link",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_open_setting",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+        "anchor": "R.string.learn_open_setting",
+        "test_ids": [
+          "SET-071"
+        ]
+      },
+      {
+        "surface": "R.string.learn_screen_position",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+        "anchor": "R.string.learn_screen_position",
+        "test_ids": [
+          "SET-101",
+          "ONB-032"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -1,6 +1,12 @@
 package dev.ipf.whitenoise.android.ui.settings
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -9,6 +15,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.core.WhiteNoiseUrls
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
@@ -16,115 +23,162 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
 
-/** The full tour: one path through every topic, a topic list to jump anywhere and a way out from every page. */
-@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+/** The 12-screen tour on a phone-sized display: one path through every screen, a screen list and a way out. */
+@Config(qualifiers = "en-rUS-w412dp-h915dp-xhdpi")
 class LearnTourScreenshotTest : ShotsComposeTest() {
     private var closed = 0
     private val opened = mutableListOf<SettingsDetail>()
+    private val openedUris = mutableListOf<String>()
+    private var refuseUri = false
 
     private fun showTour(
-        signedIn: Boolean = true,
+        settingsAvailable: Boolean = true,
+        darkTheme: Boolean = true,
         rtl: Boolean = false,
         fontScale: Float = 1f,
     ) {
         composeRule.setContent {
-            ShotsTheme(darkTheme = true, amoled = true, rtl = rtl, fontScale = fontScale) {
-                LearnWhiteNoiseScreen(
-                    onBack = { closed++ },
-                    onShareProfile = if (signedIn) ({}) else null,
-                    openSetting = { detail -> { opened += detail } },
-                )
+            CompositionLocalProvider(
+                LocalUriHandler provides
+                    object : UriHandler {
+                        override fun openUri(uri: String) {
+                            if (refuseUri) throw IllegalArgumentException("No browser")
+                            openedUris += uri
+                        }
+                    },
+            ) {
+                ShotsTheme(darkTheme = darkTheme, amoled = darkTheme, rtl = rtl, fontScale = fontScale) {
+                    LearnWhiteNoiseScreen(
+                        onBack = { closed++ },
+                        openSetting = { detail -> if (settingsAvailable) ({ opened += detail }) else null },
+                    )
+                }
             }
         }
+        composeRule.mainClock.advanceTimeBy(600)
     }
 
-    private fun openTopics() {
+    private fun openScreenList() {
         composeRule.onNodeWithTag(LEARN_TOPICS_BUTTON_TAG).performClick()
         composeRule.mainClock.advanceTimeBy(600)
     }
 
-    private fun jumpTo(topic: LearnTopic) {
-        openTopics()
-        composeRule.onNodeWithTag(LEARN_TOPICS_LIST_TAG).performScrollToNode(hasTestTag(learnTopicRowTag(topic)))
-        composeRule.onNodeWithTag(learnTopicRowTag(topic)).performClick()
+    private fun jumpTo(screen: LearnScreen) {
+        openScreenList()
+        composeRule.onNodeWithTag(LEARN_TOPICS_LIST_TAG).performScrollToNode(hasTestTag(learnTopicRowTag(screen)))
+        composeRule.onNodeWithTag(learnTopicRowTag(screen)).performClick()
         composeRule.mainClock.advanceTimeBy(600)
     }
 
-    @Test
-    fun topicListOpensAtTheCurrentChapterAndJumps() {
-        showTour()
-        jumpTo(LearnTopic.Dictation)
-        composeRule.onNodeWithText("Speak instead of typing").assertIsDisplayed()
-        openTopics()
-        composeRule.onNodeWithTag(learnTopicRowTag(LearnTopic.Dictation)).assertIsDisplayed().assertIsSelected()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/learn_tour_topics_amoled.png")
-        composeRule.onNodeWithTag(learnTopicRowTag(LearnTopic.Translate)).performClick()
+    private fun next() {
+        composeRule.onNodeWithTag(LEARN_NEXT_BUTTON_TAG).performClick()
         composeRule.mainClock.advanceTimeBy(600)
-        composeRule.onNodeWithText("Translate messages").assertIsDisplayed()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/learn_tour_translate_amoled.png")
-        // Next continues in order from wherever the reader jumped.
-        composeRule.onNodeWithText("Next").performClick()
-        composeRule.mainClock.advanceTimeBy(600)
-        composeRule.onNodeWithText("Write in your language").assertIsDisplayed()
     }
 
+    private val titles =
+        listOf(
+            "Private messaging, made simple",
+            "Find your people",
+            "Talk in groups",
+            "Reply, react and more",
+            "Send more than text",
+            "Speak, listen, translate",
+            "Stay organized",
+            "Privacy",
+            "Your account",
+            "Make it yours",
+            "Built on Marmot",
+            "Keep exploring",
+        )
+
     @Test
-    fun topicOpensItsSettingsPage() {
+    fun nextWalksEveryScreenInOrderAndDoneCloses() {
+        assertEquals(LearnScreen.entries.size, titles.size)
         showTour()
-        jumpTo(LearnTopic.Translate)
-        composeRule.onNodeWithTag(LEARN_OPEN_SETTING_TAG).performClick()
-        assertEquals(listOf(SettingsDetail.Translation), opened)
-    }
-
-    @Test
-    fun chapterEndNamesTheNextChapter() {
-        showTour()
-        jumpTo(LearnTopic.Language)
-        composeRule.onNodeWithText("Voice & language · 7 of 7").assertIsDisplayed()
-        composeRule.onNodeWithText("Next: Organize your chats").assertIsDisplayed()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/learn_tour_chapter_end_amoled.png")
-        composeRule.onNodeWithText("Next: Organize your chats").performClick()
-        composeRule.mainClock.advanceTimeBy(600)
-        composeRule.onNodeWithText("Sort chats into folders").assertIsDisplayed()
-    }
-
-    @Test
-    fun closeLeavesFromAnyTopic() {
-        showTour()
-        jumpTo(LearnTopic.KeyBackup)
-        composeRule.onNodeWithTag(LEARN_CLOSE_BUTTON_TAG).performClick()
-        assertEquals(1, closed)
-    }
-
-    @Test
-    fun everyTopicIsReachableWithNext() {
-        showTour(signedIn = false)
-        val topics = learnTopics(firstRun = true)
-        // The practice page stops swipes, so walk with the button the reader uses.
-        repeat(topics.lastIndex) {
-            composeRule.onNodeWithTag(LEARN_TOPICS_BUTTON_TAG).assertIsDisplayed()
-            composeRule.onNode(hasTestTag(LEARN_NEXT_BUTTON_TAG)).performClick()
-            composeRule.mainClock.advanceTimeBy(600)
+        LearnScreen.entries.forEachIndexed { index, screen ->
+            composeRule.onNodeWithText(titles[index]).assertIsDisplayed()
+            composeRule.onNodeWithText("${index + 1} of ${titles.size}").assertIsDisplayed()
+            val number = (index + 1).toString().padStart(2, '0')
+            composeRule
+                .onRoot()
+                .captureRoboImage("src/test/snapshots/learn_screen_${number}_${screen.name.lowercase()}_amoled.png")
+            if (index < titles.lastIndex) {
+                composeRule.onNodeWithText("Next: ${titles[index + 1]}").assertIsDisplayed()
+                next()
+            }
         }
         composeRule.onNodeWithText("Done").assertIsDisplayed().performClick()
         assertEquals(1, closed)
     }
 
     @Test
-    fun catalogTopicRtlLargeFont() {
-        showTour(rtl = true, fontScale = 2f)
-        jumpTo(LearnTopic.KeyBackup)
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/learn_tour_key_backup_rtl_large_font.png")
+    fun screenListMarksTheCurrentScreenAndJumps() {
+        showTour()
+        next()
+        next()
+        openScreenList()
+        composeRule.onNodeWithTag(learnTopicRowTag(LearnScreen.Groups)).assertIsDisplayed().assertIsSelected()
+        composeRule.onNodeWithTag(learnTopicRowTag(LearnScreen.People)).assertIsNotSelected()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/learn_tour_screens_amoled.png")
+        composeRule.onNodeWithTag(learnTopicRowTag(LearnScreen.Send)).performClick()
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.onNodeWithText("Send more than text").assertIsDisplayed()
+        composeRule.onNodeWithText("5 of 12").assertIsDisplayed()
+        // Next continues in order from wherever the reader jumped.
+        next()
+        composeRule.onNodeWithText("Speak, listen, translate").assertIsDisplayed()
     }
 
     @Test
-    fun catalogTopicLight() {
-        composeRule.setContent {
-            ShotsTheme(darkTheme = false) {
-                LearnWhiteNoiseScreen(onBack = {}, onShareProfile = {}, openSetting = { { } })
-            }
-        }
-        jumpTo(LearnTopic.VoiceMessages)
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/learn_tour_voice_light.png")
+    fun rowsOpenTheirSettingsPage() {
+        showTour()
+        jumpTo(LearnScreen.Voice)
+        composeRule.onNodeWithText("speak instead of typing", substring = true).performClick()
+        jumpTo(LearnScreen.Privacy)
+        composeRule.onNodeWithText("Block someone", substring = true).performClick()
+        assertEquals(listOf(SettingsDetail.Composer, SettingsDetail.BlockedUsers), opened)
+    }
+
+    @Test
+    fun rowsWithoutAnAvailablePageDoNothing() {
+        showTour(settingsAvailable = false)
+        jumpTo(LearnScreen.Voice)
+        composeRule.onNodeWithText("speak instead of typing", substring = true).assertHasNoClickAction()
+        composeRule.onNodeWithText("Offline Translator", substring = true).assertHasClickAction()
+        assertEquals(emptyList<SettingsDetail>(), opened)
+    }
+
+    @Test
+    fun linkRowsOpenTheirPageAndSurviveAMissingBrowser() {
+        showTour()
+        jumpTo(LearnScreen.Marmot)
+        val apps = composeRule.onNodeWithText("chat with you from any Marmot app", substring = true)
+        apps.performClick()
+        assertEquals(listOf(WhiteNoiseUrls.MARMOT_APPS), openedUris)
+        refuseUri = true
+        apps.performClick()
+        composeRule.onNodeWithText("Built on Marmot").assertIsDisplayed()
+    }
+
+    @Test
+    fun closeLeavesFromAnyScreen() {
+        showTour()
+        jumpTo(LearnScreen.Account)
+        composeRule.onNodeWithTag(LEARN_CLOSE_BUTTON_TAG).performClick()
+        assertEquals(1, closed)
+    }
+
+    @Test
+    fun screenRtlLargeFont() {
+        showTour(rtl = true, fontScale = 2f)
+        jumpTo(LearnScreen.Account)
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/learn_tour_account_rtl_large_font.png")
+    }
+
+    @Test
+    fun screenLight() {
+        showTour(darkTheme = false)
+        jumpTo(LearnScreen.Send)
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/learn_tour_send_light.png")
     }
 }

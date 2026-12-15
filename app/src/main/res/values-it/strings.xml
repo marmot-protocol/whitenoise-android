@@ -2963,12 +2963,7 @@
     <string name="first_run_instant_setup">Puoi già chattare. Sì, tutto qui.</string>
     <string name="first_run_quick_tour">Fai un breve tour</string>
     <string name="first_run_learn_title">Messaggi privati senza complicazioni</string>
-    <string name="first_run_learn_intro">Chatta con gli amici o crea un gruppo. I tuoi messaggi sono protetti dalla crittografia end-to-end. Non servono né numero di telefono né email.</string>
     <string name="learn_example_coffee">Prenoto un tavolo per noi.</string>
-    <string name="first_run_learn_share">Mostra il tuo codice QR o invia il link al tuo profilo. Così i tuoi amici possono scriverti senza conoscere il tuo numero di telefono.</string>
-    <string name="first_run_learn_find">Tocca «Trova persone» nella schermata iniziale per scansionare un codice QR, incollare un link o cercare per nome.</string>
-    <string name="first_run_learn_groups">Organizzi una festa a sorpresa? Tocca «Nuovo gruppo» e scegli chi invitare. Solo i membri del gruppo possono leggere i messaggi.</string>
-    <string name="first_run_learn_actions">%1$s per rispondere. Tieni premuto per reagire.</string>
     <string name="first_run_change_name">Cambia nome</string>
     <string name="first_run_find_people">Trova persone</string>
     <string name="first_run_share_contact">Condividi il tuo contatto</string>

@@ -35,8 +35,9 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.FOCUSED_OVERLAY_FRAME
 import dev.ipf.whitenoise.android.ui.settings.AccountScreen
 import dev.ipf.whitenoise.android.ui.settings.ChatsScreen
 import dev.ipf.whitenoise.android.ui.settings.HelpSupportScreen
+import dev.ipf.whitenoise.android.ui.settings.LEARN_NEXT_BUTTON_TAG
 import dev.ipf.whitenoise.android.ui.settings.LEARN_TOPICS_LIST_TAG
-import dev.ipf.whitenoise.android.ui.settings.LearnTopic
+import dev.ipf.whitenoise.android.ui.settings.LearnScreen
 import dev.ipf.whitenoise.android.ui.settings.LearnWhiteNoiseScreen
 import dev.ipf.whitenoise.android.ui.settings.NotificationDeliveryScreen
 import dev.ipf.whitenoise.android.ui.settings.NotificationSoundsScreen
@@ -120,9 +121,9 @@ class SettingsHubScreenshotTest : ShotsRobolectricTest() {
             "learn_white_noise_amoled",
             ShotsLook.Amoled,
             afterCapture = {
-                advanceWalkthrough("Find someone", "learn_white_noise_connect_amoled")
-                advanceWalkthrough("Make a private group", "learn_white_noise_groups_amoled")
-                advanceWalkthrough("Reply or react", "learn_white_noise_actions_amoled")
+                advanceWalkthrough("Find your people")
+                advanceWalkthrough("Talk in groups")
+                advanceWalkthrough("Reply, react and more")
                 composeRule.onNodeWithText("I’ll save us a table.").assertExists()
                 composeRule.onNodeWithText("10:24", useUnmergedTree = true).assertExists()
                 composeRule.onNodeWithText("10:25", useUnmergedTree = true).assertExists()
@@ -149,41 +150,31 @@ class SettingsHubScreenshotTest : ShotsRobolectricTest() {
                 composeRule.onNodeWithText("Demo contact").assertDoesNotExist()
                 example.performTouchInput { swipeRight() }
                 composeRule.onNodeWithText("Demo contact").assertExists()
-                advanceWalkthrough(
-                    "Edit or delete a message",
-                    "learn_white_noise_messaging_amoled",
-                    next = "Next: Messaging",
-                )
+                advanceWalkthrough("Send more than text")
                 composeRule.onNodeWithText("All topics").performClick()
                 composeRule.mainClock.advanceTimeBy(600)
                 composeRule
                     .onNodeWithTag(LEARN_TOPICS_LIST_TAG)
-                    .performScrollToNode(hasTestTag(learnTopicRowTag(LearnTopic.Interop)))
-                composeRule.onNodeWithTag(learnTopicRowTag(LearnTopic.Interop)).performClick()
+                    .performScrollToNode(hasTestTag(learnTopicRowTag(LearnScreen.Marmot)))
+                composeRule.onNodeWithTag(learnTopicRowTag(LearnScreen.Marmot)).performClick()
                 composeRule.mainClock.advanceTimeBy(600)
-                composeRule.onNodeWithText("Explore Marmot apps").assertExists()
-                composeRule.onRoot().captureRoboImage("src/test/snapshots/learn_white_noise_marmot_amoled.png")
+                composeRule.onNodeWithText("Built on Marmot").assertExists()
             },
         ) {
-            LearnWhiteNoiseScreen(onBack = {}, onShareProfile = {})
+            LearnWhiteNoiseScreen(onBack = {}, openSetting = { { } })
         }
 
     @Test
     @Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
     fun firstRunWalkthroughRtlLargeFont() =
         capture("learn_white_noise_rtl_large_font", ShotsLook.LargeRtl) {
-            LearnWhiteNoiseScreen(onBack = {}, onShareProfile = {})
+            LearnWhiteNoiseScreen(onBack = {}, openSetting = { { } })
         }
 
-    private fun advanceWalkthrough(
-        label: String,
-        snapshot: String,
-        next: String = "Next",
-    ) {
-        composeRule.onNodeWithText(next).performClick()
+    private fun advanceWalkthrough(title: String) {
+        composeRule.onNodeWithTag(LEARN_NEXT_BUTTON_TAG).performClick()
         composeRule.mainClock.advanceTimeBy(600)
-        composeRule.onNodeWithText(label).assertExists()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/$snapshot.png")
+        composeRule.onNodeWithText(title).assertExists()
     }
 
     @Test fun soundsLight() = capture("notification_sounds_light") { NotificationSoundsScreen(it, {}) }

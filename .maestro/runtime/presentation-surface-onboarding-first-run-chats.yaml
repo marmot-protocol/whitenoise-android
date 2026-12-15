@@ -26,15 +26,15 @@ name: presentation-surface-onboarding-first-run-chats
 - tapOn:
     id: first_run.learn
 - assertVisible: "Private messaging, made simple"
-- tapOn: Next
-- assertVisible: Share your profile
-- assertNotVisible: Open Share & connect
-- tapOn: Next
-- assertVisible: Find someone
-- tapOn: Next
-- assertVisible: Make a private group
-- tapOn: Next
-- assertVisible: Reply or react
+- tapOn:
+    id: learn.next
+- assertVisible: Find your people
+- tapOn:
+    id: learn.next
+- assertVisible: Talk in groups
+- tapOn:
+    id: learn.next
+- assertVisible: "Reply, react and more"
 - scrollUntilVisible:
     element:
       text: "See you tomorrow!"

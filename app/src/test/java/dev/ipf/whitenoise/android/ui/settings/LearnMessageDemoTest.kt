@@ -97,13 +97,13 @@ class LearnMessageDemoTest {
         val restoration = StateRestorationTester(rule)
         restoration.setContent {
             WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                LearnWhiteNoiseScreen(onBack = {}, onShareProfile = null)
+                LearnWhiteNoiseScreen(onBack = {})
             }
         }
 
         fun advanceToPractice() {
-            repeat(4) {
-                rule.onNodeWithText("Next").performClick()
+            repeat(3) {
+                rule.onNodeWithTag(LEARN_NEXT_BUTTON_TAG).performClick()
                 rule.mainClock.advanceTimeBy(900)
             }
         }
@@ -118,7 +118,7 @@ class LearnMessageDemoTest {
         rule.onNodeWithText("Coffee at noon?").performTouchInput { swipeRight() }
         rule.mainClock.advanceTimeBy(900)
         rule.onAllNodesWithText("Coffee at noon?").assertCountEquals(2)
-        repeat(4) {
+        repeat(3) {
             rule.onNodeWithTag(WHITE_NOISE_TOP_BAR_BACK_TAG).performClick()
             rule.mainClock.advanceTimeBy(900)
         }

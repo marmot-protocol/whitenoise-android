@@ -14,13 +14,16 @@ name: settings-help-support
 - assertVisible:
     id: "settings.help_support.group"
 - tapOn: "Learn White Noise"
-- assertVisible: "Share your profile"
-- tapOn: "Next"
-- assertVisible: "Find someone"
-- tapOn: "Next"
-- assertVisible: "Make a private group"
-- tapOn: "Next"
-- assertVisible: "Reply or react"
+- assertVisible: "Private messaging, made simple"
+- tapOn:
+    id: "learn.next"
+- assertVisible: "Find your people"
+- tapOn:
+    id: "learn.next"
+- assertVisible: "Talk in groups"
+- tapOn:
+    id: "learn.next"
+- assertVisible: "Reply, react and more"
 - scrollUntilVisible:
     element:
       text: "See you tomorrow!"
@@ -29,9 +32,21 @@ name: settings-help-support
 - longPressOn: "See you tomorrow!"
 - tapOn: "Reply"
 - assertVisible: "Demo contact"
-- tapOn: "Next"
-- assertVisible: "Chat across apps"
-- assertVisible: "Explore Marmot apps"
+- tapOn:
+    id: "learn.topics"
+- assertVisible:
+    id: "learn.topicsList"
+- assertVisible:
+    id: "learn.topic.Reply"
+- tapOn:
+    id: "learn.topic.Send"
+- assertVisible: "Send more than text"
+- repeat:
+    times: 7
+    commands:
+      - tapOn:
+          id: "learn.next"
+- assertVisible: "Keep exploring"
 - tapOn: "Done"
 - assertVisible:
     id: "settings.help_support.group"

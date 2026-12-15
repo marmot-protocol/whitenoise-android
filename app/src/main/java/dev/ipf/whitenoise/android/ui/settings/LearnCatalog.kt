@@ -3,358 +3,190 @@ package dev.ipf.whitenoise.android.ui.settings
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.WhiteNoiseUrls
+import dev.ipf.whitenoise.android.translation.OFFLINE_TRANSLATOR_ZAPSTORE_URL
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 
-/** The tour's chapters, in reading order. Each topic belongs to exactly one. */
-internal enum class LearnChapter(
-    @param:StringRes val title: Int,
-) {
-    Basics(R.string.learn_chapter_basics),
-    Messaging(R.string.learn_chapter_messaging),
-    VoiceLanguage(R.string.learn_chapter_voice_language),
-    Organize(R.string.learn_chapter_organize),
-    Media(R.string.learn_chapter_media),
-    Privacy(R.string.learn_chapter_privacy),
-    Profiles(R.string.learn_chapter_profiles),
-    Personalize(R.string.learn_chapter_personalize),
-    Beyond(R.string.learn_chapter_beyond),
-}
+/**
+ * One line on a tour screen: a feature icon and a sentence whose key words are marked with `<b>`. A row with a
+ * [setting] opens it where that page is available, and a row with a [url] opens the page in a browser. A
+ * [swipeToReply] sentence starts with its `%1$s` placeholder, filled with the swipe that replies in the current
+ * layout direction.
+ */
+internal data class LearnRow(
+    @param:DrawableRes val icon: Int,
+    @param:StringRes val text: Int,
+    val setting: SettingsDetail? = null,
+    val url: String? = null,
+    val swipeToReply: Boolean = false,
+)
 
 /**
- * One page of the tour. Declaration order is reading order, and a chapter's topics stay together.
- * [artwork] replaces the [icon] badge on the page; [setting] is the Settings page that controls the topic.
+ * One screen of the tour, in reading order: a hero, a title, an optional [lead] sentence and a few [rows]. The
+ * hero is [artwork], tinted like text when it is the White Noise [mark], or the practice chat when [artwork] is
+ * null. [icon] marks the screen in the screen list.
  */
-internal enum class LearnTopic(
-    val chapter: LearnChapter,
+internal enum class LearnScreen(
     @param:StringRes val title: Int,
-    @param:StringRes val body: Int,
     @param:DrawableRes val icon: Int,
-    @param:DrawableRes val artwork: Int? = null,
-    @param:StringRes val firstRunBody: Int = body,
-    val setting: SettingsDetail? = null,
+    @param:DrawableRes val artwork: Int?,
+    val rows: List<LearnRow> = emptyList(),
+    @param:StringRes val lead: Int? = null,
+    val mark: Boolean = false,
 ) {
     Welcome(
-        LearnChapter.Basics,
         R.string.first_run_learn_title,
-        R.string.first_run_learn_intro,
         R.drawable.ic_white_noise_mark,
-        artwork = R.drawable.ic_white_noise_mark,
+        R.drawable.ic_white_noise_mark,
+        lead = R.string.learn_screen_welcome_lead,
+        mark = true,
     ),
-    Invite(
-        LearnChapter.Basics,
-        R.string.learn_share_title,
-        R.string.learn_share_body,
-        R.drawable.ic_settings_qr_code_2,
-        artwork = R.drawable.learn_share,
-        firstRunBody = R.string.first_run_learn_share,
-    ),
-    Connect(
-        LearnChapter.Basics,
-        R.string.learn_find_title,
-        R.string.learn_find_body,
+    People(
+        R.string.learn_screen_people_title,
         R.drawable.ic_qr_code_scanner,
-        artwork = R.drawable.learn_connect,
-        firstRunBody = R.string.first_run_learn_find,
+        R.drawable.learn_connect,
+        listOf(
+            LearnRow(R.drawable.ic_settings_qr_code_2, R.string.learn_screen_people_share, SettingsDetail.ShareConnect),
+            LearnRow(R.drawable.ic_qr_code_scanner, R.string.learn_screen_people_find),
+            LearnRow(R.drawable.ic_group_add, R.string.learn_screen_people_invite),
+            LearnRow(R.drawable.ic_person, R.string.learn_screen_people_profile, SettingsDetail.Profile),
+        ),
     ),
     Groups(
-        LearnChapter.Basics,
-        R.string.learn_group_title,
-        R.string.learn_group_body,
+        R.string.learn_screen_groups_title,
         R.drawable.ic_group_add,
-        artwork = R.drawable.learn_groups,
-        firstRunBody = R.string.first_run_learn_groups,
+        R.drawable.learn_groups,
+        listOf(
+            LearnRow(R.drawable.ic_group_add, R.string.learn_screen_groups_start),
+            LearnRow(R.drawable.ic_add, R.string.learn_screen_groups_add),
+            LearnRow(R.drawable.ic_alternate_email, R.string.learn_screen_groups_mention),
+            LearnRow(R.drawable.ic_playlist_add_check, R.string.learn_screen_groups_poll),
+        ),
     ),
-    Actions(
-        LearnChapter.Basics,
-        R.string.learn_actions_title,
-        R.string.learn_actions_body,
+    Reply(
+        R.string.learn_screen_reply_title,
         R.drawable.ic_reply,
-        artwork = R.drawable.learn_actions,
-        firstRunBody = R.string.first_run_learn_actions,
-        setting = SettingsDetail.Gestures,
+        artwork = null,
+        listOf(
+            LearnRow(
+                R.drawable.ic_reply,
+                R.string.learn_screen_reply_swipe,
+                SettingsDetail.Gestures,
+                swipeToReply = true,
+            ),
+            LearnRow(R.drawable.ic_edit, R.string.learn_screen_reply_edit),
+            LearnRow(R.drawable.ic_forward, R.string.learn_screen_reply_forward),
+        ),
     ),
-    EditDelete(
-        LearnChapter.Messaging,
-        R.string.learn_edit_title,
-        R.string.learn_edit_body,
-        R.drawable.ic_edit,
-    ),
-    Forward(
-        LearnChapter.Messaging,
-        R.string.learn_forward_title,
-        R.string.learn_forward_body,
-        R.drawable.ic_forward,
-    ),
-    Select(
-        LearnChapter.Messaging,
-        R.string.learn_select_title,
-        R.string.learn_select_body,
-        R.drawable.ic_select_all,
-    ),
-    Attach(
-        LearnChapter.Messaging,
-        R.string.learn_attach_title,
-        R.string.learn_attach_body,
-        R.drawable.ic_add,
-    ),
-    Polls(
-        LearnChapter.Messaging,
-        R.string.learn_polls_title,
-        R.string.learn_polls_body,
-        R.drawable.ic_playlist_add_check,
-    ),
-    Mentions(
-        LearnChapter.Messaging,
-        R.string.learn_mentions_title,
-        R.string.learn_mentions_body,
-        R.drawable.ic_alternate_email,
-    ),
-    KeepOnScreen(
-        LearnChapter.Messaging,
-        R.string.learn_keep_title,
-        R.string.learn_keep_body,
-        R.drawable.ic_floating_message,
-    ),
-    SearchChat(
-        LearnChapter.Messaging,
-        R.string.learn_search_chat_title,
-        R.string.learn_search_chat_body,
-        R.drawable.ic_search,
-    ),
-    Disappearing(
-        LearnChapter.Messaging,
-        R.string.learn_disappearing_title,
-        R.string.learn_disappearing_body,
-        R.drawable.ic_timer,
-        setting = SettingsDetail.DevicePrivacy,
-    ),
-    VoiceMessages(
-        LearnChapter.VoiceLanguage,
-        R.string.learn_voice_title,
-        R.string.learn_voice_body,
-        R.drawable.ic_voice_note,
-        setting = SettingsDetail.VoiceNotes,
-    ),
-    Transcribe(
-        LearnChapter.VoiceLanguage,
-        R.string.learn_transcribe_title,
-        R.string.learn_transcribe_body,
-        R.drawable.ic_text_fields,
-        setting = SettingsDetail.VoiceNotes,
-    ),
-    Dictation(
-        LearnChapter.VoiceLanguage,
-        R.string.learn_dictation_title,
-        R.string.learn_dictation_body,
-        R.drawable.ic_mic,
-        setting = SettingsDetail.Dictation,
-    ),
-    ReadAloud(
-        LearnChapter.VoiceLanguage,
-        R.string.learn_read_aloud_title,
-        R.string.learn_read_aloud_body,
-        R.drawable.ic_text_to_speech,
-        setting = SettingsDetail.TextToSpeech,
-    ),
-    Translate(
-        LearnChapter.VoiceLanguage,
-        R.string.learn_translate_title,
-        R.string.learn_translate_body,
-        R.drawable.ic_translate,
-        setting = SettingsDetail.Translation,
-    ),
-    TranslateDraft(
-        LearnChapter.VoiceLanguage,
-        R.string.learn_translate_draft_title,
-        R.string.learn_translate_draft_body,
-        R.drawable.ic_keyboard,
-    ),
-    Language(
-        LearnChapter.VoiceLanguage,
-        R.string.learn_language_title,
-        R.string.learn_language_body,
-        R.drawable.ic_language,
-        setting = SettingsDetail.Language,
-    ),
-    Folders(
-        LearnChapter.Organize,
-        R.string.learn_folders_title,
-        R.string.learn_folders_body,
-        R.drawable.ic_folder,
-        setting = SettingsDetail.ChatFolders,
-    ),
-    PinMuteArchive(
-        LearnChapter.Organize,
-        R.string.learn_pin_mute_title,
-        R.string.learn_pin_mute_body,
-        R.drawable.ic_push_pin,
-        setting = SettingsDetail.Gestures,
-    ),
-    SearchAll(
-        LearnChapter.Organize,
-        R.string.learn_search_all_title,
-        R.string.learn_search_all_body,
-        R.drawable.ic_filter_list,
-    ),
-    HomeShortcut(
-        LearnChapter.Organize,
-        R.string.learn_shortcut_title,
-        R.string.learn_shortcut_body,
-        R.drawable.ic_add_to_home_screen,
-    ),
-    PhotoEditor(
-        LearnChapter.Media,
-        R.string.learn_photo_editor_title,
-        R.string.learn_photo_editor_body,
-        R.drawable.ic_editor_crop,
-    ),
-    SharedMedia(
-        LearnChapter.Media,
-        R.string.learn_shared_media_title,
-        R.string.learn_shared_media_body,
+    Send(
+        R.string.learn_screen_send_title,
         R.drawable.ic_imagesmode,
+        R.drawable.learn_sendmore,
+        listOf(
+            LearnRow(R.drawable.ic_add, R.string.learn_screen_send_attach),
+            LearnRow(R.drawable.ic_voice_note, R.string.learn_screen_send_voice, SettingsDetail.VoiceNotes),
+            LearnRow(R.drawable.ic_editor_crop, R.string.learn_screen_send_edit),
+            LearnRow(R.drawable.ic_imagesmode, R.string.learn_screen_send_shared),
+        ),
     ),
-    DataStorage(
-        LearnChapter.Media,
-        R.string.learn_data_title,
-        R.string.learn_data_body,
-        R.drawable.ic_settings_hard_drive,
-        setting = SettingsDetail.Data,
+    Voice(
+        R.string.learn_screen_voice_title,
+        R.drawable.ic_translate,
+        R.drawable.learn_translate,
+        listOf(
+            LearnRow(R.drawable.ic_text_fields, R.string.learn_screen_voice_transcribe, url = OSTT_ZAPSTORE_URL),
+            LearnRow(R.drawable.ic_mic, R.string.learn_screen_voice_dictate, SettingsDetail.Composer),
+            LearnRow(R.drawable.ic_text_to_speech, R.string.learn_screen_voice_read, SettingsDetail.TextToSpeech),
+            LearnRow(
+                R.drawable.ic_translate,
+                R.string.learn_screen_voice_translate,
+                url = OFFLINE_TRANSLATOR_ZAPSTORE_URL,
+            ),
+            LearnRow(R.drawable.ic_keyboard, R.string.learn_screen_voice_write, SettingsDetail.Translation),
+        ),
     ),
-    KeyBackup(
-        LearnChapter.Privacy,
-        R.string.learn_key_backup_title,
-        R.string.learn_key_backup_body,
-        R.drawable.ic_settings_key,
-        setting = SettingsDetail.AccountKeys,
+    Organized(
+        R.string.learn_screen_organized_title,
+        R.drawable.ic_folder,
+        R.drawable.learn_organized,
+        listOf(
+            LearnRow(R.drawable.ic_search, R.string.learn_screen_organized_search),
+            LearnRow(R.drawable.ic_folder, R.string.learn_screen_organized_folders, SettingsDetail.ChatFolders),
+            LearnRow(R.drawable.ic_push_pin, R.string.learn_screen_organized_pin),
+            LearnRow(R.drawable.ic_add_to_home_screen, R.string.learn_screen_organized_home),
+        ),
     ),
-    AppLock(
-        LearnChapter.Privacy,
-        R.string.learn_app_lock_title,
-        R.string.learn_app_lock_body,
+    Privacy(
+        R.string.learn_screen_privacy_title,
         R.drawable.ic_lock,
-        setting = SettingsDetail.DevicePrivacy,
+        R.drawable.learn_share,
+        listOf(
+            LearnRow(R.drawable.ic_lock, R.string.learn_screen_privacy_lock, SettingsDetail.DevicePrivacy),
+            LearnRow(
+                R.drawable.ic_screenshot_monitor,
+                R.string.learn_screen_privacy_screenshots,
+                SettingsDetail.DevicePrivacy,
+            ),
+            LearnRow(R.drawable.ic_timer, R.string.learn_screen_privacy_disappearing),
+            LearnRow(
+                R.drawable.ic_visibility_off,
+                R.string.learn_screen_privacy_notifications,
+                SettingsDetail.Notifications,
+            ),
+            LearnRow(R.drawable.ic_block, R.string.learn_screen_privacy_block, SettingsDetail.BlockedUsers),
+        ),
     ),
-    NotificationPreviews(
-        LearnChapter.Privacy,
-        R.string.learn_previews_title,
-        R.string.learn_previews_body,
-        R.drawable.ic_visibility_off,
-        setting = SettingsDetail.Notifications,
+    Account(
+        R.string.learn_screen_account_title,
+        R.drawable.ic_settings_key,
+        R.drawable.learn_actions,
+        listOf(
+            LearnRow(R.drawable.ic_settings_key, R.string.learn_screen_account_key, SettingsDetail.AccountKeys),
+            LearnRow(
+                R.drawable.ic_settings_backup_restore,
+                R.string.learn_screen_account_history,
+                SettingsDetail.HistoryBackups,
+            ),
+            LearnRow(R.drawable.ic_devices, R.string.learn_screen_account_device, SettingsDetail.LinkedDevices),
+            LearnRow(R.drawable.ic_switch_account, R.string.learn_screen_account_profiles),
+        ),
     ),
-    Block(
-        LearnChapter.Privacy,
-        R.string.learn_block_title,
-        R.string.learn_block_body,
-        R.drawable.ic_block,
-        setting = SettingsDetail.BlockedUsers,
-    ),
-    Report(
-        LearnChapter.Privacy,
-        R.string.learn_report_title,
-        R.string.learn_report_body,
-        R.drawable.ic_gpp_maybe,
-    ),
-    Profile(
-        LearnChapter.Profiles,
-        R.string.learn_profile_title,
-        R.string.learn_profile_body,
-        R.drawable.ic_person,
-        setting = SettingsDetail.Profile,
-    ),
-    MoreProfiles(
-        LearnChapter.Profiles,
-        R.string.learn_profiles_title,
-        R.string.learn_profiles_body,
-        R.drawable.ic_switch_account,
-    ),
-    Signer(
-        LearnChapter.Profiles,
-        R.string.learn_signer_title,
-        R.string.learn_signer_body,
-        R.drawable.ic_admin_panel_settings,
-    ),
-    Devices(
-        LearnChapter.Profiles,
-        R.string.learn_devices_title,
-        R.string.learn_devices_body,
-        R.drawable.ic_devices,
-        setting = SettingsDetail.LinkedDevices,
-    ),
-    HistoryBackup(
-        LearnChapter.Profiles,
-        R.string.learn_history_title,
-        R.string.learn_history_body,
-        R.drawable.ic_settings_backup_restore,
-        setting = SettingsDetail.HistoryBackups,
-    ),
-    Appearance(
-        LearnChapter.Personalize,
-        R.string.learn_appearance_title,
-        R.string.learn_appearance_body,
+    Yours(
+        R.string.learn_screen_yours_title,
         R.drawable.ic_palette,
-        setting = SettingsDetail.Appearance,
+        R.drawable.learn_yours,
+        listOf(
+            LearnRow(R.drawable.ic_search, R.string.learn_screen_yours_search),
+            LearnRow(R.drawable.ic_palette, R.string.learn_screen_yours_look, SettingsDetail.Appearance),
+            LearnRow(R.drawable.ic_language, R.string.learn_screen_yours_language, SettingsDetail.Language),
+            LearnRow(R.drawable.ic_tune, R.string.learn_screen_yours_chats, SettingsDetail.Chats),
+            LearnRow(
+                R.drawable.ic_notifications_active,
+                R.string.learn_screen_yours_notifications,
+                SettingsDetail.Notifications,
+            ),
+        ),
     ),
-    Swipes(
-        LearnChapter.Personalize,
-        R.string.learn_swipes_title,
-        R.string.learn_swipes_body,
-        R.drawable.ic_swipe,
-        setting = SettingsDetail.Gestures,
-    ),
-    Notifications(
-        LearnChapter.Personalize,
-        R.string.learn_notifications_title,
-        R.string.learn_notifications_body,
-        R.drawable.ic_notifications_active,
-        setting = SettingsDetail.Notifications,
-    ),
-    Toolbar(
-        LearnChapter.Personalize,
-        R.string.learn_toolbar_title,
-        R.string.learn_toolbar_body,
-        R.drawable.ic_tune,
-        setting = SettingsDetail.Chats,
-    ),
-    CustomEmoji(
-        LearnChapter.Personalize,
-        R.string.learn_emoji_title,
-        R.string.learn_emoji_body,
-        R.drawable.ic_mood,
-        setting = SettingsDetail.CustomEmoji,
-    ),
-    AiAgents(
-        LearnChapter.Beyond,
-        R.string.learn_agents_title,
-        R.string.learn_agents_body,
-        R.drawable.ic_ai_agents,
-        setting = SettingsDetail.AiAgents,
-    ),
-    Relays(
-        LearnChapter.Beyond,
-        R.string.learn_relays_title,
-        R.string.learn_relays_body,
-        R.drawable.ic_dns,
-        setting = SettingsDetail.Relays,
-    ),
-    Help(
-        LearnChapter.Beyond,
-        R.string.learn_help_title,
-        R.string.learn_help_body,
-        R.drawable.ic_help,
-        setting = SettingsDetail.HelpSupport,
-    ),
-    Interop(
-        LearnChapter.Beyond,
-        R.string.learn_marmot_title,
-        R.string.learn_marmot_body,
+    Marmot(
+        R.string.learn_screen_marmot_title,
         R.drawable.ic_forum,
-        artwork = R.drawable.learn_marmot,
+        R.drawable.learn_marmot,
+        listOf(
+            LearnRow(R.drawable.ic_white_noise_mark, R.string.learn_screen_marmot_protocol),
+            LearnRow(R.drawable.ic_group_add, R.string.learn_screen_marmot_apps, url = WhiteNoiseUrls.MARMOT_APPS),
+            LearnRow(R.drawable.ic_dns, R.string.learn_screen_marmot_relays, SettingsDetail.Relays),
+            LearnRow(R.drawable.ic_code, R.string.learn_screen_marmot_build, url = WhiteNoiseUrls.AWESOME_MARMOT),
+        ),
+    ),
+    Explore(
+        R.string.learn_screen_explore_title,
+        R.drawable.ic_help,
+        R.drawable.ic_white_noise_mark,
+        listOf(
+            LearnRow(R.drawable.ic_help, R.string.learn_screen_explore_hold),
+            LearnRow(R.drawable.ic_ai_agents, R.string.learn_screen_explore_agents, SettingsDetail.AiAgents),
+            LearnRow(R.drawable.ic_support_agent, R.string.learn_screen_explore_help, SettingsDetail.HelpSupport),
+        ),
+        mark = true,
     ),
 }
-
-/** Topics in reading order: chapter order first, then declaration order within a chapter. */
-internal fun learnTopics(firstRun: Boolean): List<LearnTopic> =
-    LearnTopic.entries
-        .filter { firstRun || it != LearnTopic.Welcome }
-        .sortedBy { it.chapter.ordinal }

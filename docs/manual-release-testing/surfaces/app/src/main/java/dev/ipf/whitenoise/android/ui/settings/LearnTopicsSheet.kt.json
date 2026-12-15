@@ -22,14 +22,6 @@
         ]
       },
       {
-        "surface": "R.string.learn_chapter_seen",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnTopicsSheet.kt",
-        "anchor": "R.string.learn_chapter_seen",
-        "test_ids": [
-          "SET-101"
-        ]
-      },
-      {
         "surface": "R.string.learn_topic_current",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnTopicsSheet.kt",
         "anchor": "R.string.learn_topic_current",
