@@ -175,6 +175,7 @@ private suspend fun saveMessageDocumentAttachment(
             attachmentIndex = attachmentIndex,
             reference = reference,
             retained = retained,
+            requireVerification = false,
         )
     return saveDocumentWithFallback(
         context = context.androidContext,

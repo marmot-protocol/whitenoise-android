@@ -33,6 +33,7 @@ internal fun AgentLabAvatar(
     size: Dp,
     modifier: Modifier = Modifier,
     labMark: Boolean = true,
+    fallbackMark: AgentFallbackMark? = null,
 ) {
     val lab = entry.lab?.takeIf { labMark }
     if (lab == null) {
@@ -44,6 +45,8 @@ internal fun AgentLabAvatar(
                 pictureUrl = entry.pictureUrl,
                 pictureDomain = AvatarImageLoader.publicProfiles(),
                 allowRemoteFetch = entry.allowRemoteAvatarFetch,
+                monogramOverride = fallbackMark?.monogram,
+                paletteIndexOverride = fallbackMark?.paletteIndex,
             )
         }
         return

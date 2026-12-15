@@ -58,7 +58,7 @@ class ChatListReconnectIntegrationTest {
             awaitChatListCondition { subscription.nextUpdateStarted.isCompleted }
             diagnostics.networkRestored(7L)
             diagnostics.attemptStarted(7L, 1)
-            diagnostics.catchUpSucceeded(7L, 1)
+            diagnostics.catchUpReturned(7L, 1)
             subscription.emit(
                 ChatListSubscriptionUpdateFfi.Row(
                     row = notificationChatListRow(),
@@ -75,7 +75,7 @@ class ChatListReconnectIntegrationTest {
             val phases = diagnostics.samples().filter { it.generation == 7L }.map { it.phase }
             assertEquals(1uL, controller.items.single().unreadCount)
             assertTrue(
-                phases.indexOf(PerformancePhase.CURRENT_REPLAY_COMPLETE) <
+                phases.indexOf(PerformancePhase.ACCOUNT_CATCH_UP_RETURNED) <
                     phases.indexOf(PerformancePhase.CHAT_LIST_SUBSCRIPTION_RECEIVED),
             )
             assertTrue(

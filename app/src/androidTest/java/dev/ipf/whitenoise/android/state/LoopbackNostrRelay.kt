@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import android.os.SystemClock
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
@@ -16,6 +17,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
 /**
@@ -37,6 +39,10 @@ internal class LoopbackNostrRelay(
     private val publications = mutableListOf<JSONObject>()
     private val requests = mutableListOf<JSONObject>()
     private val clients = ConcurrentHashMap.newKeySet<Client>()
+    private val clientHistory = mutableListOf<Client>()
+
+    /** Parks new HTTP/WebSocket handshakes until released so a participant stays offline without 503 backoff. */
+    @Volatile var connectionHold: ConnectionHold? = null
 
     /** Test-controlled visibility models an advertised outbox without a discovery-only package. */
     @Volatile var hiddenKinds: Set<Int> = emptySet()
@@ -61,6 +67,15 @@ internal class LoopbackNostrRelay(
 
     /** Leaves queries for one kind unanswered until the hold is closed, as a relay that answers history late. */
     @Volatile var historyHold: HistoryHold? = null
+
+    /** Holds stored and live deliveries for one Nostr `#h` group tag while other chats flow freely. */
+    @Volatile var groupDeliveryHold: GroupDeliveryHold? = null
+
+    /** Count of completed WebSocket client handshakes so fixtures can independently observe reconnects. */
+    val acceptedConnections = AtomicInteger()
+
+    /** Monotonic `elapsedRealtime()` timestamp of the latest completed WebSocket client handshake. */
+    val lastConnectionAcceptedAtMillis = AtomicLong(0L)
 
     /** Clamps every filter's result count, as deployed strfry silently clamps REQ limits to 500. */
     @Volatile var requestLimitClamp: Int? = null
@@ -167,6 +182,21 @@ internal class LoopbackNostrRelay(
         java.util.concurrent.atomic
             .AtomicLong()
 
+    /** Bounded handshake barrier; closing the hold or fixture always unblocks parked connections. */
+    class ConnectionHold : Closeable {
+        private val released = CountDownLatch(1)
+
+        /** Waits until relay access is restored or the fixture closes. */
+        fun awaitRelease() {
+            released.await(30, TimeUnit.SECONDS)
+        }
+
+        /** Releases every parked handshake immediately. */
+        override fun close() {
+            released.countDown()
+        }
+    }
+
     /** Bounded network barrier; closing the fixture always releases blocked clients. */
     class PackageReadHold(
         val author: String,
@@ -234,6 +264,112 @@ internal class LoopbackNostrRelay(
         }
     }
 
+    /**
+     * Holds stored and live events for one Nostr `#h` group tag without delaying traffic in other chats.
+     * Closing the hold stamps its monotonic release time and flushes every held event to matching live subscriptions.
+     */
+    inner class GroupDeliveryHold(
+        val kind: Int,
+        val groupTag: String,
+    ) : Closeable {
+        private val held = LinkedHashMap<String, JSONObject>()
+
+        @Volatile var released = false
+            private set
+
+        @Volatile var releasedAtMillis: Long = 0L
+            private set
+
+        /** Number of distinct target-chat events currently held behind the relay barrier. */
+        val heldEventCount: Int get() = synchronized(this) { held.size }
+
+        /** Whether [event] belongs to the held kind and `#h` group tag while this hold is active. */
+        internal fun matchesHeld(event: JSONObject): Boolean {
+            val tags = if (released || event.optInt("kind") != kind) null else event.optJSONArray("tags")
+            return tags != null &&
+                (0 until tags.length()).any { index ->
+                    val tag = tags.optJSONArray(index)
+                    tag != null && tag.length() > 1 && tag.optString(0) == "h" && tag.optString(1) == groupTag
+                }
+        }
+
+        /** Records one held event while active; returns true if delivery should remain parked. */
+        internal fun parkEvent(event: JSONObject): Boolean =
+            synchronized(this) {
+                if (released || !matchesHeld(event)) {
+                    false
+                } else {
+                    held[event.getString("id")] = JSONObject(event.toString())
+                    true
+                }
+            }
+
+        /** Releases the hold, records monotonic release time, and delivers every held event to live subscribers. */
+        override fun close() {
+            val toDeliver =
+                synchronized(this) {
+                    if (released) return
+                    released = true
+                    releasedAtMillis = SystemClock.elapsedRealtime()
+                    held.values.toList().also { held.clear() }
+                }
+            toDeliver.forEach { event ->
+                clients.forEach { client -> runCatching { client.deliver(event) } }
+            }
+        }
+    }
+
+    /** Counts completed WebSocket handshakes attributed to [accountIdHex] via its kind-1059 `#p` subscription. */
+    fun acceptedConnectionsFor(accountIdHex: String): Int =
+        synchronized(lock) {
+            clientHistory.count { accountIdHex in it.attributedAccountIds }
+        }
+
+    /** Latest handshake timestamp among connections attributed to [accountIdHex], or 0 when none observed. */
+    fun lastConnectionAcceptedAtMillisFor(accountIdHex: String): Long =
+        synchronized(lock) {
+            clientHistory
+                .filter { accountIdHex in it.attributedAccountIds }
+                .maxOfOrNull { it.connectedAtMillis }
+                ?: 0L
+        }
+
+    /** Counts answered queries of [kind] for `#h` [groupTag] on connections attributed to [accountIdHex]. */
+    fun answeredGroupQueriesFor(
+        accountIdHex: String,
+        kind: Int,
+        groupTag: String,
+    ): Int =
+        synchronized(lock) {
+            clientHistory
+                .filter { accountIdHex in it.attributedAccountIds }
+                .sumOf { client ->
+                    client.answeredGroupQueries.count { it.first == kind && it.second == groupTag }
+                }
+        }
+
+    /** Counts answered queries of [kind] whose `#h` tag filter includes [groupTag]. */
+    fun answeredGroupQueries(
+        kind: Int,
+        groupTag: String,
+    ): Int =
+        answeredQueries(kind).count { (filters, _) ->
+            filters.any { filter ->
+                val tags = filter.optJSONArray("#h") ?: return@any false
+                (0 until tags.length()).any { tags.optString(it) == groupTag }
+            }
+        }
+
+    /** Number of currently connected WebSocket clients on this relay. */
+    fun activeClientCount(): Int = clients.size
+
+    /** Drops every open WebSocket client without shutting down the relay, simulating a severed transport. */
+    fun disconnectAllClients(): Long {
+        val cutAt = SystemClock.elapsedRealtime()
+        clients.toList().forEach(Client::close)
+        return cutAt
+    }
+
     /** Records every publication attempt, including repeated sends with the same event ID. */
     fun publicationAttempts(kind: Int): List<JSONObject> =
         synchronized(lock) {
@@ -275,14 +411,19 @@ internal class LoopbackNostrRelay(
     }
 
     /** Keeps query and live-delivery visibility identical for controlled negative fixtures. */
-    private fun visible(event: JSONObject): Boolean =
-        event.optInt("kind") !in hiddenKinds &&
+    private fun visible(event: JSONObject): Boolean {
+        val heldByGroup = groupDeliveryHold?.parkEvent(event) == true
+        return !heldByGroup &&
+            event.optInt("kind") !in hiddenKinds &&
             event.optString("id") !in hiddenEventIds &&
             event.optString("pubkey") !in hiddenAuthorsByKind[event.optInt("kind")].orEmpty()
+    }
 
     /** Stops accepting and drops every open connection. */
     override fun close() {
+        connectionHold?.close()
         packageReadHold?.close()
+        groupDeliveryHold?.close()
         runCatching { server.close() }
         clients.forEach(Client::close)
         clients.clear()
@@ -298,6 +439,8 @@ internal class LoopbackNostrRelay(
             val output = socket.getOutputStream()
             input.readHttpLine() ?: return
             val headers = generateSequence { input.readHttpLine()?.takeIf(String::isNotEmpty) }.toList()
+            connectionHold?.awaitRelease()
+            if (server.isClosed) return
             val key = headers.headerValue("sec-websocket-key")
             val limit = if (advertiseComparison) requestLimitClamp else advertisedMaxLimit
             val info = limit?.takeIf { headers.headerValue("accept")?.contains(NIP11_TYPE) == true }
@@ -329,6 +472,11 @@ internal class LoopbackNostrRelay(
         private val output: OutputStream,
     ) : Closeable {
         private val subscriptions = ConcurrentHashMap<String, List<JSONObject>>()
+        val attributedAccountIds: MutableSet<String> = ConcurrentHashMap.newKeySet()
+        val answeredGroupQueries = mutableListOf<Pair<Int, String>>()
+
+        @Volatile var connectedAtMillis: Long = 0L
+            private set
 
         /** Completes the handshake, then handles frames until the peer closes. */
         fun run(key: String) {
@@ -340,7 +488,12 @@ internal class LoopbackNostrRelay(
                 ).toByteArray(),
             )
             output.flush()
+            val now = SystemClock.elapsedRealtime()
+            connectedAtMillis = now
             clients += this
+            synchronized(lock) { clientHistory += this }
+            lastConnectionAcceptedAtMillis.set(now)
+            acceptedConnections.incrementAndGet()
             try {
                 readFrames()
             } catch (_: IOException) {
@@ -437,16 +590,29 @@ internal class LoopbackNostrRelay(
             )
         }
 
-        /** Records a query, then answers it now or parks the answer behind a [HistoryHold]. */
+        /** Records a query, attributes kind-1059 `#p` subscriptions to their account, then answers or parks. */
         private fun handleRequest(message: JSONArray) {
             val id = message.getString(1)
             val filters = (2 until message.length()).map(message::getJSONObject)
+            recordAccountAttribution(filters)
             synchronized(lock) { requests += filters.map { JSONObject(it.toString()) } }
             holdPackageRead(filters)
             val hold = historyHold
             val held = hold != null && filters.any { it.asksForKind(hold.kind) }
             if (held && checkNotNull(hold).park(holdKey(id)) { answer(id, filters) }) return
             answer(id, filters)
+        }
+
+        /** Attributes this WebSocket client to any account whose kind-1059 inbox `#p` filter it subscribes to. */
+        private fun recordAccountAttribution(filters: List<JSONObject>) {
+            filters.forEach { filter ->
+                if (filter.asksForKind(GIFT_WRAP_KIND)) {
+                    val pubkeys = filter.optJSONArray("#p") ?: return@forEach
+                    for (index in 0 until pubkeys.length()) {
+                        pubkeys.optString(index).takeIf(String::isNotBlank)?.let(attributedAccountIds::add)
+                    }
+                }
+            }
         }
 
         /** Whether this filter names [kind]. */
@@ -483,6 +649,16 @@ internal class LoopbackNostrRelay(
             }
             synchronized(lock) {
                 subscriptions[id] = filters
+                filters.forEach { filter ->
+                    val kinds = filter.optJSONArray("kinds") ?: return@forEach
+                    val tags = filter.optJSONArray("#h") ?: return@forEach
+                    for (k in 0 until kinds.length()) {
+                        val kind = kinds.getInt(k)
+                        for (t in 0 until tags.length()) {
+                            answeredGroupQueries += kind to tags.optString(t)
+                        }
+                    }
+                }
                 val query = "$id#${queryCounter.incrementAndGet()}"
                 answeredFilters[query] = filters.map { JSONObject(it.toString()) }
                 val answered = deliveriesBySubscription.getOrPut(query) { ConcurrentHashMap.newKeySet() }
@@ -598,6 +774,7 @@ internal class LoopbackNostrRelay(
         const val LENGTH_16 = 126
         const val LENGTH_64 = 127
         const val BYTE_MASK = 0xff
+        const val GIFT_WRAP_KIND = 1059
 
         /** A comparison for another account, route, or larger interval cannot satisfy the gap probe. */
         fun comparesCommit(

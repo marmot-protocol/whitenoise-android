@@ -21,10 +21,16 @@ internal interface AttachmentPlaintext : Closeable {
     /** Streams the complete plaintext into [output] without transferring resource ownership. */
     fun copyTo(output: OutputStream)
 
+    /** Returns a copy of this plaintext carrying MDK's verified document verdict. */
+    fun withVerification(verification: AttachmentVerificationFfi): AttachmentPlaintext = this
+
     class Bytes(
         val bytes: ByteArray,
+        override val verification: AttachmentVerificationFfi? = null,
     ) : AttachmentPlaintext {
         override val size: Long = bytes.size.toLong()
+
+        override fun withVerification(verification: AttachmentVerificationFfi) = Bytes(bytes, verification)
 
         /** Writes the bounded in-memory representation to [output]. */
         override fun copyTo(output: OutputStream) {
@@ -44,6 +50,8 @@ internal interface AttachmentPlaintext : Closeable {
 
         override val size: Long
             get() = file.length()
+
+        override fun withVerification(verification: AttachmentVerificationFfi) = Lease(lease, verification)
 
         /** Streams the owner-private lease without loading it into a second byte array. */
         override fun copyTo(output: OutputStream) {

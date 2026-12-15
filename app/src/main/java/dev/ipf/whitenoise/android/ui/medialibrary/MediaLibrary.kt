@@ -685,7 +685,7 @@ internal fun FileLibraryRow(
         }
 
     /** Materializes the row's document for opening or saving by streaming it, whatever its size. */
-    suspend fun fetchFile() =
+    suspend fun fetchFile(requireVerification: Boolean) =
         materializeDocumentFile(
             context = context,
             controller = controller,
@@ -693,6 +693,7 @@ internal fun FileLibraryRow(
             attachmentIndex = row.attachmentIndex,
             reference = row.reference,
             retained = retainedBytes(),
+            requireVerification = requireVerification,
         )
 
     Row(
@@ -719,29 +720,15 @@ internal fun FileLibraryRow(
                             retainedBytes() != null ||
                                 controller.hasCachedAttachmentAfterHydration(row.messageIdHex, row.attachmentIndex)
                         if (!downloaded) {
-                            downloadLibraryFile(appState) { fetchFile() }
-                            inFlight = false
-                            return@launch
+                            downloadLibraryFile(appState) { fetchFile(requireVerification = false) }
+                        } else {
+                            openLibraryFileRow(
+                                appState = appState,
+                                row = row,
+                                fetchFile = { fetchFile(requireVerification = retainedBytes() == null) },
+                                openAttachment = openAttachment,
+                            )
                         }
-                        val outcome =
-                            runCatchingCancellable {
-                                openAttachment(
-                                    fetchFile(),
-                                    row.reference.mediaType,
-                                    row.reference.fileName,
-                                    null,
-                                    null,
-                                )
-                            }.getOrElse { error ->
-                                appState.presentFailure(
-                                    R.string.media_couldnt_open,
-                                    "MEDIA_LIBRARY_FILE_OPEN",
-                                    error,
-                                )
-                                inFlight = false
-                                return@launch
-                            }
-                        appState.presentLibraryFileOpenOutcome(outcome)
                         inFlight = false
                     }
                 }.padding(8.dp),
@@ -802,7 +789,7 @@ internal fun FileLibraryRow(
                                 onClick = {
                                     scope.launch {
                                         saveLibraryFile(context, controller, appState, row, documentSaveFallback) {
-                                            fetchFile()
+                                            fetchFile(requireVerification = false)
                                         }
                                     }
                                 },

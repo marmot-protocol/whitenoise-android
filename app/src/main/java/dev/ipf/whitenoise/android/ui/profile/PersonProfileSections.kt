@@ -67,6 +67,23 @@ internal fun profileSheetPageDepth(
         else -> DEPTH_LAYER_THREE
     }
 
+/** Returns the parent page for Back from [page], or null when Back should dismiss the profile sheet. */
+internal fun profileSheetBackPage(
+    page: ProfileSheetPage,
+    pickerParent: ProfileSheetPage,
+    openGroupsInCommon: Boolean,
+): ProfileSheetPage? =
+    when (page) {
+        ProfileSheetPage.GROUPS_IN_COMMON -> if (openGroupsInCommon) null else ProfileSheetPage.GROUPS_HUB
+        ProfileSheetPage.PROFILE -> null
+        ProfileSheetPage.ADD_TO_GROUPS -> pickerParent
+        ProfileSheetPage.MAKE_ADMIN -> ProfileSheetPage.GROUPS_HUB
+        ProfileSheetPage.NOTIFICATIONS -> ProfileSheetPage.CONTACT_SETTINGS
+        ProfileSheetPage.CONTACT_SETTINGS,
+        ProfileSheetPage.GROUPS_HUB,
+        -> ProfileSheetPage.PROFILE
+    }
+
 /**
  * Layer 1 primary profile card (unheaded 1-line rows aligned with Regular Settings):
  * direct Add/Remove contact toggle plus Layer 2 hubs for Contact settings and Groups.
@@ -113,6 +130,7 @@ internal fun PersonProfilePrimaryGroup(
                 row,
                 stringResource(R.string.profile_contact_settings_title),
                 onOpenContactSettings,
+                subtitle = stringResource(R.string.profile_contact_settings_subtitle),
                 routeKey = ProfileSheetPage.CONTACT_SETTINGS,
                 enabled = !busy,
                 leading = { SettingsLeadingIcon(R.drawable.ic_tune) },
@@ -159,10 +177,37 @@ private fun ProfileGroupsCountTrailing(sharedGroupCount: Int) {
     }
 }
 
+/** Rendered title and optional value for the Contact settings private-details row (#5352). */
+internal data class ContactPrivateDetailsRowLabels(
+    val title: String,
+    val value: String?,
+)
+
+/**
+ * Chooses the rendered title and supporting value for the private-details row inside Contact settings:
+ * empty contacts use [addNicknameAndNotesLabel]; a saved nickname shows under [nicknameAndNotesLabel];
+ * notes without a nickname keep [notesSavedLabel].
+ */
+internal fun personProfilePrivateDetailsRowLabels(
+    contactNickname: String?,
+    hasPrivateNotes: Boolean,
+    nicknameAndNotesLabel: String,
+    addNicknameAndNotesLabel: String,
+    notesSavedLabel: String,
+): ContactPrivateDetailsRowLabels {
+    val nickname = contactNickname?.trim()?.takeIf { it.isNotEmpty() }
+    return when {
+        nickname != null -> ContactPrivateDetailsRowLabels(nicknameAndNotesLabel, nickname)
+        hasPrivateNotes -> ContactPrivateDetailsRowLabels(nicknameAndNotesLabel, notesSavedLabel)
+        else -> ContactPrivateDetailsRowLabels(addNicknameAndNotesLabel, null)
+    }
+}
+
 /** Layer 2 Contact settings screen: Notifications and Nickname & notes in one clean unheaded card. */
 @Composable
 internal fun PersonProfileContactSettingsScreen(
     notificationSummary: String?,
+    contactNickname: String? = null,
     hasPrivateNotes: Boolean,
     busy: Boolean,
     onNotifications: () -> Unit,
@@ -195,11 +240,19 @@ internal fun PersonProfileContactSettingsScreen(
                         }
                     }
                     row("private") { row ->
+                        val privateDetails =
+                            personProfilePrivateDetailsRowLabels(
+                                contactNickname = contactNickname,
+                                hasPrivateNotes = hasPrivateNotes,
+                                nicknameAndNotesLabel = stringResource(R.string.profile_nickname_and_notes),
+                                addNicknameAndNotesLabel = stringResource(R.string.profile_add_nickname_and_notes),
+                                notesSavedLabel = stringResource(R.string.profile_notes_saved),
+                            )
                         SettingsLink(
                             row,
-                            stringResource(R.string.profile_nickname_and_notes),
+                            privateDetails.title,
                             onPrivateDetails,
-                            value = if (hasPrivateNotes) stringResource(R.string.profile_notes_saved) else null,
+                            value = privateDetails.value,
                             enabled = !busy,
                             leading = { SettingsLeadingIcon(R.drawable.ic_edit) },
                             modifier = Modifier.testTag("person_profile.private_details"),
