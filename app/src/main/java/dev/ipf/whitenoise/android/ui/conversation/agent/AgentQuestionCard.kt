@@ -92,7 +92,7 @@ internal fun AgentQuestionCard(
                     ),
             )
         }
-        AgentQuestionFootnote(question, mode.secretBlocked, actions.groupChat)
+        AgentQuestionFootnote(question, mode, actions.groupChat)
         if (secretRefused) AgentQuestionNote(stringResource(R.string.agent_question_secret_refused))
         AgentRequestStatusLabel(actions)
         if (mode.showsSendButton) {
@@ -213,13 +213,15 @@ private fun AgentAskedQuestion(
 @Composable
 private fun AgentQuestionFootnote(
     question: AgentItemBody.Question,
-    secretBlocked: Boolean,
+    mode: AgentQuestionCardMode,
     groupChat: Boolean,
 ) {
     val anySecret = question.questions.any { it.secret }
     val note =
         when {
-            secretBlocked || question.answerViaMessage && anySecret -> R.string.agent_question_secret
+            mode.secretBlocked || question.answerViaMessage && anySecret -> R.string.agent_question_secret
+            groupChat && mode.insertDraft != null && question.questions.any { it.options.isNotEmpty() } ->
+                R.string.agent_question_mention_inserted
             question.answerViaMessage && groupChat -> R.string.agent_question_reply_mention
             question.answerViaMessage -> R.string.agent_question_reply_in_chat
             anySecret -> R.string.agent_question_secret_kept

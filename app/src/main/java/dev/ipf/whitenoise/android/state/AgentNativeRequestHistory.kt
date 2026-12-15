@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MessageTagFfi
+import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import kotlinx.coroutines.currentCoroutineContext
@@ -16,9 +17,20 @@ internal data class AgentRequestTarget(
     val isSession: Boolean = false,
 )
 
+/** The native timestamp is in Unix seconds. Fresh admissions start their wait at local acceptance. */
 internal data class AgentRequestAdmission(
     val eventId: String,
-)
+    val recordedAt: ULong? = null,
+) {
+    /** Bound clock skew to one wait and never grant a fresh window just for reopening the chat. */
+    fun remainingMillis(wallMillis: Long = System.currentTimeMillis()): Long {
+        val sent = recordedAt?.let(IdentityFormatter::epochMillis) ?: return AGENT_REPLY_TIMEOUT_MILLIS
+        val age = (wallMillis.coerceAtLeast(0L) - sent).coerceAtLeast(0L)
+        return (AGENT_REPLY_TIMEOUT_MILLIS - age).coerceAtLeast(0L)
+    }
+}
+
+internal const val AGENT_REPLY_TIMEOUT_MILLIS = 45_000L
 
 internal class AgentNativeRequestHistory(
     records: List<AppMessageRecordFfi>,
@@ -50,6 +62,12 @@ internal class AgentNativeRequestHistory(
             body.optString("value") == setting.value
     }
 
+    /** Deduplicate a tap against an active wait only. A retry must get a new event and token. */
+    fun reusableRequest(
+        target: AgentRequestTarget,
+        excluded: Set<String>,
+    ): AgentRequestAdmission? = outstanding(target)?.takeUnless { it.eventId in excluded || it.remainingMillis() == 0L }
+
     /** The newest unsettled, valid request this device sent for [target], or null when none is waiting. */
     fun outstanding(target: AgentRequestTarget): AgentRequestAdmission? =
         // Retention can prune the settlement for a previous request independently of the request.
@@ -57,7 +75,7 @@ internal class AgentNativeRequestHistory(
             .asSequence()
             .filterNot { it.invalidated || (target.agent to it.messageIdHex) in confirmations }
             .maxByOrNull { it.messageIdHex }
-            ?.let { AgentRequestAdmission(it.messageIdHex) }
+            ?.let { AgentRequestAdmission(it.messageIdHex, it.recordedAt) }
 }
 
 /** Snapshot of pending UI choices. Duplicate prevention always uses the default exhaustive read. */

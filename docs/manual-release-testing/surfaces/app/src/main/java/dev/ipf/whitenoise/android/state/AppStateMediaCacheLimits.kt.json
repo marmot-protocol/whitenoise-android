@@ -18,6 +18,14 @@
         "test_ids": [
           "MED-053"
         ]
+      },
+      {
+        "surface": "Thumbnail and attachment-byte trim targets when the UI is hidden or backgrounded",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateMediaCacheLimits.kt",
+        "anchor": "internal fun mediaThumbnailTrimTargetBytes(",
+        "test_ids": [
+          "STB-006"
+        ]
       }
     ]
   },

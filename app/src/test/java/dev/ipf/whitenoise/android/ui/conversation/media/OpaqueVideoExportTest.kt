@@ -4,13 +4,30 @@ import android.provider.MediaStore
 import dev.ipf.marmotkit.AttachmentDeclaredMatchFfi
 import dev.ipf.marmotkit.AttachmentKindFfi
 import dev.ipf.marmotkit.AttachmentOpenClassFfi
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
+import dev.ipf.whitenoise.android.media.DiskByteCache
+import dev.ipf.whitenoise.android.media.DiskByteCacheKeyProvider
 import dev.ipf.whitenoise.android.media.DiskByteCacheLease
+import dev.ipf.whitenoise.android.state.AppMarmotRuntime
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.mediaCacheKey
 import dev.ipf.whitenoise.android.state.verifiedTestPhoto
 import dev.ipf.whitenoise.android.state.verifiedTestText
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.NoDrafts
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.attachmentReference
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.msgMediaGroup
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.runningLocalAccount
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,6 +42,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowContentResolver
 import java.io.File
 import java.io.IOException
+import java.lang.reflect.Proxy
+import java.nio.file.Files
+import javax.crypto.spec.SecretKeySpec
+import kotlin.coroutines.ContinuationInterceptor
 
 /** Android sends containers MDK cannot currently identify. Save them without letting a player decode them. */
 @RunWith(RobolectricTestRunner::class)
@@ -188,6 +209,81 @@ class OpaqueVideoExportTest {
         } finally {
             ShadowContentResolver.reset()
             file.delete()
+        }
+    }
+
+    /** A cold-process local video upload cached only on encrypted disk still exports after hydrating L2. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun coldDiskCachedLocalUploadExportsAfterHydration() =
+        runBlocking {
+            Dispatchers.setMain(coroutineContext[ContinuationInterceptor] as CoroutineDispatcher)
+            val cacheDir = Files.createTempDirectory("cold-local-video-export").toFile()
+            val keyProvider = DiskByteCacheKeyProvider { SecretKeySpec(ByteArray(32) { (it + 1).toByte() }, "AES") }
+            val accountRef = "local-video-account"
+            val accountId = "01" + "00".repeat(31)
+            val groupId = "04" + "00".repeat(31)
+            val messageId = "12" + "00".repeat(31)
+            val payload = byteArrayOf(0, 0, 0, 24, 102, 116, 121, 112)
+            val cacheKey = mediaCacheKey(accountRef, groupId, messageId, 0)
+            DiskByteCache(cacheDir, maxBytes = 4096, keyProvider = keyProvider).put(cacheKey, payload)
+            val coldCache = DiskByteCache(cacheDir, maxBytes = 4096, keyProvider = keyProvider)
+            val appState = coldLocalVideoAppState(accountRef, accountId, coldCache)
+            val controller =
+                ConversationController(
+                    appState = appState,
+                    initialGroup = msgMediaGroup(groupId, "Local Video", listOf(accountId)),
+                )
+            val videoRef = attachmentReference("clip.mp4", "video/mp4", "a".repeat(64), "b".repeat(64), "c".repeat(24))
+            try {
+                assertFalse(controller.hasCachedAttachment(messageId, 0))
+                val exported =
+                    withMaterializedVideoFile(context, controller, messageId, 0, videoRef, mine = true) { export ->
+                        assertEquals("clip.mp4", export.fileName)
+                        assertEquals("video/mp4", export.mediaType)
+                        export.file.readBytes()
+                    }
+                assertArrayEquals(payload, exported)
+            } finally {
+                Dispatchers.resetMain()
+                controller.onCleared()
+                cacheDir.deleteRecursively()
+            }
+        }
+
+    private fun coldLocalVideoAppState(
+        accountRef: String,
+        accountId: String,
+        coldCache: DiskByteCache,
+    ): WhiteNoiseAppState {
+        val marmot =
+            Proxy.newProxyInstance(
+                MarmotInterface::class.java.classLoader,
+                arrayOf(MarmotInterface::class.java),
+            ) { proxy, method, arguments ->
+                when (method.name) {
+                    "retainedAttachmentAsset" -> null
+                    "toString" -> "ColdLocalUploadMarmotFake"
+                    "hashCode" -> System.identityHashCode(proxy)
+                    "equals" -> proxy === arguments?.firstOrNull()
+                    else -> error("Unexpected Marmot call: ${method.name}")
+                }
+            } as MarmotInterface
+        return WhiteNoiseAppState(
+            context = context,
+            draftStore = DraftStore(NoDrafts),
+            accountIdHexResolver = { accountId },
+            accounts = listOf(runningLocalAccount(accountRef, accountId)),
+            activeAccountRef = accountRef,
+        ).also { state ->
+            WhiteNoiseAppState::class.java
+                .getDeclaredField("diskMediaCache")
+                .apply { isAccessible = true }
+                .set(state, coldCache)
+            WhiteNoiseAppState::class.java
+                .getDeclaredField("marmotRuntime")
+                .apply { isAccessible = true }
+                .set(state, AppMarmotRuntime(rootPath = "test", marmot = marmot))
         }
     }
 

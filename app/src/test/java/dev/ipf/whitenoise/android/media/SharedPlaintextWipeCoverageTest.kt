@@ -5,9 +5,12 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
+import androidx.work.ListenableWorker
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
+import androidx.work.workDataOf
 import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
 import dev.ipf.whitenoise.android.audio.VoiceDraftCipher
@@ -463,6 +466,34 @@ class SharedPlaintextWipeCoverageTest {
                 isCurrent = { false },
             )
             assertEquals(emptyList<String>(), sharedDir.listFiles()?.map(File::getName).orEmpty())
+        }
+
+    /** A backward wall-clock step during the same wake bucket retries instead of dropping cleanup via KEEP. */
+    @Test
+    fun sharedFileCleanupWorkerRetriesOnSameWakeBucketAfterBackwardClockStep() =
+        runBlocking {
+            WorkManagerTestInitHelper.initializeTestWorkManager(application)
+            val transcript = share(ConversationTranscriptExport.CacheDirName, "recent_transcript.txt")
+            val wake = sharedFileCleanupWakeBucket(transcript.lastModified())
+            val worker =
+                TestListenableWorkerBuilder<SharedFileCleanupWorker>(application)
+                    .setInputData(workDataOf(KEY_SHARED_CLEANUP_WAKE_MS to wake))
+                    .build()
+
+            assertEquals(ListenableWorker.Result.retry(), worker.doWork())
+            assertTrue(transcript.exists())
+        }
+
+    /** Legacy workers queued before wake_ms input existed retry when a sweep retains a share. */
+    @Test
+    fun sharedFileCleanupWorkerRetriesLegacyEmptyInputWhenShareRetained() =
+        runBlocking {
+            WorkManagerTestInitHelper.initializeTestWorkManager(application)
+            val transcript = share(ConversationTranscriptExport.CacheDirName, "legacy_recent_transcript.txt")
+            val worker = TestListenableWorkerBuilder<SharedFileCleanupWorker>(application).build()
+
+            assertEquals(ListenableWorker.Result.retry(), worker.doWork())
+            assertTrue(transcript.exists())
         }
 
     private fun sharedMediaFixtureRef(

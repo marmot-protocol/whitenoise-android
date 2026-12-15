@@ -15,8 +15,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,6 +38,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
@@ -82,9 +85,11 @@ internal fun GlobalAttachmentCard(
             time,
         )
     val goToMessage = stringResource(R.string.go_to_message)
+    val loadingLabel = if (actions.isLoading(item)) stringResource(R.string.media_downloading) else null
+    val cardDescription = if (loadingLabel != null) "$description, $loadingLabel" else description
     val semantics =
         Modifier.clearAndSetSemantics {
-            contentDescription = description
+            contentDescription = cardDescription
             this.selected = selected
             onClick { actions.onOpen(item).let { true } }
             customActions = listOf(CustomAccessibilityAction(goToMessage) { actions.onViewInChat(item).let { true } })
@@ -185,9 +190,18 @@ private fun GlobalAttachmentRow(
             modifier = Modifier.size(LibraryRowIconSize),
         ) {
             Box(contentAlignment = Alignment.Center) {
-                val audio = presentation == GlobalAttachmentPresentation.AUDIO
-                val icon = if (audio) R.drawable.ic_voice_note else R.drawable.ic_description
-                Icon(painterResource(icon), contentDescription = null)
+                if (actions.isLoading(item)) {
+                    val downloading = stringResource(R.string.media_downloading)
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp).semantics { contentDescription = downloading },
+                        strokeWidth = 2.dp,
+                        color = LocalContentColor.current,
+                    )
+                } else {
+                    val audio = presentation == GlobalAttachmentPresentation.AUDIO
+                    val icon = if (audio) R.drawable.ic_voice_note else R.drawable.ic_description
+                    Icon(painterResource(icon), contentDescription = null)
+                }
             }
         }
         Column(Modifier.weight(1f)) {

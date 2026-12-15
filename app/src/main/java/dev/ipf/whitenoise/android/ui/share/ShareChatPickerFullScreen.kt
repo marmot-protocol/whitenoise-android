@@ -7,21 +7,15 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -30,7 +24,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.isTraversalGroup
@@ -43,6 +36,7 @@ import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.localeInvariantFold
 import dev.ipf.whitenoise.android.share.SharePayload
+import dev.ipf.whitenoise.android.state.ChatFolder
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ErrorPresentation
@@ -55,16 +49,11 @@ import dev.ipf.whitenoise.android.ui.common.LoadingScreen
 import dev.ipf.whitenoise.android.ui.common.PreparedVisibleGroupAvatarContent
 import dev.ipf.whitenoise.android.ui.common.SectionHeader
 import dev.ipf.whitenoise.android.ui.common.StickyFormActionBar
-import dev.ipf.whitenoise.android.ui.common.TopNoticeSlot
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSnackbarHost
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBarNavigation
 import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
 import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
 import dev.ipf.whitenoise.android.ui.navigation.floatingDictationFooter
-import dev.ipf.whitenoise.android.ui.settings.rememberSettingsRouteClick
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.Dimens
@@ -140,6 +129,14 @@ private fun ShareChatPickerScaffold(
     overlayBackRegistrar: ShareChatPickerOverlayBackRegistrar?,
     onOpenEmojiSet: ((String) -> Unit)?,
 ) {
+    val filter = remember(requestId, pickerState.selectedAccountRef) { DestinationFolderFilterState() }
+    val folders = rememberShareChatPickerFolders(pickerState)
+    val filteredTargets =
+        pickerState.filtered(presentedTargets).filter {
+            filter.accepts(it.item.group.groupIdHex, folders, pickerState.selected)
+        }
+
+    val listState = key(requestId) { rememberLazyListState() }
     val shareToTitle = stringResource(R.string.share_to)
     ShareChatPickerBackAwareScreen(
         overlayBack = pickerState.searchFocused || pickerState.accountSelectorOpen,
@@ -165,45 +162,40 @@ private fun ShareChatPickerScaffold(
             // This picker places the banner slot itself, above its own snackbars.
             topNoticeSlot = false,
             topBar = {
-                // App banners and the picker's own snackbars sit below its bar, never over the footer (#3312).
-                Column {
-                    WhiteNoiseTopBar(
-                        title = shareToTitle,
-                        onBack = actions.dismiss,
-                        containerColor = amoledSheetContainerColor(),
-                        navigation = WhiteNoiseTopBarNavigation.Close,
-                        actions = {
-                            val selected = pickerState.selectedAccountRef
-                            if (onOpenEmojiSet != null && selected != null) {
-                                val (origin, open) = rememberSettingsRouteClick { onOpenEmojiSet(selected) }
-                                TextButton(onClick = open, modifier = origin) {
-                                    Text(stringResource(R.string.emoji_sets_open))
-                                }
-                            }
-                        },
-                    )
-                    TopNoticeSlot()
-                    WhiteNoiseSnackbarHost(snackbarHostState)
-                }
-            },
-            bottomBar = {
-                ShareChatPickerFooter(
-                    selectedCount = pickerState.selected.size,
-                    enabled = pickerState.canStage,
-                    onStage = actions.stage,
+                ShareChatPickerTopBar(
+                    shareToTitle,
+                    pickerState.selectedAccountRef,
+                    actions.dismiss,
+                    snackbarHostState,
+                    onOpenEmojiSet,
                 )
             },
+            bottomBar = { ShareChatPickerFooter(pickerState, filter, filteredTargets, listState, actions) },
         ) { padding ->
             key(requestId) {
                 ShareChatPickerContent(
                     pickerState = pickerState,
-                    presentedTargets = presentedTargets,
+                    filteredTargets = filteredTargets,
+                    folders = folders,
+                    filter = filter,
+                    listState = listState,
                     modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
                 )
             }
         }
     }
 }
+
+/** Reads the current sending account's folders and eligible destination rows. */
+@Composable
+private fun rememberShareChatPickerFolders(pickerState: ShareChatPickerState) =
+    rememberDestinationFolderRows(
+        pickerState.appState,
+        pickerState.targets,
+        pickerState.selectedAccountRef,
+        pickerState.selectedAccountIdHex,
+        pickerState.memberSnapshotsRevision,
+    )
 
 @Composable
 private fun rememberShareChatPickerPresentations(
@@ -264,18 +256,12 @@ private fun rememberShareChatPickerPresentations(
 @Suppress("LongMethod") // Keeps the bounded picker layout and transient filter in one account-owned surface.
 private fun ShareChatPickerContent(
     pickerState: ShareChatPickerState,
-    presentedTargets: List<ShareChatPickerTargetPresentation>,
+    filteredTargets: List<ShareChatPickerTargetPresentation>,
+    folders: List<Pair<ChatFolder, List<String>>>,
+    filter: DestinationFolderFilterState,
+    listState: LazyListState,
     modifier: Modifier = Modifier,
 ) {
-    val filter = remember(pickerState.selectedAccountRef) { DestinationFolderFilterState() }
-    val folders =
-        rememberDestinationFolderRows(
-            pickerState.appState,
-            pickerState.targets,
-            pickerState.selectedAccountRef,
-            pickerState.selectedAccountIdHex,
-            pickerState.memberSnapshotsRevision,
-        )
     val folderComplete =
         pickerState.targetsComplete &&
             destinationFolderInputsComplete(
@@ -285,12 +271,6 @@ private fun ShareChatPickerContent(
                 filter.folderId,
                 folders,
             )
-    val filteredTargets =
-        pickerState.filtered(presentedTargets).filter {
-            filter.accepts(it.item.group.groupIdHex, folders, pickerState.selected)
-        }
-
-    val listState = rememberLazyListState()
     BoxWithConstraints(modifier) {
         val compactHeight = maxHeight < 480.dp
         val horizontalFilters = compactHeight && maxWidth >= 600.dp
@@ -419,34 +399,46 @@ private fun ShareChatPickerTargetList(
     }
 }
 
+/** Reveals hidden choices before allowing the user to stage drafts. */
 @Composable
 private fun ShareChatPickerFooter(
-    selectedCount: Int,
-    enabled: Boolean,
-    onStage: () -> Unit,
+    pickerState: ShareChatPickerState,
+    filter: DestinationFolderFilterState,
+    filteredTargets: List<ShareChatPickerTargetPresentation>,
+    listState: LazyListState,
+    actions: ShareChatPickerScaffoldActions,
 ) {
+    val needsReview = selectedDestinationsHidden(pickerState.selected, filteredTargets.map { it.item.group.groupIdHex })
+    val canRevealSelection = pickerState.query.isNotBlank() || filter.folderId != null
     StickyFormActionBar(Modifier.floatingDictationFooter()) {
-        Button(
-            onClick = onStage,
-            enabled = enabled,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_arrow_upward),
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                if (selectedCount == 0) {
-                    stringResource(R.string.share)
+        DestinationPickerConfirmButton(
+            label = shareConfirmLabel(pickerState.selected.size),
+            icon = R.drawable.ic_arrow_upward,
+            needsReview = needsReview,
+            enabled = pickerState.canStage && (!needsReview || canRevealSelection),
+            onClick = {
+                if (needsReview) {
+                    filter.reviewSelected()
+                    pickerState.query = ""
+                    actions.clearSearchFocus()
+                    listState.requestScrollToItem(0)
                 } else {
-                    pluralStringResource(R.plurals.share_to_chats_count, selectedCount, selectedCount)
-                },
-            )
-        }
+                    actions.stage()
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
+
+/** Labels confirmation with the number of selected share destinations. */
+@Composable
+private fun shareConfirmLabel(count: Int): String =
+    if (count == 0) {
+        stringResource(R.string.share)
+    } else {
+        pluralStringResource(R.plurals.share_to_chats_count, count, count)
+    }
 
 private class ShareChatPickerState(
     val appState: WhiteNoiseAppState,

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Empty composer hint in a group whose agent answers only messages that mention it or reply to it. %1$s is the agent's name. -->
+    <string name="composer_hint_mention_agent">Mention %1$s to ask it</string>
+    <!-- Empty composer hint in a group with several agents that answer only messages that mention them or reply to them. -->
+    <string name="composer_hint_mention_agents">Mention an agent to ask it</string>
+    <!-- Spoken description of the composer's agent button while other agents work too. %1$s is the shown agent's description and %2$s lists the other working agents' names. -->
+    <string name="agent_selector_description_also_working">%1$s. Also working: %2$s</string>
+    <!-- Spoken description of the composer's agent button while it shows another agent and one waits for the viewer. %1$s is the shown agent's description and %2$s is the waiting agent's name. -->
+    <string name="agent_selector_description_other_waiting_for_you">%1$s. %2$s waiting for you</string>
+    <!-- Spoken description of the composer's agent button while it shows another agent and one waits for someone else. %1$s is the shown agent's description and %2$s is the waiting agent's name. -->
+    <string name="agent_selector_description_other_waiting">%1$s. %2$s waiting for an answer</string>
+</resources>

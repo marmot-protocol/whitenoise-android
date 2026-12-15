@@ -152,6 +152,7 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
             val catchUpAtMs = AtomicLong(0L)
             val syncAtMs = AtomicLong(0L)
             val syncDone = AtomicBoolean(false)
+            val nativeOrder = java.util.Collections.synchronizedList(mutableListOf<String>())
             val account = evalAccount("account-a", "11".repeat(32))
             PushTokenStore.create(appContext).setToken("eval-fcm-token-123")
             try {
@@ -166,11 +167,15 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
                     fcmTokenReader = { "eval-fcm-token-123" },
                     nativePushCapabilityResolver = { NativePushCapability.Available },
                     onUpsertPushRegistration = {
+                        nativeOrder += "sync"
                         syncAtMs.compareAndSet(0L, SystemClock.elapsedRealtime())
                         Thread.sleep(60L)
                         syncDone.set(true)
                     },
-                    onCatchUpAccounts = { catchUpAtMs.compareAndSet(0L, SystemClock.elapsedRealtime()) },
+                    onCatchUpAccounts = {
+                        nativeOrder += "catchUp"
+                        catchUpAtMs.compareAndSet(0L, SystemClock.elapsedRealtime())
+                    },
                 ).use { fixture ->
                     fixture.bootstrap()
                     PushTokenStore.create(appContext).recordPendingPushWakeCatchUp()
@@ -178,6 +183,7 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
                     catchUpAtMs.set(0L)
                     syncAtMs.set(0L)
                     syncDone.set(false)
+                    nativeOrder.clear()
                     val wakeStartMs = SystemClock.elapsedRealtime()
                     fixture.ensureNotificationRuntimeStarted()
                     val catchUpDelayMs = (catchUpAtMs.get() - wakeStartMs).coerceAtLeast(0L)
@@ -189,6 +195,7 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
                     assertTrue("push-wake catch-up must execute", catchUpAtMs.get() > 0L)
                     assertTrue("pending push sync must still complete before return", syncDone.get())
                     assertTrue("catch-up must not wait behind push registration sync", catchUpBeforeSync)
+                    assertEquals(listOf("catchUp", "sync"), nativeOrder.toList())
                 }
             } finally {
                 NotificationStreamForegroundService.stop(appContext)

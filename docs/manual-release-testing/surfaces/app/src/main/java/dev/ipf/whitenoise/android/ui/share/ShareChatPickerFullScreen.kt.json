@@ -68,25 +68,6 @@
           "MSG-030",
           "PRO-008"
         ]
-      },
-      {
-        "surface": "Measured emoji-set route motion",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/share/ShareChatPickerFullScreen.kt",
-        "anchor": "rememberSettingsRouteClick",
-        "test_ids": [
-          "FLD-001",
-          "SYS-004",
-          "PRO-008"
-        ]
-      },
-      {
-        "surface": "Share picker Close on the shared top bar",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/share/ShareChatPickerFullScreen.kt",
-        "anchor": "navigation = WhiteNoiseTopBarNavigation.Close",
-        "test_ids": [
-          "SYS-001",
-          "SYS-004"
-        ]
       }
     ],
     "source_coverage": [
@@ -123,11 +104,12 @@
         ]
       },
       {
-        "surface": "Open a shared emoji set link",
+        "surface": "Android Share primary action",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/share/ShareChatPickerFullScreen.kt",
-        "anchor": "R.string.emoji_sets_open",
+        "anchor": "R.string.share",
         "test_ids": [
-          "SET-051"
+          "SYS-001",
+          "SYS-004"
         ]
       }
     ],
