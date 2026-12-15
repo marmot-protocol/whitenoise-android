@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.media.sandbox
 
 import dev.ipf.whitenoise.android.media.AnimationSourceAdmission
+import dev.ipf.whitenoise.android.media.AnimationSourceKind
 import dev.ipf.whitenoise.android.media.MAX_ANIMATION_SOURCE_CANVAS_PIXELS
 import dev.ipf.whitenoise.android.media.MAX_ANIMATION_SOURCE_EDGE_PX
 
@@ -47,9 +48,9 @@ internal data class ViewerAnimationOutput private constructor(
             admission: AnimationSourceAdmission,
             singlePassGifBudget: Boolean = false,
         ): ViewerAnimationOutput? =
-            (admission as? AnimationSourceAdmission.Admitted)?.let {
-                fromDimensions(it.canvasWidth, it.canvasHeight, singlePassGifBudget)
-            }
+            (admission as? AnimationSourceAdmission.Admitted)
+                ?.takeIf { !singlePassGifBudget || it.kind == AnimationSourceKind.Gif }
+                ?.let { fromDimensions(it.canvasWidth, it.canvasHeight, singlePassGifBudget) }
     }
 }
 

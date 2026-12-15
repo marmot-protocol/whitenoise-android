@@ -15,6 +15,7 @@ import android.os.Messenger
 import android.os.Parcel
 import android.os.Process
 import android.os.SharedMemory
+import dev.ipf.whitenoise.android.media.AnimationSourceAdmission
 import dev.ipf.whitenoise.android.media.AnimationStartupException
 import dev.ipf.whitenoise.android.media.AnimationTermination
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +24,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /** One outstanding frame and one actual isolated process across account generations. */
 @Suppress("TooManyFunctions") // One capability/binding lifetime, never a second decode or image cache.
@@ -461,9 +463,7 @@ internal class IsolatedAnimationSession private constructor(
     companion object {
         private val ids = AtomicInteger()
         private val admission = processAnimationAdmission
-        private val active =
-            java.util.concurrent.atomic
-                .AtomicReference<IsolatedAnimationSession?>()
+        private val active = AtomicReference<IsolatedAnimationSession?>()
         private val callbackHandler by lazy { Handler(HandlerThread("animation-ipc").apply { start() }.looper) }
 
         /** Ordinary animation callers retain the existing nullable startup contract. */
@@ -485,11 +485,11 @@ internal class IsolatedAnimationSession private constructor(
             context: Context,
             bytes: ByteArray,
             singlePassGifBudget: Boolean = false,
+            precomputedAdmission: AnimationSourceAdmission? = null,
         ): IsolatedAnimationDrawable? {
-            if (Looper.myLooper() == Looper.getMainLooper() || bytes.size !in 1..MediaDecodePolicy.MAX_INPUT_BYTES) {
-                return null
-            }
-            return admitViewerAnimationOutput(bytes, singlePassGifBudget)?.let {
+            val validSize = bytes.size in 1..MediaDecodePolicy.MAX_INPUT_BYTES
+            if (Looper.myLooper() == Looper.getMainLooper() || !validSize) return null
+            return admitViewerAnimationOutput(bytes, singlePassGifBudget, precomputedAdmission)?.let {
                 createAdmitted(context, bytes, maxOf(it.width, it.height), false, null, it)
             }
         }

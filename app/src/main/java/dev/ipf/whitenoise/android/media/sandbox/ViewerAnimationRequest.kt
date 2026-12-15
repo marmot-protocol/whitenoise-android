@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.media.sandbox
 
 import android.os.Bundle
+import dev.ipf.whitenoise.android.media.AnimationSourceAdmission
 import dev.ipf.whitenoise.android.media.AnimationTermination
 import dev.ipf.whitenoise.android.media.admitAnimationSource
 import dev.ipf.whitenoise.android.media.admitViewerGifAnimationSource
@@ -37,12 +38,15 @@ internal fun writeViewerAnimationOutput(
     if (viewerOutput.singlePassGifBudget) data.putBoolean("viewerSinglePassGif", true)
 }
 
-/** Admits viewer output using either the automatic budget or the explicit single-pass GIF budget. */
+/** Admits viewer output from [precomputedAdmission] when present, else walks [bytes] under the chosen budget. */
 internal fun admitViewerAnimationOutput(
     bytes: ByteArray,
     singlePassGifBudget: Boolean,
+    precomputedAdmission: AnimationSourceAdmission? = null,
 ): ViewerAnimationOutput? {
-    val admission = if (singlePassGifBudget) admitViewerGifAnimationSource(bytes) else admitAnimationSource(bytes)
+    val admission =
+        precomputedAdmission
+            ?: if (singlePassGifBudget) admitViewerGifAnimationSource(bytes) else admitAnimationSource(bytes)
     return ViewerAnimationOutput.fromAdmission(admission, singlePassGifBudget = singlePassGifBudget)
 }
 

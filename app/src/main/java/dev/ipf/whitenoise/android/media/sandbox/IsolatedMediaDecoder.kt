@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Looper
 import android.os.Process
+import dev.ipf.whitenoise.android.media.AnimationSourceAdmission
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import java.io.FileNotFoundException
 
@@ -315,10 +316,20 @@ internal object IsolatedMediaDecoder {
     ): android.graphics.drawable.Drawable? = animationAttempt(bytes, edge, decorative, waitForDecorativeAdmission)
 
     /** Source-sized viewer animation remains in the existing isolated admission and frame stream. */
-    fun viewerAnimation(bytes: ByteArray): android.graphics.drawable.Drawable? =
+    @Suppress("MissingUseCall") // Returned Closeable drawable ownership transfers to the viewer caller.
+    fun viewerAnimation(
+        bytes: ByteArray,
+        precomputedAdmission: AnimationSourceAdmission? = null,
+    ): android.graphics.drawable.Drawable? =
         safely { transport ->
             if (transport is IsolatedMediaTransport || transport is ReusableMediaTransport) {
-                installedContext?.let { context -> IsolatedAnimationSession.createViewer(context, bytes) }
+                installedContext?.let { context ->
+                    IsolatedAnimationSession.createViewer(
+                        context = context,
+                        bytes = bytes,
+                        precomputedAdmission = precomputedAdmission,
+                    )
+                }
             } else {
                 transport.animation(bytes, dev.ipf.whitenoise.android.media.MAX_ANIMATION_SOURCE_EDGE_PX)
             }
@@ -326,11 +337,19 @@ internal object IsolatedMediaDecoder {
 
     /** Explicit single-pass fullscreen playback for a received GIF exceeding only the automatic preview budget. */
     @Suppress("MissingUseCall") // Returned Closeable drawable ownership transfers to the viewer caller.
-    fun viewerGifPlaybackAnimation(bytes: ByteArray): android.graphics.drawable.Drawable? =
+    fun viewerGifPlaybackAnimation(
+        bytes: ByteArray,
+        precomputedAdmission: AnimationSourceAdmission? = null,
+    ): android.graphics.drawable.Drawable? =
         safely { transport ->
             if (transport is IsolatedMediaTransport || transport is ReusableMediaTransport) {
                 installedContext?.let { context ->
-                    IsolatedAnimationSession.createViewer(context, bytes, singlePassGifBudget = true)
+                    IsolatedAnimationSession.createViewer(
+                        context = context,
+                        bytes = bytes,
+                        singlePassGifBudget = true,
+                        precomputedAdmission = precomputedAdmission,
+                    )
                 }
             } else {
                 transport.animation(bytes, dev.ipf.whitenoise.android.media.MAX_ANIMATION_SOURCE_EDGE_PX)

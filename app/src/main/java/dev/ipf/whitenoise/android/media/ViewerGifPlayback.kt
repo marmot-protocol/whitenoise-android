@@ -10,13 +10,15 @@ import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 internal fun decodeViewerGifPlaybackDrawable(
     bytes: ByteArray,
     precomputedAdmission: AnimationSourceAdmission? = null,
-): Drawable? =
-    decodeAdmittedViewerGifAnimation(
+): Drawable? {
+    val admission = precomputedAdmission ?: admitViewerGifAnimationSource(bytes)
+    return decodeAdmittedViewerGifAnimation(
         bytes = bytes,
-        admission = precomputedAdmission ?: admitViewerGifAnimationSource(bytes),
+        admission = admission,
     ) {
-        IsolatedMediaDecoder.viewerGifPlaybackAnimation(bytes)
+        IsolatedMediaDecoder.viewerGifPlaybackAnimation(bytes, admission)
     }
+}
 
 /**
  * Decodes an isolated animated drawable reusing a pre-walked [admission] from [admitAttachmentAnimation]
@@ -31,7 +33,7 @@ internal fun decodePreAdmittedAnimatedDrawable(
     if (bytes.isEmpty()) return null
     return decodeAdmittedNativeAnimation(bytes, admission) {
         if (viewerOriginal) {
-            IsolatedMediaDecoder.viewerAnimation(bytes)
+            IsolatedMediaDecoder.viewerAnimation(bytes, admission)
         } else {
             IsolatedMediaDecoder.animation(bytes, maxEdgePx)
         }
