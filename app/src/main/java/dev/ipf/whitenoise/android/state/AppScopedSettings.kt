@@ -4,6 +4,7 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 
 /** Legacy preference families each registered scoped setting imports once, keyed by setting ID. */
 private val SCOPED_SETTINGS_MIGRATIONS: Map<String, ScopedSettingsMigration> =
@@ -59,15 +60,15 @@ private fun <T : Any> WhiteNoiseAppState.legacyValue(
 }
 
 /**
- * Imports every pending legacy setting family for the device and [owners]. Each account's commit checks [live] under
- * the commit lock, so an account that Sign Out & Wipe removed meanwhile gets nothing written back.
+ * Imports pending legacy settings for the device and [owners]. Each commit reads [currentOwners] under the lock,
+ * so a removed account gets nothing written back and aliases are checked against the same account list.
  */
 internal suspend fun WhiteNoiseAppState.migrateScopedSettings(
     owners: List<SettingOwner> = owners(),
-    live: (SettingOwner) -> Boolean = this::ownerLive,
+    currentOwners: () -> List<SettingOwner> = this::owners,
 ): Result<Unit> =
     SCOPED_SETTINGS_MIGRATIONS.values
-        .map { scopedSettings.migrate(it, owners, live) }
+        .map { scopedSettings.migrate(it, owners, currentOwners) }
         .firstOrNull { it.isFailure } ?: Result.success(Unit)
 
 /**
@@ -80,8 +81,8 @@ internal fun WhiteNoiseAppState.scheduleScopedSettingsMigration(
 ) {
     mutationsScope.launch {
         if (!accountListLifetime.isCurrent(accountListToken)) return@launch
-        migrateScopedSettings(accounts.mapNotNull(::settingOwnerOf)) { owner ->
-            accountListLifetime.isCurrent(accountListToken) && ownerLive(owner)
+        migrateScopedSettings(accounts.mapNotNull(::settingOwnerOf)) {
+            owners().takeIf { accountListLifetime.isCurrent(accountListToken) }.orEmpty()
         }
     }
 }
@@ -118,7 +119,10 @@ internal suspend fun WhiteNoiseAppState.removeChatSettings(
     return scopedSettings.removeChat(label, groupIdHex, legacy)
 }
 
-/** Saves like [saveSetting] without blocking the caller; a failed save keeps the old value and says so. */
+/**
+ * Saves like [saveSetting] without blocking the caller; a failed save keeps the old value and says so. Saves commit in
+ * the order they were requested, so the last of several quick edits is the one that stays.
+ */
 internal fun <T : Any> WhiteNoiseAppState.updateSetting(
     key: SettingKey<T>,
     at: SettingScope,
@@ -128,7 +132,7 @@ internal fun <T : Any> WhiteNoiseAppState.updateSetting(
     mutationsScope.launch {
         var result: Result<Unit>? = null
         try {
-            result = saveSetting(key, at, value)
+            result = scopedSettings.saveOrder.withLock { saveSetting(key, at, value) }
         } finally {
             when {
                 result == null -> attempt.cancel()

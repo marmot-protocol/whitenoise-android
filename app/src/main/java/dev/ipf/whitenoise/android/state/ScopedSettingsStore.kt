@@ -46,6 +46,12 @@ internal class ScopedSettingsStore(
     private var composeView by mutableStateOf(viewOf(loadPreferences()))
     private val committed = MutableStateFlow(composeView.scoped)
 
+    /**
+     * Keeps fire-and-forget saves in the order they were requested. Callers take it on their own thread before [edit]
+     * moves to IO, where two queued edits could otherwise reach [commitMutex] in either order.
+     */
+    val saveOrder = Mutex()
+
     /** Committed `ss1:` values for flow observers. */
     val values: StateFlow<Map<String, String>> = committed.asStateFlow()
 

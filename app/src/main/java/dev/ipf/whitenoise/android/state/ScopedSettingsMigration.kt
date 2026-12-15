@@ -33,13 +33,13 @@ internal fun ScopedSettingsStore.migrated(
  * An existing canonical value wins over the legacy one, and a marked scope never imports again, so a cleared choice
  * cannot come back from legacy data an older version wrote. One scope's failure leaves it for the next attempt.
  *
- * Each commit checks [ownerLive] once under the commit lock and writes nothing for an owner it rejects, so an account
- * removed while the import waits between scopes gets neither its marker nor its values back.
+ * Each commit reads one [currentOwners] snapshot under the lock. A removed account gets neither its marker nor
+ * its values back, and accounts that share a legacy key are checked against the same snapshot.
  */
 internal suspend fun ScopedSettingsStore.migrate(
     migration: ScopedSettingsMigration,
     owners: List<SettingOwner>,
-    ownerLive: (SettingOwner) -> Boolean = { true },
+    currentOwners: () -> List<SettingOwner> = { owners },
 ): Result<Unit> {
     val scopes =
         listOf<SettingScope>(SettingScope.Device) +
@@ -47,21 +47,21 @@ internal suspend fun ScopedSettingsStore.migrate(
     var failure: Throwable? = null
     scopes.forEach { scope ->
         if (!migrated(migration, scope)) {
-            migrateScope(migration, scope, owners, ownerLive).onFailure { failure = failure ?: it }
+            migrateScope(migration, scope, owners, currentOwners).onFailure { failure = failure ?: it }
         }
     }
     return failure?.let { Result.failure(it) } ?: Result.success(Unit)
 }
 
 /**
- * Imports [scope] in one commit with its marker, unless it is already marked or its owner is no longer live. Liveness
- * is read once, after decoding, so one decision gates the values, the marker and the retired legacy keys together.
+ * Imports [scope] with its marker unless it is already marked or its owner has departed. The snapshot of current
+ * owners is taken after decoding and used for every imported value, including copies of shared legacy keys.
  */
 private suspend fun ScopedSettingsStore.migrateScope(
     migration: ScopedSettingsMigration,
     scope: SettingScope,
     owners: List<SettingOwner>,
-    ownerLive: (SettingOwner) -> Boolean,
+    currentOwners: () -> List<SettingOwner>,
 ): Result<Unit> {
     val marker = ScopedPreferenceKey.encode(scope, migration.markerId) ?: return Result.success(Unit)
     return edit { snapshot, raw ->
@@ -71,7 +71,7 @@ private suspend fun ScopedSettingsStore.migrateScope(
                 is SettingScope.Account -> migration.owner(raw, scope.owner, owners)
                 else -> migration.device(raw)
             }
-        val live = liveOwners(owners, scope, ownerLive)
+        val live = currentOwners().mapNotNullTo(mutableSetOf(), ScopedPreferenceKey::normalizedOwner)
         if (scope.owner?.let { it in live } == false) return@edit null
         ScopedSettingsEdit(
             puts =
@@ -81,17 +81,6 @@ private suspend fun ScopedSettingsStore.migrateScope(
         )
     }
 }
-
-/** The normalized owners among [owners] and [scope]'s owner that [ownerLive] accepts, read once per commit. */
-private fun liveOwners(
-    owners: List<SettingOwner>,
-    scope: SettingScope,
-    ownerLive: (SettingOwner) -> Boolean,
-): Set<SettingOwner> =
-    (owners + listOfNotNull(scope.owner))
-        .mapNotNull { ScopedPreferenceKey.normalizedOwner(it) }
-        .toSet()
-        .filterTo(mutableSetOf(), ownerLive)
 
 /**
  * Whether an imported value at [stored] may be written. A shared legacy key also imports for every other account that

@@ -131,7 +131,8 @@ class ScopedSettingsMigrationTest {
                 )
             val store = store()
 
-            store.migrate(wipedDuringDevice, listOf(alice, bob)) { it != alice || aliceLive }.getOrThrow()
+            val owners = listOf(alice, bob)
+            store.migrate(wipedDuringDevice, owners) { if (aliceLive) owners else listOf(bob) }.getOrThrow()
 
             assertFalse(store.snapshot.keys.any { ScopedPreferenceKey.parse(it)?.owner == alice })
             assertTrue(store.migrated(migration, SettingScope.Account(bob)))
@@ -156,17 +157,45 @@ class ScopedSettingsMigrationTest {
                 )
             val store = store()
 
-            store.migrate(refreshedDuringDecode, listOf(alice)) { listCurrent }.getOrThrow()
+            store.migrate(refreshedDuringDecode, listOf(alice)) {
+                if (listCurrent) listOf(alice) else emptyList()
+            }.getOrThrow()
 
             assertFalse(store.migrated(migration, SettingScope.Account(alice)))
             assertTrue(preferences.contains(legacyKey))
             assertEquals(null, store.explicit(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Chat(alice, "g1")))
 
-            store.migrate(migration, listOf(alice)) { true }.getOrThrow()
+            store.migrate(migration, listOf(alice)).getOrThrow()
 
             assertTrue(store.migrated(migration, SettingScope.Account(alice)))
             assertFalse(preferences.contains(legacyKey))
             assertEquals(true, store.explicit(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Chat(alice, "g1")))
+        }
+
+    /** A refresh after the first alias's snapshot leaves both stored values available when the old key is retired. */
+    @Test
+    fun sharedLegacyChatKeyUsesOneAccountListSnapshot() =
+        runBlocking {
+            val twin = SettingOwner("alice ", "cc")
+            val owners = listOf(alice, twin)
+            val legacyKey = "wide_group_messages_chat:alice:g1"
+            val store = store()
+            store.migrate(migration, emptyList()).getOrThrow()
+            legacy(legacyKey to true)
+            var listCurrent = true
+
+            store.migrate(migration, owners) {
+                if (listCurrent) owners.also { listCurrent = false } else emptyList()
+            }.getOrThrow()
+
+            assertFalse(preferences.contains(legacyKey))
+            owners.forEach { assertEquals(true, store.explicit(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Chat(it, "g1"))) }
+            assertFalse(store.migrated(migration, SettingScope.Account(twin)))
+
+            store.migrate(migration, owners).getOrThrow()
+
+            assertTrue(store.migrated(migration, SettingScope.Account(twin)))
+            assertEquals(true, store.explicit(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Chat(twin, "g1")))
         }
 
     /**
