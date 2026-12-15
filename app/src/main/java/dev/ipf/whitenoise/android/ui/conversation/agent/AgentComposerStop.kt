@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -46,21 +47,28 @@ internal fun composerStopTurns(
 /**
  * Each agent's turns for Stop. An agent's [latest] turn read from MDK, in timeline order, replaces its window turns,
  * since a turn's row stays where its first event landed and the window may show older history. The window's copy of
- * the same row wins when its version is higher. Agents not yet read keep their window turns, placed first.
+ * the same row wins when its version is higher. A read turn older than one of its agent's window turns is stale, kept
+ * from an earlier read while the next one fails, so that agent keeps its window turns too. Agents not yet read keep
+ * their window turns, placed first.
  */
 internal fun mergeAgentTurns(
     window: List<AgentItem>,
     latest: List<AgentItem>,
 ): List<AgentItem> {
-    val readAgents = latest.mapTo(HashSet()) { it.agentPubkeyHex.lowercase() }
+    val order = compareBy<AgentItem>({ it.timelineAt }, { it.rowId })
+    val fresh =
+        latest.filter { turn ->
+            window.none { it.agentPubkeyHex.equals(turn.agentPubkeyHex, true) && order.compare(it, turn) > 0 }
+        }
+    val readAgents = fresh.mapTo(HashSet()) { it.agentPubkeyHex.lowercase() }
     val windowRows = window.associateBy { it.rowId }
     val unread = window.filterNot { it.agentPubkeyHex.lowercase() in readAgents }
-    return unread + latest.map { turn -> windowRows[turn.rowId]?.takeIf { it.version > turn.version } ?: turn }
+    return unread + fresh.map { turn -> windowRows[turn.rowId]?.takeIf { it.version > turn.version } ?: turn }
 }
 
 /**
- * The turns of agents working now, most recent first, from the chat's loaded timeline and each seen agent's latest
- * turn, which can sit outside that window.
+ * The turns of agents working now, most recent first, from the chat's loaded timeline and the latest turn of each
+ * agent seen there or known in the roster, which can sit outside that window.
  */
 @Composable
 internal fun rememberWorkingAgentTurns(
@@ -81,10 +89,12 @@ internal fun rememberWorkingAgentTurns(
     val seenAgents = remember(controller) { mutableStateOf(emptySet<String>()) }
     val windowAgents = remember(windowTurns) { windowTurns.mapTo(HashSet()) { it.agentPubkeyHex.lowercase() } }
     if (!seenAgents.value.containsAll(windowAgents)) SideEffect { seenAgents.value += windowAgents }
+    val rosterAgents = rememberRosterAgents(controller).map { it.lowercase() }
     val allowedAgents =
-        (seenAgents.value + windowAgents).filterNot { blocks.isBlockedOrUnresolved(account, it) }.toSet()
+        (seenAgents.value + windowAgents + rosterAgents).filterNot { blocks.isBlockedOrUnresolved(account, it) }.toSet()
     val latestTurns by rememberLatestAgentTurns(controller, appState, allowedAgents)
-    val allowedLatest = latestTurns.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
+    // Turns kept from an earlier read leave with their agent.
+    val allowedLatest = latestTurns.filter { it.agentPubkeyHex.lowercase() in allowedAgents }
     val canSendControls = controller.canSendMessages && !controller.group.pendingConfirmation
     return rememberEqualInstance(composerStopTurns(mergeAgentTurns(windowTurns, allowedLatest), canSendControls))
 }
@@ -124,7 +134,8 @@ internal fun AgentRequestSender.composerStopAction(
 
 /**
  * Each of [agents]' latest turn read from MDK in timeline order, a moment after the last timeline change. The timeline
- * is observed here rather than read by the caller, so a new message does not recompose the composer.
+ * is observed here rather than read by the caller, so a new message does not recompose the composer. A failed read
+ * keeps the last turns read and is retried.
  */
 @Composable
 private fun rememberLatestAgentTurns(
@@ -132,25 +143,30 @@ private fun rememberLatestAgentTurns(
     appState: WhiteNoiseAppState,
     agents: Set<String>,
 ): State<List<AgentItem>> =
-    produceState(emptyList(), controller, agents) {
-        // A chat without agents has no turn to read, so a timeline change does not hop to the native queue.
-        if (agents.isEmpty()) {
-            value = emptyList()
-            return@produceState
-        }
-        snapshotFlow { controller.timeline }.collectLatest {
-            delay(LATEST_TURN_DEBOUNCE_MS)
-            val account = controller.conversationAccountRef ?: return@collectLatest
-            val group = controller.group.groupIdHex
-            value =
-                runCatchingCancellable {
-                    appState.marmotIo {
-                        agents
-                            .mapNotNull { agent -> latestAgentTurn(account, group, agent) }
-                            .sortedWith(compareBy({ it.timelineAt }, { it.messageIdHex }))
-                            .mapNotNull { AgentItemReader.read(TimelineProjector.toAppMessageRecord(it), it) }
+    // Keyed so another chat's turns, kept while a read fails, never carry over.
+    key(controller) {
+        produceState(emptyList(), controller, agents) {
+            // A chat without agents has no turn to read, so a timeline change does not hop to the native queue.
+            if (agents.isEmpty()) {
+                value = emptyList()
+                return@produceState
+            }
+            snapshotFlow { controller.timeline }.collectLatest {
+                delay(LATEST_TURN_DEBOUNCE_MS)
+                val account = controller.conversationAccountRef ?: return@collectLatest
+                val group = controller.group.groupIdHex
+                value =
+                    readUntilSuccess {
+                        runCatchingCancellable {
+                            appState.marmotIo {
+                                agents
+                                    .mapNotNull { agent -> latestAgentTurn(account, group, agent) }
+                                    .sortedWith(compareBy({ it.timelineAt }, { it.messageIdHex }))
+                                    .mapNotNull { AgentItemReader.read(TimelineProjector.toAppMessageRecord(it), it) }
+                            }
+                        }.getOrNull()
                     }
-                }.getOrDefault(emptyList())
+            }
         }
     }
 
