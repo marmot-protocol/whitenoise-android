@@ -90,6 +90,14 @@
         "test_ids": [
           "CHL-049"
         ]
+      },
+      {
+        "surface": "Chat row resolves viewing-account private nicknames in sent mention previews",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatRow.kt",
+        "anchor": "appState.mentionDisplayNameFor(accountRef, bech32)",
+        "test_ids": [
+          "CHL-049"
+        ]
       }
     ],
     "documentation_contracts": [
