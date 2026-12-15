@@ -235,14 +235,20 @@ class CiChangesTest(unittest.TestCase):
         test = 'app/src/test/java/example/Tests.kt'
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
+            subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
             source = root / test
             source.parent.mkdir(parents=True)
+            standalone = 'package example\nclass First {\n    @Test fun case() {}\n}\n'
+            source.write_text(standalone)
+            subprocess.run(['git', 'add', test], cwd=root, check=True)
+            raw = added_entry(test)
+            self.assertEqual({'example.First'}, changed_jvm_tests(raw, root=root)['Play'])
             for helper in ('class SharedHelper {}', '@Suppress("private fun") internal fun sharedHelper() = 0',
                            'internal /* comment */ fun sharedHelper() = 0',
                            'internal val sharedFixture = 0', 'internal object SharedFixture {}'):
                 with self.subTest(helper=helper):
-                    source.write_text(f'package example\nclass First {{\n    @Test fun case() {{}}\n}}\n{helper}\n')
-                    self.assertIsNone(changed_jvm_tests(added_entry(test), root=root))
+                    source.write_text(f'{standalone}{helper}\n')
+                    self.assertIsNone(changed_jvm_tests(raw, root=root))
 
     def test_an_unchanged_consumer_of_a_nested_test_helper_requires_full_validation(self):
         """A selected class can expose fixtures used by other test files."""
