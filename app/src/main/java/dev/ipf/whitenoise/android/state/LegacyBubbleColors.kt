@@ -20,7 +20,18 @@ internal object LegacyBubbleColors {
             device = ::importDevice,
             owner = ::importOwner,
             chatKeys = ::chatKeys,
+            legacyAccountLabel = ::legacyAccountLabel,
         )
+
+    /** The historical account bucket in a chat or account colour key, excluding device keys. */
+    private fun legacyAccountLabel(key: String): String? {
+        if (!key.startsWith(GLOBAL_PREFIX) && !key.startsWith(CHAT_PREFIX)) return null
+        return key
+            .substringAfter(':')
+            .substringBeforeLast(':', "")
+            .substringBeforeLast(':', "")
+            .takeIf(String::isNotEmpty)
+    }
 
     /** Imports the unqualified global values as the device pair for each theme. */
     private fun importDevice(raw: Map<String, *>): LegacyImport {

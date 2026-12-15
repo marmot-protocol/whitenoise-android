@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -107,7 +108,13 @@ class BubbleColorSettingTest {
     @Test
     fun legacyChatSideFallsBackToTheDevice() {
         val device = ScopedPreferenceKey.encode(SettingScope.Device, ID)!!
-        val deviceChoices = listOf(device to "dark:-:ffaa0000", "${LegacyBubbleColors.GLOBAL_PREFIX}dark:other" to RED)
+        val legacyDevice = "${LegacyBubbleColors.GLOBAL_PREFIX}dark:other"
+        val chat = chatKey("account-a", "mine")
+        val views =
+            listOf(
+                ScopedSettingsView(mapOf(device to "dark:-:ffaa0000"), mapOf(chat to GREEN)),
+                ScopedSettingsView(emptyMap(), mapOf(legacyDevice to RED, chat to GREEN)),
+            )
         val padded = SettingOwner(" account-a ", "a2")
         val expected =
             BubbleTheme.entries.fold(BubbleColors.THEME) { colors, theme ->
@@ -115,9 +122,8 @@ class BubbleColorSettingTest {
             }
         val claimants = listOf(OWNER_A, padded)
 
-        for (deviceChoice in deviceChoices) {
-            val chat = chatKey("account-a", "mine")
-            val imported = LegacyBubbleColors.migration.owner(mapOf(deviceChoice, chat to GREEN), padded, claimants)
+        for (view in views) {
+            val imported = view.ownerImport(LegacyBubbleColors.migration, padded, claimants)
             assertEquals(setOf(chat), imported.retire)
             claimants.forEach { owner ->
                 val key = ScopedPreferenceKey.encode(SettingScope.Chat(owner, GROUP), ID)
@@ -125,6 +131,33 @@ class BubbleColorSettingTest {
             }
         }
     }
+
+    /** Wiping one label preserves its twin's legacy bubble pair before either account imports it. */
+    @Test
+    fun wipePreservesUnimportedColorsForAnAccountWithTheSameTrimmedLabel() =
+        runBlocking {
+            val padded = SettingOwner(" account-a ", "a2")
+            val device = "${LegacyBubbleColors.GLOBAL_PREFIX}dark:other"
+            val legacyChat = chatKey("account-a", "mine")
+            preferences
+                .edit()
+                .putLong(device, RED)
+                .putLong(legacyChat, GREEN)
+                .commit()
+            val accounts = listOf(OWNER_A, padded).map { UiOtherFixtures.account(it.label, it.accountIdHex) }
+            val state = appState(accounts)
+            val survivor = SettingScope.Chat(OWNER_A, GROUP)
+            val wiped = SettingScope.Chat(padded, GROUP)
+
+            state.removeScopedSettings(AccountResidueMatch.departing(padded.label, padded.accountIdHex)).getOrThrow()
+
+            val saved = state.scopedSettings.explicit(BUBBLE_COLORS_SETTING, survivor)
+            assertEquals(BubbleColorPair(GREEN, RED), saved?.pair(BubbleTheme.Dark))
+            assertFalse(preferences.contains(legacyChat))
+            assertTrue(preferences.contains(device))
+            state.migrateScopedSettings().getOrThrow()
+            assertNull(state.scopedSettings.explicit(BUBBLE_COLORS_SETTING, wiped))
+        }
 
     /** Chat removal retires the legacy chat colours in its own commit, so a later import cannot restore them. */
     @Test
@@ -148,6 +181,9 @@ class BubbleColorSettingTest {
         assertTrue(mainPreferenceAccountKey(chatKey("account-a", "mine"), departingA))
         assertTrue(mainPreferenceAccountKey("${LegacyBubbleColors.GLOBAL_PREFIX}account-a:dark:other", departingA))
         assertFalse(mainPreferenceAccountKey(chatKey("account-b", "mine"), departingA))
+        assertTrue(isScopedLegacyKey(chatKey("account:a", "mine")))
+        assertTrue(isScopedLegacyKey("${LegacyBubbleColors.GLOBAL_PREFIX}account-a:dark:other"))
+        assertFalse(isScopedLegacyKey("${LegacyBubbleColors.GLOBAL_PREFIX}dark:other"))
     }
 
     /** Overrides the sent bubble colour only in Light. */
@@ -160,15 +196,17 @@ class BubbleColorSettingTest {
     ) = "${LegacyBubbleColors.CHAT_PREFIX}$account:$GROUP:$side"
 
     /** Two account bindings share the test chat and observe their own scoped preferences. */
-    private fun appState() =
-        WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore(UiOtherFixtures.NoDrafts),
-            accountIdHexResolver = { if (it == "account-b") "bb" else "aa" },
-            accounts = listOf(UiOtherFixtures.account("account-a", "aa"), UiOtherFixtures.account("account-b", "bb")),
-            activeAccountRef = "account-a",
-            profileReader = { null },
-        )
+    private fun appState(
+        accounts: List<AccountSummaryFfi> =
+            listOf(UiOtherFixtures.account("account-a", "aa"), UiOtherFixtures.account("account-b", "bb")),
+    ) = WhiteNoiseAppState(
+        context = context,
+        draftStore = DraftStore(UiOtherFixtures.NoDrafts),
+        accountIdHexResolver = { if (it == "account-b") "bb" else "aa" },
+        accounts = accounts,
+        activeAccountRef = "account-a",
+        profileReader = { null },
+    )
 
     /** Uses the same commit path as a real edit, with no pending UI work on Main. */
     private fun WhiteNoiseAppState.save(

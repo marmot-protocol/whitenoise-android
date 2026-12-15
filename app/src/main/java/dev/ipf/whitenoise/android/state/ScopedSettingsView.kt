@@ -14,6 +14,7 @@ internal class ScopedSettingsView(
     val legacy: Map<String, *>,
 ) {
     private val ownerImports = ConcurrentHashMap<OwnerImportKey, LegacyImport>()
+    private val raw by lazy { legacy + scoped }
 
     /** The value stored exactly at [at] in this view, or null when absent, malformed or not allowed there. */
     fun <T : Any> explicit(
@@ -28,12 +29,12 @@ internal class ScopedSettingsView(
     ): Boolean = ScopedPreferenceKey.encode(scope, migration.markerId)?.let { it in scoped } == true
 
     /**
-     * [migration]'s pending import for [owner] from [legacy], decoded once per view and account list, so the legacy
-     * fallback of every transcript bubble before the import commits does not rescan the preferences.
+     * [migration]'s pending import for [owner] can inherit an already committed device setting. Decode it once per
+     * view and account list so the legacy fallback does not rescan the preferences for every transcript bubble.
      */
     fun ownerImport(
         migration: ScopedSettingsMigration,
         owner: SettingOwner,
         owners: List<SettingOwner>,
-    ): LegacyImport = ownerImports.getOrPut(Triple(migration, owner, owners)) { migration.owner(legacy, owner, owners) }
+    ): LegacyImport = ownerImports.getOrPut(Triple(migration, owner, owners)) { migration.owner(raw, owner, owners) }
 }
