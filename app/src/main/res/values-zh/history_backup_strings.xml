@@ -26,7 +26,7 @@
     <string name="history_backups_confirm_message">请输入列表中的第 %1$d 个词和第 %2$d 个词。如果你没有抄写下来，请取消并重新开始以获取新的恢复词。</string>
     <string name="history_backups_word_label">第 %1$d 个词</string>
     <string name="history_backups_restore_words">恢复词</string>
-    <string name="history_backups_restore_words_help">先在此设备上加入聊天，然后输入全部 12 个词，用空格分隔。</string>
+    <string name="history_backups_restore_words_help">先在此设备上加入聊天，然后输入所有恢复词，用空格分隔。</string>
     <string name="history_backups_restore">恢复历史记录</string>
     <string name="history_backups_restoring">正在开始恢复</string>
     <string name="history_backups_cancel_restore">取消恢复</string>
@@ -39,7 +39,7 @@
     <string name="history_backups_problem_wrong_words">这些词不匹配。请检查你的列表后重试。</string>
     <string name="history_backups_problem_busy">你的账户正在处理另一项更改。请稍后重试。</string>
     <string name="history_backups_problem_roster">无法读取你账户的设备。请稍后重试。</string>
-    <string name="history_backups_problem_restore_words">这些不是有效的恢复词。请检查拼写并输入全部 12 个词。</string>
+    <string name="history_backups_problem_restore_words">这些不是有效的恢复词。请检查拼写，并确认没有漏掉任何一个词。</string>
     <string name="history_backups_problem_restore_busy">已有恢复正在进行。</string>
     <string name="history_backups_problem_expired">这些词已失效。请重新开始以获取新的恢复词。</string>
     <string name="history_backups_problem_failed">出了点问题。请重试。</string>

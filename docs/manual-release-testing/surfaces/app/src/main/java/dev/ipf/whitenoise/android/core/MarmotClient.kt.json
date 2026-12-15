@@ -4,6 +4,14 @@
   "categories": {
     "source_coverage": [
       {
+        "surface": "Android platform label in the account's Devices list",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/core/MarmotClient.kt",
+        "anchor": "devicePlatform = \"Android\"",
+        "test_ids": [
+          "SET-060"
+        ]
+      },
+      {
         "surface": "New-account and import relay defaults",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/core/MarmotClient.kt",
         "anchor": "val accountRelays = bootstrapRelays + generalPurposeRelays",

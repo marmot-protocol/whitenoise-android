@@ -99,7 +99,7 @@ internal fun ConversationHeaderFrame(
     header: @Composable () -> Unit,
     playbackTransport: @Composable () -> Unit,
 ) {
-    Column(Modifier.conversationRouteHeaderMotion()) {
+    Column(Modifier.conversationRouteHeaderMotion().conversationSettingsHeader()) {
         header()
         playbackTransport()
     }

@@ -124,7 +124,25 @@ class CiChangesTest(unittest.TestCase):
             ('pull_request', [], entry('app/src/main/res/values/strings.xml'), 'precheck'),
             ('pull_request', [], entry('app/src/main/java/example/MainActivityWindowTheme.kt'), 'precheck'),
             ('pull_request', [], entry('app/src/test/java/example/ScreenScreenshotTest.kt'), 'precheck'),
+            ('pull_request', [], entry('app/src/test/java/example/ui/screenshot/ScreenshotHarness.kt'), 'precheck'),
+            ('pull_request', [], entry('app/src/test/java/example/ui/chats/AvatarScreenshotFixtures.kt'), 'precheck'),
+            ('pull_request', [], entry('app/src/test/java/example/ui/FeatureScreenshotHarness.kt'), 'precheck'),
+            ('pull_request', [], entry('app/src/test/java/example/ui/UiOtherFixtures.kt'), 'precheck'),
+            ('pull_request', [], entry('app/src/test/java/example/state/SharedScreenshotFixture.kt'), 'precheck'),
+            ('pull_request', [],
+             entry('app/src/test/java/dev/ipf/whitenoise/android/ui/conversation/media/VideoTileCacheProbeReadinessTest.kt'),
+             'compile-pr'),
+            ('pull_request', [],
+             entry('app/src/test/java/dev/ipf/whitenoise/android/ui/chats/ChatOrganizationOwnerTest.kt'),
+             'precheck'),
+            ('pull_request', [],
+             entry('app/src/test/java/dev/ipf/whitenoise/android/notifications/NotificationReactionArtworkTest.kt'),
+             'precheck'),
             ('pull_request', [], entry('app/src/test/java/example/state/PendingSendDraftPresentationTest.kt'),
+             'precheck'),
+            ('pull_request', [], entry('config/maestro-screen-assertions.json'), 'compile-pr'),
+            ('pull_request', [],
+             entry('app/src/main/java/example/ui/Screen.kt') + entry('config/maestro-screen-assertions.json'),
              'precheck'),
             ('pull_request', [], entry('app/src/androidTest/java/example/DeviceTest.kt'), 'full'),
             ('pull_request', [], entry('app/src/androidTestPlay/java/example/DeviceTest.kt'), 'full'),
@@ -140,6 +158,31 @@ class CiChangesTest(unittest.TestCase):
         ):
             with self.subTest(event=event, labels=labels, diff=diff):
                 self.assertEqual(validation_mode(event, 'develop-post-merge', labels, diff), expected)
+
+    def test_leaf_ui_tests_with_shared_helpers_or_unreadable_sources_stay_on_precheck(self):
+        """A leaf *Test.kt file qualifies for compile-pr only when it declares no shared helper."""
+        rel_path = 'app/src/test/java/example/ui/LeafBehaviorTest.kt'
+        cases = (
+            ('private_only', 'package example.ui\nclass LeafBehaviorTest {\n  fun ok() {}\n}\nprivate class Helper(val x: Int)\n', 'compile-pr'),
+            ('internal_fun', 'package example.ui\nclass LeafBehaviorTest {}\ninternal fun sharedFixture() = 1\n', 'precheck'),
+            ('internal_val', 'package example.ui\nclass LeafBehaviorTest {}\ninternal val sharedFixture = 1\n', 'precheck'),
+            ('public_object', 'package example.ui\nclass LeafBehaviorTest {}\nobject SharedHelper\n', 'precheck'),
+            ('helper_class', 'package example.ui\nclass LeafBehaviorTest {}\nclass SharedHelper\n', 'precheck'),
+            ('companion_helper', 'package example.ui\nclass LeafBehaviorTest {\n  companion object { fun fixture() = 1 }\n}\n', 'precheck'),
+            ('missing_file', None, 'precheck'),
+        )
+        for label, source, expected in cases:
+            with self.subTest(case=label), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                if source is not None:
+                    target = root / rel_path
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text(source, encoding='utf-8')
+                with patch('scripts.check_ci_changes.REPO_ROOT', root):
+                    self.assertEqual(
+                        validation_mode('pull_request', 'develop-post-merge', [], entry(rel_path)),
+                        expected,
+                    )
 
     def test_develop_mode_can_restore_full_pr_validation_without_changing_master(self):
         ordinary = entry('app/src/main/java/example/Store.kt')
@@ -169,7 +212,8 @@ class CiChangesTest(unittest.TestCase):
 
     def test_required_test_metadata_is_not_docs_only_but_can_use_precheck(self):
         source = entry('app/src/main/java/example/Screen.kt')
-        for path in ('docs/invariant-gates.md', 'docs/manual-release-testing-surfaces.json',
+        for path in ('config/maestro-screen-assertions.json', 'docs/invariant-gates.md',
+                     'docs/manual-release-testing-surfaces.json',
                      'docs/manual-release-testing/surfaces/app/src/main/java/example/Screen.kt.json'):
             for raw in (entry(path), source + entry(path)):
                 values = cli_outputs('pull_request', 'merge-queue', [], raw)
