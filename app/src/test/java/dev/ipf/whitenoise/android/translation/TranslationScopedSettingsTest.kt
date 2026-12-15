@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.translation
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.SharedPreferences
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.state.AccountResidueMatch
@@ -208,15 +209,7 @@ class TranslationScopedSettingsTest {
                 .commit()
             var fail = true
             val failing = FailingScopedCommits(legacy) { fail }
-            val wrapped =
-                object : ContextWrapper(context) {
-                    override fun getApplicationContext(): Context = this
-
-                    override fun getSharedPreferences(
-                        name: String,
-                        mode: Int,
-                    ) = if (name == TRANSLATION_PREFERENCES_NAME) failing else super.getSharedPreferences(name, mode)
-                }
+            val wrapped = contextWithLegacyPreferences(failing)
             val state = appState(wrapped)
             val journal = state.accountWipeCleanupJournal()
             assertTrue(journal.record(AccountWipeCleanup(ownerA.label, ownerA.accountIdHex, removed = true)))
@@ -233,6 +226,30 @@ class TranslationScopedSettingsTest {
             assertTrue(legacy.contains(survivingKey))
             assertFalse(reopened.translationChoiceForChat(ownerA.label, GROUP).enabled)
             assertTrue(reopened.translationChoiceForChat(ownerB.label, GROUP).enabled)
+        }
+
+    /** A disposable legacy key can wait for cleanup while the canonical device choice is changed to Off. */
+    @Test
+    fun failedLegacyRetirementStillLetsTheUserTurnTranslationOff() =
+        runBlocking {
+            legacy
+                .edit()
+                .putInt("privacy_notice_version", 1)
+                .putBoolean("global", true)
+                .commit()
+            var fail = true
+            val state = appState(contextWithLegacyPreferences(FailingScopedCommits(legacy) { fail }))
+            assertTrue(state.translationSettings().enabled.value)
+
+            state.saveSetting(TRANSLATION_ENABLED_SETTING, SettingScope.Device, false).getOrThrow()
+
+            assertFalse(state.translationSettings().enabled.value)
+            assertTrue(legacy.contains("global"))
+
+            fail = false
+            state.migrateScopedSettings().getOrThrow()
+            assertFalse(legacy.contains("global"))
+            assertFalse(state.translationSettings().enabled.value)
         }
 
     /** Opt-ins saved before the provider notice import as Off; their languages survive. */
@@ -349,6 +366,16 @@ class TranslationScopedSettingsTest {
         state.save(SettingScope.Chat(ownerB, GROUP), enabled = false)
         assertEquals(2, state.scopedSettings.overrideCount(ownerA, TRANSLATION_KEYS))
     }
+
+    private fun contextWithLegacyPreferences(preferences: SharedPreferences): Context =
+        object : ContextWrapper(context) {
+            override fun getApplicationContext(): Context = this
+
+            override fun getSharedPreferences(
+                name: String,
+                mode: Int,
+            ) = if (name == TRANSLATION_PREFERENCES_NAME) preferences else super.getSharedPreferences(name, mode)
+        }
 
     private fun appState(appContext: Context = context) =
         WhiteNoiseAppState(

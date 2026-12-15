@@ -61,8 +61,8 @@ internal fun ScopedSettingsStore.migrated(
  * its values back, and accounts that share a legacy key are checked against the same snapshot. [requireCurrent]
  * reports an interrupted import as a failure to callers that need it to finish before changing settings.
  *
- * With a separate [legacy] file, a marked scope's imported keys are removed from it after the import commits, and
- * again on every later run, so an interrupted cleanup finishes on the next load.
+ * With a separate [legacy] file, retirement runs after the import commits and retries on later runs. A failed
+ * retirement does not block a canonical setting write because the marker already prevents re-import.
  */
 internal suspend fun ScopedSettingsStore.migrate(
     migration: ScopedSettingsMigration,
@@ -77,13 +77,8 @@ internal suspend fun ScopedSettingsStore.migrate(
     var failure: Throwable? = null
     scopes.forEach { scope ->
         val result = migrateScope(migration, scope, legacy, requireCurrent, currentOwners)
-        val retired =
-            if (legacy != null && result.isSuccess) {
-                retireLegacy(migration, scope, legacy, requireCurrent, currentOwners)
-            } else {
-                result
-            }
-        retired.onFailure { failure = failure ?: it }
+        result.onFailure { failure = failure ?: it }
+        if (legacy != null && result.isSuccess) retireLegacy(migration, scope, legacy, currentOwners)
     }
     return failure?.let { Result.failure(it) } ?: Result.success(Unit)
 }
@@ -193,12 +188,11 @@ private suspend fun ScopedSettingsStore.retireLegacy(
     migration: ScopedSettingsMigration,
     scope: SettingScope,
     legacy: SharedPreferences,
-    requireCurrent: Boolean,
     currentOwners: () -> ScopedSettingsOwners,
-): Result<Unit> {
-    val marker = ScopedPreferenceKey.encode(scope, migration.markerId) ?: return Result.success(Unit)
-    if (!migrated(migration, scope) || legacy.all.isEmpty()) return Result.success(Unit)
-    return edit { snapshot, _ ->
+) {
+    val marker = ScopedPreferenceKey.encode(scope, migration.markerId) ?: return
+    if (!migrated(migration, scope)) return
+    edit { snapshot, _ ->
         if (marker !in snapshot) return@edit null
         val current = currentOwners()
         val live = current.owners.mapNotNullTo(mutableSetOf(), ScopedPreferenceKey::normalizedOwner)
@@ -206,10 +200,7 @@ private suspend fun ScopedSettingsStore.retireLegacy(
         val import = migration.importAt(scope, legacy.all, current.owners)
         if (import.retire.isEmpty()) return@edit null
         if (import.values.keys.any { it !in snapshot && importable(it, snapshot, migration, live) }) return@edit null
-        if (!current.isCurrent()) {
-            if (requireCurrent) throw ScopedSettingsOwnersChanged()
-            return@edit null
-        }
+        if (!current.isCurrent()) return@edit null
         legacy.removeCommitted(import.retire)
         ScopedSettingsEdit()
     }
