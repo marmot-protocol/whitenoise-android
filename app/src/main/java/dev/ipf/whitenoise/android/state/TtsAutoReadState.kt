@@ -57,7 +57,9 @@ internal suspend fun WhiteNoiseAppState.removeWipedLegacyAutoRead(match: Account
     val survivors = { legacyAutoReadSurvivors(match) }
     val pendingOwners = survivors()
     if (pendingOwners.isNotEmpty()) {
-        scopedSettings.migrate(migration, pendingOwners, migration.legacyPreferences(appContext)).getOrThrow()
+        scopedSettings
+            .migrate(migration, pendingOwners, migration.legacyPreferences(appContext), currentOwners = survivors)
+            .getOrThrow()
     }
     scopedSettings
         .edit { snapshot, _ ->
