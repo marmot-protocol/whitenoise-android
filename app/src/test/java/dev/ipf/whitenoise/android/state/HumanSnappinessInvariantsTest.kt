@@ -37,6 +37,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -448,8 +449,7 @@ class HumanSnappinessInvariantsTest {
     fun chatsControllerPreservesValidatedRowsWhenGroupSnapshotFailsAndClosesHandlesOnce() =
         runBlocking {
             val row = presentedRow(GROUP_A)
-            val windowsOpened = AtomicInteger(0)
-            val windowClosed = AtomicInteger(0)
+            val windows = WindowReleases()
             val chatsOpened = AtomicInteger(0)
             val chatsClosed = AtomicInteger(0)
             val appState =
@@ -461,7 +461,7 @@ class HumanSnappinessInvariantsTest {
             appState.liveSubscriptionOverrides.chatList =
                 ChatListLiveSubscriptions(
                     openChatListWindow = { _, view ->
-                        windowsOpened.incrementAndGet()
+                        val recordClose = windows.open()
                         object : ChatListWindowHandle {
                             private var sent = false
 
@@ -498,7 +498,7 @@ class HumanSnappinessInvariantsTest {
                             override suspend fun returnToTop(sequence: ULong): ChatListWindowSnapshotFfi = snap()
 
                             override fun close() {
-                                windowClosed.incrementAndGet()
+                                recordClose()
                             }
                         }
                     },
@@ -534,7 +534,7 @@ class HumanSnappinessInvariantsTest {
                 observedError?.report?.contains("CHAT_LIST_REFRESH") == true,
             )
             assertEquals("every opened chat stream must close once", chatsOpened.get(), chatsClosed.get())
-            assertEquals("every opened window handle must close once", windowsOpened.get(), windowClosed.get())
+            windows.assertReleasedOnce()
         }
 
     /** Verifies account-switch teardown closes chat streams even while a group snapshot blocks. */
@@ -544,8 +544,7 @@ class HumanSnappinessInvariantsTest {
             val row = presentedRow(GROUP_A)
             val snapshotEntered = CountDownLatch(1)
             val snapshotUnblocked = CountDownLatch(1)
-            val windowsOpened = AtomicInteger(0)
-            val windowClosed = AtomicInteger(0)
+            val windows = WindowReleases()
             val chatsClosed = AtomicInteger(0)
             val appState =
                 UiOtherFixtures.appState(
@@ -556,7 +555,7 @@ class HumanSnappinessInvariantsTest {
             appState.liveSubscriptionOverrides.chatList =
                 ChatListLiveSubscriptions(
                     openChatListWindow = { _, view ->
-                        windowsOpened.incrementAndGet()
+                        val recordClose = windows.open()
                         object : ChatListWindowHandle {
                             private var sent = false
 
@@ -593,7 +592,7 @@ class HumanSnappinessInvariantsTest {
                             override suspend fun returnToTop(sequence: ULong): ChatListWindowSnapshotFfi = snap()
 
                             override fun close() {
-                                windowClosed.incrementAndGet()
+                                recordClose()
                             }
                         }
                     },
@@ -623,8 +622,31 @@ class HumanSnappinessInvariantsTest {
             bindJob.join()
             controller.onCleared()
             assertEquals("chat stream must close exactly once during teardown", 1, chatsClosed.get())
-            assertEquals("every opened window handle must close exactly once", windowsOpened.get(), windowClosed.get())
+            windows.assertReleasedOnce()
         }
+
+    /** A bind can finish before the IO cleanup job closes the native windows it detached. */
+    private class WindowReleases {
+        private val releases = ConcurrentLinkedQueue<CompletableDeferred<Unit>>()
+        private val closes = AtomicInteger()
+
+        /** Give each handle its own signal so a duplicate close cannot mask a leaked sibling. */
+        fun open(): () -> Unit {
+            val released = CompletableDeferred<Unit>()
+            releases.add(released)
+            return {
+                closes.incrementAndGet()
+                released.complete(Unit)
+            }
+        }
+
+        /** Wait for the callbacks after the bind has joined, then check their exact count. */
+        suspend fun assertReleasedOnce() {
+            assertTrue("expected a chat-list window", releases.isNotEmpty())
+            withTimeout(5_000L) { releases.forEach { it.await() } }
+            assertEquals("every opened window handle must close once", releases.size, closes.get())
+        }
+    }
 
     private companion object {
         const val ACCOUNT_REF = "acct-1"
