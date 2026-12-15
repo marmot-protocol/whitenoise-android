@@ -77,7 +77,7 @@ internal fun WhiteNoiseAppState.sendAgentAddressedCaption(
 private fun WhiteNoiseAppState.currentControllerTargetHex(controller: ConversationController): String? =
     eligibleControllerTargetHex(
         controller = controller,
-        pinned = ComposerShortcut.Agent in composerToolbarPreference.value.displayedShortcuts,
+        pinned = agentShortcutPinned(controller.conversationAccountRef, controller.group.groupIdHex),
         storedHex =
             agentMessageTargetPreferences.targetPubkeyHex(
                 controller.conversationAccountRef,
@@ -94,7 +94,7 @@ internal suspend fun WhiteNoiseAppState.addressDetachedDictationForAgent(
     groupIdHex: String,
     text: String,
 ): String {
-    val pinned = ComposerShortcut.Agent in composerToolbarPreference.value.displayedShortcuts
+    val pinned = agentShortcutPinned(accountRef, groupIdHex)
     val storedHex = if (pinned) agentMessageTargetPreferences.targetPubkeyHex(accountRef, groupIdHex) else null
     val viewerHex = accounts.firstOrNull { it.label == accountRef }?.accountIdHex
     val blockedOrUnresolved =

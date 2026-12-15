@@ -8250,6 +8250,39 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ComposerToolbarLevelEditor.kt",
+      "symbol": "Editor",
+      "bindings": [
+        {
+          "case": "groups-notifications-back",
+          "selector": {
+            "id": "composer.customize"
+          },
+          "scope": "Per-chat Composer page opened from Chat settings, showing Default above the toolbar editor, dismissed with Back without changing the chat's toolbar.",
+          "entry_assertion": {
+            "text": "Default · .*"
+          },
+          "opened_by": {
+            "text": "Composer"
+          }
+        },
+        {
+          "case": "settings-chat-defaults",
+          "selector": {
+            "id": "composer.customize"
+          },
+          "scope": "Account Composer page opened from Chat defaults, showing Default above the toolbar editor, dismissed with Back without changing the account's toolbar.",
+          "entry_assertion": {
+            "text": "Default · .*"
+          },
+          "opened_by": {
+            "text": "Composer"
+          }
+        }
+      ],
+      "remaining": "Saving a level's own toolbar, Default, reorder and drag and the Agent target cleanup remain with SET-111; these navigation cases are unexecuted."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatDefaultsScreen.kt",
       "symbol": "ChatDefaultsScreen",
       "bindings": [

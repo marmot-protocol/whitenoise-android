@@ -73,16 +73,22 @@ private fun <T : Any> ChatSettingPicker(
     spec: ScopedSettingSpec<T>,
     onDismiss: () -> Unit,
 ) {
+    ScopedSettingPicker(spec, appState.chatSettingEditRequest(controller, spec, onDismiss))
+}
+
+/** The edit request of [spec] in this chat, for a picker or a page of its own. */
+internal fun <T : Any> WhiteNoiseAppState.chatSettingEditRequest(
+    controller: ConversationController,
+    spec: ScopedSettingSpec<T>,
+    onDismiss: () -> Unit,
+): ScopedSettingEditRequest<T> {
     val groupIdHex = controller.group.groupIdHex
     val accountRef = controller.boundAccountRef
-    ScopedSettingPicker(
-        spec,
-        ScopedSettingEditRequest(
-            explicit = appState.settingForChat(spec.key, groupIdHex, accountRef).explicitValue,
-            parent = appState.settingChatParent(spec.key, accountRef),
-            onDismiss = onDismiss,
-            onSelect = { appState.updateSettingInChat(spec.key, groupIdHex, it, accountRef) },
-            appState = appState,
-        ),
+    return ScopedSettingEditRequest(
+        explicit = settingForChat(spec.key, groupIdHex, accountRef).explicitValue,
+        parent = settingChatParent(spec.key, accountRef),
+        onDismiss = onDismiss,
+        onSelect = { updateSettingInChat(spec.key, groupIdHex, it, accountRef) },
+        appState = this,
     )
 }

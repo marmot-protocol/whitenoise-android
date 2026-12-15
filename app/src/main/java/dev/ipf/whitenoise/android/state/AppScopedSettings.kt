@@ -93,16 +93,23 @@ internal fun WhiteNoiseAppState.scheduleScopedSettingsMigration(
 /**
  * Stores [value] for [key] at [at], or clears it to inherit again when null. A canonical value takes precedence over
  * a later import. Clearing first settles only the affected family's scope, so a later import cannot restore the
- * cleared choice. The store drops explicit writes for accounts that have left the list.
+ * cleared choice. The store drops explicit writes for accounts that have left the list. The setting's `afterSave`
+ * runs once it commits.
  */
 internal suspend fun <T : Any> WhiteNoiseAppState.saveSetting(
     key: SettingKey<T>,
     at: SettingScope,
     value: T?,
 ): Result<Unit> {
-    if (value != null) return scopedSettings.set(key, at, value, this::ownerLive)
-    val imported = migrateLegacyBeforeClear(key, at)
-    return if (imported.isFailure) imported else scopedSettings.clear(key, at)
+    val saved =
+        if (value != null) {
+            scopedSettings.set(key, at, value, this::ownerLive)
+        } else {
+            val imported = migrateLegacyBeforeClear(key, at)
+            if (imported.isFailure) imported else scopedSettings.clear(key, at)
+        }
+    if (saved.isSuccess) SCOPED_SETTINGS.firstOrNull { it.key.id == key.id }?.afterSave?.invoke(this)
+    return saved
 }
 
 /**
