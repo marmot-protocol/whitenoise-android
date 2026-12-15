@@ -160,6 +160,16 @@ class MainShellShareRoutingCoverageTest {
         assertTrue(pendingIndex in 0 until switchIndex)
         val readIndex = effect.indexOf("chatsController.stagedShareTarget(pending.groupIdHex)")
         val ownershipIndex = effect.lastIndexOf("if (pendingStagedShareOpen !== pending)")
+        val awaitIndex = effect.indexOf("lookup.await()")
+        val eligibilityIndex = effect.indexOf("target?.eligibleRow()")
+        val finishIndex = effect.indexOf("appState.finishStagedShareOpen(item,")
+        assertTrue(
+            "membership must be rechecked after the lookup resumes and before navigation",
+            awaitIndex >= 0 &&
+                awaitIndex < ownershipIndex &&
+                ownershipIndex < eligibilityIndex &&
+                eligibilityIndex < finishIndex,
+        )
         val openIndex = effect.indexOf("openChatForShare(item)")
         assertTrue(
             "only the current request may navigate",

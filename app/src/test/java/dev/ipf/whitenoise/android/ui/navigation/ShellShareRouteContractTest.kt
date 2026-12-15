@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -283,17 +284,37 @@ class ShellShareRouteContractTest {
         }
     }
 
+    /** Closing after Review must leave the destination untouched even after pending picker work settles. */
+    @Test fun closingAfterReviewDoesNotStageOrOpenTheChat() {
+        withOffWindowPicker { fixture, holder ->
+            reviewHiddenSelection()
+            val close = ApplicationProvider.getApplicationContext<Context>().getString(R.string.close)
+            composeRule.onNodeWithContentDescription(close).performClick()
+            shell.awaitCondition { holder.pendingShareRequest.value == null }
+            shell.settle()
+            assertNull(holder.pendingStagedShareOpen)
+            assertNull(holder.selectedChat.value)
+            val accountRef = ConversationTimelineTestIds.ACCOUNT_REF
+            assertNull(fixture.appState.draftStore.get(accountRef, OFF_WINDOW_GROUP_ID))
+        }
+    }
+
+    /** Filters out the selected chat and reveals it again through Review. */
+    private fun reviewHiddenSelection() {
+        val picker = hasAnyAncestor(hasTestTag(SHARE_CHAT_PICKER_SCREEN_TEST_TAG))
+        composeRule.onNode(hasSetTextAction() and picker).performTextInput("no matching chat")
+        composeRule.onNodeWithText(OFF_WINDOW_TITLE).assertDoesNotExist()
+        val review = ApplicationProvider.getApplicationContext<Context>().getString(R.string.review_selection)
+        composeRule.onNodeWithText(review).performClick()
+        shell.settle()
+        composeRule.onNodeWithText(OFF_WINDOW_TITLE).assertExists()
+    }
+
     /** Reviewing a hidden destination must leave the request pending until the user confirms it. */
     @Test fun reviewingAnOlderChatWaitsForConfirmationBeforeStaging() {
         withOffWindowPicker { fixture, holder ->
             val accountRef = ConversationTimelineTestIds.ACCOUNT_REF
-            val picker = hasAnyAncestor(hasTestTag(SHARE_CHAT_PICKER_SCREEN_TEST_TAG))
-            composeRule.onNode(hasSetTextAction() and picker).performTextInput("no matching chat")
-            composeRule.onNodeWithText(OFF_WINDOW_TITLE).assertDoesNotExist()
-            val review = ApplicationProvider.getApplicationContext<Context>().getString(R.string.review_selection)
-            composeRule.onNodeWithText(review).performClick()
-            shell.settle()
-            composeRule.onNodeWithText(OFF_WINDOW_TITLE).assertExists()
+            reviewHiddenSelection()
             assertEquals(REQUEST_ID, holder.pendingShareRequest.value?.requestId)
             assertNull(holder.selectedChat.value)
             assertNull(fixture.appState.draftStore.get(accountRef, OFF_WINDOW_GROUP_ID))
@@ -511,6 +532,23 @@ class ShellShareRouteContractTest {
         }
     }
 
+    /** A removal queued between lookup completion and navigation must win over the earlier projection. */
+    @Test fun membershipRemovalAfterLookupPreventsOpeningTheChat() {
+        withShareRoutedShell { fixture, holder ->
+            val app = fixture.appState
+            val chats = holder.chatsController(ConversationTimelineTestIds.ACCOUNT_REF, app.runtimeGeneration)
+            val id = fixture.target.groupIdHex
+            composeRule.runOnIdle {
+                val target = requireNotNull(runBlocking { chats.stagedShareTarget(id) { true } })
+                assertEquals(id, target.eligibleRow()?.group?.groupIdHex)
+                chats.applyChatListRow(fixture.target.copy(selfMembership = SelfMembershipFfi.REMOVED))
+                app.finishStagedShareOpen(target.eligibleRow(), 0) { error("Opened a removed group") }
+                assertEquals(AppText.Resource(R.string.toast_notification_conversation_unavailable), app.toast?.title)
+            }
+            assertNull(holder.selectedChat.value)
+        }
+    }
+
     /** A stale picker snapshot cannot authorize opening a now removed group or trigger staging again. */
     @Test fun removedDuringOffWindowOpenLeavesOneDraftAndNoConversation() {
         withOffWindowPicker(
@@ -569,43 +607,6 @@ class ShellShareRouteContractTest {
             composeRule.onNodeWithText(OFF_WINDOW_TITLE).performClick()
             exercise(fixture, holder)
         }
-    }
-
-    /** Keeps the selected row out of the loaded window and scripts the later keyed read. */
-    private fun ReturnFixture.installOffWindowRow(
-        removed: () -> Boolean = { false },
-        lookup: suspend (String, ChatListRowFfi) -> ChatListRowFfi,
-    ): AtomicInteger {
-        val reads = AtomicInteger()
-        val base = requireNotNull(appState.liveSubscriptionOverrides.chatList)
-        val offWindow =
-            target.copy(
-                groupIdHex = OFF_WINDOW_GROUP_ID,
-                title = OFF_WINDOW_TITLE,
-                groupName = OFF_WINDOW_TITLE,
-                activitySortAt = OFF_WINDOW_SORT_AT,
-            )
-        appState.liveSubscriptionOverrides.chatList =
-            ChatListLiveSubscriptions(
-                openChatListWindow = { _, view ->
-                    ReturnWindow(view, if (view == ChatListViewFfi.CHATS) rows else emptyList())
-                },
-                openChats = base.openChats,
-                presentedRowByGroup = { account, id ->
-                    if (id == OFF_WINDOW_GROUP_ID) {
-                        val row = lookup(account, offWindow)
-                        MarmotWindowTestFakes.windowSnapshot(ChatListViewFfi.CHATS, listOf(row)).rows.single()
-                    } else {
-                        null
-                    }
-                },
-                presentedChatList = { _, _ ->
-                    reads.incrementAndGet()
-                    val row = if (removed()) offWindow.copy(selfMembership = SelfMembershipFfi.REMOVED) else offWindow
-                    MarmotWindowTestFakes.windowSnapshot(ChatListViewFfi.CHATS, rows + row).rows
-                },
-            )
-        return reads
     }
 
     /** Waits for the mounted picker, its account-wide read, and the off-window row, reporting which stage missed. */
@@ -701,8 +702,46 @@ class ShellShareRouteContractTest {
         const val REQUEST_ID = "share-1"
         const val SHARED_TEXT = "shared straight to one chat"
         val HIDDEN_ROW_GROUP_ID = "ef".repeat(16)
-        val OFF_WINDOW_GROUP_ID = "de".repeat(16)
-        const val OFF_WINDOW_TITLE = "Beyond the window"
-        const val OFF_WINDOW_SORT_AT = 100uL
     }
+}
+
+private val OFF_WINDOW_GROUP_ID = "de".repeat(16)
+private const val OFF_WINDOW_TITLE = "Beyond the window"
+private const val OFF_WINDOW_SORT_AT = 100uL
+
+/** Keeps the selected row out of the loaded window and scripts the later keyed read. */
+private fun ReturnFixture.installOffWindowRow(
+    removed: () -> Boolean = { false },
+    lookup: suspend (String, ChatListRowFfi) -> ChatListRowFfi,
+): AtomicInteger {
+    val reads = AtomicInteger()
+    val base = requireNotNull(appState.liveSubscriptionOverrides.chatList)
+    val offWindow =
+        target.copy(
+            groupIdHex = OFF_WINDOW_GROUP_ID,
+            title = OFF_WINDOW_TITLE,
+            groupName = OFF_WINDOW_TITLE,
+            activitySortAt = OFF_WINDOW_SORT_AT,
+        )
+    appState.liveSubscriptionOverrides.chatList =
+        ChatListLiveSubscriptions(
+            openChatListWindow = { _, view ->
+                ReturnWindow(view, if (view == ChatListViewFfi.CHATS) rows else emptyList())
+            },
+            openChats = base.openChats,
+            presentedRowByGroup = { account, id ->
+                if (id == OFF_WINDOW_GROUP_ID) {
+                    val row = lookup(account, offWindow)
+                    MarmotWindowTestFakes.windowSnapshot(ChatListViewFfi.CHATS, listOf(row)).rows.single()
+                } else {
+                    null
+                }
+            },
+            presentedChatList = { _, _ ->
+                reads.incrementAndGet()
+                val row = if (removed()) offWindow.copy(selfMembership = SelfMembershipFfi.REMOVED) else offWindow
+                MarmotWindowTestFakes.windowSnapshot(ChatListViewFfi.CHATS, rows + row).rows
+            },
+        )
+    return reads
 }

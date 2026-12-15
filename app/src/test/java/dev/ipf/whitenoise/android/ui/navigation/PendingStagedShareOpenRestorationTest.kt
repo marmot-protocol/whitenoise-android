@@ -23,6 +23,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowSystemClock
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -125,14 +126,19 @@ class PendingStagedShareOpenRestorationTest {
         assertEquals(AppText.Resource(R.string.toast_notification_account_unavailable), app.toast?.title)
     }
 
+    private enum class Handoff { CURRENT, REPLACED, EXPIRED }
+
     /** Production activation must recheck the handoff after loading the destination's local rows. */
-    @Test fun delayedShareSwitchActivatesTheDestination() = verifyShareSwitch(replace = false)
+    @Test fun delayedShareSwitchActivatesTheDestination() = verifyShareSwitch(Handoff.CURRENT)
 
     /** A replacement intent retires an activation still loading local rows. */
-    @Test fun newerSharePreventsADelayedAccountSwitch() = verifyShareSwitch(replace = true)
+    @Test fun newerSharePreventsADelayedAccountSwitch() = verifyShareSwitch(Handoff.REPLACED)
 
-    /** Pauses the destination read before activation so the test can replace the pending intent. */
-    private fun verifyShareSwitch(replace: Boolean) =
+    /** Expiry must stop activation even when the exact same pending token still owns the handoff. */
+    @Test fun expiredSharePreventsADelayedAccountSwitch() = verifyShareSwitch(Handoff.EXPIRED)
+
+    /** Pauses the destination read so the pending intent can be replaced or expire. */
+    private fun verifyShareSwitch(handoff: Handoff) =
         runTest {
             val source = UiOtherFixtures.account("source", "b2".repeat(32))
             val target = UiOtherFixtures.account("target", "a1".repeat(32))
@@ -166,12 +172,19 @@ class PendingStagedShareOpenRestorationTest {
                 fixture.runOnMainLooperPumping {
                     reading.await()
                     assertEquals(source.label, session.activeAccountRef)
-                    if (replace) holder.acceptInboundShareRequest(request("newer"))
+                    if (handoff == Handoff.REPLACED) holder.acceptInboundShareRequest(request("newer"))
+                    if (handoff == Handoff.EXPIRED) {
+                        val token = requireNotNull(holder.pendingStagedShareOpen)
+                        ShadowSystemClock.advanceBy(STAGED_SHARE_OPEN_MAX_AGE_MILLIS + 1L, TimeUnit.MILLISECONDS)
+                        assertTrue(holder.pendingStagedShareOpen === token)
+                        assertFalse(token.isFresh())
+                    }
                 }
                 release.countDown()
                 fixture.runOnMainLooperPumping { activation.join() }
-                assertEquals(if (replace) source.label else target.label, session.activeAccountRef)
-                assertEquals(if (replace) null else "de".repeat(16), holder.pendingStagedShareOpen?.groupIdHex)
+                val switched = handoff == Handoff.CURRENT
+                assertEquals(if (switched) target.label else source.label, session.activeAccountRef)
+                assertEquals(if (switched) "de".repeat(16) else null, holder.pendingStagedShareOpen?.groupIdHex)
             } finally {
                 release.countDown()
                 holder.release()

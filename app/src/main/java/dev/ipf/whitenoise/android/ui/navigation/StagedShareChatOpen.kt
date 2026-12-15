@@ -166,10 +166,10 @@ internal fun ChatsController.retainedShareTarget(groupIdHex: String): ChatListIt
     forwardTargets().firstOrNull { it.group.groupIdHex.equals(groupIdHex, ignoreCase = true) }
 
 /** The live window wins, including rows that became ineligible during a keyed MDK read. */
-private suspend fun ChatsController.stagedShareTarget(
+internal suspend fun ChatsController.stagedShareTarget(
     groupIdHex: String,
     isCurrent: () -> Boolean,
-): ChatListItem? {
+): StagedShareTarget? {
     val owner = captureChatListActionOwner(isCurrent) ?: return null
 
     return StagedShareLookup(this, owner, groupIdHex).resolve()
@@ -186,45 +186,50 @@ private class StagedShareLookup(
     /** The matching account has returned a block list or reported that it is unavailable. */
     private fun listSettled() = blocks.accountRef == owner.accountRef && (blocks.revision != null || !blocks.available)
 
-    /** Rechecks the destination after the first block snapshot and rejects stale or blocked targets. */
-    suspend fun resolve(): ChatListItem? {
+    /** Waits for the first block snapshot before returning a live destination to the UI. */
+    suspend fun resolve(): StagedShareTarget? {
         val target = readCurrentTarget()
-        // A preloaded list can beat the new account's first block snapshot. Check a fresh row after waiting.
-        val current =
-            if (target?.isDm() == true && !listSettled()) {
-                snapshotFlow { listSettled() }.first { it }
-                if (chats.chatListActionIsCurrent(owner)) readCurrentTarget() else null
-            } else {
-                target
-            }
-        return current?.takeIf { item ->
-            chats.chatListActionIsCurrent(owner) &&
-                isEligibleForwardTarget(item, chats.boundAccountIdHex(), chats.isForwardTargetDmPeerBlocked(item))
-        }
+        if (target.currentRow()?.isDm() != true || listSettled()) return target
+        snapshotFlow { listSettled() }.first { it }
+        return if (chats.chatListActionIsCurrent(owner)) readCurrentTarget() else null
     }
 
     /** Retries one keyed read if the loaded window changed while the same request owned navigation. */
-    private suspend fun readCurrentTarget(): ChatListItem? {
+    private suspend fun readCurrentTarget(): StagedShareTarget {
         val revision = chats.materializedGroupsRevision
         val first = readTarget()
-        val windowChanged = first == null && revision != chats.materializedGroupsRevision
+        val windowChanged = revision != chats.materializedGroupsRevision && first.currentRow() == null
         return if (windowChanged && chats.chatListActionIsCurrent(owner)) readTarget() else first
     }
 
-    /** Prefers the live row if it enters the window during a lookup or a roster read. */
-    private suspend fun readTarget(): ChatListItem? =
+    /** Keep the keyed fallback only while its window revision is current. Prefer any live row, even a removal. */
+    private suspend fun readTarget(): StagedShareTarget =
         with(chats) {
             val revision = materializedGroupsRevision
             val presented = if (containsGroup(groupIdHex)) null else resolveChatListActionRow(groupIdHex, owner)
             if (presented != null && projectPresentedRow(presented).isDm()) {
                 resolveForwardTargetMembers(listOf(presented), awaitInFlight = true)
             }
-            when {
-                !chatListActionIsCurrent(owner) -> null
-                containsGroup(groupIdHex) -> chatItemForGroup(groupIdHex)
-                presented == null || revision != materializedGroupsRevision -> null
-                else -> projectPresentedRow(presented)
+            StagedShareTarget(this) {
+                when {
+                    !chatListActionIsCurrent(owner) -> null
+                    containsGroup(groupIdHex) -> chatItemForGroup(groupIdHex)
+                    presented == null || revision != materializedGroupsRevision -> null
+                    else -> projectPresentedRow(presented)
+                }
             }
+        }
+}
+
+/** Resolve membership and DM block state on the same UI turn as navigation, after the lookup resumes. */
+internal class StagedShareTarget(
+    private val chats: ChatsController,
+    val currentRow: () -> ChatListItem?,
+) {
+    /** Reject a row or peer that became ineligible while the lookup result was queued. */
+    fun eligibleRow(): ChatListItem? =
+        currentRow()?.takeIf { item ->
+            isEligibleForwardTarget(item, chats.boundAccountIdHex(), chats.isForwardTargetDmPeerBlocked(item))
         }
 }
 
@@ -265,7 +270,7 @@ internal fun StagedShareOpenEffect(
                     pendingStagedShareOpen === pending && pending.isCurrentFor(appState)
                 }
             }
-        val item =
+        val target =
             try {
                 withTimeoutOrNull(STAGED_SHARE_LOOKUP_MILLIS) { lookup.await() }
             } finally {
@@ -276,6 +281,7 @@ internal fun StagedShareOpenEffect(
                 }
             }
         if (pendingStagedShareOpen !== pending) return@LaunchedEffect
+        val item = target?.eligibleRow()
         pendingStagedShareOpen = null
         if (!pending.isCurrentFor(appState)) return@LaunchedEffect
         appState.finishStagedShareOpen(item, pending.otherChatCount, openChatForShare)
