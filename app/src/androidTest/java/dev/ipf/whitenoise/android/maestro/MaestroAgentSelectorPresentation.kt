@@ -15,8 +15,8 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
 
 /**
  * Actual composer with the production agent button and menu over two synthetic agents. The menu's two exits report
- * through the fixture: choosing a setting option records it, and Agent details finishes the presentation. Nothing is
- * sent; reading agent sessions from native history is outside this presentation.
+ * through the fixture: choosing a setting option records it, and an agent's More settings finishes the presentation.
+ * Nothing is sent; reading agent sessions from native history is outside this presentation.
  */
 @Composable
 @Suppress("FunctionNaming")

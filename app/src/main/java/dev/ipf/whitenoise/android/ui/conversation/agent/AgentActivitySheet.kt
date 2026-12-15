@@ -75,6 +75,7 @@ internal fun rememberConversationAgentActivity(
     val threadPath = remember(controller) { mutableStateOf(emptyList<String>()) }
     val selectedAgent = remember(controller) { mutableStateOf<String?>(null) }
     val displayedAgent = remember(controller) { mutableStateOf<String?>(null) }
+    val pinned = remember(controller) { mutableStateOf(false) }
     val progress = rememberAgentRequestProgress(controller)
     val projected = remember(timeline) { timeline.mapNotNull { it.projected } }
     ObserveAgentSettlements(controller, progress, projected)
@@ -90,6 +91,7 @@ internal fun rememberConversationAgentActivity(
             threadPath = threadPath,
             selectedAgent = selectedAgent,
             displayedAgent = displayedAgent,
+            pinned = pinned,
             requestProgress = progress,
             messageTarget = target,
             sessions = sessions,
@@ -109,6 +111,8 @@ internal class ConversationAgentActivity(
     private val threadPath: MutableState<List<String>>,
     private val selectedAgent: MutableState<String?> = mutableStateOf(null),
     private val displayedAgent: MutableState<String?> = mutableStateOf(null),
+    /** Whether the overview stays on [selectedAgent], opened from its More settings, rather than falling back. */
+    private val pinned: MutableState<Boolean> = mutableStateOf(false),
     val requestProgress: AgentRequestProgress,
     /** The agent the viewer's messages go to, picked in the composer's agent menu. */
     val messageTarget: AgentMessageTarget = AgentMessageTarget(),
@@ -125,11 +129,13 @@ internal class ConversationAgentActivity(
         get() = seenAgents(agents.value, rosterAgents.value + listOfNotNull(messageTarget.agent?.pubkeyHex))
 
     /**
-     * Chat details is a stable entry point even before the viewport finds agent items. Opens on the overview,
-     * optionally pre-selecting [agentPubkeyHex] when several agents share the chat.
+     * Chat details is a stable entry point even before the viewport finds agent items. Opens on the overview, or on
+     * [agentPubkeyHex]'s settings from that agent's More settings; the sheet then stays on that agent through loading
+     * and roster changes, showing it unavailable rather than another agent until the person switches or closes.
      */
     fun show(agentPubkeyHex: String? = null) {
         selectedAgent.value = agentPubkeyHex
+        pinned.value = agentPubkeyHex != null
         displayedAgent.value = null
         threadPath.value = emptyList()
         logOpen.value = false
@@ -196,9 +202,12 @@ internal class ConversationAgentActivity(
             val taskId = threadPath.value.lastOrNull()
             val load = rememberAgentOverviews(appState, controller, knownAgents)
             val overviews = load.overviews
-            val showLog = taskId != null || logOpen.value || overviews?.isEmpty() == true
+            val pinnedAgent = selectedAgent.value?.takeIf { pinned.value }
+            val showLog = taskId != null || logOpen.value || (overviews?.isEmpty() == true && pinnedAgent == null)
             val selection =
-                overviews?.let { resolveAgentOverviewSelection(it, selectedAgent.value, displayedAgent.value) }
+                overviews?.let {
+                    resolveAgentOverviewSelection(it, selectedAgent.value, displayedAgent.value, pinned.value)
+                }
             val unavailableAgentHex = (selection as? AgentOverviewSelection.Unavailable)?.agentPubkeyHex
             val close = {
                 open.value = false
@@ -212,7 +221,8 @@ internal class ConversationAgentActivity(
                 onBack =
                     when {
                         taskId != null -> ({ threadPath.value = threadPath.value.dropLast(1) })
-                        logOpen.value && !overviews.isNullOrEmpty() -> ({ logOpen.value = false })
+                        logOpen.value && (!overviews.isNullOrEmpty() || pinnedAgent != null) ->
+                            ({ logOpen.value = false })
                         else -> null
                     },
             ) {
@@ -225,6 +235,7 @@ internal class ConversationAgentActivity(
                         load = load,
                         showLog = showLog,
                         taskId = taskId,
+                        pinned = pinned.value,
                         selectedAgentHex = selectedAgent.value,
                         onSelectAgent = { selectedAgent.value = it },
                         displayedAgentHex = displayedAgent.value,
@@ -269,6 +280,7 @@ private fun AgentSheetBody(
     load: AgentOverviewLoad,
     showLog: Boolean,
     taskId: String?,
+    pinned: Boolean,
     selectedAgentHex: String?,
     onSelectAgent: (String) -> Unit,
     displayedAgentHex: String?,
@@ -294,6 +306,8 @@ private fun AgentSheetBody(
                 onSelectAgent = onSelectAgent,
                 displayedAgentHex = displayedAgentHex,
                 onDisplayedAgent = onDisplayedAgent,
+                pinned = pinned,
+                onRetry = load.onRetry,
             )
     }
 }
