@@ -132,7 +132,9 @@ class SettingsHubScreenshotTest : ShotsRobolectricTest() {
                 example.performScrollTo().performTouchInput { longClick() }
                 composeRule.onNodeWithText("Reply").assertExists()
                 composeRule.mainClock.advanceTimeBy(600)
-                composeRule.capturePracticeMenu("src/test/snapshots/learn_white_noise_demo_actions_amoled.png")
+                composeRule
+                    .settledPracticeMenu()
+                    .captureRoboImage("src/test/snapshots/learn_white_noise_demo_actions_amoled.png")
                 composeRule.onNodeWithText("Reply").performClick()
                 composeRule.mainClock.advanceTimeBy(600)
                 composeRule.onNodeWithText("Demo contact").assertExists()

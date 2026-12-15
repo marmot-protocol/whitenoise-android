@@ -33,7 +33,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.conversation.messages.FOCUSED_OVERLAY_FRAME_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_ACTION_REACTION_TEST_TAG
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
-import dev.ipf.whitenoise.android.ui.screenshot.capturePracticeMenu
+import dev.ipf.whitenoise.android.ui.screenshot.settledPracticeMenu
 import dev.ipf.whitenoise.android.ui.settings.LearnWhiteNoiseScreen
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Test
@@ -119,14 +119,14 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithText("Copy").assertIsDisplayed()
         composeRule.onNodeWithText("Forward").assertIsDisplayed()
         composeRule.onNodeWithText("More actions").assertIsDisplayed()
-        composeRule.capturePracticeMenu("src/test/snapshots/first_run_learn_menu_amoled.png")
+        composeRule.settledPracticeMenu().captureRoboImage("src/test/snapshots/first_run_learn_menu_amoled.png")
         composeRule.onNodeWithTag("$MESSAGE_ACTION_REACTION_TEST_TAG:👍").performClick()
         composeRule.mainClock.advanceTimeBy(600)
         composeRule.onNodeWithTag(FOCUSED_OVERLAY_FRAME_TEST_TAG).assertDoesNotExist()
         composeRule.onNodeWithText("Coffee at ten?").performTouchInput { longClick() }
         composeRule.mainClock.advanceTimeBy(600)
         composeRule.onNodeWithText("Edit").assertIsDisplayed()
-        composeRule.capturePracticeMenu("src/test/snapshots/first_run_learn_own_menu_amoled.png")
+        composeRule.settledPracticeMenu().captureRoboImage("src/test/snapshots/first_run_learn_own_menu_amoled.png")
         composeRule.onNodeWithTag("$MESSAGE_ACTION_REACTION_TEST_TAG:👍").performClick()
         composeRule.mainClock.advanceTimeBy(600)
         composeRule.onNodeWithText("See you tomorrow!").performTouchInput { longClick() }
