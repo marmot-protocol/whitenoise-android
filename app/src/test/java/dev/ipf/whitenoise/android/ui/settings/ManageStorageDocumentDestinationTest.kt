@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -166,7 +167,11 @@ class ManageStorageDocumentDestinationTest {
         scenario.moveToState(Lifecycle.State.STARTED)
         treeAccess.accessible = false
         scenario.moveToState(Lifecycle.State.RESUMED)
-        composeRule.waitUntilIdleLooper { latestState.get()?.folderAccessLost == true }
+        composeRule.waitUntilIdleLooper {
+            // Flush the lifecycle invalidation and the asynchronously published IO result.
+            Snapshot.sendApplyNotifications()
+            latestState.get()?.folderAccessLost == true
+        }
 
         assertTrue(treeAccess.accessibilityChecks > checksBeforePause)
     }
