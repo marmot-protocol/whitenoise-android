@@ -286,6 +286,7 @@ private fun speechSearchEntries(): List<SettingsSearchEntry> =
             R.string.tts_auto_read_default_global_title,
             "3",
             summaryRes = R.string.tts_auto_read_default_global_subtitle,
+            aliasesRes = R.string.settings_search_alias_tts_auto_read,
         ),
         CatalogRow(
             "media_mix",

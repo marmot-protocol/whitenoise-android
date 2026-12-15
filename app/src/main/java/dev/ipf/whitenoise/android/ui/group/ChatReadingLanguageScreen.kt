@@ -3,7 +3,6 @@
 package dev.ipf.whitenoise.android.ui.group
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -30,7 +29,7 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsSwitch
 internal const val CHAT_READING_LANGUAGE_SCREEN_TAG = "chat_reading_language.screen"
 internal const val CHAT_READING_LANGUAGE_GROUP_TAG = "chat_reading_language.group"
 
-/** Per-chat reading, read-aloud and automatic translation settings for this device. */
+/** Per-chat reading and automatic translation settings for this device. */
 @Composable
 internal fun ChatReadingLanguageScreen(
     inputs: GroupDetailsOverviewInputs,
@@ -41,9 +40,7 @@ internal fun ChatReadingLanguageScreen(
     val pickers = inputs.pickers
     val collapseLongMessages = appState.collapseLongMessagesInGroup(controller.group.groupIdHex)
     val translationLabel = chatTranslationOverrideLabel(controller.boundAccountRef, controller.group.groupIdHex)
-    var showAutoReadPicker by pickers.showAutoReadPickerState
     var showTranslationPicker by pickers.showTranslationPickerState
-    LaunchedEffect(appState) { appState.refreshTtsAvailability(ifNeeded = true) }
     SettingsScaffold(
         title = stringResource(R.string.chat_reading_and_language),
         onBack = onBack,
@@ -57,7 +54,6 @@ internal fun ChatReadingLanguageScreen(
                     surface = "reading-controls",
                 ) {
                     collapseLongMessagesRow(appState, controller.group.groupIdHex, collapseLongMessages)
-                    autoReadRow(appState, pickers) { showAutoReadPicker = true }
                     if (controller.boundAccountRef != null) {
                         translationRow(translationLabel) { showTranslationPicker = true }
                     }
@@ -74,16 +70,12 @@ internal fun chatReadingLanguageSummary(
     appState: WhiteNoiseAppState,
     accountRef: String?,
     groupIdHex: String,
-    pickers: GroupDetailsPickerInputs,
 ): String {
     val collapseLong = appState.collapseLongMessagesInGroup(groupIdHex)
     val translationOverride = rememberChatTranslationOverride(accountRef, groupIdHex)
     val active =
         buildList {
             if (collapseLong) add(stringResource(R.string.chat_reading_collapse_on))
-            if (appState.ttsDiscoveryComplete && appState.ttsCanOfferPlayback && pickers.autoReadOverride != null) {
-                add(pickers.autoReadSettingLabel)
-            }
             when (translationOverride) {
                 TranslationOverride.ON -> add(stringResource(R.string.chat_reading_translate_on))
                 TranslationOverride.OFF -> add(stringResource(R.string.chat_reading_translate_off))
@@ -110,27 +102,6 @@ private fun SettingsGroupScope.collapseLongMessagesRow(
     }
 }
 
-private fun SettingsGroupScope.autoReadRow(
-    appState: WhiteNoiseAppState,
-    pickers: GroupDetailsPickerInputs,
-    onOpenPicker: () -> Unit,
-) {
-    if (appState.ttsDiscoveryComplete && appState.ttsCanOfferPlayback) {
-        row("auto_read") { rowContext ->
-            var autoReadPopupSource by pickers.autoReadPopupSourceState
-            TtsAutoReadGroupActionRow(
-                context = rowContext,
-                title = stringResource(R.string.tts_auto_read_title),
-                provenanceLabel = pickers.autoReadSettingLabel,
-                sourceOwner = pickers.autoReadPopupOwner,
-                onSourceActivated = { autoReadPopupSource = it },
-                sourceActivation = autoReadPopupSource,
-                onClick = onOpenPicker,
-            )
-        }
-    }
-}
-
 private fun SettingsGroupScope.translationRow(
     value: String?,
     onOpenPicker: () -> Unit,
@@ -153,8 +124,6 @@ private fun ChatReadingLanguageDialogs(
     pickers: GroupDetailsPickerInputs,
 ) {
     val accountRef = controller.boundAccountRef
-    val autoReadPopupSource by pickers.autoReadPopupSourceState
-    var showAutoReadPicker by pickers.showAutoReadPickerState
     var showTranslationPicker by pickers.showTranslationPickerState
     if (showTranslationPicker && accountRef != null) {
         TranslationChatSettingsDialog(
@@ -162,15 +131,6 @@ private fun ChatReadingLanguageDialogs(
             group = controller.group.groupIdHex,
             onDismiss = { showTranslationPicker = false },
             ownerCurrent = { appState.activeAccountRef == accountRef && !appState.appLock.screenVisible },
-        )
-    }
-    if (showAutoReadPicker) {
-        TtsAutoReadPickerDialog(
-            source = autoReadPopupSource,
-            globalDefaultEnabled = pickers.ttsAutoReadPrefs.globalDefaultEnabled,
-            selectedOverride = pickers.autoReadOverride,
-            onDismiss = { showAutoReadPicker = false },
-            onSelect = { override -> appState.setConversationAutoReadOverride(controller.group.groupIdHex, override) },
         )
     }
 }

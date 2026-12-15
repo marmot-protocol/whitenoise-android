@@ -583,26 +583,6 @@ internal fun GroupDetailsScreen(
 
         val sharedMediaTiles = rememberSharedMediaTiles(controller, appState)
         val sharedAttachmentHistory = rememberSharedAttachmentCategories(controller, appState)
-        val ttsAutoReadPrefs by appState.ttsAutoReadPreferences.state.collectAsState()
-        val autoReadOverride =
-            remember(ttsAutoReadPrefs, appState.activeAccountRef, controller.group.groupIdHex) {
-                appState.activeAccountRef?.let { accountRef ->
-                    appState.ttsAutoReadPreferences.overrideFor(accountRef, controller.group.groupIdHex)
-                }
-            }
-        val autoReadSettingLabel =
-            stringResource(
-                ttsAutoReadSettingLabelRes(
-                    override = autoReadOverride,
-                    globalDefaultEnabled = ttsAutoReadPrefs.globalDefaultEnabled,
-                ),
-            )
-        val autoReadPopupOwner = remember(controller, appState.activeAccountRef, appState.runtimeGeneration) { Any() }
-        val autoReadPopupSourceState =
-            remember(autoReadPopupOwner) {
-                mutableStateOf<dev.ipf.whitenoise.android.ui.common.PopupSourceActivation?>(null)
-            }
-        val showAutoReadPickerState = remember(autoReadPopupOwner) { mutableStateOf(false) }
         val showTranslationPickerState = remember(controller) { mutableStateOf(false) }
         val showDisappearingPickerState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
         val showFolderPickerState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
@@ -789,12 +769,6 @@ internal fun GroupDetailsScreen(
                 onStartGroupWithPeerMeasured = onStartGroupWithPeerMeasured,
                 pickers =
                     GroupDetailsPickerInputs(
-                        ttsAutoReadPrefs = ttsAutoReadPrefs,
-                        autoReadOverride = autoReadOverride,
-                        autoReadSettingLabel = autoReadSettingLabel,
-                        autoReadPopupOwner = autoReadPopupOwner,
-                        autoReadPopupSourceState = autoReadPopupSourceState,
-                        showAutoReadPickerState = showAutoReadPickerState,
                         showTranslationPickerState = showTranslationPickerState,
                         showDisappearingPickerState = showDisappearingPickerState,
                         showFolderPickerState = showFolderPickerState,

@@ -2074,11 +2074,7 @@
     <string name="tts_bar_history_error">Lisää viestejä ei voitu ladata. Yritä uudelleen napauttamalla.</string>
     <string name="tts_auto_read_title">Lue viestit ääneen</string>
     <string name="tts_auto_read_default_global_title">Lue viestit oletuksena ääneen</string>
-    <string name="tts_auto_read_default_global_subtitle">Lukee lukemattomat viestit, kun keskustelu avataan, ellei keskustelulla ole omaa asetusta</string>
-    <string name="tts_auto_read_use_default_off">Käytä oletusta (Pois)</string>
-    <string name="tts_auto_read_use_default_on">Käytä oletusta (Päällä)</string>
-    <string name="tts_auto_read_override_on">Päällä</string>
-    <string name="tts_auto_read_override_off">Pois</string>
+    <string name="tts_auto_read_default_global_subtitle">Lukee lukemattomat viestit ääneen, kun keskustelu avataan.</string>
     <string name="tts_settings_rate_system">Järjestelmä (laitteen asetuksen mukaan)</string>
     <string name="speech_discovering">Tarkistetaan puhemoottoreita…</string>
     <string name="speech_no_engine">Käyttökelpoista puhemoottoria ei ole saatavilla.</string>

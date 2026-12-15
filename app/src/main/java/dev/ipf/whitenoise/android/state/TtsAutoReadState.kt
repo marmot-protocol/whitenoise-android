@@ -1,0 +1,64 @@
+package dev.ipf.whitenoise.android.state
+
+import dev.ipf.whitenoise.android.R
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+
+/** Reading unread messages aloud on open in the shared scoped-settings UI: On/Off at the device, account and chat. */
+internal val TTS_AUTO_READ =
+    ScopedSettingSpec(
+        key = TTS_AUTO_READ_SETTING,
+        title = R.string.tts_auto_read_title,
+        icon = R.drawable.ic_record_voice_over,
+        options = ON_OFF_OPTIONS,
+        description = R.string.tts_auto_read_default_global_subtitle,
+        explanation = R.string.explanation_appearance_tts_auto_read,
+        aliases = R.string.settings_search_alias_tts_auto_read,
+        migration = TtsAutoReadPreferences.migration,
+    )
+
+/** The device default for reading unread messages aloud, and whether it was chosen. */
+internal fun WhiteNoiseAppState.ttsAutoReadForDevice() = settingForDevice(TTS_AUTO_READ_SETTING)
+
+/** Saves the device default that accounts and chats without their own choice follow. */
+internal fun WhiteNoiseAppState.updateTtsAutoReadDeviceDefault(enabled: Boolean) {
+    updateSetting(TTS_AUTO_READ_SETTING, SettingScope.Device, enabled)
+}
+
+/**
+ * Whether chat [groupIdHex] of [accountRef] reads its unread messages aloud on open. Nothing is read before that
+ * account loads, since the chat's own Off may not be known yet.
+ */
+internal fun WhiteNoiseAppState.ttsAutoReadInGroup(
+    groupIdHex: String,
+    accountRef: String?,
+): Boolean {
+    val owner = settingOwner(accountRef) ?: return false
+    return resolveSetting(TTS_AUTO_READ_SETTING, SettingScope.Chat(owner, groupIdHex)).value
+}
+
+/** Stores the opposite of [on] as chat [groupIdHex]'s own choice, as the header shortcut does. */
+internal fun WhiteNoiseAppState.toggleTtsAutoReadInChat(
+    groupIdHex: String,
+    on: Boolean,
+    accountRef: String?,
+) {
+    updateSettingInChat(TTS_AUTO_READ_SETTING, groupIdHex, !on, accountRef)
+}
+
+/**
+ * After every committed auto-read change, from any screen or import, revokes pending auto-read and stops owned
+ * auto-read speech in a chat that no longer reads aloud.
+ */
+internal fun WhiteNoiseAppState.watchTtsAutoReadChanges() {
+    val suffix = ":${TTS_AUTO_READ_SETTING.id}"
+    mutationsScope.launch {
+        scopedSettings.values
+            .map { values -> values.filterKeys { it.endsWith(suffix) } }
+            .distinctUntilChanged()
+            .drop(1)
+            .collect { readAloud.onTtsAutoReadChanged() }
+    }
+}

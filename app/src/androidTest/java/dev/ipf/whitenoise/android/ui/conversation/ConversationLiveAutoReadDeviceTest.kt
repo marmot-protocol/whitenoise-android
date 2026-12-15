@@ -9,8 +9,13 @@ import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.audio.tts.TtsState
 import dev.ipf.whitenoise.android.state.ConversationLiveSubscriptions
-import dev.ipf.whitenoise.android.state.TtsAutoReadOverride
+import dev.ipf.whitenoise.android.state.SettingScope
+import dev.ipf.whitenoise.android.state.TTS_AUTO_READ_SETTING
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.saveSetting
+import dev.ipf.whitenoise.android.state.settingOwner
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -56,7 +61,7 @@ class ConversationLiveAutoReadDeviceTest {
         try {
             fixture.awaitLoaded()
             enginePreferences.setSelectedEngine(engine)
-            state.setConversationAutoReadOverride(group, TtsAutoReadOverride.ON)
+            state.saveChatAutoRead(group, true)
             composeRule.runOnUiThread {
                 state.setAppInForeground(true)
                 state.setActiveConversationFromUi(fixture.controller.boundAccountRef, group, dismissOpened = false)
@@ -106,7 +111,7 @@ class ConversationLiveAutoReadDeviceTest {
             fixture.assertQuiet(stoppedSession)
         } finally {
             composeRule.runOnUiThread { state.stopSpeaking() }
-            state.setConversationAutoReadOverride(group, null)
+            state.saveChatAutoRead(group, null)
             enginePreferences.setSelectedEngine(previousEngine)
             composeRule.waitForIdle()
             fixture.controller.onCleared()
@@ -140,3 +145,12 @@ private const val LIVE_ID_OFFSET = 6_000
 private const val SPEECH_TIMEOUT_MS = 20_000L
 private const val QUIET_WINDOW_MS = 3_000L
 private const val QUIET_POLL_MS = 25L
+
+/** Stores [on] as the active account's own read-aloud choice in chat [group]; null clears it. */
+private fun WhiteNoiseAppState.saveChatAutoRead(
+    group: String,
+    on: Boolean?,
+) {
+    val chat = SettingScope.Chat(checkNotNull(settingOwner()), group)
+    runBlocking { saveSetting(TTS_AUTO_READ_SETTING, chat, on).getOrThrow() }
+}

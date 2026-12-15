@@ -571,12 +571,12 @@ class WhiteNoiseAppStateReaderSpeechTest {
     fun staleProjectionCannotStartAfterAutoReadIsTurnedOffAndBackOn() {
         val appState = testAppState()
         appState.ttsController.attachEngine(FakeSessionEngine())
-        appState.setConversationAutoReadOverride("group-a", TtsAutoReadOverride.ON)
+        appState.saveTtsAutoReadInChat("group-a", true)
         val policyIsCurrent = appState.captureTtsAutoReadPolicy("group-a")
         assertTrue(policyIsCurrent())
-        appState.setConversationAutoReadOverride("group-a", TtsAutoReadOverride.OFF)
+        appState.saveTtsAutoReadInChat("group-a", false)
         assertFalse(policyIsCurrent())
-        appState.setConversationAutoReadOverride("group-a", TtsAutoReadOverride.ON)
+        appState.saveTtsAutoReadInChat("group-a", true)
         assertFalse(policyIsCurrent())
         assertTrue(appState.captureTtsAutoReadPolicy("group-a")())
         assertFalse(

@@ -2874,36 +2874,6 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/TtsAutoReadContent.kt",
-      "symbol": "TtsAutoReadPickerContent",
-      "bindings": [
-        {
-          "case": "presentation-selection-autoread-on",
-          "selector": {
-            "text": "On"
-          },
-          "scope": "child read-aloud override choices with ON asserted and selected; exact payload precedes parent dismissal."
-        }
-      ]
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/TtsAutoReadPickerDialog.kt",
-      "symbol": "TtsAutoReadPickerDialog",
-      "bindings": [
-        {
-          "case": "presentation-selection-autoread-on",
-          "selector": {
-            "text": "Read messages aloud"
-          },
-          "scope": "read-aloud override dialog and child options; exact ON payload precedes dismissal.",
-          "entry_assertion": {
-            "text": "Read messages aloud"
-          },
-          "visible_on_entry": true
-        }
-      ]
-    },
-    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/TtsReturnTransitionScreen.kt",
       "symbol": "TtsReturnTransitionScreen",
       "bindings": [
@@ -8214,6 +8184,17 @@
           "opened_by": {
             "text": "Wide group messages"
           }
+        },
+        {
+          "case": "presentation-selection-autoread-on",
+          "selector": {
+            "text": "On"
+          },
+          "scope": "Per-chat Read messages aloud picker with Default naming the device's On; choosing On closes the dialog, then stores On for the chat.",
+          "entry_assertion": {
+            "text": "Read messages aloud"
+          },
+          "visible_on_entry": true
         }
       ]
     },

@@ -47,9 +47,11 @@ private fun <T : Any> WhiteNoiseAppState.legacyValue(
 ): T? {
     val importedAt = if (scope is SettingScope.Chat) scope.parent else scope
     if (scope is SettingScope.Account || view.migrated(migration, importedAt)) return null
+    val separate = migration.legacyPreferences(appContext)
     val import =
-        when (scope) {
-            is SettingScope.Chat -> view.ownerImport(migration, scope.owner, scopedSettingOwners())
+        when {
+            separate != null -> migration.importAt(scope, separate.all, scopedSettingOwners())
+            scope is SettingScope.Chat -> view.ownerImport(migration, scope.owner, scopedSettingOwners())
             else -> migration.device(view.legacy)
         }
     return import.values[ScopedPreferenceKey.encode(scope, key.id)]?.let(key.codec::decode)
@@ -65,7 +67,12 @@ internal suspend fun WhiteNoiseAppState.migrateScopedSettings(
 ): Result<Unit> {
     val imported =
         SCOPED_SETTINGS_MIGRATIONS.values.map { migration ->
-            scopedSettings.migrate(migration, owners, requireCurrent = accountListToken == null) {
+            scopedSettings.migrate(
+                migration,
+                owners,
+                migration.legacyPreferences(appContext),
+                requireCurrent = accountListToken == null,
+            ) {
                 val token = accountListToken ?: accountListLifetime.capture()
                 val published = accounts
                 ScopedSettingsOwners(scopedSettingOwners(published)) {

@@ -1868,11 +1868,7 @@
     <string name="tts_bar_history_error">Diğer mesajlar yüklenemedi. Yeniden denemek için tekrar dokunun.</string>
     <string name="tts_auto_read_title">Mesajları sesli oku</string>
     <string name="tts_auto_read_default_global_title">Mesajları varsayılan olarak sesli oku</string>
-    <string name="tts_auto_read_default_global_subtitle">Sohbet açılınca okunmamış mesajları okur; sohbet geçersiz kılmadıkça</string>
-    <string name="tts_auto_read_use_default_off">Varsayılanı kullan (Kapalı)</string>
-    <string name="tts_auto_read_use_default_on">Varsayılanı kullan (Açık)</string>
-    <string name="tts_auto_read_override_on">Açık</string>
-    <string name="tts_auto_read_override_off">Kapalı</string>
+    <string name="tts_auto_read_default_global_subtitle">Sohbet açılınca okunmamış mesajları sesli okur.</string>
     <string name="tts_settings_rate_system">Sistem (cihaz ayarını izle)</string>
     <string name="speech_discovering">Konuşma motorları kontrol ediliyor…</string>
     <string name="speech_no_engine">Kullanılabilir bir konuşma motoru mevcut değil.</string>

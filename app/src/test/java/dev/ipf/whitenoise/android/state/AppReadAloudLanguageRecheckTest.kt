@@ -214,6 +214,12 @@ class AppReadAloudLanguageRecheckTest {
             groupIdHex: String,
         ): TtsHistoryPager? = null
 
+        /** These tests never read a chat aloud on open. */
+        override fun conversationAutoReadFor(
+            accountRef: String,
+            groupIdHex: String,
+        ) = false
+
         /** Cancels every scope this host created. */
         fun close() = scopes.forEach { it.cancel() }
 

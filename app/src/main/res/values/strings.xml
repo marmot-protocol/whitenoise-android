@@ -2173,11 +2173,7 @@
     <string name="tts_bar_history_error">Couldn\'t load more messages. Tap again to retry.</string>
     <string name="tts_auto_read_title">Read messages aloud</string>
     <string name="tts_auto_read_default_global_title">Read messages aloud by default</string>
-    <string name="tts_auto_read_default_global_subtitle">Reads unread messages when a chat opens, unless the chat overrides it</string>
-    <string name="tts_auto_read_use_default_off">Use default (Off)</string>
-    <string name="tts_auto_read_use_default_on">Use default (On)</string>
-    <string name="tts_auto_read_override_on">On</string>
-    <string name="tts_auto_read_override_off">Off</string>
+    <string name="tts_auto_read_default_global_subtitle">Reads unread messages aloud when a chat opens.</string>
     <string name="tts_settings_rate_system">System (follow device setting)</string>
     <string name="speech_discovering">Checking speech engines…</string>
     <string name="speech_no_engine">No usable speech engine is available.</string>

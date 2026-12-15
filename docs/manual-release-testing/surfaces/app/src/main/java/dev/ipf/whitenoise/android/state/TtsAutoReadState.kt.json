@@ -1,0 +1,41 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/TtsAutoReadState.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "string_resources": [
+      {
+        "surface": "R.string.tts_auto_read_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/TtsAutoReadState.kt",
+        "anchor": "R.string.tts_auto_read_title",
+        "test_ids": [
+          "SET-107"
+        ]
+      },
+      {
+        "surface": "R.string.tts_auto_read_default_global_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/TtsAutoReadState.kt",
+        "anchor": "R.string.tts_auto_read_default_global_subtitle",
+        "test_ids": [
+          "SET-107"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_appearance_tts_auto_read",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/TtsAutoReadState.kt",
+        "anchor": "R.string.explanation_appearance_tts_auto_read",
+        "test_ids": [
+          "SET-107"
+        ]
+      },
+      {
+        "surface": "R.string.settings_search_alias_tts_auto_read",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/TtsAutoReadState.kt",
+        "anchor": "R.string.settings_search_alias_tts_auto_read",
+        "test_ids": [
+          "SET-107"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

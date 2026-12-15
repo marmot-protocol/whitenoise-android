@@ -315,7 +315,9 @@ class AccountResidueCleanupTest {
         state.chatFolderPreferences.setChatInFolder(account, folder.id, GROUP, included = true)
         state.keepUnlinkedAccount(account)
         vibration().setPattern(account, GROUP, ConversationVibrationPattern.LONG)
-        state.ttsAutoReadPreferences.setConversationOverride(account, GROUP, TtsAutoReadOverride.ON)
+        val readAloud = context.getSharedPreferences(TtsAutoReadPreferences.PREFERENCES_NAME, Context.MODE_PRIVATE)
+        val readAloudOn = readAloud.getStringSet(READ_ALOUD_ON, emptySet()).orEmpty()
+        readAloud.edit().putStringSet(READ_ALOUD_ON, readAloudOn + "$account|$GROUP").commit()
         translations()
             .edit()
             .putBoolean("global", true)
@@ -424,10 +426,11 @@ class AccountResidueCleanupTest {
         assertEquals("kept unlinked entry for $account", keptUnlinkedPresent, account in keptUnlinkedAccounts(state))
         val vibrates = vibration().pattern(account, GROUP) == ConversationVibrationPattern.LONG
         assertEquals("vibration for $account", present, vibrates)
-        val readAloud = state.ttsAutoReadPreferences.overrideFor(account, GROUP)
-        assertEquals("read aloud for $account", present, readAloud != null)
-        val storedReadAloud = TtsAutoReadPreferences(context).overrideFor(account, GROUP)
-        assertEquals("stored read aloud for $account", present, storedReadAloud != null)
+        val readAloud = "$account|${GROUP.lowercase()}"
+        val liveReadAloud = state.ttsAutoReadPreferences.state.value.overrides
+        assertEquals("read aloud for $account", present, readAloud in liveReadAloud)
+        val storedReadAloud = TtsAutoReadPreferences(context).state.value.overrides
+        assertEquals("stored read aloud for $account", present, readAloud in storedReadAloud)
         val translationKeys = translations().all.keys.filter { it.startsWith(translationKey(account)) }
         assertEquals("translation for $account", if (present) 3 else 0, translationKeys.size)
         val waveKeys = waves().all.keys.filter { it.startsWith(waveKeyPrefix(account)) }
@@ -539,6 +542,7 @@ class AccountResidueCleanupTest {
         const val LEAVING = "account-a"
         const val STAYING = "account-a2"
         val GROUP = "ab".repeat(32)
+        const val READ_ALOUD_ON = "overrideOnConversations"
         val MESSAGE = "cd".repeat(32)
         val MATRIX_DEFAULT = "${AppHostSettings.MEDIA_AUTO_DOWNLOAD_MATRIX_KEY_PREFIX}default"
         val LEGACY_BUBBLE_GLOBAL = "${BubbleColorPreferences.GLOBAL_PREFIX}dark:outgoing"

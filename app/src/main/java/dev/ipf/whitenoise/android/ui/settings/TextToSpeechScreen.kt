@@ -42,15 +42,19 @@ import dev.ipf.whitenoise.android.state.resolvedTtsEnginePackage
 import dev.ipf.whitenoise.android.state.selectTtsVoice
 import dev.ipf.whitenoise.android.state.setTtsMediaMixEnabled
 import dev.ipf.whitenoise.android.state.setTtsMediaMixVolume
+import dev.ipf.whitenoise.android.state.ttsAutoReadForDevice
 import dev.ipf.whitenoise.android.state.ttsEngineChoice
+import dev.ipf.whitenoise.android.state.updateTtsAutoReadDeviceDefault
 import dev.ipf.whitenoise.android.ui.common.SpeechChoice
 import dev.ipf.whitenoise.android.ui.common.SpeechChoiceDialog
 import dev.ipf.whitenoise.android.ui.common.SpeechChoiceEditor
 import dev.ipf.whitenoise.android.ui.common.SpeechChoicePage
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
-import dev.ipf.whitenoise.android.ui.group.TTS_AUTO_READ_GLOBAL_DEFAULT_ROW_TAG
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import java.util.Locale
+
+/** The device default row of auto-read on the Read Aloud screen. */
+internal const val TTS_AUTO_READ_GLOBAL_DEFAULT_ROW_TAG = "tts_auto_read_global_default_row"
 
 /** Which speech picker is open. */
 private enum class SpeechSetting { Engine, Voice, Rate, Volume }
@@ -70,7 +74,6 @@ internal fun TextToSpeechScreen(
     val context = LocalContext.current
     val rateOverride by appState.ttsRatePreferences.rateOverride.collectAsState()
     val mediaMix by appState.ttsMediaMixPreferences.state.collectAsState()
-    val ttsAutoReadPrefs by appState.ttsAutoReadPreferences.state.collectAsState()
     val engineChoice = appState.ttsEngineChoice()
     val voiceResolution = appState.ttsVoiceResolution
     val locale = LocalConfiguration.current.locales[0]
@@ -177,8 +180,8 @@ internal fun TextToSpeechScreen(
                         SettingsSwitch(
                             context = context,
                             title = stringResource(R.string.tts_auto_read_default_global_title),
-                            checked = ttsAutoReadPrefs.globalDefaultEnabled,
-                            onCheckedChange = { appState.setTtsAutoReadGlobalDefault(it) },
+                            checked = appState.ttsAutoReadForDevice().value,
+                            onCheckedChange = { appState.updateTtsAutoReadDeviceDefault(it) },
                             modifier = Modifier.testTag(TTS_AUTO_READ_GLOBAL_DEFAULT_ROW_TAG),
                             subtitle = stringResource(R.string.tts_auto_read_default_global_subtitle),
                             explanation = stringResource(R.string.explanation_appearance_tts_auto_read),

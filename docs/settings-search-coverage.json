@@ -836,6 +836,10 @@
         {
           "declaration": "spec.key.id",
           "represented_by": "ChatDefaults.wide_group_messages"
+        },
+        {
+          "declaration": "spec.key.id",
+          "represented_by": "ChatDefaults.tts_auto_read"
         }
       ]
     },
