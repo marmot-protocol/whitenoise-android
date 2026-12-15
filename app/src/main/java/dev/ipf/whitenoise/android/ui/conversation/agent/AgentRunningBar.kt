@@ -143,9 +143,6 @@ private fun List<TimelineMessage>.waitingAgentItems(): List<AgentItem> =
         if (usable) AgentItemReader.read(row.record, projected) else null
     }.let(::agentWaitingItems)
 
-/** Most rows the bar stacks above the composer; the rest stay reachable from the activity sheet. */
-private const val RUNNING_BAR_MAX_TURNS = 3
-
 /** What the Review row says: how many requests wait and, for one, who asked and what. */
 @Immutable
 internal data class AgentNeedsYou(
@@ -165,8 +162,8 @@ internal data class AgentWorkingTurn(
 
 /**
  * Sits above the composer and keeps what needs the viewer in reach: a Review row that jumps to the oldest waiting
- * approval or question the viewer may answer among the loaded rows, and, while several agents work, one named row
- * each with its own Stop. A single working agent keeps the composer's Stop.
+ * approval or question the viewer may answer among the loaded rows, and, while several agents work, one row naming
+ * them that opens each one's Stop. A single working agent keeps the composer's Stop.
  */
 @Composable
 internal fun AgentRunningBar(
@@ -202,7 +199,7 @@ internal fun AgentRunningBar(
         }
     val turns =
         if (named) {
-            allowedWorking.take(RUNNING_BAR_MAX_TURNS).map { turn ->
+            allowedWorking.map { turn ->
                 key(turn.rowId) {
                     val requests =
                         rememberAgentRequestSender(turn, controller, appState, rememberAgentRequestProgress(controller))
@@ -224,13 +221,16 @@ internal fun AgentRunningBar(
         } else {
             emptyList()
         }
-    AgentRunningBarContent(
-        needsYou = needsYou,
-        working = turns,
-        modifier = modifier,
-        subagents = subagentState,
-        onOpenSubagent = { subagentState?.let { agentActivity?.showThread(it.openTaskId) } },
-    )
+    // Another chat or account starts with the working list closed.
+    key(controller, account) {
+        AgentRunningBarContent(
+            needsYou = needsYou,
+            working = turns,
+            modifier = modifier,
+            subagents = subagentState,
+            onOpenSubagent = { subagentState?.let { agentActivity?.showThread(it.openTaskId) } },
+        )
+    }
 }
 
 /** The bar's rows, drawn from resolved names and actions. */
@@ -260,7 +260,7 @@ internal fun AgentRunningBarContent(
             )
         }
         subagents?.let { AgentSubagentRow(it, onOpenSubagent) }
-        working.forEach { AgentWorkingRow(it) }
+        if (working.size > 1) AgentWorkingSummary(working)
     }
 }
 
@@ -327,28 +327,6 @@ private fun AgentNeedsYouRow(
                 modifier = description?.let { Modifier.semantics { contentDescription = it } } ?: Modifier,
                 onClick = onReview,
             )
-        }
-    }
-}
-
-/** One working agent: its name above the turn line, which carries the Stop for that agent. */
-@Composable
-private fun AgentWorkingRow(row: AgentWorkingTurn) {
-    Surface(
-        modifier = Modifier.fillMaxWidth().testTag(AGENT_WORKING_TAG),
-        shape = RoundedCornerShape(Radii.md),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    ) {
-        Column(Modifier.padding(start = 12.dp, end = Dimens.spaceXs, top = Dimens.spaceXs)) {
-            Text(
-                text = row.name,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            AgentTurnLine(row.turn, row.actions, showMeta = false)
         }
     }
 }

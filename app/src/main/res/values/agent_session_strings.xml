@@ -89,6 +89,17 @@
         <item quantity="one">%1$d request needs you</item>
         <item quantity="other">%1$d requests need you</item>
     </plurals>
+    <!-- Row above the composer while two agents work, e.g. "Codex and Claude working". -->
+    <string name="agent_working_two">%1$s and %2$s working</string>
+    <!-- Same row when the two names do not fit or more than two agents work. -->
+    <plurals name="agent_working_many">
+        <item quantity="one">%1$d agent working</item>
+        <item quantity="other">%1$d agents working</item>
+    </plurals>
+    <!-- Screen reader action on that row: it opens a list with a Stop for each working agent. -->
+    <string name="agent_working_show_stops">Show Stop for each agent</string>
+    <!-- Screen reader description of that row, listing the working agents' names. -->
+    <string name="agent_working_description">Working: %1$s</string>
     <!-- Button that scrolls the chat to the oldest waiting approval or question. -->
     <string name="agent_needs_you_review">Review</string>
     <!-- Accessibility name of that button. %1$s is the agent's name. -->
