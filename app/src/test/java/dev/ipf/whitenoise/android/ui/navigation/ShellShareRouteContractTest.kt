@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
@@ -33,6 +35,7 @@ import dev.ipf.whitenoise.android.state.MarmotWindowTestFakes
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.stageInboundShareForFirstFrame
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.share.SHARE_CHAT_PICKER_SCREEN_TEST_TAG
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
@@ -277,6 +280,29 @@ class ShellShareRouteContractTest {
             shell.settle()
             assertEquals(listOf(REQUEST_ID), acknowledged.toList())
             assertNull(holder.selectedChat.value)
+        }
+    }
+
+    /** Reviewing a hidden destination must leave the request pending until the user confirms it. */
+    @Test fun reviewingAnOlderChatWaitsForConfirmationBeforeStaging() {
+        withOffWindowPicker { fixture, holder ->
+            val accountRef = ConversationTimelineTestIds.ACCOUNT_REF
+            val picker = hasAnyAncestor(hasTestTag(SHARE_CHAT_PICKER_SCREEN_TEST_TAG))
+            composeRule.onNode(hasSetTextAction() and picker).performTextInput("no matching chat")
+            composeRule.onNodeWithText(OFF_WINDOW_TITLE).assertDoesNotExist()
+            val review = ApplicationProvider.getApplicationContext<Context>().getString(R.string.review_selection)
+            composeRule.onNodeWithText(review).performClick()
+            shell.settle()
+            composeRule.onNodeWithText(OFF_WINDOW_TITLE).assertExists()
+            assertEquals(REQUEST_ID, holder.pendingShareRequest.value?.requestId)
+            assertNull(holder.selectedChat.value)
+            assertNull(fixture.appState.draftStore.get(accountRef, OFF_WINDOW_GROUP_ID))
+            confirmSelection(1)
+            shell.awaitCondition { holder.selectedChat.value?.id == OFF_WINDOW_GROUP_ID }
+            shell.settle()
+            assertNull(holder.pendingShareRequest.value)
+            assertEquals(SHARED_TEXT, fixture.appState.draftStore.get(accountRef, OFF_WINDOW_GROUP_ID))
+            assertEquals(listOf(REQUEST_ID), acknowledged.toList())
         }
     }
 
