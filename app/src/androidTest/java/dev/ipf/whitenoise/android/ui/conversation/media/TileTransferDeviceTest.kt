@@ -89,7 +89,7 @@ class TileTransferDeviceTest {
             val relays = listOf("ws://127.0.0.1:${requireNotNull(arguments.getString("fixtureRelayPort")).toInt()}")
             MarmotAndroid.initialize(context)
             val root = RestartAttachmentRetentionProbe.createRoot(context, null, null)
-            val marmot = TileFixtureSupport.openRuntime(root, relays)
+            val marmot = FixtureSession.openMarmot(root, relays, blobPort)
             val session = FixtureSession(context, root, marmot, relays, blobPort)
             try {
                 marmot.start()

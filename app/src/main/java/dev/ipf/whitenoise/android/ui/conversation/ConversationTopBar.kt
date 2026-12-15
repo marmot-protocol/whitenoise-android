@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.OfficialAccounts
 import dev.ipf.whitenoise.android.core.conversationHeaderTitle
@@ -207,16 +208,14 @@ internal fun ConversationTopBar(
         } else {
             controller.window.header?.selected
         }
-    val peerEligible =
-        dev.ipf.whitenoise.android.core.GroupProjector
-            .lendsPeerAvatar(presentedGroup, presentedMemberCount)
+    val peerEligible = GroupProjector.lendsPeerAvatar(presentedGroup, presentedMemberCount)
     val peerSourced = avatarSource?.avatarSource?.isPeerSourced() == true
+    val profileOwner = presentedAvatarAccount ?: avatarSource?.peerId?.takeIf { peerSourced }
     val privatePeer =
-        (presentedAvatarAccount ?: avatarSource?.peerId?.takeIf { peerSourced })
+        profileOwner
             ?.takeIf {
                 peerEligible &&
-                    !dev.ipf.whitenoise.android.core.GroupProjector
-                        .ownsGroupPicture(presentedGroup, selectedAsset, peerSourced)
+                    !GroupProjector.ownsGroupPicture(presentedGroup, selectedAsset, peerSourced)
             }?.let { appState.privateContactAvatarSource(it, controller.boundAccountRef) }
     val hasExplicitSelection = controller.window.header != null || liveRow?.selectedAvatarAsset != null
     val explicitSelectionMissing = hasExplicitSelection && selectedAsset == null
@@ -313,6 +312,7 @@ internal fun ConversationTopBar(
                                             selectedAssetIsPersonPicture ||
                                                 avatarSource?.avatarSource?.isPeerSourced() == true,
                                         followedAccount = presentedAvatarAccount?.takeIf { controller.isDm },
+                                        profileOwner = profileOwner,
                                         allowRemoteFetch = allowHeaderRemoteAvatarFetch,
                                     )
                                 }

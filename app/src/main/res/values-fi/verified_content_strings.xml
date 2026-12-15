@@ -8,4 +8,9 @@
     <string name="link_reason_credentials">Osoite sisältää käyttäjätunnuksen tai salasanan.</string>
     <string name="link_reason_port">Linkki käyttää tavallisesta poikkeavaa porttia.</string>
     <string name="verified_attachment_save_only">Tiedoston avaaminen voi olla vaarallista. Voit tallentaa sen sen sijaan.</string>
+    <string name="media_external_open_confirm_title">Avataanko toisessa sovelluksessa?</string>
+    <string name="media_external_open_confirm_message">White Noise ei voi tarkistaa, mitä toinen sovellus tekee tällä tiedostolla. Avaa vain tiedostoja, joihin luotat.</string>
+    <string name="media_external_open_confirm_type">Tiedostotyyppi: %1$s</string>
+    <string name="media_external_open_confirm_type_with_mime">Tiedostotyyppi: %1$s (%2$s)</string>
+    <string name="media_external_open_confirm_action">Avaa</string>
 </resources>

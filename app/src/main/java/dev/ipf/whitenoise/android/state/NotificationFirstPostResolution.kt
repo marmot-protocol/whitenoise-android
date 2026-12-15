@@ -513,14 +513,14 @@ internal class NotificationAvatarCoordinator(
         val published =
             dev.ipf.whitenoise.android.media.MediaTrustDomain
                 .publicProfiles(update.accountRef)
-        preWarmIfUnlocked(target.senderAvatarUrl, published)
+        preWarmIfUnlocked(target.senderAvatarUrl, published, target.senderAccountIdHex)
         val sender =
             if (target.preWarmRemoteImages && target.senderAccountIdHex != null) {
                 bestEffort { senderAvatarUrl(update) }
             } else {
                 null
             }
-        preWarmIfUnlocked(sender, published)
+        preWarmIfUnlocked(sender, published, target.senderAccountIdHex)
         val group =
             if (target.resolveGroupAvatar) {
                 bestEffort { groupAvatarUrl(update) }
@@ -528,7 +528,7 @@ internal class NotificationAvatarCoordinator(
                 null
             }
         // A group's URL picture has host-chosen bytes, so it decodes single-use, never in the conversation's worker.
-        preWarmIfUnlocked(group, dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique)
+        preWarmIfUnlocked(group, dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique, publicUrl = true)
         return PreWarmedNotificationAvatars(sender, group)
     }
 
@@ -539,9 +539,11 @@ internal class NotificationAvatarCoordinator(
     private fun preWarmIfUnlocked(
         url: String?,
         domain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
+        owner: String? = null,
+        publicUrl: Boolean = false,
     ) {
         if (appLocked()) return
-        AvatarImageLoader.preWarm(url, domain)
+        AvatarImageLoader.preWarm(url, domain, owner, publicUrl)
     }
 
     /** Isolates optional avatar lookup failures without swallowing structured cancellation. */

@@ -190,7 +190,7 @@ internal class ConversationMediaSender(
         preparedDocumentAttachments: Map<android.net.Uri, PendingAttachment> = emptyMap(),
         onAccepted: () -> Unit = {},
         onRejected: () -> Unit = {},
-        onSettled: () -> Unit = {},
+        onSettled: (lateSettlement: Boolean) -> Unit = {},
         onAfterSend: () -> Unit = {},
         keepPdfMetadata: Set<android.net.Uri> = emptySet(),
     ) {

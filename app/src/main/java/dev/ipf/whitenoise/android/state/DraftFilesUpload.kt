@@ -115,9 +115,12 @@ internal fun MarmotInterface.recoveredDraftFilesSend(
 /**
  * Publishes a retained send. A stored-file send can consume its unchanged, fully matching upload revision.
  * An exact inline selection can consume its matching revision only while it still owns the caption.
- * Draftless voice and contact replies admit directly to their reply target without touching any composer draft (#4902).
+ * Every media reply (draftless voice/contact replies and captured composer-shelf photo/file replies) admits directly
+ * to its captured reply target via `sendPreparedMediaReplyWithClientToken` under its client token, consuming a
+ * captured draft revision only while unchanged and replying to the same target so Retry still succeeds if the
+ * composer draft moved (#4902).
  * Partial composer selections, collection chunks and sends no draft described as they uploaded admit independently
- * of the native draft. Captured shelf replies and draft-matched legacy sends keep their existing admission paths.
+ * of the native draft. Draft-matched legacy sends keep their existing admission path.
  */
 internal suspend fun MarmotInterface.publishRetainedMedia(
     account: String,
@@ -148,8 +151,10 @@ internal suspend fun MarmotInterface.publishRetainedMedia(
                     consumingDraft = consuming,
                 )
             }
-        // A draftless voice or contact reply admits to its reply target and leaves every composer draft alone (#4902).
-        retained.admitsDraftlessReply ->
+        // Every media reply admits directly to its captured target under its client token (#4902).
+        // Voice/contact replies pass consumingDraft = null; captured shelf photo/file replies pass replyRevision so
+        // MDK consumes the draft only while unchanged and replying to the same target, never blocking Retry.
+        retained.admitsPreparedReply ->
             admitLocalSend(account, group, admission.token) {
                 sendPreparedMediaReplyWithClientToken(
                     account,
@@ -158,7 +163,7 @@ internal suspend fun MarmotInterface.publishRetainedMedia(
                     references,
                     retained.caption,
                     admission.token,
-                    consumingDraft = null,
+                    consumingDraft = retained.replyRevision,
                 )
             }
         // A draft-less voice note or contact card is its own snapshot; a draft saved during its upload stays.
@@ -173,7 +178,6 @@ internal suspend fun MarmotInterface.publishRetainedMedia(
                 references,
                 retained.caption,
                 admission.token,
-                replyRevision = retained.replyRevision,
             )
     }
 

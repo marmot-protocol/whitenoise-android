@@ -4,11 +4,12 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "A draftless voice or contact reply admits directly to its target without touching composer drafts",
+        "surface": "Media replies (voice, contact, and captured photo/file shelf replies) admit directly to their target via prepared reply admission without blocking Retry on draft changes",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/DraftFilesUpload.kt",
         "anchor": "sendPreparedMediaReplyWithClientToken(",
         "test_ids": [
           "MED-062",
+          "MED-086",
           "MSG-021"
         ]
       }

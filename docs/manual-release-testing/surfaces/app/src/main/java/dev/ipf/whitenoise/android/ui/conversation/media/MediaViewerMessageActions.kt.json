@@ -4,7 +4,7 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Media viewer Forward message availability follows the attachment cache",
+        "surface": "Media viewer Forward shows a download explanation only for the current valid album and rechecks the cache on tap",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewerMessageActions.kt",
         "anchor": "fun rememberMediaViewerForwardActions(",
         "test_ids": [

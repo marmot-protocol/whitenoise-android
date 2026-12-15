@@ -80,9 +80,10 @@ class ForwardMediaReferenceFfiIntegrationTest {
 
                     assertEquals(fixtures.size, sourceReferences.size)
                     assertTrue(sourceUpload.sent?.messageIds?.isNotEmpty() == true)
+                    val sourceId = requireNotNull(sourceUpload.sent).messageIds.single()
                     val materialized =
                         sourceReferences.map { reference ->
-                            marmot.downloadMedia(account.label, sourceGroup, reference)
+                            marmot.downloadMedia(account.label, sourceGroup, sourceId, reference)
                         }
                     fixtures.zip(materialized).forEach { (fixture, download) ->
                         assertEquals(fixture.fileName, download.fileName)
@@ -90,6 +91,7 @@ class ForwardMediaReferenceFfiIntegrationTest {
                         assertArrayEquals(fixture.plaintext, download.plaintext)
                     }
 
+                    val destinationIds = mutableMapOf<String, String>()
                     val destinationReferencesByGroup = mutableMapOf<String, List<MediaAttachmentReferenceFfi>>()
                     destinationGroups.forEach { destinationGroup ->
                         val destinationUpload =
@@ -142,6 +144,7 @@ class ForwardMediaReferenceFfiIntegrationTest {
                                 .firstOrNull { record -> record.messageIdHex in send.messageIds }
                         assertNotNull("Forwarded media message must be projected locally", sentRecord)
                         requireNotNull(sentRecord)
+                        destinationIds[destinationGroup] = sentRecord.messageIdHex
                         assertEquals(FORWARD_CAPTION, sentRecord.plaintext)
                         val projected = MessageAttachments.acceptedReferences(sentRecord.media)
                         assertEquals(fixtures.map(ForwardableFixture::fileName), projected.map { it.fileName })
@@ -149,7 +152,8 @@ class ForwardMediaReferenceFfiIntegrationTest {
                         assertEquals(emptyList<Int>(), MessageAttachments.rejected(sentRecord.media).map { it.index })
 
                         fixtures.zip(destinationReferences).forEach { (fixture, reference) ->
-                            val opened = marmot.downloadMedia(account.label, destinationGroup, reference)
+                            val id = sentRecord.messageIdHex
+                            val opened = marmot.downloadMedia(account.label, destinationGroup, id, reference)
                             assertEquals(fixture.fileName, opened.fileName)
                             assertEquals(fixture.mediaType, opened.mediaType)
                             assertEquals(fixture.plaintext.size.toULong(), opened.sizeBytes)
@@ -158,7 +162,12 @@ class ForwardMediaReferenceFfiIntegrationTest {
 
                         val wrongGroupFailure =
                             runCatching {
-                                marmot.downloadMedia(account.label, sourceGroup, destinationReferences.first())
+                                marmot.downloadMedia(
+                                    account.label,
+                                    sourceGroup,
+                                    sourceId,
+                                    destinationReferences.first(),
+                                )
                             }.exceptionOrNull()
                         assertNotNull(
                             "A destination reference must not decrypt with the source group's media secret",
@@ -174,12 +183,14 @@ class ForwardMediaReferenceFfiIntegrationTest {
                         accountRef = account.label,
                         references = destinationAReferences,
                         wrongGroupIdHex = destinationGroups[1],
+                        messageId = destinationIds.getValue(destinationGroups[1]),
                     )
                     assertReferencesCannotCrossDestinationGroups(
                         marmot = marmot,
                         accountRef = account.label,
                         references = destinationBReferences,
                         wrongGroupIdHex = destinationGroups[0],
+                        messageId = destinationIds.getValue(destinationGroups[0]),
                     )
                 }
             } finally {
@@ -238,18 +249,18 @@ class ForwardMediaReferenceFfiIntegrationTest {
                             mediaType = "text/plain",
                             plaintext = ByteArray(SMALL_TEXT_BYTES) { index -> ('a'.code + index % 26).toByte() },
                         )
-                    val sourceReference =
+                    val sourceUpload =
                         marmot
                             .uploadMedia(
                                 account.label,
                                 sourceGroup,
                                 listOf(fixture).toUploadRequest(caption = FORWARD_CAPTION, send = true),
-                            ).attachments
-                            .single()
-                            .reference
+                            )
+                    val sourceReference = sourceUpload.attachments.single().reference
+                    val sourceId = requireNotNull(sourceUpload.sent).messageIds.single()
 
-                    val firstRead = marmot.downloadMedia(account.label, sourceGroup, sourceReference)
-                    val retainedRead = marmot.downloadMedia(account.label, sourceGroup, sourceReference)
+                    val firstRead = marmot.downloadMedia(account.label, sourceGroup, sourceId, sourceReference)
+                    val retainedRead = marmot.downloadMedia(account.label, sourceGroup, sourceId, sourceReference)
                     assertArrayEquals(fixture.plaintext, firstRead.plaintext)
                     assertArrayEquals(fixture.plaintext, retainedRead.plaintext)
 
@@ -317,7 +328,13 @@ class ForwardMediaReferenceFfiIntegrationTest {
                             ).messages
                             .filter { record -> record.plaintext == FORWARD_CAPTION }
                     assertEquals("The forward must exist exactly once", 1, forwarded.size)
-                    val opened = marmot.downloadMedia(account.label, destinationGroup, destinationReferences.single())
+                    val opened =
+                        marmot.downloadMedia(
+                            account.label,
+                            destinationGroup,
+                            forwarded.single().messageIdHex,
+                            destinationReferences.single(),
+                        )
                     assertEquals(fixture.fileName, opened.fileName)
                     assertEquals(fixture.mediaType, opened.mediaType)
                     val projected = MessageAttachments.acceptedReferences(forwarded.single().media)
@@ -346,11 +363,12 @@ class ForwardMediaReferenceFfiIntegrationTest {
         accountRef: String,
         references: List<MediaAttachmentReferenceFfi>,
         wrongGroupIdHex: String,
+        messageId: String,
     ) {
         references.forEach { reference ->
             val wrongGroupFailure =
                 runCatching {
-                    marmot.downloadMedia(accountRef, wrongGroupIdHex, reference)
+                    marmot.downloadMedia(accountRef, wrongGroupIdHex, messageId, reference)
                 }.exceptionOrNull()
             assertNotNull(
                 "A forwarded reference must not decrypt with another destination group's media secret",

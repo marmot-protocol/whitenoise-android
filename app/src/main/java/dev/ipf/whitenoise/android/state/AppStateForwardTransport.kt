@@ -360,7 +360,7 @@ internal suspend fun WhiteNoiseAppState.materializeAttachmentPlaintextIsolated(
         ?: retained
         ?: diagnostics
             .span(ForwardDiagnostics::sourceDownloadStart, ForwardDiagnostics::sourceDownloadReturn) {
-                marmotIo { downloadMedia(request.accountRef, request.groupIdHex, reference) }
+                marmotIo { downloadMedia(request.accountRef, request.groupIdHex, request.messageIdHex, reference) }
             }.let {
                 it.verification.requireForwardable()
                 ForwardPlaintext(it.plaintext, it.verification)

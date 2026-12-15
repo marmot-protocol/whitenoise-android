@@ -110,12 +110,14 @@ internal suspend fun materializeDocumentAttachment(
     }
 
 /** Publishes a closeable document source and reuses a complete stable viewer file. */
+@Suppress("LongParameterList")
 internal suspend fun materializeDocumentAttachmentSource(
     context: Context,
     accountRef: String,
     messageIdHex: String,
     attachmentIndex: Int,
     reference: dev.ipf.marmotkit.MediaAttachmentReferenceFfi,
+    requireVerification: Boolean = false,
     resolveSource: suspend () -> AttachmentPlaintext,
 ): java.io.File {
     val writeGeneration = captureSharedPlaintextWrite(accountRef)
@@ -125,18 +127,23 @@ internal suspend fun materializeDocumentAttachmentSource(
         }
     val attachmentKey =
         AttachmentCachePublication.attachmentKey(messageIdHex, attachmentIndex, reference.sourceEpoch)
-    return documentMaterializations.run(file.absolutePath) {
+    val flightKey = documentMaterializationFlightKey(file, requireVerification)
+    return documentMaterializations.run(flightKey) {
         withContext(Dispatchers.IO) {
             val existing =
-                withSharedPlaintextWrite(writeGeneration) {
-                    validatedAttachmentCacheFile(file)?.also { scheduleSharedFileCleanup(context) }
+                if (requireVerification) {
+                    null
+                } else {
+                    withSharedPlaintextWrite(writeGeneration) {
+                        validatedAttachmentCacheFile(file)?.also { scheduleSharedFileCleanup(context) }
+                    }
                 }
             existing ?: run {
                 val permit =
                     AttachmentCachePublication.capturePermit(attachmentKey, reference.ciphertextSha256)
                         ?: throw java.io.IOException("attachment cache publication unavailable")
                 resolveSource().use { source ->
-                    val artifact = file.forVerifiedDocument(source.verification)
+                    val artifact = file.forVerifiedDocument(source.requireDocumentVerification(requireVerification))
                     withSharedPlaintextWrite(writeGeneration) {
                         // Resolve first. A slow download may outlive every previous cleanup job.
                         // Arm under the publication lock so the worker cannot miss this file, even
@@ -168,6 +175,18 @@ internal suspend fun materializeDocumentAttachmentSource(
         }
     }
 }
+
+private fun documentMaterializationFlightKey(
+    file: java.io.File,
+    requireVerification: Boolean,
+): String = if (requireVerification) "${file.absolutePath}#verified" else file.absolutePath
+
+private fun AttachmentPlaintext.requireDocumentVerification(requireVerification: Boolean) =
+    if (requireVerification && verification == null) {
+        throw java.io.IOException("attachment verification unavailable")
+    } else {
+        verification
+    }
 
 private fun documentAttachmentCacheFile(
     context: Context,
@@ -380,7 +399,7 @@ private suspend fun openReadyAttachment(
     dispatchGuard: AttachmentDispatchGuard?,
 ): OpenAttachmentResult =
     when {
-        dispatchGuard?.canDispatch?.invoke() == false -> OpenAttachmentResult.DestinationNotVisible
+        dispatchGuard?.allowsDispatch() == false -> OpenAttachmentResult.DestinationNotVisible
         mediaType == ANDROID_PACKAGE_MIME && !selfUpdateEnabled -> OpenAttachmentResult.InstallUnsupported
         requiresAndroidPackageInstallPermission(
             mediaType = mediaType,
@@ -409,7 +428,7 @@ private fun launchAttachmentIntent(
     mediaType: String,
     dispatchGuard: AttachmentDispatchGuard?,
 ): OpenAttachmentResult {
-    if (dispatchGuard?.canDispatch?.invoke() == false) {
+    if (dispatchGuard?.allowsDispatch() == false) {
         return OpenAttachmentResult.DestinationNotVisible.also(dispatchGuard.onPlatformDispatchResult)
     }
     val intent = attachmentOpenIntent(uri, mediaType)

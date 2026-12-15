@@ -25,7 +25,7 @@ internal interface ConversationBarActions {
     fun confirmAndSend(
         caption: String,
         onResult: (Boolean) -> Unit,
-        onCaptionSettled: () -> Unit,
+        onCaptionSettled: () -> Boolean,
     )
 
     fun hasLocationPermission(permission: String): Boolean
@@ -67,7 +67,7 @@ private class LatestConversationBarActions(
     override fun confirmAndSend(
         caption: String,
         onResult: (Boolean) -> Unit,
-        onCaptionSettled: () -> Unit,
+        onCaptionSettled: () -> Boolean,
     ) = current.value.confirmAndSend(caption, onResult, onCaptionSettled)
 
     override fun hasLocationPermission(permission: String): Boolean = current.value.hasLocationPermission(permission)
