@@ -16,7 +16,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -101,14 +100,13 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
     @Test fun commandsWithoutRowsLeaveEmojiPickerOpen() {
         val draft = "@npub1codex "
         val commands = listOf(claude, codex.copy(commands = emptyList()))
-        render(commands, mentions = true, toolbar = withCommands, draft = draft)
-        val picker = composeRule.onNodeWithTag(EMOJI_PICKER_TEST_TAG)
+        render(commands, mentions = true, toolbar = withCommands, draft = draft, animationsEnabled = false)
+        val inlineEmojiSearch = composeRule.onNodeWithTag(EMOJI_PICKER_SEARCH_OPEN_TEST_TAG)
+        inlineEmojiSearch.assertDoesNotExist()
         composeRule.onNodeWithTag("composer.shortcut.${ComposerShortcut.Emoji.id}").performClick()
-        composeRule.waitUntil(5_000) { picker.isDisplayed() }
-        composeRule.waitForIdle()
+        inlineEmojiSearch.assertIsDisplayed()
         composeRule.onNodeWithTag("composer.shortcut.${ComposerShortcut.Commands.id}").performClick()
-        composeRule.waitForIdle()
-        picker.assertIsDisplayed()
+        inlineEmojiSearch.assertIsDisplayed()
         composeRule.onNodeWithTag(AGENT_COMMAND_SUGGESTIONS_TEST_TAG).assertDoesNotExist()
         assertEquals(draft, observed.text)
     }
