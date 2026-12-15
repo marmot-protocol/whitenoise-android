@@ -28,6 +28,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.security.ProviderException
+import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -235,18 +236,30 @@ class ChatUpgradeLocalPreferencesTest {
         }
 
     @Test
-    fun coldStartHiddenMessageKeystoreFailurePropagatesAndRetriesWhenStoreRecovers() =
+    fun coldStartHiddenMessageKeystoreFailureRetriesWithBackoffAndUpdatesOpenTimeline() =
         runTest {
             val app = appState()
             val owner = checkNotNull(app.chatUpgradeOwner(ACCOUNT))
             assertTrue(app.hideMessageForMe(ACCOUNT, old, hiddenOld))
             val successor = InviteAcceptanceTestData.group(false, null).copy(groupIdHex = head)
+            val visibleId = "4444444444444444"
             val chats = ChatsController(app, ACCOUNT) { _, _ -> emptyList() }
+            val controller = ConversationController(appState = app, initialGroup = successor)
             app.attachChatsController(chats)
+            app.attachConversationController(controller)
             try {
+                // Open successor timeline publishes before cold-start discovery records the Keystore failure.
+                controller.testRefreshCurrentTimeline(ACCOUNT) { successorTimelinePage(visibleId) }
+                assertEquals(listOf(hiddenOld, visibleId), controller.timeline.map { it.record.messageIdHex })
+
                 chats.groupRecordsById = mapOf(head to successor)
                 chats.upgrades.read = { _, id ->
                     if (id == old) successor else InviteAcceptanceTestData.group(false, null).copy(groupIdHex = id)
+                }
+                val scheduledAttempts = mutableListOf<Int>()
+                chats.upgrades.discoveryRetryDelayMillis = { attempt ->
+                    scheduledAttempts += attempt
+                    25L * (attempt + 1)
                 }
                 val prefix = checkNotNull(MessageHidePreferences.accountKeyPrefix(ACCOUNT))
                 try {
@@ -254,16 +267,47 @@ class ChatUpgradeLocalPreferencesTest {
                     assertTrue(runCatching { app.hiddenMessagesStore.groupIdsForAccount(prefix) }.isFailure)
                     chats.restoreChatUpgrades(emptyMap())
                     assertTrue(app.chatMuteOwner.upgrades.needsDiscoveryRetry(ACCOUNT, owner))
+                    assertTrue(chats.upgrades.hasScheduledDiscoveryRetry())
+                    assertEquals(listOf(0), scheduledAttempts)
                 } finally {
                     installLocalStoreTestKeys()
                 }
 
-                // Reading the now-readable store triggers cold-start discovery retry for the same account.
-                app.hiddenMessageIdsInGroup(ACCOUNT, head)
-                awaitOnMainLooper { hiddenOld in app.hiddenMessageIdsInGroup(ACCOUNT, head) }
+                // Without forcing another store read or group update, the scheduled backoff updates the open timeline.
+                awaitOnMainLooper { controller.timeline.map { it.record.messageIdHex } == listOf(visibleId) }
                 assertFalse(app.chatMuteOwner.upgrades.needsDiscoveryRetry(ACCOUNT, owner))
+                assertFalse(chats.upgrades.hasScheduledDiscoveryRetry())
                 assertEquals(setOf(hiddenOld), app.hiddenMessageIdsInGroup(ACCOUNT, head))
                 assertTrue(app.hiddenMessageIdsInGroup(ACCOUNT, old).isEmpty())
+            } finally {
+                app.detachConversationController(controller)
+                controller.onCleared()
+                app.attachChatsController(null)
+                chats.onCleared()
+            }
+        }
+
+    @Test
+    fun scheduledColdStartDiscoveryRetryCancelsWhenChatListBindingChanges() =
+        runTest {
+            val app = appState()
+            val owner = checkNotNull(app.chatUpgradeOwner(ACCOUNT))
+            assertTrue(app.hideMessageForMe(ACCOUNT, old, hiddenOld))
+            val chats = ChatsController(app, ACCOUNT) { _, _ -> emptyList() }
+            app.attachChatsController(chats)
+            try {
+                chats.upgrades.discoveryRetryDelayMillis = { 10_000L }
+                try {
+                    MessageHideSecureStore.installKeyProvider(failingKeyProvider())
+                    chats.restoreChatUpgrades(emptyMap())
+                    assertTrue(app.chatMuteOwner.upgrades.needsDiscoveryRetry(ACCOUNT, owner))
+                    assertTrue(chats.upgrades.hasScheduledDiscoveryRetry())
+                } finally {
+                    installLocalStoreTestKeys()
+                }
+
+                chats.advanceBindEpoch()
+                assertFalse(chats.upgrades.hasScheduledDiscoveryRetry())
             } finally {
                 app.attachChatsController(null)
                 chats.onCleared()
@@ -280,21 +324,7 @@ class ChatUpgradeLocalPreferencesTest {
             val controller = ConversationController(appState = app, initialGroup = successor)
             app.attachConversationController(controller)
             try {
-                val page =
-                    TimelinePageFfi(
-                        messages =
-                            listOf(
-                                stateBTimelineRecord().copy(messageIdHex = hiddenOld, groupIdHex = head),
-                                stateBTimelineRecord().copy(
-                                    messageIdHex = visibleId,
-                                    groupIdHex = head,
-                                    timelineAt = 2uL,
-                                ),
-                            ),
-                        hasMoreBefore = false,
-                        hasMoreAfter = false,
-                    )
-                controller.testRefreshCurrentTimeline(ACCOUNT) { page }
+                controller.testRefreshCurrentTimeline(ACCOUNT) { successorTimelinePage(visibleId) }
                 assertEquals(listOf(hiddenOld, visibleId), controller.timeline.map { it.record.messageIdHex })
 
                 val moveJob = async(Dispatchers.Default) { app.moveHiddenMessagesForGroup(ACCOUNT, old, head) }
@@ -349,10 +379,25 @@ class ChatUpgradeLocalPreferencesTest {
         assertEquals(WideGroupMessagesOverride.OFF, WideGroupMessagesPreferences.readOverrideByKey(backing, newKey))
     }
 
+    private fun successorTimelinePage(visibleId: String): TimelinePageFfi =
+        TimelinePageFfi(
+            messages =
+                listOf(
+                    stateBTimelineRecord().copy(messageIdHex = hiddenOld, groupIdHex = head),
+                    stateBTimelineRecord().copy(
+                        messageIdHex = visibleId,
+                        groupIdHex = head,
+                        timelineAt = 2uL,
+                    ),
+                ),
+            hasMoreBefore = false,
+            hasMoreAfter = false,
+        )
+
     private fun awaitOnMainLooper(condition: () -> Boolean) {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
         while (!condition()) {
-            shadowOf(RuntimeEnvironment.getApplication().mainLooper).idle()
+            shadowOf(RuntimeEnvironment.getApplication().mainLooper).idleFor(Duration.ofMillis(10L))
             if (condition()) return
             assertTrue("Timed out waiting for main looper condition", System.nanoTime() < deadline)
             Thread.sleep(10L)

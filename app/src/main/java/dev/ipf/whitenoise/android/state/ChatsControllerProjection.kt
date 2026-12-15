@@ -13,6 +13,18 @@ import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.ui.chats.newchat.directChatPreferenceOrder
 import kotlinx.coroutines.launch
 
+/** Advances the chat-list binding epoch and cancels any scheduled cold-start discovery retry. */
+internal fun ChatsController.advanceBindEpoch() {
+    bindLifetime.advance()
+    upgrades.cancelDiscoveryRetry()
+}
+
+/** Invalidates connection readiness and cancels scheduled cold-start discovery retries when detaching. */
+internal fun ChatsController.detachReadinessAndUpgrades() {
+    invalidateConnectionReadiness()
+    upgrades.cancelDiscoveryRetry()
+}
+
 /** Folds an authoritative or locally committed group record even when no conversation is mounted. */
 internal fun ChatsController.foldGroup(
     record: AppGroupRecordFfi,

@@ -11,10 +11,13 @@ import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup
 import dev.ipf.whitenoise.android.notifications.conversationShortcutId
 import dev.ipf.whitenoise.android.notifications.copyUpgradedChannels
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.coroutineContext
 
 /**
  * A successor id in a retired record is only a hint. Only a native read of the old id that returns a
@@ -186,6 +189,13 @@ internal class ChatUpgradeProbes(
 
     private val pending = mutableMapOf<String, Pending>()
     private val retryingDiscovery = AtomicBoolean(false)
+    private val discoveryRetryLock = Any()
+    private var discoveryRetryJob: Job? = null
+    private var discoveryRetryAttempt = 0
+    internal var discoveryRetryDelayMillis: (Int) -> Long = { attempt ->
+        (INITIAL_DISCOVERY_RETRY_MS shl attempt.coerceIn(0, MAX_DISCOVERY_RETRY_SHIFT))
+            .coerceAtMost(MAX_DISCOVERY_RETRY_MS)
+    }
     val verified = mutableStateMapOf<String, String>()
     var read: suspend (String, String) -> AppGroupRecordFfi = { owner, id ->
         chats.appState.marmotIo { groupDetails(owner, id).group }
@@ -206,7 +216,47 @@ internal class ChatUpgradeProbes(
     fun clear() {
         pending.clear()
         verified.clear()
+        cancelDiscoveryRetry()
         retryingDiscovery.set(false)
+    }
+
+    /** Cancels any scheduled cold-start discovery backoff retry for the bound chat list. */
+    fun cancelDiscoveryRetry() {
+        val job =
+            synchronized(discoveryRetryLock) {
+                discoveryRetryAttempt = 0
+                discoveryRetryJob.also { discoveryRetryJob = null }
+            }
+        job?.cancel()
+    }
+
+    /** Whether a scheduled cold-start discovery retry is currently pending for the bound chat list. */
+    internal fun hasScheduledDiscoveryRetry(): Boolean =
+        synchronized(discoveryRetryLock) {
+            discoveryRetryJob?.isActive == true
+        }
+
+    /** Schedules an account-scoped cold-start discovery retry with backoff for the active chat-list binding. */
+    fun scheduleDiscoveryRetry(
+        owner: ChatUpgradeOwner,
+        epoch: Long,
+    ) {
+        if (!chats.isActiveBindEpoch(epoch) || chats.appState.chatUpgradeOwner(chats.accountRef) != owner) return
+        synchronized(discoveryRetryLock) {
+            if (discoveryRetryJob?.isActive == true) return
+            val delayMs = discoveryRetryDelayMillis(discoveryRetryAttempt)
+            discoveryRetryAttempt += 1
+            discoveryRetryJob =
+                chats.recomputeScope.launch {
+                    delay(delayMs)
+                    synchronized(discoveryRetryLock) {
+                        if (discoveryRetryJob === coroutineContext[Job]) discoveryRetryJob = null
+                    }
+                    val active =
+                        chats.isActiveBindEpoch(epoch) && chats.appState.chatUpgradeOwner(chats.accountRef) == owner
+                    if (active) retryDiscoveryIfNeeded()
+                }
+        }
     }
 
     /** Re-runs cold-start preference discovery for the bound account once an unavailable store recovers. */
@@ -217,11 +267,17 @@ internal class ChatUpgradeProbes(
             upgrades.needsDiscoveryRetry(owner.label, owner) &&
                 retryingDiscovery.compareAndSet(false, true)
         if (!shouldRetry) return
+        val epoch = chats.bindEpoch
         chats.recomputeScope.launch {
             try {
                 chats.restoreChatUpgrades(emptyMap())
             } finally {
                 retryingDiscovery.set(false)
+                val active =
+                    chats.isActiveBindEpoch(epoch) &&
+                        chats.appState.chatUpgradeOwner(chats.accountRef) == owner &&
+                        upgrades.needsDiscoveryRetry(owner.label, owner)
+                if (active) scheduleDiscoveryRetry(owner, epoch)
             }
         }
     }
@@ -385,11 +441,17 @@ internal suspend fun ChatsController.restoreChatUpgrades(previous: Map<String, A
     if (!isActiveBindEpoch(epoch) || appState.chatUpgradeOwner(accountRef) != owner) return
     if (inventoryUnavailable) {
         appState.chatMuteOwner.upgrades.noteDiscoveryUnavailable(owner)
+        upgrades.scheduleDiscoveryRetry(owner, epoch)
     } else {
         appState.chatMuteOwner.upgrades.clearDiscoveryRetry(owner)
+        upgrades.cancelDiscoveryRetry()
     }
     for (id in candidates) {
         if (!isActiveBindEpoch(epoch) || appState.chatUpgradeOwner(accountRef) != owner) break
         readChatUpgrade(id)
     }
 }
+
+private const val INITIAL_DISCOVERY_RETRY_MS = 500L
+private const val MAX_DISCOVERY_RETRY_MS = 30_000L
+private const val MAX_DISCOVERY_RETRY_SHIFT = 6
