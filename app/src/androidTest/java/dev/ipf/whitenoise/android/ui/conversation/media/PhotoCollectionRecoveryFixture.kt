@@ -20,13 +20,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.platform.app.InstrumentationRegistry
-import dev.ipf.marmotkit.AttachmentAcquisitionModeFfi
-import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.MarmotAndroid
-import dev.ipf.marmotkit.MarmotOptions
-import dev.ipf.marmotkit.RelayPolicyFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
-import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.media.FixturePeers
@@ -93,16 +88,7 @@ internal class PhotoCollectionRecoveryFixture(
             val root = File(context.cacheDir, "photo-recovery-" + System.nanoTime()).apply { mkdirs() }
             val relays = listOf("ws://127.0.0.1:$relayPort")
             MarmotAndroid.initialize(context)
-            val marmot =
-                Marmot.newWithConfiguration(
-                    root.absolutePath,
-                    relays,
-                    MarmotOptions(
-                        deployment = marmotDeploymentWhiteNoise(),
-                        relayPolicy = RelayPolicyFfi.ALLOW_LOOPBACK_RELAYS_AND_BLOBS,
-                        attachmentAcquisitionMode = AttachmentAcquisitionModeFfi.HOST_MANAGED,
-                    ),
-                )
+            val marmot = FixtureSession.openMarmot(root, relays, blobPort)
             val session = FixtureSession(context, root, marmot, relays, blobPort)
             try {
                 marmot.start()
