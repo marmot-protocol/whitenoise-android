@@ -32,12 +32,15 @@ internal fun ConversationTransientNoticeLayout(
 ) {
     val slot = rememberTopNoticeSlot()
     Column(modifier.fillMaxSize()) {
-        TopNoticeRegion(
-            slot = slot,
-            notice = notice,
-            scope = accountRef?.let { ConversationNoticeDestination(it, groupIdHex) },
-        )
-        persistentNotice()
+        // Notices share the transcript's reading column on a very wide pane.
+        Column(Modifier.conversationReadingColumn()) {
+            TopNoticeRegion(
+                slot = slot,
+                notice = notice,
+                scope = accountRef?.let { ConversationNoticeDestination(it, groupIdHex) },
+            )
+            persistentNotice()
+        }
         Box(
             modifier = Modifier.fillMaxWidth().weight(1f),
             content = content,

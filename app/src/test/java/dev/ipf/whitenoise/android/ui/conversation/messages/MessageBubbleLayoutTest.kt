@@ -42,6 +42,34 @@ class MessageBubbleLayoutTest {
     }
 
     @Test
+    fun bubbleColumnStopsAtTheReadingWidthInWidePanes() {
+        assertEquals(
+            MessageBubbleMaxWidth,
+            messageBubbleColumnMaxWidth(
+                containerWidth = 859.dp,
+                selectionGutterWidth = 0.dp,
+                senderAvatarSlotWidth = 40.dp,
+            ),
+        )
+        assertEquals(
+            MessageBubbleMaxWidth,
+            messageBubbleColumnMaxWidth(
+                containerWidth = 608.dp,
+                selectionGutterWidth = 0.dp,
+                senderAvatarSlotWidth = 0.dp,
+            ),
+        )
+        assertEquals(
+            559.dp,
+            messageBubbleColumnMaxWidth(
+                containerWidth = 607.dp,
+                selectionGutterWidth = 0.dp,
+                senderAvatarSlotWidth = 0.dp,
+            ),
+        )
+    }
+
+    @Test
     fun fileCardsUseTheAvailableBubbleWidth() {
         assertEquals(
             392.dp,

@@ -47,7 +47,7 @@ class AdaptivePostureScreenshotTest : ShotsComposeV2Test() {
     @Config(sdk = [36], qualifiers = "ar-rEG-ldrtl-w673dp-h841dp-mdpi")
     fun halfOpenBookFoldableRtl() = capture("posture_half_open_book_rtl", darkTheme = true, folds = ::bookFold)
 
-    /** Golden: large text in the 300dp list and its adjacent conversation. */
+    /** Golden: large text in the narrow list and its adjacent conversation. */
     @Test
     @Config(sdk = [36], qualifiers = "en-w673dp-h841dp-mdpi")
     fun unfoldedPortraitFoldableLargeText() = captureLargeText("posture_unfolded_portrait_large_text")
