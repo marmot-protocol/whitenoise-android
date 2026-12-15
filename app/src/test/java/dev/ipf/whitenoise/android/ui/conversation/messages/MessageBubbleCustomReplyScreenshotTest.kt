@@ -13,9 +13,8 @@ import dev.ipf.whitenoise.android.state.BubbleColors
 import dev.ipf.whitenoise.android.state.BubbleTheme
 import dev.ipf.whitenoise.android.state.SettingScope
 import dev.ipf.whitenoise.android.state.TimelineMessage
-import dev.ipf.whitenoise.android.state.saveSetting
+import dev.ipf.whitenoise.android.state.saveSettingOnMain
 import dev.ipf.whitenoise.android.state.settingOwner
-import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -76,13 +75,10 @@ class MessageBubbleCustomReplyScreenshotTest : MessageBubbleV2ClockedScreenshotT
     ) {
         val owner = requireNotNull(appState.settingOwner())
         val account = BubbleColors.THEME.with(theme, BubbleColorPair(0xFFFFFFFFL, 0xFF040404L))
-        runBlocking {
-            appState.saveSetting(BUBBLE_COLORS_SETTING, SettingScope.Account(owner), account).getOrThrow()
-            if (useChatReceivedColor) {
-                val chat = account.with(theme, BubbleColorPair(0xFFFFFFFFL, 0xFF999999L))
-                val scope = SettingScope.Chat(owner, controller.group.groupIdHex)
-                appState.saveSetting(BUBBLE_COLORS_SETTING, scope, chat).getOrThrow()
-            }
+        appState.saveSettingOnMain(BUBBLE_COLORS_SETTING, SettingScope.Account(owner), account)
+        if (useChatReceivedColor) {
+            val chat = account.with(theme, BubbleColorPair(0xFFFFFFFFL, 0xFF999999L))
+            appState.saveSettingOnMain(BUBBLE_COLORS_SETTING, SettingScope.Chat(owner, controller.group.groupIdHex), chat)
         }
     }
 

@@ -17,13 +17,12 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.actionColorArgb
 import dev.ipf.whitenoise.android.state.bubbleColorArgb
 import dev.ipf.whitenoise.android.state.defaultBubbleColors
-import dev.ipf.whitenoise.android.state.saveSetting
+import dev.ipf.whitenoise.android.state.saveSettingOnMain
 import dev.ipf.whitenoise.android.state.settingOwner
 import dev.ipf.whitenoise.android.state.updateActionColor
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubblePresentation
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -106,11 +105,9 @@ class AccountColorThemeRestorationTest {
             BubbleColors.THEME
                 .with(BubbleTheme.Light, BubbleColorPair(CHAT_COLOR, null))
                 .with(BubbleTheme.Amoled, BubbleColorPair(CHAT_COLOR, null))
-        runBlocking {
-            val account = BubbleColors.THEME.with(BubbleTheme.Amoled, BubbleColorPair(AMOLED_ACCENT, null))
-            appState.saveSetting(BUBBLE_COLORS_SETTING, SettingScope.Account(owner), account).getOrThrow()
-            appState.saveSetting(BUBBLE_COLORS_SETTING, SettingScope.Chat(owner, CHAT), chat).getOrThrow()
-        }
+        val account = BubbleColors.THEME.with(BubbleTheme.Amoled, BubbleColorPair(AMOLED_ACCENT, null))
+        appState.saveSettingOnMain(BUBBLE_COLORS_SETTING, SettingScope.Account(owner), account)
+        appState.saveSettingOnMain(BUBBLE_COLORS_SETTING, SettingScope.Chat(owner, CHAT), chat)
         return appState
     }
 

@@ -15,10 +15,9 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.SettingScope
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.saveSetting
+import dev.ipf.whitenoise.android.state.saveSettingOnMain
 import dev.ipf.whitenoise.android.ui.settings.ChatBubbleColorsScreen
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -82,7 +81,7 @@ class ChatBubbleColorsPreviewScreenshotTest : ShotsComposeTest() {
                     else -> BubbleTheme.Light
                 }
             val colors = BubbleColors.THEME.with(theme, BubbleColorPair(SAVED_MINE, null))
-            runBlocking { it.saveSetting(BUBBLE_COLORS_SETTING, SettingScope.Device, colors).getOrThrow() }
+            it.saveSettingOnMain(BUBBLE_COLORS_SETTING, SettingScope.Device, colors)
         }
 
     private fun activeAccount() = ShotsFixtures.account(ACCOUNT_REF, ACCOUNT_HEX)
