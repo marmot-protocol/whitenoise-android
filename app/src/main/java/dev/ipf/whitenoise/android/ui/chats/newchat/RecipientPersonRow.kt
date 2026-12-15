@@ -9,11 +9,11 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 @Suppress("FunctionNaming", "LongParameterList")
 internal fun RecipientPersonRow(
     person: NewMessagePerson,
-    index: Int,
-    count: Int,
-    enabled: Boolean,
-    onClick: (() -> Unit)?,
-    onLongClick: (() -> Unit)?,
+    index: Int = 0,
+    count: Int = 1,
+    enabled: Boolean = true,
+    onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     isFollowed: Boolean = person.candidate.isFollowing,
     followedAccount: String? = null,
@@ -21,6 +21,9 @@ internal fun RecipientPersonRow(
     selectionState: Boolean? = null,
     publicKeyCopyEnabled: Boolean = enabled,
     nativeDestination: String? = null,
+    wrapPublicKey: Boolean = false,
+    titleMaxLines: Int = 1,
+    secondaryContent: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val candidate = person.candidate
@@ -46,6 +49,9 @@ internal fun RecipientPersonRow(
         nativeDestination = nativeDestination,
         onClick = onClick,
         onLongClick = onLongClick,
+        wrapPublicKey = wrapPublicKey,
+        titleMaxLines = titleMaxLines,
+        secondaryContent = secondaryContent,
         trailing = trailing,
     )
 }

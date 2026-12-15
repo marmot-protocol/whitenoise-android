@@ -30,6 +30,7 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.cachedNpub
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonKeyPlacement
 import dev.ipf.whitenoise.android.ui.chats.newchat.personKeyPlacement
@@ -118,7 +119,12 @@ internal fun ChatPickerSendingAccountRow(
     val shortKey = if (compact && name != null) null else appState.shortNpub(account.accountIdHex)
     val accountTitle = name ?: shortKey.orEmpty()
     // A published title can itself be the sender’s abbreviated key, even without a subtitle.
-    val npub = appState.npubForDisplay(account.accountIdHex)
+    val npub =
+        if (compact && name != null) {
+            appState.profiles.cachedNpub(account.accountIdHex).orEmpty()
+        } else {
+            appState.npubForDisplay(account.accountIdHex)
+        }
     Surface(
         onClick = { if (multipleAccounts) onOpenSelector() },
         enabled = multipleAccounts,

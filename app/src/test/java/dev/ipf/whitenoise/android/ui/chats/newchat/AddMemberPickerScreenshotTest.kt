@@ -35,8 +35,11 @@ import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.core.OfficialAccounts
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.core.SupportContact
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.common.OFFICIAL_VERIFIED_BADGE_COMPACT_TAG
 import dev.ipf.whitenoise.android.ui.group.AddMemberSelectionSaver
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
@@ -54,6 +57,26 @@ class AddMemberPickerScreenshotTest : ShotsComposeV2Test() {
     private val selected = mutableStateListOf<RecipientSearch.Candidate>()
     private val shortKey = IdentityFormatter.short(REVIEW_FIRST_MEMBER_NPUB, prefix = 10, suffix = 8)
     private var submissions = 0
+
+    /** Moving a verified contact from the directory to the selection keeps the same badge. */
+    @Test fun officialContactKeepsBadgeWhenSelected() {
+        val hex = requireNotNull(OfficialAccounts.canonicalHexKey(SupportContact.NPUB))
+        val app =
+            appStateWithDirectChat(
+                "peer",
+                hex,
+                mutableMapOf(hex to profile("White Noise Support", "White Noise Support")),
+            )
+        app.profiles.npubs.put(hex, SupportContact.NPUB)
+        showPicker(app)
+        val badge = composeRule.onNodeWithTag(OFFICIAL_VERIFIED_BADGE_COMPACT_TAG, useUnmergedTree = true)
+        badge.assertIsDisplayed()
+        composeRule.onNodeWithText("White Noise Support").performClick()
+        composeRule.onNodeWithText("White Noise Support").assertIsSelected()
+        badge.assertIsDisplayed()
+        assertEquals(hex, selected.single().accountIdHex)
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/add_member_official_amoled.png")
+    }
 
     /** Pasting someone outside the directory leaves a checked row. Cancel keeps it editable. */
     @Test fun pastedMemberStaysVisibleThroughReview() {

@@ -43,6 +43,7 @@ import org.robolectric.annotation.GraphicsMode
 class NativeEntryDestinationCompositionTest {
     @get:Rule val rule = createComposeRule()
 
+    /** Both directions measure the group picker and its real recipient rows before moving the outline. */
     @Test fun startGroupMeasuresSearchAndRealPeopleAndMovesEntryAndExitPerimeters() =
         assertEntry(3) {
             NewGroupRecipientContent(

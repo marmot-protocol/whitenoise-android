@@ -13,7 +13,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.accountSwitchProfileSeed
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -28,6 +31,36 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 class ShareSenderIdentityTest {
     @get:Rule val composeRule = createComposeRule()
+
+    /** A compact sender with a name needs no native key lookup on a cold cache. */
+    @Test fun namedCompactSenderDoesNotReadNativeKey() {
+        val account = testAccount("Mira", "a".repeat(64))
+        var reads = 0
+        val state =
+            WhiteNoiseAppState(
+                context = ApplicationProvider.getApplicationContext<Context>(),
+                draftStore = DraftStore(UiOtherFixtures.NoDrafts),
+                accountIdHexResolver = { null },
+                accounts = listOf(account),
+                activeAccountRef = account.label,
+                profileReader = { null },
+                profileDisplayNameReader = { null },
+                marmotAccessObserver = { reads++ },
+            )
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                ChatPickerSendingAccountRow(
+                    state,
+                    account,
+                    multipleAccounts = false,
+                    onOpenSelector = {},
+                    compact = true,
+                )
+            }
+        }
+        composeRule.onNodeWithText("Mira", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.runOnIdle { assertEquals(0, reads) }
+    }
 
     /** The full sender row has one copyable fallback key. */
     @Test fun unnamedFull() = assertSender(named = false, compact = false)
