@@ -36,6 +36,10 @@ class PendingAndroidCi(ValueError):
     """Exact-commit CI evidence is temporarily unavailable."""
 
 
+class ActiveAndroidCi(PendingAndroidCi):
+    """Full CI for a scheduled staging candidate is queued or running."""
+
+
 class TransientApiError(PendingAndroidCi):
     """A GitHub read failed temporarily, so the CI result itself is unknown."""
 
@@ -181,13 +185,16 @@ def decisive_attempt(run, branch, source):
     return None
 
 
-def require_green(branch, source):
+def require_green(branch, source, *, require_idle=False):
     """Require the latest decisive full run for the source and its successful aggregate."""
     if branch not in {'develop', 'master'} or not re.fullmatch(r'[0-9a-f]{40}', source or ''):
         raise ValueError('Require develop or master and a full source commit SHA')
     runs = collection(f'actions/workflows/android-ci.yml/runs?head_sha={source}&per_page=100', 'workflow_runs')
+    full_runs = [run for run in runs if full_run_for_source(run, branch, source)]
+    if require_idle and any(run.get('status') != 'completed' for run in full_runs):
+        raise ActiveAndroidCi(f'Full Android CI is still active for {branch} at {source}')
     evidence = [
-        attempt for run in runs if full_run_for_source(run, branch, source)
+        attempt for run in full_runs
         if (attempt := decisive_attempt(run, branch, source)) is not None
     ]
     if not evidence:
@@ -205,30 +212,24 @@ def require_green(branch, source):
 
 
 def wait_for_green(branch, source, wait_seconds, *, while_active=False):
-    """Poll only while evidence is pending and fail immediately on a decisive red result.
+    """Poll for evidence until the deadline.
 
-    With while_active, wait exactly as long as a full CI run for the source is
-    queued or running, including a rerun of a red attempt, so a cancelled or
-    absent run does not hold the caller for the whole wait. Once nothing is
-    active the result is read once more, because the run may have finished
-    between the two reads. A temporary GitHub API error says nothing about the
-    run, so it is retried until the deadline either way.
+    Scheduled staging waits only for active full CI, even with prior green
+    evidence. The activity and decisive evidence come from the same run list.
+    Exact qualification can wait for any pending evidence. Both retry a
+    temporary GitHub API error until the deadline.
     """
     deadline = time.monotonic() + wait_seconds
     while True:
         try:
-            return require_green(branch, source)
+            return require_green(branch, source, require_idle=while_active)
         except (RedAndroidCi, PendingAndroidCi) as error:
             remaining = deadline - time.monotonic()
-            if remaining <= 0 or (isinstance(error, RedAndroidCi) and not while_active):
+            retryable = isinstance(error, (ActiveAndroidCi, TransientApiError)) or (
+                not while_active and isinstance(error, PendingAndroidCi)
+            )
+            if remaining <= 0 or not retryable:
                 raise
-            if while_active and not isinstance(error, TransientApiError) and not ci_active(branch, source):
-                try:
-                    return require_green(branch, source)
-                except TransientApiError:
-                    remaining = deadline - time.monotonic()
-                    if remaining <= 0:
-                        raise
             time.sleep(min(30, remaining))
 
 
@@ -241,18 +242,6 @@ def require_green_retrying(branch, source, attempts=3, delay=30):
             if attempt == attempts:
                 raise
             time.sleep(delay)
-
-
-def ci_active(branch, source):
-    """True while a full Android CI run for the exact source is queued or running.
-
-    A transient lookup failure counts as active so the caller keeps waiting.
-    """
-    try:
-        runs = collection(f'actions/workflows/android-ci.yml/runs?head_sha={source}&per_page=100', 'workflow_runs')
-    except PendingAndroidCi:
-        return True
-    return any(run.get('status') != 'completed' for run in runs if full_run_for_source(run, branch, source))
 
 
 def first_parent_history(head, limit):
@@ -271,7 +260,7 @@ def select_green(branch, head, wait_seconds, fallback_ancestors):
 
     The head's CI is awaited only while a run is still active. A red, cancelled
     or absent result moves on to the ancestors, newest first, each checked
-    without waiting by the same exact-commit rules as the head. Errors other
+    by the exact-commit rules without waiting for active runs. Errors other
     than red or pending evidence stop the selection, and so does a temporary
     API error that outlasts its retries: an unknown result must never make an
     older commit win.
