@@ -139,6 +139,37 @@ class ScopedSettingsMigrationTest {
         }
 
     /**
+     * An account-list refresh that lands while an account's import decodes commits nothing for it, so its legacy
+     * choices stay for the next import instead of being retired behind a marker with no values.
+     */
+    @Test
+    fun listRefreshDuringDecodeKeepsLegacyChoicesForTheNextImport() =
+        runBlocking {
+            val legacyKey = "wide_group_messages_chat:alice:g1"
+            legacy(legacyKey to true)
+            var listCurrent = true
+            val refreshedDuringDecode =
+                ScopedSettingsMigration(
+                    markerId = migration.markerId,
+                    device = migration.device,
+                    owner = { raw, owner, owners -> migration.owner(raw, owner, owners).also { listCurrent = false } },
+                )
+            val store = store()
+
+            store.migrate(refreshedDuringDecode, listOf(alice)) { listCurrent }.getOrThrow()
+
+            assertFalse(store.migrated(migration, SettingScope.Account(alice)))
+            assertTrue(preferences.contains(legacyKey))
+            assertEquals(null, store.explicit(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Chat(alice, "g1")))
+
+            store.migrate(migration, listOf(alice)) { true }.getOrThrow()
+
+            assertTrue(store.migrated(migration, SettingScope.Account(alice)))
+            assertFalse(preferences.contains(legacyKey))
+            assertEquals(true, store.explicit(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Chat(alice, "g1")))
+        }
+
+    /**
      * A shared legacy key rewritten after one account finished its import restores nothing for that account when a
      * second account that reads the same key imports it.
      */
