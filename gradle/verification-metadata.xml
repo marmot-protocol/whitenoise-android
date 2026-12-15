@@ -8232,6 +8232,11 @@
             <sha256 value="134de8ff81d245d730ffccedeafd5c7e4e84d405c5dfb6498555ebe5a00fea05" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="com.google.firebase" name="firebase-bom" version="35.3.0">
+         <artifact name="firebase-bom-35.3.0.pom">
+            <sha256 value="a4193d3b5b5055c35ed79a476e5cb9717bfd3796c385f72e106bfda00fcb0951" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="com.google.firebase" name="firebase-common" version="23.0.0">
          <artifact name="firebase-common-23.0.0.aar">
             <sha256 value="f8595dd404aa37bb4a92824ffd7b0325428432079ce4908ea3f97af1c6b33f0f" origin="Independent official supplier audit" />
@@ -8310,6 +8315,14 @@
             <sha256 value="82bb1f21109b8a75c19abc9a4fdc8067719d2c763991ccecb74aacc9065c56ae" origin="Independent official supplier audit" />
          </artifact>
       </component>
+      <component group="com.google.firebase" name="firebase-installations" version="20.0.1">
+         <artifact name="firebase-installations-20.0.1.aar">
+            <sha256 value="cdd2c0c5a8b83a8890ae1290eb2bf69084701c52e7e49054a1258f8b7a0eb093" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="firebase-installations-20.0.1.pom">
+            <sha256 value="720249266293342a10591a897f0296acca61b5b993285477bc94516e14f8407a" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
       <component group="com.google.firebase" name="firebase-measurement-connector" version="19.0.0">
          <artifact name="firebase-measurement-connector-19.0.0.aar">
             <sha256 value="dba74d6bf94647ee397bf7afb2ab07f6fe8d13157e56785fa540a2a13ed82c99" origin="Independent official supplier audit" />
@@ -8340,6 +8353,14 @@
          </artifact>
          <artifact name="firebase-messaging-26.0.2.pom">
             <sha256 value="6346ab4a84c256ffd69ab244ebe9ec7879b34f64781ed97699d1a690a827eca6" origin="Independent official supplier audit" />
+         </artifact>
+      </component>
+      <component group="com.google.firebase" name="firebase-messaging" version="26.0.3">
+         <artifact name="firebase-messaging-26.0.3.aar">
+            <sha256 value="ba602eaf3086ec20423470d32936899e00ce18ef981bf64c658c7a6c0869a886" origin="Independent official supplier audit" />
+         </artifact>
+         <artifact name="firebase-messaging-26.0.3.pom">
+            <sha256 value="fc08adcc4909ad48c246fdf36375b6366a4e2e3a93ce4a87556ff9a6ed0981f0" origin="Independent official supplier audit" />
          </artifact>
       </component>
       <component group="com.google.flatbuffers" name="flatbuffers-java" version="1.12.0">
