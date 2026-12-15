@@ -10,11 +10,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-internal data class AccountActionColorSlot(
-    val accountRef: String,
-    val theme: BubbleTheme,
-)
-
 internal fun WhiteNoiseAppState.actionColorArgb(
     theme: BubbleTheme,
     accountRef: String? = activeAccountRef,

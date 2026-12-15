@@ -10,6 +10,12 @@ internal data class BubbleColorPair(
     val other: Long?,
 ) {
     fun side(side: BubbleSide): Long? = if (side == BubbleSide.Mine) mine else other
+
+    /** This pair with [side] set to [argb]. */
+    fun withSide(
+        side: BubbleSide,
+        argb: Long?,
+    ): BubbleColorPair = if (side == BubbleSide.Mine) copy(mine = argb) else copy(other = argb)
 }
 
 /**
@@ -44,16 +50,20 @@ internal object BubbleColorsCodec : SettingCodec<BubbleColors> {
             .joinToString(";")
 
     override fun decode(stored: String): BubbleColors? {
-        val themes = mutableMapOf<BubbleTheme, BubbleColorPair>()
-        stored.split(';').filter(String::isNotEmpty).forEach { entry ->
-            val parts = entry.split(':')
-            val theme = BubbleTheme.entries.firstOrNull { it.id == parts.first() }
-            if (parts.size != PARTS || theme == null || theme in themes) return null
-            val mine = color(parts[1]) ?: return null
-            val other = color(parts[2]) ?: return null
-            themes[theme] = BubbleColorPair(mine.getOrNull(), other.getOrNull())
-        }
-        return BubbleColors(themes.filterValues { it != BubbleColors.NO_COLORS })
+        val entries = stored.split(';').filter(String::isNotEmpty).map(::entry)
+        val themes = entries.mapNotNull { it?.first }
+        if (null in entries || themes.size != themes.toSet().size) return null
+        return BubbleColors(entries.filterNotNull().toMap().filterValues { it != BubbleColors.NO_COLORS })
+    }
+
+    /** One `<theme>:<mine>:<other>` entry, or null when it is malformed. */
+    private fun entry(text: String): Pair<BubbleTheme, BubbleColorPair>? {
+        val parts = text.split(':')
+        val theme = BubbleTheme.entries.firstOrNull { it.id == parts.first() }
+        val mine = parts.getOrNull(1)?.let(::color)
+        val other = parts.getOrNull(2)?.let(::color)
+        if (parts.size != PARTS || theme == null || mine == null || other == null) return null
+        return theme to BubbleColorPair(mine.getOrNull(), other.getOrNull())
     }
 
     private fun hex(argb: Long?): String = argb?.let { "%08x".format(Locale.ROOT, it) } ?: NONE

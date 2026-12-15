@@ -88,6 +88,12 @@ internal data class ActionColorArgb(
     val content: Long,
 )
 
+/** The cache key of one account's action colour in one theme. */
+internal data class AccountActionColorSlot(
+    val accountRef: String,
+    val theme: BubbleTheme,
+)
+
 internal fun resolveActionColorArgb(
     customArgb: Long?,
     defaultContainerArgb: Long,

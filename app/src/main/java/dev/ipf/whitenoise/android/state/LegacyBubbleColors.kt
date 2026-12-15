@@ -162,11 +162,6 @@ internal object LegacyBubbleColors {
 
     private fun Any?.opaque(): Long? = (this as? Long)?.takeIf(::isOpaqueArgb)
 
-    private fun BubbleColorPair.withSide(
-        side: BubbleSide,
-        argb: Long?,
-    ): BubbleColorPair = if (side == BubbleSide.Mine) copy(mine = argb) else copy(other = argb)
-
     private val BubbleTheme.id: String get() = name.lowercase(Locale.ROOT)
 
     private val BubbleSide.id: String get() = name.lowercase(Locale.ROOT)
