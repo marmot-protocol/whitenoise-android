@@ -1,6 +1,9 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.MonotonicFrameClock
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 
 internal interface ConversationScrollWriter {
     val firstVisibleItemIndex: Int
@@ -83,6 +86,39 @@ internal class LazyListConversationScrollWriter(
 
     /** Animates to the physical newest edge of [index]; see [scrollToTail]. */
     override suspend fun animateScrollToTail(index: Int) {
-        animateScrollToItem(index, 0)
+        val clock = coroutineContext[MonotonicFrameClock]
+        if (clock == null) {
+            animateScrollToItem(index, 0)
+        } else {
+            withContext(TailScrollClock(clock)) { animateScrollToItem(index, 0) }
+        }
+    }
+}
+
+/**
+ * The first measurement of a newly exposed message can consume several display frames.
+ * Limit the distance the spring catches up in a single draw during its steep initial travel.
+ * Keep using the real display callbacks. Only this near-tail command sees the adjusted play time.
+ * Drags, flings, far snaps and the rest of the window still use their original clock.
+ */
+internal class TailScrollClock(
+    private val display: MonotonicFrameClock,
+) : MonotonicFrameClock {
+    private var previous: Long? = null
+    private var skipped = 0L
+
+    override suspend fun <R> withFrameNanos(onFrame: (Long) -> R): R =
+        display.withFrameNanos { time ->
+            val gap = time - (previous ?: time)
+            previous = time
+            // Bound the total extension even on a chronically slow device. A resume must still settle.
+            val excess = (gap - STEP_NANOS).coerceAtLeast(0L)
+            skipped = (skipped + excess).coerceAtMost(MAX_EXTENSION_NANOS)
+            onFrame(time - skipped)
+        }
+
+    private companion object {
+        const val STEP_NANOS = 22_000_000L
+        const val MAX_EXTENSION_NANOS = 96_000_000L
     }
 }
