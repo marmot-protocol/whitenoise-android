@@ -21,13 +21,25 @@ internal enum class AgentRequestStatus {
 /** Tracks requests across the inline rows, background activity and native row updates. */
 @Stable
 @Suppress("TooManyFunctions") // One tracked request lifecycle for generic actions and model selections.
-internal class AgentRequestProgress {
+internal class AgentRequestProgress(
+    private val elapsedMillis: () -> Long = SystemClock::elapsedRealtime,
+) {
     private data class Pending(
         val agent: String,
         val admission: AgentRequestAdmission? = null,
-    )
+        val deadline: Long? = null,
+        val noResponse: Boolean = false,
+        val retryOf: AgentRequestAdmission? = null,
+    ) {
+        // A pending retry hides the note but still accepts a receipt for the previous attempt.
+        val expired: AgentRequestAdmission? get() = if (noResponse) admission else retryOf
+        val trackedId: String? get() = (admission ?: retryOf)?.eventId
+    }
 
     private val pending = mutableStateMapOf<String, Pending>()
+
+    // A clock rollback can leave a replaced request ahead of its retry in native history.
+    private val replaced = mutableMapOf<String, Set<String>>()
     private val modelChanges = mutableStateMapOf<String, AgentModelChange>()
 
     // Retry may replace a timed-out model control, but must never reuse it or revive its old row.
@@ -177,14 +189,19 @@ internal class AgentRequestProgress {
     var historyRevision by mutableLongStateOf(0L)
         private set
 
-    val hasAdmittedRequests: Boolean
+    /** Poll for invalidations only while the user is waiting. Late receipts still arrive via the stream. */
+    val hasPendingDeliveries: Boolean
         get() =
-            pending.values.any { it.admission != null } ||
+            pending.values.any { it.admission != null && !it.noResponse } ||
                 modelChanges.values.any { it.status == AgentModelChangeStatus.Pending && it.eventId != null }
+
+    /** Keep listening for authenticated settlements after the timer has released the controls. */
+    val hasAdmittedRequests: Boolean
+        get() = hasPendingDeliveries || pending.values.any { it.expired != null }
     val admittedEventIds: Set<String>
         get() =
             (
-                pending.values.mapNotNull { it.admission?.eventId } +
+                pending.values.mapNotNull { it.trackedId } +
                     modelChanges.values
                         .filter { it.status == AgentModelChangeStatus.Pending }
                         .mapNotNull { it.eventId }
@@ -196,6 +213,7 @@ internal class AgentRequestProgress {
     fun status(rowId: String): AgentRequestStatus {
         val request = pending[rowId]
         return when {
+            request?.noResponse == true -> AgentRequestStatus.Idle
             request?.admission != null -> AgentRequestStatus.AwaitingAgent
             request != null -> AgentRequestStatus.Sending
             else -> AgentRequestStatus.Idle
@@ -207,24 +225,79 @@ internal class AgentRequestProgress {
         rowId: String,
         agent: String,
     ) {
-        pending[rowId] = Pending(agent)
+        val previous = pending[rowId]?.takeIf { it.agent == agent }
+        pending[rowId] = Pending(agent, retryOf = previous?.expired)
     }
 
-    /**
-     * Records the admitted event for a sending row, or forgets the request when `admission` is null, and ignores rows
-     * that are no longer pending.
-     */
+    /** A failed retry restores the previous unanswered event unless a late receipt already cleared it. */
     fun completeAdmission(
         rowId: String,
         admission: AgentRequestAdmission?,
     ) {
         val request = pending[rowId] ?: return
-        if (admission == null) pending.remove(rowId) else pending[rowId] = request.copy(admission = admission)
+        when {
+            admission != null -> {
+                request.retryOf?.let { replaced[rowId] = replaced[rowId].orEmpty() + it.eventId }
+                pending[rowId] = admitted(rowId, request.agent, admission)
+            }
+            request.retryOf != null -> {
+                pending[rowId] = Pending(request.agent, request.retryOf, noResponse = true)
+                // The observed id did not change. Recheck for a rejection while the retry was sending.
+                historyRevision += 1L
+            }
+            else -> pending.remove(rowId)
+        }
+    }
+
+    /** Keep the event for late replies even after the user can try again. */
+    fun noResponse(rowId: String): Boolean = pending[rowId]?.noResponse == true
+
+    /** Share one snapshot of obsolete event ids between native admission and history restoration. */
+    fun excludedAdmissionIds(rowId: String): Set<String> =
+        buildSet {
+            addAll(replaced[rowId].orEmpty())
+            retiredModelAdmission(rowId)?.let(::add)
+            pending[rowId]?.expired?.eventId?.let(::add)
+        }
+
+    /** The model picker owns its own timeout and requires explicit recovery. */
+    private fun admitted(
+        rowId: String,
+        agent: String,
+        admission: AgentRequestAdmission,
+    ): Pending {
+        val model = modelChange(agent)
+        if (model?.target?.rowId == rowId && model.status == AgentModelChangeStatus.Pending) {
+            return Pending(agent, admission)
+        }
+        val remaining = admission.remainingMillis()
+        return if (remaining == 0L) {
+            Pending(agent, admission, noResponse = true)
+        } else {
+            Pending(agent, admission, deadline = elapsedMillis() + remaining)
+        }
+    }
+
+    /** A single conversation timer follows the earliest admission, including restored rows. */
+    val nextDeadline: Long? get() = pending.values.mapNotNull { it.deadline }.minOrNull()
+
+    /** Time spent outside this chat still counts towards the original deadline. */
+    fun waitMillis(deadline: Long): Long = (deadline - elapsedMillis()).coerceAtLeast(0L)
+
+    /** Release only the attempts still waiting at their own deadline. Keep confirmations observable. */
+    fun expireRequests() {
+        val now = elapsedMillis()
+        pending.toMap().forEach { (rowId, request) ->
+            if (request.deadline != null && request.deadline <= now) {
+                pending[rowId] = request.copy(deadline = null, noResponse = true)
+            }
+        }
     }
 
     /** Forgets every request and bumps [historyRevision] so history reads started before the clear are discarded. */
     fun clear() {
         pending.clear()
+        replaced.clear()
         modelChanges.clear()
         unaddressedAnswerAgents.clear()
         retiredModelAdmissions.clear()
@@ -249,8 +322,8 @@ internal class AgentRequestProgress {
             if (target.rowId !in pending) {
                 history
                     .outstanding(target)
-                    ?.takeUnless { it.eventId == retiredModelAdmission(target.rowId) }
-                    ?.let { pending[target.rowId] = Pending(target.agent, it) }
+                    ?.takeUnless { it.eventId in excludedAdmissionIds(target.rowId) }
+                    ?.let { pending[target.rowId] = admitted(target.rowId, target.agent, it) }
             }
         }
         return rejected
@@ -285,11 +358,13 @@ internal class AgentRequestProgress {
     /** Removes admitted requests that `matches` accepts and bumps [historyRevision] only when something was removed. */
     private fun removeAdmissions(matches: (agent: String, eventId: String) -> Boolean): Boolean {
         val completed =
-            pending.entries.mapNotNull { (rowId, request) ->
-                rowId.takeIf { request.admission?.eventId?.let { matches(request.agent, it) } == true }
+            pending.filterValues { request ->
+                request.trackedId?.let { matches(request.agent, it) } == true
             }
         if (completed.isEmpty()) return false
-        completed.forEach(pending::remove)
+        completed.forEach { (rowId, request) ->
+            if (request.retryOf == null) pending.remove(rowId) else pending[rowId] = request.copy(retryOf = null)
+        }
         historyRevision += 1L
         return true
     }

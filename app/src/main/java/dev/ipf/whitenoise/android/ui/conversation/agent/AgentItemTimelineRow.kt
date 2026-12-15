@@ -147,6 +147,7 @@ private fun rememberTimelineActions(
         agentName = agentName,
         enabled = !context.readOnly && !senderBlocked && (agentItem.body !is AgentItemBody.Session || sessionCanSend),
         status = requests.status,
+        noResponse = requests.noResponse,
         onSend = requests::send,
         sessionControls = context.sessionControls,
         approvalHolders =

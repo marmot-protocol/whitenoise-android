@@ -215,6 +215,7 @@ internal fun AgentRunningBar(
                                 agentName = name,
                                 enabled = canSend,
                                 status = requests.status,
+                                noResponse = requests.noResponse,
                                 onSend = requests::send,
                             ),
                     )
