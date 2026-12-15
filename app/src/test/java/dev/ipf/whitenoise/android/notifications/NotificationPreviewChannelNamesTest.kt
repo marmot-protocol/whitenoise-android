@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.notifications
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.content.res.Configuration
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -13,10 +14,38 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class NotificationPreviewChannelNamesTest {
+    @Test
+    fun baseNamesUseTheCurrentLocaleForEveryCategory() {
+        val expected =
+            mapOf(
+                NotificationChannelSpec.DIRECT_MESSAGES to R.string.notification_channel_direct_messages,
+                NotificationChannelSpec.GROUP_MESSAGES to R.string.notification_channel_group_messages,
+                NotificationChannelSpec.MENTIONS to R.string.notification_channel_mentions,
+                NotificationChannelSpec.REACTIONS to R.string.notification_channel_reactions,
+                NotificationChannelSpec.AGENT_REPLIES to R.string.notification_channel_agent_replies,
+                NotificationChannelSpec.INVITES to R.string.notification_channel_invites,
+                NotificationChannelSpec.GROUP_MEMBERSHIP to R.string.notification_channel_group_membership,
+                NotificationChannelSpec.APP_UPDATES to R.string.notification_channel_app_updates,
+                NotificationChannelSpec.SIGN_IN_REVIEW to R.string.sign_in_alert_badge_review,
+                NotificationChannelSpec.ACCOUNT_SECURITY to R.string.notification_channel_account_security,
+                NotificationChannelSpec.USER_EVENT_SUMMARY to R.string.notification_channel_summary,
+            )
+        assertEquals(NotificationChannelSpec.entries.toSet(), expected.keys)
+        val app = RuntimeEnvironment.getApplication()
+        for (locale in listOf(Locale.ENGLISH, Locale.GERMAN)) {
+            val context = app.createConfigurationContext(Configuration().apply { setLocale(locale) })
+            expected.forEach { (spec, resource) ->
+                assertEquals(resource, NotificationChannels.baseNameRes(spec))
+                assertEquals(context.getString(resource), NotificationChannels.baseName(context, spec))
+            }
+        }
+    }
+
     /** Upgraded installs can scrub and locate a legacy child without creating the retired parent on fresh installs. */
     @Test
     fun retiredAgentChannelsRemainRedactableAndRecognizable() {

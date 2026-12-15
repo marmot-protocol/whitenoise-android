@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.screenshot
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -11,16 +12,20 @@ import dev.ipf.whitenoise.android.notifications.AndroidNotificationSettingsTarge
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationCategorySetting
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationScope
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
+import dev.ipf.whitenoise.android.notifications.NotificationChannels
 import dev.ipf.whitenoise.android.ui.group.ConversationNotificationCategoriesList
 import dev.ipf.whitenoise.android.ui.settings.GlobalNotificationCategories
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @Config(qualifiers = "w360dp-h780dp-mdpi")
 class NotificationScopeSettingsScreenshotTest : ShotsComposeTest() {
+    private val app get() = RuntimeEnvironment.getApplication()
+
     @Test fun globalDefaultsLight() {
         renderGlobal()
         composeRule.onNodeWithTag(GLOBAL_TAG).captureRoboImage(
@@ -66,14 +71,19 @@ class NotificationScopeSettingsScreenshotTest : ShotsComposeTest() {
         }
     }
 
-    @Test fun everyGlobalRowOpensItsSelectedStableChannel() {
+    @Config(qualifiers = "de-w360dp-h1200dp-mdpi")
+    @Test
+    fun everyGlobalRowOpensItsSelectedStableChannel() {
         var opened: NotificationChannelSpec? = null
         renderGlobal(onOpen = { opened = it })
         NotificationChannelSpec.entries
             .filter { it != NotificationChannelSpec.USER_EVENT_SUMMARY }
             .forEach { expected ->
                 opened = null
-                composeRule.onNodeWithTag("global-notification-category-${expected.id}").performClick()
+                composeRule
+                    .onNodeWithTag("global-notification-category-${expected.id}")
+                    .assertTextContains(NotificationChannels.baseName(app, expected))
+                    .performClick()
                 composeRule.runOnIdle { assertEquals(expected, opened) }
             }
         composeRule
@@ -88,7 +98,10 @@ class NotificationScopeSettingsScreenshotTest : ShotsComposeTest() {
         renderConversation(onOpen = { opened = it })
         expectedSettings.forEach { expected ->
             opened = null
-            composeRule.onNodeWithTag("open-conversation-notification-${expected.channel.id}").performClick()
+            composeRule
+                .onNodeWithTag("open-conversation-notification-${expected.channel.id}")
+                .assertTextContains(NotificationChannels.baseName(app, expected.channel))
+                .performClick()
             composeRule.runOnIdle { assertEquals(expected, opened) }
         }
     }

@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationChannelGroup
 import android.app.NotificationManager
 import android.content.Context
+import androidx.annotation.StringRes
 import dev.ipf.whitenoise.android.R
 
 /**
@@ -90,10 +91,11 @@ object NotificationChannels {
     internal fun baseName(
         context: Context,
         spec: NotificationChannelSpec,
-    ): String = context.getString(spec.baseNameRes())
+    ): String = context.getString(baseNameRes(spec))
 
-    private fun NotificationChannelSpec.baseNameRes(): Int =
-        when (this) {
+    @StringRes
+    internal fun baseNameRes(spec: NotificationChannelSpec): Int =
+        when (spec) {
             NotificationChannelSpec.DIRECT_MESSAGES -> R.string.notification_channel_direct_messages
             NotificationChannelSpec.GROUP_MESSAGES -> R.string.notification_channel_group_messages
             NotificationChannelSpec.MENTIONS -> R.string.notification_channel_mentions
