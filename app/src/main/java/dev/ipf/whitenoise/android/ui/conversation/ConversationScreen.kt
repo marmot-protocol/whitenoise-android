@@ -2289,7 +2289,7 @@ internal fun ConversationScreen(
                 override fun confirmAndSend(
                     caption: String,
                     onResult: (Boolean) -> Unit,
-                    onCaptionSettled: () -> Unit,
+                    onCaptionSettled: () -> Boolean,
                 ) = staged.confirmAndSend(caption, onResult, onCaptionSettled)
 
                 override fun hasLocationPermission(permission: String) = hasLocationGrant(permission)

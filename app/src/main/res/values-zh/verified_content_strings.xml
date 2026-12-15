@@ -8,4 +8,9 @@
     <string name="link_reason_credentials">网址包含用户名或密码。</string>
     <string name="link_reason_port">链接使用了非标准端口。</string>
     <string name="verified_attachment_save_only">打开此文件可能不安全。你可以改为保存文件。</string>
+    <string name="media_external_open_confirm_title">在其他应用中打开？</string>
+    <string name="media_external_open_confirm_message">White Noise 无法检查其他应用会对此文件做什么。仅打开你信任的文件。</string>
+    <string name="media_external_open_confirm_type">文件类型：%1$s</string>
+    <string name="media_external_open_confirm_type_with_mime">文件类型：%1$s（%2$s）</string>
+    <string name="media_external_open_confirm_action">打开</string>
 </resources>

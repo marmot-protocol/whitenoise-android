@@ -484,7 +484,7 @@
     <string name="forward_blocked_failed">Versuche den Anhang erneut hochzuladen, bevor du ihn weiterleitest</string>
     <string name="forward_blocked_malformed">Dieser Anhang kann nicht weitergeleitet werden</string>
     <string name="forward_blocked_expired">Dieser Anhang ist abgelaufen</string>
-    <string name="forward_blocked_unavailable">Lade diesen Anhang vor dem Weiterleiten herunter</string>
+    <string name="forward_blocked_unavailable">Zuerst herunterladen</string>
     <string name="forward_blocked_restricted">Das Weiterleiten dieses Anhangs ist nicht erlaubt</string>
     <string name="forward_blocked_unsupported">Diese Nachricht kann nicht weitergeleitet werden</string>
     <string name="forward_blocked_too_long">Diese Nachricht ist zu lang zum Weiterleiten</string>

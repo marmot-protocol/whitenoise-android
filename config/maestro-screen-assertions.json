@@ -2436,6 +2436,13 @@
       "second_device": ["MED-018"]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ExternalAttachmentOpenConfirmation.kt",
+      "symbol": "ExternalAttachmentOpenDialog",
+      "bindings": [],
+      "remaining": "External attachment opening requires an attachment received from another installation and an installed external viewer app. MED-089 covers the verified-type confirmation dialog, Cancel, and Open externally from a chat, Shared Media, and the attachment library.",
+      "second_device": ["MED-089"]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/UnsupportedEventDetailsHost.kt",
       "symbol": "UnsupportedEventDetailsSheet",
       "bindings": [],

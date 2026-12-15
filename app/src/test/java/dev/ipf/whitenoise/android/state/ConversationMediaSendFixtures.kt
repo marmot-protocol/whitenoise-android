@@ -450,8 +450,9 @@ internal object ConversationMediaSendFixtures {
         controller.uploadQueued(seeded)
         assertEquals(1, calls.count { it == "uploadMediaWithClientToken" })
         assertFalse(calls.contains("sendMediaAttachments"))
-        assertEquals(replyTarget != null, calls.contains("sendMessageDraftWithClientToken"))
+        assertEquals(replyTarget != null, calls.contains("sendPreparedMediaReplyWithClientToken"))
         assertEquals(replyTarget == null, calls.contains("sendPreparedMediaWithClientToken"))
+        assertFalse(calls.contains("sendMessageDraftWithClientToken"))
         assertEquals("the upload itself never admits", false, uploadedRequest?.send)
         assertEquals(replyTarget, MessageProjector.replyTargetMessageId(controller.timeline.single().record))
         if (replyTarget != null) assertEquals("newer-poll", controller.replyingTo?.messageIdHex)
@@ -487,10 +488,11 @@ internal object ConversationMediaSendFixtures {
                     stagedTarget = args!![3] as String
                     SelectedMessageDraftFfi(draftRevision, null)
                 }
-                "sendMessageDraftWithClientToken" -> {
-                    assertTrue(args!![1] === draftRevision)
+                "sendPreparedMediaReplyWithClientToken" -> {
+                    assertEquals(replyTarget, args!![2])
                     assertEquals(replyTarget, stagedTarget)
-                    LocalSendAcceptanceFfi(args[3] as String, CONFIRMED_MESSAGE_ID)
+                    assertTrue(args[6] === draftRevision)
+                    LocalSendAcceptanceFfi(args[5] as String, CONFIRMED_MESSAGE_ID)
                 }
                 "uploadMediaWithClientToken" -> {
                     val request = args!![2] as MediaUploadRequestFfi

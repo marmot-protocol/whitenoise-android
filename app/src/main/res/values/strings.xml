@@ -615,7 +615,7 @@
     <string name="forward_blocked_failed">Retry the attachment upload before forwarding</string>
     <string name="forward_blocked_malformed">This attachment can’t be forwarded</string>
     <string name="forward_blocked_expired">This attachment has expired</string>
-    <string name="forward_blocked_unavailable">Download this attachment before forwarding</string>
+    <string name="forward_blocked_unavailable">Download first</string>
     <string name="forward_blocked_restricted">Forwarding isn’t allowed for this attachment</string>
     <string name="forward_blocked_unsupported">This message can’t be forwarded</string>
     <string name="forward_blocked_too_long">This message is too long to forward</string>
