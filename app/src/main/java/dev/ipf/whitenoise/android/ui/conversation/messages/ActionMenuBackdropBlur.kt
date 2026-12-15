@@ -2,8 +2,10 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -24,8 +26,10 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
+import dev.ipf.whitenoise.android.ui.conversation.ComposerEditMotion
+import dev.ipf.whitenoise.android.ui.conversation.EDIT_HANDOFF_SCRIM_ALPHA
+import dev.ipf.whitenoise.android.ui.conversation.LocalComposerEditMotion
 
-private const val FOCUSED_BACKDROP_ALPHA = 0.88f
 internal val ActionMenuBackdropBlurRadius = 24.dp
 internal val LocalFocusedMessageBackdrop = compositionLocalOf<FocusedMessageBackdrop?> { null }
 
@@ -83,11 +87,27 @@ internal fun FocusedMessageBackdropLease(
     }
 }
 
-/** Keeps the popup's existing scrim window transparent until its source drawing can take over. */
+/** One dim layer covers the chat even while the menu and edit overlay are both visible. */
+@Composable
+internal fun ConversationScrim(
+    backdrop: FocusedMessageBackdrop,
+    editMotion: ComposerEditMotion,
+) {
+    if (backdrop.owner == null) return
+    val fallback = MaterialTheme.colorScheme.surfaceContainerLowest
+    Canvas(Modifier.fillMaxSize()) {
+        val color = editMotion.flight?.scrimColor?.takeIf { it.alpha > 0f } ?: fallback
+        drawRect(color, alpha = backdrop.presence * EDIT_HANDOFF_SCRIM_ALPHA)
+    }
+}
+
+/** A popup mounted outside the composer host needs its own dim layer. */
 @Composable
 internal fun focusedMessageScrim(lift: FocusedMessageLift): Modifier {
+    // A conversation draws one shared scrim in its own window, including while both windows overlap.
+    if (LocalComposerEditMotion.current != null) return Modifier
     val color = MaterialTheme.colorScheme.surfaceContainerLowest
     return Modifier.drawBehind {
-        if (lift.ready && !lift.handedOff) drawRect(color, alpha = FOCUSED_BACKDROP_ALPHA)
+        if (lift.ready && !lift.handedOff) drawRect(color, alpha = EDIT_HANDOFF_SCRIM_ALPHA)
     }
 }

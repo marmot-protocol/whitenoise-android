@@ -29,6 +29,39 @@ import org.robolectric.annotation.Config
 class KeyboardSafePopupMotionTest {
     @get:Rule val rule = createComposeRule()
 
+    @Test fun retainedPreviewReleasesOverlayBackBeforeItsWindowsDisappear() {
+        val ownsBack = mutableStateOf(true)
+        var registered = false
+        var mounted = false
+        rule.setContent {
+            KeyboardSafePopup(
+                expanded = true,
+                onDismissRequest = { error("Back belongs to the underlying keyboard") },
+                popupPositionProvider = BottomAnchoredPopupPositionProvider,
+                backRegistration = { _, _ ->
+                    registered = true
+                    val unregister: () -> Unit = { registered = false }
+                    unregister
+                },
+                ownsBack = ownsBack.value,
+            ) {
+                DisposableEffect(Unit) {
+                    mounted = true
+                    onDispose { mounted = false }
+                }
+                Box(Modifier.size(100.dp))
+            }
+        }
+        rule.runOnIdle {
+            assertEquals(true, registered)
+            ownsBack.value = false
+        }
+        rule.runOnIdle {
+            assertEquals(true, mounted)
+            assertEquals(false, registered)
+        }
+    }
+
     @Test fun dismissDuringEntranceRetainsContentUntilExitCompletes() {
         val expanded = mutableStateOf(false)
         var contentMounted = false

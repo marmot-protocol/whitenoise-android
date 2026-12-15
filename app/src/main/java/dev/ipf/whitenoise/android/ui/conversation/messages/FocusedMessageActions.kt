@@ -199,6 +199,7 @@ internal fun FocusedMessageActions(
         expanded = true,
         onDismissRequest = onDismiss,
         consumeBack = showingAllActions::collapseFullActionSet,
+        ownsBack = !lift.handoffPending && !lift.handedOff,
         popupPositionProvider = FocusedMessageOverlayFrameProvider,
         animateWindowContent = false,
         scrimModifier = focusedMessageScrim(lift),
@@ -235,9 +236,8 @@ internal fun FocusedMessageActions(
             var stackHeightPx by remember { mutableIntStateOf(0) }
             var previewCenterInStackPx by remember { mutableStateOf<Int?>(null) }
             val sourceWidthPx = remember(liftSource) { liftSource?.naturalWidthPx ?: 0 }
-            val lockPreviewWidth = liftSource?.isMedia != true && liftContainerStyle?.lockSourceWidth != false
-            val previewMaxWidth =
-                focusedPreviewMaxWidth(liftSource, sourceWidthPx, lockPreviewWidth, density, columnWidth)
+            val lockWidth = liftSource?.isMedia != true && liftContainerStyle?.lockSourceWidth != false
+            val previewMaxWidth = focusedPreviewMaxWidth(liftSource, sourceWidthPx, lockWidth, density, columnWidth)
             val anchorCenterPx = sourceBounds?.center?.y ?: touchY?.roundToInt()
             val travel =
                 rememberFocusedStackTravel(

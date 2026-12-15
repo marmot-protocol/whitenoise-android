@@ -312,7 +312,9 @@ class ConversationUpdateCostDeviceTest {
         line: String,
     ) {
         Log.i(TAG, "$case $line")
-        instrumentation.sendStatus(0, Bundle().apply { putString("update_cost_$case", line) })
+        // Preserve streaming for profiler dumps. A summary belongs to the single test's result.
+        val result = Bundle().apply { putString("update_cost_$case", line) }
+        if (profile) instrumentation.sendStatus(0, result) else instrumentation.addResults(result)
     }
 
     /** Collects FrameMetrics for every frame the window renders while open. */

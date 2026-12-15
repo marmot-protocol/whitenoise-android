@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.view.View
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -17,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -26,7 +29,9 @@ import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.conversation.messages.FocusedMessageBackdropLease
 import dev.ipf.whitenoise.android.ui.conversation.messages.FocusedMessageLift
+import dev.ipf.whitenoise.android.ui.conversation.messages.focusedMessageScrim
 import dev.ipf.whitenoise.android.ui.conversation.messages.focusedStackDrawable
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineStart
@@ -92,6 +97,41 @@ class ComposerEditStartCoverageTest {
         val menuChrome = checkNotNull(motion.menuChromeLayer)
         assertTrue("Popup chrome draws fading within three frames, alpha ${menuChrome.alpha}", menuChrome.alpha < 1f)
         assertTrue("Scrim softens within three frames", drawn.scrimAlpha < EDIT_HANDOFF_SCRIM_ALPHA)
+    }
+
+    /** A second dark layer changes the white transcript from 12% brightness to about 1%. */
+    @Test
+    fun pendingMenuDimsConversationOnlyOnceAndReleasesItsBackdrop() {
+        val lift = FocusedMessageLift(source = null, motionEnabled = true)
+        val send = ComposerSendMotion()
+        val presence = mutableStateOf(1f)
+        val mounted = mutableStateOf(true)
+        lift.present()
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 1f) {
+                ComposerMotionHost(send, null, true) {
+                    Box(Modifier.fillMaxSize().background(Color.White))
+                    if (mounted.value) {
+                        FocusedMessageBackdropLease(lift, presence)
+                        Box(Modifier.fillMaxSize().then(focusedMessageScrim(lift)))
+                    }
+                }
+            }
+        }
+
+        fun brightness() =
+            composeRule
+                .onRoot()
+                .captureToImage()
+                .toPixelMap()[8, 8]
+                .red
+        assertEquals(1f - EDIT_HANDOFF_SCRIM_ALPHA, brightness(), 0.02f)
+        composeRule.runOnIdle { lift.handoffPending = true }
+        assertEquals(1f - EDIT_HANDOFF_SCRIM_ALPHA, brightness(), 0.02f)
+        composeRule.runOnIdle { presence.value = 0.5f }
+        assertEquals(1f - EDIT_HANDOFF_SCRIM_ALPHA * 0.5f, brightness(), 0.02f)
+        composeRule.runOnIdle { mounted.value = false }
+        assertEquals(1f, brightness(), 0.02f)
     }
 
     /** A popup can lose its IME visibility guard before the activity submits its replacement. */
@@ -162,6 +202,30 @@ class ComposerEditStartCoverageTest {
             previous = fraction
         }
         assertEquals(1f, previous, 0f)
+    }
+
+    /** A single inset update can replace the whole rising animation after the cold wait. */
+    @Test
+    fun coldKeyboardSnappingToDockKeepsTheBubbleAboveTheLiveEdge() {
+        val ime = mutableStateOf(EditImeMetrics(0, 0, 0, null))
+        val progress = Animatable(0f)
+        val state = EditFlightImeState(imeCoupled = true)
+        val start = Rect(36f, 440f, 340f, 530f)
+        val dock = Rect(8f, 314f, 352f, 410f)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LaunchedEffect(Unit) { runUnifiedEditFlight(progress, Animatable(0f), state) { ime.value } }
+        }
+        composeRule.mainClock.advanceTimeBy(64)
+        assertEquals(0f, state.verticalProgress(start, dock, dock, progress.value), 0f)
+        composeRule.publishEditMotionState { ime.value = EditImeMetrics(220, 220, 0, null) }
+        composeRule.mainClock.advanceTimeBy(48)
+        composeRule.runOnIdle {
+            assertTrue(progress.value > 0f && progress.value < 1f)
+            val vertical = state.verticalProgress(start, dock, dock, progress.value)
+            assertEquals(dock.bottom, editFlightBounds(start, dock, 0.5f, vertical).bottom, 0.01f)
+        }
+        composeRule.mainClock.advanceTimeBy(500)
     }
 
     /** Even if the keyboard stays cold, the bubble keeps widening after the menu has cleared. */

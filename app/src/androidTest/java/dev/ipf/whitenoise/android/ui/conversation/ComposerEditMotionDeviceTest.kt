@@ -60,17 +60,21 @@ class ComposerEditMotionDeviceTest {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         val controller = renderConversation(startOnList = true)
         try {
-            repeat(2) {
-                val row = device.awaitNode(By.res("motion-row"))
+            scenario.scenario.traceMotionFrames("chat_open") { mark ->
+                repeat(2) {
+                    val row = device.awaitNode(By.res("motion-row"))
+                    SystemClock.sleep(INSPECTION_PAUSE_MS)
+                    mark("open$it")
+                    row.click()
+                    device.awaitNode(By.textContains("glides cleanly into"))
+                    SystemClock.sleep(INSPECTION_PAUSE_MS)
+                    mark("return$it")
+                    device.pressBack()
+                    assertTrue(device.wait(Until.gone(By.textContains("glides cleanly into")), TIMEOUT_MS))
+                    device.awaitNode(By.res("motion-row"))
+                }
                 SystemClock.sleep(INSPECTION_PAUSE_MS)
-                row.click()
-                device.awaitNode(By.textContains("glides cleanly into"))
-                SystemClock.sleep(INSPECTION_PAUSE_MS)
-                device.pressBack()
-                assertTrue(device.wait(Until.gone(By.textContains("glides cleanly into")), TIMEOUT_MS))
-                device.awaitNode(By.res("motion-row"))
             }
-            SystemClock.sleep(INSPECTION_PAUSE_MS)
         } finally {
             scenario.scenario.onActivity { controller.onCleared() }
         }
@@ -84,24 +88,30 @@ class ComposerEditMotionDeviceTest {
         val editLabel = instrumentation.targetContext.getString(R.string.edit)
         val controller = renderConversation()
         try {
-            assertTrue("keyboard should start closed", waitForIme(visible = false))
-            SystemClock.sleep(INSPECTION_PAUSE_MS)
+            scenario.scenario.traceMotionFrames("edit") { mark ->
+                assertTrue("keyboard should start closed", waitForIme(visible = false))
+                SystemClock.sleep(INSPECTION_PAUSE_MS)
 
-            val edit = device.openMessageMenu("glides cleanly into", editLabel)
-            SystemClock.sleep(MENU_HOLD_MS)
+                mark("menu_closed")
+                val edit = device.openMessageMenu("glides cleanly into", editLabel)
+                SystemClock.sleep(MENU_HOLD_MS)
 
-            edit.click()
-            SystemClock.sleep(FLIGHT_OBSERVATION_MS)
-            device.awaitNode(By.res(COMPOSER_EDIT_CANCEL_TAG))
-            assertTrue("keyboard should open alongside edit handoff", waitForIme(visible = true))
-            SystemClock.sleep(INSPECTION_PAUSE_MS)
+                mark("edit_closed")
+                edit.click()
+                SystemClock.sleep(FLIGHT_OBSERVATION_MS)
+                device.awaitNode(By.res(COMPOSER_EDIT_CANCEL_TAG))
+                assertTrue("keyboard should open alongside edit handoff", waitForIme(visible = true))
+                SystemClock.sleep(INSPECTION_PAUSE_MS)
 
-            device.cancelEdit()
-            device.pressBack()
-            assertTrue("Back should dismiss keyboard after cancel", waitForIme(visible = false))
-            SystemClock.sleep(INSPECTION_PAUSE_MS)
+                mark("cancel_closed")
+                device.cancelEdit()
+                mark("hide_ime")
+                device.pressBack()
+                assertTrue("Back should dismiss keyboard after cancel", waitForIme(visible = false))
+                SystemClock.sleep(INSPECTION_PAUSE_MS)
 
-            editWithKeyboardInitiallyOpen(device, editLabel)
+                editWithKeyboardInitiallyOpen(device, editLabel, mark)
+            }
         } finally {
             scenario.scenario.onActivity { controller.onCleared() }
         }
@@ -111,18 +121,22 @@ class ComposerEditMotionDeviceTest {
     private fun editWithKeyboardInitiallyOpen(
         device: UiDevice,
         editLabel: String,
+        mark: (String) -> Unit,
     ) {
         val editor = device.awaitNode(By.res(COMPOSER_EDITOR_VIEWPORT_TAG))
+        mark("show_ime")
         editor.click()
         assertTrue("docked keyboard should open before the second menu", waitForIme(visible = true, docked = true))
         editor.text = "Unsent draft"
         device.awaitNode(By.res(COMPOSER_EDITOR_VIEWPORT_TAG).text("Unsent draft"))
         SystemClock.sleep(INSPECTION_PAUSE_MS)
 
+        mark("menu_open")
         val edit = device.openMessageMenu("Quick update ready", editLabel)
         assertTrue("the message menu should hide the warm keyboard", waitForIme(visible = false))
         SystemClock.sleep(MENU_HOLD_MS)
 
+        mark("edit_open")
         edit.click()
         SystemClock.sleep(FLIGHT_OBSERVATION_MS)
         device.awaitNode(By.res(COMPOSER_EDIT_CANCEL_TAG))
@@ -130,6 +144,7 @@ class ComposerEditMotionDeviceTest {
         device.awaitNode(By.res(COMPOSER_EDITOR_VIEWPORT_TAG).text("Quick update ready to refine in the composer."))
         SystemClock.sleep(INSPECTION_PAUSE_MS)
 
+        mark("cancel_open")
         device.cancelEdit()
         device.awaitNode(By.res(COMPOSER_EDITOR_VIEWPORT_TAG).text("Unsent draft"))
         SystemClock.sleep(INSPECTION_PAUSE_MS)

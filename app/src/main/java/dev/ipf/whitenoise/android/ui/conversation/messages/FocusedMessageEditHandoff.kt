@@ -160,6 +160,7 @@ internal fun rememberFocusedEditHandoff(
     return {
         val flight = editMotion?.flight
         if (editMotion != null && flight != null) {
+            flight.fromPopup = true
             lift.handoffPending = true
             editMotion.attachHandoffScrim(scrimColor)
             scope.launch {

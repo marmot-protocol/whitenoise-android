@@ -77,29 +77,37 @@ class ConversationScrollMotionDeviceTest {
         val jump = By.descContains(instrumentation.targetContext.getString(R.string.jump_to_newest))
         val fixture = ScrollMotionFixture()
         try {
-            mount(fixture)
-            fixture.awaitInitialTail()
-            SystemClock.sleep(RECORDING_HOLD_MS)
-            val x = device.displayWidth / 2
-            val height = device.displayHeight
-            assertTrue(device.swipe(x, height / 4, x, height * 3 / 4, 70))
-            device.awaitNode(jump)
-            SystemClock.sleep(RECORDING_HOLD_MS)
-            device.awaitNode(jump).click()
-            fixture.awaitInitialTail()
-            assertTrue(device.wait(Until.gone(jump), TIMEOUT_MS))
-            SystemClock.sleep(RECORDING_HOLD_MS)
-            if (openKeyboard) {
-                device.awaitNode(By.res(COMPOSER_EDITOR_VIEWPORT_TAG)).click()
+            scenario.scenario.traceMotionFrames(if (openKeyboard) "scroll_open" else "scroll_closed") { mark ->
+                mark("mount")
+                mount(fixture)
+                fixture.awaitInitialTail()
                 SystemClock.sleep(RECORDING_HOLD_MS)
+                val x = device.displayWidth / 2
+                val height = device.displayHeight
+                mark("drag")
+                assertTrue(device.swipe(x, height / 4, x, height * 3 / 4, 70))
+                device.awaitNode(jump)
+                SystemClock.sleep(RECORDING_HOLD_MS)
+                mark("jump")
+                device.awaitNode(jump).click()
+                fixture.awaitInitialTail()
+                assertTrue(device.wait(Until.gone(jump), TIMEOUT_MS))
+                SystemClock.sleep(RECORDING_HOLD_MS)
+                if (openKeyboard) {
+                    mark("keyboard")
+                    device.awaitNode(By.res(COMPOSER_EDITOR_VIEWPORT_TAG)).click()
+                    SystemClock.sleep(RECORDING_HOLD_MS)
+                }
+                assertKeyboard(openKeyboard)
+                mark("short")
+                fixture.receiveShortMessage()
+                SystemClock.sleep(RECORDING_HOLD_MS)
+                mark("tall")
+                fixture.receiveTallMessage()
+                SystemClock.sleep(RECORDING_HOLD_MS)
+                assertKeyboard(openKeyboard)
+                assertTrue("A placed arrival keeps the jump control hidden", device.wait(Until.gone(jump), TIMEOUT_MS))
             }
-            assertKeyboard(openKeyboard)
-            fixture.receiveShortMessage()
-            SystemClock.sleep(RECORDING_HOLD_MS)
-            fixture.receiveTallMessage()
-            SystemClock.sleep(RECORDING_HOLD_MS)
-            assertKeyboard(openKeyboard)
-            assertTrue("A placed arrival keeps the jump control hidden", device.wait(Until.gone(jump), TIMEOUT_MS))
         } finally {
             scenario.scenario.onActivity { fixture.controller.onCleared() }
         }

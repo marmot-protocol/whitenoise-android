@@ -143,6 +143,7 @@ internal fun KeyboardSafePopup(
     consumeBack: () -> Boolean = { false },
     surfaceMotion: PopupSurfaceMotion? = null,
     guardContentInput: Boolean = true,
+    ownsBack: Boolean = true,
     bottomAnchored: Boolean =
         popupPositionProvider === BottomAnchoredPopupPositionProvider ||
             popupPositionProvider is AboveWindowYPopupPositionProvider,
@@ -158,13 +159,13 @@ internal fun KeyboardSafePopup(
         if (!surface.visible) return@Box
         // Keys still reach the activity beneath a nonfocusable popup, so its shortcuts wait for it.
         HardwareShortcutBlocker()
-        if (platformBackCallbacksEnabled()) {
+        if (ownsBack && platformBackCallbacksEnabled()) {
             KeyboardSafePopupPlatformBackHandler(
                 priority = OnBackInvokedDispatcher.PRIORITY_OVERLAY,
                 backRegistration = backRegistration,
                 onBack = onBack,
             )
-        } else {
+        } else if (ownsBack) {
             BackHandler(enabled = true, onBack = onBack)
         }
         // Scrim popup: composed before the content popup so content renders on top.

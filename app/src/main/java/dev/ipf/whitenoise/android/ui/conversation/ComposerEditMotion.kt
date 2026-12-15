@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.style.ResolvedTextDirection
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationScrim
 import dev.ipf.whitenoise.android.ui.conversation.messages.FocusedMessageBackdrop
 import dev.ipf.whitenoise.android.ui.conversation.messages.LocalFocusedMessageBackdrop
 import androidx.compose.ui.graphics.lerp as lerpColor
@@ -105,6 +106,7 @@ internal class ComposerEditFlight(
     initialScrimColor: Color = Color.Transparent,
 ) {
     val preview = BubbleFrameHandoff()
+    var fromPopup = false
     var scrimColor by mutableStateOf(initialScrimColor)
     var reactionChrome: EditChromeLayerSnapshot? = null
     var menuChrome: EditChromeLayerSnapshot? = null
@@ -351,6 +353,7 @@ internal class ComposerEditMotion {
     ) {
         LaunchedEffect(active) {
             try {
+                if (active.fromPopup) active.preview.awaitRelease()
                 runUnifiedEditFlight(progress, chromeProgress, imeState, readMetrics)
             } finally {
                 if (flight === active) clear()
@@ -415,7 +418,6 @@ private fun DrawScope.drawEditFlightFrame(
     val backdropFactor = editBackdropPresence(progress, chromeProgress)
     val drawnScrimAlpha =
         if (active.scrimColor.alpha > 0f) (backdropFactor * EDIT_HANDOFF_SCRIM_ALPHA).coerceIn(0f, 1f) else 0f
-    if (drawnScrimAlpha > 0f) drawRect(active.scrimColor, alpha = drawnScrimAlpha)
 
     val source = active.source
     val surfaceTransformed = imeState.composerSurfaceAlpha(progress) > 0f
@@ -488,6 +490,7 @@ internal fun ComposerMotionHost(
             LocalComposerEditMotion provides editMotion,
         ) {
             content()
+            ConversationScrim(backdrop, editMotion)
             editMotion.DrawFlight(motion, presentedImeBottom)
         }
     }

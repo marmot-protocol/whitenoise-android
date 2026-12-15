@@ -165,7 +165,7 @@ internal class EditFlightImeState(
     /** Keeps a held restore's destination steady if the IME is retargeted mid-descent. */
     fun pinHeldRestoreTarget(metrics: EditImeMetrics) {
         heldRestoreTargetPx = metrics.heldImeBottomPx?.let { metrics.imeTargetBottomPx }
-        followLiveEdge = metrics.usesImeProjection && metrics.heldImeBottomPx == null && metrics.expectsDockedIme
+        followLiveEdge = metrics.usesImeProjection && metrics.heldImeBottomPx == null && metrics.wakeDetected
     }
 
     /** A held or already docked composer does not move with the live keyboard edge. */
@@ -175,7 +175,7 @@ internal class EditFlightImeState(
         live: Rect,
         progress: Float,
     ): Float =
-        if (imeCoupled && !aligned && followLiveEdge) {
+        if (imeCoupled && followLiveEdge) {
             editVerticalProgress(source, projected, live, progress)
         } else {
             progress
@@ -264,7 +264,7 @@ internal suspend fun runUnifiedEditFlight(
     val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
     val scaledBaseMillis = COMPOSER_EDIT_MOTION_MILLIS.toDouble() * scale
     if (!scale.isFinite() || scale <= 0f || scaledBaseMillis > EDIT_MAX_SCALED_FLIGHT_MILLIS) return
-    // Start both clocks during the composition that mounts the overlay. Each Animatable takes its start
+    // Start both clocks together after the preview handoff. Each Animatable takes its start
     // time from the next frame; the decelerating chrome curve makes the lead-in visible on the frame after.
     coroutineScope {
         val leadMillis = if (imeState.imeCoupled) EDIT_IME_WAKE_TIMEOUT_MILLIS.toInt() else EDIT_CHROME_DISMISS_MILLIS
@@ -285,11 +285,13 @@ internal suspend fun runUnifiedEditFlight(
                     withTimeoutOrNull(wakeTimeout) {
                         snapshotFlow(readMetrics).first { it.canProjectFlight }
                     }
+                // A cold keyboard can jump straight to its dock. Alignment stops projection,
+                // but the new live edge must still constrain the bubble on this first frame.
+                woke?.let(imeState::pinHeldRestoreTarget)
                 if (woke == null || woke.alreadyDocked) {
                     imeState.lockAligned()
                     animateStandardFlight(progress, scaledBaseMillis)
                 } else {
-                    imeState.pinHeldRestoreTarget(woke)
                     trackRisingImeSynchronized(progress, imeState, readMetrics, scale)
                 }
             }
