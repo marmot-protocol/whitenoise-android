@@ -30,6 +30,7 @@ import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.AgentAccountBadge
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.isKnownAgentAccount
+import dev.ipf.whitenoise.android.ui.conversation.LocalTailAvatarMotion
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 
 /**
@@ -83,7 +84,7 @@ internal fun AgentItemTimelineRow(
             context.threadTaskId?.let { AgentThreadLink(it) }
         }
         if (showAvatarGutter && context.showSenderAvatar) {
-            Box(Modifier.align(Alignment.BottomStart)) {
+            Box(Modifier.align(Alignment.BottomStart).then(LocalTailAvatarMotion.current)) {
                 AgentRowAvatar(
                     agentItem,
                     agentName,

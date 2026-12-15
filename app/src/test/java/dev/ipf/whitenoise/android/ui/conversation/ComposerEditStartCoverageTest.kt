@@ -51,9 +51,7 @@ import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 
 /**
- * Tapping Edit shows motion on the first frames even while a cold soft keyboard has not started
- * rising: the bubble widens toward the composer and the popup chrome starts dismissing, while the
- * vertical descent waits for the keyboard so the bubble never plunges to the closed composer.
+ * Tapping Edit starts both axes together even while a cold keyboard prepares its first inset.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h640dp-mdpi")
@@ -61,7 +59,7 @@ import kotlin.math.abs
 class ComposerEditStartCoverageTest {
     @get:Rule val composeRule = createComposeRule()
 
-    /** With no IME inset at all, the first three frames (about 50 ms) move the bubble sideways and part the chrome. */
+    /** With no IME inset at all, the first three frames (about 50 ms) move both axes and fade the menu. */
     @Test
     fun editFlightMovesWithinThreeFramesWhileColdKeyboardWakes() {
         val sendMotion = ComposerSendMotion()
@@ -85,13 +83,13 @@ class ComposerEditStartCoverageTest {
         }
 
         val drawn = checkNotNull(observed.lastOrNull()) { "The edit overlay must draw on the first frames" }
-        assertEquals("Vertical flight still waits for the keyboard", 0f, drawn.progress, 0.001f)
-        assertEquals("The bubble does not plunge toward the closed composer", frame.top, drawn.bounds.top, 0.5f)
+        val landing = checkNotNull(sendMotion.sourceSurface?.screenBounds()).top
+        assertTrue("Vertical flight has already started", drawn.progress in 0.001f..0.48f)
+        assertTrue("Both axes move together", drawn.bounds.top > frame.top && drawn.bounds.top < landing)
         assertTrue(
             "The bubble starts widening toward the composer within three frames, drew ${drawn.bounds}",
             abs(drawn.bounds.left - frame.left) > 1f,
         )
-        assertTrue("Popup chrome starts dismissing within three frames", motion.chromeDismissProgress > 0f)
         val alpha = motion.popupChromeAlpha()
         assertTrue("Menu still visible and fading within three frames, alpha $alpha", alpha > 0f && alpha < 1f)
         assertTrue("Scrim softens within three frames", drawn.scrimAlpha < EDIT_HANDOFF_SCRIM_ALPHA)
@@ -166,7 +164,7 @@ class ComposerEditStartCoverageTest {
         composeRule.publishEditMotionState { commit.run() }
         composeRule.mainClock.advanceTimeBy(32)
         popup.assertPreviewRetired()
-        composeRule.mainClock.advanceTimeBy(400)
+        composeRule.mainClock.advanceTimeBy(800)
         popup.assertClosedOnce()
     }
 
@@ -181,7 +179,7 @@ class ComposerEditStartCoverageTest {
         composeRule.mainClock.advanceTimeBy(48)
         popup.assertClosedOnce()
         composeRule.publishEditMotionState { commit.run() }
-        composeRule.mainClock.advanceTimeBy(400)
+        composeRule.mainClock.advanceTimeBy(800)
         popup.assertClosedOnce()
     }
 
@@ -236,8 +234,8 @@ class ComposerEditStartCoverageTest {
     @Test
     fun coldKeyboardCannotOvertakeAnUpwardGlide() {
         val wake = EditImeMetrics(0, 220, 0, null)
-        assertTrue(wake.canProjectFlight)
-        assertFalse(wake.copy(heldImeBottomPx = 220).canProjectFlight)
+        assertEquals(220, wake.initialDockPx)
+        assertEquals(220, wake.copy(heldImeBottomPx = 220).initialDockPx)
         val state = EditFlightImeState(imeCoupled = true)
         state.pinDockTarget(wake)
         val start = Rect(36f, 440f, 340f, 530f)
@@ -269,7 +267,7 @@ class ComposerEditStartCoverageTest {
         assertEquals(0f, state.effectiveLiftPx(back, 600f), 0f)
     }
 
-    /** A single inset update can replace the whole rising animation after the cold wait. */
+    /** A single inset update can replace the whole rising animation during the flight. */
     @Test
     fun coldKeyboardSnappingToDockKeepsTheBubbleAboveTheLiveEdge() {
         val ime = mutableStateOf(EditImeMetrics(0, 0, 0, null))
@@ -279,10 +277,12 @@ class ComposerEditStartCoverageTest {
         val dock = Rect(8f, 314f, 352f, 410f)
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            LaunchedEffect(Unit) { runUnifiedEditFlight(progress, Animatable(0f), state) { ime.value } }
+            LaunchedEffect(Unit) { runUnifiedEditFlight(progress, state) { ime.value } }
         }
         composeRule.mainClock.advanceTimeBy(64)
-        assertEquals(0f, state.verticalProgress(start, dock, dock, progress.value), 0f)
+        val resting = dock.translate(0f, 220f)
+        assertTrue(progress.value in 0.001f..0.99f)
+        assertEquals(progress.value, state.verticalProgress(start, dock, resting, progress.value), 0f)
         composeRule.publishEditMotionState { ime.value = EditImeMetrics(220, 220, 0, null) }
         composeRule.mainClock.advanceTimeBy(48)
         composeRule.runOnIdle {
@@ -293,96 +293,71 @@ class ComposerEditStartCoverageTest {
         composeRule.mainClock.advanceTimeBy(500)
     }
 
-    /** Even if the keyboard stays cold, the bubble keeps widening after the menu has cleared. */
+    /** Both axes must travel to the same dock in one short sweep, even before the keyboard starts. */
     @Test
-    fun coldKeyboardWaitDoesNotFreezeTheBubbleAfterChromeDismissal() {
-        val editingId = mutableStateOf<String?>(null)
-        val observed = mutableListOf<ComposerEditFlightGeometry>()
-        val (motion, layout) = mountEditHost(ComposerSendMotion(), editingId, observed)
+    fun coldKeyboardDoesNotDelayOrSplitTheFlight() {
+        val send = ComposerSendMotion()
+        val editing = mutableStateOf<String?>(null)
+        val frames = mutableListOf<ComposerEditFlightGeometry>()
+        val (motion, layout) = mountEditHost(send, editing, frames)
         val source = editSource(Rect(120f, 120f, 340f, 190f), layout)
-        motion.imeMetricsProvider = { EditImeMetrics(0, 0, 0, null) }
+        motion.imeMetricsProvider = { EditImeMetrics(0, 0, 0, null, expectedPanePx = 220) }
         composeRule.publishEditMotionState {
-            editingId.value = source.messageIdHex
+            editing.value = source.messageIdHex
             assertTrue(motion.start(source))
         }
-        composeRule.mainClock.advanceTimeBy(240)
-        assertEquals("Rail clears while the keyboard is waking", 0f, motion.popupChromeAlpha(), 0.001f)
-        var width = source.frameBoundsOnScreen.width
+        composeRule.mainClock.advanceTimeByFrame()
+        val target = checkNotNull(send.sourceSurface?.screenBounds()).translate(0f, -220f)
+        var previous = 0f
         repeat(5) {
-            composeRule.mainClock.advanceTimeBy(80)
+            composeRule.mainClock.advanceTimeBy(32)
             composeRule.onRoot().captureToImage()
-            val frame = observed.last()
-            assertTrue("Bubble stopped widening at $width", frame.bounds.width > width)
-            assertEquals(source.frameBoundsOnScreen.top, frame.bounds.top, 0.5f)
-            width = frame.bounds.width
+            val frame = frames.last()
+            assertTrue("Flight stopped at $previous", frame.progress > previous)
+            val bounds = editFlightBounds(source.frameBoundsOnScreen, target, frame.progress, frame.progress)
+            assertEquals(bounds.left, frame.bounds.left, 0.5f)
+            assertEquals(bounds.top, frame.bounds.top, 0.5f)
+            previous = frame.progress
         }
+        assertEquals(0f, motion.popupChromeAlpha(), 0.001f)
+        composeRule.mainClock.advanceTimeBy(64)
+        assertEquals("Complete within 224 ms", 1f, motion.handoffProgress, 0.001f)
+        composeRule.mainClock.advanceTimeBy(700)
+        assertFalse(motion.hidesEditorText)
     }
 
-    /** The menu's reserved height and target inset cannot start descent before the real keyboard rises. */
+    /** The held dock is a measured destination even while the menu's keyboard is still hidden. */
     @Test
-    fun editFlightWaitsForLiveImeWhenMenuHoldsKeyboardHeight() {
-        val sendMotion = ComposerSendMotion()
-        val editingId = mutableStateOf<String?>(null)
-        val heldBottom = 220
-        val liveBottom = mutableIntStateOf(0)
-        val imeTarget = mutableIntStateOf(0)
-        val observed = mutableListOf<ComposerEditFlightGeometry>()
-        val (motion, layout) = mountEditHost(sendMotion, editingId, observed, heldBottom)
+    fun heldDockStartsAtOnceAndTracksATallerReturningKeyboard() {
+        val send = ComposerSendMotion()
+        val editing = mutableStateOf<String?>(null)
+        val target = mutableIntStateOf(0)
+        val frames = mutableListOf<ComposerEditFlightGeometry>()
+        val (motion, layout) = mountEditHost(send, editing, frames, heldBottom = 220)
         val source = editSource(Rect(120f, 120f, 340f, 190f), layout)
-        motion.imeMetricsProvider = {
-            EditImeMetrics(liveBottom.intValue, imeTarget.intValue, navBottomPx = 0, heldImeBottomPx = heldBottom)
-        }
+        motion.imeMetricsProvider = { EditImeMetrics(0, target.intValue, 0, 220) }
         composeRule.publishEditMotionState {
-            editingId.value = source.messageIdHex
+            editing.value = source.messageIdHex
             assertTrue(motion.start(source))
         }
-        composeRule.mainClock.advanceTimeBy(64)
-        assertTrue("The menu starts clearing while the keyboard is hidden", motion.chromeDismissProgress > 0f)
-        assertEquals("The reserved height does not start descent", 0f, motion.handoffProgress, 0f)
-
-        composeRule.publishEditMotionState { liveBottom.intValue = 40 }
-        composeRule.mainClock.advanceTimeBy(32)
-        assertEquals("The still-closing keyboard does not start descent", 0f, motion.handoffProgress, 0f)
-
-        composeRule.publishEditMotionState {
-            liveBottom.intValue = 0
-            imeTarget.intValue = 340
-        }
-        composeRule.mainClock.advanceTimeBy(64)
-        assertEquals("The target alone does not start descent", 0f, motion.handoffProgress, 0f)
-
-        composeRule.publishEditMotionState { liveBottom.intValue = 40 }
-        composeRule.mainClock.advanceTimeBy(64)
+        composeRule.mainClock.advanceTimeBy(48)
+        composeRule.onRoot().captureToImage()
         motion.assertDescentInProgress()
-        val targetTop =
-            composeRule.runOnIdle {
-                checkNotNull(sendMotion.sourceEditor?.screenBounds()).top - (imeTarget.intValue - heldBottom)
-            }
+        val held = checkNotNull(send.sourceEditor?.screenBounds()).top
+        assertEquals(held, frames.last().textTarget.top, 0.5f)
+        composeRule.publishEditMotionState { target.intValue = 340 }
+        composeRule.mainClock.advanceTimeBy(48)
         composeRule.onRoot().captureToImage()
-        val firstLanding = observed.last()
-        assertEquals("The landing follows the taller target", targetTop, firstLanding.textTarget.top, 0.5f)
-
-        composeRule.publishEditMotionState { liveBottom.intValue = 280 }
-        composeRule.mainClock.advanceTimeBy(32)
+        assertTrue("Adapt without snapping", frames.last().textTarget.top in (held - 119f)..(held - 1f))
+        composeRule.mainClock.advanceTimeBy(96)
         composeRule.onRoot().captureToImage()
-        val nextLanding = observed.last()
-        assertTrue("The flight continues as live height passes the hold", nextLanding.progress > firstLanding.progress)
-        assertEquals(
-            "The landing stays put as live height passes the hold",
-            targetTop,
-            nextLanding.textTarget.top,
-            0.5f,
-        )
-
-        composeRule.publishEditMotionState { imeTarget.intValue = 0 }
+        assertEquals(held - 120f, frames.last().textTarget.top, 0.5f)
+        composeRule.publishEditMotionState { target.intValue = 0 }
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.onRoot().captureToImage()
-        motion.assertDescentInProgress()
-        assertEquals("Back keeps the landing point steady", targetTop, observed.last().textTarget.top, 0.5f)
-
-        composeRule.publishEditMotionState { liveBottom.intValue = 0 }
+        assertEquals("Back keeps the landing point steady", held - 120f, frames.last().textTarget.top, 0.5f)
         composeRule.mainClock.advanceTimeBy(900)
-        assertFalse("The interrupted restore hands text back to the editor", motion.hidesEditorText)
+        assertFalse("An interrupted restore hands text back to the editor", motion.hidesEditorText)
     }
 
     /** Measures signed projection from the applied keyboard height and uses the actual anchor in tabletop. */
@@ -414,20 +389,14 @@ class ComposerEditStartCoverageTest {
         )
     }
 
-    /** The horizontal lead starts at the lead-in fraction on frame 0 and converges with the flight at 1. */
+    /** The menu's real inset takes priority over a cached or estimated height. */
     @Test
-    fun horizontalLeadConvergesWithFlight() {
-        assertEquals(0f, editHorizontalProgress(0f, 0f), 0.0001f)
-        assertEquals(EDIT_LEAD_IN_HORIZONTAL_FRACTION, editHorizontalProgress(0f, 1f), 0.0001f)
-        assertEquals(1f, editHorizontalProgress(1f, 0f), 0.0001f)
-        assertEquals(1f, editHorizontalProgress(1f, 1f), 0.0001f)
-        var previous = 0f
-        for (step in 0..10) {
-            val p = step / 10f
-            val h = editHorizontalProgress(p, 1f)
-            assertTrue("Horizontal progress stays ahead of the flight and monotonic", h >= p && h >= previous)
-            previous = h
-        }
+    fun initialDockRespectsTheMeasuredWindow() {
+        val cold = EditImeMetrics(0, 0, 24, null, expectedPanePx = 300)
+        assertEquals(324, cold.initialDockPx)
+        assertEquals(220, cold.copy(heldImeBottomPx = 220).initialDockPx)
+        assertEquals(280, cold.copy(imeTargetBottomPx = 280, heldImeBottomPx = 220).initialDockPx)
+        assertEquals(24, cold.copy(usesImeProjection = false).initialDockPx)
     }
 
     /** Mounts the motion host over a dark transcript with a bottom composer and an optional held keyboard inset. */

@@ -87,6 +87,9 @@ internal class FocusedMessageSource(
     var landing by mutableStateOf<FocusedMessageLanding?>(null)
         private set
 
+    /** A cached row layer must remain visible during preparation and redraw for an aligned return. */
+    val lifted: Boolean get() = ownedByOverlay && landing == null
+
     /** Retire the prior host draw when the popup takes over. */
     fun routeDrawingToOverlay(overlayOwnsDrawing: Boolean) {
         if (overlayOwnsDrawing && !ownedByOverlay) drawnInTranscript = false

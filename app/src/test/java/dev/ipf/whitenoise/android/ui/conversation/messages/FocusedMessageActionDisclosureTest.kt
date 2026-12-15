@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -75,6 +76,16 @@ class FocusedMessageActionDisclosureTest {
         pressBack()
         rule.mainClock.advanceTimeBy(1_000)
         rule.runOnIdle { assertEquals("a second Back closes the menu", 1, dismissals) }
+    }
+
+    /** The last two 60 Hz frames previously contained over half the travel. */
+    @Test
+    fun collapsingDisclosureDeceleratesIntoTheVisibleFirstLevel() {
+        val duration = dev.ipf.whitenoise.android.ui.common.APP_MOTION_CLOSE_MILLIS
+        val samples = (0 until duration step 16).map { DisclosureResizeEasing.transform(it.toFloat() / duration) } + 1f
+        val steps = samples.zipWithNext { a, b -> b - a }
+        assertTrue(steps.all { it in 0f..0.12f })
+        assertTrue(steps.takeLast(2).sum() < 0.05f)
     }
 
     @Test

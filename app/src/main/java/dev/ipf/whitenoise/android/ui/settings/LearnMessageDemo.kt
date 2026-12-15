@@ -207,6 +207,8 @@ private fun ColumnScope.LearnDemoBubble(
                 .swipeBubble(swipe)
                 .graphicsLayer {
                     translationX = if (rtl) -swipe.displayedDistance else swipe.displayedDistance
+                    // The pager can reuse this swipe layer after the popup takes the picture.
+                    alpha = if (capture.source?.lifted == true) 0f else 1f
                 }.then(capture.anchorModifier)
                 .practiceMenuTarget(press),
         ) { LearnDemoMessage(message) }

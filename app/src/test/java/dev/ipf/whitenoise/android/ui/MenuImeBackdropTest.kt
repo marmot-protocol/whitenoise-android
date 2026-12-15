@@ -19,6 +19,7 @@ import dev.ipf.whitenoise.android.ui.conversation.animatedMenuImeBackdrop
 import dev.ipf.whitenoise.android.ui.conversation.awaitMenuImeRestore
 import dev.ipf.whitenoise.android.ui.conversation.captureMenuImeBackdrop
 import dev.ipf.whitenoise.android.ui.conversation.heldImeBottomPadding
+import dev.ipf.whitenoise.android.ui.conversation.menuInsetReader
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -139,6 +140,25 @@ class MenuImeBackdropTest {
             composeRule.runOnIdle { assertNull(frozen) }
         }
         assertEquals(0, captureMenuImeBackdrop(displayedBottom = 0, liveBottom = 300))
+    }
+
+    /** A fast return cannot cover the editor, including during a timeout spring and immediate reopen. */
+    @Test fun keyboardOvertakingTheHoldIsAppliedBeforeSettlement() {
+        var open = true
+        var hold = 120
+        var keyboard = 300
+        val displayed = menuInsetReader({ hold }, { open }, { keyboard })
+        assertEquals(120, displayed())
+        open = false
+        assertEquals(300, displayed())
+        hold = 60
+        assertEquals(300, displayed())
+        hold = checkNotNull(captureMenuImeBackdrop(displayed, keyboard))
+        open = true
+        keyboard = 0
+        assertEquals(300, displayed())
+        open = false
+        assertEquals(300, displayed())
     }
 
     /** Checks that a partial inset stays frozen until a continuous restore handoff begins. */

@@ -302,6 +302,29 @@ class ComposerVoiceDictationMotionCoverageTest {
         )
     }
 
+    /** A discarded take must clear the timer and recording dot before showing the underlying shortcuts. */
+    @Test fun cancellingRecordingHandsOffToComposerWithoutOverlappingControls() {
+        var previousStripAlpha = 1f
+        var previousInputAlpha = 0f
+        var sawFadingStrip = false
+        var sawReturningInput = false
+        for (frame in 0..100) {
+            val progress = frame / 100f
+            val stripAlpha = 1f - voiceCancelStripExit(progress)
+            val inputAlpha = voiceCancelInputAlpha(progress)
+            assertTrue("strip brightened at $progress", stripAlpha in 0f..previousStripAlpha)
+            assertTrue("input dimmed at $progress", inputAlpha in previousInputAlpha..1f)
+            assertTrue("controls overlap at $progress", stripAlpha == 0f || inputAlpha == 0f)
+            if (stripAlpha in 0.1f..0.9f) sawFadingStrip = true
+            if (inputAlpha in 0.1f..0.9f) sawReturningInput = true
+            previousStripAlpha = stripAlpha
+            previousInputAlpha = inputAlpha
+        }
+        assertTrue(sawFadingStrip && sawReturningInput)
+        assertEquals(0f, voiceCancelStripExit(0f), 0f)
+        assertEquals(1f, voiceCancelInputAlpha(1f), 0f)
+    }
+
     /** Discarding voice clip A then starting and cancelling clip B must never resurrect clip A. */
     @Test fun discardedVoiceReviewNeverResurrectsAfterSubsequentRecordingCancel() {
         val clipA = VoiceReviewClip(File("clip-a.m4a"), durationMs = 1_500L, key = "clip-a")

@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -89,6 +88,7 @@ internal fun TimelineRow(
     reactionViewport: () -> Rect? = { null },
     modifier: Modifier = Modifier,
     senderGapMeasurements: ConversationSenderGapMeasurements? = null,
+    tailEntrance: ConversationTailEntrance? = null,
 ) = traceConversationUiSection(ConversationUiTrace.ROW) {
     val reactionMotion = rememberTimelineReactionMotion(item, controller, appState, composerGate, selectionMode)
     ReactionMotionRow(reactionMotion, modifier, reactionViewport) {
@@ -144,19 +144,31 @@ internal fun TimelineRow(
                 controller.deletedMessageIds,
             )
         val sameSenderAsOlderBubble = previousBubbleBoundary == ConversationBubbleGrouping.SameRun
+
+        fun sameSenderAsNewerBubble(): Boolean =
+            newer != null &&
+                conversationBubbleRowsShareSenderRun(
+                    first = item,
+                    second = newer,
+                    streamingDebugEnabled = appState.streamingDebugEnabled,
+                    deletedMessageIds = controller.deletedMessageIds,
+                )
+
         val senderGap =
             if (!hasLeadingSeparator && previousBubbleBoundary == ConversationBubbleGrouping.NewRun) {
                 CONVERSATION_MESSAGE_GROUP_EXTRA_SPACING
             } else {
                 0.dp
             }
-        Column(
+        TimelineBubbleColumn(
             Modifier
                 .fillMaxWidth()
                 .onSizeChanged { size ->
                     if (size.height > 0) onMeasured(item.record.messageIdHex, size.height)
                 }.measureConversationSenderGap(senderGapMeasurements, item.presentationId, senderGap)
                 .padding(top = senderGap),
+            itemId = item.presentationId,
+            avatarEntrance = if (newer == null && sameSenderAsOlderBubble) tailEntrance else null,
         ) {
             when (timelineRowKind(item.record, appState.streamingDebugEnabled, item.projected?.thread != null)) {
                 TimelineRowKind.GroupSystem -> {
@@ -172,7 +184,7 @@ internal fun TimelineRow(
                         readOnly = composerGate != ComposerGate.COMPOSER || selectionMode,
                         onWave = onWave,
                     )
-                    return@Column
+                    return@TimelineBubbleColumn
                 }
                 TimelineRowKind.AgentOperation -> {
                     val projectedDeleted = item.projected?.deleted == true
@@ -189,7 +201,7 @@ internal fun TimelineRow(
                                 appState = appState,
                                 readOnly = controller.group.pendingConfirmation,
                             )
-                            return@Column
+                            return@TimelineBubbleColumn
                         }
                     }
                 }
@@ -208,47 +220,30 @@ internal fun TimelineRow(
                                         composerGate != ComposerGate.COMPOSER ||
                                             selectionMode ||
                                             controller.group.pendingConfirmation,
-                                    showSenderAvatar =
-                                        newer?.let { candidate ->
-                                            conversationBubbleRowsShareSenderRun(
-                                                first = item,
-                                                second = candidate,
-                                                streamingDebugEnabled = appState.streamingDebugEnabled,
-                                                deletedMessageIds = controller.deletedMessageIds,
-                                            )
-                                        } != true,
+                                    showSenderAvatar = !sameSenderAsNewerBubble(),
                                     threadTaskId = agentThreadDestination(item.projected) { controller.timeline },
                                 ),
                         )
-                        return@Column
+                        return@TimelineBubbleColumn
                     }
                 }
                 TimelineRowKind.DebugRow -> {
                     MessageDebugRow(MessageDebugClassifier.debugStyle(item.record), item.record)
-                    return@Column
+                    return@TimelineBubbleColumn
                 }
                 TimelineRowKind.UnsupportedEvent ->
                     if (isActiveUnsupportedEvent(item, controller)) {
                         UnsupportedEventTimelineRow(item, controller, appState)
-                        return@Column
+                        return@TimelineBubbleColumn
                     }
                 TimelineRowKind.Bubble -> Unit
             }
-            val sameSenderAsNewerBubble =
-                newer?.let { candidate ->
-                    conversationBubbleRowsShareSenderRun(
-                        first = item,
-                        second = candidate,
-                        streamingDebugEnabled = appState.streamingDebugEnabled,
-                        deletedMessageIds = controller.deletedMessageIds,
-                    )
-                } == true
             val senderDecoration =
                 controller.transcriptSenderDecoration(
                     appState,
                     item.record,
                     sameSenderAsOlderBubble,
-                    sameSenderAsNewerBubble,
+                    sameSenderAsNewerBubble(),
                 )
             DismissMessageActionMenuOnDispose(
                 messageId = item.presentationId,

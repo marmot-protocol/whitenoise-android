@@ -61,7 +61,6 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
@@ -433,26 +432,19 @@ internal fun ComposerBar(
             dictationGroupIdHex != null &&
             dictationController?.isOwnedBy(dictationAccountRef, dictationGroupIdHex) == true
     val dictationPendingElsewhere = dictationController?.blocksNewRequest == true && !dictationOwnedByComposer
-    // Snapshot the in-flight composer state (full TextFieldValue — text +
-    // caret) when entering edit mode so cancelling restores both. Keyed on
-    // the message id so a tap-Edit on a different message snapshots a fresh
-    // baseline.
-    var preEditFieldValue by textState.preEditState
-    var composerTextEditOwnerId by remember(draftKey) { mutableStateOf<String?>(null) }
-    LaunchedEffect(editingMessageId) {
+    val composerTextEditOwnerId = textState.editOwnerId
+    // Also observe a tap cancelled before the first composition of the edit.
+    val cancelledBeforeDraw = editingMessageId == null && composerTextEditOwnerId != null
+    LaunchedEffect(textState, editingMessageId, cancelledBeforeDraw) {
         if (editingMessageId != null) {
-            if (preEditFieldValue == null) preEditFieldValue = textFieldValue
-            val prefill = editingInitialText.orEmpty()
-            textState.updateValue(TextFieldValue(text = prefill, selection = TextRange(prefill.length)))
-            composerTextEditOwnerId = editingMessageId
+            textState.beginEdit(editingMessageId, editingInitialText.orEmpty())
             onBottomInputChanged()
-            runCatching { composerFocus.requestFocus() }
-            softwareKeyboardController?.show()
+            if (!textState.focusRequestedForEdit) {
+                runCatching { composerFocus.requestFocus() }
+                softwareKeyboardController?.show()
+            }
         } else {
-            // Edit cancelled or submitted: restore the draft the user had before tapping Edit.
-            preEditFieldValue?.let(textState::updateValue)
-            preEditFieldValue = null
-            composerTextEditOwnerId = null
+            textState.finishEdit()
         }
     }
     // #321: a just-created conversation opens directly with the composer ready.

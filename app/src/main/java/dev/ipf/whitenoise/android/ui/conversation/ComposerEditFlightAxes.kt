@@ -3,23 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.util.lerp
 
-/** Share of the bubble's horizontal morph that the chrome lead-in clock drives before the keyboard rises. */
-internal const val EDIT_LEAD_IN_HORIZONTAL_FRACTION = 0.55f
-
-/**
- * Horizontal morph progress for the bubble shell, corner radius, fill and text column. It starts on
- * frame 0 from the chrome lead-in clock, so the bubble visibly widens toward the composer at once
- * while its vertical descent waits for the keyboard, and it reaches 1 together with [flightProgress].
- */
-internal fun editHorizontalProgress(
-    flightProgress: Float,
-    chromeDismissProgress: Float,
-): Float {
-    val lead = chromeDismissProgress.coerceIn(0f, 1f) * EDIT_LEAD_IN_HORIZONTAL_FRACTION
-    return 1f - (1f - lead) * (1f - flightProgress.coerceIn(0f, 1f))
-}
-
-/** Interpolates horizontal edges by [horizontal] and vertical edges by [vertical] so each axis has its own clock. */
+/** Interpolates horizontal edges by [horizontal] and vertical edges by [vertical] to allow for keyboard clearance. */
 internal fun editFlightBounds(
     source: Rect,
     target: Rect,
@@ -36,7 +20,7 @@ internal fun editFlightBounds(
 /**
  * A keyboard can advance several frames before a tween gets its first tick. For an upward
  * flight the live composer bottom bounds the visible space. Move the entire picture together
- * when that edge catches it, leaving the independent text reflow and reveal clocks intact.
+ * when that edge catches it, keeping text reflow and the editor reveal on the flight clock.
  */
 internal fun editVerticalProgress(
     source: Rect,
@@ -75,10 +59,33 @@ internal fun editTextViewport(
     surface: Rect,
     viewport: Rect,
     progress: Float,
-): Rect =
-    Rect(
+    sameWrap: Boolean = true,
+): Rect {
+    // When the editor needs fewer lines, its toolbar would cut through the old last line.
+    // Keep the full shell until reflow, then close the clip to the measured viewport.
+    val bottomProgress =
+        if (sameWrap) {
+            progress
+        } else {
+            ((progress - EDIT_TEXT_REFLOW_PROGRESS) / (1f - EDIT_TEXT_REFLOW_PROGRESS)).coerceAtLeast(0f)
+        }
+    return Rect(
         left = bounds.left + (viewport.left - surface.left) * progress,
         top = bounds.top + (viewport.top - surface.top) * progress,
         right = bounds.right + (viewport.right - surface.right) * progress,
-        bottom = bounds.bottom + (viewport.bottom - surface.bottom) * progress,
+        bottom = bounds.bottom + (viewport.bottom - surface.bottom) * bottomProgress,
     )
+}
+
+/** A sibling scales about its own center. Compensate so it follows the pill's center instead. */
+internal fun ComposerEditSurfaceTransform.aroundPill(
+    pill: Rect,
+    action: Rect?,
+): ComposerEditSurfaceTransform {
+    if (action == null) return this
+    val offset = action.center - pill.center
+    return copy(
+        translationX = translationX + offset.x * (scaleX - 1f),
+        translationY = translationY + offset.y * (scaleY - 1f),
+    )
+}

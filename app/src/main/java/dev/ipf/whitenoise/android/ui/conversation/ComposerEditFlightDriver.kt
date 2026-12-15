@@ -2,9 +2,8 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
@@ -30,9 +29,13 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.toSize
 import dev.ipf.whitenoise.android.ui.common.LocalWindowFolds
+import dev.ipf.whitenoise.android.ui.common.LocalWindowLayout
+import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerEmojiPickerFallbackHeight
+import dev.ipf.whitenoise.android.ui.conversation.composer.composerImePaneHeightMemory
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -42,21 +45,11 @@ import kotlin.math.abs
 import kotlin.math.ceil
 
 internal const val EDIT_SURFACE_ALIGN_TOLERANCE_PX = 2f
-internal const val EDIT_IME_SYNC_FLIGHT_MILLIS = 230
-internal const val EDIT_CHROME_DISMISS_MILLIS = 180
-internal const val EDIT_LEAD_IN_BACKDROP_FRACTION = 0.25f
-private const val EDIT_IME_WAKE_TIMEOUT_MILLIS = 750L
 internal const val EDIT_IME_SETTLE_TAIL_MILLIS = 350L
+private const val EDIT_DOCK_ADJUST_MILLIS = 96
 private const val EDIT_PROJECTION_RELEASE_MILLIS = 110
 private const val EDIT_MAX_SCALED_FLIGHT_MILLIS = 10_000L
-private const val EDIT_WAKE_GLIDE_SHARE = 0.44f
-
-/** Dismiss controls promptly, then keep widening through a slow keyboard wake without a dead interval. */
-private val EditWakeEasing =
-    Easing { fraction ->
-        val early = (fraction * EDIT_IME_WAKE_TIMEOUT_MILLIS / EDIT_CHROME_DISMISS_MILLIS).coerceIn(0f, 1f)
-        (1f - EDIT_WAKE_GLIDE_SHARE) * LinearOutSlowInEasing.transform(early) + EDIT_WAKE_GLIDE_SHARE * fraction
-    }
+private val EditGlide = CubicBezierEasing(0.25f, 0f, 0.35f, 1f)
 
 /** Reads current window geometry across the menu's hand-back of the held inset. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -70,6 +63,8 @@ internal fun rememberEditImeMetrics(
     val imeTargetInsets = WindowInsets.imeAnimationTarget
     val navInsets = WindowInsets.navigationBars
     val usesImeProjection = LocalWindowFolds.current.tabletop == null
+    val layout = LocalWindowLayout.current
+    val window = LocalWindowInfo.current
     val currentReadMetrics by rememberUpdatedState {
         readTestMetrics()
             ?: EditImeMetrics(
@@ -78,6 +73,11 @@ internal fun rememberEditImeMetrics(
                 navBottomPx = navInsets.getBottom(density),
                 heldImeBottomPx = heldImeBottom?.invoke(),
                 usesImeProjection = usesImeProjection,
+                expectedPanePx =
+                    with(density) {
+                        composerImePaneHeightMemory[layout]?.roundToPx()
+                            ?: minOf(ComposerEmojiPickerFallbackHeight.roundToPx(), window.containerSize.height / 2)
+                    },
             )
     }
     // Both the animation and graphics layer retain this reader as the menu hands padding back.
@@ -91,6 +91,7 @@ internal data class EditImeMetrics(
     val navBottomPx: Int,
     val heldImeBottomPx: Int?,
     val usesImeProjection: Boolean = true,
+    val expectedPanePx: Int = 0,
 ) {
     private val hasDockedTarget: Boolean
         get() = imeTargetBottomPx > navBottomPx
@@ -113,9 +114,16 @@ internal data class EditImeMetrics(
     val imeStartedRising: Boolean
         get() = imeBottomPx > navBottomPx && (heldImeBottomPx == null || hasDockedTarget)
 
-    /** A cold target can lead the IME. A held return still needs a live inset to distinguish a hide. */
-    val canProjectFlight: Boolean
-        get() = imeStartedRising || (heldImeBottomPx == null && usesImeProjection && hasDockedTarget)
+    /** Use the height already reserved by the menu before consulting a previous keyboard measurement. */
+    val initialDockPx: Int
+        get() =
+            when {
+                !usesImeProjection -> navBottomPx
+                hasDockedTarget -> imeTargetBottomPx
+                heldImeBottomPx != null -> heldImeBottomPx
+                imeBottomPx > navBottomPx -> imeBottomPx
+                else -> navBottomPx + expectedPanePx
+            }
 
     /** Whether the live composer is within a few pixels of the current keyboard target. */
     val projectionAligned: Boolean
@@ -150,6 +158,24 @@ internal class EditFlightImeState(
     private var followLiveEdge by mutableStateOf(false)
     private val liftWeight = Animatable(1f)
 
+    private var initialDockPx by mutableStateOf<Int?>(null)
+    private val toMeasuredDock = Animatable(0f)
+
+    /** Start at the held or remembered dock while the system prepares the input window. */
+    fun prepare(metrics: EditImeMetrics) {
+        initialDockPx = metrics.initialDockPx
+        followLiveEdge = metrics.usesImeProjection && metrics.heldImeBottomPx == null
+    }
+
+    /** Morph only the residual difference when the actual keyboard reports a different height. */
+    suspend fun measureDock(metrics: EditImeMetrics) {
+        pinDockTarget(metrics)
+        if (initialDockPx != dockTargetPx) {
+            toMeasuredDock.animateTo(1f, tween(EDIT_DOCK_ADJUST_MILLIS, easing = EditGlide))
+        }
+        initialDockPx = null
+    }
+
     /** Back may clear the target before the keyboard starts moving down. Keep the current landing steady. */
     fun pinDockTarget(metrics: EditImeMetrics) {
         dockTargetPx = metrics.imeTargetBottomPx.takeIf { it > metrics.navBottomPx }
@@ -170,10 +196,18 @@ internal class EditFlightImeState(
         }
 
     /** Checks whether the projected landing point has caught up with the live composer. */
-    fun isProjectionAligned(ime: EditImeMetrics): Boolean = abs(projectedLiftPx(ime)) <= EDIT_SURFACE_ALIGN_TOLERANCE_PX
+    fun isProjectionAligned(ime: EditImeMetrics): Boolean {
+        val adapting = initialDockPx != null && dockTargetPx != null && initialDockPx != dockTargetPx
+        return !adapting && abs(projectedLiftPx(ime)) <= EDIT_SURFACE_ALIGN_TOLERANCE_PX
+    }
 
     /** Projects from the current composer bounds toward the pinned or live keyboard target. */
-    private fun projectedLiftPx(ime: EditImeMetrics): Float = ime.liftTo(dockTargetPx ?: ime.imeTargetBottomPx)
+    private fun projectedLiftPx(ime: EditImeMetrics): Float {
+        val target = dockTargetPx ?: ime.imeTargetBottomPx
+        val initial = initialDockPx ?: return ime.liftTo(target)
+        val fraction = toMeasuredDock.value
+        return ime.liftTo(initial) * (1f - fraction) + ime.liftTo(target) * fraction
+    }
 
     /** Locks projection offset to zero once live composer bounds align with the settled keyboard. */
     fun lockAligned() {
@@ -215,121 +249,46 @@ internal class EditFlightImeState(
     }
 }
 
-/**
- * Combines frame-0 chrome dismissal lead-in with flight progress so the scrim and backdrop blur
- * soften immediately on tap (avoiding a static freeze while a cold IME wakes) and finish clearing
- * monotonically with the bubble landing.
- */
-internal fun editBackdropPresence(
-    flightProgress: Float,
-    chromeDismissProgress: Float,
-): Float {
-    val leadIn = 1f - chromeDismissProgress.coerceIn(0f, 1f) * EDIT_LEAD_IN_BACKDROP_FRACTION
-    return (leadIn * (1f - flightProgress.coerceIn(0f, 1f))).coerceIn(0f, 1f)
-}
+/** Clear the backdrop before the real editor, which is inside the blurred layer, becomes visible. */
+internal fun editBackdropPresence(p: Float): Float = (1f - p / EDIT_COMPOSER_REVEAL_START).coerceIn(0f, 1f)
 
 /**
- * Runs the edit flight with immediate frame-0 feedback and keyboard-aligned landing:
- * 1. Immediately on frame 0, starts parting and fading the reaction rail and action menu
- *    ([chromeProgress]), softening the backdrop and widening the bubble toward the composer
- *    ([editHorizontalProgress]) so tapping Edit shows motion on the first frame.
- * 2. When a soft keyboard is expected to rise, holds the vertical glide until
- *    [EditImeMetrics.canProjectFlight] fires (bounded by the wake timeout), then drives the bubble,
- *    text morph, remaining backdrop clear, and composer pill reveal on a fixed
- *    `tween(EDIT_IME_SYNC_FLIGHT_MILLIS, LinearOutSlowInEasing)` curve sized to the platform IME
- *    animation (not frame-locked to it), projecting the target to the settled keyboard height and
- *    waiting in a bounded tail for final inset alignment. The held menu inset supplies the
- *    composer's laid-out height during restore.
- * 3. When the keyboard is already open, hardware-backed, instant-snapped, or does not rise within
- *    the wake window, runs one smooth [COMPOSER_EDIT_MOTION_MILLIS] wave directly to live bounds.
+ * The popup and both axes share one short flight. Keyboard delivery can change the landing point,
+ * but it cannot delay the start or trigger another flight. The editor takes input throughout settlement.
  */
 internal suspend fun runUnifiedEditFlight(
     progress: Animatable<Float, AnimationVector1D>,
-    chromeProgress: Animatable<Float, AnimationVector1D>,
     imeState: EditFlightImeState,
     readMetrics: () -> EditImeMetrics,
 ) {
     val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
     val scaledBaseMillis = COMPOSER_EDIT_MOTION_MILLIS.toDouble() * scale
     if (!scale.isFinite() || scale <= 0f || scaledBaseMillis > EDIT_MAX_SCALED_FLIGHT_MILLIS) return
-    // Start both clocks together after the preview handoff. Each Animatable takes its start
-    // time from the next frame; the decelerating chrome curve makes the lead-in visible on the frame after.
+    val deadline = ceil(scaledBaseMillis).toLong() + EDIT_MOTION_DEADLINE_BUFFER_MILLIS
+    if (imeState.imeCoupled) imeState.prepare(readMetrics())
     coroutineScope {
-        val leadMillis = if (imeState.imeCoupled) EDIT_IME_WAKE_TIMEOUT_MILLIS.toInt() else EDIT_CHROME_DISMISS_MILLIS
-        val easing = if (imeState.imeCoupled) EditWakeEasing else LinearOutSlowInEasing
-        val chromeDeadline = scaledMillis(leadMillis.toLong() + EDIT_MOTION_DEADLINE_BUFFER_MILLIS, scale)
-        val chromeJob =
+        val keyboard =
             launch {
-                withTimeoutOrNull(chromeDeadline) {
-                    chromeProgress.animateTo(1f, tween(leadMillis, easing = easing))
+                if (imeState.imeCoupled) {
+                    val metrics = snapshotFlow(readMetrics).first { it.imeTargetBottomPx > it.navBottomPx }
+                    imeState.measureDock(metrics)
                 }
             }
         try {
-            if (!imeState.imeCoupled) {
-                animateStandardFlight(progress, scaledBaseMillis)
-            } else {
-                val wakeTimeout = scaledMillis(EDIT_IME_WAKE_TIMEOUT_MILLIS, scale)
-                val woke =
-                    withTimeoutOrNull(wakeTimeout) {
-                        snapshotFlow(readMetrics).first { it.canProjectFlight }
-                    }
-                // A cold keyboard can jump straight to its dock. Alignment stops projection,
-                // but the new live edge must still constrain the bubble on this first frame.
-                woke?.let(imeState::pinDockTarget)
-                if (woke == null || woke.alreadyDocked) {
-                    imeState.lockAligned()
-                    animateStandardFlight(progress, scaledBaseMillis)
-                } else {
-                    trackRisingImeSynchronized(progress, imeState, readMetrics, scale)
+            withTimeoutOrNull(deadline) {
+                progress.animateTo(1f, tween(COMPOSER_EDIT_MOTION_MILLIS, easing = EditGlide))
+            }
+            if (imeState.imeCoupled && !imeState.isProjectionAligned(readMetrics())) {
+                withTimeoutOrNull(scaledMillis(EDIT_IME_SETTLE_TAIL_MILLIS, scale)) {
+                    snapshotFlow { imeState.isProjectionAligned(readMetrics()) }.first { it }
                 }
             }
         } finally {
-            chromeJob.cancel()
+            keyboard.cancel()
         }
     }
-}
-
-/** Runs one [COMPOSER_EDIT_MOTION_MILLIS] flight straight to live bounds when no keyboard rise is coupled. */
-private suspend fun animateStandardFlight(
-    progress: Animatable<Float, AnimationVector1D>,
-    scaledBaseMillis: Double,
-) {
-    val deadline = ceil(scaledBaseMillis).toLong() + EDIT_MOTION_DEADLINE_BUFFER_MILLIS
-    withTimeoutOrNull(deadline) {
-        progress.animateTo(1f, tween(COMPOSER_EDIT_MOTION_MILLIS, easing = FastOutSlowInEasing))
-    }
-}
-
-/**
- * Runs the keyboard-coupled flight once the IME starts rising: a fixed-duration tween toward the
- * projected docked target, then a bounded wait for insets to settle, easing out any leftover
- * projection before locking alignment so a slow keyboard never causes a one-frame drop.
- */
-private suspend fun trackRisingImeSynchronized(
-    progress: Animatable<Float, AnimationVector1D>,
-    imeState: EditFlightImeState,
-    readMetrics: () -> EditImeMetrics,
-    scale: Float,
-) {
-    // Run one smooth 60 fps deceleration curve matched to Android's native IME rise duration
-    // while effectiveLiftPx keeps the docked composer target stationary underneath.
-    val flightDeadline = scaledMillis(EDIT_IME_SYNC_FLIGHT_MILLIS.toLong() + EDIT_MOTION_DEADLINE_BUFFER_MILLIS, scale)
-    withTimeoutOrNull(flightDeadline) {
-        progress.animateTo(1f, tween(EDIT_IME_SYNC_FLIGHT_MILLIS, easing = LinearOutSlowInEasing))
-    }
-    if (!imeState.isProjectionAligned(readMetrics())) {
-        val tailBudget = scaledMillis(EDIT_IME_SETTLE_TAIL_MILLIS, scale)
-        withTimeoutOrNull(tailBudget) {
-            snapshotFlow(readMetrics).first {
-                it.projectionAligned || !it.wakeDetected
-            }
-        }
-    }
-    if (!imeState.isProjectionAligned(readMetrics())) {
-        imeState.releaseProjectionSmoothly(scale)
-    }
+    if (!imeState.isProjectionAligned(readMetrics())) imeState.releaseProjectionSmoothly(scale)
     imeState.lockAligned()
-    // Present one aligned u=1.0 frame before clearing the overlay.
     withFrameNanos {}
 }
 

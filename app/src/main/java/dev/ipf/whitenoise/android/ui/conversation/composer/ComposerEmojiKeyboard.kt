@@ -12,14 +12,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
@@ -38,7 +37,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.EmojiCategory
 import dev.ipf.whitenoise.android.ui.EmojiPickerTab
@@ -54,6 +52,7 @@ import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 @Suppress("LongParameterList")
 @Composable
 internal fun ComposerEmojiKeyboard(
+    browseHeight: Dp,
     browsing: List<EmojiSection>,
     search: EmojiSearchState,
     sections: List<EmojiSection>,
@@ -74,25 +73,21 @@ internal fun ComposerEmojiKeyboard(
     onOpenSettings: (() -> Unit)? = null,
 ) {
     val motionEnabled = rememberSystemAnimationsEnabled()
-    var browsingHeightPx by remember { mutableIntStateOf(0) }
     val browseAlpha by animateFloatAsState(
         targetValue = if (search.isOpen) 0f else 1f,
         animationSpec = if (motionEnabled) tween(COMPOSER_EMOJI_PANE_MOTION_MILLIS) else snap(),
         label = "emoji browser",
     )
-    // Keep the measured grid through search. Recreating visible cells on close blocks the IME hand-back.
+    // Anchor the retained grid and rail at the bottom. Only the search host grows by the search row's height.
     Box(modifier) {
         Column(
             Modifier
+                .align(Alignment.BottomCenter)
+                .heightIn(max = browseHeight)
                 .fillMaxSize()
                 .graphicsLayer { alpha = browseAlpha }
                 .focusProperties { if (search.isOpen) canFocus = false }
-                .emojiInputGate { !search.isOpen }
-                .pinEmojiBrowsingHeight(
-                    searchOpen = { search.isOpen },
-                    lastHeightPx = { browsingHeightPx },
-                    onMeasured = { browsingHeightPx = it },
-                ),
+                .emojiInputGate { !search.isOpen },
         ) {
             EmojiSectionGrid(
                 sections = browsing,
@@ -191,24 +186,6 @@ internal fun EmojiSearchFrame(
         Spacer(Modifier.fillMaxSize().drawBehind { if (frame.size.height > 0) drawLayer(frame) })
     }
 }
-
-/**
- * Keeps the outgoing browsing column at its last full height while search shrinks the pane host,
- * so the bottom category bar stays below the clipped viewport instead of crushing onto the search row.
- */
-private fun Modifier.pinEmojiBrowsingHeight(
-    searchOpen: () -> Boolean,
-    lastHeightPx: () -> Int,
-    onMeasured: (Int) -> Unit,
-): Modifier =
-    layout { measurable, constraints ->
-        val searching = searchOpen()
-        val saved = lastHeightPx()
-        val lockedHeight = if (searching && saved > 0) maxOf(constraints.maxHeight, saved) else constraints.maxHeight
-        val placeable = measurable.measure(constraints.copy(minHeight = lockedHeight, maxHeight = lockedHeight))
-        if (!searching && placeable.height > 0) onMeasured(placeable.height)
-        layout(placeable.width, constraints.constrainHeight(placeable.height)) { placeable.placeRelative(0, 0) }
-    }
 
 /**
  * A focus request emits its own focus callback. Ignore that callback while a

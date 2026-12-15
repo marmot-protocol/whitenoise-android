@@ -87,11 +87,7 @@ internal fun ConversationTimelineItem(
     MediaViewerThumbnailHost(
         mediaViewerSessionState.thumbnails,
         readingViewport = { timelineViewport.readingBoundsInWindow },
-        enabled =
-            controller.isCurrentGroupMutationOwner(
-                appState,
-                sendMotionRuntime,
-            ),
+        enabled = controller.isCurrentGroupMutationOwner(appState, sendMotionRuntime),
     ) {
         TimelineRow(
             modifier =
@@ -103,6 +99,7 @@ internal fun ConversationTimelineItem(
                         claimedSendPresentation,
                     ).then(membershipFrameModifier),
             item = item,
+            tailEntrance = tailEntrance,
             reactionViewport = reactionViewport,
             senderGapMeasurements = timelineViewport.senderGapMeasurements,
             older = older,

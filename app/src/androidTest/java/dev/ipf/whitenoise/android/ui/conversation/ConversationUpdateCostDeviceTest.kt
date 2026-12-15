@@ -96,13 +96,19 @@ class ConversationUpdateCostDeviceTest {
 
     /** Each arrival costs the main thread the CPU it adds over an idle window of the same length. */
     @Test
-    fun arrivalCost() =
+    fun arrivalCost() = measureArrivals(arrivals)
+
+    /** Leave time for a cold launch when recording the same arrivals in a bounded device session. */
+    @Test
+    fun arrivalMotionSample() = measureArrivals(8)
+
+    private fun measureArrivals(count: Int) =
         withConversation { fixture ->
             var published = emptyList<TimelineMessageRecordFfi>()
             val idle = mutableListOf<Long>()
             val busy = mutableListOf<Pair<Long, Long>>()
             profiled("arrival") {
-                repeat(arrivals) { arrival ->
+                repeat(count) { arrival ->
                     SystemClock.sleep(SETTLE_MS)
                     idle += mainCpuOver { SystemClock.sleep(WINDOW_MS) }
                     val index = fixture.records.size + arrival
@@ -132,7 +138,7 @@ class ConversationUpdateCostDeviceTest {
             val added = busy.map { (cpu, elapsed) -> cpu - idleMedian * elapsed / WINDOW_MS }
             report(
                 "arrival",
-                "messages=$messageCount arrivals=$arrivals window_ms=$WINDOW_MS " +
+                "messages=$messageCount arrivals=$count window_ms=$WINDOW_MS " +
                     "added_main_cpu_ms_median=${added.median().ms()} p25=${added.percentile(25).ms()} " +
                     "p75=${added.percentile(75).ms()} min=${added.min().ms()} idle_ms_median=${idleMedian.ms()} " +
                     "samples=${added.joinToString(",") { it.ms() }}",

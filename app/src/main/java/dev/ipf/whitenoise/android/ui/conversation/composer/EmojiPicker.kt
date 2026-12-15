@@ -126,6 +126,15 @@ internal fun ComposerEmojiPickerPane(
     acceptsInput: () -> Boolean = { true },
     browseHeight: Dp = 0.dp,
 ) {
+    // Match the two independent pixel roundings of the surface and its top padding at fractional densities.
+    val browseContentHeight =
+        with(LocalDensity.current) {
+            if (browseHeight > 0.dp) {
+                (browseHeight.roundToPx() - ComposerEmojiPaneTopInset.roundToPx()).coerceAtLeast(0).toDp()
+            } else {
+                Dp.Infinity
+            }
+        }
     // The panel shape clips the animated height, so content never draws past the rounded corners.
     BottomPanelSurface(
         modifier = modifier.emojiRevealViewport(browseHeight, height).alpha(alpha).emojiInputGate(acceptsInput),
@@ -138,7 +147,7 @@ internal fun ComposerEmojiPickerPane(
             onEmojiUsed = { if (acceptsInput()) onEmojiUsed(it) },
             onBackspace = { if (acceptsInput()) onBackspace() },
             onSearchActiveChange = onSearchActiveChange,
-            searchBehindIcon = true,
+            composerBrowseHeight = browseContentHeight,
             onSearchContentHeightChange = { onSearchContentHeightChange(it + ComposerEmojiPaneTopInset) },
             onBrowseSets = onBrowseSets?.let { action -> { if (acceptsInput()) action() } },
             onOpenSettings = onOpenSettings?.let { action -> { if (acceptsInput()) action() } },

@@ -9,6 +9,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.animateBounds
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -42,6 +43,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.common.APP_MOTION_CLOSE_MILLIS
 import dev.ipf.whitenoise.android.ui.common.APP_MOTION_OPEN_MILLIS
 import dev.ipf.whitenoise.android.ui.common.AppMotionCloseEasing
 import dev.ipf.whitenoise.android.ui.common.AppMotionOpenEasing
@@ -50,6 +52,9 @@ import dev.ipf.whitenoise.android.ui.common.SurfaceMotion
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 
 internal const val FOCUSED_ACTION_DISCLOSURE_TEST_TAG = "focused-action-disclosure"
+
+// The outline stays visible after collapse. Bring its edge and the disclosure to rest together.
+internal val DisclosureResizeEasing = CubicBezierEasing(0.33f, 0f, 0.67f, 1f)
 
 // The chevron points down to open the full set and up to return from it.
 private const val DISCLOSURE_OPEN_ROTATION = 180f
@@ -77,7 +82,12 @@ internal class FocusedActionReveal(
 ) {
     private fun <T> open(): FiniteAnimationSpec<T> = if (animated) SurfaceMotion.Open.spec() else snap()
 
-    private fun <T> close(): FiniteAnimationSpec<T> = if (animated) SurfaceMotion.Close.spec() else snap()
+    private fun <T> close(): FiniteAnimationSpec<T> =
+        if (animated) {
+            tween(APP_MOTION_CLOSE_MILLIS, easing = DisclosureResizeEasing)
+        } else {
+            snap()
+        }
 
     private val openBoundsTransform = BoundsTransform { _, _ -> open() }
 

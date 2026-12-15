@@ -1,0 +1,183 @@
+package dev.ipf.whitenoise.android.ui.conversation
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.ui.conversation.messages.MessageSenderAvatarSlot
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Reproduces the frame where a new last bubble takes the old bubble's avatar below the composer. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
+class ConversationTailAvatarTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private var rows by mutableStateOf((1..8).map { "m$it" })
+    private var followed by mutableStateOf("m1")
+    private lateinit var list: LazyListState
+    private lateinit var entrance: ConversationTailEntrance
+    private var clicked: String? = null
+
+    @Test
+    fun singleAvatarStaysPaintedAtTheTailBeforePinAndThroughoutTheEntrance() {
+        setTimeline(continuesRun = true)
+        val top = avatarTop()
+        val color = avatarPixel(top)
+        assertNotEquals(android.graphics.Color.WHITE, color)
+
+        append()
+        assertEquals("the row starts under the composer", 0f, entrance.shiftPx, 0f)
+        assertEquals(top, avatarTop(), 1f)
+        assertEquals(color, avatarPixel(top))
+        pinTail()
+        assertEquals(top, avatarTop(), 1f)
+        assertTrue("the bubble is rising", entrance.shiftPx > 0f)
+        assertEquals(color, avatarPixel(top))
+        repeat(20) {
+            composeRule.mainClock.advanceTimeByFrame()
+            assertEquals("avatar on frame $it", top, avatarTop(), 1f)
+        }
+        assertEquals(0f, entrance.shiftPx, 0f)
+        assertEquals(color, avatarPixel(top))
+        composeRule.onNode(hasClickAction()).performClick()
+        assertEquals("arrival", clicked)
+    }
+
+    @Test
+    fun firstAvatarOfANewRunEntersWithItsOwnBubble() {
+        setTimeline(continuesRun = false)
+        append()
+        pinTail()
+        val start = avatarTop()
+        val distance = entrance.shiftPx
+        assertTrue(distance > 0f)
+        composeRule.mainClock.advanceTimeBy(500)
+        assertEquals(start - distance, avatarTop(), 1f)
+    }
+
+    @Test
+    fun tallArrivalDropsThePendingAvatarOffsetWhenReadingStartTakesOver() {
+        setTimeline(continuesRun = true)
+        append()
+        composeRule.runOnIdle {
+            assertTrue(entrance.senderAvatarTranslationY("arrival") < 0f)
+            assertEquals(0f, entrance.senderAvatarTranslationY("m1"), 0f)
+            entrance.snap()
+            assertEquals(0f, entrance.senderAvatarTranslationY("arrival"), 0f)
+        }
+    }
+
+    private fun setTimeline(continuesRun: Boolean) {
+        composeRule.setContent {
+            list = rememberLazyListState()
+            entrance =
+                rememberConversationTailEntrance(
+                    latestItemId = rows.first(),
+                    lastFollowedLatestId = followed,
+                    previousIsNewestButOne = rows.getOrNull(1) == followed,
+                    followingTail = true,
+                    initialTimelineAnchored = true,
+                    motionEnabled = true,
+                    tailReached = { list.firstVisibleItemIndex == 0 },
+                )
+            LazyColumn(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(300.dp)
+                        .background(Color.White)
+                        .testTag("timeline"),
+                state = list,
+                reverseLayout = true,
+                contentPadding = PaddingValues(bottom = 100.dp),
+                verticalArrangement = CONVERSATION_TIMELINE_VERTICAL_ARRANGEMENT,
+            ) {
+                items(rows, key = { it }) { id ->
+                    val newest = id == rows.first()
+                    TimelineBubbleColumn(
+                        modifier = Modifier.conversationTailEntranceMotion(entrance, id),
+                        itemId = id,
+                        avatarEntrance = if (newest && continuesRun) entrance else null,
+                    ) {
+                        Row {
+                            MessageSenderAvatarSlot(
+                                showSenderAvatar = newest && (continuesRun || id == "arrival"),
+                                title = "Dana Mills",
+                                seed = "sender",
+                                pictureUrl = null,
+                                enabled = true,
+                                alignToBubbleBottom = false,
+                                onClick = { clicked = id },
+                                allowRemoteFetch = false,
+                            )
+                            Box(Modifier.fillMaxWidth().height(72.dp))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.mainClock.autoAdvance = false
+        composeRule.waitForIdle()
+    }
+
+    private fun append() {
+        composeRule.runOnUiThread {
+            rows = listOf("arrival") + rows
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+    }
+
+    private fun pinTail() {
+        composeRule.runOnIdle {
+            followed = rows.first()
+            list.requestScrollToItem(0, 0)
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+    }
+
+    // Exactly one clickable avatar. Read its painted location independently of its row's bounds.
+    private fun avatarTop() =
+        composeRule
+            .onNode(hasClickAction())
+            .fetchSemanticsNode()
+            .positionInRoot.y
+
+    private fun avatarPixel(top: Float): Int {
+        val node = composeRule.onNodeWithTag("timeline")
+        val y = (top - node.fetchSemanticsNode().positionInRoot.y).toInt() + 15
+        return node.captureToImage().asAndroidBitmap().getPixel(5, y)
+    }
+}

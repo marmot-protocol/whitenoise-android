@@ -53,7 +53,10 @@ internal fun editTextChange(
 internal fun Modifier.composerEditSurfaceHandoff(tag: String): Modifier =
     testTag(tag)
         .then(EditSurfaceAnchorElement)
-        .then(EditSurfaceHandoffElement)
+        .then(EditSurfaceHandoffElement(action = false))
+
+/** Both trailing rows are siblings of the pill and must share its flight, including while hidden. */
+internal fun Modifier.composerEditActionHandoff(): Modifier = then(EditSurfaceHandoffElement(action = true))
 
 /**
  * Tags the editor viewport and suppresses native editor text drawing purely in the draw phase
@@ -100,18 +103,23 @@ private class ComposerEditSurfaceAnchorNode :
     }
 }
 
-private data object EditSurfaceHandoffElement : ModifierNodeElement<ComposerEditSurfaceHandoffNode>() {
-    override fun create(): ComposerEditSurfaceHandoffNode = ComposerEditSurfaceHandoffNode()
+private data class EditSurfaceHandoffElement(
+    val action: Boolean,
+) : ModifierNodeElement<ComposerEditSurfaceHandoffNode>() {
+    override fun create(): ComposerEditSurfaceHandoffNode = ComposerEditSurfaceHandoffNode(action)
 
-    override fun update(node: ComposerEditSurfaceHandoffNode) = Unit
+    override fun update(node: ComposerEditSurfaceHandoffNode) {
+        node.action = action
+    }
 
     override fun InspectorInfo.inspectableProperties() {
         name = "composerEditSurfaceHandoff"
     }
 }
 
-private class ComposerEditSurfaceHandoffNode :
-    Modifier.Node(),
+private class ComposerEditSurfaceHandoffNode(
+    var action: Boolean,
+) : Modifier.Node(),
     LayoutModifierNode,
     CompositionLocalConsumerModifierNode {
     override fun MeasureScope.measure(
@@ -120,8 +128,14 @@ private class ComposerEditSurfaceHandoffNode :
     ): MeasureResult {
         val placeable = measurable.measure(constraints)
         return layout(placeable.width, placeable.height) {
+            val motion = currentValueOf(LocalComposerEditMotion)
+            if (action && motion?.flight == null) {
+                placeable.place(0, 0)
+                return@layout
+            }
+            val row = if (action) coordinates else null
             placeable.placeWithLayer(0, 0) {
-                val transform = currentValueOf(LocalComposerEditMotion)?.composerSurfaceTransform()
+                val transform = motion?.composerSurfaceTransform(row)
                 if (transform != null) {
                     alpha = transform.alpha
                     translationX = transform.translationX

@@ -28,6 +28,18 @@ import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 /** Static fallback ring alpha when the system removes animations. */
 private const val VOICE_STATIC_RING_ALPHA = 0.4f
 
+// The timer and recording dot share the emoji shortcut's pixels. Give them the first part of the close tween.
+private const val VOICE_CANCEL_HANDOFF = 0.4f
+
+/** Leave enough time for several visible positions of the sliding strip before handing off to the toolbar. */
+internal fun voiceCancelStripExit(progress: Float): Float = (progress / VOICE_CANCEL_HANDOFF).coerceIn(0f, 1f)
+
+/** The input starts to fade back only once the strip is fully transparent. */
+internal fun voiceCancelInputAlpha(progress: Float): Float {
+    val fraction = (progress - VOICE_CANCEL_HANDOFF) / (1f - VOICE_CANCEL_HANDOFF)
+    return fraction.coerceIn(0f, 1f)
+}
+
 /**
  * The voice flow's one tween: the app's open or close duration and curve, or a snap when the system removes
  * animations so every transition settles in its first frame.

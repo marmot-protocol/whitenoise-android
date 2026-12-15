@@ -50,6 +50,7 @@ class FocusedMessageLiftCoverageTest {
     private lateinit var surface: PopupSurfaceMotion
     private lateinit var source: FocusedMessageSource
     private lateinit var lift: FocusedMessageLift
+    private lateinit var handoff: () -> Unit
 
     /** Sample the drawn pixels at the source, on the way to the menu, at rest, and on the way back. */
     @Test
@@ -213,16 +214,16 @@ class FocusedMessageLiftCoverageTest {
     /** Handing off to an overlay skips the return flight so the lifted copy never flies back to the transcript. */
     @Test
     fun overlayHandoffSkipsReturnFlightAndRestoresTranscriptImmediately() {
-        var dismissed = false
-        mountLift(onDismiss = { dismissed = true })
+        var dismissals = 0
+        mountLift(onDismiss = { dismissals++ })
         val original = pictureBounds()
         openSettledPreview()
         assertEquals(IntRect(160, 60, 220, 90), pictureBounds())
 
         composeRule.mainClock.autoAdvance = false
         composeRule.runOnIdle {
-            lift.handoffToOverlay()
-            surface.dismiss()
+            handoff()
+            surface.dismiss() // A late outside tap cannot start a second exit.
             Snapshot.sendApplyNotifications()
         }
         repeat(18) {
@@ -237,7 +238,7 @@ class FocusedMessageLiftCoverageTest {
         composeRule.mainClock.autoAdvance = true
         composeRule.waitForIdle()
         assertTrue("overlay handoff restores transcript ownership immediately", source.drawnInTranscript)
-        assertTrue("overlay handoff completes dismissal without waiting on return landing", dismissed)
+        assertEquals("overlay handoff completes once without waiting on return landing", 1, dismissals)
     }
 
     /** A text bubble keeps its transcript width in the focused overlay so text never widens or reflows. */
@@ -478,6 +479,7 @@ class FocusedMessageLiftCoverageTest {
                 source = checkNotNull(capture.source)
                 lift = remember(capture.source) { FocusedMessageLift(capture.source, motionEnabled) }
                 surface = rememberFocusedMessagePopupMotion(lift, onDismiss = onDismiss)
+                handoff = rememberFocusedEditHandoff(lift, surface, onDismiss)
                 PrepareFocusedLift(lift, stackVisible = previewReady, hasPreview = true)
                 Box(Modifier.size(240.dp, 280.dp).background(Color.Black).testTag("lift-fixture")) {
                     Box(

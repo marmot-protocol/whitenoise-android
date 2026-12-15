@@ -1,11 +1,14 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.audio.VoiceRecordingController
 import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
+import dev.ipf.whitenoise.android.ui.common.AppMotionCloseEasing
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 
 /** What the previous composition showed for the recording strip, read to tell a cancel from a hand-off. */
@@ -63,10 +67,13 @@ private class RecordingSlotExitToken(
     val slide: Boolean,
 )
 
-/** One overlay's exit: its close-tween progress, and whether it has finished. */
+/** The strip and returning controls share a single clock when the take is discarded. */
 private class VoiceSlotExit(
-    val progress: Animatable<Float, *>,
+    private val slide: Boolean,
 ) {
+    val progress = Animatable(0f)
+    val returningInputAlpha = if (slide) derivedStateOf { voiceCancelInputAlpha(progress.value) } else null
+    val stripExit: Float get() = if (slide) voiceCancelStripExit(progress.value) else progress.value
     var done by mutableStateOf(false)
 }
 
@@ -75,17 +82,16 @@ private class VoiceSlotExit(
  * overlay leaves in its first frame.
  */
 @Composable
-private fun rememberVoiceSlotExit(key: Any?): VoiceSlotExit? {
-    if (!rememberSystemAnimationsEnabled()) return null
-    val spec = voiceTween<Float>(open = false)
-    val exit = remember(key) { VoiceSlotExit(Animatable(0f)) }
-    LaunchedEffect(exit) {
-        if (key != null) {
-            exit.progress.animateTo(1f, spec)
-            exit.done = true
-        }
+private fun rememberVoiceSlotExit(key: RecordingSlotExitToken?): VoiceSlotExit? {
+    if (key == null) return null
+    val animate = rememberSystemAnimationsEnabled()
+    val exit = remember(key) { VoiceSlotExit(key.slide) }
+    val spec = voiceTween<Float>(open = false, easing = if (key.slide) LinearEasing else AppMotionCloseEasing)
+    LaunchedEffect(exit, animate) {
+        if (animate && !exit.done) exit.progress.animateTo(1f, spec)
+        exit.done = true
     }
-    return exit.takeIf { key != null && !it.done }
+    return exit.takeIf { animate && !it.done }
 }
 
 /** One discarded voice review clip's exit animation session; once retired, it can never replay. */
@@ -192,12 +198,18 @@ internal fun rememberVoiceReviewSlot(
     }
 }
 
+/** A departing strip also drives the editor and toolbar layers that occupy the same space. */
+internal class VoiceRecordingSlot(
+    val returningInputAlpha: State<Float>?,
+    val content: @Composable BoxScope.() -> Unit,
+)
+
 /**
  * The recording strip slot. It leaves [actionsWidth] free for the trailing actions beside it, on the start side when
  * a locked take's actions sit there, and swallows every pointer so nothing under the strip reacts. Once a take is
  * locked and a whole action row fits between any accessory, such as a reply preview, and [actionRow], the strip spans
  * the pill's width there instead.
- * After a cancel the strip slides out toward the cancel side while the composer returns underneath.
+ * After a cancel the strip slides out toward the cancel side before the composer controls return.
  */
 @Composable
 internal fun rememberVoiceRecordingSlot(
@@ -206,7 +218,7 @@ internal fun rememberVoiceRecordingSlot(
     actionsWidth: Dp,
     actionRow: ComposerActionRowAlignment,
     expandedControlLayout: Boolean,
-): (@Composable BoxScope.() -> Unit)? {
+): VoiceRecordingSlot? {
     val memory = remember { VoiceSlotMemory() }
     // A fresh token per cancel or review hand-off so each outgoing strip animates cleanly.
     val exitToken = remember(phase) { recordingStripExitToken(phase, memory.phase) }
@@ -228,7 +240,7 @@ internal fun rememberVoiceRecordingSlot(
     val slideOnExit = exitToken?.slide != false
     val blockPointers = !phase.showsReview
     return shown?.let { recordingController ->
-        {
+        VoiceRecordingSlot(exit?.returningInputAlpha) {
             val pointerShield = if (blockPointers) Modifier.swallowPointers(recordingController) else Modifier
             RecordingStripPlacement(
                 reservedStart = reservedStart,
@@ -239,7 +251,7 @@ internal fun rememberVoiceRecordingSlot(
                 key(takeGeneration) {
                     RecordingStripLeading(
                         controller = recordingController,
-                        exit = { if (phase.showsStrip) 0f else exit?.progress?.value ?: 1f },
+                        exit = { exit?.stripExit ?: 0f },
                         slideOnExit = slideOnExit,
                         settled = aboveActions,
                         modifier = pointerShield,

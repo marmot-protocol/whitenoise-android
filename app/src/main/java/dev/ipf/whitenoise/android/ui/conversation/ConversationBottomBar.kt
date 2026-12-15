@@ -9,12 +9,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -218,7 +220,7 @@ internal fun ConversationBottomBar(
                             onBack = onBack,
                         )
                     ComposerGate.COMPOSER -> {
-                        val editingRecord = controller.composerEditingRecord()
+                        val editingRecord = bindEditEntry(controller, composerTextState, composerFocus)
                         val agentChrome =
                             rememberComposerAgentChrome(
                                 controller,
@@ -370,6 +372,33 @@ private fun ConversationPendingBottomSlot(
                 .height(64.dp),
         )
     }
+}
+
+/** Request the IME on the tap, before composing and measuring the first frame of the flight. */
+@Composable
+private fun bindEditEntry(
+    controller: ConversationController,
+    textState: ComposerTextState,
+    focus: FocusRequester,
+): AppMessageRecordFfi? {
+    val motion = LocalComposerEditMotion.current ?: return controller.composerEditingRecord()
+    val keyboard = LocalSoftwareKeyboardController.current
+    DisposableEffect(motion, controller, textState, focus, keyboard) {
+        val enter: () -> Unit = {
+            controller.composerEditingRecord()?.let { record ->
+                textState.beginEdit(record.messageIdHex, controller.displayedText(record))
+                if (runCatching { focus.requestFocus() }.getOrDefault(false)) {
+                    keyboard?.show()
+                    textState.focusRequestedForEdit = true
+                }
+            }
+        }
+        motion.onEditStarted = enter
+        onDispose {
+            if (motion.onEditStarted === enter) motion.onEditStarted = null
+        }
+    }
+    return controller.composerEditingRecord()
 }
 
 /** Finds the selected edit in the current timeline for the composer preview. */

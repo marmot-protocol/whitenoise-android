@@ -3,6 +3,9 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.updateTransition
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -29,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -107,6 +111,7 @@ internal fun AgentSelectorPopup(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 @Suppress("LongParameterList")
 private fun AgentSelectorPopupBody(
@@ -128,8 +133,19 @@ private fun AgentSelectorPopupBody(
     val currentShownKey by rememberUpdatedState(effectiveShown.key)
     val currentPopup by rememberUpdatedState(popup)
     val pageOrder = remember { IntArray(1) }
-    AnimatedContent(
-        targetState = effectiveShown,
+    val pages = updateTransition(targetState = effectiveShown, label = "agent-selector-page")
+    // Each page owns its menu groups. Keep a single opaque surface beneath their staggered fades,
+    // then restore the gaps between groups when the new page settles.
+    val backdrop =
+        if (motion && (pages.currentState.key != pages.targetState.key || pages.isRunning)) {
+            val shape = MenuDefaults.groupShapes().shape
+            val fill = Modifier.clip(shape).background(MenuDefaults.groupStandardContainerColor)
+            amoledOutlineBorder()?.let { fill.border(it, shape) } ?: fill
+        } else {
+            Modifier
+        }
+    pages.AnimatedContent(
+        modifier = backdrop,
         contentKey = { it.key },
         transitionSpec = {
             surfacePageTransition(
@@ -138,7 +154,6 @@ private fun AgentSelectorPopupBody(
                 targetZIndex = (++pageOrder[0]).toFloat(),
             )
         },
-        label = "agent-selector-page",
     ) { target ->
         agentSelectorPageContent(
             entries = entries,

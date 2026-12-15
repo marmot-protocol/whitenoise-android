@@ -1,5 +1,9 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +37,35 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 class AgentSelectorPopupExitTest {
     @get:Rule val rule = createComposeRule()
+
+    /** A page change must never expose the conversation behind the menu, even between the two heading fades. */
+    @Test fun optionsAndBackKeepThePopupOpaqueBetweenPages() {
+        renderPopup(mutableStateOf(true), mutableStateOf(true)) {}
+        val popup = rule.onAllNodes(isPopup()).onLast()
+        rule.mainClock.autoAdvance = false
+        try {
+            for (row in listOf("Model", "Atlas · Model")) {
+                rule.onNodeWithText(row).performClick()
+                repeat(20) { frame ->
+                    rule.mainClock.advanceTimeByFrame()
+                    val root = popup.fetchSemanticsNode().root as View
+                    rule.runOnIdle {
+                        val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+                        try {
+                            root.draw(Canvas(bitmap))
+                            val pixel = bitmap.getPixel(bitmap.width / 2, bitmap.height / 4)
+                            assertEquals("Menu exposed the chat after $row on frame $frame", 255, Color.alpha(pixel))
+                        } finally {
+                            bitmap.recycle()
+                        }
+                    }
+                }
+            }
+            rule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG, useUnmergedTree = true).assertIsDisplayed()
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+    }
 
     /** Disabling the setting inside onSet must not flash back to the agents list before exit ends. */
     @Test fun pickingAnOptionRetainsOptionsThroughExitAndReopensOnAgentsList() {

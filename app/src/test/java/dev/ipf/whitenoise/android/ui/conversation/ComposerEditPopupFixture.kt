@@ -106,7 +106,6 @@ internal class ComposerEditPopupFixture(
             assertEquals(1, activations)
             assertEquals(0, dismissals)
             assertFalse(flight.preview.isReleased)
-            assertEquals(0f, motion.chromeDismissProgress, 0f)
             assertEquals(0f, motion.handoffProgress, 0f)
             assertHostBrightness(1f - EDIT_HANDOFF_SCRIM_ALPHA, expectBubble = true)
         }

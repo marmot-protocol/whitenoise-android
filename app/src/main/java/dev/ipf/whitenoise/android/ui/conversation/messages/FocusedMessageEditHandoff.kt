@@ -186,6 +186,7 @@ internal fun rememberMessageEditHandoff(
             if (editMotion == null || source == null || messageActions.isEditingThisMessage) {
                 false
             } else if (editMotion.start(source) && messageActions.beginEdit(closeMenu = false)) {
+                editMotion.onEditStarted?.invoke()
                 true
             } else {
                 editMotion.clear()
@@ -211,14 +212,9 @@ internal fun editChromeAlpha(
     }
 
 internal const val EDIT_CHROME_EXIT_END = 0.48f
-private const val EDIT_CHROME_FADE_END = 0.64f
 
-/** The independent lead-in still clears the controls when the keyboard has not moved yet. */
-internal fun ComposerEditMotion.popupChromeAlpha(): Float =
-    minOf(
-        (1f - chromeDismissProgress / EDIT_CHROME_FADE_END).coerceIn(0f, 1f),
-        editChromeAlpha(1f, handedOff = true, handoffProgress = handoffProgress),
-    )
+/** Fade the menu in the first half of the same travel, including during keyboard startup. */
+internal fun ComposerEditMotion.popupChromeAlpha(): Float = editChromeAlpha(1f, true, handoffProgress)
 
 /** Resolves optional origin-aware click handlers for message actions without inflating [MessageActionMenu]. */
 internal fun messageActionClickAt(

@@ -43,6 +43,7 @@ import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.FollowedPersonAvatarFrame
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.conversation.LocalTailAvatarMotion
 import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionPillRow
 import kotlin.math.roundToInt
 
@@ -110,7 +111,8 @@ internal fun RowScope.MessageSenderAvatarSlot(
         modifier =
             Modifier
                 .size(30.dp)
-                .then(avatarAlignment),
+                .then(avatarAlignment)
+                .then(LocalTailAvatarMotion.current),
     ) {
         if (showSenderAvatar) {
             // [seed] is the sender's key; the clip shapes the profile ripple, so the followed badge sits outside it.

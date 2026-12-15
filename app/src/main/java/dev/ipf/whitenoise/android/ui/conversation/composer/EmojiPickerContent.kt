@@ -160,7 +160,7 @@ private fun rememberEmojiPickerModel(
  * (while not searching) a divider plus the category bar. Shared by the reaction sheet, the
  * composer pane and the group image picker.
  *
- * [searchBehindIcon] selects the composer layout ([ComposerEmojiKeyboard]): the search field stays hidden
+ * [composerBrowseHeight] selects the composer layout ([ComposerEmojiKeyboard]): the search field stays hidden
  * until the rail's search action opens it, and closing the field or moving focus away
  * returns to browsing. Its search shows one row of matches under the field, and
  * [onSearchContentHeightChange] reports their height so the composer can make room above the keyboard.
@@ -177,14 +177,13 @@ internal fun EmojiPickerContent(
     onConfigure: (() -> Unit)? = null,
     onSearchActiveChange: (Boolean) -> Unit = {},
     selectionEnabled: Boolean = true,
-    searchBehindIcon: Boolean = false,
+    composerBrowseHeight: Dp? = null,
     onSearchContentHeightChange: (Dp) -> Unit = {},
     onBrowseSets: (() -> Unit)? = null,
     onOpenSettings: (() -> Unit)? = null,
 ) {
-    val search = rememberEmojiSearchState(searchBehindIcon)
-    val query = search.query
-    val model = rememberEmojiPickerModel(query, recentEmojis, purpose)
+    val search = rememberEmojiSearchState(composerBrowseHeight != null)
+    val model = rememberEmojiPickerModel(search.query, recentEmojis, purpose)
     val gridState = rememberLazyGridState()
     val rowState = rememberLazyListState()
     val categoryState = rememberLazyListState()
@@ -198,7 +197,7 @@ internal fun EmojiPickerContent(
     EmojiPickerScrollSync(
         model,
         activeCategory,
-        if (searchBehindIcon) rowState else null,
+        if (composerBrowseHeight != null) rowState else null,
         gridState,
         categoryState,
     )
@@ -216,12 +215,13 @@ internal fun EmojiPickerContent(
             onEmojiPicked(emoji)
         }
     }
-    val noResults = model.searching && model.searchedQuery == query && model.sections.isEmpty()
+    val noResults = model.searching && model.searchedQuery == search.query && model.sections.isEmpty()
     val onCategory: (EmojiPickerTab) -> Unit = { category ->
         model.firstItemIndex(category)?.let { scope.launch { gridState.animateScrollToItem(it) } }
     }
-    if (searchBehindIcon) {
+    if (composerBrowseHeight != null) {
         ComposerEmojiKeyboard(
+            browseHeight = composerBrowseHeight,
             browsing = model.browsing,
             search = search,
             sections = model.sections,

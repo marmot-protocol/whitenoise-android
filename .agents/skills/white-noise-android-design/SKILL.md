@@ -35,6 +35,12 @@ frame timing data before attributing them to rendering. Keep the unmodified
 recording, report the build and untested states, and re-record after repairs.
 A test that starts on the first overlay draw cannot detect a missing handoff frame.
 
+For a direct move, time both axes from the tap. Compare their first displacement
+and landing with the text, controls and scrim. Include startup and any late
+correction in the duration. Reject a width change that masks an idle vertical
+position. Check the first keyboard opening, a held inset, a different returning
+height and interruption by Back before the handoff finishes.
+
 For Android device tests, use `traceMotionFrames` to mark input and collect the
 activity window’s frame deadlines. Check late frames and lost callbacks separately.
 Popup, dialog and IME windows need their own evidence. Follow a unique row through

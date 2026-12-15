@@ -70,10 +70,12 @@ internal class ConversationTailEntrance internal constructor(
     internal fun release(itemId: String) {
         if (enteringItemId != itemId) return
         enteringItemId = null
+        pendingDistancePx = 0f
         if (claimedEnteringItemId == itemId) claimedEnteringItemId = null
     }
 
     private var startedForItemId: String? = null
+    private var pendingDistancePx by mutableFloatStateOf(0f)
     private val shift = Animatable(0f)
     private var animation: Job? = null
     var motionEnabled: Boolean = true
@@ -82,6 +84,7 @@ internal class ConversationTailEntrance internal constructor(
             if (!value) {
                 animation?.cancel()
                 shiftPx = 0f
+                pendingDistancePx = 0f
                 claimedEnteringItemId = null
             }
         }
@@ -100,6 +103,7 @@ internal class ConversationTailEntrance internal constructor(
         animation?.cancel()
         animation = null
         shiftPx = 0f
+        pendingDistancePx = 0f
     }
 
     /** How far below its laid-out slot every row is drawn right now, in pixels. */
@@ -113,18 +117,29 @@ internal class ConversationTailEntrance internal constructor(
      */
     internal var tailReached: () -> Boolean = { true }
 
+    /** A continuing run's single avatar stays at the tail while its new row rises behind it. */
+    internal fun senderAvatarTranslationY(itemId: String): Float =
+        if (itemId == enteringItemId && itemId != claimedEnteringItemId) -(pendingDistancePx + shiftPx) else 0f
+
     /** Starts the motion from the entering row's first measure at the tail, once per row. */
     fun onEnteringRowMeasured(
         itemId: String,
         heightPx: Int,
     ) {
         val pendingStart = motionEnabled && itemId == enteringItemId && startedForItemId != itemId
-        if (!pendingStart || !tailReached()) return
+        if (!pendingStart) return
+        val distancePx = heightPx + rowSpacingPx
+        if (!tailReached()) {
+            // The new row already owns the avatar, but is still below the old row in the composer padding.
+            pendingDistancePx = distancePx
+            return
+        }
+        pendingDistancePx = 0f
         startedForItemId = itemId
         // Written during layout and read only while drawing, so the very frame
         // that lays the row out already draws everything shifted, with no jump.
         // Accumulate any in-flight shift so overlapping tail arrivals keep older rows continuous.
-        val startPx = shiftPx + heightPx + rowSpacingPx
+        val startPx = shiftPx + distancePx
         shiftPx = startPx
         animation?.cancel()
         animation =
