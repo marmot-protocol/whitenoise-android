@@ -30,6 +30,12 @@ class AgentButtonFaceScreenshotTest : ShotsComposeV2Test() {
     /** The same faces in AMOLED, right-to-left and a large font: the rear mark and its cut move to the other side. */
     @Test fun statesAmoledRtlLarge() = recordStates(dark = true, rtl = true, fontScale = 1.3f, "amoled_rtl_large")
 
+    /** Same-lab, same-initial, same-color pair across front, behind, target ring and color fallback (light). */
+    @Test fun sameLabPairLight() = recordPair(dark = false, rtl = false, fontScale = 1f, "light")
+
+    /** The same same-lab pair in AMOLED, right-to-left and a large font. */
+    @Test fun sameLabPairAmoledRtlLarge() = recordPair(dark = true, rtl = true, fontScale = 1.3f, "amoled_rtl_large")
+
     /** The front agent stays for 1.5 s after it stops, then the button falls back to the shared mark. */
     @Test fun frontHoldEndsAtItsDeadline() {
         var entries by mutableStateOf(listOf(codexWorking, claude))
@@ -114,6 +120,42 @@ class AgentButtonFaceScreenshotTest : ShotsComposeV2Test() {
             }
         }
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/agent_button_states_$suffix.png")
+    }
+
+    /** Records same-lab, same-initial, same-color agents across front, behind, ringed target and color fallback. */
+    private fun recordPair(
+        dark: Boolean,
+        rtl: Boolean,
+        fontScale: Float,
+        suffix: String,
+    ) {
+        // Keys "b2" and "22" hash to the same AvatarPalette color, so marks must differ without relying on key hash.
+        val code = entry("Claude Code", "b2", AgentLab.Anthropic, AgentStatus.Working)
+        val reviewer = entry("Claude Reviewer", "22", AgentLab.Anthropic, AgentStatus.Working)
+        val coder = entry("Claude Coder", "22", AgentLab.Anthropic, AgentStatus.Working)
+        val faces =
+            listOf(
+                agentButtonFace(listOf(code, reviewer), held = code.pubkeyHex),
+                agentButtonFace(listOf(code, reviewer), held = reviewer.pubkeyHex),
+                agentButtonFace(
+                    listOf(
+                        code.copy(status = AgentStatus.Idle, targeted = true),
+                        reviewer.copy(status = AgentStatus.Idle),
+                    ),
+                ),
+                agentButtonFace(listOf(reviewer, code.copy(targeted = true)), held = reviewer.pubkeyHex),
+                agentButtonFace(listOf(code, coder), held = code.pubkeyHex),
+            )
+        composeRule.setFeatureShotSurface(darkTheme = dark, amoled = dark, fontScale = fontScale, rtl = rtl) {
+            Row(Modifier.padding(8.dp).testTag(TAG)) {
+                faces.forEach { face ->
+                    AgentSelectorButton(face, expanded = false, onClick = {}, agentCount = 2)
+                }
+            }
+        }
+        composeRule
+            .onNodeWithTag(TAG)
+            .captureRoboImage("src/test/snapshots/agent_button_same_lab_pair_$suffix.png")
     }
 
     /** Shows the live selector for whatever [entries] returns, so tests can change the agents between clock steps. */
