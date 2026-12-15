@@ -49,36 +49,71 @@ private fun disambiguateInitialGroup(
     out: MutableMap<String, AgentFallbackMark>,
 ) {
     val twoWordByKey = group.associate { it.pubkeyHex to twoWordMonogram(it.name) }
-    val byResolvedMonogram = group.groupBy { twoWordByKey[it.pubkeyHex] ?: baseInitial }
-    val paletteByKey = mutableMapOf<String, Int>()
-    for (subgroup in byResolvedMonogram.values) {
+    val resolvedByKey = group.associate { it.pubkeyHex to (twoWordByKey[it.pubkeyHex] ?: baseInitial) }
+    val byResolvedMonogram = group.groupBy { resolvedByKey.getValue(it.pubkeyHex) }
+    val paletteSize = AvatarPalette.colors.size
+    val takenMarks =
+        byResolvedMonogram.values
+            .filter { it.size == 1 }
+            .mapTo(mutableSetOf()) { singleton ->
+                val entry = singleton.single()
+                val preferred = avatarPaletteIndex(entry.pubkeyHex.hashCode(), paletteSize)
+                resolvedByKey.getValue(entry.pubkeyHex) to preferred
+            }
+    val resolvedMarks = mutableMapOf<String, AgentFallbackMark>()
+    for ((monogram, subgroup) in byResolvedMonogram.entries.sortedBy { it.key }) {
         if (subgroup.size > 1) {
-            assignDistinctPaletteIndices(subgroup, paletteByKey)
+            assignDistinctSubgroupMarks(baseInitial, monogram, subgroup, takenMarks, resolvedMarks)
         }
     }
     for (entry in group) {
-        val monogram = twoWordByKey[entry.pubkeyHex]
-        val paletteIndex = paletteByKey[entry.pubkeyHex]
-        if (monogram != null || paletteIndex != null) {
-            out[entry.pubkeyHex] = AgentFallbackMark(monogram = monogram, paletteIndex = paletteIndex)
-        }
+        val mark =
+            resolvedMarks[entry.pubkeyHex]
+                ?: twoWordByKey[entry.pubkeyHex]?.let { AgentFallbackMark(monogram = it) }
+        if (mark != null) out[entry.pubkeyHex] = mark
     }
 }
 
-private fun assignDistinctPaletteIndices(
+private fun assignDistinctSubgroupMarks(
+    baseInitial: String,
+    subgroupMonogram: String,
     subgroup: List<AgentSelectorEntry>,
-    out: MutableMap<String, Int>,
+    takenMarks: MutableSet<Pair<String, Int>>,
+    out: MutableMap<String, AgentFallbackMark>,
 ) {
     val paletteSize = AvatarPalette.colors.size
-    val used = mutableSetOf<Int>()
+    val usedCount = IntArray(paletteSize)
     for (entry in subgroup.sortedBy { it.pubkeyHex }) {
         val preferred = avatarPaletteIndex(entry.pubkeyHex.hashCode(), paletteSize)
+        val minCount = usedCount.min()
         val chosen =
-            (0 until paletteSize).map { (preferred + it) % paletteSize }.firstOrNull { it !in used }
-                ?: preferred
-        used.add(chosen)
-        out[entry.pubkeyHex] = chosen
+            (0 until paletteSize)
+                .map { (preferred + it) % paletteSize }
+                .first { usedCount[it] == minCount }
+        val reuseTier = usedCount[chosen]
+        usedCount[chosen] = reuseTier + 1
+        val finalMonogram =
+            if (reuseTier == 0 && (subgroupMonogram to chosen) !in takenMarks) {
+                subgroupMonogram
+            } else {
+                nextOverflowMonogram(baseInitial, reuseTier + 1, chosen, takenMarks)
+            }
+        takenMarks.add(finalMonogram to chosen)
+        out[entry.pubkeyHex] = AgentFallbackMark(monogram = finalMonogram, paletteIndex = chosen)
     }
+}
+
+private fun nextOverflowMonogram(
+    baseInitial: String,
+    startNumber: Int,
+    paletteIndex: Int,
+    takenMarks: Set<Pair<String, Int>>,
+): String {
+    var number = startNumber.coerceAtLeast(2)
+    while (("$baseInitial$number" to paletteIndex) in takenMarks) {
+        number += 1
+    }
+    return "$baseInitial$number"
 }
 
 /**

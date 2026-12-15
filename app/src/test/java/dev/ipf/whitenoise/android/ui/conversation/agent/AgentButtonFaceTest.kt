@@ -219,6 +219,64 @@ class AgentButtonFaceTest {
         assertNull(face.fallbackMark(reviewer))
     }
 
+    /**
+     * Six pictureless same-lab agents with identical two-word initials ("CC") exhaust the five-color palette.
+     * Even when default indices are 0, 0, 0, 0, 0, 1 and only the second and sixth agents work, every agent keeps a
+     * stable, pairwise-distinct (monogram, color) mark in front, behind, and inside the target ring.
+     */
+    @Test
+    fun sixSameLabSameInitialAgentsRemainDistinctWhenPaletteOverflows() {
+        val paletteSize = AvatarPalette.colors.size
+        val keysWithZero = keysForPaletteIndex(0, paletteSize, count = 5)
+        val sixthKey = keysForPaletteIndex(1, paletteSize, count = 1, after = keysWithZero.last()).single()
+        val orderedKeys = keysWithZero + sixthKey
+        assertEquals(orderedKeys.sorted(), orderedKeys)
+        assertEquals(listOf(0, 0, 0, 0, 0, 1), orderedKeys.map { avatarPaletteIndex(it.hashCode(), paletteSize) })
+
+        val agents =
+            orderedKeys.mapIndexed { index, key ->
+                entry("Claude Code", AgentLab.Anthropic, key = key).copy(
+                    status = if (index == 1 || index == 5) AgentStatus.Working else AgentStatus.Idle,
+                    targeted = index == 5,
+                )
+            }
+        val forward = agentButtonFace(agents, held = agents[1].pubkeyHex)
+        val reversed = agentButtonFace(agents.reversed(), held = agents[1].pubkeyHex)
+
+        val resolvedPairs =
+            agents.map { agent ->
+                val mark = checkNotNull(forward.fallbackMark(agent))
+                assertEquals(mark, reversed.fallbackMark(agent))
+                checkNotNull(mark.monogram) to checkNotNull(mark.paletteIndex)
+            }
+        assertEquals(agents.size, resolvedPairs.toSet().size)
+        val secondMark = checkNotNull(forward.fallbackMark(agents[1]))
+        val sixthMark = checkNotNull(forward.fallbackMark(agents[5]))
+        assertNotEquals(secondMark.monogram to secondMark.paletteIndex, sixthMark.monogram to sixthMark.paletteIndex)
+        assertEquals("CC", secondMark.monogram)
+        assertEquals("C2", sixthMark.monogram)
+        assertEquals(agents[1], forward.shown)
+        assertEquals(agents[5], forward.behind)
+    }
+
+    private fun keysForPaletteIndex(
+        targetIndex: Int,
+        paletteSize: Int,
+        count: Int,
+        after: String = "",
+    ): List<String> {
+        val matches = mutableListOf<String>()
+        var n = 1
+        while (matches.size < count) {
+            val candidate = "%064x".format(n)
+            if (candidate > after && avatarPaletteIndex(candidate.hashCode(), paletteSize) == targetIndex) {
+                matches.add(candidate)
+            }
+            n += 1
+        }
+        return matches
+    }
+
     /** An idle agent named [name] from [lab], keyed by [key] or its padded name. */
     private fun entry(
         name: String,
