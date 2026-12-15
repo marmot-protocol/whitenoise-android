@@ -7,7 +7,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -31,10 +30,12 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.SettingSource
+import dev.ipf.whitenoise.android.state.WIDE_GROUP_MESSAGES
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.settings.settingSourceDescription
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -81,19 +82,28 @@ class GroupAdvancedSettingsIconsTest {
         assertRoleCount(Role.Button, EXPECTED_BUTTON_ROWS)
     }
 
-    /** The glyphs are decorative; only a scoped setting's source icon speaks, naming where its value comes from. */
+    /**
+     * The glyphs are decorative. Only the Wide group messages row speaks, once, naming where its value comes from;
+     * with nothing set anywhere that is the device level.
+     */
     @Test fun decorativeIconsAddNoDescription() {
         render()
-        val sourceCues = SettingSource.entries.map { context.getString(settingSourceDescription(it)) }
-        val descriptions =
-            composeRule
-                .onAllNodes(inAdvancedGroup(SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription)))
-                .fetchSemanticsNodes()
-                .flatMap { it.config[SemanticsProperties.ContentDescription] } - sourceCues.toSet()
-        assert(descriptions.isEmpty()) {
-            "Chat settings group icons should be decorative, found: $descriptions"
-        }
+        val scopedRow = hasTestTag(SCOPED_ROW_TAG).let { it or hasAnyAncestor(it) }
+        val described = SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription)
+
+        assertEquals(
+            listOf(context.getString(settingSourceDescription(SettingSource.Factory))),
+            descriptions(inAdvancedGroup(described and scopedRow)),
+        )
+        assertEquals(emptyList<String>(), descriptions(inAdvancedGroup(described and !scopedRow)))
     }
+
+    /** Every content description that the merged nodes matching [matcher] expose. */
+    private fun descriptions(matcher: SemanticsMatcher): List<String> =
+        composeRule
+            .onAllNodes(matcher)
+            .fetchSemanticsNodes()
+            .flatMap { it.config[SemanticsProperties.ContentDescription] }
 
     /** Counts the merged rows of the Advanced group that report [role]. */
     private fun assertRoleCount(
@@ -213,6 +223,7 @@ class GroupAdvancedSettingsIconsTest {
         const val SELF_HEX = "self-a"
         const val GROUP_HEX = "group-a"
         const val ADVANCED_GROUP_TAG = "chat_info.actions"
+        val SCOPED_ROW_TAG = chatSettingRowTag(WIDE_GROUP_MESSAGES)
 
         /**
          * Sounds & notifications, Chat bubble colors, Wide group messages, Reading & language, and
