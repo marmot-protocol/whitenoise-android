@@ -4,22 +4,63 @@ import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
+import androidx.lifecycle.SavedStateHandle
+import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
+import dev.ipf.marmotkit.BlockListSnapshotFfi
+import dev.ipf.marmotkit.BlockedUserFfi
+import dev.ipf.marmotkit.ChatConversationKindFfi
+import dev.ipf.marmotkit.ChatListRowActionsFfi
+import dev.ipf.marmotkit.ConversationPresentationFfi
+import dev.ipf.marmotkit.PresentationResolutionFfi
+import dev.ipf.marmotkit.PresentationSourceFfi
+import dev.ipf.marmotkit.PresentationTextFfi
+import dev.ipf.marmotkit.PresentedChatRowFfi
+import dev.ipf.marmotkit.SelectedAvatarFfi
+import dev.ipf.marmotkit.SelectedChatPreviewFfi
 import dev.ipf.whitenoise.android.MainActivity
 import dev.ipf.whitenoise.android.ManualDeviceFixture
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.state.AppPhase
+import dev.ipf.whitenoise.android.state.AppText
+import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
+import dev.ipf.whitenoise.android.state.ChatsController
+import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
+import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.WarmResumeRenderedSurface
 import dev.ipf.whitenoise.android.state.WarmResumeTrace
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
+import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.memberRecordsFromIds
+import dev.ipf.whitenoise.android.state.notificationChatListRow
+import dev.ipf.whitenoise.android.state.stageInboundShareForFirstFrame
+import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
+import dev.ipf.whitenoise.android.ui.navigation.StagedShareOpenEffect
+import dev.ipf.whitenoise.android.ui.navigation.explicitShareTargetEligibility
+import dev.ipf.whitenoise.android.ui.navigation.openAfterStagedShare
 import dev.ipf.whitenoise.android.ui.share.SHARE_CHAT_PICKER_SCREEN_TEST_TAG
+import dev.ipf.whitenoise.android.ui.share.ShareChatPickerFullScreenContent
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
@@ -29,6 +70,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** Repeated external shares reuse one task, keep only the newest request and draw the picker before returning. */
 @PullRequestDeviceSmoke
@@ -36,6 +78,212 @@ import org.junit.runner.RunWith
 class InboundShareTaskReuseDeviceTest {
     @get:Rule
     val composeRule = createEmptyComposeRule()
+
+    /** Taps an account-wide result and confirms that the saved text opens on the selected group. */
+    @Test
+    fun selectingAnOlderGroupStagesOneDraftAndOpensThatGroup() {
+        val account = ConversationTimelineTestIds.ACCOUNT_REF
+        val target = presentedShareTarget(direct = false)
+        val group = target.row.groupIdHex
+        val opened = CopyOnWriteArrayList<String>()
+        val visible = mutableStateOf(true)
+        val payload = SharePayload(text = "Older group draft", streamUris = emptyList(), intentMimeType = "text/plain")
+        withStagedShare(target) { controller, holder, scenario ->
+            val app = controller.appState
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    WhiteNoiseTheme {
+                        StagedShareOpenEffect(app, controller, holder) { opened += it.group.groupIdHex }
+                        if (visible.value) {
+                            ShareChatPickerFullScreenContent(
+                                appState = app,
+                                payload = payload,
+                                onDismiss = { visible.value = false },
+                                onStage = { owner, ids ->
+                                    val eligible = controller.explicitShareTargetEligibility(owner, ids)
+                                    val staged =
+                                        app.stageInboundShareForFirstFrame(owner, ids, payload) {
+                                            eligible?.invoke() == true
+                                        }
+                                    if (staged) holder.openAfterStagedShare(app, "group-share", owner, ids)
+                                    staged
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            tapOlderGroup(target.row.title)
+            composeRule.waitUntil(timeoutMillis = TIMEOUT_MILLIS) {
+                !visible.value && (opened.isNotEmpty() || app.toast != null)
+            }
+            composeRule.runOnIdle {
+                assertEquals(payload.text, app.draftStore.get(account, group))
+                assertEquals(listOf(group), opened.toList())
+                assertNull(app.toast)
+            }
+        }
+    }
+
+    /** Uses touch input on the production picker row and its localized confirmation button. */
+    private fun tapOlderGroup(title: String) {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val confirm = context.resources.getQuantityString(R.plurals.share_to_chats_count, 1, 1)
+        for (text in listOf(title, confirm)) {
+            composeRule.waitUntil(timeoutMillis = TIMEOUT_MILLIS) {
+                composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText(text).assertIsDisplayed().performTouchInput { click() }
+        }
+    }
+
+    /** The staged picker handoff resolves its first DM peer and opens once without adding it to the retained list. */
+    @Test
+    fun stagedPickerOpensAnOlderChatOutsideTheLoadedWindow() = verifyStagedDm(blocked = false)
+
+    /** A pending share cannot open a peer blocked by the destination account. */
+    @Test
+    fun stagedPickerRejectsAPeerBlockedByTheFirstSnapshot() = verifyStagedDm(blocked = true)
+
+    /** Delays the first block snapshot until the target DM has resolved its peer. */
+    private fun verifyStagedDm(blocked: Boolean) {
+        val account = ConversationTimelineTestIds.ACCOUNT_REF
+        val target = presentedShareTarget()
+        val group = target.row.groupIdHex
+        val peer = "bc".repeat(32)
+        val opened = CopyOnWriteArrayList<Pair<String, String?>>()
+        withStagedShare(target, peer) { controller, holder, scenario ->
+            val app = controller.appState
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    StagedShareOpenEffect(app, controller, holder) {
+                        opened += it.group.groupIdHex to it.otherMemberAccount
+                    }
+                    LaunchedEffect(Unit) {
+                        holder.openAfterStagedShare(app, "device-share", account, listOf(group))
+                    }
+                }
+            }
+            composeRule.waitUntil(timeoutMillis = TIMEOUT_MILLIS) {
+                composeRule.runOnUiThread { controller.hasMemberSnapshot(group) }
+            }
+            composeRule.runOnIdle {
+                assertTrue(opened.isEmpty())
+                assertNull(app.toast)
+                assertEquals(group, holder.pendingStagedShareOpen?.groupIdHex)
+                val block = BlockedUserFfi(peer, isPrivate = false, createdAtMs = 1L)
+                val users = if (blocked) listOf(block) else emptyList()
+                app.runtimeMirrors.blocks.install(BlockListSnapshotFfi(0uL, users), accountRef = account)
+            }
+            composeRule.waitUntil(timeoutMillis = TIMEOUT_MILLIS) { opened.isNotEmpty() || app.toast != null }
+            composeRule.runOnIdle {
+                if (blocked) {
+                    assertTrue(opened.isEmpty())
+                    assertEquals(
+                        AppText.Resource(R.string.toast_notification_conversation_unavailable),
+                        app.toast?.title,
+                    )
+                } else {
+                    assertEquals(listOf(group to peer), opened.toList())
+                    assertNull(app.toast)
+                }
+            }
+        }
+    }
+
+    /** Mounts a share on a real activity and keeps the selected chat outside the controller's window. */
+    private fun withStagedShare(
+        target: PresentedChatRowFfi,
+        peer: String? = null,
+        verify: (ChatsController, MainShellStateHolder, ActivityScenario<ComponentActivity>) -> Unit,
+    ) {
+        val account = ConversationTimelineTestIds.ACCOUNT_REF
+        val app = stagedShareApp(target, account)
+        val holder = composeRule.runOnUiThread { MainShellStateHolder(app, SavedStateHandle()) }
+        val controller =
+            composeRule.runOnUiThread {
+                ChatsController(app, account) { _, _ ->
+                    val self = ConversationTimelineTestIds.ACCOUNT_ID
+                    if (peer == null) emptyList() else memberRecordsFromIds(listOf(self, peer), self)
+                }.apply {
+                    isLoading = false
+                    app.attachChatsController(this)
+                }
+            }
+        try {
+            ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+                verify(controller, holder, scenario)
+                composeRule.runOnIdle {
+                    assertNull(holder.pendingStagedShareOpen)
+                    assertTrue(controller.forwardTargets().isEmpty())
+                }
+            }
+        } finally {
+            composeRule.runOnUiThread {
+                app.attachChatsController(null)
+                holder.release()
+                controller.onCleared()
+                app.mutationsScope.cancel()
+            }
+        }
+    }
+
+    /** Exposes one chat to the picker and keyed lookup while keeping the loaded window empty. */
+    private fun stagedShareApp(
+        target: PresentedChatRowFfi,
+        account: String,
+    ): WhiteNoiseAppState {
+        val app =
+            conversationTimelineTestAppState(
+                ScriptedConversationLiveSubscriptions(emptyList(), conversationTimelineTestGroup()).subscriptions,
+                inMemoryShareDrafts = true,
+            )
+        app.liveSubscriptionOverrides.chatList =
+            ChatListLiveSubscriptions(
+                openChatListWindow = { _, _ -> error("The retained window is already loaded") },
+                openChats = { _, _ -> error("The retained window is already loaded") },
+                presentedChatList = { owner, _ -> if (owner == account) listOf(target) else emptyList() },
+                presentedRowByGroup = { owner, id ->
+                    target.takeIf { owner == account && id == target.row.groupIdHex }
+                },
+            )
+        return app
+    }
+
+    /** Builds a group or a DM whose peer must be resolved from membership. */
+    private fun presentedShareTarget(direct: Boolean = true): PresentedChatRowFfi {
+        val group = notificationChatListRow()
+        val row = if (direct) group.copy(groupName = "", conversationKind = ChatConversationKindFfi.DIRECT) else group
+        val fallback = PresentationSourceFfi.GROUP_FALLBACK
+        return PresentedChatRowFfi(
+            row = row,
+            draftVersion = null,
+            preview = SelectedChatPreviewFfi.Empty,
+            avatarAsset = null,
+            presentation =
+                ConversationPresentationFfi(
+                    title = PresentationTextFfi.Literal(row.title),
+                    avatar = SelectedAvatarFfi.Placeholder(row.groupIdHex, fallback),
+                    titleSource = fallback,
+                    avatarSource = fallback,
+                    peerId = null,
+                    resolution = PresentationResolutionFfi.FALLBACK,
+                ),
+            actions =
+                ChatListRowActionsFfi(
+                    canMarkRead = false,
+                    canMarkUnread = false,
+                    canPin = false,
+                    canUnpin = false,
+                    canMute = false,
+                    canUnmute = false,
+                    canArchive = false,
+                    canRestore = false,
+                    canStartLeave = false,
+                    canDeleteLocal = false,
+                ),
+        )
+    }
 
     /**
      * Uses external intents, background return and activity recreation to verify one task and newest-request ownership.

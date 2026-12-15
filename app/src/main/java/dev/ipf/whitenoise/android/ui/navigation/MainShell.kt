@@ -375,6 +375,7 @@ internal fun MainShell(
     }
 
     fun commitExplicitConversationOpen(chatId: String) {
+        shellStateHolder.pendingStagedShareOpen = null
         supersedePendingTtsDestinationNavigation()
         shellNavState =
             reduceShellNavigation(
@@ -442,7 +443,10 @@ internal fun MainShell(
             )
         }
     val visibleShareRequest = preparedShareRequest ?: shellStateHolder.pendingShareRequest.value
-    val ownsShare = { id: String -> shellStateHolder.visibleShareRequest?.requestId == id }
+    val shareRuntime = appState.runtimeGeneration
+    val ownsShare = { id: String ->
+        shellStateHolder.visibleShareRequest?.requestId == id && appState.runtimeGeneration == shareRuntime
+    }
     val chatsActive = {
         appState.canShareFromChats(shellStateHolder.sectionState.sectionName, selectedChat) &&
             quickAccountSwitchTransition == null &&
@@ -680,22 +684,13 @@ internal fun MainShell(
         onAppUpdateTapHandled(tap)
     }
 
-    val openChatForShare: (List<ChatListItem>, String) -> Boolean = { allChats, groupIdHex ->
-        val item = allChats.firstOrNull { it.group.groupIdHex.equals(groupIdHex, ignoreCase = true) }
-        if (item == null) {
-            false
-        } else {
-            chatListReturnHeadSnap = resetChatListReturnHeadSnap()
-            commitExplicitConversationOpen(item.group.groupIdHex)
-            selectedChatJustCreated = false
-            selectedChatOpenedAsDmHint = false
-            shellNav(ShellNavEvent.JumpToConversation(routeOf(item, ConversationOpenContext())))
-            true
-        }
+    val openChatForShare: (ChatListItem) -> Unit = { item ->
+        chatListReturnHeadSnap = resetChatListReturnHeadSnap()
+        commitExplicitConversationOpen(item.group.groupIdHex)
+        selectedChatJustCreated = false
+        selectedChatOpenedAsDmHint = false
+        shellNav(ShellNavEvent.JumpToConversation(routeOf(item, ConversationOpenContext())))
     }
-
-    val openAfterStagedShare =
-        stagedShareChatOpener(appState, chatsController, shellStateHolder, openChatForShare)
 
     val stageShareToChats:
         suspend (ShareRequest, String, List<String>) -> Boolean =
@@ -715,7 +710,7 @@ internal fun MainShell(
                 if (ownsShare(request.requestId)) appState.presentExplicitShareRejection(accountRef, targetsEligible)
                 return@stageShare false
             }
-            openAfterStagedShare(request.requestId, accountRef, groupIds)
+            shellStateHolder.openAfterStagedShare(appState, request.requestId, accountRef, groupIds)
             true
         }
 
@@ -782,11 +777,12 @@ internal fun MainShell(
         if (!chatListReady) return@LaunchedEffect
         val directGroupId = inboundDirectGroupId
         if (directGroupId != null) {
+            val directTargets = listOf(directGroupId)
             val stagingResult =
                 runCatchingCancellable {
                     appState.stageInboundShareForFirstFrame(
                         accountRef = accountRef,
-                        targetGroupIds = listOf(directGroupId),
+                        targetGroupIds = directTargets,
                         payload = request.payload,
                         isDestinationEligible = {
                             shellStateHolder.areEligibleShareTargets(accountRef, appState.runtimeGeneration, it)
@@ -796,12 +792,13 @@ internal fun MainShell(
                 }
             if (stagingResult.getOrDefault(false)) {
                 clearSharePickerRequest()
-                openAfterStagedShare(request.requestId, accountRef, listOf(directGroupId))
+                val target = chatsController.retainedShareTarget(directGroupId)
+                appState.finishStagedShareOpen(target, 0, openChatForShare)
             } else if (ownsShare(request.requestId)) {
                 if (shellStateHolder.promoteInboundShareRequest(request, persisted)) onShareRequestHandled(request)
                 when {
                     stagingResult.isFailure -> appState.present(R.string.share_import_storage)
-                    shellStateHolder.isEligibleShareTarget(accountRef, appState.runtimeGeneration, directGroupId) ->
+                    shellStateHolder.areEligibleShareTargets(accountRef, shareRuntime, directTargets) ->
                         appState.present(R.string.toast_notification_account_unavailable)
                 }
             }
@@ -903,6 +900,9 @@ internal fun MainShell(
         shellStateHolder.pendingStagedShareOpen = null
         shellNav(ShellNavEvent.OpenSettings(SettingsDetail.Account))
     }
+
+    // A preloaded destination can resolve immediately. Let the account reset run before opening it.
+    StagedShareOpenEffect(appState, chatsController, shellStateHolder, openChatForShare)
 
     // Return the UI to the active spoken passage without touching playback.
     // Re-resolve the passage at every routing boundary so a sentence/message

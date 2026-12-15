@@ -7,7 +7,13 @@ import dev.ipf.whitenoise.android.state.ChatListItem
  * the section, because master's section writes are ignored then.
  */
 internal fun MainShellStateHolder.dispatchShellNav(event: ShellNavEvent) {
-    if (event !is ShellNavEvent.SectionOnly || sectionState.hasOwner) shellNavigator.dispatch(event)
+    if (event !is ShellNavEvent.SectionOnly || sectionState.hasOwner) {
+        // Retire a share even if the user leaves its destination before the chat list has loaded.
+        val leavesTarget =
+            event is ShellNavEvent.AccountSwitched && event.previous == pendingStagedShareOpen?.accountRef
+        if (leavesTarget || event is ShellNavEvent.OpenSettings) pendingStagedShareOpen = null
+        shellNavigator.dispatch(event)
+    }
     auditShellRoute(event.eventName)
 }
 
