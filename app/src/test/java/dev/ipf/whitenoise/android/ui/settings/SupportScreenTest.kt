@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import android.content.Context
-import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,7 +41,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -278,13 +276,11 @@ class SupportScreenTest {
         composeRule.runOnIdle { stack = settingsChain(SettingsDetail.About) }
         composeRule.onNodeWithTag("about.licenses").performScrollTo().performClick()
         composeRule.runOnIdle { assertEquals(settingsChain(SettingsDetail.Licenses), stack) }
+        // Cache the bundled notices first, so the notice page resolves on its first frame instead of after a read off Main.
+        readOpenSourceNotices(context.resources)
         composeRule.runOnIdle { stack = stack + ShellRoute.Settings(SettingsDetail.LicenseNotice, "missing") }
-        // A notice this build does not bundle returns to the list, then Back leaves the list for About. The notices
-        // load off Main unless an earlier test cached them, so run the main looper to let that load come back.
-        composeRule.waitUntil(5_000) {
-            shadowOf(Looper.getMainLooper()).idle()
-            stack.last().detail == SettingsDetail.Licenses
-        }
+        // A notice this build does not bundle returns to the list, then Back leaves the list for About.
+        composeRule.waitUntil(5_000) { stack.last().detail == SettingsDetail.Licenses }
         composeRule.onNodeWithContentDescription(back).performClick()
         composeRule.runOnIdle { assertEquals(settingsChain(SettingsDetail.About), stack) }
     }
