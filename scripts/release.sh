@@ -474,8 +474,7 @@ for flavor in "${BUILD_FLAVORS[@]}"; do
       # Keep the short SHA in the final name: this rename is the terminal
       # naming step, and a date-only name makes same-day builds collide
       # (issue #992).
-      # Signed staging may build an ancestor of GITHUB_SHA; Gradle names it the same way.
-      short_sha="${STAGING_SOURCE_SHA:-${GITHUB_SHA:-}}"
+      short_sha="${GITHUB_SHA:-}"
       short_sha="${short_sha:0:7}"
       if [[ -z "$short_sha" ]]; then
         short_sha="$(git rev-parse --short=7 HEAD 2>/dev/null || echo local)"

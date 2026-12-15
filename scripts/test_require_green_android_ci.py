@@ -246,7 +246,7 @@ class GreenAndroidCiTest(unittest.TestCase):
                          ['gh', 'api', '--paginate', '--slurp', f'repos/{ci.REPOSITORY}/actions/runs/8/jobs'])
 
     def test_transient_api_error_remains_pending_and_auth_failure_stops(self):
-        for detail, error in ((b'gh: bad gateway (HTTP 502)', ci.PendingAndroidCi),
+        for detail, error in ((b'gh: bad gateway (HTTP 502)', ci.TransientApiError),
                               (b'gh: forbidden (HTTP 403)', ValueError)):
             failure = subprocess.CalledProcessError(1, ['gh'], stderr=detail)
             with self.subTest(detail=detail), patch.object(ci.subprocess, 'check_output', side_effect=failure):
@@ -290,19 +290,21 @@ class ScheduledFallbackTest(unittest.TestCase):
         def check(branch, source):
             self.assertEqual(branch, 'develop')
             outcome = outcomes[source]
+            if isinstance(outcome, list):
+                outcome = outcome.pop(0)
             if isinstance(outcome, Exception):
                 raise outcome
             return outcome
         with patch.object(ci, 'require_green', side_effect=check) as gate, \
                 patch.object(ci, 'first_parent_history', return_value=list(history)) as walk, \
                 patch.object(ci, 'recent_green_sources', return_value=set(recent)), \
-                patch.object(ci, 'ci_active', return_value=active), \
+                patch.object(ci, 'ci_active', return_value=active) as activity, \
                 patch.object(ci.time, 'monotonic', side_effect=[0, 1, 2, 3]), \
                 patch.object(ci.time, 'sleep') as sleep, patch('builtins.print'):
             try:
                 return ci.select_green('develop', SHA, wait, 50)
             finally:
-                self.gate, self.walk, self.sleep = gate, walk, sleep
+                self.gate, self.walk, self.sleep, self.activity = gate, walk, sleep, activity
 
     def test_green_head_is_built_without_reading_history(self):
         self.assertEqual(self.select({SHA: GREEN}), (SHA, GREEN))
@@ -333,6 +335,28 @@ class ScheduledFallbackTest(unittest.TestCase):
         walk.assert_not_called()
         # A head whose run is still active when the budget ends falls back like a cancelled one.
         self.assertEqual(self.select(outcomes, active=True, wait=0), (OLDER, 10))
+
+    def test_temporary_api_error_on_the_head_is_retried_not_a_fallback(self):
+        """An API outage says nothing about the head's run, so a green head still wins."""
+        outage = ci.TransientApiError('GitHub CI evidence temporarily unavailable: HTTP 502')
+        self.assertEqual(self.select({SHA: [outage, GREEN], OLDER: 10}, wait=3600), (SHA, GREEN))
+        self.sleep.assert_called_once_with(30)
+        self.activity.assert_not_called()
+        self.walk.assert_not_called()
+        # An outage that outlasts the wait fails the run instead of building an older commit.
+        with self.assertRaises(ci.TransientApiError):
+            self.select({SHA: outage, OLDER: 10}, wait=0)
+        self.walk.assert_not_called()
+
+    def test_temporary_api_error_on_an_ancestor_is_retried_never_skipped(self):
+        """A green ancestor hit by an outage is retried; a lasting outage fails rather than skipping it."""
+        outage = ci.TransientApiError('GitHub CI evidence request timed out')
+        self.assertEqual(self.select({SHA: RED, OLDER: [outage, 10], OLDEST: 11}), (OLDER, 10))
+        self.sleep.assert_called_once_with(30)
+        with self.assertRaises(ci.TransientApiError):
+            self.select({SHA: RED, OLDER: outage, OLDEST: 11})
+        self.assertEqual([call.args[1] for call in self.gate.call_args_list], [SHA, OLDER, OLDER, OLDER])
+        self.assertEqual(self.sleep.call_count, 2)
 
     def test_only_recent_green_ancestors_are_checked(self):
         """Ancestors without a recent successful run are skipped without API calls."""

@@ -36,6 +36,10 @@ class PendingAndroidCi(ValueError):
     """Exact-commit CI evidence is temporarily unavailable."""
 
 
+class TransientApiError(PendingAndroidCi):
+    """A GitHub read failed temporarily, so the CI result itself is unknown."""
+
+
 class RedAndroidCi(ValueError):
     """The latest decisive full CI result for the exact commit is not green."""
 
@@ -48,11 +52,11 @@ def api(path, *, paginate=False):
             ['gh', 'api', *flags, f'repos/{REPOSITORY}/{path}'], stderr=subprocess.PIPE, timeout=30,
         )
     except subprocess.TimeoutExpired as error:
-        raise PendingAndroidCi('GitHub CI evidence request timed out') from error
+        raise TransientApiError('GitHub CI evidence request timed out') from error
     except subprocess.CalledProcessError as error:
         detail = (error.stderr or b'').decode(errors='replace').strip()
         if re.search(r'HTTP (429|5[0-9]{2})\b|i/o timeout|TLS handshake timeout|connection reset', detail, re.I):
-            raise PendingAndroidCi(f'GitHub CI evidence temporarily unavailable: {detail}') from error
+            raise TransientApiError(f'GitHub CI evidence temporarily unavailable: {detail}') from error
         raise ValueError(f'GitHub rejected the CI evidence request: {detail}') from error
     return json.loads(output)
 
@@ -205,17 +209,30 @@ def wait_for_green(branch, source, wait_seconds, *, while_active=False):
 
     With while_active, stop waiting as soon as no full CI run for the source is
     still queued or running, so a cancelled or absent run does not hold the
-    caller for the whole wait.
+    caller for the whole wait. A temporary GitHub API error says nothing about
+    the run, so it is retried until the deadline either way.
     """
     deadline = time.monotonic() + wait_seconds
     while True:
         try:
             return require_green(branch, source)
-        except PendingAndroidCi:
+        except PendingAndroidCi as error:
             remaining = deadline - time.monotonic()
-            if remaining <= 0 or (while_active and not ci_active(branch, source)):
+            if remaining <= 0 or (while_active and not isinstance(error, TransientApiError)
+                                  and not ci_active(branch, source)):
                 raise
             time.sleep(min(30, remaining))
+
+
+def require_green_retrying(branch, source, attempts=3, delay=30):
+    """Check one commit, retrying temporary API errors a bounded number of times."""
+    for attempt in range(1, attempts + 1):
+        try:
+            return require_green(branch, source)
+        except TransientApiError:
+            if attempt == attempts:
+                raise
+            time.sleep(delay)
 
 
 def ci_active(branch, source):
@@ -254,10 +271,14 @@ def select_green(branch, head, wait_seconds, fallback_ancestors):
     or absent result moves on to the ancestors, which are checked without
     waiting. Only ancestors with a recent successful run get the full check,
     which still rejects a newer red result for the same commit. Errors other
-    than red or pending evidence stop the selection.
+    than red or pending evidence stop the selection, and so does a temporary
+    API error that outlasts its retries: an unknown result must never make an
+    older commit win.
     """
     try:
         return head, wait_for_green(branch, head, wait_seconds, while_active=True)
+    except TransientApiError:
+        raise
     except (RedAndroidCi, PendingAndroidCi) as error:
         print(f'::warning title=Develop head is not green::{error}; checking earlier {branch} commits')
     history = first_parent_history(head, fallback_ancestors)
@@ -266,7 +287,9 @@ def select_green(branch, head, wait_seconds, fallback_ancestors):
         if source not in candidates:
             continue
         try:
-            return source, require_green(branch, source)
+            return source, require_green_retrying(branch, source)
+        except TransientApiError:
+            raise
         except (RedAndroidCi, PendingAndroidCi) as error:
             print(f'Skipping {source}: {error}')
     raise ValueError(

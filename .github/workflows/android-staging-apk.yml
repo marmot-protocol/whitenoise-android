@@ -105,8 +105,9 @@ jobs:
       pull-requests: read
     outputs:
       sha: ${{ needs.qualify.outputs.sha }}
-    # The qualified develop commit. Gradle, release.sh and the audit attestation
-    # read it instead of GITHUB_SHA, which GitHub does not let a workflow override.
+    # The qualified develop commit. GitHub does not let a workflow override
+    # GITHUB_SHA, so steps that run the checked-out tree's tools set it per command:
+    # a fallback commit from before this workflow change only reads GITHUB_SHA.
     env:
       STAGING_SOURCE_SHA: ${{ needs.qualify.outputs.sha }}
 
@@ -236,8 +237,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          .github/scripts/generate-audit-attestation.py \
-            app/src/staging/assets/whitenoise-audit-attestation-v1.json
+          attestation=app/src/staging/assets/whitenoise-audit-attestation-v1.json
+          GITHUB_SHA="$STAGING_SOURCE_SHA" .github/scripts/generate-audit-attestation.py "$attestation"
+          revision=$(jq -r .source_revision "$attestation")
+          if [[ "$revision" != "$STAGING_SOURCE_SHA" ]]; then
+            echo "::error title=Attestation names the wrong commit::source_revision $revision is not the built commit $STAGING_SOURCE_SHA" >&2
+            exit 1
+          fi
           {
             printf 'WHITENOISE_AUDIT_RUNTIME_REQUIRED=true\n'
             printf 'WHITENOISE_AUDIT_DATA_MODE=obfuscated_sensitive_data\n'
@@ -324,8 +330,31 @@ jobs:
           WHITENOISE_STAGING_PUSH_SERVER_PUBKEY_HEX: ${{ secrets.WHITENOISE_STAGING_PUSH_SERVER_PUBKEY_HEX }}
           WHITENOISE_PUSH_RELAY_HINT: ${{ secrets.WHITENOISE_PUSH_RELAY_HINT }}
         run: >-
-          ./scripts/release.sh --flavor staging --abi arm64-v8a
+          GITHUB_SHA="$STAGING_SOURCE_SHA" ./scripts/release.sh --flavor staging --abi arm64-v8a
           --gradle-init-script "$STAGING_INIT_SCRIPT"
+
+      # A fallback build runs the older commit's Gradle and release.sh. Refuse an
+      # APK whose name, version or embedded revision names any other commit.
+      - name: Require the built commit in the staging APK labels
+        shell: bash
+        run: |
+          set -euo pipefail
+          fail() {
+            echo "::error title=Staging APK names the wrong commit::$1; expected $STAGING_SOURCE_SHA" >&2
+            exit 1
+          }
+          short=${STAGING_SOURCE_SHA::7}
+          mapfile -t apks < <(find app/build/outputs/apk/stagingZapstore/release \
+            -maxdepth 1 -type f -name 'whitenoise-staging-v8a-release-*.apk' -print)
+          [[ ${#apks[@]} -eq 1 ]] || fail "expected one staging APK, found ${#apks[@]}"
+          [[ "${apks[0]}" == *"-$short.apk" ]] || fail "file name ${apks[0]##*/}"
+          version=$(apkanalyzer manifest version-name "${apks[0]}")
+          [[ "$version" =~ -staging-$short(-|$) ]] || fail "versionName $version"
+          mapfile -t revisions < <(find app/build -type f -name AppRevision.kt -ipath '*stagingzapstorerelease*')
+          (( ${#revisions[@]} > 0 )) || fail "no generated AppRevision"
+          for revision in "${revisions[@]}"; do
+            grep -Fqx "    const val FULL_SHA: String = \"$STAGING_SOURCE_SHA\"" "$revision" || fail "AppRevision $revision"
+          done
 
       - name: Verify transport-safe staging APK
         shell: bash
