@@ -53,6 +53,49 @@ internal class MessageHideSecureStore private constructor(
         }
     }
 
+    /** Moves hidden message IDs from [oldKey] to [newKey] as a union, throwing if Keystore is unavailable. */
+    @Synchronized
+    fun moveGroup(
+        oldKey: String,
+        newKey: String,
+    ): Set<String>? {
+        if (oldKey == newKey) return null
+        migrateLegacyLocked()
+        val current = secureStore.readAll(fresh = true)
+        val oldRaw = current[oldKey]
+        return if (oldRaw == null) {
+            null
+        } else {
+            val merged = decodeIds(current[newKey]) + decodeIds(oldRaw)
+            val encoded = encodeJsonStringSet(merged, sorted = true)
+            val updated =
+                if (encoded == null) {
+                    current - oldKey
+                } else {
+                    (current - oldKey) + (newKey to encoded)
+                }
+            val committed =
+                if (updated.isEmpty()) secureStore.clearDurably() else secureStore.replaceAllDurably(updated)
+            check(committed) { "hidden message move not saved" }
+            if (legacyPreferences.contains(oldKey)) legacyPreferences.edit().remove(oldKey).commit()
+            merged
+        }
+    }
+
+    /** Returns normalized group IDs with stored hidden messages for [accountPrefix]. */
+    @Synchronized
+    fun groupIdsForAccount(accountPrefix: String): Set<String> =
+        runCatching {
+            migrateLegacyLocked()
+            secureStore
+                .readAll()
+                .keys
+                .filter { it.startsWith(accountPrefix) }
+                .mapNotNullTo(mutableSetOf()) { key ->
+                    MessageHidePreferences.normalizedGroupId(key.removePrefix(accountPrefix))
+                }
+        }.getOrDefault(emptySet())
+
     @Synchronized
     fun removeMatchingDurably(
         throwOnCommitFailure: Boolean,
@@ -103,6 +146,10 @@ internal class MessageHideSecureStore private constructor(
         const val SECURE_PREFERENCES_NAME = "whitenoise.hidden_messages.keystore"
         private const val KEY_ALIAS = "whitenoise.hidden_messages.aes_gcm.v1"
         private val keyProviders = SecureStoreKeyProviderHolder(KEY_ALIAS)
+        private val dynamicKeyProvider =
+            object : SecureStoreKeyProvider {
+                override fun secretKey() = keyProviders.current.secretKey()
+            }
 
         fun create(
             context: Context,
@@ -115,7 +162,7 @@ internal class MessageHideSecureStore private constructor(
                 KeystoreSecureStore(
                     context = if (isDefault) app else null,
                     fileName = SECURE_PREFERENCES_NAME,
-                    keyProvider = keyProviders.current,
+                    keyProvider = dynamicKeyProvider,
                     cacheReads = true,
                     backingPreferences = if (isDefault) null else legacyPreferences,
                     rollbackOnFailedCommit = true,
@@ -128,7 +175,7 @@ internal class MessageHideSecureStore private constructor(
                 KeystoreSecureStore(
                     context = null,
                     fileName = SECURE_PREFERENCES_NAME,
-                    keyProvider = keyProviders.current,
+                    keyProvider = dynamicKeyProvider,
                     cacheReads = true,
                     backingPreferences = preferences,
                     rollbackOnFailedCommit = true,

@@ -192,6 +192,24 @@ internal object BubbleColorPreferences {
         return "$CHAT_PREFIX$account:$group:${side.preferenceSuffix}"
     }
 
+    internal fun chatGroupIds(
+        preferences: SharedPreferences,
+        accountRef: String?,
+    ): Set<String> {
+        val account = accountRef?.trim()?.takeIf { it.isNotEmpty() } ?: return emptySet()
+        val prefix = "$CHAT_PREFIX$account:"
+        return preferences.all.keys
+            .filter { it.startsWith(prefix) }
+            .mapNotNullTo(mutableSetOf()) { key ->
+                key
+                    .removePrefix(prefix)
+                    .substringBeforeLast(':', "")
+                    .trim()
+                    .lowercase(Locale.ROOT)
+                    .takeIf(String::isNotEmpty)
+            }
+    }
+
     internal fun legacyGlobalKey(
         theme: BubbleTheme,
         side: BubbleSide,

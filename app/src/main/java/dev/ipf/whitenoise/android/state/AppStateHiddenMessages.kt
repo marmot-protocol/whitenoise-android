@@ -95,3 +95,24 @@ internal fun WhiteNoiseAppState.removeHiddenMessagesForAccounts(match: AccountRe
     hiddenMessagesStore.removeMatchingDurably(throwOnCommitFailure = true, predicate = predicate)
     hiddenMessageIdsByAccountGroup.removeAll(predicate)
 }
+
+/** Moves local hidden-message IDs across an MLS group upgrade as a union, retrying if Keystore is unavailable. */
+internal suspend fun WhiteNoiseAppState.moveHiddenMessagesForGroup(
+    accountRef: String,
+    previousId: String,
+    currentId: String,
+) {
+    val oldKey = MessageHidePreferences.preferenceKey(accountRef, previousId)
+    val newKey = MessageHidePreferences.preferenceKey(accountRef, currentId)
+    if (oldKey == null || newKey == null || oldKey == newKey) return
+    hiddenMessageMutationMutex.withLock {
+        val merged =
+            withContext(Dispatchers.IO) {
+                hiddenMessagesStore.moveGroup(oldKey, newKey)
+            }
+        if (merged != null) {
+            hiddenMessageIdsByAccountGroup.remove(oldKey)
+            hiddenMessageIdsByAccountGroup.getOrPut(newKey) { mutableStateOf(merged) }.value = merged
+        }
+    }
+}

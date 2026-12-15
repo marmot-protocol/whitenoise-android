@@ -100,6 +100,7 @@ internal suspend fun WhiteNoiseAppState.moveChatPreferences(
                 memberMutePreferences.moveMemberMutes(account, previousId, target)
                 chatFolderPreferences.moveChatFolders(account, previousId, target)
                 ttsAutoReadPreferences.moveConversationOverride(account, previousId, target)
+                moveRemainingChatPreferences(account, previousId, target)
                 moveVoiceTake(VoiceNoteKey(account, previousId), VoiceNoteKey(account, target), current) { movedTo ->
                     if (platform.isSuccess) resources.complete(account, previousId, movedTo.groupIdHex, current)
                 }
@@ -273,7 +274,10 @@ internal suspend fun WhiteNoiseAppState.chatPreferenceIds(
     withContext(Dispatchers.IO) {
         val speech = ttsAutoReadPreferences.state.value.overrides.keys
         val spoken = speech.filter { it.substringBeforeLast('|') == owner }.map { it.substringAfterLast('|') }
-        notificationPreferenceIds(owner, knownIds) + chatFolderPreferences.upgradeCandidates(owner) + spoken
+        notificationPreferenceIds(owner, knownIds) +
+            chatFolderPreferences.upgradeCandidates(owner) +
+            spoken +
+            remainingChatPreferenceIds(owner)
     }
 
 /** A headless push needs only preferences that affect notification delivery. */
@@ -286,10 +290,14 @@ internal suspend fun WhiteNoiseAppState.notificationPreferenceIds(
         memberMutePreferences.awaitReady()
         val modes = chatMutePreferences.state.value.notificationModes
         val modeIds = modes.keys.filter { it.substringBeforeLast('|') == owner }.map { it.substringAfterLast('|') }
+        val profileChats =
+            runCatching {
+                notificationProfiles.allowedChatGroupIdsForAccount(owner)
+            }.onFailure { inventoryUnavailable() }.getOrDefault(emptySet())
         memberMutePreferences.groupIdsForAccount(owner) +
             conversationVibrationPreferences.groupIdsForAccount(owner) +
             conversationAlertPreferences.groupIdsForAccount(owner, knownIds) +
-            modeIds + pendingResourceIds(owner, inventoryUnavailable)
+            modeIds + profileChats + pendingResourceIds(owner, inventoryUnavailable)
     }
 
 /** Only pending inventory entries need a fresh native read. Completed aliases exist solely for cleanup. */

@@ -117,6 +117,7 @@ internal class NotificationChatUpgrades {
         private val modes = app.chatMutePreferences.state.value
         private val alerts = app.conversationAlertPreferences.state.value
         private val vibration = app.conversationVibrationPreferences.state.value
+        private val profiles = app.notificationProfiles.state.value
         private val checked = linkedSetOf<String>()
 
         /** Store snapshots are immutable and replaced on edits, so the common check is constant time. */
@@ -126,7 +127,8 @@ internal class NotificationChatUpgrades {
                 members === app.memberMutePreferences.state.value &&
                 modes === app.chatMutePreferences.state.value &&
                 alerts === app.conversationAlertPreferences.state.value &&
-                vibration === app.conversationVibrationPreferences.state.value
+                vibration === app.conversationVibrationPreferences.state.value &&
+                profiles === app.notificationProfiles.state.value
 
         /** Cache a completed lookup only while every result still belongs to this signed-in account. */
         suspend fun reconcile(

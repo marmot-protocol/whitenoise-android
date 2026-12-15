@@ -63,6 +63,29 @@ internal class WideGroupMessagesState(
         val override = overrideFor(accountRef, groupIdHex)
         return WideGroupMessagesPreferences.resolveEffective(globalDefaultEnabled, override)
     }
+
+    /** Moves a per-group override across an MLS group upgrade without overwriting a newer choice on [currentId]. */
+    fun moveGroup(
+        accountRef: String,
+        previousId: String,
+        currentId: String,
+    ) {
+        val oldKey = WideGroupMessagesPreferences.chatKey(accountRef, previousId)
+        val newKey = WideGroupMessagesPreferences.chatKey(accountRef, currentId)
+        val movable = oldKey != null && newKey != null && oldKey != newKey
+        if (!movable || !preferences.contains(oldKey)) return
+        val oldOverride = WideGroupMessagesPreferences.readOverrideByKey(preferences, oldKey)
+        val hasNew = preferences.contains(newKey)
+        val editor = preferences.edit().remove(oldKey)
+        if (!hasNew && oldOverride != null) {
+            editor.putBoolean(newKey, oldOverride == WideGroupMessagesOverride.ON)
+        }
+        check(editor.commit()) { "wide group messages move not saved" }
+        overrides.remove(oldKey)
+        if (!hasNew && oldOverride != null) {
+            overrides.getOrPut(newKey) { mutableStateOf(oldOverride) }.value = oldOverride
+        }
+    }
 }
 
 /** Device-wide default for omitting sender photos beside incoming group messages for wider bubbles. */

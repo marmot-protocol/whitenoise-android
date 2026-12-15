@@ -30,6 +30,30 @@ internal class AgentMessageTargetPreferences(
         groupIdHex: String,
     ) = updateTarget(accountRef, groupIdHex, pubkeyHex = null)
 
+    fun moveGroup(
+        accountRef: String,
+        previousId: String,
+        currentId: String,
+    ) {
+        val oldKey = chatKey(accountRef, previousId)
+        val newKey = chatKey(accountRef, currentId)
+        val movable = oldKey != null && newKey != null && oldKey != newKey
+        if (!movable || !preferences.contains(oldKey)) return
+        val oldTarget = targetPubkeyHex(accountRef, previousId)
+        val hasNew = preferences.contains(newKey)
+        val editor = preferences.edit().remove(oldKey)
+        if (!hasNew && oldTarget != null) editor.putString(newKey, oldTarget)
+        check(editor.commit()) { "agent message target move not saved" }
+    }
+
+    fun chatGroupIds(accountRef: String?): Set<String> {
+        val account = normalizedTrimmed(accountRef) ?: return emptySet()
+        val prefix = "$CHAT_KEY_PREFIX$account:"
+        return preferences.all.keys
+            .filter { it.startsWith(prefix) }
+            .mapNotNullTo(mutableSetOf()) { normalizedLowerHex(it.removePrefix(prefix)) }
+    }
+
     companion object {
         internal const val CHAT_KEY_PREFIX = "agent_message_target_chat:"
         private const val HEX_PUBKEY_LENGTH = 64

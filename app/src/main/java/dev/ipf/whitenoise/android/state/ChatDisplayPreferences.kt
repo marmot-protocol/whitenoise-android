@@ -70,6 +70,17 @@ internal object LongMessageCollapsePreferences {
     ) {
         preferences.edit().apply { if (enabled) remove(key) else putBoolean(key, false) }.apply()
     }
+
+    fun chatGroupIds(
+        preferences: SharedPreferences,
+        accountRef: String?,
+    ): Set<String> {
+        val account = normalizedAccountRef(accountRef) ?: return emptySet()
+        val prefix = "$KEY_PREFIX$account:"
+        return preferences.all.keys
+            .filter { it.startsWith(prefix) }
+            .mapNotNullTo(mutableSetOf()) { normalizedGroupId(it.removePrefix(prefix)) }
+    }
 }
 
 /** Observable, account-scoped view of the persisted long-message preference. */
@@ -105,5 +116,23 @@ internal class LongMessageCollapseState(
         val key = LongMessageCollapsePreferences.preferenceKey(accountRef, groupIdHex) ?: return
         values.getOrPut(key) { mutableStateOf(enabled) }.value = enabled
         LongMessageCollapsePreferences.writeCollapseLongMessagesByKey(preferences, key, enabled)
+    }
+
+    fun moveGroup(
+        accountRef: String,
+        previousId: String,
+        currentId: String,
+    ) {
+        val oldKey = LongMessageCollapsePreferences.preferenceKey(accountRef, previousId)
+        val newKey = LongMessageCollapsePreferences.preferenceKey(accountRef, currentId)
+        val movable = oldKey != null && newKey != null && oldKey != newKey
+        if (!movable || !preferences.contains(oldKey)) return
+        val oldValue = LongMessageCollapsePreferences.readCollapseLongMessagesByKey(preferences, oldKey)
+        val hasNew = preferences.contains(newKey)
+        val editor = preferences.edit().remove(oldKey)
+        if (!hasNew) editor.putBoolean(newKey, oldValue)
+        check(editor.commit()) { "long-message collapse move not saved" }
+        values.remove(oldKey)
+        if (!hasNew) values.getOrPut(newKey) { mutableStateOf(oldValue) }.value = oldValue
     }
 }
