@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -96,14 +97,18 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag("composer.shortcut.${ComposerShortcut.Commands.id}").assertDoesNotExist()
     }
 
+    /** A Commands tap leaves Emoji open when the addressed agent has no commands. */
     @Test fun commandsWithoutRowsLeaveEmojiPickerOpen() {
         val draft = "@npub1codex "
         val commands = listOf(claude, codex.copy(commands = emptyList()))
         render(commands, mentions = true, toolbar = withCommands, draft = draft)
+        val picker = composeRule.onNodeWithTag(EMOJI_PICKER_TEST_TAG)
         composeRule.onNodeWithTag("composer.shortcut.${ComposerShortcut.Emoji.id}").performClick()
-        composeRule.onNodeWithTag(EMOJI_PICKER_TEST_TAG).assertIsDisplayed()
+        composeRule.waitUntil(5_000) { picker.isDisplayed() }
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("composer.shortcut.${ComposerShortcut.Commands.id}").performClick()
-        composeRule.onNodeWithTag(EMOJI_PICKER_TEST_TAG).assertIsDisplayed()
+        composeRule.waitForIdle()
+        picker.assertIsDisplayed()
         composeRule.onNodeWithTag(AGENT_COMMAND_SUGGESTIONS_TEST_TAG).assertDoesNotExist()
         assertEquals(draft, observed.text)
     }
@@ -162,6 +167,7 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
         assertEquals(0, keyboardShows)
     }
 
+    /** A command pick requests the keyboard even if focus stays on the draft. */
     @Test fun pickingACommandRequestsTheKeyboardWhenTheDraftAlreadyHasFocus() {
         var keyboardShows = 0
         render(
