@@ -30,7 +30,6 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.SettingSource
-import dev.ipf.whitenoise.android.state.WIDE_GROUP_MESSAGES
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.settings.settingSourceDescription
@@ -79,23 +78,19 @@ class GroupAdvancedSettingsIconsTest {
     @Test fun rowsKeepTheirControlRoles() {
         render()
         assertRoleCount(Role.Switch, 0)
-        assertRoleCount(Role.Button, EXPECTED_BUTTON_ROWS)
+        assertRoleCount(Role.Button, OTHER_BUTTON_ROWS + chatScopedSettings(isDm = false).size)
     }
 
-    /**
-     * The glyphs are decorative. Only the Wide group messages row speaks, once, naming where its value comes from;
-     * with nothing set anywhere that is the device level.
-     */
+    /** The glyphs are decorative, and each scoped row announces its inherited device source once. */
     @Test fun decorativeIconsAddNoDescription() {
         render()
-        val scopedRow = hasTestTag(SCOPED_ROW_TAG).let { it or hasAnyAncestor(it) }
         val described = SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription)
-
-        assertEquals(
-            listOf(context.getString(settingSourceDescription(SettingSource.Factory))),
-            descriptions(inAdvancedGroup(described and scopedRow)),
-        )
-        assertEquals(emptyList<String>(), descriptions(inAdvancedGroup(described and !scopedRow)))
+        val source = context.getString(settingSourceDescription(SettingSource.Factory))
+        val scopedRows = chatScopedSettings(isDm = false).map { hasTestTag(chatSettingRowTag(it)) }
+        scopedRows.forEach { row ->
+            assertEquals(listOf(source), descriptions(inAdvancedGroup(described and (row or hasAnyAncestor(row)))))
+        }
+        assertEquals(scopedRows.size, descriptions(inAdvancedGroup(described)).size)
     }
 
     /** Every content description that the merged nodes matching [matcher] expose. */
@@ -223,12 +218,8 @@ class GroupAdvancedSettingsIconsTest {
         const val SELF_HEX = "self-a"
         const val GROUP_HEX = "group-a"
         const val ADVANCED_GROUP_TAG = "chat_info.actions"
-        val SCOPED_ROW_TAG = chatSettingRowTag(WIDE_GROUP_MESSAGES)
 
-        /**
-         * Sounds & notifications, Chat bubble colors, Wide group messages, Reading & language, and
-         * Folders expose five distinct preference links inside Chat settings.
-         */
-        const val EXPECTED_BUTTON_ROWS = 5
+        /** Sounds & notifications, Chat bubble colors, Reading & language, and Folders. */
+        const val OTHER_BUTTON_ROWS = 4
     }
 }
