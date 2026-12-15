@@ -385,6 +385,29 @@ class ScheduledFallbackTest(unittest.TestCase):
         self.sleep.assert_not_called()
         self.walk.assert_not_called()
 
+    def test_temporary_api_error_on_the_confirming_head_read_is_retried(self):
+        """A transient error on the confirming read lets the scheduled build retry the head."""
+        pending = ci.PendingAndroidCi('No completed full Android CI result')
+        outage = ci.TransientApiError('GitHub CI evidence temporarily unavailable: HTTP 502')
+        self.assertEqual(self.select({SHA: [pending, outage, GREEN], OLDER: 10}, wait=3600), (SHA, GREEN))
+        self.activity.assert_called_once_with('develop', SHA)
+        self.sleep.assert_called_once_with(30)
+        self.walk.assert_not_called()
+
+    def test_confirming_head_read_uses_the_remaining_wait_budget(self):
+        """An outage that consumes the remaining time fails without sleeping or falling back."""
+        pending = ci.PendingAndroidCi('No completed full Android CI result')
+        outage = ci.TransientApiError('GitHub CI evidence request timed out')
+        with patch.object(ci, 'require_green', side_effect=[pending, outage]), \
+                patch.object(ci, 'ci_active', return_value=False), \
+                patch.object(ci, 'first_parent_history') as walk, \
+                patch.object(ci.time, 'monotonic', side_effect=[0, 1, 60]), \
+                patch.object(ci.time, 'sleep') as sleep:
+            with self.assertRaises(ci.TransientApiError):
+                ci.select_green('develop', SHA, 60, 50)
+        sleep.assert_not_called()
+        walk.assert_not_called()
+
     def test_red_head_with_an_active_rerun_is_awaited(self):
         """A rerun of a red head is awaited; a passing rerun wins, a failing one falls back."""
         self.assertEqual(self.select({SHA: [RED, GREEN], OLDER: 10}, active=True, wait=3600), (SHA, GREEN))

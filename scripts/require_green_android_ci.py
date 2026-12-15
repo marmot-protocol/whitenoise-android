@@ -223,7 +223,12 @@ def wait_for_green(branch, source, wait_seconds, *, while_active=False):
             if remaining <= 0 or (isinstance(error, RedAndroidCi) and not while_active):
                 raise
             if while_active and not isinstance(error, TransientApiError) and not ci_active(branch, source):
-                return require_green(branch, source)
+                try:
+                    return require_green(branch, source)
+                except TransientApiError:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise
             time.sleep(min(30, remaining))
 
 
