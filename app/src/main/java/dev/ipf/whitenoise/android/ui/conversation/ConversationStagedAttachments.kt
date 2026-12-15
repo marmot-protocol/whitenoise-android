@@ -168,12 +168,17 @@ internal class ConversationStagedAttachments(
                 preparedImageAttachments = mediaDraftState.preparedAttachments(),
                 preparedDocumentAttachments = mediaDraftState.preparedDocumentAttachments(),
                 keepPdfMetadata = keepPdfMetadata,
-                onSettled = {
-                    if (sameDraftAndReply()) {
-                        val captionOwned = onCaptionSettled()
-                        val sameShelf =
-                            pendingMediaSlots == sendingMedia && pendingDocumentUris == sendingDocuments
-                        if (captionOwned && canSettle() && sameShelf) {
+                onSettled = { lateSettlement ->
+                    val sameShelf =
+                        pendingMediaSlots == sendingMedia && pendingDocumentUris == sendingDocuments
+                    if (lateSettlement) {
+                        val canSettleLate = sameDraftAndReply() && canSettle(true) && sameShelf
+                        if (canSettleLate && onCaptionSettled()) {
+                            forgetSent(sendingMedia, sendingDocuments)
+                        }
+                    } else {
+                        onCaptionSettled()
+                        if (canSettle(false) && sameShelf) {
                             forgetSent(sendingMedia, sendingDocuments)
                         }
                     }

@@ -330,6 +330,75 @@ class ConversationVoiceReplyRetryTest {
             }
         }
 
+    /**
+     * Sending a single photo with no reply selected while the user starts typing the next message during
+     * preparation keeps the newly typed text and retires the queued photo from the shelf so a second Send
+     * cannot re-attach it.
+     */
+    @Test
+    fun ordinaryPhotoSendRetiresShelfWhileKeepingTextEditedDuringPreparation() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val repo = stagedDraftRepository(dispatcher)
+            val reference = mediaReference().copy(fileName = "photo.png", mediaType = "image/png")
+            val harness = DraftlessReplyBoundary("", reference, failFirstUpload = false)
+            val state = stagedReplyAppState(context, repo, harness.engine)
+            val controller = voiceRetryController(state)
+            val photoFile = tempPngFile("ordinary-photo")
+            val slot = PendingMediaSlot("photo-slot-1", android.net.Uri.fromFile(photoFile))
+            val textState = ComposerTextState(TextFieldValue(""))
+            val staged = stagedComposerFixture(state, controller, context, backgroundScope, media = listOf(slot))
+            val sendResults = mutableListOf<Boolean>()
+            try {
+                controller.retryMembers()
+                assertNull(controller.replyingTo)
+                staged.sendWithCaption(
+                    caption = "",
+                    onResult = sendResults::add,
+                    onCaptionSettled = textState.captureCaptionSettlementOwnership(),
+                    keepPdfMetadata = emptySet(),
+                )
+                assertTrue(staged.sendClaim.isHeld)
+                // User starts typing the next message while the photo is still being prepared.
+                textState.updateValue(TextFieldValue("next message"))
+                val nextGen = repo.coordinated.acceptMutation(COMPOSER_ACCOUNT_REF, controller.group.groupIdHex)
+                repo.coordinated.saveAcceptedTextIfCurrent(
+                    COMPOSER_ACCOUNT_REF,
+                    controller.group.groupIdHex,
+                    "next message",
+                    nextGen,
+                )
+
+                joinMutations(state)
+
+                assertEquals(listOf(true), sendResults)
+                assertFalse(staged.sendClaim.isHeld)
+                assertEquals("next message", textState.valueState.value.text)
+                assertEquals(
+                    "next message",
+                    repo.draft(COMPOSER_ACCOUNT_REF, controller.group.groupIdHex).getOrNull()?.content,
+                )
+                assertTrue("queued photo must leave the shelf", staged.pendingMediaSlots.isEmpty())
+                assertEquals(1, harness.uploads)
+            } finally {
+                photoFile.delete()
+                finishMediaFixture(controller, state)
+                Dispatchers.resetMain()
+            }
+        }
+
+    private fun tempPngFile(prefix: String): java.io.File {
+        val file = java.io.File.createTempFile(prefix, ".png")
+        val bitmap = android.graphics.Bitmap.createBitmap(2, 2, android.graphics.Bitmap.Config.ARGB_8888)
+        file.outputStream().use { out ->
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+        }
+        bitmap.recycle()
+        return file
+    }
+
     private fun tempTextFile(prefix: String): java.io.File {
         val file = java.io.File.createTempFile(prefix, ".txt")
         file.writeText("payload")
@@ -365,17 +434,20 @@ class ConversationVoiceReplyRetryTest {
         controller: ConversationController,
         context: Context,
         scope: CoroutineScope,
-        documents: List<android.net.Uri>,
+        documents: List<android.net.Uri> = emptyList(),
+        media: List<PendingMediaSlot> = emptyList(),
     ): ConversationStagedAttachments {
         val sender = ConversationMediaSender(state, controller, context) {}
         val mediaDraftState =
             ConversationMediaDraftState(state, controller, context, scope, PhotoEditorMessages("", "", "", ""))
-        mediaDraftState.updateInputs(emptyList(), documents, COMPOSER_ACCOUNT_REF)
+        mediaDraftState.updateInputs(media, documents, COMPOSER_ACCOUNT_REF)
         mediaDraftState.restorePersistedAttachments()
         mediaDraftState.prepareMissingAttachments()
         joinMutations(state)
-        assertTrue(mediaDraftState.preparedDocumentAttachments().containsKey(documents.single()))
-        val mediaSlots = mutableStateOf<List<PendingMediaSlot>>(emptyList())
+        documents.singleOrNull()?.let { doc ->
+            assertTrue(mediaDraftState.preparedDocumentAttachments().containsKey(doc))
+        }
+        val mediaSlots = mutableStateOf(media)
         val documentUris = mutableStateOf(documents)
         val documentDraftIds = mutableStateOf<Map<String, String>>(emptyMap())
         val states =
