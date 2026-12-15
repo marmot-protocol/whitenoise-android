@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -89,9 +90,19 @@ class ComposerAgentStopScreenshotTest : ShotsComposeTest() {
             )
     }
 
+    /** An unanswered Stop explains why the same disc is enabled again and only retries on a tap. */
+    @Test fun unansweredStopDark() {
+        render(name = "composer_agent_stop_unanswered_dark.png", dark = true, noResponse = true)
+        composeRule.onNodeWithText(context.getString(R.string.agent_request_unanswered)).assertIsDisplayed()
+        assertEquals(0, stops)
+        composeRule.onNodeWithTag(COMPOSER_STOP_TAG).assertIsEnabled().performClick()
+        assertEquals(1, stops)
+    }
+
     /** With text in the box the disc sends as usual. */
     @Test fun draftKeepsSend() {
-        render(name = null, draft = "and also check the tests")
+        render(name = null, draft = "and also check the tests", noResponse = true)
+        composeRule.onNodeWithText(context.getString(R.string.agent_request_unanswered)).assertDoesNotExist()
         composeRule.onNodeWithTag(COMPOSER_STOP_TAG).assertDoesNotExist()
         composeRule.onNodeWithContentDescription(context.getString(R.string.send)).assertIsDisplayed()
     }
@@ -103,9 +114,10 @@ class ComposerAgentStopScreenshotTest : ShotsComposeTest() {
         amoled: Boolean = false,
         rtl: Boolean = false,
         stopping: Boolean = false,
+        noResponse: Boolean = false,
         draft: String = "",
     ) {
-        val stop = ComposerStopAction(agentName = "Codex", stopping = stopping, onStop = { stops++ })
+        val stop = ComposerStopAction(agentName = "Codex", stopping = stopping, noResponse = noResponse) { stops++ }
         composeRule.setContent {
             ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f, rtl = rtl) {
                 Surface(modifier = Modifier.width(360.dp).testTag(TAG)) {

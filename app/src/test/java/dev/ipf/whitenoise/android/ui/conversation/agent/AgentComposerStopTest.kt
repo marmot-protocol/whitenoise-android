@@ -33,13 +33,13 @@ class AgentComposerStopTest {
         now += AGENT_REPLY_TIMEOUT_MILLIS
         progress.expireRequests()
         assertFalse(stop().stopping)
-        assertTrue(sender.noResponse)
+        assertTrue(stop().noResponse)
         assertEquals(1, tokens.size)
         stop().onStop()
         assertEquals(2, tokens.distinct().size)
         progress.confirm(CODEX, sequenceOf(tokens.first()))
         assertTrue(stop().stopping)
-        assertFalse(sender.noResponse)
+        assertFalse(stop().noResponse)
         progress.confirm(CODEX, sequenceOf(tokens.last()))
         assertFalse(stop().stopping)
     }
@@ -130,7 +130,7 @@ class AgentComposerStopTest {
         voice: VoiceComposerPhase = VoiceComposerPhase.Idle,
     ): Boolean =
         composerStopTurns(items, canSendControls).singleOrNull() != null &&
-            composerShowsStop(text, attachments, editing, voice)
+            composerShowsStop(text.isBlank(), attachments, editing, voice)
 
     /** Merging keeps the higher version of a row and ignores a stale one. */
     @Test

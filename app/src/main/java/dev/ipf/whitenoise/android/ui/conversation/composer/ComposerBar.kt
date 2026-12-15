@@ -1256,12 +1256,11 @@ internal fun ComposerBar(
                 val configuredVoiceVisible = voiceSelected && voiceSlotBounds != null
                 // Send placement shares Send's slot while empty, matching the unconfigured composer.
                 val voiceOnSend = !configuredToolbar || renderedToolbar.first.voiceOnSend
-                val showAgentStop by remember(textState, hasPendingAttachments, editingMessageId, voicePhase) {
-                    derivedStateOf(structuralEqualityPolicy()) {
-                        composerShowsStop(textFieldValue.text, hasPendingAttachments, editingMessageId, voicePhase)
+                val agentStopShown =
+                    agentStop?.takeIf {
+                        composerShowsStop(draftBlank, hasPendingAttachments, editingMessageId, voicePhase)
                     }
-                }
-                val agentStopShown = agentStop?.takeIf { showAgentStop }
+                if (showPrimaryTrailingAction && agentStopShown?.noResponse == true) ComposerStopRetryNote()
                 val showConfiguredMic =
                     showMicButton &&
                         (voiceOnSend || isRecordingVoice || configuredVoiceVisible)

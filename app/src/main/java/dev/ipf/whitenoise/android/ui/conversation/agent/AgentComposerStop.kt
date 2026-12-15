@@ -118,6 +118,7 @@ internal fun AgentRequestSender.composerStopAction(
     ComposerStopAction(
         agentName = name,
         stopping = status != AgentRequestStatus.Idle,
+        noResponse = noResponse,
         onStop = { send(AgentRequest.Interrupt(words = stopWords)) },
     )
 

@@ -3,6 +3,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -74,6 +75,16 @@ internal fun AgentSubagentThreadHeader(
             noResponse = requests.noResponse,
             onSend = requests::send,
         )
+    AgentSubagentHeading(task, actions)
+}
+
+/** Show the same unanswered Stop beside the task title here and in the activity list. */
+@Composable
+internal fun AgentSubagentHeading(
+    task: AgentItem,
+    actions: AgentItemActions,
+) {
+    val canStop = task.isOpenSubagentTask() && actions.enabled
     Row(
         modifier =
             Modifier
@@ -83,14 +94,16 @@ internal fun AgentSubagentThreadHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
     ) {
-        Text(
-            text = agentActivitySubject(task).ifBlank { agentActivityTitle(task) },
-            style = MaterialTheme.typography.titleSmall,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        if (task.isOpenSubagentTask() && actions.enabled) AgentStopButton(actions)
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = agentActivitySubject(task).ifBlank { agentActivityTitle(task) },
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (canStop && actions.noResponse) AgentRequestStatusLabel(actions)
+        }
+        if (canStop) AgentStopButton(actions)
     }
 }
 

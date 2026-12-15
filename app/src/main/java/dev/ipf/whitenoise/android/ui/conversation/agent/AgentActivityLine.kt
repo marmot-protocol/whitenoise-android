@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -64,6 +65,7 @@ internal fun AgentActivityLine(
     modifier: Modifier = Modifier,
     actions: AgentItemActions? = null,
 ) {
+    val stop = actions?.takeIf { it.enabled && item.isOpenSubagentTask() }
     // A warning's paragraph that no longer fits its line opens like a multi-line one; the flag stays set once it clips.
     var labelClipped by remember(item.rowId, item.title, item.text) { mutableStateOf(false) }
     var expanded by rememberSaveable(item.rowId) { mutableStateOf(false) }
@@ -104,7 +106,10 @@ internal fun AgentActivityLine(
                 modifier = Modifier.weight(1f),
             )
             AgentActivityTrailing(item, expandable, expanded)
-            if (actions != null && actions.enabled && item.isOpenSubagentTask()) AgentStopButton(actions)
+            if (stop != null) AgentStopButton(stop)
+        }
+        if (stop?.noResponse == true) {
+            Box(Modifier.padding(start = AgentLineTextInset)) { AgentRequestStatusLabel(stop) }
         }
         AgentActivityDetailsReveal(item, expanded, motionEnabled)
     }
@@ -157,7 +162,7 @@ internal fun AgentActivityDetailsReveal(
     // Details start under the title: the line inset, its icon and the gap after it.
     val detailsModifier =
         Modifier.padding(
-            start = Dimens.spaceXs + AgentLineIconSize + WhiteNoiseSpacing.Related,
+            start = AgentLineTextInset,
             top = Dimens.spaceXxs,
             bottom = WhiteNoiseSpacing.Related,
         )
@@ -266,4 +271,5 @@ private val AgentLineMinHeight = 32.dp
 
 /** The kind icon at the start of an activity line; expanded details align past it. */
 private val AgentLineIconSize = 16.dp
+private val AgentLineTextInset = Dimens.spaceXs + AgentLineIconSize + WhiteNoiseSpacing.Related
 private val AgentTappableLineMinHeight = 48.dp
