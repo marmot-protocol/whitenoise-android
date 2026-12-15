@@ -381,11 +381,7 @@ private fun SettingsDetailRoute(
                 onShareProfile = if (signedIn) ({ onDetailChange(SettingsDetail.ShareConnect) }) else null,
             )
         SettingsDetail.Help ->
-            HelpScreen(
-                onBack = onBack,
-                onOpenBugReport = { onDetailChange(SettingsDetail.BugReport) },
-                onOpenAbout = { onDetailChange(SettingsDetail.About) },
-            )
+            HelpScreen(onBack, { onDetailChange(SettingsDetail.BugReport) }) { onDetailChange(SettingsDetail.About) }
         SettingsDetail.BugReport -> BugReportScreen(onBack = onBack)
         SettingsDetail.About ->
             AboutScreen(

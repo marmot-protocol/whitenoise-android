@@ -165,12 +165,7 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
             )
         composeRule.setContent {
             WhiteNoiseTheme {
-                GroupDetailsScreen(
-                    appState = appState,
-                    controller = groupController,
-                    onBack = {},
-                    onLeft = {},
-                )
+                GroupDetailsScreen(appState = appState, controller = groupController, onBack = {}, onLeft = {})
             }
         }
         composeRule.onNodeWithTag("chat_info.chat_settings").performScrollTo().performClick()
