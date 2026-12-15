@@ -16,8 +16,12 @@ reject() {
 }
 
 # Guard the security and update-in-place contracts against accidental edits.
-publisher_triggers=$(sed -n '/^on:$/,/^[^[:space:]]/{ s/^  \([a-z_][a-z_]*\):.*$/\1/p; }' "$workflow")
-[[ "$publisher_triggers" == 'workflow_run' ]]
+# Require the block form and inspect every event entry, even after comments.
+publisher_triggers=$(sed -n '/^on:$/,/^[^[:space:]#]/{ /^  [^[:space:]#]/p; }' "$workflow")
+if [[ "$publisher_triggers" != '  workflow_run:' ]]; then
+  printf 'Expected workflow_run as the only publisher event\n' >&2
+  exit 1
+fi
 grep -Fq "head_repository.full_name == github.repository" "$workflow"
 grep -Fq 'PR_PREVIEW_KEYSTORE_BASE64: ${{ secrets.PR_PREVIEW_KEYSTORE_BASE64 }}' "$workflow"
 reject 'PR_PREVIEW_KEYSTORE' "$build"
