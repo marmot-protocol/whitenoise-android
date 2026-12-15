@@ -49,8 +49,7 @@ internal interface ScopedSettingEditor<T : Any> {
  * Everything the shared scoped-settings UI needs for one setting: its stored [key], the [title] and [icon] its rows
  * show, the [options] its picker offers (or an [editor] for values a list cannot hold), the one-line [description]
  * under the picker, the [explanation] a long press shows, the Settings search [aliases], and the legacy [migration]
- * it imports once. [groupsOnly] hides the chat row in direct messages. [afterSave] runs after each committed save at
- * any level, for state elsewhere that must follow the new value.
+ * it imports once. [groupsOnly] hides the chat row in direct messages.
  */
 internal class ScopedSettingSpec<T : Any>(
     val key: SettingKey<T>,
@@ -63,7 +62,6 @@ internal class ScopedSettingSpec<T : Any>(
     @param:StringRes val aliases: Int? = null,
     val migration: ScopedSettingsMigration? = null,
     val groupsOnly: Boolean = false,
-    val afterSave: (suspend WhiteNoiseAppState.() -> Unit)? = null,
 ) {
     /** The option naming [value], or null when only the [editor] can name it. */
     fun optionFor(value: T): ScopedSettingOption<T>? = options.firstOrNull { it.value == value }

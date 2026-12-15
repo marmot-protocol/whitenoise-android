@@ -97,22 +97,38 @@ internal val WhiteNoiseAppState.agentMessageTargetPreferences: AgentMessageTarge
         }
 
 /**
- * Drops the saved Agent target of every chat whose composer toolbar no longer shows the Agent shortcut, so adding it
- * back later starts without a target the user had stopped seeing. A target of an account that is not loaded follows
- * the device toolbar.
+ * Saves or clears the toolbar at [at] and retires hidden Agent targets in the same commit, so a restart or failure
+ * cannot keep a target after hiding its shortcut. Targets of accounts outside [currentOwners] follow the device.
  */
-internal suspend fun WhiteNoiseAppState.dropHiddenAgentTargets(): Result<Unit> {
-    val owners = accounts.mapNotNull { settingOwner(it.label) }
-    return scopedSettings.edit { snapshot, raw ->
-        val hidden =
-            raw.keys.filterTo(mutableSetOf()) { stored ->
-                val chat = agentTargetScope(stored, owners) ?: return@filterTo false
-                val toolbar = resolveSetting(COMPOSER_TOOLBAR_SETTING, chat) { storedToolbar(snapshot, it) }.value
-                ComposerShortcut.Agent !in toolbar.displayedShortcuts
-            }
-        ScopedSettingsEdit(removes = hidden).takeIf { hidden.isNotEmpty() }
+internal suspend fun ScopedSettingsStore.saveComposerToolbar(
+    at: SettingScope,
+    encoded: String?,
+    currentOwners: () -> List<SettingOwner>,
+): Result<Unit> {
+    val key =
+        ScopedPreferenceKey.encode(at, COMPOSER_TOOLBAR_SETTING.id)
+            ?: return Result.failure(IllegalArgumentException("unsupported scope"))
+    return edit { snapshot, raw ->
+        val owners = currentOwners()
+        if (at.owner?.let { ScopedPreferenceKey.normalizedOwner(it) in owners } == false) return@edit null
+        val puts = if (encoded == null) emptyMap() else mapOf(key to encoded)
+        val clears = if (encoded == null) setOf(key) else emptySet()
+        val next = snapshot - clears + puts
+        ScopedSettingsEdit(puts, clears + hiddenAgentTargets(raw, next, owners))
     }
 }
+
+/** Finds target keys whose chat cannot use the Agent shortcut after the toolbar edit. */
+private fun hiddenAgentTargets(
+    raw: Map<String, *>,
+    toolbarSnapshot: Map<String, String>,
+    owners: List<SettingOwner>,
+): Set<String> =
+    raw.keys.filterTo(mutableSetOf()) { stored ->
+        val chat = agentTargetScope(stored, owners) ?: return@filterTo false
+        val toolbar = resolveSetting(COMPOSER_TOOLBAR_SETTING, chat) { explicitIn(toolbarSnapshot, COMPOSER_TOOLBAR_SETTING, it) }
+        ComposerShortcut.Agent !in toolbar.value.displayedShortcuts
+    }
 
 /** The chat a saved Agent target key belongs to, the device when its account is not loaded, or null for other keys. */
 private fun agentTargetScope(
@@ -126,13 +142,4 @@ private fun agentTargetScope(
             .filter { (_, prefix) -> stored.startsWith(prefix) }
             .maxByOrNull { (_, prefix) -> prefix.length }
     return owner?.let { (it, prefix) -> SettingScope.Chat(it, stored.removePrefix(prefix)) } ?: SettingScope.Device
-}
-
-/** Reads the explicit toolbar at [at] from the snapshot held by the target cleanup commit. */
-private fun storedToolbar(
-    snapshot: Map<String, String>,
-    at: SettingScope,
-): ComposerToolbarSettings? {
-    val stored = ScopedPreferenceKey.encode(at, COMPOSER_TOOLBAR_SETTING.id)
-    return stored?.let(snapshot::get)?.let(ComposerToolbarCodec::decode)
 }

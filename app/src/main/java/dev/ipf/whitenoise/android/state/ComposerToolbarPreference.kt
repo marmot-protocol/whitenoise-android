@@ -61,8 +61,7 @@ internal object ComposerToolbarPreferences {
 }
 
 /**
- * The composer toolbar in the shared scoped-settings UI: one toolbar per device, account or chat. After each save,
- * saved Agent targets of chats whose toolbar no longer shows Agent are dropped.
+ * The composer toolbar in the shared scoped-settings UI: one toolbar per device, account or chat.
  */
 internal val COMPOSER_TOOLBAR =
     ScopedSettingSpec(
@@ -72,7 +71,6 @@ internal val COMPOSER_TOOLBAR =
         editor = ComposerToolbarLevelEditor,
         description = R.string.composer_settings_detail,
         migration = ComposerToolbarPreferences.migration,
-        afterSave = { dropHiddenAgentTargets() },
     )
 
 /** The device toolbar, which accounts and chats without their own toolbar follow. */

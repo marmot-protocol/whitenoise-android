@@ -19,6 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.COMPOSER_TOOLBAR
 import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
@@ -31,6 +32,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseChoiceRow
 import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerToolbarEditState
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerToolbarEditor
+import dev.ipf.whitenoise.android.ui.conversation.composer.composerToolbarPreviewShortcuts
 import dev.ipf.whitenoise.android.ui.group.chatSettingEditRequest
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 
@@ -130,8 +132,11 @@ private fun ComposerToolbarDefaultRow(
     )
 }
 
-/** The buttons the toolbar preview shows: every displayed shortcut, More included, plus voice in Send's slot. */
-internal fun composerToolbarButtonCount(value: ComposerToolbarSettings): Int {
+/** Counts visible preview shortcuts plus the voice button when it occupies Send's slot. */
+internal fun composerToolbarButtonCount(
+    value: ComposerToolbarSettings,
+    gifSearchAvailable: Boolean = BuildConfig.WHITENOISE_GIPHY_API_KEY.isNotBlank(),
+): Int {
     val voiceInSendSlot = if (value.voiceOnSend) 1 else 0
-    return value.displayedShortcuts.size + voiceInSendSlot
+    return composerToolbarPreviewShortcuts(value, gifSearchAvailable).size + voiceInSendSlot
 }

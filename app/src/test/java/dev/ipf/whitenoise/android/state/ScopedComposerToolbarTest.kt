@@ -1,10 +1,13 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import android.content.SharedPreferences
+import android.content.SharedPreferences.Editor
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.settings.composerToolbarButtonCount
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -91,6 +94,17 @@ class ScopedComposerToolbarTest {
         assertEquals(3, composerToolbarButtonCount(noAgent))
         assertEquals(3, composerToolbarButtonCount(noAgent.withVoicePlacement(ComposerVoicePlacement.Left)))
         assertEquals(2, composerToolbarButtonCount(noAgent.copy(voiceEnabled = false)))
+
+        val savedGif = noAgent.copy(shortcuts = noAgent.shortcuts + ComposerShortcut.Gif)
+        assertEquals(4, composerToolbarButtonCount(savedGif, gifSearchAvailable = true))
+        assertEquals(3, composerToolbarButtonCount(savedGif, gifSearchAvailable = false))
+
+        val allPinned = noAgent.copy(shortcuts = ComposerShortcut.entries, voiceEnabled = false)
+        val hidden = setOf(ComposerShortcut.VoiceNote, ComposerShortcut.More, ComposerShortcut.Gif)
+        assertEquals(
+            ComposerShortcut.entries.size - hidden.size,
+            composerToolbarButtonCount(allPinned, gifSearchAvailable = false),
+        )
     }
 
     /** Removing Agent at any level drops the saved targets of exactly the chats that stop showing it. */
@@ -114,6 +128,37 @@ class ScopedComposerToolbarTest {
         state.save(Device, noAgent)
         assertNull(targets.targetPubkeyHex("account-b", GROUP_1))
     }
+
+    /** A reopened store cannot see a committed unpin with an Agent target left behind by a separate commit. */
+    @Test
+    fun unpinAndTargetRemovalUseOneCommit() =
+        runBlocking {
+            val toolbarKey = checkNotNull(ScopedPreferenceKey.encode(SettingScope.Device, COMPOSER_TOOLBAR_SETTING.id))
+            val targetKey = checkNotNull(AgentMessageTargetPreferences.chatKey(ownerA.label, GROUP_1))
+            preferences
+                .edit()
+                .putString(toolbarKey, withAgent.encode())
+                .putString(targetKey, AGENT)
+                .commit()
+            val commits = mutableListOf<Pair<String?, String?>>()
+            val recording =
+                object : SharedPreferences by preferences {
+                    override fun edit(): Editor {
+                        val delegate = preferences.edit()
+                        return object : Editor by delegate {
+                            override fun commit(): Boolean =
+                                delegate.commit().also {
+                                    commits += preferences.getString(toolbarKey, null) to preferences.getString(targetKey, null)
+                                }
+                        }
+                    }
+                }
+            val store = ScopedSettingsStore(recording, Mutex())
+
+            store.saveComposerToolbar(SettingScope.Device, noAgent.encode()) { listOf(ownerA) }.getOrThrow()
+
+            assertEquals(listOf(noAgent.encode() to null), commits)
+        }
 
     /** A chat that keeps Agent on its own keeps its target when the device toolbar drops Agent. */
     @Test
