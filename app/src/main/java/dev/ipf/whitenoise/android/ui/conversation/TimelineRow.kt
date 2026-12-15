@@ -155,12 +155,8 @@ internal fun TimelineRow(
                     deletedMessageIds = controller.deletedMessageIds,
                 )
 
-        val senderGap =
-            if (!hasLeadingSeparator && previousBubbleBoundary == ConversationBubbleGrouping.NewRun) {
-                CONVERSATION_MESSAGE_GROUP_EXTRA_SPACING
-            } else {
-                0.dp
-            }
+        val needsSenderGap = !hasLeadingSeparator && previousBubbleBoundary == ConversationBubbleGrouping.NewRun
+        val senderGap = if (needsSenderGap) CONVERSATION_MESSAGE_GROUP_EXTRA_SPACING else 0.dp
         TimelineBubbleColumn(
             Modifier
                 .fillMaxWidth()
@@ -169,7 +165,8 @@ internal fun TimelineRow(
                 }.measureConversationSenderGap(senderGapMeasurements, item.presentationId, senderGap)
                 .padding(top = senderGap),
             itemId = item.presentationId,
-            avatarEntrance = if (newer == null && sameSenderAsOlderBubble) tailEntrance else null,
+            avatarEntrance = if (newer == null) tailEntrance else null,
+            continuesRun = sameSenderAsOlderBubble,
         ) {
             when (timelineRowKind(item.record, appState.streamingDebugEnabled, item.projected?.thread != null)) {
                 TimelineRowKind.GroupSystem -> {

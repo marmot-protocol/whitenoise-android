@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.layout.Measurable
@@ -117,9 +118,48 @@ internal class ConversationTailEntrance internal constructor(
      */
     internal var tailReached: () -> Boolean = { true }
 
-    /** A continuing run's single avatar stays at the tail while its new row rises behind it. */
+    private var avatarOwner: String? = null
+    private var inheritedAvatar = false
+    private var previousInsetPx = 0f
+    private var avatarInsetPx by mutableFloatStateOf(0f)
+    private var initialShiftPx = 0f
+
+    /** Transfer the visible avatar position once, even if a second arrival interrupts the first entrance. */
+    internal fun onTailAvatarMeasured(
+        itemId: String,
+        continuesRun: Boolean,
+        insetPx: Int,
+    ) {
+        if (avatarOwner != itemId) {
+            // Sample the old layer without subscribing measurement to its animation frames.
+            previousInsetPx =
+                Snapshot.withoutReadObservation {
+                    avatarInsetPx - if (inheritedAvatar) avatarCorrectionPx() else shiftPx
+                }
+            avatarOwner = itemId
+        }
+        inheritedAvatar = continuesRun
+        avatarInsetPx = insetPx.toFloat()
+    }
+
+    /** Hold the old edge until pinning, then release the difference on the row's own curve. */
+    private fun avatarCorrectionPx(): Float {
+        val remaining =
+            when {
+                pendingDistancePx > 0f -> 1f
+                initialShiftPx > 0f -> shiftPx / initialShiftPx
+                else -> 0f
+            }
+        return (avatarInsetPx - previousInsetPx) * remaining
+    }
+
+    /** Cancel the shared row translation while the avatar travels between the two bubble edges. */
     internal fun senderAvatarTranslationY(itemId: String): Float =
-        if (itemId == enteringItemId && itemId != claimedEnteringItemId) -(pendingDistancePx + shiftPx) else 0f
+        if (itemId == enteringItemId && itemId != claimedEnteringItemId) {
+            avatarCorrectionPx() - pendingDistancePx - shiftPx
+        } else {
+            0f
+        }
 
     /** Starts the motion from the entering row's first measure at the tail, once per row. */
     fun onEnteringRowMeasured(
@@ -140,6 +180,7 @@ internal class ConversationTailEntrance internal constructor(
         // that lays the row out already draws everything shifted, with no jump.
         // Accumulate any in-flight shift so overlapping tail arrivals keep older rows continuous.
         val startPx = shiftPx + distancePx
+        initialShiftPx = startPx
         shiftPx = startPx
         animation?.cancel()
         animation =

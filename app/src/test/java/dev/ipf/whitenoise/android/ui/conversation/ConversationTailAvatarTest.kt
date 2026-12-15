@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -17,6 +19,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
@@ -24,6 +27,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.ui.conversation.messages.MessageBubbleBottomAlignmentLine
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageSenderAvatarSlot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -75,6 +79,69 @@ class ConversationTailAvatarTest {
         assertEquals("arrival", clicked)
     }
 
+    /** A reacted first bubble hands off to a plain bubble, then to one with a taller reaction area. */
+    @Test
+    fun consecutiveArrivalsFollowBothMeasuredReactionEdges() {
+        setTimeline(continuesRun = true, reactionHeights = mapOf("m1" to 14, "again" to 32))
+        val top = avatarTop()
+        val color = avatarPixel(top)
+        append()
+        assertEquals(top, avatarTop(), 1f)
+        assertEquals(color, avatarPixel(top))
+        pinTail()
+        assertTravel(top, top + 14f)
+
+        append("again")
+        assertEquals(top + 14f, avatarTop(), 1f)
+        pinTail()
+        assertTravel(top + 14f, top + 14f - 32f)
+        composeRule.onNode(hasClickAction()).performClick()
+        assertEquals("again", clicked)
+    }
+
+    /** A second arrival inherits the current in-between edge while the old entrance still has travel left. */
+    @Test
+    fun interruptedReactionHandoffKeepsTheVisiblePosition() {
+        setTimeline(continuesRun = true, reactionHeights = mapOf("m1" to 24))
+        val start = avatarTop()
+        val target = start + 24f
+        append()
+        pinTail()
+        val distance = entrance.shiftPx
+        composeRule.mainClock.advanceTimeBy(64)
+        val middle = avatarTop()
+        assertTrue(middle > start && middle < target)
+
+        append("again")
+        val held = avatarTop()
+        val continued = target - 24f * entrance.shiftPx / distance
+        assertTrue("no rewind", held >= middle - 1f)
+        assertTrue("no jump to the destination", held <= continued + 1f && held < target)
+        pinTail()
+        assertTravel(held, target)
+    }
+
+    /** Compare every avatar position with the row's remaining travel, including takeover and release. */
+    private fun assertTravel(
+        from: Float,
+        to: Float,
+    ) {
+        assertEquals("pin", from, avatarTop(), 1f)
+        val distance = entrance.shiftPx
+        assertTrue(distance > 0f)
+        var intermediate = false
+        repeat(20) { frame ->
+            composeRule.mainClock.advanceTimeByFrame()
+            val actual = avatarTop()
+            val expected = to + (from - to) * entrance.shiftPx / distance
+            assertEquals("avatar on frame $frame", expected, actual, 1f)
+            if (actual > minOf(from, to) + 1f && actual < maxOf(from, to) - 1f) intermediate = true
+        }
+        assertTrue("avatar passed through intermediate positions", intermediate)
+        assertEquals(0f, entrance.shiftPx, 0f)
+        assertEquals("settled", to, avatarTop(), 1f)
+    }
+
     /** A different sender has no existing tail avatar to hold in place. */
     @Test
     fun firstAvatarOfANewRunEntersWithItsOwnBubble() {
@@ -91,7 +158,7 @@ class ConversationTailAvatarTest {
     /** An oversized arrival must release avatar compensation when the viewport switches anchors. */
     @Test
     fun tallArrivalDropsThePendingAvatarOffsetWhenReadingStartTakesOver() {
-        setTimeline(continuesRun = true)
+        setTimeline(continuesRun = true, reactionHeights = mapOf("m1" to 14))
         append()
         composeRule.runOnIdle {
             assertTrue(entrance.senderAvatarTranslationY("arrival") < 0f)
@@ -102,7 +169,10 @@ class ConversationTailAvatarTest {
     }
 
     /** Drive a reversed timeline with exactly one actionable avatar. */
-    private fun setTimeline(continuesRun: Boolean) {
+    private fun setTimeline(
+        continuesRun: Boolean,
+        reactionHeights: Map<String, Int> = emptyMap(),
+    ) {
         composeRule.setContent {
             list = rememberLazyListState()
             entrance =
@@ -132,7 +202,8 @@ class ConversationTailAvatarTest {
                     TimelineBubbleColumn(
                         modifier = Modifier.conversationTailEntranceMotion(entrance, id),
                         itemId = id,
-                        avatarEntrance = if (newest && continuesRun) entrance else null,
+                        avatarEntrance = if (newest) entrance else null,
+                        continuesRun = continuesRun && id != "m1",
                     ) {
                         Row {
                             MessageSenderAvatarSlot(
@@ -141,11 +212,17 @@ class ConversationTailAvatarTest {
                                 seed = "sender",
                                 pictureUrl = null,
                                 enabled = true,
-                                alignToBubbleBottom = false,
+                                alignToBubbleBottom = id in reactionHeights,
                                 onClick = { clicked = id },
                                 allowRemoteFetch = false,
                             )
-                            Box(Modifier.fillMaxWidth().height(72.dp))
+                            val height = reactionHeights[id]
+                            val alignment =
+                                if (height == null) Modifier else Modifier.alignBy(MessageBubbleBottomAlignmentLine)
+                            Column(alignment) {
+                                Box(Modifier.fillMaxWidth().height(72.dp))
+                                if (height != null) ReactionSpace(height)
+                            }
                         }
                     }
                 }
@@ -155,10 +232,24 @@ class ConversationTailAvatarTest {
         composeRule.waitForIdle()
     }
 
+    /** Publish the reaction host's alignment line at a deterministic protrusion below the bubble. */
+    @Composable
+    @Suppress("FunctionNaming")
+    private fun ReactionSpace(height: Int) {
+        Box(
+            Modifier.fillMaxWidth().height(height.dp).layout { measurable, constraints ->
+                val host = measurable.measure(constraints)
+                layout(host.width, host.height, alignmentLines = mapOf(MessageBubbleBottomAlignmentLine to 0)) {
+                    host.placeRelative(0, 0)
+                }
+            },
+        )
+    }
+
     /** Observe the first layout after arrival, before pinning the newest row. */
-    private fun append() {
+    private fun append(id: String = "arrival") {
         composeRule.runOnUiThread {
-            rows = listOf("arrival") + rows
+            rows = listOf(id) + rows
             Snapshot.sendApplyNotifications()
         }
         composeRule.mainClock.advanceTimeByFrame()

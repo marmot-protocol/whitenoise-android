@@ -20,8 +20,11 @@ import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.MarmotAndroid
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.marmotkit.TimelineReactionEmojiFfi
+import dev.ipf.marmotkit.TimelineReactionSummaryFfi
 import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.whitenoise.android.ManualDeviceFixture
+import dev.ipf.whitenoise.android.state.reservesTranscriptSenderAvatarSlot
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -102,9 +105,54 @@ class ConversationUpdateCostDeviceTest {
     @Test
     fun arrivalMotionSample() = measureArrivals(8)
 
+    /** Record a reacted tail, a plain reply and a second reply interrupting the first handoff. */
+    @Test
+    fun reactedTailAvatarMotionSample() =
+        withConversation { fixture, scenario ->
+            check(fixture.controller.reservesTranscriptSenderAvatarSlot(fixture.appState, mine = false))
+            val reacted = plainReply(fixture, 0, "Which trail should we take?")
+            val summary =
+                TimelineReactionSummaryFfi(
+                    byEmoji = listOf(TimelineReactionEmojiFfi("👍", 1u, listOf(reacted.sender))),
+                    userReactions = emptyList(),
+                )
+            val messages =
+                listOf(
+                    reacted.copy(reactions = summary),
+                    plainReply(fixture, 1, "Let's take the north trail."),
+                    plainReply(fixture, 2, "Meet at the bridge."),
+                )
+            scenario.traceMotionFrames("tail_avatar") { mark ->
+                messages.forEachIndexed { index, record ->
+                    mark("append_$index")
+                    val page = fixture.records + messages.take(index + 1)
+                    fixture.subscription.emit(
+                        TimelinePageFfi(messages = page, hasMoreBefore = false, hasMoreAfter = false),
+                    )
+                    awaitTimelineSize(fixture, page.size)
+                    val latest = fixture.controller.timeline.last()
+                    check(latest.record.messageIdHex == record.messageIdHex)
+                    SystemClock.sleep(if (index == 1) INTERRUPT_MS else WINDOW_MS)
+                    if (index == 0) check(!fixture.controller.reactions[record.messageIdHex].isNullOrEmpty())
+                }
+                mark("settled")
+            }
+        }
+
+    /** Keep both replies in the original sender's run with distinct presentation IDs and rendered text. */
+    private fun plainReply(
+        fixture: InstrumentedConversationFixture,
+        offset: Int,
+        text: String,
+    ): TimelineMessageRecordFfi {
+        val index = fixture.records.size + offset
+        val id = fixture.messageIdFor(index)
+        return instrumentedTimelineRecord(index, fixture.idOffset, text, null, tokens(text), id)
+    }
+
     /** Keep the recording sample and the longer benchmark on the same arrival path. */
     private fun measureArrivals(count: Int) =
-        withConversation { fixture ->
+        withConversation { fixture, _ ->
             var published = emptyList<TimelineMessageRecordFfi>()
             val idle = mutableListOf<Long>()
             val busy = mutableListOf<Pair<Long, Long>>()
@@ -149,7 +197,7 @@ class ConversationUpdateCostDeviceTest {
     /** Identical swipes through the transcript; main-thread CPU per rendered frame and frame timing. */
     @Test
     fun scrollCost() =
-        withConversation { fixture ->
+        withConversation { fixture, _ ->
             val bounds = transcriptWindowBounds()
             val idle = mainCpuOver { SystemClock.sleep(WINDOW_MS) }
             val probe = FrameProbe(activity.window)
@@ -189,7 +237,8 @@ class ConversationUpdateCostDeviceTest {
             )
         }
 
-    private fun withConversation(block: (InstrumentedConversationFixture) -> Unit) {
+    /** Mount the production conversation on the Android frame clock and expose its window for optional tracing. */
+    private fun withConversation(test: (InstrumentedConversationFixture, ActivityScenario<ComponentActivity>) -> Unit) {
         val fixture =
             instrumentedConversationFixture(
                 voiceIndices = emptySet(),
@@ -218,7 +267,7 @@ class ConversationUpdateCostDeviceTest {
                     }
                 }
                 SystemClock.sleep(WARMUP_MS)
-                block(fixture)
+                test(fixture, scenario)
             }
         } finally {
             fixture.controller.onCleared()
@@ -406,6 +455,7 @@ private const val TIMEOUT_MS = 10_000L
 private const val WARMUP_MS = 3_000L
 private const val SETTLE_MS = 300L
 private const val WINDOW_MS = 700L
+private const val INTERRUPT_MS = 80L
 private const val POLL_MS = 2L
 private const val SWIPE_MS = 240L
 private const val SWIPE_STEP_MS = 8L
