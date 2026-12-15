@@ -17,8 +17,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -33,6 +38,8 @@ import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.state.AgentRequestStatus
+import dev.ipf.whitenoise.android.ui.common.DisclosureChevron
+import dev.ipf.whitenoise.android.ui.conversation.rememberConversationMotionEnabled
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.ErrorOutline
 import dev.ipf.whitenoise.android.ui.theme.Dimens
@@ -40,7 +47,8 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
  * The line at the start of a turn. While the agent works it says so and offers Stop; afterwards it
- * says how long the work took, that it failed, or that it was stopped.
+ * says how long the work took, that it failed, or that it was stopped. A failed turn with a diagnostic
+ * opens like an activity line to the whole text and Copy details.
  */
 @Composable
 internal fun AgentTurnLine(
@@ -50,10 +58,39 @@ internal fun AgentTurnLine(
     startedByName: String? = null,
     showMeta: Boolean = true,
 ) {
-    val failed = item.state == AgentItemState.Failed
+    val expandable = agentTurnExpandable(item)
+    var expanded by rememberSaveable(item.rowId) { mutableStateOf(false) }
+    val motionEnabled = rememberConversationMotionEnabled()
     val meta = if (showMeta) agentTurnMeta(item, startedByName) else null
+    Column(modifier.fillMaxWidth()) {
+        AgentTurnHeader(item, actions, expanded, onToggle = if (expandable) ({ expanded = !expanded }) else null) {
+            // An opening failure carries its cut notes in the details, beside the text they describe.
+            AgentTurnSummary(item, meta, showCutNotes = showMeta && !expandable, preview = !expanded)
+        }
+        if (expandable) AgentActivityDetailsReveal(item, expanded, motionEnabled)
+    }
+}
+
+/**
+ * The turn's progress ring or failure icon, its [summary], and Stop while it works. With [onToggle] the whole line
+ * opens and closes the details and shows the disclosure chevron.
+ */
+@Composable
+private fun AgentTurnHeader(
+    item: AgentItem,
+    actions: AgentItemActions,
+    expanded: Boolean,
+    onToggle: (() -> Unit)?,
+    summary: @Composable () -> Unit,
+) {
     Row(
-        modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = LineMinHeight).padding(start = Dimens.spaceXs),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = if (onToggle != null) TappableLineMinHeight else LineMinHeight)
+                .clip(MaterialTheme.shapes.small)
+                .agentDisclosure(onToggle != null, expanded) { onToggle?.invoke() }
+                .padding(start = Dimens.spaceXs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
     ) {
@@ -64,7 +101,7 @@ internal fun AgentTurnLine(
                     strokeWidth = 1.5.dp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            failed ->
+            item.state == AgentItemState.Failed ->
                 Icon(
                     imageVector = Icons.Default.ErrorOutline,
                     contentDescription = null,
@@ -72,27 +109,41 @@ internal fun AgentTurnLine(
                     modifier = Modifier.size(16.dp),
                 )
         }
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = turnLineStatus(item),
-                style = MaterialTheme.typography.labelMedium,
-                color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            meta?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (showMeta) AgentCutNoteLines(item)
-        }
+        Column(Modifier.weight(1f)) { summary() }
+        if (onToggle != null) DisclosureChevron(expanded, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         if (item.state.isOpen && actions.enabled) AgentStopButton(actions)
     }
+}
+
+/**
+ * The turn's state, its starter and usage, and its cut notes when [showCutNotes]. A failure previews its first line
+ * while [preview] is on; opened, the details show the whole text instead.
+ */
+@Composable
+private fun AgentTurnSummary(
+    item: AgentItem,
+    meta: String?,
+    showCutNotes: Boolean,
+    preview: Boolean,
+) {
+    val failed = item.state == AgentItemState.Failed
+    Text(
+        text = turnLineStatus(item, preview),
+        style = MaterialTheme.typography.labelMedium,
+        color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
+    meta?.let {
+        Text(
+            text = it,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+    if (showCutNotes) AgentCutNoteLines(item)
 }
 
 /** Sends an interrupt to the agent, reading Stopping and staying disabled while a request for this turn is pending. */
@@ -119,16 +170,19 @@ internal fun AgentStopButton(actions: AgentItemActions) {
     }
 }
 
-/** "Worked for 9s", or the failure's first line after "Didn't finish". */
+/** "Worked for 9s", or "Didn't finish" with the failure's first line while [preview] is on. */
 @Composable
-private fun turnLineStatus(item: AgentItem): String =
+private fun turnLineStatus(
+    item: AgentItem,
+    preview: Boolean,
+): String =
     listOfNotNull(
         turnStatusText(item.state, (item.body as? AgentItemBody.Turn)?.durationMs),
         item.text
             .lineSequence()
             .firstOrNull { it.isNotBlank() }
             ?.trim()
-            ?.takeIf { item.state == AgentItemState.Failed },
+            ?.takeIf { preview && item.state == AgentItemState.Failed },
     ).joinToString(" · ")
 
 /**
@@ -187,3 +241,4 @@ internal fun agentDurationText(durationMs: Long): String {
 }
 
 private val LineMinHeight = 32.dp
+private val TappableLineMinHeight = 48.dp
