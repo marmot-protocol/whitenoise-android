@@ -18,6 +18,7 @@ import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
 import dev.ipf.whitenoise.android.diagnostics.PerformanceTrace
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
+import dev.ipf.whitenoise.android.media.DiskByteCacheLease
 import dev.ipf.whitenoise.android.media.UnverifiedForwardException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
@@ -31,6 +32,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.File
 import java.io.OutputStream
 import java.lang.reflect.Proxy
 import java.util.concurrent.atomic.AtomicInteger
@@ -271,6 +273,53 @@ class ForwardRetainedSourceTest {
         assertEquals("an over-cap retained source was downloaded", 0, downloads.get())
         assertNull("an over-cap lease was copied", lease.copiedOn)
         assertTrue("the rejected lease was not released", lease.closed)
+    }
+
+    /** A file-backed retained lease never calls File.length() on Main and still rejects over-cap files off Main. */
+    @Test
+    fun fileBackedRetainedLeaseReadsSizeOffMainAndRejectsOverCap() {
+        val withinCap = SizeRecordingFile(File.createTempFile("forward-fit", ".lease", context.cacheDir).path)
+        withinCap.writeBytes(DOWNLOADED)
+        val withinCapResult =
+            runBlocking {
+                readRetainedForwardPlaintext {
+                    AttachmentPlaintext.Lease(DiskByteCacheLease(withinCap), verifiedTestText("notes.txt"))
+                }
+            }
+        assertArrayEquals(DOWNLOADED, withinCapResult?.bytes)
+        assertTrue(
+            "Lease.size ran on the main thread",
+            withinCap.lengthThreads.all { it !== Looper.getMainLooper().thread },
+        )
+        assertTrue("Lease file was not released", !withinCap.exists())
+
+        val overCap = SizeRecordingFile(File.createTempFile("forward-big", ".lease", context.cacheDir).path)
+        overCap.writeBytes(DOWNLOADED)
+        val failure =
+            runCatching {
+                runBlocking {
+                    readRetainedForwardPlaintext(maxBytes = DOWNLOADED.size - 1L) {
+                        AttachmentPlaintext.Lease(DiskByteCacheLease(overCap), verifiedTestText("notes.txt"))
+                    }
+                }
+            }.exceptionOrNull()
+        assertTrue("over-cap file lease was not rejected: $failure", failure is ForwardPayloadTooLargeException)
+        assertTrue(
+            "Over-cap Lease.size ran on the main thread",
+            overCap.lengthThreads.all { it !== Looper.getMainLooper().thread },
+        )
+        assertTrue("Over-cap lease file was not released", !overCap.exists())
+    }
+
+    private class SizeRecordingFile(
+        path: String,
+    ) : File(path) {
+        val lengthThreads = java.util.concurrent.CopyOnWriteArrayList<Thread>()
+
+        override fun length(): Long {
+            lengthThreads += Thread.currentThread()
+            return super.length()
+        }
     }
 
     /** Builds a diagnostics owner whose recorder appends only phase, result and layer. */

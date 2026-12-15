@@ -112,6 +112,10 @@ class ConversationTranscriptShareCoverageTest {
         composeRule.setUiOtherContent {
             GroupDetailsScreen(fixture.appState, fixture.controller, onBack = {}, onLeft = {})
         }
+        // Let documentHistoryRuntime()'s async shared-content lookup settle before scrolling to Developer tools.
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("chat_info.shared_media").fetchSemanticsNodes().size == 1
+        }
         return fixture
     }
 
