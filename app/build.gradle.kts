@@ -1246,7 +1246,12 @@ afterEvaluate {
 
 // ktlint snapshots Android source directories when applied. Register it after
 // the Android DSL adds the shared test fixtures so they stay in its lint inputs.
-apply(plugin = libs.plugins.ktlint.get().pluginId)
+apply(
+    plugin =
+        libs.plugins.ktlint
+            .get()
+            .pluginId,
+)
 
 configure<KtlintExtension> {
     // Pin the ktlint engine from the version catalog so rule behavior is
