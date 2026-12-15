@@ -22,7 +22,6 @@ import dev.ipf.whitenoise.android.state.rememberKnownAgents
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
@@ -66,25 +65,24 @@ internal fun rememberAgentOverviews(
     LaunchedEffect(account, senders) {
         if (!senders.isNullOrEmpty()) appState.rememberKnownAgents(account, senders)
     }
-    // Re-read when the agents, their sessions or the page change; a newer page cancels the pending read.
+    // Re-read when the agents, their sessions or the page change; a newer page cancels the pending read. A failed read
+    // keeps the last overviews and is retried.
     var reads by remember(history) { mutableStateOf<AgentReads?>(null) }
     LaunchedEffect(changes, senders, allowedItems) {
         val agents = senders ?: return@LaunchedEffect
-        if (reads != null) delay(AGENT_SESSION_REFRESH_MS)
-        reads = appState.readAgentSessions(account, group, agents)
-        for (ignored in changes) {
-            delay(AGENT_SESSION_REFRESH_MS)
-            reads = appState.readAgentSessions(account, group, agents)
-        }
+        val refresh = reads != null
+        agentSessionReads(changes, refresh, { appState.readAgentSessions(account, group, agents) }) { reads = it }
     }
+    // Reads kept from an earlier read leave with their agent.
     val overviews =
         reads?.let { loaded ->
             allowedItems?.let { pageItems ->
+                val current = senders?.mapTo(HashSet()) { it.lowercase() }.orEmpty()
                 agentOverviews(
-                    loaded.sessions.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) },
+                    loaded.sessions.filter { it.agentPubkeyHex.lowercase() in current },
                     pageItems,
                     viewer,
-                    loaded.turns.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) },
+                    loaded.turns.filter { it.agentPubkeyHex.lowercase() in current },
                 )
             }
         }
@@ -113,12 +111,12 @@ internal class AgentReads(
     val turns: List<AgentItem>,
 )
 
-/** Reads each sender's latest usable session and turn on the Marmot I/O dispatcher; a failed read lists none. */
+/** Reads each sender's latest usable session and turn on the Marmot I/O dispatcher; null when the read fails. */
 internal suspend fun WhiteNoiseAppState.readAgentSessions(
     account: String,
     group: String,
     senders: List<String>,
-): AgentReads =
+): AgentReads? =
     runCatchingCancellable {
         marmotIo {
             fun read(record: TimelineMessageRecordFfi?) =
@@ -130,4 +128,4 @@ internal suspend fun WhiteNoiseAppState.readAgentSessions(
                 turns = senders.mapNotNull { read(latestAgentTurn(account, group, it)) },
             )
         }
-    }.getOrDefault(AgentReads(emptyList(), emptyList()))
+    }.getOrNull()

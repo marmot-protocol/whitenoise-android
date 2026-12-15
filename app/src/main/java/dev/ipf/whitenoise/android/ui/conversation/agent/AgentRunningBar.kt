@@ -68,13 +68,19 @@ internal fun rememberAgentWaitingItems(
     val agents = remember(waiting) { waiting.map { it.agentPubkeyHex }.distinctBy { it.lowercase() } }
     // A new session version can change rights while the waiting rows stay the same; its loaded row changes then.
     val loadedSessions = rememberTimelineDerived(controller, agents) { it.loadedSessionItems(agents) }
-    val sessions by produceState<List<AgentItem>?>(null, waiting, loadedSessions, account, group) {
-        value =
-            if (waiting.isEmpty() || account == null) {
-                emptyList()
-            } else {
-                appState.readAgentSessions(account, group, agents).sessions
-            }
+    // A failed read keeps the sessions last read and is retried; another chat starts without them. A first read that
+    // fails still lets the loaded sessions count.
+    val sessions by key(controller) {
+        produceState<List<AgentItem>?>(null, waiting, loadedSessions, account, group) {
+            value =
+                if (waiting.isEmpty() || account == null) {
+                    emptyList()
+                } else {
+                    readUntilSuccess(onFailure = { if (value == null) value = emptyList() }) {
+                        appState.readAgentSessions(account, group, agents)
+                    }.sessions
+                }
+        }
     }
     val viewer = controller.conversationAccountIdHex
     // A member change can make a secret question answerable here or not, so the roster is a key too.
