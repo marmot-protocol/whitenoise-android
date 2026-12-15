@@ -534,7 +534,7 @@ class HumanSnappinessInvariantsTest {
                 observedError?.report?.contains("CHAT_LIST_REFRESH") == true,
             )
             assertEquals("every opened chat stream must close once", chatsOpened.get(), chatsClosed.get())
-            assertEquals("every opened window handle must close once", windowsOpened.get(), windowClosed.get())
+            assertWindowHandleCloses("every opened window handle must close once", windowsOpened, windowClosed)
         }
 
     /** Verifies account-switch teardown closes chat streams even while a group snapshot blocks. */
@@ -623,7 +623,7 @@ class HumanSnappinessInvariantsTest {
             bindJob.join()
             controller.onCleared()
             assertEquals("chat stream must close exactly once during teardown", 1, chatsClosed.get())
-            assertEquals("every opened window handle must close exactly once", windowsOpened.get(), windowClosed.get())
+            assertWindowHandleCloses("every opened window handle must close exactly once", windowsOpened, windowClosed)
         }
 
     private companion object {

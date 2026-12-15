@@ -105,7 +105,7 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
             createReceiveFixture(counters, groupId, messageId, row, record).use { fixture ->
                 fixture.bootstrap()
                 counters.reset()
-                val startWallMs = SystemClock.elapsedRealtime()
+                val startWallNanos = System.nanoTime()
                 fixture.emitNotification(
                     fixture.update.copy(
                         groupName = "Team Chat",
@@ -113,11 +113,15 @@ class NotificationPerformanceEvalTest : NotificationRouteTimelinePresentationFix
                         trigger = NotificationTriggerFfi.NEW_MESSAGE,
                     ),
                 )
-                fixture.awaitNotificationPosted()
+                // The content budget and its timeout run on the main-looper clock; hold it until content resolves,
+                // so loaded CI cannot burn the 75ms budget by pumping the looper while the slowed reads run.
+                fixture.awaitNotificationPosted(
+                    advanceMainClock = { counters.stage(NotificationFirstPostTimingStage.ContentComplete) != null },
+                )
                 awaitMainLooper {
                     counters.events.any { it.stage == NotificationFirstPostTimingStage.NotifyWritten }
                 }
-                val wallMs = SystemClock.elapsedRealtime() - startWallMs
+                val wallMs = (System.nanoTime() - startWallNanos) / 1_000_000L
                 val content = counters.stage(NotificationFirstPostTimingStage.ContentComplete)
                 val gate = counters.stage(NotificationFirstPostTimingStage.CandidateGateComplete)
                 val notify = counters.stage(NotificationFirstPostTimingStage.NotifyWritten)

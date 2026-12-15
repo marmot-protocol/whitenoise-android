@@ -219,7 +219,7 @@ class ManageStorageDocumentDestinationTest {
             allowValidationFinish.countDown()
             assertTrue(setterFuture.get(5, TimeUnit.SECONDS))
             assertTrue(postValidationCheck.await(5, TimeUnit.SECONDS))
-            composeRule.waitForIdle()
+            composeRule.waitUntil(timeoutMillis = STATE_TIMEOUT_MILLIS) { stateUpdated.count == 0L }
             assertTrue(stateUpdated.await(5, TimeUnit.SECONDS))
             assertEquals(DocumentSaveDestinationMode.CHOSEN_FOLDER, checkNotNull(latestState).preference.mode)
             assertFalse(checkNotNull(latestState).folderAccessLost)
@@ -227,6 +227,10 @@ class ManageStorageDocumentDestinationTest {
             allowValidationFinish.countDown()
             executor.shutdownNow()
         }
+    }
+
+    private companion object {
+        const val STATE_TIMEOUT_MILLIS = 5_000L
     }
 
     private class MutableTreeAccess(
