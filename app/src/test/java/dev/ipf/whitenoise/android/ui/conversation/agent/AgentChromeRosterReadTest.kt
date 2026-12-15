@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 import android.os.Looper
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import dev.ipf.whitenoise.android.core.agent.AgentCommandSet
 import dev.ipf.whitenoise.android.core.agent.AgentItem
@@ -169,11 +170,12 @@ class AgentChromeRosterReadTest {
     }
 
     /**
-     * Waits for [condition] while running the main looper and stepping the clock, so a read that a state change asks
-     * for runs its debounce or retry delay and posts its result.
+     * Waits for [condition] while applying state writes, running the main looper and stepping the clock, so a read that
+     * a state change asks for runs its debounce or retry delay and posts its result.
      */
     private fun awaitReads(condition: () -> Boolean) =
         composeRule.waitUntil(TIMEOUT_MS) {
+            Snapshot.sendApplyNotifications()
             shadowOf(Looper.getMainLooper()).idle()
             composeRule.mainClock.advanceTimeBy(STEP_MS)
             condition()
