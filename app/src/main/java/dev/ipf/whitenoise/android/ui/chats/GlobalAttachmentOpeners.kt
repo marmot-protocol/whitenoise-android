@@ -31,6 +31,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.AttachmentOpener
 import dev.ipf.whitenoise.android.ui.conversation.media.FullScreenMediaViewer
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerGallery
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerPage
+import dev.ipf.whitenoise.android.ui.conversation.media.captureAttachmentRemovalFence
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeDocumentFile
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeVoiceAttachment
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberInstallWarningAttachmentOpener
@@ -168,29 +169,52 @@ internal class GlobalAttachmentOpener(
         val reference = item.reference ?: return
         val message = item.messageIdHex
         val index = item.attachmentIndex
-        val fetch = suspend { materializeDocumentFile(context, controller, message, index, reference, retained = null) }
+        val removalFence = captureAttachmentRemovalFence(message, reference.ciphertextSha256)
         if (!controller.hasCachedAttachmentAfterHydration(item.messageIdHex, item.attachmentIndex)) {
             val missing = onMissingFile
-            if (missing != null) missing(item) else downloadLibraryFile(appState) { fetch() }
+            if (missing != null) {
+                missing(item)
+            } else {
+                downloadLibraryFile(appState) {
+                    materializeDocumentFile(
+                        context,
+                        controller,
+                        message,
+                        index,
+                        reference,
+                        retained = null,
+                        requireVerification = false,
+                    )
+                }
+            }
             return
         }
         val file =
-            runCatchingCancellable { fetch() }
-                .getOrElse { error ->
-                    appState.presentFailure(R.string.media_couldnt_open, "GLOBAL_LIBRARY_FILE_OPEN", error)
-                    return
-                }
-        // A closed opener belongs to an account or runtime that is gone, so its file never reaches another app.
-        if (closed) return
-        // Rechecked at dispatch: an install warning can stay open while this opener closes.
-        val guard = AttachmentDispatchGuard({ !closed })
+            runCatchingCancellable {
+                materializeDocumentFile(
+                    context,
+                    controller,
+                    message,
+                    index,
+                    reference,
+                    retained = null,
+                    requireVerification = true,
+                )
+            }.getOrElse { error ->
+                appState.presentFailure(R.string.media_couldnt_open, "GLOBAL_LIBRARY_FILE_OPEN", error)
+                return
+            }
+        // A closed opener or expired disappearing message must never reach another app.
+        if (closed || !removalFence.isCurrent()) return
+        // Rechecked at dispatch: confirmation or an install warning can stay open while the source expires.
+        val guard = AttachmentDispatchGuard(canDispatch = { !closed }, removalFence = removalFence)
         val outcome =
             runCatchingCancellable { openFile(file, reference.mediaType, reference.fileName, null, guard) }
                 .getOrElse { error ->
                     appState.presentFailure(R.string.media_couldnt_open, "GLOBAL_LIBRARY_FILE_OPEN", error)
                     return
                 }
-        if (!closed) appState.presentLibraryFileOpenOutcome(outcome)
+        if (!closed && removalFence.isCurrent()) appState.presentLibraryFileOpenOutcome(outcome)
     }
 
     /** Downloads the clip if needed, then plays it through the app's one voice player. */

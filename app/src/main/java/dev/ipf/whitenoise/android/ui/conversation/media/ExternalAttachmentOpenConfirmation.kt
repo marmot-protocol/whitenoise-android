@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AttachmentKindFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.verifiedMime
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
@@ -32,6 +33,32 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+
+/** Message-removal fence captured before materialization so expiry cancels open prompts and blocks dispatch. */
+internal data class AttachmentRemovalFence(
+    val generation: Long,
+    val messageIdHex: String?,
+    val ciphertextSha256: String?,
+) {
+    /** True while neither [messageIdHex] nor [ciphertextSha256] has been fenced since [generation]. */
+    fun isCurrent(): Boolean =
+        AttachmentCachePublication.isMessageFenceCurrent(
+            generation,
+            messageIdHex,
+            ciphertextSha256,
+        )
+}
+
+/** Captures the current message-removal fence before materializing an attachment for external handoff. */
+internal fun captureAttachmentRemovalFence(
+    messageIdHex: String?,
+    ciphertextSha256: String?,
+): AttachmentRemovalFence =
+    AttachmentRemovalFence(
+        AttachmentCachePublication.captureMessageFence(),
+        messageIdHex,
+        ciphertextSha256,
+    )
 
 internal const val EXTERNAL_OPEN_CONFIRM_TAG = "external-attachment.open.confirm"
 internal const val EXTERNAL_OPEN_CANCEL_TAG = "external-attachment.open.cancel"
@@ -154,35 +181,64 @@ internal fun rememberExternalAttachmentOpenConfirmation(): ExternalAttachmentOpe
     }
     return remember {
         { source, mediaType, fileName, dispatchGuard ->
-            if (dispatchGuard?.canDispatch?.invoke() == false) {
+            if (dispatchGuard?.allowsDispatch() == false) {
                 false
             } else {
                 val prompt = resolveExternalOpenConfirmationPrompt(source, mediaType, fileName)
                 if (prompt == null) {
-                    true
+                    dispatchGuard?.allowsDispatch() != false
                 } else {
-                    AttachmentPlaintextCache.protectPublicationFile(source)
+                    confirmProtectedExternalOpen(
+                        source = source,
+                        prompt = prompt,
+                        dispatchGuard = dispatchGuard,
+                        onShow = { next ->
+                            pending?.second?.complete(false)
+                            pending = next
+                        },
+                        onClear = { answer -> if (pending?.second === answer) pending = null },
+                    )
+                }
+            }
+        }
+    }
+}
+
+private suspend fun confirmProtectedExternalOpen(
+    source: File,
+    prompt: ExternalAttachmentOpenPrompt,
+    dispatchGuard: AttachmentDispatchGuard?,
+    onShow: (Pair<ExternalAttachmentOpenPrompt, CompletableDeferred<Boolean>>) -> Unit,
+    onClear: (CompletableDeferred<Boolean>) -> Unit,
+): Boolean {
+    AttachmentPlaintextCache.protectPublicationFile(source)
+    val answer = CompletableDeferred<Boolean>()
+    val removeFenceListener =
+        dispatchGuard?.removalFence?.let { fence ->
+            AttachmentCachePublication.addMessageFenceListener {
+                if (!fence.isCurrent()) answer.complete(false)
+            }
+        }
+    return try {
+        if (dispatchGuard?.allowsDispatch() == false) {
+            false
+        } else {
+            withContext(Dispatchers.Main.immediate) {
+                if (dispatchGuard?.allowsDispatch() == false) {
+                    false
+                } else {
+                    onShow(prompt to answer)
                     try {
-                        withContext(Dispatchers.Main.immediate) {
-                            if (dispatchGuard?.canDispatch?.invoke() == false) {
-                                false
-                            } else {
-                                val answer = CompletableDeferred<Boolean>()
-                                pending?.second?.complete(false)
-                                pending = prompt to answer
-                                try {
-                                    answer.await()
-                                } finally {
-                                    if (pending?.second === answer) pending = null
-                                }
-                            }
-                        }
+                        answer.await() && dispatchGuard?.allowsDispatch() != false
                     } finally {
-                        AttachmentPlaintextCache.unprotectPublicationFile(source)
+                        onClear(answer)
                     }
                 }
             }
         }
+    } finally {
+        removeFenceListener?.invoke()
+        AttachmentPlaintextCache.unprotectPublicationFile(source)
     }
 }
 

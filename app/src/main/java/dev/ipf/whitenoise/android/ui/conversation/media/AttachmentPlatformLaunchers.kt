@@ -53,12 +53,16 @@ internal data class InstallerPermissionPersistence(
     val abandon: () -> Unit,
 )
 
-/** Rechecks the originating UI at the exact platform-activity dispatch boundary. */
+/** Rechecks the originating UI and source message lifetime at the exact platform-activity dispatch boundary. */
 internal data class AttachmentDispatchGuard(
     val canDispatch: () -> Boolean,
     val onPlatformDispatchStarted: () -> Unit = {},
     val onPlatformDispatchResult: (OpenAttachmentResult) -> Unit = {},
-)
+    val removalFence: AttachmentRemovalFence? = null,
+) {
+    /** True only while both the originating surface and the source message remain current. */
+    fun allowsDispatch(): Boolean = canDispatch() && removalFence?.isCurrent() != false
+}
 
 /** User dismissed the destination picker; unlike parent cancellation, a batch may continue. */
 internal class DocumentDestinationCancelledException : CancellationException("document destination cancelled")

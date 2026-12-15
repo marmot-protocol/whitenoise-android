@@ -79,9 +79,22 @@ class ReceivedApkInstallWarningCoverageTest {
         assertTrue("if (requireVerification && verification == null)" in externalOpen)
         assertTrue("source.requireDocumentVerification(requireVerification)" in externalOpen)
         val fileAccess = appModuleSource("$MAIN/$FILE_ACCESS")
-        assertTrue("requireVerification = retained == null," in fileAccess)
+        assertTrue("requireVerification: Boolean = retained == null," in fileAccess)
+        assertTrue("requireVerification = requireVerification," in fileAccess)
         val installerHandoff = appModuleSource("$MAIN/$INSTALLER_HANDOFF")
         assertTrue("requireVerification = true," in installerHandoff)
+        val resolver = appModuleSource("$MAIN/$RESOLVER")
+        assertTrue("retainedAsset(request)?.verification" in resolver)
+        val messageSave = appModuleSource("$MAIN/$MESSAGE_SAVE")
+        assertTrue("requireVerification = false," in messageSave)
+        val textSave = appModuleSource("$MAIN/$TEXT_SAVE")
+        assertTrue("requireVerification = false," in textSave)
+        val globalOpeners = appModuleSource("$MAIN/$GLOBAL_OPENERS")
+        assertTrue("captureAttachmentRemovalFence(" in globalOpeners)
+        val sharedMediaOpen = appModuleSource("$MAIN/$SHARED_MEDIA_SAVE")
+        assertTrue("captureAttachmentRemovalFence(" in sharedMediaOpen)
+        assertTrue("AttachmentCachePublication.addMessageFenceListener" in confirmation)
+        assertTrue("dispatchGuard?.allowsDispatch() == false" in externalOpen)
     }
 
     private companion object {
@@ -92,6 +105,11 @@ class ReceivedApkInstallWarningCoverageTest {
         const val EXTERNAL_OPEN = "ui/conversation/media/AttachmentExternalOpen.kt"
         const val FILE_ACCESS = "ui/conversation/media/MediaFileAccess.kt"
         const val INSTALLER_HANDOFF = "ui/conversation/media/AttachmentInstallerHandoffEffect.kt"
+        const val RESOLVER = "state/AttachmentPlaintextResolver.kt"
+        const val MESSAGE_SAVE = "ui/conversation/media/MessageAttachmentSave.kt"
+        const val TEXT_SAVE = "ui/conversation/media/TextAttachmentNativeActions.kt"
+        const val GLOBAL_OPENERS = "ui/chats/GlobalAttachmentOpeners.kt"
+        const val SHARED_MEDIA_SAVE = "ui/medialibrary/MediaLibraryFileSave.kt"
         const val WARNING = "ui/conversation/media/ReceivedApkInstallConfirmation.kt"
         const val BUBBLE = "ui/conversation/media/MediaFileBubble.kt"
         const val RAW_OPENER = "rememberAttachmentOpener()"

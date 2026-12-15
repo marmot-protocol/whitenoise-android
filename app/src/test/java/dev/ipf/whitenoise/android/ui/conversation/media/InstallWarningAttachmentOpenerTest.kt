@@ -17,10 +17,13 @@ import dev.ipf.marmotkit.AttachmentKindFfi
 import dev.ipf.marmotkit.AttachmentOpenClassFfi
 import dev.ipf.marmotkit.AttachmentVerificationFfi
 import dev.ipf.whitenoise.android.BuildConfig
+import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
+import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.DiskByteCacheLease
 import dev.ipf.whitenoise.android.media.verifiedMime
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
+import dev.ipf.whitenoise.android.state.resolveAttachmentPlaintext
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope
@@ -256,6 +259,123 @@ class InstallWarningAttachmentOpenerTest {
             assertEquals("application/pdf", first.documentVerification?.verifiedMime)
             assertEquals("application/pdf", second.documentVerification?.verifiedMime)
             assertEquals(first.path, second.path)
+        }
+
+    @Test fun hostCacheHitResolvesNativeVerdictForExternalOpenAndLetsSaveExportLocalCopy() =
+        runBlocking {
+            val payload = byteArrayOf(1, 2, 3, 4)
+            val pdfVerdict =
+                AttachmentVerificationFfi(
+                    kind = AttachmentKindFfi.PDF,
+                    declaredMatch = AttachmentDeclaredMatchFfi.MATCHES,
+                    openClass = AttachmentOpenClassFfi.DOCUMENT,
+                    declaredMediaType = "application/pdf",
+                    fileName = "sent.pdf",
+                )
+            // Save path (loadVerification = null) exports the host-cached bytes directly.
+            val forSave =
+                resolveAttachmentPlaintext(
+                    loadMemory = { payload },
+                    loadDisk = { _, _ -> error("memory hit must skip disk") },
+                    cacheMemory = {},
+                    clearInteractiveIntent = {},
+                    loadMiss = { error("save must not download on host cache hit") },
+                )
+            assertNull(forSave.verification)
+            assertTrue((forSave as AttachmentPlaintext.Bytes).bytes.contentEquals(payload))
+
+            // External open path attaches MDK's retained verdict on a host cache hit without downloading.
+            val forOpen =
+                resolveAttachmentPlaintext(
+                    loadMemory = { payload },
+                    loadDisk = { _, _ -> error("memory hit must skip disk") },
+                    cacheMemory = {},
+                    clearInteractiveIntent = {},
+                    loadVerification = { pdfVerdict },
+                    loadMiss = { error("retained verdict must not trigger download") },
+                )
+            assertEquals("application/pdf", forOpen.verification?.verifiedMime)
+
+            // If MDK has no retained verdict for a host-only cache hit, fall through to MDK acquisition.
+            var missCalls = 0
+            val fallback =
+                resolveAttachmentPlaintext(
+                    loadMemory = { payload },
+                    loadDisk = { _, _ -> null },
+                    cacheMemory = {},
+                    clearInteractiveIntent = {},
+                    loadVerification = { null },
+                    loadMiss = {
+                        missCalls++
+                        AttachmentPlaintext.Bytes(payload, pdfVerdict)
+                    },
+                )
+            assertEquals(1, missCalls)
+            assertEquals("application/pdf", fallback.verification?.verifiedMime)
+        }
+
+    @Test fun expiringSourceMessageDismissesConfirmationReleasesFileAndBlocksDispatch() {
+        val messageId = "ab".repeat(32)
+        val ciphertextHash = "cd".repeat(32)
+        val verifiedPdf =
+            verifiedSource(
+                fileName = "disappearing.pdf",
+                kind = AttachmentKindFfi.PDF,
+                declaredMatch = AttachmentDeclaredMatchFfi.MATCHES,
+                openClass = AttachmentOpenClassFfi.DOCUMENT,
+                declaredMediaType = "application/pdf",
+            )
+        val previousExecutor = AttachmentPlaintextCache.purgeOnReleaseExecutor
+        AttachmentPlaintextCache.purgeOnReleaseExecutor = java.util.concurrent.Executor { it.run() }
+        try {
+            val fence = captureAttachmentRemovalFence(messageId, ciphertextHash)
+            val result =
+                open(
+                    fileName = "disappearing.pdf",
+                    mediaType = "application/pdf",
+                    source = verifiedPdf,
+                    dispatchGuard = AttachmentDispatchGuard(canDispatch = { true }, removalFence = fence),
+                )
+            awaitTag(EXTERNAL_OPEN_CONFIRM_TAG)
+            // Simulates purge during open prompt: deferred deletion keeps the file until the hold is released.
+            AttachmentPlaintextCache.deleteNowOrOnRelease(verifiedPdf)
+            assertTrue("dialog hold must defer deletion until expiry releases it", verifiedPdf.exists())
+
+            // Disappearing message expires while the library stays open.
+            AttachmentCachePublication.fenceMessagePublications(listOf(messageId), listOf(ciphertextHash))
+            assertEquals(OpenAttachmentResult.DestinationNotVisible, await(result))
+            composeRule.onNodeWithTag(EXTERNAL_OPEN_CONFIRM_TAG).assertDoesNotExist()
+            assertFalse("releasing the prompt on expiry must delete the deferred file", verifiedPdf.exists())
+            assertNull(shadowApplication().peekNextStartedActivity())
+        } finally {
+            AttachmentPlaintextCache.purgeOnReleaseExecutor = previousExecutor
+        }
+    }
+
+    @Test fun expiredFenceBeforeDispatchBlocksExternalOpen() =
+        runBlocking {
+            val context = ApplicationProvider.getApplicationContext<Application>()
+            val messageId = "ef".repeat(32)
+            val verifiedPdf =
+                verifiedSource(
+                    fileName = "expired.pdf",
+                    kind = AttachmentKindFfi.PDF,
+                    declaredMatch = AttachmentDeclaredMatchFfi.MATCHES,
+                    openClass = AttachmentOpenClassFfi.DOCUMENT,
+                    declaredMediaType = "application/pdf",
+                )
+            val fence = captureAttachmentRemovalFence(messageId, null)
+            AttachmentCachePublication.fenceMessagePublications(listOf(messageId))
+            val result =
+                openAttachmentExternally(
+                    context = context,
+                    source = verifiedPdf,
+                    mediaType = "application/pdf",
+                    fileName = "expired.pdf",
+                    dispatchGuard = AttachmentDispatchGuard(canDispatch = { true }, removalFence = fence),
+                )
+            assertEquals(OpenAttachmentResult.DestinationNotVisible, result)
+            assertNull(shadowApplication().peekNextStartedActivity())
         }
 
     private fun testInvoiceReference() =

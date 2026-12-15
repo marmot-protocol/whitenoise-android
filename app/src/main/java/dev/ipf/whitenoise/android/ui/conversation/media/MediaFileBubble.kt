@@ -253,6 +253,7 @@ internal fun MediaFileBubble(
         AttachmentOpenTrace.phase(request, AttachmentOpenPhase.MaterializationStarted)
         openRequested = true
         try {
+            val removalFence = captureAttachmentRemovalFence(messageIdHex, reference.ciphertextSha256)
             val file =
                 materializePersistedAttachmentOpen(
                     materialize = {
@@ -330,30 +331,7 @@ internal fun MediaFileBubble(
                                     finish = { appState.attachmentOpens.finishInstallPermission(request) },
                                     abandon = { appState.attachmentOpens.abandonInstallPermission(request) },
                                 ),
-                                AttachmentDispatchGuard(
-                                    canDispatch = {
-                                        canDispatch().also { visible ->
-                                            AttachmentOpenTrace.phase(
-                                                request,
-                                                AttachmentOpenPhase.VisibilityEligibility,
-                                                outcome = if (visible) "eligible" else "stale",
-                                            )
-                                        }
-                                    },
-                                    onPlatformDispatchStarted = {
-                                        AttachmentOpenTrace.phase(
-                                            request,
-                                            AttachmentOpenPhase.PlatformDispatchStarted,
-                                        )
-                                    },
-                                    onPlatformDispatchResult = { result ->
-                                        AttachmentOpenTrace.phase(
-                                            request,
-                                            AttachmentOpenPhase.PlatformDispatchResult,
-                                            outcome = result.name.lowercase(java.util.Locale.ROOT),
-                                        )
-                                    },
-                                ),
+                                tracedMediaFileDispatchGuard(request, canDispatch, removalFence),
                             )
                     },
                     onFailure = {

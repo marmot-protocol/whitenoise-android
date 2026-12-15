@@ -393,7 +393,7 @@ private suspend fun openReadyAttachment(
     dispatchGuard: AttachmentDispatchGuard?,
 ): OpenAttachmentResult =
     when {
-        dispatchGuard?.canDispatch?.invoke() == false -> OpenAttachmentResult.DestinationNotVisible
+        dispatchGuard?.allowsDispatch() == false -> OpenAttachmentResult.DestinationNotVisible
         mediaType == ANDROID_PACKAGE_MIME && !selfUpdateEnabled -> OpenAttachmentResult.InstallUnsupported
         requiresAndroidPackageInstallPermission(
             mediaType = mediaType,
@@ -422,7 +422,7 @@ private fun launchAttachmentIntent(
     mediaType: String,
     dispatchGuard: AttachmentDispatchGuard?,
 ): OpenAttachmentResult {
-    if (dispatchGuard?.canDispatch?.invoke() == false) {
+    if (dispatchGuard?.allowsDispatch() == false) {
         return OpenAttachmentResult.DestinationNotVisible.also(dispatchGuard.onPlatformDispatchResult)
     }
     val intent = attachmentOpenIntent(uri, mediaType)

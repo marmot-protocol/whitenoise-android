@@ -63,6 +63,7 @@ internal suspend fun ConversationController.downloadAttachmentSource(
     reference: MediaAttachmentReferenceFfi,
     priority: AttachmentDownloadPriority,
     senderPubkeyHex: String? = null,
+    requireVerification: Boolean = false,
 ): AttachmentPlaintext {
     val account = boundAccountRef ?: error("no active account")
     return appState.downloadAttachmentPlaintextSource(
@@ -70,6 +71,7 @@ internal suspend fun ConversationController.downloadAttachmentSource(
         reference = reference,
         priority = priority,
         automaticNetworkHold = { automaticAttachmentHoldForMessage(messageIdHex, senderPubkeyHex) },
+        requireVerification = requireVerification,
     )
 }
 
