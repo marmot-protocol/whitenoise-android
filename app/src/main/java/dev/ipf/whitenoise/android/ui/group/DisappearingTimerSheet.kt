@@ -72,7 +72,9 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.common.pageInputGuard
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.common.surfacePageAcceptsInput
 import dev.ipf.whitenoise.android.ui.common.surfacePageTransition
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -188,15 +190,14 @@ internal fun DisappearingMessagesPickerSheet(
         modifier = Modifier.testTag(DISAPPEARING_PICKER_TAG),
         sheetState = sheetState,
     ) {
-        BackHandler(enabled = page == DisappearingSheetPage.Custom && !closing) {
-            page = DisappearingSheetPage.Presets
-        }
+        BackHandler(page == DisappearingSheetPage.Custom && !closing) { page = DisappearingSheetPage.Presets }
         AnimatedContent(
             targetState = page,
             transitionSpec = { surfacePageTransition(motion, targetState == DisappearingSheetPage.Custom) },
             label = "disappearing-sheet-page",
         ) { shown ->
-            Column(Modifier.fillMaxWidth().fadingVerticalScroll(rememberScrollState())) {
+            val active = surfacePageAcceptsInput(motion, shown == page)
+            Column(Modifier.pageInputGuard(active).fillMaxWidth().fadingVerticalScroll(rememberScrollState())) {
                 when (shown) {
                     DisappearingSheetPage.Presets ->
                         DisappearingPresetsPage(

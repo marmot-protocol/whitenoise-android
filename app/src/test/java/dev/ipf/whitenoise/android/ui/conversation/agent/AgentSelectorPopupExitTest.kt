@@ -102,6 +102,31 @@ class AgentSelectorPopupExitTest {
         rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG, useUnmergedTree = true).assertDoesNotExist()
     }
 
+    @Test fun incomingOptionIgnoresTapsUntilItsFadeRevealsIt() {
+        val expanded = mutableStateOf(true)
+        var chosen: String? = null
+        renderPopup(expanded, mutableStateOf(true)) { chosen = it }
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.onNodeWithText("Model").performClick()
+            rule.mainClock.advanceTimeBy(48)
+            // Use the physical position of the composed but transparent row, bypassing accessibility lookup.
+            val option = rule.onNodeWithText("deep", useUnmergedTree = true)
+            option.performTouchInput { click() }
+            rule.onNodeWithText("deep").assertDoesNotExist()
+            rule.mainClock.advanceTimeBy(160)
+            assertEquals(null, chosen)
+            assertTrue(expanded.value)
+            rule.onNodeWithText("deep").assertIsDisplayed()
+            option.performTouchInput { click() }
+            rule.mainClock.advanceTimeBy(320)
+            assertEquals("deep", chosen)
+            assertEquals(false, expanded.value)
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+    }
+
     /** Outgoing menu page clears accessibility actions and ignores taps outside the entering options page. */
     @Test fun outgoingMenuPageClearsSemanticsAndIgnoresTapsDuringTransition() {
         val expanded = mutableStateOf(true)
@@ -124,7 +149,7 @@ class AgentSelectorPopupExitTest {
         try {
             rule.onNodeWithText("Model").performClick()
             rule.mainClock.advanceTimeBy(48)
-            rule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG, useUnmergedTree = true).assertDoesNotExist()
+            rule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertDoesNotExist()
             rule.onNodeWithText("Agent details").assertDoesNotExist()
             val popupBounds = menuPopup.fetchSemanticsNode().boundsInRoot
             val enteringBounds =
@@ -173,7 +198,7 @@ class AgentSelectorPopupExitTest {
         try {
             rule.onNodeWithText("Atlas · Model").performClick()
             rule.mainClock.advanceTimeBy(48)
-            rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG, useUnmergedTree = true).assertDoesNotExist()
+            rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG).assertDoesNotExist()
             rule.onNodeWithText("ultra").assertDoesNotExist()
             val popupBounds = optionsPopup.fetchSemanticsNode().boundsInRoot
             val enteringBounds =
@@ -220,7 +245,7 @@ class AgentSelectorPopupExitTest {
             rule.onNodeWithText("Model").performClick()
             rule.mainClock.advanceTimeBy(16)
             rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertDoesNotExist()
-            rule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG, useUnmergedTree = true).assertDoesNotExist()
+            rule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertDoesNotExist()
             rule.onNodeWithText("Agent details").assertDoesNotExist()
             val midPopupBounds = popup.fetchSemanticsNode().boundsInRoot
             val enteringOptionsBounds =
@@ -240,7 +265,7 @@ class AgentSelectorPopupExitTest {
 
             rule.onNodeWithText("Atlas · Model").performClick()
             rule.mainClock.advanceTimeBy(48)
-            rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG, useUnmergedTree = true).assertDoesNotExist()
+            rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG).assertDoesNotExist()
             rule.onNodeWithText("deep").assertDoesNotExist()
             rule.mainClock.advanceTimeBy(320)
             rule.waitForIdle()

@@ -33,7 +33,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Outgoing AnimatedContent pages in SpeechChoiceDialog must reject taps, drop scroll actions, and keep visuals. */
+/** Fading speech pages keep their visuals while only the visible destination can accept input. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
@@ -84,6 +84,7 @@ class SpeechChoicePageTransitionTest {
                 firstTransitionPixels[sampleX, selectedY],
             )
             rule.mainClock.advanceTimeBy(48)
+            rule.onNodeWithTag("speech.editor.body").assertDoesNotExist()
             rule.onNodeWithTag("speech.choice.0").assertDoesNotExist()
             rule.onNodeWithTag("speech.choice.list").assertDoesNotExist()
             rule.onNode(hasScrollAction()).assertDoesNotExist()
@@ -97,6 +98,8 @@ class SpeechChoicePageTransitionTest {
             rule.onNodeWithTag("speech.editor.back").performClick()
             rule.mainClock.advanceTimeBy(48)
             rule.onNodeWithTag("speech.editor.body").assertDoesNotExist()
+            rule.onNodeWithTag("speech.choice.0").assertDoesNotExist()
+            rule.onNode(hasScrollAction()).assertDoesNotExist()
             rule.mainClock.advanceTimeBy(320)
             rule.waitForIdle()
             rule.onNodeWithTag("speech.choice.0").assertIsDisplayed()
@@ -106,14 +109,31 @@ class SpeechChoicePageTransitionTest {
         }
     }
 
+    @Test
+    fun motionDisabledExposesTheDestinationWithoutWaitingForTheFade() {
+        mountDialog(mutableStateOf(false), onPreset = {}, onDismiss = {}, motion = false)
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.onNodeWithTag("speech.choice.1").performClick()
+            rule.mainClock.advanceTimeBy(48)
+            rule.onNodeWithTag("speech.editor.body").assertIsDisplayed()
+            rule.onNodeWithTag("speech.editor.back").performClick()
+            rule.mainClock.advanceTimeBy(48)
+            rule.onNodeWithTag("speech.choice.0").assertIsDisplayed()
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+    }
+
     private fun mountDialog(
         showingEditor: MutableState<Boolean>,
         onPreset: () -> Unit,
         onDismiss: () -> Unit,
+        motion: Boolean = true,
     ) {
         rule.setContent {
             WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                CompositionLocalProvider(LocalSystemAnimationsEnabled provides motion) {
                     val editor =
                         if (showingEditor.value) {
                             SpeechChoiceEditor(

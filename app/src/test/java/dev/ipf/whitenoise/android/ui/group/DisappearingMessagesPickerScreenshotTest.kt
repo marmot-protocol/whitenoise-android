@@ -27,6 +27,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
 import dev.ipf.whitenoise.android.ui.setFeatureShotContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -117,6 +118,36 @@ class DisappearingMessagesPickerScreenshotTest : ShotsRobolectricTest() {
         composeRule.onNodeWithTag(DISAPPEARING_CONFIRM_TAG).assertDoesNotExist()
         assertNull(picked)
         assertTrue(!dismissed)
+    }
+
+    @Test fun customAndPresetActionsStayHiddenUntilTheirPageAppears() {
+        composeRule.setContent {
+            Themed(dark = true, amoled = false) {
+                CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                    DisappearingMessagesPickerSheet(currentSecs = 0L, onDismiss = {}, onPick = {})
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_ACTION_TAG).performClick()
+            composeRule.mainClock.advanceTimeBy(48)
+            composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_ACTION_TAG).assertDoesNotExist()
+            composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_SET_TAG).assertDoesNotExist()
+            composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_SLIDER_TAG).assertDoesNotExist()
+            composeRule.mainClock.advanceTimeBy(320)
+            composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_SET_TAG).assertIsDisplayed()
+
+            composeRule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
+            composeRule.mainClock.advanceTimeBy(48)
+            composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_SET_TAG).assertDoesNotExist()
+            composeRule.onNodeWithTag(disappearingPresetTag(300L)).assertDoesNotExist()
+            composeRule.mainClock.advanceTimeBy(320)
+            composeRule.onNodeWithTag(disappearingPresetTag(300L)).assertIsDisplayed()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
     }
 
     /** Custom opens a second page in the same sheet; unit, stepper and Set produce the exact duration. */

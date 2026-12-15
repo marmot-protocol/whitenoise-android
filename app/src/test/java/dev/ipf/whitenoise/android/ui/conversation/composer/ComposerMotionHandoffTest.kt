@@ -1,12 +1,12 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import android.content.Context
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
@@ -161,23 +161,31 @@ class ComposerMotionHandoffTest {
         assertEquals(listOf(320), heights)
     }
 
-    /** Uses distinct colors to catch a redraw of the search results after their controls disappear. */
-    @Test fun searchFadesItsPreviousPixelsWithoutKeepingLiveContent() {
-        val open = mutableStateOf(true)
+    /** A small red result over the green grid lets each layer be measured independently against black. */
+    private fun renderSearchLayers(
+        initiallyOpen: Boolean,
+        motionEnabled: Boolean = true,
+    ): MutableState<Boolean> {
+        val open = mutableStateOf(initiallyOpen)
         rule.mainClock.autoAdvance = false
         rule.setContent {
-            Box(Modifier.fillMaxSize().background(Color.Black)) {
-                Crossfade(open.value, animationSpec = tween(COMPOSER_EMOJI_PANE_MOTION_MILLIS)) { search ->
-                    if (search) {
-                        EmojiSearchFrame(active = open.value, motionEnabled = true) {
-                            val tint = if (open.value) Color.Red else Color.Blue
-                            Box(Modifier.fillMaxSize().background(tint).testTag("results"))
-                        }
-                    }
-                }
-            }
+            ComposerSearchOverlay(
+                searchOpen = open.value,
+                motionEnabled = motionEnabled,
+                modifier = Modifier.fillMaxSize().background(Color.Black),
+                search = {
+                    val tint = if (open.value) Color.Red else Color.Blue
+                    Box(Modifier.size(64.dp).background(tint).testTag("results"))
+                },
+            ) { browse -> Box(browse.fillMaxSize().background(Color.Green)) }
         }
         rule.mainClock.advanceTimeByFrame()
+        return open
+    }
+
+    /** Uses distinct colors to catch a redraw of the search results after their controls disappear. */
+    @Test fun searchFadesItsPreviousPixelsWithoutKeepingLiveContent() {
+        val open = renderSearchLayers(initiallyOpen = true)
         rule.onNodeWithTag("results").assertIsDisplayed()
         assertEquals(Color.Red, rule.onRoot().captureToImage().toPixelMap()[20, 20])
         rule.runOnIdle {
@@ -196,6 +204,47 @@ class ComposerMotionHandoffTest {
         rule.mainClock.advanceTimeBy(COMPOSER_EMOJI_PANE_MOTION_MILLIS + 100L)
         rule.onNodeWithTag("results").assertIsDisplayed()
         assertEquals(Color.Red, rule.onRoot().captureToImage().toPixelMap()[20, 20])
+    }
+
+    /** Reverse twice before either fade finishes. Separate transitions can select different interruption curves. */
+    @Test fun reversingSearchKeepsTheGridAndSearchOpacitiesComplementary() {
+        val open = renderSearchLayers(initiallyOpen = false)
+        for (opening in listOf(true, false, true)) {
+            rule.runOnIdle {
+                open.value = opening
+                Snapshot.sendApplyNotifications()
+            }
+            rule.mainClock.advanceTimeBy(80L)
+            val early = searchOpacity()
+            rule.mainClock.advanceTimeBy(64L)
+            val late = searchOpacity()
+            assertTrue("interrupted fade must still be moving", late > 0f && late < 1f)
+            assertTrue("opening=$opening moved from $early to $late", if (opening) late > early else late < early)
+        }
+        rule.mainClock.advanceTimeBy(COMPOSER_EMOJI_PANE_MOTION_MILLIS.toLong())
+        assertEquals(1f, searchOpacity(), 0f)
+    }
+
+    /** Sample the red search result and an uncovered green grid pixel in the same frame. */
+    private fun searchOpacity(): Float {
+        val pixels = rule.onRoot().captureToImage().toPixelMap()
+        val search = pixels[20, 20].red
+        val browse = pixels[20, 120].green
+        assertEquals("search=$search browse=$browse", 1f, search + browse, 0.02f)
+        return search
+    }
+
+    /** The reduced-motion path releases search immediately and shows the full grid on the next draw. */
+    @Test fun reducedMotionClosesSearchInOneFrame() {
+        val open = renderSearchLayers(initiallyOpen = true, motionEnabled = false)
+        assertEquals(1f, searchOpacity(), 0f)
+        rule.runOnIdle {
+            open.value = false
+            Snapshot.sendApplyNotifications()
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.onNodeWithTag("results").assertDoesNotExist()
+        assertEquals(0f, searchOpacity(), 0f)
     }
 
     /** Tries both a saved accessibility action and a tap at the former backspace position during dismissal. */

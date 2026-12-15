@@ -18,15 +18,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
@@ -145,15 +139,15 @@ internal fun PopupSurfaceMotion.SpeechChoiceDialogBody(
         },
         label = "speech-choice-body",
     ) { showingEditor ->
-        val isCurrentPage = showingEditor == showingEditorTarget
+        val active by rememberUpdatedState(surfacePageAcceptsInput(motion, showingEditor == showingEditorTarget))
         if (showingEditor) {
-            Box(Modifier.outgoingPageGuard(isCurrentPage)) {
+            Box(Modifier.pageInputGuard(active)) {
                 (editor ?: retainedEditor)?.content?.invoke(this@SpeechChoiceDialogBody)
             }
         } else {
             val selectedIndex = choices.indexOfFirst { it.selected }
             RevealSelectedRowOnce(rows, choices.size, selectedIndex, choicesScroll, budget, peek)
-            Box(Modifier.outgoingPageGuard(isCurrentPage)) {
+            Box(Modifier.pageInputGuard(active)) {
                 Column(
                     Modifier
                         .fillMaxWidth()
@@ -168,7 +162,7 @@ internal fun PopupSurfaceMotion.SpeechChoiceDialogBody(
                                 title = choice.title,
                                 selected = choice.selected,
                                 onClick = {
-                                    if (currentPopup.acceptsInput && !currentShowingEditor) {
+                                    if (active && currentPopup.acceptsInput && !currentShowingEditor) {
                                         if (choice.keepOpen) choice.onClick() else currentPopup.close(choice.onClick)
                                     }
                                 },
@@ -184,23 +178,6 @@ internal fun PopupSurfaceMotion.SpeechChoiceDialogBody(
         }
     }
 }
-
-/** Prevents an outgoing AnimatedContent page from handling pointers, activation/nav keys, or a11y actions. */
-internal fun Modifier.outgoingPageGuard(active: Boolean): Modifier =
-    if (active) {
-        this
-    } else {
-        this
-            .clearAndSetSemantics {}
-            .onPreviewKeyEvent { event -> event.key != Key.Back && event.key != Key.Escape }
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
-                    }
-                }
-            }
-    }
 
 /** Records each row's content-space vertical bounds so overflowing lists can peek and reveal the selected row. */
 private fun Modifier.recordSpeechChoiceBounds(

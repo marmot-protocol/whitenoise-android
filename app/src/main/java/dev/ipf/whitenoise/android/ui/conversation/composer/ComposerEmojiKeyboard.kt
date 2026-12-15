@@ -2,9 +2,7 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +14,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,20 +72,28 @@ internal fun ComposerEmojiKeyboard(
     onBrowseSets: (() -> Unit)? = null,
     onOpenSettings: (() -> Unit)? = null,
 ) {
-    val motionEnabled = rememberSystemAnimationsEnabled()
-    val browseAlpha by animateFloatAsState(
-        targetValue = if (search.isOpen) 0f else 1f,
-        animationSpec = if (motionEnabled) tween(COMPOSER_EMOJI_PANE_MOTION_MILLIS) else snap(),
-        label = "emoji browser",
-    )
-    // Anchor the retained grid and rail at the bottom. Only the search host grows by the search row's height.
-    Box(modifier) {
+    ComposerSearchOverlay(
+        searchOpen = search.isOpen,
+        motionEnabled = rememberSystemAnimationsEnabled(),
+        modifier = modifier,
+        search = {
+            val density = LocalDensity.current
+            Column(
+                Modifier.fillMaxWidth().onSizeChanged {
+                    onSearchContentHeightChange(with(density) { it.height.toDp() })
+                },
+            ) {
+                EmojiSearchField(search, onSearchActiveChange, Modifier.fillMaxWidth())
+                val matches = if (searching) sections else sections.filter { it.category == EmojiCategory.Recent }
+                EmojiSearchRow(matches, noResults, rowState, selectionEnabled, onPick = onPick)
+            }
+        },
+    ) { browseModifier ->
+        // Only the search host grows by the search row's height.
         Column(
-            Modifier
-                .align(Alignment.BottomCenter)
+            browseModifier
                 .heightIn(max = browseHeight)
                 .fillMaxSize()
-                .graphicsLayer { alpha = browseAlpha }
                 .focusProperties { if (search.isOpen) canFocus = false }
                 .emojiInputGate { !search.isOpen },
         ) {
@@ -111,34 +119,31 @@ internal fun ComposerEmojiKeyboard(
                 edgeInset = 0.dp,
             )
         }
-        ComposerSearchOverlay(search, motionEnabled, onSearchContentHeightChange, onSearchActiveChange) {
-            val matches = if (searching) sections else sections.filter { it.category == EmojiCategory.Recent }
-            EmojiSearchRow(matches, noResults, rowState, selectionEnabled, onPick = onPick)
-        }
     }
 }
 
-/** Fades the outgoing search pixels while the retained grid resumes input. */
+/** Fade both layers from the same position, including when a second tap reverses an unfinished fade. */
 @Composable
-private fun ComposerSearchOverlay(
-    search: EmojiSearchState,
+internal fun ComposerSearchOverlay(
+    searchOpen: Boolean,
     motionEnabled: Boolean,
-    onContentHeight: (Dp) -> Unit,
-    onActiveChange: (Boolean) -> Unit,
-    results: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    search: @Composable () -> Unit,
+    browse: @Composable (Modifier) -> Unit,
 ) {
-    val density = LocalDensity.current
-    Crossfade(
-        targetState = search.isOpen,
-        animationSpec = if (motionEnabled) tween(COMPOSER_EMOJI_PANE_MOTION_MILLIS) else snap(),
-        label = "composerEmojiSearch",
-    ) { searchOpen ->
-        if (searchOpen) {
-            EmojiSearchFrame(active = search.isOpen, motionEnabled = motionEnabled) {
-                Column(Modifier.fillMaxWidth().onSizeChanged { onContentHeight(with(density) { it.height.toDp() }) }) {
-                    EmojiSearchField(search, onActiveChange, Modifier.fillMaxWidth())
-                    results()
-                }
+    val target = if (searchOpen) 1f else 0f
+    val progress =
+        if (motionEnabled) {
+            animateFloatAsState(target, tween(COMPOSER_EMOJI_PANE_MOTION_MILLIS), label = "composerEmojiSearch")
+        } else {
+            rememberUpdatedState(target)
+        }
+    val hasSearchPixels by remember(progress) { derivedStateOf { progress.value > 0f } }
+    Box(modifier) {
+        browse(Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = 1f - progress.value })
+        if (searchOpen || hasSearchPixels) {
+            Box(Modifier.graphicsLayer { alpha = progress.value }) {
+                EmojiSearchFrame(active = searchOpen, motionEnabled = motionEnabled, content = search)
             }
         }
     }
@@ -161,7 +166,7 @@ internal fun Modifier.emojiInputGate(acceptsInput: () -> Boolean): Modifier {
 }
 
 /**
- * Search clears its query immediately on close. Let Crossfade fade the last drawn field and results together
+ * Search clears its query immediately on close. Fade the last drawn field and results together
  * without keeping focus, callbacks, or a copy of the query. The layer belongs only to the search branch.
  */
 @Composable

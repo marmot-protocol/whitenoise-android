@@ -1500,8 +1500,21 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerEmojiKeyboard.kt",
       "symbol": "ComposerSearchOverlay",
-      "bindings": [],
-      "remaining": "The composer journey opens the grid and emoji sets. CON-010 covers typing a search, showing matches in one row and returning to the grid with the keyboard open."
+      "bindings": [
+        {
+          "case": "conversation-emoji-cancel",
+          "selector": {
+            "id": "emoji.picker.search_row"
+          },
+          "scope": "Open inline emoji search, check the field and results row, then close search and return to the grid.",
+          "entry_assertion": {
+            "id": "emoji.picker.search"
+          },
+          "opened_by": {
+            "id": "emoji.picker.search_open"
+          }
+        }
+      ]
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/EmojiPickerContent.kt",

@@ -7,6 +7,7 @@ import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -45,8 +46,9 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
 import dev.ipf.whitenoise.android.ui.common.boundedIntrinsicWidth
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
-import dev.ipf.whitenoise.android.ui.common.outgoingPageGuard
+import dev.ipf.whitenoise.android.ui.common.pageInputGuard
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.common.surfacePageAcceptsInput
 import dev.ipf.whitenoise.android.ui.common.surfacePageTransition
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAttachmentMenuPositionProvider
 import dev.ipf.whitenoise.android.ui.design.KeyboardSafePopup
@@ -155,31 +157,32 @@ private fun AgentSelectorPopupBody(
             )
         },
     ) { target ->
-        agentSelectorPageContent(
-            entries = entries,
-            target = target,
-            isCurrentPage = target.key == effectiveShown.key,
-            scrollModifier = scrollModifier,
-            currentPopup = { currentPopup },
-            isPageLive = { currentShownKey == target.key },
-            onDismiss = onDismiss,
-            onNavigate = onNavigate,
-            resolveSetting = resolveSetting,
-            onSet = onSet,
-            onDetails = onDetails,
-            onTarget = onTarget,
-        )
+        val active by rememberUpdatedState(surfacePageAcceptsInput(motion, target.key == effectiveShown.key))
+        Box(Modifier.pageInputGuard(active), propagateMinConstraints = true) {
+            agentSelectorPageContent(
+                entries = entries,
+                target = target,
+                pageModifier = scrollModifier,
+                currentPopup = { currentPopup },
+                isPageLive = { active && currentShownKey == target.key },
+                onDismiss = onDismiss,
+                onNavigate = onNavigate,
+                resolveSetting = resolveSetting,
+                onSet = onSet,
+                onDetails = onDetails,
+                onTarget = onTarget,
+            )
+        }
     }
 }
 
-/** Renders one page inside [AgentSelectorPopupBody], guarding outgoing pages against late input and a11y focus. */
+/** Renders one page inside [AgentSelectorPopupBody], checking its current eligibility again in callbacks. */
 @Composable
 @Suppress("LongParameterList")
 private fun agentSelectorPageContent(
     entries: List<AgentSelectorEntry>,
     target: ResolvedAgentPage,
-    isCurrentPage: Boolean,
-    scrollModifier: Modifier,
+    pageModifier: Modifier,
     currentPopup: () -> PopupSurfaceMotion,
     isPageLive: () -> Boolean,
     onDismiss: () -> Unit,
@@ -189,7 +192,6 @@ private fun agentSelectorPageContent(
     onDetails: (String?) -> Unit,
     onTarget: ((AgentSelectorEntry) -> Unit)?,
 ) {
-    val pageModifier = scrollModifier.outgoingPageGuard(isCurrentPage)
     val goFromPage: (AgentSelectorPage) -> Unit = { next ->
         if (currentPopup().acceptsInput && isPageLive()) onNavigate(next)
     }
