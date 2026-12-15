@@ -36,6 +36,7 @@ class ComposerToolbarJourneyScreenshotTest {
         )
     }
 
+    /** Places the journey's pinned shortcuts beside More on the left. */
     private fun toolbar(vararg shortcuts: ComposerShortcut) =
         ComposerToolbarSettings(shortcuts = listOf(ComposerShortcut.More) + shortcuts, rightShortcuts = emptySet())
 }

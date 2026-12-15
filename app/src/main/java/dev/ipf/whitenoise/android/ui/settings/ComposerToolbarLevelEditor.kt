@@ -42,12 +42,14 @@ private val DefaultRowInset = 12.dp
  * opens in its own window, so it exposes its test tags itself.
  */
 internal object ComposerToolbarLevelEditor : ScopedSettingEditor<ComposerToolbarSettings> {
+    /** Names [value] by the number of buttons rendered in the toolbar preview. */
     @Composable
     override fun label(value: ComposerToolbarSettings): String {
         val count = composerToolbarButtonCount(value)
         return pluralStringResource(R.plurals.composer_toolbar_buttons_count, count, count)
     }
 
+    /** Opens the toolbar editor in its own full-height window. */
     @Composable
     override fun Editor(request: ScopedSettingEditRequest<ComposerToolbarSettings>) {
         MeasuredPlaybackDialog(
@@ -108,6 +110,7 @@ internal fun ComposerToolbarLevelPage(
     }
 }
 
+/** Draws the inherited toolbar choice and announces its source. */
 @Composable
 private fun ComposerToolbarDefaultRow(
     parent: ResolvedSetting<ComposerToolbarSettings>,
@@ -128,5 +131,7 @@ private fun ComposerToolbarDefaultRow(
 }
 
 /** The buttons the toolbar preview shows: every displayed shortcut, More included, plus voice in Send's slot. */
-internal fun composerToolbarButtonCount(value: ComposerToolbarSettings): Int =
-    value.displayedShortcuts.size + if (value.voiceOnSend) 1 else 0
+internal fun composerToolbarButtonCount(value: ComposerToolbarSettings): Int {
+    val voiceInSendSlot = if (value.voiceOnSend) 1 else 0
+    return value.displayedShortcuts.size + voiceInSendSlot
+}

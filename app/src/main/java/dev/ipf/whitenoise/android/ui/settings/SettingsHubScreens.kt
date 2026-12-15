@@ -247,6 +247,7 @@ internal fun ChatsScreen(
     }
 }
 
+/** Opens the device-level composer toolbar from Chats settings. */
 private fun SettingsGroupScope.composerRow(onOpen: () -> Unit) {
     row("composer") { context ->
         SettingsLink(

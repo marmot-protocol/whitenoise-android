@@ -128,6 +128,7 @@ private fun agentTargetScope(
     return owner?.let { (it, prefix) -> SettingScope.Chat(it, stored.removePrefix(prefix)) } ?: SettingScope.Device
 }
 
+/** Reads the explicit toolbar at [at] from the snapshot held by the target cleanup commit. */
 private fun storedToolbar(
     snapshot: Map<String, String>,
     at: SettingScope,

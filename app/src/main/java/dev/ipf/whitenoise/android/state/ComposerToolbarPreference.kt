@@ -14,8 +14,10 @@ import kotlinx.coroutines.withContext
 
 /** Stores a whole toolbar configuration as the versioned record; a malformed record reads as the default toolbar. */
 internal object ComposerToolbarCodec : SettingCodec<ComposerToolbarSettings> {
+    /** Stores the normalized toolbar in its existing versioned format. */
     override fun encode(value: ComposerToolbarSettings): String = value.encode()
 
+    /** Applies the toolbar's version-specific defaults when reading a saved record. */
     override fun decode(stored: String): ComposerToolbarSettings = ComposerToolbarSettings.decode(stored)
 }
 
@@ -161,6 +163,7 @@ internal class ComposerToolbarPreference(
         }
     }
 
+    /** Completes one request and updates retry state only for the latest edit. */
     private fun finish(
         request: Int,
         committed: Boolean,

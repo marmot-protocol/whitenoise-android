@@ -35,16 +35,22 @@ class ScopedComposerToolbarTest {
     @Test
     fun legacyDeviceToolbarImportsThroughTheVersionedDecoder() =
         runBlocking {
-            preferences.edit().putString(LEGACY, noAgent.encode()).commit()
+            val stored = """{"version":1,"shortcuts":["more","camera","emoji"],"layout":"always_expanded"}"""
+            val expected = ComposerToolbarSettings.decode(stored)
+            val canonicalKey = checkNotNull(ScopedPreferenceKey.encode(SettingScope.Device, COMPOSER_TOOLBAR_SETTING.id))
+            preferences.edit().putString(LEGACY, stored).commit()
             val state = appState()
 
-            assertEquals(noAgent, state.composerToolbarForChat(GROUP_1, "account-a").value)
+            assertEquals(expected, state.composerToolbarForChat(GROUP_1, "account-a").value)
+            assertTrue(ComposerShortcut.Agent in expected.shortcuts)
+            assertTrue(ComposerShortcut.Emoji in expected.onSide(ComposerShortcutSide.Right))
 
             state.migrateScopedSettings().getOrThrow()
             assertFalse(preferences.contains(LEGACY))
-            assertEquals(ResolvedSetting(noAgent, SettingSource.Device, noAgent), state.composerToolbarForDevice())
+            assertEquals(expected.encode(), preferences.getString(canonicalKey, null))
+            assertEquals(ResolvedSetting(expected, SettingSource.Device, expected), state.composerToolbarForDevice())
             val chat = state.composerToolbarForChat(GROUP_1, "account-b")
-            assertEquals(ResolvedSetting(noAgent, SettingSource.Device, null), chat)
+            assertEquals(ResolvedSetting(expected, SettingSource.Device, null), chat)
         }
 
     /** A legacy value of the wrong type read as the default toolbar before; it is kept for recovery. */
@@ -136,6 +142,7 @@ class ScopedComposerToolbarTest {
             assertEquals(ResolvedSetting(ComposerToolbarSettings(), SettingSource.Factory, null), resolved)
         }
 
+    /** Loads two accounts so the fixture can distinguish their toolbar choices. */
     private fun appState() =
         WhiteNoiseAppState(
             context = context,
@@ -146,6 +153,7 @@ class ScopedComposerToolbarTest {
             profileReader = { null },
         )
 
+    /** Completes a scoped toolbar write before the next test action. */
     private fun WhiteNoiseAppState.save(
         scope: SettingScope,
         value: ComposerToolbarSettings?,
