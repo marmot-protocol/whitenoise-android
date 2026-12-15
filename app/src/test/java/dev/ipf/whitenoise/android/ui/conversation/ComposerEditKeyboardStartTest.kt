@@ -4,6 +4,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -86,7 +87,9 @@ class ComposerEditKeyboardStartTest {
         val held = EditImeMetrics(0, 0, 63, 838)
         state.prepare(held)
         val plain = held.copy(imeTargetBottomPx = 733)
-        state.pinDockTarget(plain)
+        // The real handoff finishes measuring a shorter dock synchronously and drops the stale hold.
+        runBlocking { state.measureDock(plain) }
+        assertTrue(state.isProjectionAligned(plain))
         for (inset in listOf(0, 100, 320, 733, 838)) {
             val current = plain.copy(imeBottomPx = inset)
             assertEquals(0f, state.effectiveLiftPx(current, 1262f), 0f)

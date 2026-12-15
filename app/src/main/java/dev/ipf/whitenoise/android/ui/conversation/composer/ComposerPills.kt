@@ -479,12 +479,9 @@ internal fun ComposerPill(
                     .toDp()
             } * 6,
         )
-    val inputContentAlpha =
-        recordingContent?.inputAlpha ?: animateFloatAsState(
-            targetValue = if (inputContentVisible) 1f else 0f,
-            animationSpec = voiceTween(open = inputContentVisible),
-            label = "composer input visibility",
-        )
+    val voiceLayers =
+        rememberVoiceInputLayers(inputContentVisible, voiceReviewContent != null, recordingContent?.inputAlpha)
+    val inputContentAlpha = voiceLayers.inputAlpha
     val inputAlphaModifier = Modifier.graphicsLayer { alpha = inputContentAlpha.value }
     // While recording hides input, end shortcuts fade in the draw layer and clear semantics at once.
     val hiddenWithInput =
@@ -1807,7 +1804,9 @@ internal fun ComposerPill(
                         if (voiceReviewContent != null) {
                             val settledHeight =
                                 resolveVoiceReviewSettledHeight(settledPillMaxHeight.value, geometryAvailableHeight)
-                            Box(Modifier.matchParentSize()) { voiceReviewContent(settledHeight) }
+                            Box(Modifier.matchParentSize().then(voiceLayers.reviewModifier)) {
+                                voiceReviewContent(settledHeight)
+                            }
                         }
                         if (topOnSeparateRow) {
                             Box(

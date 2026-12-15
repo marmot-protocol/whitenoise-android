@@ -379,6 +379,9 @@ internal fun storageSegmentAt(
 /** The empty track, pulsing while the first figures load; it holds still with system animations off. */
 @Composable
 private fun StorageUsagePlaceholderBar() {
+    // All tonal containers are black on AMOLED. Pulse the same translucent wash as the legend highlight.
+    val track =
+        if (isAmoledSurfaceTheme()) storageHighlightFill() else MaterialTheme.colorScheme.surfaceContainerHighest
     val pulse =
         if (rememberSystemAnimationsEnabled()) {
             rememberInfiniteTransition(label = "storage.calculating").animateFloat(
@@ -398,12 +401,13 @@ private fun StorageUsagePlaceholderBar() {
             Modifier
                 .fillMaxWidth()
                 .height(StorageUsageDefaults.BarHeight)
+                .testTag("storage.usage.loading")
                 // Each pulse frame only redraws the track instead of recomposing it.
                 .graphicsLayer {
                     alpha = pulse?.value ?: 1f
                     clip = true
                 }.clip(PillShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                .background(track),
         )
     }
 }

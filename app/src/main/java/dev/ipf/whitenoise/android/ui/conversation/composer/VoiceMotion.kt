@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation.composer
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -12,7 +13,9 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -38,6 +41,47 @@ internal fun voiceCancelStripExit(progress: Float): Float = (progress / VOICE_CA
 internal fun voiceCancelInputAlpha(progress: Float): Float {
     val fraction = (progress - VOICE_CANCEL_HANDOFF) / (1f - VOICE_CANCEL_HANDOFF)
     return fraction.coerceIn(0f, 1f)
+}
+
+/** The editor and its shortcuts share [inputAlpha]. The review occupies the same pixels. */
+internal class VoiceInputLayers(
+    val inputAlpha: State<Float>,
+    val reviewModifier: Modifier = Modifier,
+)
+
+/**
+ * A restored take can arrive over an already visible editor. Run the recording handoff backwards
+ * on the pill's opening curve. A live strip owns its own fade, and an initially mounted review
+ * already has a hidden editor.
+ */
+@Composable
+internal fun rememberVoiceInputLayers(
+    visible: Boolean,
+    reviewing: Boolean,
+    recordingAlpha: State<Float>?,
+): VoiceInputLayers {
+    val target = if (visible) 1f else 0f
+    val progress =
+        when {
+            recordingAlpha != null -> recordingAlpha
+            !rememberSystemAnimationsEnabled() -> rememberUpdatedState(target)
+            else ->
+                animateFloatAsState(
+                    target,
+                    voiceTween(open = visible || reviewing),
+                    label = "composer input visibility",
+                )
+        }
+    return remember(progress, reviewing) {
+        if (reviewing) {
+            VoiceInputLayers(
+                derivedStateOf { voiceCancelInputAlpha(progress.value) },
+                Modifier.graphicsLayer { alpha = 1f - voiceCancelStripExit(progress.value) },
+            )
+        } else {
+            VoiceInputLayers(progress)
+        }
+    }
 }
 
 /**

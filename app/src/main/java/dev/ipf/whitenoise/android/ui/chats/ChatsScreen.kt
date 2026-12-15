@@ -1002,9 +1002,7 @@ internal fun ChatsScreen(
         userHeadDemotionTargetIndex = pendingHeadDemotionTargetIndex,
         viewportGeneration = viewportGeneration,
         userGestureGeneration = { gestureGeneration.longValue },
-        onUserHeadDemotionConsumed = { consumed ->
-            if (pendingHeadDemotion == consumed) pendingHeadDemotion = null
-        },
+        onUserHeadDemotionConsumed = { if (pendingHeadDemotion == it) pendingHeadDemotion = null },
         onHeadReorderInProgressChange = { inProgress ->
             if (inProgress && !headScrollCorrectionInProgress) programmaticViewportGeneration += 1L
             headScrollCorrectionInProgress = inProgress
@@ -1019,31 +1017,6 @@ internal fun ChatsScreen(
             scrollCorrectionInProgress = headScrollCorrectionInProgress,
             resumeBaseline = resumeBaseline,
         )
-    SideEffect { pinFollow.scopeSource = { ChatPinFollowScope(chatListDatasetKey, gestureGeneration.longValue) } }
-    val unpinnedVisibleIds =
-        remember(visibleItems) {
-            visibleItems.filterNot { it.pinned() }.mapTo(mutableSetOf()) { chatPinFollowId(it.id) }
-        }
-    ChatPinFollowToTopEffect(
-        listState = chatListState,
-        request = pinFollow.request,
-        datasetKey = chatListDatasetKey,
-        userGestureGeneration = { gestureGeneration.longValue },
-        unpinnedVisibleIds = unpinnedVisibleIds,
-        motionSettled = !headScrollCorrectionInProgress && !headReorderInProgress && pendingHeadDemotion == null,
-        hasEarlierRows = { !unreadOnly && !advancedFolder && controller.hasEarlierChats(chatListWindowView) },
-        returnWindowToTop = {
-            controller.returnChatListToTopFrame(chatListWindowView)?.let { installed ->
-                object : ChatPinFollowHeadPresented {
-                    override fun presented() = controller.chatListFramePresented(installed)
-
-                    override fun superseded() = controller.chatListFrameSuperseded(installed)
-                }
-            }
-        },
-        onScrollStarted = { programmaticViewportGeneration += 1L },
-        onConsumed = pinFollow::consume,
-    )
     val rowPlacementDurationMillis =
         rememberChatListRowPlacementDurationMillis(
             orderedRowIds = if (searchActive) emptyList() else orderedVisibleChatIds,
@@ -1064,6 +1037,33 @@ internal fun ChatsScreen(
             runtimeGeneration = viewportOwner.runtimeGeneration,
             resumeEpoch = resumeBaseline.epoch,
         )
+    SideEffect { pinFollow.scopeSource = { ChatPinFollowScope(chatListDatasetKey, gestureGeneration.longValue) } }
+    val unpinnedVisibleIds =
+        remember(visibleItems) {
+            visibleItems.filterNot { it.pinned() }.mapTo(mutableSetOf()) { chatPinFollowId(it.id) }
+        }
+    // Follow the pin once its rows settle. The longer tap guard still protects the moving viewport.
+    val headRowsMoving = headReorderInProgress && rowPlacementInProgress
+    ChatPinFollowToTopEffect(
+        listState = chatListState,
+        request = pinFollow.request,
+        datasetKey = chatListDatasetKey,
+        userGestureGeneration = { gestureGeneration.longValue },
+        unpinnedVisibleIds = unpinnedVisibleIds,
+        motionSettled = !headScrollCorrectionInProgress && !headRowsMoving && pendingHeadDemotion == null,
+        hasEarlierRows = { !unreadOnly && !advancedFolder && controller.hasEarlierChats(chatListWindowView) },
+        returnWindowToTop = {
+            controller.returnChatListToTopFrame(chatListWindowView)?.let { installed ->
+                object : ChatPinFollowHeadPresented {
+                    override fun presented() = controller.chatListFramePresented(installed)
+
+                    override fun superseded() = controller.chatListFrameSuperseded(installed)
+                }
+            }
+        },
+        onScrollStarted = { programmaticViewportGeneration += 1L },
+        onConsumed = pinFollow::consume,
+    )
     val chatListInteractionsEnabled = !headReorderInProgress && !rowPlacementInProgress
     val archivedUnreadCount =
         remember(controller.archivedItems) {

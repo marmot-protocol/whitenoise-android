@@ -6,10 +6,7 @@ import android.content.res.Configuration
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -262,7 +259,6 @@ internal class ComposerEditMotion {
     }
 
     /** Draws the active edit flight overlay: morphing bubble and text. */
-    @OptIn(ExperimentalLayoutApi::class)
     @Composable
     fun DrawFlight(
         sendMotion: ComposerSendMotion,
@@ -308,7 +304,6 @@ internal class ComposerEditMotion {
         }
     }
 
-    @OptIn(ExperimentalLayoutApi::class)
     @Composable
     /** Remembers the live inset reader and decides once per flight whether it couples to a rising keyboard. */
     private fun rememberFlightImeState(
@@ -317,12 +312,11 @@ internal class ComposerEditMotion {
     ): Pair<() -> EditImeMetrics, EditFlightImeState> {
         val readMetrics = rememberEditImeMetrics(presentedImeBottom) { imeMetricsProvider?.invoke() }
         val hardwareKeyboard = LocalConfiguration.current.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
-        val imeVisible = WindowInsets.isImeVisible
         val travel = with(LocalDensity.current) { EditWakeTravel.toPx() }
         val imeState =
             remember(active) {
                 val metrics = readMetrics()
-                val floatingKeyboard = imeVisible && !metrics.expectsDockedIme && !metrics.imeStartedRising
+                val floatingKeyboard = metrics.imeVisible && !metrics.expectsDockedIme && !metrics.imeStartedRising
                 val shouldCouple = waitForImeRise && !hardwareKeyboard && !floatingKeyboard && !metrics.alreadyDocked
                 EditFlightImeState(imeCoupled = shouldCouple, wakeTravelPx = travel)
             }

@@ -11,6 +11,7 @@ import android.view.MotionEvent
 import android.view.PixelCopy
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewTreeObserver
 import android.view.Window
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.CompositionLocalProvider
@@ -40,6 +41,7 @@ import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.conversation.traceMotionFrames
 import dev.ipf.whitenoise.android.ui.navigation.FloatingDictationAnchor
 import dev.ipf.whitenoise.android.ui.navigation.LocalFloatingDictationAnchor
 import dev.ipf.whitenoise.android.ui.settings.SettingsRecording
@@ -148,8 +150,28 @@ class ChatListMotionDeviceTest {
         scene.find(tag(PIN_INDEX)).longClick()
         val pin = scene.text(R.string.chat_row_action_pin)
         scene.hold(pin)
-        scene.tap(pin)
-        scene.hold(tag(0))
+        scenario.scenario.traceMotionFrames("chat_pin") { mark ->
+            // Compare viewport and divider coordinates on each app draw with the recorded frames.
+            val draw =
+                ViewTreeObserver.OnDrawListener {
+                    val visible = list.layoutInfo.visibleItemsInfo
+                    val divider = visible.firstOrNull { it.key == CHAT_LIST_PINNED_BOUNDARY_KEY }
+                    mark("list_${list.firstVisibleItemIndex}_${list.firstVisibleItemScrollOffset}_${divider?.offset}")
+                }
+            scenario.scenario.onActivity {
+                it.window.decorView.viewTreeObserver
+                    .addOnDrawListener(draw)
+            }
+            try {
+                scene.tap(pin)
+                scene.hold(tag(0))
+            } finally {
+                scenario.scenario.onActivity {
+                    it.window.decorView.viewTreeObserver
+                        .removeOnDrawListener(draw)
+                }
+            }
+        }
         assertHead(PIN_INDEX)
         scenario.scenario.onActivity { assertTrue(chats.items.first().pinned()) }
     }

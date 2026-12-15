@@ -5,13 +5,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.layout.onSizeChanged
@@ -27,6 +31,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
@@ -35,6 +41,7 @@ import dev.ipf.whitenoise.android.audio.VoiceRecordingSession
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.ui.common.APP_MOTION_CLOSE_MILLIS
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.common.accountActionColors
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -283,6 +290,71 @@ class ComposerMotionHandoffTest {
         assertEquals(motion || entering, sawStrip)
         assertEquals(motion, sawFade)
     }
+
+    /** A recovered take replaces the emoji, clipboard and Message hint without painting over them. */
+    @Test fun recoveredVoiceReviewWaitsForIdleControlsToClear() = checkRecoveredVoiceReview(motion = true)
+
+    /** A restored review replaces the editor on its first frame when motion is disabled. */
+    @Test fun reducedMotionVoiceReviewReplacesTheEditorImmediately() = checkRecoveredVoiceReview(motion = false)
+
+    /** Mark the incoming slot at the far end so the real controls and hint stay visible to pixel checks. */
+    private fun checkRecoveredVoiceReview(motion: Boolean) {
+        val restored = mutableStateOf(false)
+        val review: @Composable (Dp) -> Unit = {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
+                Box(Modifier.size(24.dp).background(Color.Red))
+            }
+        }
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            WhiteNoiseTheme(darkTheme = true, amoled = true) {
+                CompositionLocalProvider(LocalSystemAnimationsEnabled provides motion) {
+                    ComposerPill(
+                        textFieldValue = TextFieldValue(),
+                        composerFocus = remember { FocusRequester() },
+                        emojiPickerOpen = false,
+                        onValueChange = {},
+                        onEmojiPickerToggle = {},
+                        onAttachmentsToggle = {},
+                        attachmentSheetOpen = false,
+                        onPickFromGallery = null,
+                        onPickDocument = null,
+                        actionColors = accountActionColors(appState = null),
+                        inputContentVisible = !restored.value,
+                        inputFocusEnabled = !restored.value,
+                        voiceReviewContent = if (restored.value) review else null,
+                        modifier = Modifier.testTag("recovery-pill"),
+                    )
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(320L)
+        val pill = rule.onNodeWithTag("recovery-pill", useUnmergedTree = true)
+        val idle = pill.captureToImage().toPixelMap()
+        assertTrue("missing shortcuts", idle.hasInputPixels(16 until 80))
+        assertTrue("missing hint", idle.hasInputPixels(104 until 180))
+        rule.runOnIdle {
+            restored.value = true
+            Snapshot.sendApplyNotifications()
+        }
+        var sawFade = false
+        val frameCount = if (motion) 21 else 1
+        repeat(frameCount) { frame ->
+            rule.mainClock.advanceTimeByFrame()
+            val pixels = pill.captureToImage().toPixelMap()
+            val alpha = pixels[pixels.width - 12, pixels.height / 2].red
+            if (alpha > 0f) assertTrue("input behind review at frame $frame", !pixels.hasInputPixels(16 until 220))
+            if (alpha in 0.01f..0.99f) sawFade = true
+            if (frame == frameCount - 1) assertEquals(1f, alpha, 0f)
+        }
+        assertEquals(motion, sawFade)
+    }
+
+    /** Inside the AMOLED border only the ordinary shortcuts and hint contribute green. */
+    private fun PixelMap.hasInputPixels(columns: IntRange): Boolean =
+        (8 until height - 8).any { row ->
+            columns.any { column -> this[column, row].green > 0f }
+        }
 
     /** Runs the recording controller synchronously so only the test clock advances the animation. */
     private fun syntheticRecorder(scope: CoroutineScope) =

@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -18,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
@@ -109,13 +112,16 @@ class FocusedMessageActionDisclosureTest {
             val row = rule.onNodeWithText("Select", useUnmergedTree = true).assertIsDisplayed()
             assertTrue(row.fetchSemanticsNode().boundsInRoot.bottom <= closing.top)
             rule.onNodeWithText("Select").assertDoesNotExist()
-            rule.onNodeWithText("More actions").performClick()
+            // Activate the moving button itself. Its text and hit bounds change on the next layout.
+            rule.onNodeWithTag(FOCUSED_ACTION_DISCLOSURE_TEST_TAG).performSemanticsAction(SemanticsActions.OnClick)
+            rule.runOnIdle { Snapshot.sendApplyNotifications() }
 
             // The old curve can advance on the frame that retargets it. Follow the turn through
             // the first half of opening, including the frame that starts the new animation at rest.
             val tops =
                 List(9) {
                     rule.mainClock.advanceTimeByFrame()
+                    rule.waitForIdle()
                     disclosureBounds().top
                 }
             rule.onNodeWithText("Fewer actions").assertIsDisplayed()

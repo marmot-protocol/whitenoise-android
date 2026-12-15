@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -42,6 +44,7 @@ import dev.ipf.whitenoise.android.ui.common.lifecycleOwner
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,6 +57,15 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36])
 class ManageStorageSemanticsTest {
+    /** The first frame of the loading pulse must stand out against the black panel. */
+    @Test fun amoledLoadingTrackIsVisibleAtRest() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent { WhiteNoiseTheme(darkTheme = true, amoled = true) { StorageUsagePanel(null) } }
+        val track = composeRule.onNodeWithTag("storage.usage.loading").captureToImage().toPixelMap()
+        val center = track[track.width / 2, track.height / 2]
+        assertTrue("Track blended into the panel: $center", center.red > 0f && center.alpha > 0f)
+    }
+
     /** A request accepted on one profile cannot clear caches for its replacement. */
     @Test fun replacingStorageOwnerCancelsAcceptedClear() {
         var owner by mutableStateOf<Any>(Any())
