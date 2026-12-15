@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import android.content.Context
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +56,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.robolectric.annotation.Config
+import java.util.Locale
 
 /** Full-screen conversation chrome showing the unified, de-cluttered agent UI in single- and multi-agent chats. */
 @Config(qualifiers = "en-w360dp-h780dp-xhdpi")
@@ -195,6 +198,44 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
             requiredVisiblePrefix = "@ to ask",
         )
 
+    /** Every shipped locale keeps the singular ask instruction and full plural hint visible at 360 dp. */
+    @Test fun allShippedLocalesFitMentionHintInstructionAt360dp() {
+        val localeTags = listOf("en", "de", "es", "fi", "fr", "it", "pt", "ru", "tr", "zh", "zh-Hant")
+        val placeholderState = mutableStateOf<String?>(null)
+        renderConversation(
+            title = "Design review",
+            subtitle = "3 members",
+            entries = listOf(claude, codex),
+            popup = {},
+            placeholderProvider = { placeholderState.value },
+        )
+        val failures = mutableListOf<String>()
+        for (tag in localeTags) {
+            val config = Configuration(context.resources.configuration)
+            config.setLocale(Locale.forLanguageTag(tag))
+            val localized = context.createConfigurationContext(config)
+            val plural = localized.getString(R.string.composer_hint_mention_agents)
+            placeholderState.value = plural
+            rule.waitForIdle()
+            runCatching {
+                assertMentionHintVisible(plural, requiredVisiblePrefix = plural, requireFullText = true)
+            }.onFailure { failures += "$tag plural: ${it.message}" }
+
+            val singular = localized.getString(R.string.composer_hint_mention_agent, claude.name)
+            val instructionPrefix = singular.substringBefore(claude.name).trimEnd()
+            assertTrue(
+                "Locale $tag must put ask instruction before agent name: '$singular'",
+                instructionPrefix.isNotEmpty(),
+            )
+            placeholderState.value = singular
+            rule.waitForIdle()
+            runCatching {
+                assertMentionHintVisible(singular, requiredVisiblePrefix = instructionPrefix, requireFullText = false)
+            }.onFailure { failures += "$tag singular: ${it.message}" }
+        }
+        assertTrue(failures.joinToString("\n"), failures.isEmpty())
+    }
+
     /** Without a hint the empty composer keeps its usual Message placeholder. */
     @Test fun noHintKeepsTheMessagePlaceholder() {
         renderConversation(title = "Design review", subtitle = "3 members", entries = listOf(claude), popup = {})
@@ -269,11 +310,11 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
         assertTrue("Expected GetTextLayoutResult on composer hint '$expectedHint'", invoked && layouts.isNotEmpty())
         val layout = layouts.single()
         val ellipsized = layout.isLineEllipsized(0)
-        if (requireFullText) {
-            assertFalse("Expected full hint '$expectedHint' without ellipsis", ellipsized)
-        }
         val visibleEnd = layout.getLineEnd(0, visibleEnd = true)
         val visibleText = expectedHint.substring(0, visibleEnd)
+        if (requireFullText) {
+            assertFalse("Expected full hint '$expectedHint' without ellipsis, saw '$visibleText'", ellipsized)
+        }
         assertTrue(
             "Expected rendered hint '$visibleText' (ellipsized=$ellipsized) to show '$requiredVisiblePrefix'",
             visibleText.startsWith(requiredVisiblePrefix),
