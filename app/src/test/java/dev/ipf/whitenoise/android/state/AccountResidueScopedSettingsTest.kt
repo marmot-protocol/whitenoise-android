@@ -92,7 +92,7 @@ class AccountResidueScopedSettingsTest {
             refusing.set(true)
             assertFalse(state.finishWipe())
             assertTrue(state.readAccountWipeCleanup { pendingFor(LEAVING) }?.removed == true)
-            state.accounts = loaded
+            state.publishRefreshedAccountList(Result.success(loaded))
             assertFalse(state.clearWipedDrafts(LEAVING))
             assertTrue(state.clearWipedDrafts(alias))
             assertEquals(true, explicit(state, LEAVING))
@@ -188,7 +188,7 @@ class AccountResidueScopedSettingsTest {
     private suspend fun WhiteNoiseAppState.finishWipe(): Boolean {
         val shareAccount = accountId(LEAVING)
         assertTrue(prepareAccountWipeCleanup(LEAVING, shareAccount, retireSession = false))
-        accounts = accounts.filterNot { it.label == LEAVING }
+        publishRefreshedAccountList(Result.success(accounts.filterNot { it.label == LEAVING }))
         return finishAccountWipeCleanup(
             AccountWipeCleanup(LEAVING, shareAccount, removed = true),
             PrivateShareFiles(context),
