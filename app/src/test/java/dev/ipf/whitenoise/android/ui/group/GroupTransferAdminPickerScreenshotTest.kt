@@ -15,12 +15,17 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.ui.chats.ChatDepartureDecision
 import dev.ipf.whitenoise.android.ui.chats.ChatDepartureSuccessor
 import dev.ipf.whitenoise.android.ui.chats.ChatDepartureTarget
 import dev.ipf.whitenoise.android.ui.chats.ChatDepartureUi
+import dev.ipf.whitenoise.android.ui.chats.DepartureRoster
+import dev.ipf.whitenoise.android.ui.chats.PendingChatDeparture
+import dev.ipf.whitenoise.android.ui.chats.bulkLeaveCallbacks
+import dev.ipf.whitenoise.android.ui.chats.departureCallbacks
 import dev.ipf.whitenoise.android.ui.chats.newchat.REVIEW_FIRST_MEMBER_HEX
 import dev.ipf.whitenoise.android.ui.chats.newchat.REVIEW_FIRST_MEMBER_NPUB
 import dev.ipf.whitenoise.android.ui.chats.newchat.REVIEW_SECOND_MEMBER_HEX
@@ -31,7 +36,11 @@ import dev.ipf.whitenoise.android.ui.setFeatureShotContent
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.share.profile
 import dev.ipf.whitenoise.android.ui.share.testAccount
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -46,12 +55,17 @@ class GroupTransferAdminPickerScreenshotTest : ShotsComposeTest() {
     private val bob = detailsMember(REVIEW_FIRST_MEMBER_HEX)
     private val nora = detailsMember(REVIEW_SECOND_MEMBER_HEX)
     private val group = detailsGroup()
+    private var timeout = false
     private val state =
         emptyAppState(
             profiles = mutableMapOf(bob.memberIdHex to profile("Bob")),
             accounts = listOf(testAccount(DETAILS_ACCOUNT_REF, DETAILS_SELF_HEX)),
             activeAccountRef = DETAILS_ACCOUNT_REF,
-            accountIdHex = { input -> bob.memberIdHex.takeIf { input == REVIEW_FIRST_MEMBER_NPUB } },
+            accountIdHex = { input ->
+                if (timeout) awaitCancellation()
+                bob.memberIdHex.takeIf { input == REVIEW_FIRST_MEMBER_NPUB }
+            },
+            npubPresentationReader = { hex -> REVIEW_FIRST_MEMBER_NPUB.takeIf { hex == bob.memberIdHex } },
         ).withGroupReviewActorNpub(bob.memberIdHex, REVIEW_FIRST_MEMBER_NPUB)
             .withGroupReviewActorNpub(nora.memberIdHex, REVIEW_SECOND_MEMBER_NPUB)
     private val conversation =
@@ -64,7 +78,7 @@ class GroupTransferAdminPickerScreenshotTest : ShotsComposeTest() {
         ).controller
     private val chats = ChatsController(state, DETAILS_ACCOUNT_REF) { _, _ -> emptyList() }
     private val target = ChatDepartureTarget(group.groupIdHex, DETAILS_GROUP_NAME, false)
-    private val decision = ChatDepartureDecision(target, listOf(bob, nora), chats)
+    private val decision = ChatDepartureDecision(target, listOf(bob, nora), DepartureRoster(chats, target.groupId))
     private val departure = ChatDepartureUi().also { it.decision = decision }
     private val search get() = composeRule.onNodeWithTag("entity.search")
     private val noraTag = "entity.choice.${nora.memberIdHex}"
@@ -104,6 +118,56 @@ class GroupTransferAdminPickerScreenshotTest : ShotsComposeTest() {
         assertSkipped()
     }
 
+    /** Both bulk actions can confirm someone who joins after the search begins. */
+    @Test fun leaveCanChooseANewMember() = checkNewMember(keepHistory = true)
+
+    /** Leave and delete uses the same live list through its own departure callbacks. */
+    @Test fun leaveAndDeleteCanChooseANewMember() = checkNewMember(keepHistory = false)
+
+    /** A removal between the native read and the first frame supersedes the prepared result. */
+    @Test fun removalDuringPreparationExcludesTheStaleCandidate() {
+        runBlocking {
+            val callbacks = bulkLeaveCallbacks(chats, departure, { true }, { false })
+            val read = departure.prepare(chats) { _: String -> listOf(bob, nora) }
+            val prepared = read(target.groupId)
+            chats.applyLocalGroupDetails(group, listOf(self, bob))
+            val result = async(start = CoroutineStart.UNDISPATCHED) { callbacks.choose(target, prepared) }
+            openBulkPicker()
+            composeRule.onNodeWithTag("confirmation.confirm").assertIsDisplayed()
+            assertEquals(bob, departure.selected)
+            checkNotNull(departure.decision).answer.complete(null)
+            assertNull(result.await())
+        }
+    }
+
+    /** Exercise each production chooser with a controlled native preflight and a live controller update. */
+    private fun checkNewMember(keepHistory: Boolean) {
+        runBlocking {
+            val request = PendingChatDeparture(emptyList(), chats, state, GroupTitleCopy("", "", "Group"))
+            val choose =
+                if (keepHistory) {
+                    bulkLeaveCallbacks(chats, departure, { true }, { false }).choose
+                } else {
+                    departureCallbacks(request, chats, departure, { true }, { false }).choose
+                }
+            val other = detailsMember("4".repeat(64))
+            chats.groupRecordsById = mapOf(target.groupId to group)
+            chats.applyLocalGroupDetails(group, listOf(self, bob, other))
+            val read = departure.prepare(chats) { _: String -> listOf(bob, other) }
+            val prepared = read(target.groupId)
+            val result = async(start = CoroutineStart.UNDISPATCHED) { choose(target, prepared) }
+            val pending = checkNotNull(departure.decision)
+            openBulkPicker()
+            search.performTextReplacement(REVIEW_SECOND_MEMBER_HEX)
+            composeRule.onNodeWithTag(noraTag).assertDoesNotExist()
+            composeRule.runOnIdle { chats.applyLocalGroupDetails(group, listOf(self, bob, other, nora)) }
+            composeRule.onNodeWithTag(noraTag).assertIsDisplayed().performClick()
+            composeRule.onNodeWithTag("confirmation.confirm").assertIsDisplayed().performClick()
+            composeRule.waitUntil(5_000) { pending.answer.isCompleted }
+            assertEquals(nora, result.await())
+        }
+    }
+
     /** Pasting a public key finds the member even after the encoded key falls out of the cache. */
     @Test fun bulkLeaveResolvesAPastedNpubEvenAfterTheEncodingWasEvicted() {
         openBulkPicker()
@@ -113,6 +177,29 @@ class GroupTransferAdminPickerScreenshotTest : ShotsComposeTest() {
             composeRule.onAllNodes(hasTestTag(bobTag)).fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag(noraTag).assertDoesNotExist()
+    }
+
+    /** A named member must remain searchable by part of an uncached key without typing a second time. */
+    @Test fun bulkLeaveFindsAnUncachedPartialNpub() {
+        checkUncachedKey(REVIEW_FIRST_MEMBER_NPUB.take(16))
+    }
+
+    /** An unavailable decoder falls back to local encoding without a query edit. */
+    @Test fun bulkLeaveFindsAnUncachedKeyAfterDecoderTimeout() {
+        timeout = true
+        checkUncachedKey(REVIEW_FIRST_MEMBER_NPUB)
+    }
+
+    /** Wait for an exact match while the other named row stays filtered out. */
+    private fun checkUncachedKey(query: String) {
+        openBulkPicker()
+        composeRule.runOnIdle { state.profiles.npubs.clear() }
+        search.performTextReplacement(query)
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodes(hasTestTag(bobTag)).fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodes(hasTestTag(noraTag)).fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNodeWithTag(bobTag).assertIsDisplayed()
     }
 
     /** A hex search still reaches the named member at large text sizes. */

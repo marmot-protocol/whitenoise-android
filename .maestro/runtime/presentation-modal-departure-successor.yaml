@@ -3,7 +3,7 @@ name: presentation-modal-departure-successor
 ---
 - runFlow: ../fixtures/emulator-interruption.yaml
 - assertVisible:
-    text: Transfer administration
+    text: Choose an admin
 - assertVisible:
     text: Fixture successor group
 - assertVisible:

@@ -19,7 +19,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +49,7 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.personKeyPlacement
 import dev.ipf.whitenoise.android.ui.common.PersonAvatar
 import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEntityPickerSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
@@ -57,10 +57,11 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
-import dev.ipf.whitenoise.android.ui.common.showEntityPickerSheet
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Member rows are rendered in [Column] containers, so Compose would otherwise
@@ -158,24 +159,32 @@ internal fun WhiteNoiseAppState.showTransferAdminPicker(
     row: @Composable (AppGroupMemberRecordFfi, Int, Int, () -> Unit) -> Unit,
 ) {
     val search = rememberSaveable { mutableStateOf("") }
-    val eligible by remember(candidates) { derivedStateOf(candidates) }
+    val eligible = remember(candidates) { derivedStateOf(candidates) }.value
     LaunchedEffect(this, eligible) { requestProfiles(eligible.map { it.memberIdHex }) }
     // A named member may have no cached npub. Resolve a complete pasted key through the roster's off-main reader.
     val query = search.value.trim()
     val key = query.takeIf(::matchesFullNpubShape).orEmpty()
-    val resolved = rememberGroupMemberSearchResolution(key, this, owner = search, retry = 0).hex
+    val resolution = rememberGroupMemberSearchResolution(key, this, owner = search, retry = 0)
+    val resolved = resolution.hex
+    val needsKeys = query.isNotEmpty() && (key.isEmpty() || resolution.canRetry)
+    val encoded = rememberTransferKeys(eligible, needsKeys)
     val filtered =
-        remember(query, eligible, profileRevisionForCompose, resolved) {
+        remember(query, eligible, profileRevisionForCompose, resolved, encoded) {
             rankedTransferAdminCandidates(
                 query = query,
                 candidates = eligible,
                 displayName = { contactDisplayNameCached(it.memberIdHex) },
                 npub = { hex ->
-                    if (hex.equals(resolved, ignoreCase = true)) key else profiles.cachedNpub(hex).orEmpty()
+                    if (hex.equals(resolved, ignoreCase = true)) {
+                        key
+                    } else {
+                        encoded[hex] ?: profiles.cachedNpub(hex).orEmpty()
+                    }
                 },
             )
         }
-    search.showEntityPickerSheet(
+    WhiteNoiseEntityPickerSheet(
+        search = search,
         title = stringResource(R.string.transfer_admin_picker_title),
         description = description,
         searchTag = "entity.search",
@@ -207,6 +216,30 @@ internal fun WhiteNoiseAppState.showTransferAdminPicker(
             }
         }
     }
+}
+
+/** Partial keys and failed decodes need canonical encodings, including for named members off screen. */
+@Composable
+private fun WhiteNoiseAppState.rememberTransferKeys(
+    eligible: List<AppGroupMemberRecordFfi>,
+    needed: Boolean,
+): Map<String, String> {
+    val keys =
+        remember(this, activeAccountRef, runtimeGeneration, eligible) { mutableStateOf<Map<String, String>?>(null) }
+    LaunchedEffect(keys, needed) {
+        if (needed && keys.value == null) {
+            keys.value =
+                withContext(Dispatchers.Default) {
+                    buildMap {
+                        for (member in eligible) {
+                            val hex = member.memberIdHex
+                            profiles.readNpubPresentation(hex)?.let { put(hex, it) }
+                        }
+                    }
+                }
+        }
+    }
+    return keys.value.orEmpty()
 }
 
 private fun soleAdminEmptyPickerTag(empty: Boolean): Modifier =

@@ -100,12 +100,14 @@ internal fun emptyAppState(
     chatListSubscriptions: ChatListLiveSubscriptions? = null,
     accountIdHex: suspend (String) -> String? = { null },
     stageShareTextToDraftStore: Boolean = false,
+    npubPresentationReader: suspend (String) -> String? = { null },
 ): WhiteNoiseAppState {
     val draftStore = DraftStore(UiOtherFixtures.NoDrafts)
     return WhiteNoiseAppState(
         context = ApplicationProvider.getApplicationContext<Context>(),
         draftStore = draftStore,
         accountIdHexResolver = accountIdHex,
+        npubPresentationReader = npubPresentationReader,
         accounts = accounts,
         activeAccountRef = activeAccountRef,
         profileReader = { profiles[it] },

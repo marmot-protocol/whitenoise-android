@@ -94,35 +94,55 @@ internal class ChatDepartureUi {
     var selected by mutableStateOf<AppGroupMemberRecordFfi?>(null)
     val stages = mutableStateMapOf<String, ChatDepartureStage>()
     var active = true
+    var roster: DepartureRoster? = null
+        private set
+
+    /** Both batches prepare and choose one group at a time. Observe changes even during the native read. */
+    fun <T> prepare(
+        controller: ChatsController,
+        read: suspend (String) -> T,
+    ): suspend (String) -> T =
+        { groupId ->
+            roster = DepartureRoster(controller, groupId)
+            read(groupId)
+        }
+}
+
+/** Only projections published after preparation starts supersede the native handover list. */
+internal class DepartureRoster(
+    private val chats: ChatsController,
+    private val groupId: String,
+) {
+    private val initialGroup = chats.groupRecordsById[groupId]
+    private val initialRoster = chats.memberCacheByGroup[groupId]
+
+    /** A sole admin can offer any other member until a newer role projection says otherwise. */
+    fun candidates(prepared: List<AppGroupMemberRecordFfi>): List<AppGroupMemberRecordFfi> {
+        val group = chats.groupRecordsById[groupId]?.takeUnless { it === initialGroup }
+        chats.memberSnapshotsRevision
+        val roster = chats.memberCacheByGroup[groupId]?.takeUnless { it === initialRoster }
+        val actor = chats.boundAccountIdHex() ?: return emptyList()
+        return when {
+            group != null -> (roster ?: prepared).filter { GroupProjector.canTransferAdminTo(group, it, actor) }
+            roster != null -> roster.filterNot { GroupProjector.isActiveAccountMember(it, actor) }
+            else -> prepared
+        }
+    }
 }
 
 internal class ChatDepartureDecision(
     val target: ChatDepartureTarget,
     val members: List<AppGroupMemberRecordFfi>,
-    private val controller: ChatsController? = null,
+    private val roster: DepartureRoster? = null,
 ) {
     val answer = CompletableDeferred<AppGroupMemberRecordFfi?>()
-    private val initialGroup = controller?.groupRecordsById?.get(target.groupId)
-    private val initialRoster = controller?.memberCacheByGroup?.get(target.groupId)
 
-    /** Only later MDK projections may narrow the prepared choice. Execution still rechecks under the commit lock. */
-    fun candidates(): List<AppGroupMemberRecordFfi> {
-        val chats = controller ?: return members
-        val group = chats.groupRecordsById[target.groupId]?.takeUnless { it === initialGroup }
-        // The published revision makes the controller's existing roster snapshot observable.
-        chats.memberSnapshotsRevision
-        val roster = chats.memberCacheByGroup[target.groupId]?.takeUnless { it === initialRoster }
-        return if (group == null && roster == null) {
-            members
-        } else {
-            val actor = chats.boundAccountIdHex()
-            val current = roster?.mapTo(hashSetOf()) { it.memberIdHex.lowercase() }
-            members.filter {
-                (current == null || it.memberIdHex.lowercase() in current) &&
-                    (group == null || GroupProjector.canTransferAdminTo(group, it, actor))
-            }
-        }
-    }
+    /** Execution rechecks the chosen identity under the commit lock. */
+    fun candidates(): List<AppGroupMemberRecordFfi> = roster?.candidates(members) ?: members
+
+    /** A roster refresh may replace a detailed member record with its identifier-only projection. */
+    fun current(member: AppGroupMemberRecordFfi): AppGroupMemberRecordFfi? =
+        candidates().firstOrNull { it.memberIdHex.equals(member.memberIdHex, ignoreCase = true) }
 }
 
 internal class ChatDepartureActions(
@@ -314,8 +334,8 @@ internal fun departureCallbacks(
     val onProgress = { title: String, completed: Int, total: Int -> ui.progress = "$completed / $total · $title" }
     if (request.abandon) return abandonmentDepartureCallbacks(controller, onProgress)
     return ChatDepartureCallbacks(
-        controller::prepareChatListDeparture,
-        choose = { target, members -> chooseDepartureSuccessor(ui, target, members, controller) },
+        ui.prepare(controller, controller::prepareChatListDeparture),
+        choose = { target, members -> chooseDepartureSuccessor(ui, target, members) },
         remove = { target, successor -> removeChatDepartureTarget(target, successor, controller, ui, isCurrent) },
         onProgress = onProgress,
         questionOpen = questionOpen,
@@ -327,11 +347,10 @@ internal suspend fun chooseDepartureSuccessor(
     ui: ChatDepartureUi,
     target: ChatDepartureTarget,
     members: List<AppGroupMemberRecordFfi>,
-    controller: ChatsController? = null,
 ): AppGroupMemberRecordFfi? {
     if (!ui.active) return null
-    val decision = ChatDepartureDecision(target, members, controller)
-    ui.selected = members.singleOrNull()
+    val decision = ChatDepartureDecision(target, members, ui.roster)
+    ui.selected = decision.candidates().singleOrNull()
     ui.decision = decision
     return try {
         decision.answer.await()
@@ -386,7 +405,7 @@ internal fun ChatDepartureSuccessor(
 
     /** Rejects input from a completed decision or an earlier account session. */
     fun canChoose() = isCurrent() && ui.decision === decision && !decision.answer.isCompleted
-    if (!isCurrent() || (selected != null && selected !in decision.candidates())) {
+    if (!isCurrent() || (selected != null && decision.current(selected) == null)) {
         LaunchedEffect(decision) { decision.answer.complete(null) }
     } else if (selected == null) {
         key(decision) {
@@ -431,8 +450,8 @@ internal fun ChatDepartureSuccessor(
                 )
             },
             onConfirm = {
-                if (canChoose() && ui.selected == selected && selected in decision.candidates()) {
-                    decision.answer.complete(selected)
+                if (canChoose() && ui.selected == selected) {
+                    decision.answer.complete(decision.current(selected))
                 }
             },
             onDismiss = { decision.answer.complete(null) },

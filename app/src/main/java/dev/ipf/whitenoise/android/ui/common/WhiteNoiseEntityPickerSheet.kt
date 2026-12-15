@@ -70,7 +70,7 @@ fun WhiteNoiseEntityPickerSheet(
     // An emptied selection falls back to the whole list.
     val narrowed = showingSelected && selectedCount > 0
     val visible = entityPickerRows(items, search.value, selectedIds.takeIf { narrowed })
-    search.showEntityPickerSheet(title, description, searchTag, onDismiss) { terminal ->
+    WhiteNoiseEntityPickerSheet(search, title, description, searchTag, onDismiss) { terminal ->
         WhiteNoiseSelectedFilter(selectedCount, narrowed, { show ->
             if (show) search.value = ""
             showingSelected = show
@@ -88,7 +88,9 @@ fun WhiteNoiseEntityPickerSheet(
 /** Shared search and dismissal for both title-filtered entities and pre-ranked member rows. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun MutableState<String>.showEntityPickerSheet(
+@Suppress("FunctionNaming")
+internal fun WhiteNoiseEntityPickerSheet(
+    search: MutableState<String>,
     title: String,
     description: String?,
     searchTag: String,
@@ -130,8 +132,8 @@ internal fun MutableState<String>.showEntityPickerSheet(
                 )
             }
             WhiteNoiseCompactSearchField(
-                value = value,
-                onValueChange = { if (terminal.acceptsInput) value = it },
+                value = search.value,
+                onValueChange = { if (terminal.acceptsInput) search.value = it },
                 placeholder = stringResource(R.string.folder_search),
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                 modifier =
