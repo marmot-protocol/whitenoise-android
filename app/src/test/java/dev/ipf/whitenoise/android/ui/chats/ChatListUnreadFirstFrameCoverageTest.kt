@@ -113,7 +113,7 @@ class ChatListUnreadFirstFrameCoverageTest {
         rule.mainClock.autoAdvance = true
         rule.onNodeWithTag("chat.row.$ENTERING_CHAT").assertExists()
         rule.runOnIdle { model.controller.applyChatListRow(chatRow(ENTERING_CHAT).copy(manuallyMarkedUnread = true)) }
-        rule.waitUntil {
+        rule.waitUntil(CHATS_PROGRESS_WAIT_MILLIS) {
             scope.testScheduler.runCurrent()
             ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
             model.controller.items.any { it.id == ENTERING_CHAT }
@@ -134,7 +134,7 @@ class ChatListUnreadFirstFrameCoverageTest {
         assertFirstFrameResult(model, reads)
         assertNoProgress()
         holdReads.complete(Unit)
-        rule.waitUntil {
+        rule.waitUntil(CHATS_PROGRESS_WAIT_MILLIS) {
             scope.testScheduler.runCurrent()
             ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
             assertNoProgress()
@@ -203,7 +203,7 @@ class ChatListUnreadFirstFrameCoverageTest {
 
     /** Drives the native scope and main looper until [ready], then lets the screen settle. */
     private fun awaitReads(ready: () -> Boolean) {
-        rule.waitUntil {
+        rule.waitUntil(CHATS_PROGRESS_WAIT_MILLIS) {
             scope.testScheduler.runCurrent()
             ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
             ready()
@@ -245,7 +245,7 @@ class ChatListUnreadFirstFrameCoverageTest {
                 }
             }
         }
-        rule.waitUntil {
+        rule.waitUntil(CHATS_PROGRESS_WAIT_MILLIS) {
             scope.testScheduler.runCurrent()
             ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
             model.snapshotReads >= 1

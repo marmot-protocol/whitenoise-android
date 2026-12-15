@@ -196,7 +196,7 @@ class ChatsScreenFolderSelectionRecompositionTest {
         }
         composeRule.onNodeWithTag("chats.unread_surface").performUnreadFilterAction(composeRule)
         // The prepared read, then the reconciling read the opening starts, held here.
-        composeRule.waitUntil { reads == 2 }
+        composeRule.waitUntil(CHATS_PROGRESS_WAIT_MILLIS) { reads == 2 }
         composeRule.runOnIdle {
             appState.chatFolderPreferences.setFolderRule(
                 ACCOUNT_REF,
@@ -204,7 +204,7 @@ class ChatsScreenFolderSelectionRecompositionTest {
                 ChatFolderRule(includeMemberPubkeys = setOf("a1".repeat(32)), includeMuted = true),
             )
         }
-        composeRule.waitUntil { reads == 2 }
+        composeRule.waitUntil(CHATS_PROGRESS_WAIT_MILLIS) { reads == 2 }
         composeRule.onNodeWithTag(dev.ipf.whitenoise.android.ui.common.FULL_SCREEN_LOADING_TEST_TAG).assertExists()
         composeRule.runOnIdle { reread.complete(emptyList()) }
     }
@@ -236,7 +236,7 @@ class ChatsScreenFolderSelectionRecompositionTest {
             composeRule.setContent { WhiteNoiseTheme { ChatsScreen(appState, controller, {}, { _, _, _, _ -> }) } }
             composeRule.onNodeWithTag("chats.unread_surface").performUnreadFilterAction(composeRule)
             // The prepared read, then the reconciling read the opening starts, held on the replacement.
-            composeRule.waitUntil { reads == 2 }
+            composeRule.waitUntil(CHATS_PROGRESS_WAIT_MILLIS) { reads == 2 }
             composeRule.onNodeWithTag("chat.row.$id").assertExists()
             val revisionBeforeUpdate =
                 composeRule.runOnIdle {
@@ -250,7 +250,7 @@ class ChatsScreenFolderSelectionRecompositionTest {
             // frame clock does not advance Robolectric's delayed Android-looper work.
             ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
             composeRule.runOnIdle { assertTrue(controller.forwardTargetsRevision > revisionBeforeUpdate) }
-            composeRule.waitUntil { reads >= 2 }
+            composeRule.waitUntil(CHATS_PROGRESS_WAIT_MILLIS) { reads >= 2 }
             composeRule.onNodeWithTag("chat.row.$id").assertExists()
             composeRule.onNodeWithTag("chats.unread_refresh").assertDoesNotExist()
             composeRule
@@ -292,7 +292,7 @@ class ChatsScreenFolderSelectionRecompositionTest {
             composeRule.setContent { WhiteNoiseTheme { ChatsScreen(appState, controller, {}, { _, _, _, _ -> }) } }
             composeRule.onNodeWithTag("chats.unread_surface").performUnreadFilterAction(composeRule)
             // The prepared read, then the reconciling read the opening starts, held on the replacement.
-            composeRule.waitUntil { reads == 2 }
+            composeRule.waitUntil(CHATS_PROGRESS_WAIT_MILLIS) { reads == 2 }
             composeRule.onNodeWithTag("chat.row.$deleted").assertExists()
             composeRule.onNodeWithTag("chat.row.$surviving").assertExists()
             val revisionBeforeRemoval =
@@ -308,7 +308,7 @@ class ChatsScreenFolderSelectionRecompositionTest {
                 }
             ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
             composeRule.runOnIdle { assertTrue(controller.forwardTargetsRevision > revisionBeforeRemoval) }
-            composeRule.waitUntil { reads >= 2 }
+            composeRule.waitUntil(CHATS_PROGRESS_WAIT_MILLIS) { reads >= 2 }
             composeRule.onNodeWithTag("chat.row.$deleted").assertDoesNotExist()
             composeRule.onNodeWithTag("chat.row.$surviving").assertExists()
             composeRule.onNodeWithTag("chats.unread_refresh").assertExists()

@@ -33,8 +33,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowLooper
-import java.util.concurrent.TimeUnit
 
 /** Real temporary unread views preserve the current theme and accessible exit in every read state. */
 @Config(qualifiers = "en-w360dp-h950dp-mdpi")
@@ -198,14 +196,7 @@ class ChatListUnreadStatesScreenshotTest : ShotsRobolectricTest() {
         rule.onRoot().captureRoboImage("src/test/snapshots/chat_list_pull_unread_$name.png")
     }
 
-    private fun awaitProgress(ready: () -> Boolean) {
-        rule.waitUntil {
-            scope.testScheduler.runCurrent()
-            ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
-            scope.testScheduler.runCurrent()
-            ready()
-        }
-    }
+    private fun awaitProgress(ready: () -> Boolean) = rule.awaitChatsProgress(scope, ready)
 
     private enum class State { Pending, Failed, Empty, Matching, Inactive, HeldPull }
 }

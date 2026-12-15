@@ -600,14 +600,7 @@ class ChatsScreenUnreadReadLifetimeTest {
         rule.waitForIdle()
     }
 
-    private fun awaitProgress(ready: () -> Boolean) {
-        rule.waitUntil {
-            scope.testScheduler.runCurrent()
-            ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
-            scope.testScheduler.runCurrent()
-            ready()
-        }
-    }
+    private fun awaitProgress(ready: () -> Boolean) = rule.awaitChatsProgress(scope, ready)
 
     /** Runs pending work; before [mount] there is no compose root, so waiting for Compose would only time out. */
     private fun settle() {
