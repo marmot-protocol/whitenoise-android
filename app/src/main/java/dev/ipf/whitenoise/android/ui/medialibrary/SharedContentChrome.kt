@@ -1,5 +1,10 @@
 package dev.ipf.whitenoise.android.ui.medialibrary
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -33,6 +39,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilterChip
+import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerPage
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroupScope
@@ -100,6 +107,8 @@ private val LocalSharedContentTitle = staticCompositionLocalOf<String?> { null }
 internal fun SharedMediaTiles.sharedCategories(history: Set<AttachmentCategoryFfi>?): List<SharedContentCategory> =
     SharedContentCategory.entries.filter { hasShared(it, history) }
 
+private const val SHARED_ROW_ENTER_MILLIS = 160
+
 /** Single 1-line hub row for chat details linking to the shared-content tabs. */
 internal fun SettingsGroupScope.sharedContentHubRow(
     tiles: SharedMediaTiles,
@@ -109,14 +118,25 @@ internal fun SettingsGroupScope.sharedContentHubRow(
     val categories = tiles.sharedCategories(history)
     if (categories.isEmpty()) return
     row("shared_content") { rowContext ->
-        SettingsLink(
-            context = rowContext,
-            title = stringResource(R.string.shared_content_in_chat),
-            routeKey = "shared-content",
-            onClick = { onOpen(categories.first()) },
-            modifier = Modifier.testTag("chat_info.shared_media"),
-            leading = { SettingsLeadingIcon(R.drawable.ic_imagesmode) },
-        )
+        // A category can arrive after the overview is already on screen. Grow its actual row
+        // height so the rows below move together, including when labels wrap at large font sizes.
+        val animate = rememberSystemAnimationsEnabled()
+        val visible = remember(animate) { MutableTransitionState(!animate).apply { targetState = true } }
+        AnimatedVisibility(
+            visibleState = visible,
+            enter =
+                expandVertically(tween(SHARED_ROW_ENTER_MILLIS), expandFrom = Alignment.Top) +
+                    fadeIn(tween(SHARED_ROW_ENTER_MILLIS)),
+        ) {
+            SettingsLink(
+                context = rowContext,
+                title = stringResource(R.string.shared_content_in_chat),
+                routeKey = "shared-content",
+                onClick = { onOpen(categories.first()) },
+                modifier = Modifier.testTag("chat_info.shared_media"),
+                leading = { SettingsLeadingIcon(R.drawable.ic_imagesmode) },
+            )
+        }
     }
 }
 
