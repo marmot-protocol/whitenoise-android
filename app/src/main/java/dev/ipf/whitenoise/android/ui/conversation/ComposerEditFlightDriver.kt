@@ -142,7 +142,11 @@ internal data class EditImeMetrics(
  */
 internal class EditFlightImeState(
     internal val imeCoupled: Boolean,
+    internal val wakeTravelPx: Float = 0f,
 ) {
+    /** Both the graphics layer and the overlay need the same keyboard boundary for this flight. */
+    var canvasCoordinates by mutableStateOf<LayoutCoordinates?>(null)
+
     private var aligned by mutableStateOf(!imeCoupled)
 
     /** Remembers the target at wake for the rest of a held restore, including after the hold releases. */

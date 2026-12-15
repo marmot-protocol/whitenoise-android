@@ -38,7 +38,7 @@
       {
         "surface": "Continuous bubble motion while the keyboard wakes",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ComposerEditMotion.kt",
-        "anchor": "editWakeSource(active.source, imeState, metrics, canvasOrigin.y)",
+        "anchor": "imeState.editWakeSource(active.source, metrics)",
         "test_ids": [
           "MSG-007"
         ]

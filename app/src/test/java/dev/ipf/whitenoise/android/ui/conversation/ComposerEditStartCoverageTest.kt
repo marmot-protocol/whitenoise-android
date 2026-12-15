@@ -109,7 +109,11 @@ class ComposerEditStartCoverageTest {
             assertTrue("No vertical motion between samples $previous and $top", abs(top - previous) >= 1f)
             previous = top
         }
-        composeRule.mainClock.advanceTimeBy(700)
+        composeRule.mainClock.advanceTimeBy(64)
+        assertEquals("Still awaiting the keyboard at 720 ms", 0f, motion.handoffProgress, 0f)
+        composeRule.mainClock.advanceTimeBy(112)
+        motion.assertDescentInProgress()
+        composeRule.mainClock.advanceTimeBy(400)
         assertFalse("The direct fallback must complete without a keyboard", motion.hidesEditorText)
     }
 
@@ -123,7 +127,7 @@ class ComposerEditStartCoverageTest {
         val imeTarget = mutableIntStateOf(0)
         val observed = mutableListOf<ComposerEditFlightGeometry>()
         val (motion, layout) = mountEditHost(sendMotion, editingId, observed, heldBottom)
-        val source = editSource(Rect(120f, 120f, 340f, 190f), layout)
+        val source = editSource(Rect(120f, 390f, 340f, 460f), layout)
         motion.imeMetricsProvider = {
             EditImeMetrics(liveBottom.intValue, imeTarget.intValue, navBottomPx = 0, heldImeBottomPx = heldBottom)
         }
@@ -161,23 +165,34 @@ class ComposerEditStartCoverageTest {
         composeRule.mainClock.advanceTimeBy(32)
         composeRule.onRoot().captureToImage()
         val nextLanding = observed.last()
+        val liveSurface = composeRule.runOnIdle { checkNotNull(sendMotion.sourceSurface?.screenBounds()) }
+        val keyboardTop = liveSurface.bottom + heldBottom - liveBottom.intValue
+        motion.assertVisiblePillMatches(nextLanding, liveSurface, keyboardTop)
         assertTrue("The flight continues as live height passes the hold", nextLanding.progress > firstLanding.progress)
-        assertEquals(
-            "The landing stays put as live height passes the hold",
-            targetTop,
-            nextLanding.textTarget.top,
-            0.5f,
-        )
+        assertEquals("The landing stays put above the hold", targetTop, nextLanding.textTarget.top, 0.5f)
 
         composeRule.publishEditMotionState { imeTarget.intValue = 0 }
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.onRoot().captureToImage()
         motion.assertDescentInProgress()
         assertEquals("Back keeps the landing point steady", targetTop, observed.last().textTarget.top, 0.5f)
+        motion.assertVisiblePillMatches(observed.last(), liveSurface, keyboardTop)
 
         composeRule.publishEditMotionState { liveBottom.intValue = 0 }
         composeRule.mainClock.advanceTimeBy(900)
         assertFalse("The interrupted restore hands text back to the editor", motion.hidesEditorText)
+    }
+
+    /** The controls and the moving shell must coincide even when Back changes the keyboard target. */
+    private fun ComposerEditMotion.assertVisiblePillMatches(
+        flight: ComposerEditFlightGeometry,
+        live: Rect,
+        keyboardTop: Float,
+    ) {
+        val transform = composeRule.runOnIdle { composerSurfaceTransform() }
+        assertTrue("Expected a partially revealed composer at ${flight.progress}", transform.alpha > 0f)
+        assertEquals("Pill center", flight.bounds.center.y, live.center.y + transform.translationY, 0.5f)
+        assertTrue("Bubble overlaps the keyboard", flight.bounds.bottom <= keyboardTop + 0.5f)
     }
 
     /** Measures signed projection from the applied keyboard height and uses the actual anchor in tabletop. */
