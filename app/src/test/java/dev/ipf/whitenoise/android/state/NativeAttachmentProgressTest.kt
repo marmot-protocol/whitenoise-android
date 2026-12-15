@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.AttachmentTransferSnapshotFfi
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.AttachmentTransferStatusFfi
+import dev.ipf.marmotkit.PolicyBlockReasonFfi
 import dev.ipf.whitenoise.android.ui.conversation.media.canRequestAttachmentOpen
 import dev.ipf.whitenoise.android.ui.conversation.media.shouldStartAttachmentDownload
 import kotlinx.coroutines.CompletableDeferred
@@ -26,6 +27,25 @@ class NativeAttachmentProgressTest {
         assertEquals(80uL, reducer.update(status(received = 20u)).received)
         assertEquals(5uL, reducer.update(status(attempt = 2u, received = 5u)).received)
         assertEquals(0uL, reducer.update(status(attempt = 2u, reference = "replacement")).received)
+    }
+
+    /** A policy hold stops progress until MDK reports an ordinary resumable pause. */
+    @Test
+    fun policyHoldSurvivesTheProgressProjectionAndClearsOnReplacement() {
+        val reducer = NativeAttachmentProgressReducer()
+        val paused = status(phase = AttachmentTransferStateFfi.PAUSED)
+        val held = reducer.update(paused.copy(policyBlockReason = PolicyBlockReasonFfi.DISABLED))
+        assertEquals(PolicyBlockReasonFfi.DISABLED, held.policyBlockReason)
+        assertEquals(
+            AttachmentTransferState.Remote,
+            attachmentFilePresentationState(AttachmentTransferState.Remote, held, AttachmentCancellationState.None),
+        )
+        val resumed = reducer.update(paused)
+        assertNull(resumed.policyBlockReason)
+        assertEquals(
+            AttachmentTransferState.Downloading,
+            attachmentFilePresentationState(AttachmentTransferState.Remote, resumed, AttachmentCancellationState.None),
+        )
     }
 
     /** Unknown, zero or inconsistent lengths never fabricate a percentage. */
@@ -240,7 +260,7 @@ class NativeAttachmentProgressTest {
         total: ULong? = 100u,
         retryAt: ULong? = null,
         reference: String? = "reference",
-    ) = AttachmentTransferStatusFfi(reference, phase, attempt, received, total, retryAt)
+    ) = AttachmentTransferStatusFfi(reference, phase, null, attempt, received, total, retryAt)
 
     private class Feed(
         statuses: List<AttachmentTransferStatusFfi>,

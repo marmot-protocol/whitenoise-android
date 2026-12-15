@@ -486,7 +486,7 @@
     <string name="forward_blocked_failed">Riprova a caricare l’allegato prima di inoltrarlo</string>
     <string name="forward_blocked_malformed">Questo allegato non può essere inoltrato</string>
     <string name="forward_blocked_expired">Questo allegato è scaduto</string>
-    <string name="forward_blocked_unavailable">Scarica questo allegato prima di inoltrarlo</string>
+    <string name="forward_blocked_unavailable">Prima scarica il file</string>
     <string name="forward_blocked_restricted">Non è consentito inoltrare questo allegato</string>
     <string name="forward_blocked_unsupported">Questo messaggio non può essere inoltrato</string>
     <string name="forward_blocked_too_long">Questo messaggio è troppo lungo per essere inoltrato</string>

@@ -184,8 +184,7 @@ private fun PublicJpegLinkedPreviews(
     controller: ConversationController?,
     senderPubkeyHex: String?,
 ) {
-    val preferences = appState.publicJpegPreviewPreferences
-    val choices by preferences.state.collectAsStateWithLifecycle()
+    val choices by appState.publicJpegPreviewPreferences.state.collectAsStateWithLifecycle()
     val networkTypes by appState.publicJpegPreviewNetworkTypes.collectAsStateWithLifecycle()
     val connectivity by appState.connectivitySignals.collectAsStateWithLifecycle()
     val automaticDownloadsPaused = publicJpegAutomaticDownloadsPaused(appState, controller, senderPubkeyHex)
@@ -202,7 +201,7 @@ private fun PublicJpegLinkedPreviews(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     // A preview already decoded in memory is in the first frame, behind the same gate the loader applies; only
     // a miss waits for the effect below.
-    var images by remember(accountRef, messageId, urls, enabled, generation, accountId, policy) {
+    var images by remember(accountRef, messageId, senderPubkeyHex, urls, enabled, generation, accountId, policy) {
         val initial =
             if (enabled) {
                 cachedPublicJpegPreviews(appState, accountRef, accountId, urls, automaticDownloadsPaused)
@@ -212,8 +211,9 @@ private fun PublicJpegLinkedPreviews(
         mutableStateOf(initial)
     }
     val canStartEffect = enabled && !automaticDownloadsPaused && urls.isNotEmpty()
-    LaunchedEffect(accountRef, messageId, urls, enabled, generation, accountId, lifecycle, policy) {
-        if (!canStartEffect || accountRef == null || accountId == null) return@LaunchedEffect
+    LaunchedEffect(accountRef, messageId, senderPubkeyHex, urls, enabled, generation, accountId, lifecycle, policy) {
+        if (!canStartEffect || accountRef == null) return@LaunchedEffect
+        val sender = senderPubkeyHex?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             val jobContext = currentCoroutineContext()
             val allowed = {
@@ -237,7 +237,7 @@ private fun PublicJpegLinkedPreviews(
                                 allowed = allowed,
                                 domain = domain,
                                 fetch = { target, maxBytes ->
-                                    appState.marmot().downloadProfileImage(target, maxBytes)
+                                    appState.marmot().downloadProfileImage(accountRef, sender, target, maxBytes)
                                 },
                             )
                     }

@@ -542,24 +542,23 @@ private suspend fun WhiteNoiseAppState.prepareLateNotificationIdentity(
                     storedConversationIdentity(update)?.takeUnless { reaction && it.contact != null }
                 },
                 encryptedGroupLoader = { encryptedGroupIdentityLoader(update) },
-                urlLoader = ::latePictureLoader,
+                urlLoader = { url, domain, group -> latePictureLoader(url, domain, update.sender.accountIdHex, group) },
             )
     return if (pictures.mayRefresh) LateNotificationIdentity(content, pictures) else null
 }
 
 /**
- * #3635: loads a published picture, a sender's or a conversation's URL picture, for the late refresh through the
- * same decoded cache and worker domain as the first post's fetch, without that fetch's short bound, so a cold
- * download or a newly started decoder still reaches the card. Nothing new starts while the app lock shows, and a
- * picture that finishes after the lock appears is dropped. The late refresh fetches only through such loaders,
- * so a stop behind the lock is never followed by a raw URL fetch.
+ * The late refresh reuses the first post's cache and worker without its short timeout. A sender's
+ * profile stays distinct from a group URL. The app lock gates both the fetch and its publication.
  */
 private fun WhiteNoiseAppState.latePictureLoader(
     url: String,
     domain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
+    sender: String?,
+    group: Boolean,
 ): suspend () -> Bitmap? =
     lockCheckedPictureLoader(url, domain, { appLock.screenVisible }) { target, trust ->
-        AvatarImageLoader.loadBitmap(target, trust)
+        AvatarImageLoader.loadBitmap(target, trust, sender, publicUrl = group)
     }
 
 /**

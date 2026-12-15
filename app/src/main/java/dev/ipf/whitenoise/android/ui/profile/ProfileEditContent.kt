@@ -179,7 +179,7 @@ internal fun ProfileEditContent(
                 outerInset = WhiteNoiseSpacing.CompactScreenMargin,
                 top = {
                     if (bannerUrl != null) {
-                        ProfileBanner(bannerUrl, onOpen = onOpenBanner, enabled = ready && !busy)
+                        ProfileBanner(bannerUrl, onOpen = onOpenBanner, enabled = ready && !busy, owner = seed)
                     }
                     if (editing) {
                         ProfileImageActions(
@@ -397,7 +397,7 @@ internal fun ProfileAvatar(
             enabled = url != null,
             awaitCached = { AvatarImageLoader.awaitCached(checkNotNull(url), lifetime) },
         ) {
-            AvatarImageLoader.load(checkNotNull(url), AvatarImageLoader.publicProfiles())
+            AvatarImageLoader.load(checkNotNull(url), AvatarImageLoader.publicProfiles(), owner)
         }
     }
     Box(
@@ -424,18 +424,20 @@ internal fun ProfileAvatar(
 @Composable
 internal fun ProfileBanner(
     url: String,
+    owner: String? = null,
     onOpen: () -> Unit,
     enabled: Boolean,
 ) {
     // Same bounded banner decode as the other profile-settings banner surface,
     // so sharpness never depends on which one the tester reached (#2762).
     val targetWidthPx = profileBannerTargetWidthPx(LocalConfiguration.current.screenWidthDp.dp)
-    var bitmap by remember(url, targetWidthPx) { mutableStateOf(AvatarImageLoader.peekBanner(url, targetWidthPx)) }
-    var loaded by remember(url, targetWidthPx) { mutableStateOf(bitmap != null) }
-    LaunchedEffect(url, targetWidthPx) {
+    var bitmap by
+        remember(url, targetWidthPx, owner) { mutableStateOf(AvatarImageLoader.peekBanner(url, targetWidthPx)) }
+    var loaded by remember(url, targetWidthPx, owner) { mutableStateOf(bitmap != null) }
+    LaunchedEffect(url, targetWidthPx, owner) {
         // A kind-0 banner is published, so it decodes in the public profiles.
         if (bitmap == null) {
-            bitmap = AvatarImageLoader.loadBanner(url, targetWidthPx, AvatarImageLoader.publicProfiles())
+            bitmap = AvatarImageLoader.loadBanner(url, targetWidthPx, AvatarImageLoader.publicProfiles(), owner)
         }
         loaded = true
     }

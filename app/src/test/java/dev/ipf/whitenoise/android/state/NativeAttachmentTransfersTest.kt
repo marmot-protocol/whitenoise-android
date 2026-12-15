@@ -18,6 +18,15 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
 class NativeAttachmentTransfersTest {
+    /** A policy hold needs a user action. A transient pause still has an outstanding download. */
+    @Test
+    fun pausedTransferWithPolicyReasonReturnsToRemote() {
+        val paused = status(AttachmentTransferStateFfi.PAUSED)
+        val held = paused.copy(policyBlockReason = dev.ipf.marmotkit.PolicyBlockReasonFfi.DISABLED)
+        assertEquals(AttachmentTransferState.Downloading, paused.toPresentationState())
+        assertEquals(AttachmentTransferState.Remote, held.toPresentationState())
+    }
+
     /** Only an explicit request with complete native identity can demand transfer. */
     @Test
     fun `native demand is reserved for explicit requests with exact identity`() {
@@ -185,6 +194,7 @@ class NativeAttachmentTransfersTest {
         AttachmentTransferStatusFfi(
             reference = null,
             state = state,
+            policyBlockReason = null,
             attempt = 0u,
             received = 0u,
             total = null,
