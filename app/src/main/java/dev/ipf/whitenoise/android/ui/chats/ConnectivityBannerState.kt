@@ -37,6 +37,7 @@ import dev.ipf.whitenoise.android.state.ChatListConnectionPhase
 import dev.ipf.whitenoise.android.state.ChatListConnectionState
 import dev.ipf.whitenoise.android.state.ChatListPendingRecovery
 import dev.ipf.whitenoise.android.state.ChatsController
+import dev.ipf.whitenoise.android.state.ConnectivityBannerTransition
 import dev.ipf.whitenoise.android.state.MessageRecoveryEvidence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.messageRecovery
@@ -80,10 +81,18 @@ internal data class ConnectivityBannerPresentation(
     val recovery: MessageRecoveryEvidence = MessageRecoveryEvidence.Settled,
     val recoveryReadFloor: Long? = null,
     val recoveryReadAttempt: Long? = null,
+    val connectedFlashCompleted: Boolean = false,
 ) {
     /** Whether a pending reconnect has reached readiness without requesting its own recovery status read yet. */
     val needsRecoveryRead: Boolean
         get() = recoveryPending && target == ConnectivityBannerTarget.Connected && recoveryReadFloor == null
+
+    /** Maps rendered status and flash completion to a closed diagnostic transition. */
+    fun diagnosticTransition(): ConnectivityBannerTransition =
+        ConnectivityBannerTransition(
+            phase = displayed.diagnosticPhase(),
+            connectedFlashCompleted = connectedFlashCompleted,
+        )
 }
 
 /** Raw target from independent internet, active-attempt, and application-ready inputs. */
@@ -156,6 +165,7 @@ internal fun connectivityBannerNext(
                 recovery = recovery,
                 recoveryReadFloor = null,
                 recoveryReadAttempt = null,
+                connectedFlashCompleted = false,
             )
         ConnectivityBannerTarget.Connected ->
             when {
@@ -164,6 +174,7 @@ internal fun connectivityBannerNext(
                         displayed = ConnectivityBannerState.Hidden,
                         target = target,
                         recovery = recovery,
+                        connectedFlashCompleted = false,
                     )
                 recovery == MessageRecoveryEvidence.Settled ->
                     previous.copy(
@@ -171,12 +182,14 @@ internal fun connectivityBannerNext(
                         recoveryPending = false,
                         target = target,
                         recovery = recovery,
+                        connectedFlashCompleted = false,
                     )
                 else ->
                     previous.copy(
                         displayed = ConnectivityBannerState.CatchingUp,
                         target = target,
                         recovery = recovery,
+                        connectedFlashCompleted = false,
                     )
             }
     }
@@ -304,9 +317,7 @@ internal fun rememberChatListConnectivityState(
             connection = controller.connectionOwner,
             foregroundEpoch = foregroundEpoch,
         )
-    SideEffect {
-        appState.recoveryDiagnostics.recordBannerState(renderedPresentation.displayed.diagnosticPhase())
-    }
+    SideEffect { appState.recoveryDiagnostics.recordBannerState(renderedPresentation.diagnosticTransition()) }
     // Built once per appState rather than invoking map{} directly in the composable body, which
     // would construct a new Flow on every recomposition (FlowOperatorInvokedInComposition).
     val relaysConnectedFlow = remember(appState) { appState.connectivitySignals.map { it.relaysConnected } }
@@ -403,7 +414,11 @@ internal fun rememberConnectivityBannerPresentation(
         if (renderedPresentation.displayed == ConnectivityBannerState.JustConnected) {
             delay(CONNECTIVITY_BANNER_FLASH_MILLIS)
             if (presentation == renderedPresentation) {
-                presentation = renderedPresentation.copy(displayed = ConnectivityBannerState.Hidden)
+                presentation =
+                    renderedPresentation.copy(
+                        displayed = ConnectivityBannerState.Hidden,
+                        connectedFlashCompleted = true,
+                    )
             }
         }
     }
