@@ -4544,11 +4544,11 @@ class WhiteNoiseAppState private constructor(
         epoch: Long = profileCacheLifetime.capture(),
     ) = profiles.refreshProfile(accountIdHex, epoch)
 
-    fun mentionDisplayName(bech32: String): String? = profiles.mentionDisplayName(bech32)
+    fun mentionDisplayName(bech32: String): String? = mentionDisplayNameFor(activeAccountRef, bech32)
 
     val unknownMentionSpeech: String get() = profiles.unknownMentionSpeech
 
-    fun mentionSpeechName(bech32: String): String? = profiles.mentionSpeechName(bech32)
+    fun mentionSpeechName(bech32: String): String? = mentionDisplayName(bech32) ?: unknownMentionSpeech
 
     fun accountIdHexForMention(bech32: String): String? = profiles.accountIdHexForMention(bech32)
 

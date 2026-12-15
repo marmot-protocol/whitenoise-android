@@ -1,10 +1,12 @@
 package dev.ipf.whitenoise.android.ui
 
+import android.content.Context
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
+import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownCodeBlockKindFfi
@@ -13,8 +15,13 @@ import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownNostrEntityFfi
 import dev.ipf.marmotkit.MarkdownNostrHrpFfi
 import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.audio.tts.projectTtsSpeakableEntry
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.mentionDisplayNameFor
 import dev.ipf.whitenoise.android.state.resolveNotificationPreviewText
+import dev.ipf.whitenoise.android.state.stateBAccount
 import dev.ipf.whitenoise.android.ui.conversation.messages.focusedMessagePreviewText
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageDetailsContentText
 import dev.ipf.whitenoise.android.ui.conversation.replies.replyFallbackPreviewAnnotatedText
@@ -27,8 +34,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** Profile labels agree across projections without acquiring semantic mention or notification authority. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class ProfileReferencePresentationCoverageTest {
     private val codeStyle = SpanStyle(fontFamily = FontFamily.Monospace)
 
@@ -487,6 +499,86 @@ class ProfileReferencePresentationCoverageTest {
             is MarkdownInlineFfi.NostrUri -> inline.entity
             else -> error("Expected native profile node")
         }
+
+    /** Real resolver aligns bubble, chat-row preview, canonical tap target, and active read-aloud speech snapshot. */
+    @Test fun privateNicknameMentionMatchesAcrossBubblePreviewAndReadAloudSnapshot() =
+        runTest {
+            val appState = realMentionAppState("primary", "secondary")
+            try {
+                for (inline in profiles()) {
+                    val entity = entity(inline)
+                    val doc = document(inline, MarkdownInlineFfi.Text(" check this"))
+                    val inlines = (doc.blocks.single() as MarkdownBlockFfi.Paragraph).inlines
+                    val fallback = "@" + shortenedBech32(entity.bech32) + " check this"
+                    assertEquals(fallback, renderBubble(inlines, appState::mentionDisplayName).text)
+                    assertEquals(fallback, renderPreview(doc, appState, "primary"))
+
+                    appState.setContactNickname(MEMBER_HEX, "Build agent")
+                    val bubble = renderBubble(inlines, appState::mentionDisplayName)
+                    assertEquals("@Build agent check this", bubble.text)
+                    assertEquals("@Build agent check this", renderPreview(doc, appState, "primary"))
+                    assertEquals(fallback, renderPreview(doc, appState, "secondary"))
+                    assertEquals(
+                        NOSTR_PROFILE_LINK_TAG_PREFIX + entity.bech32,
+                        (bubble.getLinkAnnotations(0, bubble.length).single().item as LinkAnnotation.Clickable).tag,
+                    )
+
+                    val entry =
+                        checkNotNull(
+                            projectTtsSpeakableEntry(
+                                message = detailsRecord("@${entity.bech32} check this", doc),
+                                editedText = null,
+                                senderDisplayName = "Me",
+                                parseMarkdown = { doc },
+                                mentionDisplayName = appState::mentionSpeechName,
+                            ),
+                        )
+                    assertEquals("@Build agent check this.", entry.text)
+                    appState.setContactNickname(MEMBER_HEX, "Renamed bot")
+                    assertEquals(
+                        "@Build agent check this",
+                        renderBubble(inlines, checkNotNull(entry.mentionPresentation)::displayName).text,
+                    )
+                    appState.setContactNickname(MEMBER_HEX, "")
+                }
+            } finally {
+                appState.setContactNickname(MEMBER_HEX, "")
+            }
+        }
+
+    private fun realMentionAppState(
+        primaryRef: String,
+        otherRef: String,
+    ): WhiteNoiseAppState {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        return WhiteNoiseAppState(
+            context = context,
+            draftStore = DraftStore.forContext(context),
+            accountIdHexResolver = { bech32 ->
+                MEMBER_HEX.takeIf { bech32 == MEMBER_NPUB || bech32 == MEMBER_NPROFILE }
+            },
+            accounts = listOf(stateBAccount(primaryRef, "11".repeat(32)), stateBAccount(otherRef, "44".repeat(32))),
+            activeAccountRef = primaryRef,
+            profileReader = { null },
+            profileDisplayNameReader = { null },
+        )
+    }
+
+    private fun renderBubble(
+        inlines: List<MarkdownInlineFfi>,
+        lookup: (String) -> String?,
+    ) = markdownInlinesToAnnotatedString(inlines, codeStyle, SpanStyle(), mentionDisplayName = lookup)
+
+    private fun renderPreview(
+        doc: MarkdownDocumentFfi,
+        appState: WhiteNoiseAppState,
+        accountRef: String,
+    ): String =
+        markdownDocumentToPreviewAnnotatedString(
+            doc,
+            codeStyle,
+            mentionDisplayName = { appState.mentionDisplayNameFor(accountRef, it) },
+        ).text
 
     /** Wraps fixture inlines without rewriting or parsing their authored identities. */
     private fun document(vararg inlines: MarkdownInlineFfi): MarkdownDocumentFfi =

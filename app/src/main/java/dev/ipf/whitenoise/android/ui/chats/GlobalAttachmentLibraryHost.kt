@@ -45,6 +45,7 @@ internal fun GlobalAttachmentLibraryHost(
                 thumbnail = { libraryThumbnail(appState, account, it) },
                 onOpen = { item -> opener?.open(item) ?: viewInChat(item) },
                 onViewInChat = viewInChat,
+                isLoading = { item -> opener?.isLoading(item) == true },
             ),
         paging =
             GlobalAttachmentPaging(

@@ -117,27 +117,32 @@ internal fun VideoViewerPage(
     }
     var loadFailed by remember(contentKey) { mutableStateOf(false) }
     var reloadToken by remember(contentKey) { mutableIntStateOf(0) }
+    val transfer =
+        rememberTileTransfer(
+            controller = controller,
+            messageIdHex = messageIdHex,
+            attachmentIndex = attachmentIndex,
+            reference = reference,
+            mine = mine,
+            suppressed = false,
+            observeNative = isCurrent && localFile == null && (!playbackInvalidated || cacheInvalidating),
+            failedLocally = loadFailed,
+        )
     LaunchedEffect(contentKey, reference.sourceEpoch, isCurrent, reloadToken, localFile) {
-        if (!isCurrent) return@LaunchedEffect
-        if (localFile != null) return@LaunchedEffect
-        if (playbackInvalidated) return@LaunchedEffect
-        loadFailed = false
-        runCatching {
-            videoFileResolver(
-                context,
-                controller,
-                messageIdHex,
-                attachmentIndex,
-                reference,
-                mine,
-                AttachmentDownloadPriority.Interactive,
-            )
-        }.onSuccess { localFile = it }
-            .onFailure {
-                if (it is CancellationException) throw it
-                Log.w("VideoViewerPage", "video_materialize_failed")
-                loadFailed = true
-            }
+        if (shouldLoadVideoViewerFile(isCurrent, localFile, playbackInvalidated)) {
+            loadFailed = false
+            val resolved =
+                resolveVideoViewerFileSafely(
+                    videoFileResolver = videoFileResolver,
+                    context = context,
+                    controller = controller,
+                    messageIdHex = messageIdHex,
+                    attachmentIndex = attachmentIndex,
+                    reference = reference,
+                    mine = mine,
+                )
+            if (resolved != null) localFile = resolved else loadFailed = true
+        }
     }
     val file = localFile
     if (file == null) {
@@ -148,37 +153,21 @@ internal fun VideoViewerPage(
             cacheInvalidating = cacheInvalidating,
             playbackInvalidated = playbackInvalidated,
             loadFailed = loadFailed,
+            transfer = transfer,
             onPlaybackRetry = {
-                controller.retryAttachmentTransfer(
-                    messageIdHex,
-                    attachmentIndex,
-                    onAccepted = {
-                        cacheInvalidating = true
-                        playbackRecoveryJob.value =
-                            scope.launch {
-                                try {
-                                    localFile =
-                                        rematerializeVideoAttachmentAfterPlaybackFailure(
-                                            context = context,
-                                            controller = controller,
-                                            messageIdHex = messageIdHex,
-                                            attachmentIndex = attachmentIndex,
-                                            reference = reference,
-                                            mine = mine,
-                                        )
-                                    playbackInvalidated = false
-                                } catch (t: Throwable) {
-                                    currentCoroutineContext().ensureActive()
-                                    if (t is CancellationException) throw t
-                                    playbackInvalidated = true
-                                } finally {
-                                    cacheInvalidating = false
-                                }
-                            }
-                    },
-                    onFailure = {
-                        playbackInvalidated = true
-                        cacheInvalidating = false
+                retryVideoPlaybackInViewer(
+                    controller = controller,
+                    scope = scope,
+                    playbackRecoveryJob = playbackRecoveryJob,
+                    context = context,
+                    messageIdHex = messageIdHex,
+                    attachmentIndex = attachmentIndex,
+                    reference = reference,
+                    mine = mine,
+                    onStateChange = { invalidating, invalidated, recovered ->
+                        cacheInvalidating = invalidating
+                        playbackInvalidated = invalidated
+                        if (recovered != null) localFile = recovered
                     },
                 )
             },
@@ -305,12 +294,20 @@ internal fun VideoViewerUnavailable(
     loadFailed: Boolean,
     onPlaybackRetry: () -> Unit,
     onLoadRetry: () -> Unit,
+    transfer: TileTransfer? = null,
 ) {
+    val activeTransfer = transfer?.takeIf { it.visible }
     Box(
         modifier = Modifier.fillMaxSize().background(Color.Black),
         contentAlignment = Alignment.Center,
     ) {
         when {
+            cacheInvalidating && activeTransfer != null && (activeTransfer.active || activeTransfer.cancelling) ->
+                TileTransferControl(
+                    transfer = activeTransfer,
+                    onRetry = onPlaybackRetry,
+                    showCaption = true,
+                )
             cacheInvalidating -> CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp)
             playbackInvalidated -> {
                 // The whole 48 dp box takes the tap; only the press highlight is round.
@@ -325,7 +322,116 @@ internal fun VideoViewerUnavailable(
                 }
             }
             loadFailed -> MediaViewerLoadFailed(onRetry = onLoadRetry, contentColor = Color.White)
+            activeTransfer != null ->
+                TileTransferControl(
+                    transfer = activeTransfer,
+                    onRetry = onLoadRetry,
+                    showCaption = true,
+                )
             else -> CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp)
         }
     }
 }
+
+@VisibleForTesting
+internal fun shouldLoadVideoViewerFile(
+    isCurrent: Boolean,
+    localFile: java.io.File?,
+    playbackInvalidated: Boolean,
+): Boolean = isCurrent && localFile == null && !playbackInvalidated
+
+@Suppress("TooGenericExceptionCaught", "LongParameterList")
+private suspend fun resolveVideoViewerFileSafely(
+    videoFileResolver: VideoViewerFileResolver,
+    context: android.content.Context,
+    controller: ConversationController,
+    messageIdHex: String,
+    attachmentIndex: Int,
+    reference: MediaAttachmentReferenceFfi,
+    mine: Boolean,
+): java.io.File? =
+    try {
+        videoFileResolver(
+            context,
+            controller,
+            messageIdHex,
+            attachmentIndex,
+            reference,
+            mine,
+            AttachmentDownloadPriority.Interactive,
+        )
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (
+        @Suppress("SwallowedException") t: Throwable,
+    ) {
+        Log.w("VideoViewerPage", "video_materialize_failed")
+        null
+    }
+
+@VisibleForTesting
+@Suppress("TooGenericExceptionCaught", "SwallowedException", "LongParameterList")
+internal fun retryVideoPlaybackInViewer(
+    controller: ConversationController,
+    scope: kotlinx.coroutines.CoroutineScope,
+    playbackRecoveryJob: androidx.compose.runtime.MutableState<Job?>,
+    context: android.content.Context,
+    messageIdHex: String,
+    attachmentIndex: Int,
+    reference: MediaAttachmentReferenceFfi,
+    mine: Boolean,
+    onStateChange: (cacheInvalidating: Boolean, playbackInvalidated: Boolean, recovered: java.io.File?) -> Unit,
+    recover: suspend () -> java.io.File? = {
+        recoverVideoViewerFileAfterPlaybackFailure(
+            context = context,
+            controller = controller,
+            messageIdHex = messageIdHex,
+            attachmentIndex = attachmentIndex,
+            reference = reference,
+            mine = mine,
+        )
+    },
+) {
+    controller.retryAttachmentTransfer(
+        messageIdHex,
+        attachmentIndex,
+        onAccepted = {
+            onStateChange(true, true, null)
+            playbackRecoveryJob.value =
+                scope.launch {
+                    var recovered: java.io.File? = null
+                    try {
+                        recovered = recover()
+                    } finally {
+                        onStateChange(false, recovered == null, recovered)
+                    }
+                }
+        },
+        onFailure = { onStateChange(false, true, null) },
+    )
+}
+
+@Suppress("TooGenericExceptionCaught", "SwallowedException", "LongParameterList")
+private suspend fun recoverVideoViewerFileAfterPlaybackFailure(
+    context: android.content.Context,
+    controller: ConversationController,
+    messageIdHex: String,
+    attachmentIndex: Int,
+    reference: MediaAttachmentReferenceFfi,
+    mine: Boolean,
+): java.io.File? =
+    try {
+        rematerializeVideoAttachmentAfterPlaybackFailure(
+            context = context,
+            controller = controller,
+            messageIdHex = messageIdHex,
+            attachmentIndex = attachmentIndex,
+            reference = reference,
+            mine = mine,
+        )
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (_: Throwable) {
+        currentCoroutineContext().ensureActive()
+        null
+    }

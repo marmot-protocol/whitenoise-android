@@ -41,7 +41,10 @@ class AttachmentDownloadProductionWiringTest {
         assertTrue(
             "LaunchedEffect(contentKey, reference.sourceEpoch, isCurrent, reloadToken, localFile)" in viewer,
         )
-        assertTrue("if (playbackInvalidated) return@LaunchedEffect" in viewer)
+        assertTrue("if (shouldLoadVideoViewerFile(isCurrent, localFile, playbackInvalidated))" in viewer)
+        assertTrue(shouldLoadVideoViewerFile(isCurrent = true, localFile = null, playbackInvalidated = false))
+        assertFalse(shouldLoadVideoViewerFile(isCurrent = true, localFile = null, playbackInvalidated = true))
+        assertFalse(shouldLoadVideoViewerFile(isCurrent = false, localFile = null, playbackInvalidated = false))
     }
 
     /** APK installer completion is owned by the app shell, not the originating bubble. */

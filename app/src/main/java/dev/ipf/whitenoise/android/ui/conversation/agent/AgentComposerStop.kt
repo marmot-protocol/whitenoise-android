@@ -104,12 +104,23 @@ internal fun rememberComposerStopAction(
     val progress = rememberAgentRequestProgress(controller)
     val sender = rememberAgentRequestSender(turn, controller, appState, progress)
     val stopWords = stringResource(R.string.agent_turn_stop)
-    return ComposerStopAction(
-        agentName = appState.displayNameForAccount(controller.conversationAccountRef, turn.agentPubkeyHex),
-        stopping = sender.status != AgentRequestStatus.Idle,
-        onStop = { sender.send(AgentRequest.Interrupt(words = stopWords)) },
+    return sender.composerStopAction(
+        appState.displayNameForAccount(controller.conversationAccountRef, turn.agentPubkeyHex),
+        stopWords,
     )
 }
+
+/** The composer shares the turn row’s guard, including its retry after an unanswered interrupt. */
+internal fun AgentRequestSender.composerStopAction(
+    name: String,
+    stopWords: String,
+): ComposerStopAction =
+    ComposerStopAction(
+        agentName = name,
+        stopping = status != AgentRequestStatus.Idle,
+        noResponse = noResponse,
+        onStop = { send(AgentRequest.Interrupt(words = stopWords)) },
+    )
 
 /**
  * Each of [agents]' latest turn read from MDK in timeline order, a moment after the last timeline change. The timeline

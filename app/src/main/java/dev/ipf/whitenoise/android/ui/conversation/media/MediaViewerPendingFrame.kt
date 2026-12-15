@@ -24,7 +24,9 @@ internal fun BoxScope.MediaViewerPendingFrame(
     failed: Boolean,
     onRetry: () -> Unit,
     tooLarge: Boolean = false,
+    transfer: TileTransfer? = null,
 ) {
+    val activeTransfer = transfer?.takeIf { it.visible }
     when {
         failed -> MediaViewerLoadFailed(onRetry, Modifier.align(Alignment.Center))
         tooLarge -> {
@@ -39,24 +41,35 @@ internal fun BoxScope.MediaViewerPendingFrame(
             }
             MediaViewerTooLargeToPreview(Modifier.align(Alignment.Center))
         }
-        cachedThumbnail != null ->
-            Image(
-                bitmap = cachedThumbnail,
-                contentDescription = displayName,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Fit,
-            )
-        thumbhashImage != null ->
-            Image(
-                bitmap = thumbhashImage,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Fit,
-            )
-        else ->
-            CircularProgressIndicator(
-                modifier = Modifier.align(Alignment.Center),
-                color = MaterialTheme.colorScheme.onBackground,
-            )
+        else -> {
+            if (cachedThumbnail != null) {
+                Image(
+                    bitmap = cachedThumbnail,
+                    contentDescription = displayName,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Fit,
+                )
+            } else if (thumbhashImage != null) {
+                Image(
+                    bitmap = thumbhashImage,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Fit,
+                )
+            }
+            if (activeTransfer != null) {
+                TileTransferControl(
+                    transfer = activeTransfer,
+                    onRetry = onRetry,
+                    modifier = Modifier.align(Alignment.Center),
+                    showCaption = true,
+                )
+            } else if (cachedThumbnail == null && thumbhashImage == null) {
+                CircularProgressIndicator(
+                    modifier = Modifier.align(Alignment.Center),
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+            }
+        }
     }
 }
