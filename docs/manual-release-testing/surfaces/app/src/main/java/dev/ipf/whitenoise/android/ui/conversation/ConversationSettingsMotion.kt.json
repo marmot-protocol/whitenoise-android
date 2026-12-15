@@ -52,6 +52,16 @@
           "GRP-041",
           "NAV-011"
         ]
+      },
+      {
+        "surface": "Modifier.conversationSettingsHeader",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSettingsMotion.kt",
+        "anchor": "fun Modifier.conversationSettingsHeader(",
+        "test_ids": [
+          "CON-037",
+          "GRP-041",
+          "NAV-011"
+        ]
       }
     ],
     "source_coverage": [
