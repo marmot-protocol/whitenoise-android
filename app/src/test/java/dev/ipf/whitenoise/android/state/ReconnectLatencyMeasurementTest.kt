@@ -154,8 +154,7 @@ class ReconnectLatencyMeasurementTest {
             evaluateReconnectTarget(
                 ReconnectTargetMeasurement(
                     origin = origin,
-                    cycleGeneration = 8L,
-                    generationBaseline = 7L,
+                    provenance = ReconnectCycleProvenance.RecoveryGeneration(8L, 7L),
                     durableObservations =
                         listOf(
                             TargetObservation(atMillis = 11_000L, matchesTarget = false, count = 1),
@@ -201,8 +200,7 @@ class ReconnectLatencyMeasurementTest {
             evaluateReconnectTarget(
                 ReconnectTargetMeasurement(
                     origin = origin,
-                    cycleGeneration = 8L,
-                    generationBaseline = 7L,
+                    provenance = ReconnectCycleProvenance.RecoveryGeneration(8L, 7L),
                     durableObservations = listOf(TargetObservation(10_500L, matchesTarget = false, count = 1)),
                     chatListObservations = listOf(TargetObservation(10_550L, matchesTarget = false, count = 1)),
                     conversationObservations = listOf(TargetObservation(10_600L, matchesTarget = false, count = 1)),
@@ -215,8 +213,7 @@ class ReconnectLatencyMeasurementTest {
             evaluateReconnectTarget(
                 ReconnectTargetMeasurement(
                     origin = origin,
-                    cycleGeneration = 8L,
-                    generationBaseline = 7L,
+                    provenance = ReconnectCycleProvenance.RecoveryGeneration(8L, 7L),
                     durableObservations = listOf(TargetObservation(10_900L, matchesTarget = true, count = 1)),
                     chatListObservations = listOf(TargetObservation(10_700L, matchesTarget = true, count = 1)),
                     conversationObservations = listOf(TargetObservation(11_000L, matchesTarget = true, count = 1)),
@@ -229,8 +226,7 @@ class ReconnectLatencyMeasurementTest {
             evaluateReconnectTarget(
                 ReconnectTargetMeasurement(
                     origin = origin,
-                    cycleGeneration = 7L,
-                    generationBaseline = 7L,
+                    provenance = ReconnectCycleProvenance.RecoveryGeneration(7L, 7L),
                     durableObservations = listOf(TargetObservation(10_400L, matchesTarget = true, count = 1)),
                     chatListObservations = listOf(TargetObservation(10_450L, matchesTarget = true, count = 1)),
                     conversationObservations = listOf(TargetObservation(10_500L, matchesTarget = true, count = 1)),
@@ -241,7 +237,7 @@ class ReconnectLatencyMeasurementTest {
     }
 
     @Test
-    fun postBannerHiddenAndRouteHandoffOriginsEnforceCausalMilestones() {
+    fun postBannerHiddenOriginEnforcesCausalMilestones() {
         val validBannerHidden =
             evaluateReconnectTarget(
                 ReconnectTargetMeasurement(
@@ -252,8 +248,7 @@ class ReconnectLatencyMeasurementTest {
                             bannerHiddenAtMillis = 11_100L,
                             fixtureSentAtMillis = 11_200L,
                         ),
-                    cycleGeneration = 3L,
-                    generationBaseline = 2L,
+                    provenance = ReconnectCycleProvenance.RecoveryGeneration(3L, 2L),
                     durableObservations = listOf(TargetObservation(11_400L, matchesTarget = true, count = 1)),
                     chatListObservations = listOf(TargetObservation(11_500L, matchesTarget = true, count = 1)),
                     conversationObservations = listOf(TargetObservation(11_600L, matchesTarget = true, count = 1)),
@@ -261,7 +256,10 @@ class ReconnectLatencyMeasurementTest {
                 ),
             )
         assertTrue(validBannerHidden is ReconnectTargetOutcome.Completed)
+    }
 
+    @Test
+    fun routeHandoffOriginAndProvenanceEnforceCausalMilestones() {
         val invalidHandoff =
             evaluateReconnectTarget(
                 ReconnectTargetMeasurement(
@@ -271,8 +269,12 @@ class ReconnectLatencyMeasurementTest {
                             relayReconnectedAtMillis = 19_900L,
                             fixtureSentAtMillis = 20_100L,
                         ),
-                    cycleGeneration = 4L,
-                    generationBaseline = 3L,
+                    provenance =
+                        ReconnectCycleProvenance.RouteHandoffReconnect(
+                            observedConnections = 4,
+                            baselineConnections = 2,
+                            replacementRouteValidated = true,
+                        ),
                     durableObservations = listOf(TargetObservation(20_300L, matchesTarget = true, count = 1)),
                     chatListObservations = listOf(TargetObservation(20_350L, matchesTarget = true, count = 1)),
                     conversationObservations = listOf(TargetObservation(20_400L, matchesTarget = true, count = 1)),
@@ -280,6 +282,29 @@ class ReconnectLatencyMeasurementTest {
                 ),
             )
         assertTrue(invalidHandoff is ReconnectTargetOutcome.Failed)
+
+        val unattributedHandoff =
+            evaluateReconnectTarget(
+                ReconnectTargetMeasurement(
+                    origin =
+                        ReconnectTargetOrigin.RouteHandoff(
+                            originalTransportCutAtMillis = 20_000L,
+                            relayReconnectedAtMillis = 20_050L,
+                            fixtureSentAtMillis = 20_100L,
+                        ),
+                    provenance =
+                        ReconnectCycleProvenance.RouteHandoffReconnect(
+                            observedConnections = 2,
+                            baselineConnections = 2,
+                            replacementRouteValidated = true,
+                        ),
+                    durableObservations = listOf(TargetObservation(20_300L, matchesTarget = true, count = 1)),
+                    chatListObservations = listOf(TargetObservation(20_350L, matchesTarget = true, count = 1)),
+                    conversationObservations = listOf(TargetObservation(20_400L, matchesTarget = true, count = 1)),
+                    ceilingMillis = 5_000L,
+                ),
+            )
+        assertTrue(unattributedHandoff is ReconnectTargetOutcome.Failed)
     }
 
     private fun operation(

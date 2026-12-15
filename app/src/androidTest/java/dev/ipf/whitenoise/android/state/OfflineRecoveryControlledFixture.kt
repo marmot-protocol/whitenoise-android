@@ -3,6 +3,16 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.test.ext.junit.rules.ActivityScenarioRule
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.Marmot
@@ -11,10 +21,14 @@ import dev.ipf.marmotkit.MarmotOptions
 import dev.ipf.marmotkit.RelayPolicyFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
+import dev.ipf.whitenoise.android.MainActivity
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
+import dev.ipf.whitenoise.android.ui.chats.ChatListInlineConnectivityIndicator
+import dev.ipf.whitenoise.android.ui.chats.rememberChatListConnectivityState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -27,10 +41,12 @@ import java.io.Closeable
 import java.io.File
 import java.util.UUID
 
+internal typealias MainActivityComposeRule = AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActivity>
+
 /**
  * Controlled loopback-relay fixture for #5281 device latency qualification.
- * Drives real Marmot native runtimes, [ChatsController], [ConversationController], and
- * [NotificationNetworkRecoveryCoordinator] over an in-process [LoopbackNostrRelay] without touching user data.
+ * Drives real Marmot native runtimes, bootstrapped [WhiteNoiseAppState], [ChatsController],
+ * [ConversationController], and rendered Compose UI over an in-process [LoopbackNostrRelay].
  */
 internal class OfflineRecoveryControlledFixture(
     private val context: Context,
@@ -38,6 +54,7 @@ internal class OfflineRecoveryControlledFixture(
     val relay = LoopbackNostrRelay(advertisedMaxLimit = DEPLOYED_RELAY_LIMIT)
     private val root = File(context.cacheDir, "offline-recovery-controlled-${UUID.randomUUID()}")
     private val runtimes = mutableListOf<Marmot>()
+    private val appStates = mutableListOf<WhiteNoiseAppState>()
     private val chatControllers = mutableListOf<ChatsController>()
     private val conversationControllers = mutableListOf<ConversationController>()
     private val bindScopes = mutableListOf<CoroutineScope>()
@@ -59,11 +76,12 @@ internal class OfflineRecoveryControlledFixture(
         val targetNostrGroupTag: String,
     )
 
-    /** Live Android controllers bound to [receiver] for chat-list preview and open-conversation observation. */
+    /** Live Android controllers and mounted Compose surface bound to [receiver]. */
     data class ReceiverSurface(
         val appState: WhiteNoiseAppState,
         val chatsController: ChatsController,
         val conversationController: ConversationController,
+        val composeRule: MainActivityComposeRule,
     )
 
     /** Creates two generated accounts and two accepted chats (target and control) on [relay]. */
@@ -91,80 +109,39 @@ internal class OfflineRecoveryControlledFixture(
     }
 
     /** Reopens [participant]'s native runtime on the same store directory and relay. */
-    suspend fun reopenOnline(participant: Participant): Participant {
-        val reopened = openRuntime(participant.root)
-        return participant.copy(native = reopened)
-    }
+    suspend fun reopenOnline(
+        participant: Participant,
+        start: Boolean = false,
+    ): Participant = participant.copy(native = openRuntime(participant.root, start = start))
 
-    /** Mounts isolated [WhiteNoiseAppState], [ChatsController], and [ConversationController] for [receiver]. */
+    /** Mounts isolated [WhiteNoiseAppState], live controllers, and real Compose UI for [receiver]. */
     suspend fun mountReceiverSurface(
+        composeRule: MainActivityComposeRule,
         receiver: Participant,
         targetGroupIdHex: String,
+        bootstrapRuntime: Boolean = true,
     ): ReceiverSurface {
-        val prefName = "offline-recovery-${UUID.randomUUID()}"
-        preferenceNames += prefName
-        val appState =
-            WhiteNoiseAppState(
-                context = context,
-                draftStore = DraftStore(ConversationTimelineTestDraftPersistence()),
-                accounts = listOf(receiver.account),
-                activeAccountRef = receiver.account.label,
-                accountIdHexResolver = { receiver.account.accountIdHex },
-                initialMarmotRuntime = AppMarmotRuntime(receiver.root.path, receiver.native),
-                preferences = context.getSharedPreferences(prefName, Context.MODE_PRIVATE),
-            )
+        val appState = createReceiverAppState(receiver, bootstrapRuntime)
         val row = awaitChatRow(receiver, targetGroupIdHex)
         val item = chatListItemFromProjection(row = row, activeAccountIdHex = receiver.account.accountIdHex)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         bindScopes += scope
-        val chatsController =
-            withContext(Dispatchers.Main.immediate) {
-                ChatsController(appState = appState).also {
-                    chatControllers += it
-                    scope.launch { it.bind(receiver.account.label) }
-                }
-            }
-        val conversationController =
-            withContext(Dispatchers.Main.immediate) {
-                ConversationController(
-                    appState = appState,
-                    initialGroup = item.group,
-                    initialChatListRow = row,
-                    initialInviteConfirmationUnresolved = item.inviteConfirmationUnresolved,
-                    initialIsDm = item.isDm(),
-                    startOnConstruction = true,
-                ).also { conversationControllers += it }
-            }
-        withTimeout(SETUP_TIMEOUT_MILLIS) {
-            while (
-                withContext(Dispatchers.Main.immediate) {
-                    chatsController.items.none { it.id == targetGroupIdHex } || conversationController.isLoading
-                }
-            ) {
-                delay(POLL_MILLIS)
-            }
-        }
-        return ReceiverSurface(appState, chatsController, conversationController)
+        val chatsController = bindChatsController(appState, receiver.account.label, scope)
+        val conversationController = createConversationController(appState, item, row)
+        mountComposeSurface(composeRule, appState, chatsController, conversationController, targetGroupIdHex)
+        awaitSurfaceReady(composeRule, chatsController, conversationController, targetGroupIdHex)
+        return ReceiverSurface(appState, chatsController, conversationController, composeRule)
     }
 
-    /** Detaches active controllers before closing the underlying native runtime. */
-    suspend fun unmountReceiverSurface(surface: ReceiverSurface) {
-        withContext(Dispatchers.Main.immediate) {
-            surface.conversationController.onCleared()
-            surface.chatsController.onCleared()
-        }
-        conversationControllers -= surface.conversationController
-        chatControllers -= surface.chatsController
-    }
-
-    /** Sends [plaintext] from [sender] in [groupIdHex] and returns the monotonic timestamp after publication. */
+    /** Sends [plaintext] from [sender] in [groupIdHex] and returns the monotonic timestamp before send starts. */
     suspend fun sendControlledMessage(
         sender: Participant,
         groupIdHex: String,
         plaintext: String,
     ): Long {
+        val sentAt = SystemClock.elapsedRealtime()
         sender.native.sendText(sender.account.label, groupIdHex, plaintext)
-        return SystemClock.elapsedRealtime()
+        return sentAt
     }
 
     /** Waits until [relay] observes a new WebSocket connection and [expectedGroupQueries] fresh `#h` queries. */
@@ -197,41 +174,128 @@ internal class OfflineRecoveryControlledFixture(
             relay.lastConnectionAcceptedAtMillis.get()
         }
 
-    /** Runs the real recovery coordinator against [receiver]'s native `catchUpAccounts()` and asserts honest phases. */
-    suspend fun runRealRecoveryCatchUpAndAssertHonestPhases(
-        receiver: Participant,
-        generation: Long,
-    ): NotificationNetworkRecoveryCoordinator {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        bindScopes += scope
-        val coordinator =
-            NotificationNetworkRecoveryCoordinator(
-                scope = scope,
-                shouldContinue = { true },
-                wakeDurableOutbound = { true },
-                ensureNotificationReceiverActive = { true },
-                catchUpAccounts = {
-                    receiver.native.catchUpAccounts()
-                    AccountCatchUpResult(AccountCatchUpOutcome.Succeeded)
-                },
-                awaitRetry = { _, _ -> },
-                onDrainCompleted = {},
-            )
-        coordinator.noteNetworkRestored(generation)
-        withTimeout(DELIVERY_TIMEOUT_MILLIS) {
-            while (
-                coordinator.performanceSamples().none {
-                    it.generation == generation && it.phase == PerformancePhase.ACCOUNT_CATCH_UP_RETURNED
+    /** Waits until the production banner records [phase] on [surface]'s recovery diagnostics. */
+    suspend fun awaitBannerPhase(
+        surface: ReceiverSurface,
+        phase: PerformancePhase,
+    ) {
+        val diagnostics = surface.appState.recoveryDiagnostics
+        val observed =
+            kotlinx.coroutines.withTimeoutOrNull(DELIVERY_TIMEOUT_MILLIS) {
+                while (diagnostics.bannerTimingSamples().none { it.phase == phase }) {
+                    delay(FAST_POLL_MILLIS)
                 }
-            ) {
-                delay(FAST_POLL_MILLIS)
+                true
             }
-        }
-        assertHonestRecoveryPhases(coordinator, generation)
-        return coordinator
+        assertTrue(
+            "Timed out waiting for banner phase ${phase.wireName}; " +
+                "samples=${diagnostics.bannerTimingSamples()}, " +
+                "signals=${surface.appState.connectivitySignals.value}, " +
+                "connectionState=${surface.chatsController.connectionState}",
+            observed == true,
+        )
     }
 
-    /** Waits for [expectedText] across durable storage, chat list, and open conversation on monotonic clocks. */
+    /**
+     * Drives a real usable-internet restore through [surface]'s [AppNetworkConnectivity], waits for the
+     * production [NotificationNetworkRecoveryCoordinator] to emit [PerformancePhase.ACCOUNT_CATCH_UP_RETURNED],
+     * asserts honest phases, and returns the real observed recovery generation.
+     */
+    suspend fun triggerNetworkRestoreAndAwaitHonestCatchUp(
+        surface: ReceiverSurface,
+        baselineGeneration: Long,
+        routeHandle: Long = DEFAULT_ROUTE_HANDLE,
+    ): Long {
+        val connectivity = surface.appState.network
+        connectivity.validatedInternetNetworks.update(routeHandle, available = true)
+        connectivity.noteActiveNetworkSnapshot(isOnline = true, identityChanged = true)
+        val observedGeneration =
+            kotlinx.coroutines.withTimeoutOrNull(DELIVERY_TIMEOUT_MILLIS) {
+                while (true) {
+                    val sample =
+                        surface.appState.recoveryDiagnostics
+                            .performanceSamples()
+                            .firstOrNull {
+                                it.generation > baselineGeneration &&
+                                    it.phase == PerformancePhase.ACCOUNT_CATCH_UP_RETURNED
+                            }
+                    if (sample != null) return@withTimeoutOrNull sample.generation
+                    delay(FAST_POLL_MILLIS)
+                }
+                error("Unreachable")
+            } ?: throw AssertionError(
+                "Timed out waiting for ACCOUNT_CATCH_UP_RETURNED after baseline=$baselineGeneration; " +
+                    "samples=${surface.appState.recoveryDiagnostics.performanceSamples()}, " +
+                    "signals=${surface.appState.connectivitySignals.value}",
+            )
+        assertHonestRecoveryPhases(surface.appState.recoveryDiagnostics, observedGeneration)
+        return observedGeneration
+    }
+
+    /** Waits for the production Compose banner to show Connected and return to Hidden after [settledAt]. */
+    suspend fun awaitProductionBannerCycle(
+        surface: ReceiverSurface,
+        settledAt: Long,
+    ): BannerRecoveryTiming =
+        kotlinx.coroutines.withTimeoutOrNull(DELIVERY_TIMEOUT_MILLIS) {
+            while (true) {
+                surface.composeRule.waitForIdle()
+                val outcome =
+                    evaluateBannerRecoveryTiming(
+                        settledRouteAtMillis = settledAt,
+                        samples = surface.appState.recoveryDiagnostics.bannerTimingSamples(),
+                    )
+                if (outcome is BannerRecoveryTimingOutcome.Invalid) {
+                    throw AssertionError("Invalid production banner timing: ${outcome.reason}")
+                }
+                val timing = (outcome as BannerRecoveryTimingOutcome.Valid).timing
+                if (timing.connectedAtMillis != null && timing.hiddenAfterConnectedAtMillis != null) {
+                    return@withTimeoutOrNull timing
+                }
+                delay(FAST_POLL_MILLIS)
+                surface.composeRule.mainClock.advanceTimeBy(FAST_POLL_MILLIS)
+            }
+            error("Unreachable")
+        } ?: throw AssertionError(
+            "Timed out waiting for Connected->Hidden banner cycle after settledAt=$settledAt; " +
+                "samples=${surface.appState.recoveryDiagnostics.bannerTimingSamples()}, " +
+                "signals=${surface.appState.connectivitySignals.value}, " +
+                "activeAccountRef=${surface.appState.activeAccountRef}, " +
+                "runtimeGeneration=${surface.appState.runtimeGeneration}, " +
+                "connectionState=${surface.chatsController.connectionState}",
+        )
+
+    /** Observes [expectedText] across durable storage and Compose UI, enforcing causal provenance and budget. */
+    @Suppress("LongParameterList")
+    suspend fun observeAndAssertTarget(
+        label: String,
+        origin: ReconnectTargetOrigin,
+        provenance: ReconnectCycleProvenance,
+        receiver: Participant,
+        surface: ReceiverSurface,
+        targetGroupIdHex: String,
+        expectedText: String,
+    ): ReconnectTargetLatency {
+        val observations = observeTargetAcrossSurfaces(receiver, surface, targetGroupIdHex, expectedText)
+        val outcome =
+            evaluateReconnectTarget(
+                ReconnectTargetMeasurement(
+                    origin = origin,
+                    provenance = provenance,
+                    durableObservations = observations.first,
+                    chatListObservations = observations.second,
+                    conversationObservations = observations.third,
+                    ceilingMillis = HEALTHY_CEILING_MILLIS,
+                ),
+            )
+        assertTrue("$label failed: $outcome", outcome is ReconnectTargetOutcome.Completed)
+        return (outcome as ReconnectTargetOutcome.Completed).latency
+    }
+
+    /**
+     * Waits for [expectedText] across durable storage and real committed Compose UI (chat-list preview and
+     * open conversation), timestamping each observation after its read completes.
+     */
     @Suppress("LongParameterList")
     suspend fun observeTargetAcrossSurfaces(
         receiver: Participant,
@@ -250,22 +314,21 @@ internal class OfflineRecoveryControlledFixture(
         var conversationSeen = false
         withTimeout(DELIVERY_TIMEOUT_MILLIS) {
             while (!durableSeen || !chatListSeen || !conversationSeen) {
-                val now = SystemClock.elapsedRealtime()
                 val durableCount = countDurable(receiver, targetGroupIdHex, expectedText)
-                durable += TargetObservation(now, matchesTarget = true, count = durableCount)
+                val durableNow = SystemClock.elapsedRealtime()
+                durable += TargetObservation(durableNow, matchesTarget = true, count = durableCount)
                 if (durableCount == 1) durableSeen = true
 
-                val (previewCount, openCount) =
-                    withContext(Dispatchers.Main.immediate) {
-                        val preview =
-                            surface.chatsController.items
-                                .firstOrNull { it.id == targetGroupIdHex }
-                                ?.let { item ->
-                                    if (item.latest?.plaintext == expectedText) 1 else 0
-                                } ?: 0
-                        val open = surface.conversationController.timeline.count { it.record.plaintext == expectedText }
-                        preview to open
-                    }
+                val previewCount =
+                    surface.composeRule
+                        .onAllNodes(hasTestTag(CHAT_LIST_PREVIEW_TAG) and hasText(expectedText))
+                        .fetchSemanticsNodes()
+                        .size
+                val openCount =
+                    surface.composeRule
+                        .onAllNodes(hasTestTag(OPEN_CONVERSATION_ROW_TAG) and hasText(expectedText))
+                        .fetchSemanticsNodes()
+                        .size
                 val uiNow = SystemClock.elapsedRealtime()
                 chatList += TargetObservation(uiNow, matchesTarget = true, count = previewCount)
                 conversation += TargetObservation(uiNow, matchesTarget = true, count = openCount)
@@ -277,7 +340,7 @@ internal class OfflineRecoveryControlledFixture(
         return Triple(durable, chatList, conversation)
     }
 
-    /** Waits until [controlText] reaches durable storage in [controlGroupIdHex]. */
+    /** Waits until [expectedText] reaches durable storage in [groupIdHex]. */
     suspend fun awaitDurableInGroup(
         receiver: Participant,
         groupIdHex: String,
@@ -338,6 +401,10 @@ internal class OfflineRecoveryControlledFixture(
                 conversationControllers.toList().forEach(ConversationController::onCleared)
                 chatControllers.toList().forEach(ChatsController::onCleared)
             }
+            appStates.toList().forEach { state ->
+                runCatching { state.runtimeListenerTeardownOwner.stopForAccountTeardown() }
+                    .onFailure { Log.w(TAG, "listener teardown failed", it) }
+            }
             bindScopes.forEach(CoroutineScope::cancel)
             runtimes.toList().forEach { runtime ->
                 runCatching { runtime.shutdownAndClose() }.onFailure { Log.w(TAG, "runtime shutdown failed", it) }
@@ -351,14 +418,129 @@ internal class OfflineRecoveryControlledFixture(
         }
     }
 
+    private suspend fun createReceiverAppState(
+        receiver: Participant,
+        bootstrapRuntime: Boolean,
+    ): WhiteNoiseAppState {
+        val prefName = "offline-recovery-${UUID.randomUUID()}"
+        preferenceNames += prefName
+        val runtime = AppMarmotRuntime(receiver.root.path, receiver.native)
+        val appState =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore(ConversationTimelineTestDraftPersistence()),
+                accounts = listOf(receiver.account),
+                activeAccountRef = receiver.account.label,
+                accountIdHexResolver = { receiver.account.accountIdHex },
+                marmotRuntimeFactory = { runtime },
+                initialMarmotRuntime = if (bootstrapRuntime) null else runtime,
+                notificationSubscriber = { SilentNotifications },
+                preferences = context.getSharedPreferences(prefName, Context.MODE_PRIVATE),
+            ).also { appStates += it }
+        if (bootstrapRuntime) {
+            appState.network.usableValidatedInternetRecovery.seed(
+                hasActiveDefaultNetwork = false,
+                hasValidatedPhysicalNetwork = false,
+            )
+            appState.network.noteUsableValidatedInternetSnapshot()
+            appState.bootstrap()
+        }
+        withContext(Dispatchers.Main.immediate) { appState.setAppInForeground(true) }
+        return appState
+    }
+
+    private suspend fun bindChatsController(
+        appState: WhiteNoiseAppState,
+        accountRef: String,
+        scope: CoroutineScope,
+    ): ChatsController =
+        withContext(Dispatchers.Main.immediate) {
+            ChatsController(appState = appState).also { controller ->
+                chatControllers += controller
+                scope.launch { controller.bind(accountRef) }
+            }
+        }
+
+    private suspend fun createConversationController(
+        appState: WhiteNoiseAppState,
+        item: ChatListItem,
+        row: ChatListRowFfi,
+    ): ConversationController =
+        withContext(Dispatchers.Main.immediate) {
+            ConversationController(
+                appState = appState,
+                initialGroup = item.group,
+                initialChatListRow = row,
+                initialInviteConfirmationUnresolved = item.inviteConfirmationUnresolved,
+                initialIsDm = item.isDm(),
+                startOnConstruction = true,
+            ).also { conversationControllers += it }
+        }
+
+    private suspend fun mountComposeSurface(
+        composeRule: MainActivityComposeRule,
+        appState: WhiteNoiseAppState,
+        chatsController: ChatsController,
+        conversationController: ConversationController,
+        targetGroupIdHex: String,
+    ) {
+        withContext(Dispatchers.Main.immediate) {
+            composeRule.activity.setContent {
+                MaterialTheme {
+                    val bannerState = rememberChatListConnectivityState(appState, chatsController)
+                    Column {
+                        ChatListInlineConnectivityIndicator(bannerState)
+                        val preview =
+                            chatsController.items
+                                .firstOrNull { it.id == targetGroupIdHex }
+                                ?.latest
+                                ?.plaintext
+                                .orEmpty()
+                        Text(
+                            text = preview,
+                            modifier = Modifier.testTag(CHAT_LIST_PREVIEW_TAG),
+                        )
+                        conversationController.timeline.forEach { entry ->
+                            Text(
+                                text = entry.record.plaintext,
+                                modifier = Modifier.testTag(OPEN_CONVERSATION_ROW_TAG),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun awaitSurfaceReady(
+        composeRule: MainActivityComposeRule,
+        chatsController: ChatsController,
+        conversationController: ConversationController,
+        targetGroupIdHex: String,
+    ) {
+        withTimeout(SETUP_TIMEOUT_MILLIS) {
+            while (
+                withContext(Dispatchers.Main.immediate) {
+                    chatsController.items.none { it.id == targetGroupIdHex } || conversationController.isLoading
+                }
+            ) {
+                delay(POLL_MILLIS)
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
     private suspend fun createParticipant(name: String): Participant {
         val dir = File(root, name)
-        val native = openRuntime(dir)
+        val native = openRuntime(dir, start = true)
         val relays = listOf(relay.url)
         return Participant(dir, native, native.createIdentity(relays, relays))
     }
 
-    private suspend fun openRuntime(dir: File): Marmot {
+    private suspend fun openRuntime(
+        dir: File,
+        start: Boolean,
+    ): Marmot {
         val native =
             Marmot.newWithConfiguration(
                 dir.path,
@@ -369,7 +551,7 @@ internal class OfflineRecoveryControlledFixture(
                 ),
             )
         runtimes += native
-        native.start()
+        if (start) native.start()
         return native
     }
 
@@ -419,12 +601,21 @@ internal class OfflineRecoveryControlledFixture(
         error("Expected #h group tag on kind-$GROUP_KIND fixture event")
     }
 
+    private object SilentNotifications : AppNotificationSubscription {
+        override suspend fun next(): Nothing = awaitCancellation()
+
+        override fun close() = Unit
+    }
+
     companion object {
         const val TAG = "OfflineRecoveryFixture"
         const val GROUP_KIND = 445
         const val DEPLOYED_RELAY_LIMIT = 500
         const val HEALTHY_CEILING_MILLIS = 5_000L
         const val HOLD_WAIT_MILLIS = 1_200L
+        const val DEFAULT_ROUTE_HANDLE = 101L
+        const val CHAT_LIST_PREVIEW_TAG = "offline-recovery-chat-list-preview"
+        const val OPEN_CONVERSATION_ROW_TAG = "offline-recovery-open-conversation-row"
         private const val PAGE_LIMIT = 100u
         private const val POLL_MILLIS = 100L
         private const val FAST_POLL_MILLIS = 50L

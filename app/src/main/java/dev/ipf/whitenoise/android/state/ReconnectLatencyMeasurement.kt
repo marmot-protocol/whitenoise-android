@@ -347,11 +347,44 @@ internal sealed interface ReconnectTargetOrigin {
     }
 }
 
+/** Provenance attributing a measured target to the current reconnect or overlapping-route handoff cycle. */
+internal sealed interface ReconnectCycleProvenance {
+    /** Returns a privacy-safe failure reason when provenance is stale or missing, or null when valid. */
+    fun validationError(): String?
+
+    /** Observed recovery generation emitted by [NotificationNetworkRecoveryCoordinator] after the settled edge. */
+    data class RecoveryGeneration(
+        val observedGeneration: Long,
+        val baselineGeneration: Long,
+    ) : ReconnectCycleProvenance {
+        override fun validationError(): String? =
+            if (observedGeneration <= baselineGeneration) {
+                "Target was not attributed to an observed recovery generation after the baseline"
+            } else {
+                null
+            }
+    }
+
+    /** Observed transport-cut handoff reconnect when overlapping validated routes keep connectivity up (#4947). */
+    data class RouteHandoffReconnect(
+        val observedConnections: Int,
+        val baselineConnections: Int,
+        val replacementRouteValidated: Boolean,
+    ) : ReconnectCycleProvenance {
+        override fun validationError(): String? =
+            when {
+                !replacementRouteValidated -> "Overlapping handoff lost its replacement validated route"
+                observedConnections <= baselineConnections ->
+                    "Target was not attributed to an observed native relay reconnect after transport cut"
+                else -> null
+            }
+    }
+}
+
 /** Monotonic observations collected for one exact target across durable storage, chat list, and open conversation. */
 internal data class ReconnectTargetMeasurement(
     val origin: ReconnectTargetOrigin,
-    val cycleGeneration: Long,
-    val generationBaseline: Long,
+    val provenance: ReconnectCycleProvenance,
     val durableObservations: List<TargetObservation>,
     val chatListObservations: List<TargetObservation>,
     val conversationObservations: List<TargetObservation>,
@@ -388,9 +421,7 @@ internal sealed interface ReconnectTargetOutcome {
  */
 @Suppress("ReturnCount") // Ordered causal gates keep each failure reason single-purpose and readable.
 internal fun evaluateReconnectTarget(measurement: ReconnectTargetMeasurement): ReconnectTargetOutcome {
-    if (measurement.cycleGeneration <= measurement.generationBaseline) {
-        return ReconnectTargetOutcome.Failed("Target was not attributed to the current reconnect cycle")
-    }
+    measurement.provenance.validationError()?.let { return ReconnectTargetOutcome.Failed(it) }
     measurement.origin.causalValidationError()?.let { return ReconnectTargetOutcome.Failed(it) }
     val budgetOrigin = measurement.origin.deliveryBudgetOriginAtMillis
     val durableAt =
