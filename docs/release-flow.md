@@ -29,7 +29,8 @@ publication recovery, see [android-release-pipeline.md](android-release-pipeline
   dispatch builds only the exact head: when its CI is still running, rerun staging after it passes.
 - Every successful `develop` staging build is tagged on GitHub, matching the iOS and Mac
   staging nightlies: a lightweight `staging/YYYY.MM.DD` tag (UTC), or
-  `staging/YYYY.MM.DD-<run_number>` when that day's tag already exists. A commit that
+  `staging/YYYY.MM.DD-<run_number>` when that day's tag already exists, with
+  `-<run_attempt>` added when a rerun finds that name taken too. A commit that
   already has a `staging/*` tag is not tagged again, but the schedule still builds it
   because the APK artifact expires. Manual dispatch on `develop` tags by default
   (untick `tag_staging` to skip). The signed build runs only on `develop`, because the

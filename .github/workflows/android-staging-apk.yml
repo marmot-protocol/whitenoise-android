@@ -458,11 +458,15 @@ jobs:
             echo "${STAGING_SOURCE_SHA} already has a staging/* tag; not tagging again."
             exit 0
           fi
+          tag_exists() { awk -v ref="refs/tags/$1" '$2 == ref { found = 1 } END { exit !found }' <<< "$tags"; }
           BASE_TAG="staging/$(date -u +%Y.%m.%d)"
-          if awk -v ref="refs/tags/${BASE_TAG}" '$2 == ref { found = 1 } END { exit !found }' <<< "$tags"; then
+          TAG="${BASE_TAG}"
+          if tag_exists "$TAG"; then
             TAG="${BASE_TAG}-${GITHUB_RUN_NUMBER}"
-          else
-            TAG="${BASE_TAG}"
+          fi
+          # A rerun keeps its run number but may select a newer commit than its first attempt tagged.
+          if tag_exists "$TAG"; then
+            TAG="${BASE_TAG}-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
           fi
           gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" \
             -f ref="refs/tags/${TAG}" \

@@ -332,6 +332,10 @@ class AuthorizationBoundaryTest(unittest.TestCase):
                                      'ref=refs/tags/staging/2026.12.04-77'),
             'only a longer same-day name': (0, f'{"c" * 40}\trefs/tags/staging/2026.12.04-c00a640\n', 0,
                                             'ref=refs/tags/staging/2026.12.04'),
+            # A rerun of a fallback run can select the now-green head after its first attempt tagged the fallback.
+            'rerun after a fallback tag': (0, f'{"c" * 40}\trefs/tags/staging/2026.12.04\n'
+                                              f'{"e" * 40}\trefs/tags/staging/2026.12.04-77\n', 0,
+                                           'ref=refs/tags/staging/2026.12.04-77-2'),
         }
         for case, (git_exit, listing, expected_exit, expected_ref, *source) in cases.items():
             source_sha = source[0] if source else sha
@@ -349,7 +353,7 @@ class AuthorizationBoundaryTest(unittest.TestCase):
                 # A scheduled fallback tags the built commit, not the run's develop head.
                 env = {**os.environ, 'PATH': f'{bin_dir}:{os.environ["PATH"]}', 'GITHUB_SHA': 'd' * 40,
                        'STAGING_SOURCE_SHA': source_sha,
-                       'GITHUB_REPOSITORY': 'example/repo', 'GITHUB_RUN_NUMBER': '77',
+                       'GITHUB_REPOSITORY': 'example/repo', 'GITHUB_RUN_NUMBER': '77', 'GITHUB_RUN_ATTEMPT': '2',
                        'GITHUB_STEP_SUMMARY': str(bin_dir / 'summary')}
                 result = subprocess.run(['bash', '-c', script], env=env, capture_output=True, text=True)
                 if expected_exit == 0:

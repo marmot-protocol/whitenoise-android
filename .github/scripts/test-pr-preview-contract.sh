@@ -207,6 +207,7 @@ grep -Fq 'pull-requests: read' "$staging"
 export GITHUB_REPOSITORY=example/app STAGING_SOURCE_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 export GITHUB_SHA=cccccccccccccccccccccccccccccccccccccccc
 export GITHUB_ENV="$fixture/source-pr.env"
+# Stands in for the source PR lookup and fails on any request other than the built commit.
 gh() {
   [[ $* == "api repos/example/app/commits/$STAGING_SOURCE_SHA/pulls" ]] || { echo "unexpected gh $*" >&2; exit 1; }
   if [[ $LOOKUP_STATUS != 0 ]]; then return "$LOOKUP_STATUS"; fi

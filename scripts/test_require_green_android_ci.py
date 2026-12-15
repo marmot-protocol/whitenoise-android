@@ -1,5 +1,6 @@
 """Verify exact-source full CI qualification without live GitHub calls."""
 
+import itertools
 import subprocess
 import tempfile
 import unittest
@@ -246,6 +247,7 @@ class GreenAndroidCiTest(unittest.TestCase):
                          ['gh', 'api', '--paginate', '--slurp', f'repos/{ci.REPOSITORY}/actions/runs/8/jobs'])
 
     def test_transient_api_error_remains_pending_and_auth_failure_stops(self):
+        """A 5xx reply is a temporary, retryable error; an authorization failure stops the check."""
         for detail, error in ((b'gh: bad gateway (HTTP 502)', ci.TransientApiError),
                               (b'gh: forbidden (HTTP 403)', ValueError)):
             failure = subprocess.CalledProcessError(1, ['gh'], stderr=detail)
@@ -269,6 +271,17 @@ class GreenAndroidCiTest(unittest.TestCase):
                 self.assertEqual(check.call_count, 2)
                 sleep.assert_called_once_with(30)
 
+    def test_exact_mode_never_waits_on_red_even_with_an_active_rerun(self):
+        """Release and dispatch qualification keep failing at once on a red result."""
+        with patch.object(ci, 'require_green', side_effect=ci.RedAndroidCi('failure')) as check, \
+                patch.object(ci, 'ci_active', return_value=True) as activity, \
+                patch.object(ci.time, 'monotonic', side_effect=[0, 1]), patch.object(ci.time, 'sleep') as sleep:
+            with self.assertRaises(ci.RedAndroidCi):
+                ci.wait_for_green('develop', SHA, 3600)
+        check.assert_called_once_with('develop', SHA)
+        activity.assert_not_called()
+        sleep.assert_not_called()
+
     def test_pending_result_stops_at_deadline(self):
         with patch.object(ci, 'require_green', side_effect=ci.PendingAndroidCi('pending')) as check, \
                 patch.object(ci.time, 'monotonic', side_effect=[0, 10]), patch.object(ci.time, 'sleep') as sleep:
@@ -285,9 +298,13 @@ GREEN, RED = 8, ci.RedAndroidCi('Full Android CI run 9 is failure')
 class ScheduledFallbackTest(unittest.TestCase):
     """A scheduled staging build may use the newest green develop commit, never a red or foreign one."""
 
-    def select(self, outcomes, *, history=(SHA, OLDER, OLDEST), recent=(OLDER, OLDEST), active=False, wait=0):
-        """Run the selection with per-commit CI outcomes and stubbed history, recent greens and activity."""
+    def select(self, outcomes, *, history=(SHA, OLDER, OLDEST), active=False, wait=0):
+        """Run the selection with per-commit CI outcomes and stubbed history and activity.
+
+        An outcome list is consumed one read at a time, and so is an activity list.
+        """
         def check(branch, source):
+            """Return or raise the next stubbed CI outcome for the commit."""
             self.assertEqual(branch, 'develop')
             outcome = outcomes[source]
             if isinstance(outcome, list):
@@ -297,9 +314,9 @@ class ScheduledFallbackTest(unittest.TestCase):
             return outcome
         with patch.object(ci, 'require_green', side_effect=check) as gate, \
                 patch.object(ci, 'first_parent_history', return_value=list(history)) as walk, \
-                patch.object(ci, 'recent_green_sources', return_value=set(recent)), \
-                patch.object(ci, 'ci_active', return_value=active) as activity, \
-                patch.object(ci.time, 'monotonic', side_effect=[0, 1, 2, 3]), \
+                patch.object(ci, 'ci_active', side_effect=active if isinstance(active, list) else None,
+                             return_value=active) as activity, \
+                patch.object(ci.time, 'monotonic', side_effect=itertools.count()), \
                 patch.object(ci.time, 'sleep') as sleep, patch('builtins.print'):
             try:
                 return ci.select_green('develop', SHA, wait, 50)
@@ -307,6 +324,7 @@ class ScheduledFallbackTest(unittest.TestCase):
                 self.gate, self.walk, self.sleep, self.activity = gate, walk, sleep, activity
 
     def test_green_head_is_built_without_reading_history(self):
+        """A green head needs no ancestry walk."""
         self.assertEqual(self.select({SHA: GREEN}), (SHA, GREEN))
         self.walk.assert_not_called()
 
@@ -324,6 +342,7 @@ class ScheduledFallbackTest(unittest.TestCase):
         self.sleep.assert_not_called()
 
     def test_running_head_ci_is_awaited_before_falling_back(self):
+        """A queued or running head run is awaited; one still running at the deadline falls back."""
         pending = ci.PendingAndroidCi('No completed full Android CI result')
         outcomes = {SHA: pending, OLDER: 10}
         with patch.object(ci, 'require_green', side_effect=[pending, GREEN]), \
@@ -358,13 +377,31 @@ class ScheduledFallbackTest(unittest.TestCase):
         self.assertEqual([call.args[1] for call in self.gate.call_args_list], [SHA, OLDER, OLDER, OLDER])
         self.assertEqual(self.sleep.call_count, 2)
 
-    def test_only_recent_green_ancestors_are_checked(self):
-        """Ancestors without a recent successful run are skipped without API calls."""
-        self.assertEqual(self.select({SHA: RED, OLDEST: 12}, recent=(OLDEST,)), (OLDEST, 12))
-        self.assertEqual([call.args[1] for call in self.gate.call_args_list], [SHA, OLDEST])
+    def test_head_that_turns_green_between_reads_is_built(self):
+        """A pending read followed by an idle activity read is stale, so the head is read once more."""
+        pending = ci.PendingAndroidCi('No completed full Android CI result')
+        self.assertEqual(self.select({SHA: [pending, GREEN], OLDER: 10}, wait=3600), (SHA, GREEN))
+        self.activity.assert_called_once_with('develop', SHA)
+        self.sleep.assert_not_called()
+        self.walk.assert_not_called()
+
+    def test_red_head_with_an_active_rerun_is_awaited(self):
+        """A rerun of a red head is awaited; a passing rerun wins, a failing one falls back."""
+        self.assertEqual(self.select({SHA: [RED, GREEN], OLDER: 10}, active=True, wait=3600), (SHA, GREEN))
+        self.sleep.assert_called_once_with(30)
+        self.walk.assert_not_called()
+        self.assertEqual(self.select({SHA: RED, OLDER: 10}, active=[True, False], wait=3600), (OLDER, 10))
+        self.assertEqual([call.args[1] for call in self.gate.call_args_list], [SHA, SHA, SHA, OLDER])
+
+    def test_every_ancestor_gets_the_exact_check_newest_first(self):
+        """No run-list prefilter: an ancestor whose newest run attempt is not a success still gets the exact check."""
+        self.assertEqual(self.select({SHA: RED, OLDER: ci.PendingAndroidCi('pending'), OLDEST: 12}), (OLDEST, 12))
+        self.assertEqual([call.args[1] for call in self.gate.call_args_list], [SHA, OLDER, OLDEST])
 
     def test_no_green_commit_in_range_fails_with_the_checked_range(self):
-        with self.assertRaisesRegex(ValueError, f'No full Android CI success for {SHA} or its 2 checked'):
+        """The failure names the head and the oldest commit checked."""
+        with self.assertRaisesRegex(
+                ValueError, f'No full Android CI success for {SHA} or its 2 first-parent ancestors checked back to {OLDEST}'):
             self.select({SHA: RED, OLDER: RED, OLDEST: ci.PendingAndroidCi('pending')})
 
     def test_unexpected_errors_stop_instead_of_falling_back(self):
@@ -375,6 +412,7 @@ class ScheduledFallbackTest(unittest.TestCase):
         self.walk.assert_not_called()
 
     def test_red_results_are_distinguishable_from_other_errors(self):
+        """Only a decisive red result is a RedAndroidCi; invalid input is a plain ValueError."""
         run = full_run(conclusion='failure')
         with patch.object(ci, 'collection', return_value=[run]), self.assertRaises(ci.RedAndroidCi):
             ci.require_green('develop', SHA)
@@ -383,6 +421,7 @@ class ScheduledFallbackTest(unittest.TestCase):
         self.assertNotIsInstance(caught.exception, ci.RedAndroidCi)
 
     def test_first_parent_history_must_start_at_the_head(self):
+        """The walk reads head plus the limit, and rejects history that does not start at the head."""
         with patch.object(ci.subprocess, 'check_output', return_value=f'{SHA}\n{OLDER}\n') as git:
             self.assertEqual(ci.first_parent_history(SHA, 50), [SHA, OLDER])
         self.assertEqual(git.call_args.args[0], ['git', 'rev-list', '--first-parent', '--max-count=51', SHA])
@@ -391,13 +430,8 @@ class ScheduledFallbackTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'does not start at'):
                     ci.first_parent_history(SHA, 50)
 
-    def test_recent_green_sources_keep_only_full_develop_runs(self):
-        runs = [full_run(), full_run(head_sha=OLDER, event='pull_request'), full_run(head_sha=OLDEST, path='x.yml')]
-        with patch.object(ci, 'api', return_value={'workflow_runs': runs}) as api:
-            self.assertEqual(ci.recent_green_sources('develop'), {SHA})
-        api.assert_called_once_with('actions/workflows/android-ci.yml/runs?branch=develop&status=success&per_page=100')
-
     def test_active_ci_detection_ignores_other_scopes_and_treats_outages_as_active(self):
+        """Only an unfinished full develop run counts as active, and an unreadable list counts as active."""
         running = full_run(status='in_progress', conclusion=None)
         for runs, active in (([full_run()], False), ([running], True),
                              ([{**running, 'event': 'pull_request'}], False), ([], False)):
@@ -411,6 +445,7 @@ class MainOutputTest(unittest.TestCase):
     """The workflow reads the qualified commit from the step output."""
 
     def run_main(self, *args):
+        """Run the CLI for the head with extra arguments; return the exit code and the output file."""
         with tempfile.NamedTemporaryFile('r', suffix='.out') as output, \
                 patch.object(ci.sys, 'argv', ['require_green_android_ci.py', 'develop', SHA, *args, '--output', output.name]), \
                 patch('builtins.print'):
@@ -418,6 +453,7 @@ class MainOutputTest(unittest.TestCase):
             return code, output.read()
 
     def test_dispatch_mode_qualifies_only_the_exact_head(self):
+        """Without fallback ancestors the CLI checks only the head and writes nothing when it is red."""
         with patch.object(ci, 'wait_for_green', return_value=GREEN) as wait, patch.object(ci, 'select_green') as select:
             self.assertEqual(self.run_main('--wait-seconds', '3600', '--fallback-ancestors', '0'), (0, f'sha={SHA}\n'))
         wait.assert_called_once_with('develop', SHA, 3600)
@@ -427,6 +463,7 @@ class MainOutputTest(unittest.TestCase):
         select.assert_not_called()
 
     def test_scheduled_mode_reports_the_selected_ancestor(self):
+        """With fallback ancestors the CLI writes the selected commit, and nothing when none qualifies."""
         with patch.object(ci, 'select_green', return_value=(OLDER, GREEN)) as select:
             self.assertEqual(self.run_main('--wait-seconds', '3600', '--fallback-ancestors', '50'), (0, f'sha={OLDER}\n'))
         select.assert_called_once_with('develop', SHA, 3600, 50)

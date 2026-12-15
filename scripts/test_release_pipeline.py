@@ -1746,6 +1746,7 @@ class WorkflowBoundaryTests(unittest.TestCase):
         build = workflow.split('\n  build:\n', 1)[1].split('\n  tag-staging:\n', 1)[0]
 
         def step(name):
+            """Return the run script of the named build step without its YAML indentation."""
             body = build.split(f'      - name: {name}\n', 1)[1].split('\n      - name: ', 1)[0]
             return '\n'.join(line[10:] for line in body.split('        run: |\n', 1)[1].splitlines())
 

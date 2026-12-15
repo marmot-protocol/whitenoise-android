@@ -207,20 +207,23 @@ def require_green(branch, source):
 def wait_for_green(branch, source, wait_seconds, *, while_active=False):
     """Poll only while evidence is pending and fail immediately on a decisive red result.
 
-    With while_active, stop waiting as soon as no full CI run for the source is
-    still queued or running, so a cancelled or absent run does not hold the
-    caller for the whole wait. A temporary GitHub API error says nothing about
-    the run, so it is retried until the deadline either way.
+    With while_active, wait exactly as long as a full CI run for the source is
+    queued or running, including a rerun of a red attempt, so a cancelled or
+    absent run does not hold the caller for the whole wait. Once nothing is
+    active the result is read once more, because the run may have finished
+    between the two reads. A temporary GitHub API error says nothing about the
+    run, so it is retried until the deadline either way.
     """
     deadline = time.monotonic() + wait_seconds
     while True:
         try:
             return require_green(branch, source)
-        except PendingAndroidCi as error:
+        except (RedAndroidCi, PendingAndroidCi) as error:
             remaining = deadline - time.monotonic()
-            if remaining <= 0 or (while_active and not isinstance(error, TransientApiError)
-                                  and not ci_active(branch, source)):
+            if remaining <= 0 or (isinstance(error, RedAndroidCi) and not while_active):
                 raise
+            if while_active and not isinstance(error, TransientApiError) and not ci_active(branch, source):
+                return require_green(branch, source)
             time.sleep(min(30, remaining))
 
 
@@ -258,19 +261,12 @@ def first_parent_history(head, limit):
     return history
 
 
-def recent_green_sources(branch):
-    """Commits with one of the newest 100 successful full runs; a cheap filter before require_green."""
-    runs = api(f'actions/workflows/android-ci.yml/runs?branch={branch}&status=success&per_page=100')['workflow_runs']
-    return {run['head_sha'] for run in runs if full_run_for_source(run, branch, run.get('head_sha'))}
-
-
 def select_green(branch, head, wait_seconds, fallback_ancestors):
     """Return the head if its full CI is green, else its newest green first-parent ancestor.
 
     The head's CI is awaited only while a run is still active. A red, cancelled
-    or absent result moves on to the ancestors, which are checked without
-    waiting. Only ancestors with a recent successful run get the full check,
-    which still rejects a newer red result for the same commit. Errors other
+    or absent result moves on to the ancestors, newest first, each checked
+    without waiting by the same exact-commit rules as the head. Errors other
     than red or pending evidence stop the selection, and so does a temporary
     API error that outlasts its retries: an unknown result must never make an
     older commit win.
@@ -282,10 +278,7 @@ def select_green(branch, head, wait_seconds, fallback_ancestors):
     except (RedAndroidCi, PendingAndroidCi) as error:
         print(f'::warning title=Develop head is not green::{error}; checking earlier {branch} commits')
     history = first_parent_history(head, fallback_ancestors)
-    candidates = recent_green_sources(branch)
     for source in history[1:]:
-        if source not in candidates:
-            continue
         try:
             return source, require_green_retrying(branch, source)
         except TransientApiError:
@@ -293,7 +286,8 @@ def select_green(branch, head, wait_seconds, fallback_ancestors):
         except (RedAndroidCi, PendingAndroidCi) as error:
             print(f'Skipping {source}: {error}')
     raise ValueError(
-        f'No full Android CI success for {head} or its {len(history) - 1} checked first-parent ancestors'
+        f'No full Android CI success for {head} or its {len(history) - 1} first-parent ancestors'
+        f' checked back to {history[-1]}'
     )
 
 
