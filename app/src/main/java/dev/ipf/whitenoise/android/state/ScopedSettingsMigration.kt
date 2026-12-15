@@ -6,6 +6,12 @@ internal data class LegacyImport(
     val retire: Set<String> = emptySet(),
 )
 
+/** A published owner list and a check that it still applies after decoding that scope's legacy keys. */
+internal class ScopedSettingsOwners(
+    val owners: List<SettingOwner>,
+    val isCurrent: () -> Boolean = { true },
+)
+
 /**
  * One setting family's one-way import of its legacy preference values. [device] and [owner] decode the raw
  * preferences with the family's historical rules; [owner] receives every known owner so a legacy record that several
@@ -41,7 +47,7 @@ internal fun ScopedSettingsStore.migrated(
 internal suspend fun ScopedSettingsStore.migrate(
     migration: ScopedSettingsMigration,
     owners: List<SettingOwner>,
-    currentOwners: () -> List<SettingOwner> = { owners },
+    currentOwners: () -> ScopedSettingsOwners = { ScopedSettingsOwners(owners) },
 ): Result<Unit> {
     val scopes =
         listOf<SettingScope>(SettingScope.Device) +
@@ -49,32 +55,30 @@ internal suspend fun ScopedSettingsStore.migrate(
     var failure: Throwable? = null
     scopes.forEach { scope ->
         if (!migrated(migration, scope)) {
-            migrateScope(migration, scope, owners, currentOwners).onFailure { failure = failure ?: it }
+            migrateScope(migration, scope, currentOwners).onFailure { failure = failure ?: it }
         }
     }
     return failure?.let { Result.failure(it) } ?: Result.success(Unit)
 }
 
-/**
- * Imports [scope] with its marker unless it is already marked or its owner has departed. The snapshot of current
- * owners is taken after decoding and used for every imported value, including copies of shared legacy keys.
- */
+/** Imports [scope] using the same owners for decoding and filtering. A stale decode retires no legacy keys. */
 private suspend fun ScopedSettingsStore.migrateScope(
     migration: ScopedSettingsMigration,
     scope: SettingScope,
-    owners: List<SettingOwner>,
-    currentOwners: () -> List<SettingOwner>,
+    currentOwners: () -> ScopedSettingsOwners,
 ): Result<Unit> {
     val marker = ScopedPreferenceKey.encode(scope, migration.markerId) ?: return Result.success(Unit)
     return edit { snapshot, raw ->
         if (marker in snapshot) return@edit null
+        val current = currentOwners()
+        val live = current.owners.mapNotNullTo(mutableSetOf(), ScopedPreferenceKey::normalizedOwner)
+        if (scope.owner?.let { it in live } == false) return@edit null
         val import =
             when (scope) {
-                is SettingScope.Account -> migration.owner(raw, scope.owner, owners)
+                is SettingScope.Account -> migration.owner(raw, scope.owner, current.owners)
                 else -> migration.device(raw)
             }
-        val live = currentOwners().mapNotNullTo(mutableSetOf(), ScopedPreferenceKey::normalizedOwner)
-        if (scope.owner?.let { it in live } == false) return@edit null
+        if (!current.isCurrent()) return@edit null
         ScopedSettingsEdit(
             puts =
                 import.values.filterKeys { it !in snapshot && importable(it, snapshot, migration, live) } +

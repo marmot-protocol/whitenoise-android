@@ -10,9 +10,9 @@ import kotlinx.coroutines.sync.withLock
 internal fun WhiteNoiseAppState.settingOwner(accountRef: String? = activeAccountRef): SettingOwner? =
     accountRef?.let { label -> accounts.firstOrNull { it.label == label } }?.let(::settingOwnerOf)
 
-/** The scoped settings owners of every loaded account, in one stable order so memoized imports key on the set. */
-internal fun WhiteNoiseAppState.scopedSettingOwners(): List<SettingOwner> =
-    accounts.mapNotNull(::settingOwnerOf).distinct().sortedWith(compareBy({ it.label }, { it.accountIdHex }))
+/** Normalizes one account list in stable order so memoized imports key on the set. */
+internal fun WhiteNoiseAppState.scopedSettingOwners(published: List<AccountSummaryFfi> = accounts): List<SettingOwner> =
+    published.mapNotNull(::settingOwnerOf).distinct().sortedWith(compareBy({ it.label }, { it.accountIdHex }))
 
 /** Whether [owner] is still a loaded account; Sign Out & Wipe and list retention drop it before their cleanup. */
 private fun WhiteNoiseAppState.ownerLive(owner: SettingOwner): Boolean = accounts.any { settingOwnerOf(it) == owner }
@@ -56,16 +56,25 @@ private fun <T : Any> WhiteNoiseAppState.legacyValue(
 }
 
 /**
- * Imports pending legacy settings for the device and [owners]. Each commit reads [currentOwners] under the lock,
- * so a removed account gets nothing written back and aliases are checked against the same account list.
+ * Imports pending legacy settings for the device and [owners]. Each commit uses one published list for the
+ * decoder and the live-owner filter, and abandons the edit if that list changes during decoding.
  */
 internal suspend fun WhiteNoiseAppState.migrateScopedSettings(
     owners: List<SettingOwner> = scopedSettingOwners(),
-    currentOwners: () -> List<SettingOwner> = this::scopedSettingOwners,
-): Result<Unit> =
-    SCOPED_SETTINGS_MIGRATIONS.values
-        .map { scopedSettings.migrate(it, owners, currentOwners) }
-        .firstOrNull { it.isFailure } ?: Result.success(Unit)
+    accountListToken: Long? = null,
+): Result<Unit> {
+    val imported =
+        SCOPED_SETTINGS_MIGRATIONS.values.map { migration ->
+            scopedSettings.migrate(migration, owners) {
+                val token = accountListToken ?: accountListLifetime.capture()
+                val published = accounts
+                ScopedSettingsOwners(scopedSettingOwners(published)) {
+                    accounts === published && accountListLifetime.isCurrent(token)
+                }
+            }
+        }
+    return imported.firstOrNull { it.isFailure } ?: Result.success(Unit)
+}
 
 /**
  * Imports legacy setting values for the device and each account of a still-current accepted account list. The list
@@ -77,9 +86,7 @@ internal fun WhiteNoiseAppState.scheduleScopedSettingsMigration(
 ) {
     mutationsScope.launch {
         if (!accountListLifetime.isCurrent(accountListToken)) return@launch
-        migrateScopedSettings(accounts.mapNotNull(::settingOwnerOf)) {
-            scopedSettingOwners().takeIf { accountListLifetime.isCurrent(accountListToken) }.orEmpty()
-        }
+        migrateScopedSettings(scopedSettingOwners(accounts), accountListToken)
     }
 }
 

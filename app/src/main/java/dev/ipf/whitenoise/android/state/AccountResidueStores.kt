@@ -160,7 +160,7 @@ internal suspend fun WhiteNoiseAppState.removeScopedSettings(
         match = match,
         migrations = SCOPED_SETTINGS_MIGRATIONS.values,
         current = current,
-        currentOwners = this::scopedSettingOwners,
+        currentOwners = { scopedSettingOwners() },
     )
 
 /**

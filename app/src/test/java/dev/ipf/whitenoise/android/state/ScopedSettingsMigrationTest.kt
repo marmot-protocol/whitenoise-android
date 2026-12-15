@@ -132,7 +132,11 @@ class ScopedSettingsMigrationTest {
             val store = store()
 
             val owners = listOf(alice, bob)
-            store.migrate(wipedDuringDevice, owners) { if (aliceLive) owners else listOf(bob) }.getOrThrow()
+            val imported =
+                store.migrate(wipedDuringDevice, owners) {
+                    ScopedSettingsOwners(if (aliceLive) owners else listOf(bob))
+                }
+            imported.getOrThrow()
 
             assertFalse(store.snapshot.keys.any { ScopedPreferenceKey.parse(it)?.owner == alice })
             assertTrue(store.migrated(migration, SettingScope.Account(bob)))
@@ -159,7 +163,7 @@ class ScopedSettingsMigrationTest {
 
             store
                 .migrate(refreshedDuringDecode, listOf(alice)) {
-                    if (listCurrent) listOf(alice) else emptyList()
+                    ScopedSettingsOwners(listOf(alice)) { listCurrent }
                 }.getOrThrow()
 
             assertFalse(store.migrated(migration, SettingScope.Account(alice)))
@@ -187,7 +191,9 @@ class ScopedSettingsMigrationTest {
 
             store
                 .migrate(migration, owners) {
-                    if (listCurrent) owners.also { listCurrent = false } else emptyList()
+                    val published = if (listCurrent) owners else emptyList()
+                    listCurrent = false
+                    ScopedSettingsOwners(published)
                 }.getOrThrow()
 
             assertFalse(preferences.contains(legacyKey))
@@ -199,6 +205,22 @@ class ScopedSettingsMigrationTest {
             store.migrate(migration, owners).getOrThrow()
 
             assertTrue(store.migrated(migration, SettingScope.Account(twin)))
+            assertEquals(true, store.explicit(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Chat(twin, "g1")))
+        }
+
+    /** A twin published after scheduling still gets a copy before the shared legacy key is retired. */
+    @Test
+    fun sharedLegacyChatKeyIncludesATwinPublishedBeforeCommit() =
+        runBlocking {
+            val twin = SettingOwner("alice ", "cc")
+            val legacyKey = "wide_group_messages_chat:alice:g1"
+            legacy(legacyKey to true)
+            val store = store()
+
+            store.migrate(migration, listOf(alice)) { ScopedSettingsOwners(listOf(alice, twin)) }.getOrThrow()
+
+            assertFalse(preferences.contains(legacyKey))
+            assertEquals(true, store.explicit(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Chat(alice, "g1")))
             assertEquals(true, store.explicit(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Chat(twin, "g1")))
         }
 
