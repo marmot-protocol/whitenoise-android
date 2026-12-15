@@ -88,11 +88,16 @@ object NotificationChannels {
             }
         }
 
+    /** Resolves the category label in the locale of the supplied channel or preview context. */
     internal fun baseName(
         context: Context,
         spec: NotificationChannelSpec,
     ): String = context.getString(baseNameRes(spec))
 
+    /**
+     * Maps every category to the label shared by settings, previews and conversation channels.
+     * Android's global channels use [globalNameRes] separately to retain their scope suffixes.
+     */
     @StringRes
     internal fun baseNameRes(spec: NotificationChannelSpec): Int =
         when (spec) {

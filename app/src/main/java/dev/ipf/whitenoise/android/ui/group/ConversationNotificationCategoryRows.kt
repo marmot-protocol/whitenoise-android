@@ -130,5 +130,6 @@ internal fun notificationChannelIcon(channel: NotificationChannelSpec): Int =
         NotificationChannelSpec.USER_EVENT_SUMMARY -> R.drawable.ic_summarize
     }
 
+/** Reads the shared category label in the current settings screen’s locale. */
 @Composable
 internal fun notificationChannelTitle(channel: NotificationChannelSpec): String = stringResource(baseNameRes(channel))

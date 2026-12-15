@@ -4,10 +4,11 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.res.Configuration
+import android.os.Parcel
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -15,11 +16,15 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowNotificationManager
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class NotificationPreviewChannelNamesTest {
+    /** Checks the full category table in English and German, including labels shared by both languages. */
     @Test
     fun baseNamesUseTheCurrentLocaleForEveryCategory() {
         val expected =
@@ -38,17 +43,20 @@ class NotificationPreviewChannelNamesTest {
             )
         assertEquals(NotificationChannelSpec.entries.toSet(), expected.keys)
         val app = RuntimeEnvironment.getApplication()
-        val english = app.createConfigurationContext(Configuration().apply { setLocale(Locale.ENGLISH) })
         for (locale in listOf(Locale.ENGLISH, Locale.GERMAN)) {
             val context = app.createConfigurationContext(Configuration().apply { setLocale(locale) })
+            if (locale == Locale.GERMAN) {
+                assertEquals("Erwähnungen", NotificationChannels.baseName(context, NotificationChannelSpec.MENTIONS))
+            }
             expected.forEach { (spec, resource) ->
-                if (locale == Locale.GERMAN) assertNotEquals(english.getString(resource), context.getString(resource))
                 assertEquals(resource, NotificationChannels.baseNameRes(spec))
                 assertEquals(context.getString(resource), NotificationChannels.baseName(context, spec))
             }
         }
     }
 
+    /** Reopening a chat must publish the localized name without resetting the existing channel's alerts. */
+    @Config(shadows = [DetachedChannelReads::class])
     @Test
     fun reopeningCustomMentionsInGermanRefreshesTheSameAndroidChannel() =
         runBlocking {
@@ -59,15 +67,20 @@ class NotificationPreviewChannelNamesTest {
             NotificationChannels.ensureChannels(english)
             val id = prepareMentions(english)
             val original = manager.getNotificationChannel(id)
-            assertEquals("Garden · Mentions (custom)", original.name.toString())
+            val name = original.name.toString()
+            val importance = original.importance
+            val sound = original.sound
+            assertEquals("Garden · Mentions (custom)", name)
 
             assertEquals(id, prepareMentions(german))
             val refreshed = manager.getNotificationChannel(id)
+            assertNotSame(original, refreshed)
             assertEquals("Garden · Erwähnungen (benutzerdefiniert)", refreshed.name.toString())
-            assertEquals(original.importance, refreshed.importance)
-            assertEquals(original.sound, refreshed.sound)
+            assertEquals(importance, refreshed.importance)
+            assertEquals(sound, refreshed.sound)
         }
 
+    /** Prepares the same custom Mentions channel using the supplied locale. */
     private suspend fun prepareMentions(context: Context): String =
         checkNotNull(
             AndroidConversationNotificationSettingsPlatform.ensureChannel(
@@ -139,4 +152,22 @@ class NotificationPreviewChannelNamesTest {
             assertEquals(NotificationChannels.baseName(context, NotificationChannelSpec.MENTIONS), next.name)
             assertEquals(context.getString(R.string.notification_hidden_content), next.description)
         }
+}
+
+/** Returns a detached channel so changing its name only takes effect when the app publishes the update. */
+@Implements(NotificationManager::class)
+class DetachedChannelReads : ShadowNotificationManager() {
+    /** Copies the stored channel across the same parcel boundary used by the platform. */
+    @Implementation
+    override fun getNotificationChannel(channelId: String): NotificationChannel? {
+        val stored = super.getNotificationChannel(channelId) ?: return null
+        val parcel = Parcel.obtain()
+        return try {
+            stored.writeToParcel(parcel, 0)
+            parcel.setDataPosition(0)
+            NotificationChannel.CREATOR.createFromParcel(parcel)
+        } finally {
+            parcel.recycle()
+        }
+    }
 }

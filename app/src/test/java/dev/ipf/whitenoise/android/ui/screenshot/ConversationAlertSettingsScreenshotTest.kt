@@ -43,6 +43,7 @@ class ConversationAlertSettingsScreenshotTest : ShotsComposeTest() {
         )
     }
 
+    /** Checks the German labels on the three direct chat alert switches. */
     @Config(qualifiers = "de-w360dp-h780dp-mdpi")
     @Test
     fun alertSwitchesUseTheSameGermanCategoryNames() {

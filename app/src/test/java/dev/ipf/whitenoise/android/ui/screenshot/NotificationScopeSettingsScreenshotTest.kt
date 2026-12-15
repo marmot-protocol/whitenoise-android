@@ -71,6 +71,7 @@ class NotificationScopeSettingsScreenshotTest : ShotsComposeTest() {
         }
     }
 
+    /** Verifies each localized global row opens its original channel and the silent summary stays hidden. */
     @Config(qualifiers = "de-w360dp-h1200dp-mdpi")
     @Test
     fun everyGlobalRowOpensItsSelectedStableChannel() {
@@ -92,6 +93,7 @@ class NotificationScopeSettingsScreenshotTest : ShotsComposeTest() {
             ).assertDoesNotExist()
     }
 
+    /** Checks each chat category label and the settings destination selected by tapping it. */
     @Config(qualifiers = "de-w360dp-h1200dp-mdpi")
     @Test
     fun everyConversationRowOpensItsSelectedSettingsTarget() {
