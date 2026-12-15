@@ -7,8 +7,7 @@ import dev.ipf.whitenoise.android.amber.Nip55
 import dev.ipf.whitenoise.android.notifications.NotificationActionRetryStore
 import dev.ipf.whitenoise.android.notifications.NotificationReplyCompletionStore
 import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
-import dev.ipf.whitenoise.android.translation.TRANSLATION_CHAT_KEY_PREFIX
-import dev.ipf.whitenoise.android.translation.TRANSLATION_PREFERENCES_NAME
+import dev.ipf.whitenoise.android.translation.removeLegacyTranslationChoices
 import dev.ipf.whitenoise.android.ui.conversation.WAVE_DISMISSAL_PREFERENCES_NAME
 import dev.ipf.whitenoise.android.widget.ConversationWidgetConfiguration
 import kotlinx.coroutines.launch
@@ -133,7 +132,6 @@ internal fun WhiteNoiseAppState.accountResidueStores(): List<AccountResidueStore
         AccountResidueStore { match ->
             localGroupDeleteCleanupJournal.run { pending().filter { match.label(it.account) }.forEach(::finish) }
         },
-        appContext.lengthPrefixedAccountStore(TRANSLATION_PREFERENCES_NAME, TRANSLATION_CHAT_KEY_PREFIX),
         appContext.lengthPrefixedAccountStore(WAVE_DISMISSAL_PREFERENCES_NAME, keyPrefix = ""),
         AccountResidueStore { match ->
             Nip55.removeAccountBindings(
@@ -149,19 +147,22 @@ internal fun WhiteNoiseAppState.accountResidueStores(): List<AccountResidueStore
     )
 
 /**
- * Removes the scoped values and the raw legacy keys of every owner [match] accepts. This suspends on the host
- * preference lock, so retention passes its account-list check as [current] instead of holding a monitor.
+ * Removes the scoped values and legacy keys of every owner [match] accepts. The separate translation file must be
+ * cleared before its canonical values and import markers. Retention supplies [current] to both commits.
  */
 internal suspend fun WhiteNoiseAppState.removeScopedSettings(
     match: AccountResidueMatch,
     current: () -> Boolean = { true },
-): Result<Unit> =
-    scopedSettings.removeOwners(
+): Result<Unit> {
+    val translation = removeLegacyTranslationChoices(match, current)
+    if (translation.isFailure) return translation
+    return scopedSettings.removeOwners(
         match = match,
         migrations = SCOPED_SETTINGS_MIGRATIONS.values,
         current = current,
         currentOwners = { scopedSettingOwners() },
     )
+}
 
 /**
  * Main-preference key prefixes followed by an account and then a fixed number of `:` segments. Every other key in

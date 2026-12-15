@@ -1,10 +1,13 @@
 package dev.ipf.whitenoise.android.translation
 
 import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.state.AccountResidueMatch
+import dev.ipf.whitenoise.android.state.AccountWipeCleanup
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.FailingScopedCommits
 import dev.ipf.whitenoise.android.state.ResolvedSetting
 import dev.ipf.whitenoise.android.state.ScopedPreferenceKey
 import dev.ipf.whitenoise.android.state.ScopedSettingsOwners
@@ -12,6 +15,8 @@ import dev.ipf.whitenoise.android.state.SettingOwner
 import dev.ipf.whitenoise.android.state.SettingScope
 import dev.ipf.whitenoise.android.state.SettingSource
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.accountWipeCleanupJournal
+import dev.ipf.whitenoise.android.state.clearWipedDrafts
 import dev.ipf.whitenoise.android.state.migrate
 import dev.ipf.whitenoise.android.state.migrateScopedSettings
 import dev.ipf.whitenoise.android.state.overrideCount
@@ -184,10 +189,50 @@ class TranslationScopedSettingsTest {
             val state = appState()
             assertTrue(state.translationChoiceForChat("account-a", GROUP).enabled)
 
-            legacy.edit().remove(chatKey("account-a")).commit()
             state.removeScopedSettings(AccountResidueMatch.departing(ownerA.label, ownerA.accountIdHex)).getOrThrow()
 
             assertFalse(state.translationChoiceForChat("account-a", GROUP).enabled)
+        }
+
+    /** A failed write to the legacy file keeps the confirmed wipe pending until it can retire the old choices. */
+    @Test
+    fun failedLegacyCleanupBlocksReuseOfTheWipedAccountLabel() =
+        runBlocking {
+            val oldKey = chatKey(ownerA.label)
+            val survivingKey = chatKey(ownerB.label)
+            legacy
+                .edit()
+                .putInt("privacy_notice_version", 1)
+                .putString(oldKey, "ON")
+                .putString(survivingKey, "ON")
+                .commit()
+            var fail = true
+            val failing = FailingScopedCommits(legacy) { fail }
+            val wrapped =
+                object : ContextWrapper(context) {
+                    override fun getApplicationContext(): Context = this
+
+                    override fun getSharedPreferences(
+                        name: String,
+                        mode: Int,
+                    ) = if (name == TRANSLATION_PREFERENCES_NAME) failing else super.getSharedPreferences(name, mode)
+                }
+            val state = appState(wrapped)
+            val journal = state.accountWipeCleanupJournal()
+            assertTrue(journal.record(AccountWipeCleanup(ownerA.label, ownerA.accountIdHex, removed = true)))
+
+            assertFalse(state.clearWipedDrafts(ownerA.label, reportFailure = false))
+            assertTrue(journal.hasRecord(ownerA.label))
+            assertTrue(legacy.contains(oldKey))
+
+            fail = false
+            val reopened = appState(wrapped)
+            assertTrue(reopened.clearWipedDrafts(ownerA.label, reportFailure = false))
+            assertFalse(journal.hasRecord(ownerA.label))
+            assertFalse(legacy.contains(oldKey))
+            assertTrue(legacy.contains(survivingKey))
+            assertFalse(reopened.translationChoiceForChat(ownerA.label, GROUP).enabled)
+            assertTrue(reopened.translationChoiceForChat(ownerB.label, GROUP).enabled)
         }
 
     /** Opt-ins saved before the provider notice import as Off; their languages survive. */
@@ -201,6 +246,7 @@ class TranslationScopedSettingsTest {
                 .putString(chatKey("account-a"), "ON")
                 .commit()
             val state = appState()
+            TranslationPreferences(context)
             assertEquals(TranslationChoice(false, "es"), state.translationChoiceForChat("account-a", GROUP))
             state.migrateScopedSettings().getOrThrow()
             assertEquals(ResolvedSetting(false, SettingSource.Chat, false), state.chat(ownerA).enabled)
@@ -304,9 +350,9 @@ class TranslationScopedSettingsTest {
         assertEquals(2, state.scopedSettings.overrideCount(ownerA, TRANSLATION_KEYS))
     }
 
-    private fun appState() =
+    private fun appState(appContext: Context = context) =
         WhiteNoiseAppState(
-            context = context,
+            context = appContext,
             draftStore = DraftStore(UiOtherFixtures.NoDrafts),
             accountIdHexResolver = { if (it == "account-b") "bb" else "aa" },
             accounts = listOf(UiOtherFixtures.account("account-a", "aa"), UiOtherFixtures.account("account-b", "bb")),

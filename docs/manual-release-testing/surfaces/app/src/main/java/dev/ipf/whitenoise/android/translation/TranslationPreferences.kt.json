@@ -4,9 +4,9 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "One-time reset of pre-notice automatic opt-ins",
+        "surface": "Per-chat outgoing translation language",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationPreferences.kt",
-        "anchor": "private fun resetLegacyAutomaticChoices(",
+        "anchor": "fun setOutgoingTarget(",
         "test_ids": [
           "SET-033",
           "SET-103"

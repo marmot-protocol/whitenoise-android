@@ -10,6 +10,15 @@
         "test_ids": [
           "SET-103"
         ]
+      },
+      {
+        "surface": "Pre-notice automatic opt-ins import as Off",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationLegacyImport.kt",
+        "anchor": "private fun resetPending(",
+        "test_ids": [
+          "SET-033",
+          "SET-103"
+        ]
       }
     ]
   },

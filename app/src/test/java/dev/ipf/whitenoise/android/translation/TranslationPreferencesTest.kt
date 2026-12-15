@@ -55,7 +55,7 @@ class TranslationPreferencesTest {
         assertTrue(TranslationPreferences(context).providerNoticeAccepted())
         assertTrue(isTranslationProviderNoticeAccepted(context))
         assertEquals(
-            setOf("privacy_notice_version", "composer_privacy_notice_version", "chat:7:account:group:outgoing"),
+            setOf("composer_privacy_notice_version", "chat:7:account:group:outgoing"),
             stored.all.keys,
         )
     }

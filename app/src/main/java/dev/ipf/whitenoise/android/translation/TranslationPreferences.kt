@@ -31,27 +31,6 @@ internal class TranslationPreferences(
             Context.MODE_PRIVATE,
         )
 
-    init {
-        resetLegacyAutomaticChoices()
-    }
-
-    /**
-     * Earlier previews enabled automatic translation without the provider logging notice. [TranslationLegacyImport]
-     * applies the same rule, so an import before or after this reset reads the same choices.
-     */
-    private fun resetLegacyAutomaticChoices() {
-        synchronized(TRANSLATION_PREFERENCES_LOCK) {
-            val noticeVersion = runCatching { preferences.getInt(PRIVACY_NOTICE_VERSION, 0) }.getOrDefault(0)
-            if (noticeVersion >= CURRENT_PRIVACY_NOTICE) return
-            val edit = preferences.edit().putInt(PRIVACY_NOTICE_VERSION, CURRENT_PRIVACY_NOTICE)
-            if (preferences.contains("global")) edit.putBoolean("global", false)
-            preferences.all.forEach { (key, value) ->
-                if (key.startsWith("chat:") && !key.endsWith(":target") && value == "ON") edit.putString(key, "OFF")
-            }
-            edit.apply()
-        }
-    }
-
     /**
      * The language this chat's composer last translated outgoing text into, or null until chosen. It is kept
      * apart from the incoming target: people usually read in their own language and write in the chat's.
@@ -102,7 +81,6 @@ internal class TranslationPreferences(
     }
 
     private companion object {
-        const val PRIVACY_NOTICE_VERSION = "privacy_notice_version"
         const val OUTGOING_SUFFIX = ":outgoing"
     }
 }

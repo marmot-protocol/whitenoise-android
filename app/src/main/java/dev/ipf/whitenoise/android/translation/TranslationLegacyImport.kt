@@ -1,12 +1,35 @@
 package dev.ipf.whitenoise.android.translation
 
+import dev.ipf.whitenoise.android.state.AccountResidueMatch
 import dev.ipf.whitenoise.android.state.BooleanSettingCodec
 import dev.ipf.whitenoise.android.state.LegacyImport
 import dev.ipf.whitenoise.android.state.ScopedPreferenceKey
+import dev.ipf.whitenoise.android.state.ScopedSettingsEdit
 import dev.ipf.whitenoise.android.state.ScopedSettingsMigration
 import dev.ipf.whitenoise.android.state.SettingOwner
 import dev.ipf.whitenoise.android.state.SettingScope
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.legacyPreferences
+import dev.ipf.whitenoise.android.state.lengthPrefixedAccount
+import dev.ipf.whitenoise.android.state.removeCommitted
 import java.util.Locale
+
+/** Retires an account's old translation choices and outgoing language under the same lock as scoped imports. */
+internal suspend fun WhiteNoiseAppState.removeLegacyTranslationChoices(
+    match: AccountResidueMatch,
+    current: () -> Boolean,
+): Result<Unit> {
+    val legacy = TranslationLegacyImport.migration.legacyPreferences(appContext) ?: return Result.success(Unit)
+    return scopedSettings.edit { _, _ ->
+        val keys =
+            legacy.all.keys.filter { key ->
+                lengthPrefixedAccount(key, TRANSLATION_CHAT_KEY_PREFIX)?.let(match::label) == true
+            }
+        if (keys.isEmpty() || !current()) return@edit null
+        legacy.removeCommitted(keys)
+        ScopedSettingsEdit()
+    }
+}
 
 /**
  * The incoming translation choices of [TRANSLATION_PREFERENCES_NAME], read only to import them into
@@ -17,9 +40,9 @@ import java.util.Locale
  */
 internal object TranslationLegacyImport {
     /**
-     * Imports the switch and language independently. Choices saved before the provider notice existed import as Off,
-     * as [TranslationPreferences] resets them. A language of the wrong type imports as an unusable code, so translation
-     * stays paused as before, and the malformed record stays; so does a malformed switch, which never enabled anything.
+     * Imports the switch and language independently. Choices saved before the provider notice existed import as Off.
+     * A language of the wrong type imports as an unusable code, so translation stays paused as before. Malformed
+     * records remain for diagnosis.
      */
     val migration =
         ScopedSettingsMigration(

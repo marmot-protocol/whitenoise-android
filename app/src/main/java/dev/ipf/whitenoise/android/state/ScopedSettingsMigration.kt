@@ -234,13 +234,15 @@ internal suspend fun ScopedSettingsStore.removeLegacyChat(
     }
 }
 
-/** Removes every present obsolete key in one write and reports a failed commit to the caller. */
-private fun SharedPreferences.removeCommitted(keys: Collection<String>) {
-    val present = keys.filter(::contains)
+/** Retires [keys] durably, restoring the memory copy on failure so a retry still sees them. */
+internal fun SharedPreferences.removeCommitted(keys: Collection<String>) {
+    val present = all.filterKeys { it in keys }
     if (present.isEmpty()) return
     val editor = edit()
-    present.forEach(editor::remove)
-    check(editor.commit()) { "legacy settings cleanup not saved" }
+    present.keys.forEach(editor::remove)
+    val saved = runCatching { editor.commit() }.getOrDefault(false)
+    if (!saved) runCatching { restoreScopedPreferenceValues(present) }
+    check(saved) { "legacy settings cleanup not saved" }
 }
 
 /** Decodes [raw] legacy values for the device or for one account. */

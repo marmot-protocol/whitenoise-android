@@ -170,15 +170,8 @@ internal class ScopedSettingsStore(
                     }.commit()
             }.getOrDefault(false)
         val touched = edit.removes + edit.puts.keys + edit.legacyPuts.keys
-        if (!saved) runCatching { restore(touched.associateWith(raw::get)) }
+        if (!saved) runCatching { preferences.restoreScopedPreferenceValues(touched.associateWith(raw::get)) }
         return saved
-    }
-
-    /** SharedPreferences applies an edit to memory before a failed disk write reports it; put the old values back. */
-    private fun restore(previous: Map<String, Any?>) {
-        val editor = preferences.edit()
-        previous.forEach { (key, value) -> if (value == null) editor.remove(key) else editor.putTyped(key, value) }
-        editor.commit()
     }
 
     /** Publishes the values of a durable commit to flow observers and, as one view, to Compose readers. */
@@ -224,7 +217,15 @@ private fun SharedPreferences.Editor.putTyped(
         is Int -> putInt(key, value)
         is Long -> putLong(key, value)
         is Float -> putFloat(key, value)
+        is Set<*> -> putStringSet(key, value.filterIsInstance<String>().toSet())
     }
+}
+
+/** SharedPreferences updates its memory copy before reporting a failed disk write; put the [previous] values back. */
+internal fun SharedPreferences.restoreScopedPreferenceValues(previous: Map<String, Any?>) {
+    val editor = edit()
+    previous.forEach { (key, value) -> if (value == null) editor.remove(key) else editor.putTyped(key, value) }
+    editor.commit()
 }
 
 /** The `ss1:` string values among [raw]. */
