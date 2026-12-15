@@ -188,6 +188,14 @@
         "test_ids": [
           "CON-074"
         ]
+      },
+      {
+        "surface": "Composer height during keyboard handoff",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerBar.kt",
+        "anchor": "val bottomInset by rememberComposerBottomInset(",
+        "test_ids": [
+          "MSG-007"
+        ]
       }
     ]
   },

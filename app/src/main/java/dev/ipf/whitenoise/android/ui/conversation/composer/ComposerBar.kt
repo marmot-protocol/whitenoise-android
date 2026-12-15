@@ -834,14 +834,8 @@ internal fun ComposerBar(
             .windowInsetsPadding(navigationInsets.only(WindowInsetsSides.Horizontal)),
     ) {
         val statusBarTop = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
-        val appliesImePadding = composerBottomClusterAppliesImePadding(showEmojiPane = showEmojiPane)
         val boundedHeight = if (maxHeight == Dp.Infinity) configuration.screenHeightDp.dp else maxHeight
-        val bottomInset =
-            with(density) {
-                val navigationBottom = navigationInsets.getBottom(this).toDp()
-                val imeBottom = imeTargetInsets.getBottom(this).toDp()
-                if (appliesImePadding) maxOf(imeBottom, navigationBottom) else navigationBottom
-            }
+        val bottomInset by rememberComposerBottomInset(showEmojiPane, usesScaffoldHold = maxHeight != Dp.Infinity)
         val compactMeasurementWidth =
             with(density) { maxWidth - (2 * ComposerViewportHorizontalPadding.roundToPx()).toDp() }
                 .coerceAtLeast(0.dp)
