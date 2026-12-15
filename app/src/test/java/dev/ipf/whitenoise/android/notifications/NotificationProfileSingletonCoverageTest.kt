@@ -119,7 +119,7 @@ class NotificationProfileSingletonCoverageTest {
         ): SharedPreferences {
             loaderThreads += Thread.currentThread()
             loading.countDown()
-            release.await(WAIT_SECONDS, TimeUnit.SECONDS)
+            release.await()
             return super.getSharedPreferences("stalled.$name", mode)
         }
     }
