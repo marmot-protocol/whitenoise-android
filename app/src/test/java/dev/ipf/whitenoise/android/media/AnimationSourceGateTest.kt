@@ -68,6 +68,24 @@ class AnimationSourceGateTest {
         assertEquals(2, nativeCalls)
     }
 
+    @Test
+    fun viewerGifChokepointAdmitsOnlyValidGifsWithinViewerWorkBudget() {
+        var nativeCalls = 0
+        val viewerGif = { bytes: ByteArray ->
+            decodeAdmittedViewerGifAnimation(bytes) { "drawable".also { nativeCalls++ } }
+        }
+        val playable = gif(width = 498, height = 282, frames = List(256) { gifFrame() })
+        val missingTrailer = gif(width = 498, height = 282, frames = List(256) { gifFrame() }, trailer = false)
+        val overCeiling = gif(width = 498, height = 282, frames = List(269) { gifFrame() })
+        assertNull(viewerGif(missingTrailer))
+        assertNull(viewerGif(overCeiling))
+        assertNull(viewerGif(animatedWebp()))
+        assertNull(viewerGif(PNG_SIGNATURE + ByteArray(16)))
+        assertEquals(0, nativeCalls)
+        assertEquals("drawable", viewerGif(playable))
+        assertEquals(1, nativeCalls)
+    }
+
     private fun dispatch(
         bytes: ByteArray,
         animatedResult: String?,

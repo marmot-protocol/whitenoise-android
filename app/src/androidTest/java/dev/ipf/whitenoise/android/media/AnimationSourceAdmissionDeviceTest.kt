@@ -266,6 +266,122 @@ class AnimationSourceAdmissionDeviceTest {
         }
 
     /**
+     * Exercises #5365 on a real device: the reported 498x282x256 GIF and near-ceiling 498x282x268 and
+     * 2048x2048x9 GIFs stay refused by automatic preview, play changing frames through the isolated worker
+     * under the viewer budget, complete once without restarting, retire on cancellation, and refuse >36Mi
+     * or trailer-truncated GIFs.
+     */
+    @Test
+    fun viewerBudgetGifPlaysOnceThroughIsolatedWorkerAndRetires() {
+        val instrumentation =
+            androidx.test.platform.app.InstrumentationRegistry
+                .getInstrumentation()
+        dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
+            .install(instrumentation.targetContext)
+
+        val reportedGif = multiFrameGif(screenWidth = 498, screenHeight = 282, frameCount = 256, delayCs = 2)
+        val nearCeilingGif = multiFrameGif(screenWidth = 498, screenHeight = 282, frameCount = 268, delayCs = 2)
+        val exactCeilingShortGif = multiFrameGif(screenWidth = 2048, screenHeight = 2048, frameCount = 9, delayCs = 2)
+        val overCeilingGif = multiFrameGif(screenWidth = 498, screenHeight = 282, frameCount = 269, delayCs = 2)
+        val missingTrailerGif = reportedGif.copyOf(reportedGif.size - 1)
+
+        // Automatic preview refuses all over-32Mi GIFs; viewer GIF budget refuses >36Mi and missing-trailer.
+        for (source in listOf(reportedGif, nearCeilingGif, exactCeilingShortGif, overCeilingGif, missingTrailerGif)) {
+            assertEquals(
+                AnimationSourceAdmission.Refused(AnimationSourceRefusal.WorkLimit),
+                admitAnimationSource(source),
+            )
+            assertNull(MediaPipeline.decodeAnimatedDrawable(source))
+            assertNull(MediaPipeline.decodeViewerAnimatedDrawable(source))
+        }
+        assertNull(decodeViewerGifPlaybackDrawable(overCeilingGif))
+        assertNull(decodeViewerGifPlaybackDrawable(missingTrailerGif))
+
+        // 1. Reported 498x282x256 GIF: measure first-frame latency, changing pixels, PSS, and mid-play cancellation.
+        assertViewerGifPlaybackMetrics(instrumentation, "498x282x256", reportedGif, expectSinglePassComplete = false)
+        // 2. Near-ceiling 498x282x268 GIF: verify first-frame latency, changing pixels, and clean cancellation.
+        assertViewerGifPlaybackMetrics(instrumentation, "498x282x268", nearCeilingGif, expectSinglePassComplete = false)
+        // 3. Exact 36 Mi ceiling (2048x2048x9): verify single-pass auto-completion fires PlaybackCompleted and retires.
+        assertViewerGifPlaybackMetrics(
+            instrumentation,
+            "2048x2048x9",
+            exactCeilingShortGif,
+            expectSinglePassComplete = true,
+        )
+    }
+
+    private fun assertViewerGifPlaybackMetrics(
+        instrumentation: android.app.Instrumentation,
+        label: String,
+        source: ByteArray,
+        expectSinglePassComplete: Boolean,
+    ) {
+        assertTrue(
+            "Previous isolated animation must retire before $label starts",
+            dev.ipf.whitenoise.android.media.sandbox.IsolatedAnimationSession
+                .awaitIdleForTest(),
+        )
+        val startedNs = System.nanoTime()
+        val animated = requireNotNull(decodeViewerGifPlaybackDrawable(source)) as IsolatedAnimationDrawable
+        val firstFrameMs = (System.nanoTime() - startedNs) / 1_000_000L
+        val pixels = Bitmap.createBitmap(animated.intrinsicWidth, animated.intrinsicHeight, Bitmap.Config.ARGB_8888)
+        try {
+            val worker = requireNotNull(dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder.lastIsolation)
+            assertTrue(worker.isolated && !worker.internetGranted && !worker.runtimeInitialized)
+            assertTrue(worker.uid != android.os.Process.myUid())
+            instrumentation.runOnMainSync { animated.start() }
+            assertChangingPixels(animated, pixels)
+            val appPssKiB =
+                android.os.Debug
+                    .MemoryInfo()
+                    .also(android.os.Debug::getMemoryInfo)
+                    .totalPss
+            if (expectSinglePassComplete) {
+                val reason = runBlocking { kotlinx.coroutines.withTimeout(5_000L) { animated.awaitTermination() } }
+                assertEquals(AnimationTermination.PlaybackCompleted, reason)
+            }
+            println(
+                "VIEWER_GIF_BUDGET_METRIC label=$label bytes=${source.size} " +
+                    "width=${animated.intrinsicWidth} height=${animated.intrinsicHeight} " +
+                    "firstFrameMs=$firstFrameMs appPssKiB=$appPssKiB " +
+                    "presentedFrames=${animated.presentedFrame} singlePassDone=$expectSinglePassComplete",
+            )
+        } finally {
+            instrumentation.runOnMainSync { animated.close() }
+            pixels.recycle()
+        }
+        assertTrue(
+            "Isolated worker must retire cleanly after $label",
+            dev.ipf.whitenoise.android.media.sandbox.IsolatedAnimationSession
+                .awaitIdleForTest(),
+        )
+    }
+
+    private fun multiFrameGif(
+        screenWidth: Int,
+        screenHeight: Int,
+        frameCount: Int,
+        delayCs: Int,
+    ): ByteArray {
+        val out = ByteArrayOutputStream()
+        out.write("GIF89a".encodeToByteArray())
+        out.write(byteArrayOf((screenWidth and 0xff).toByte(), (screenWidth shr 8).toByte()))
+        out.write(byteArrayOf((screenHeight and 0xff).toByte(), (screenHeight shr 8).toByte()))
+        out.write(byteArrayOf(0x80.toByte(), 0, 0))
+        out.write(byteArrayOf(0xff.toByte(), 0, 0, 0, 0, 0xff.toByte()))
+        out.write(byteArrayOf(0x21, 0xff.toByte(), 0x0b))
+        out.write("NETSCAPE2.0".encodeToByteArray())
+        out.write(byteArrayOf(3, 1, 0, 0, 0))
+        val redFrame = frame(colorIndex = 0, delayCs = delayCs)
+        val blueFrame = frame(colorIndex = 1, delayCs = delayCs)
+        repeat(frameCount) { index ->
+            out.write(if (index % 2 == 0) redFrame else blueFrame)
+        }
+        out.write(0x3b)
+        return out.toByteArray()
+    }
+
+    /**
      * A looping two-frame GIF: a [screenWidth] x 1 logical screen, a two-colour
      * global palette and two 1 x 1 frames at the origin with 100 ms delays. Each
      * frame's LZW stream is clear (4), one colour index, end (5) at code size 2.
@@ -279,8 +395,21 @@ class AnimationSourceAdmissionDeviceTest {
         return screen + palette + loop + frame(colorIndex = 0) + frame(colorIndex = 1) + byteArrayOf(0x3b)
     }
 
-    private fun frame(colorIndex: Int): ByteArray {
-        val control = byteArrayOf(0x21, 0xf9.toByte(), 4, 0, 10, 0, 0, 0)
+    private fun frame(
+        colorIndex: Int,
+        delayCs: Int = 10,
+    ): ByteArray {
+        val control =
+            byteArrayOf(
+                0x21,
+                0xf9.toByte(),
+                4,
+                0,
+                (delayCs and 0xff).toByte(),
+                (delayCs shr 8).toByte(),
+                0,
+                0,
+            )
         val descriptor = byteArrayOf(0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0)
         val packed = 4 or (colorIndex shl 3) or (5 shl 6)
         return control + descriptor + byteArrayOf(2, 2, (packed and 0xff).toByte(), (packed shr 8).toByte(), 0)

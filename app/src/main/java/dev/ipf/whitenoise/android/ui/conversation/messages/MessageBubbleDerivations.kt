@@ -242,4 +242,23 @@ internal fun messageBubbleTtsLinkTapCoordinator(
                 .toLong(),
     )
 
+/**
+ * Whether [item] may be sent to automatic offline translation without an explicit per-message tap.
+ * Own sends, read-only previews and disappearing messages stay manual-only so ephemeral plaintext
+ * does not cross the AIDL boundary automatically.
+ */
+internal fun messageBubbleAutomaticTranslationEligible(
+    item: TimelineMessage,
+    mine: Boolean,
+    readOnly: Boolean,
+): Boolean = !mine && !readOnly && !isDisappearingTimelineMessage(item)
+
+/** Whether [item] carries any disappearing-message retention policy or expiry deadline. */
+private fun isDisappearingTimelineMessage(item: TimelineMessage): Boolean =
+    item.record.retentionExpiresAt?.let { it > 0uL } == true ||
+        item.record.retentionSeconds?.let { it > 0uL } == true ||
+        item.projected?.retentionExpiresAt?.let { it > 0uL } == true ||
+        item.projected?.retentionSeconds?.let { it > 0uL } == true ||
+        item.retentionAtSendSeconds?.let { it > 0uL } == true
+
 private const val CHAT_MESSAGE_KIND = 9uL
