@@ -83,12 +83,13 @@ internal fun BubbleColorsPage(
     val theme = currentBubbleTheme()
     val parent = request.parent.value.pair(theme)
     val initial = request.explicit?.pair(theme)
-    var custom by rememberSaveable { mutableStateOf(initial != null) }
-    var mine by rememberSaveable { mutableStateOf((initial ?: parent).mine) }
-    var other by rememberSaveable { mutableStateOf((initial ?: parent).other) }
-    var revision by rememberSaveable { mutableIntStateOf(0) }
-    var mineValid by rememberSaveable { mutableStateOf(true) }
-    var otherValid by rememberSaveable { mutableStateOf(true) }
+    // A new theme or stored value starts a fresh draft; local edits never leak between them.
+    var custom by rememberSaveable(theme, initial, parent) { mutableStateOf(initial != null) }
+    var mine by rememberSaveable(theme, initial, parent) { mutableStateOf((initial ?: parent).mine) }
+    var other by rememberSaveable(theme, initial, parent) { mutableStateOf((initial ?: parent).other) }
+    var revision by rememberSaveable(theme, initial, parent) { mutableIntStateOf(0) }
+    var mineValid by rememberSaveable(theme, initial, parent) { mutableStateOf(true) }
+    var otherValid by rememberSaveable(theme, initial, parent) { mutableStateOf(true) }
     val draft = BubbleColorPair(mine, other).takeIf { custom }
     val fills = themeBubbleFills(theme)
     SettingsScaffold(

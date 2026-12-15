@@ -3,8 +3,8 @@ package dev.ipf.whitenoise.android.state
 import java.util.Locale
 
 /**
- * Bubble colours older versions stored as one opaque ARGB Long per key, read only to import them into
- * [BUBBLE_COLORS_SETTING]: `bubble_color_global:<theme>:<side>` for the device,
+ * Bubble colours older versions stored in the main SharedPreferences file as one opaque ARGB Long per key, read only
+ * to import them into [BUBBLE_COLORS_SETTING]: `bubble_color_global:<theme>:<side>` for the device,
  * `bubble_color_global:<trimmedAccount>:<theme>:<side>` for an account and
  * `bubble_color_chat:<trimmedAccount>:<lowercaseGroupId>:<side>` for a chat. Every account whose label trims to a
  * key's label read that key, so each of them keeps its colours. A chat's colours applied in every theme, and a side

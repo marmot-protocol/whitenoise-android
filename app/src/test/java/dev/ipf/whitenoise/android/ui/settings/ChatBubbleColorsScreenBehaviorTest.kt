@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import android.content.Context
+import android.os.Looper
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
@@ -27,10 +28,9 @@ import dev.ipf.whitenoise.android.state.SettingScope
 import dev.ipf.whitenoise.android.state.SettingSource
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.bubbleColorsForDevice
-import dev.ipf.whitenoise.android.state.saveSetting
+import dev.ipf.whitenoise.android.state.updateSetting
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
@@ -38,7 +38,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.util.concurrent.TimeUnit
 
 /** Behaviour contract of the bubble colour page: Default first, one theme's pair saved per level, Back discards. */
 @RunWith(RobolectricTestRunner::class)
@@ -74,7 +76,7 @@ class ChatBubbleColorsScreenBehaviorTest {
         composeRule.onNode(swatch("#15803D", "other")).performScrollTo().performClick()
         composeRule.onNodeWithTag(DEFAULT).assertIsNotSelected()
         composeRule.onNodeWithTag(SAVE).assertIsEnabled().performClick()
-        composeRule.waitUntil { device()?.pair(BubbleTheme.Light) == BubbleColorPair(RED, GREEN) }
+        awaitDevice { it?.pair(BubbleTheme.Light) == BubbleColorPair(RED, GREEN) }
         composeRule.runOnIdle { assertEquals(1, backCount) }
     }
 
@@ -89,7 +91,7 @@ class ChatBubbleColorsScreenBehaviorTest {
             .performClick()
             .assertIsSelected()
         composeRule.onNodeWithTag(SAVE).assertIsEnabled().performClick()
-        composeRule.waitUntil { device() == null }
+        awaitDevice { it == null }
     }
 
     /** A level without its own colours shows its parent's, and a change keeps the parent's other themes. */
@@ -132,7 +134,7 @@ class ChatBubbleColorsScreenBehaviorTest {
         composeRule.onNode(swatch("#B91C1C", "mine")).performScrollTo().performClick()
         composeRule.onNode(swatch("#15803D", "other")).performScrollTo().performClick()
         composeRule.onNodeWithTag(SAVE).assertIsEnabled().performClick()
-        composeRule.waitUntil { device()?.pair(BubbleTheme.Amoled) == BubbleColorPair(RED, GREEN) }
+        awaitDevice { it?.pair(BubbleTheme.Amoled) == BubbleColorPair(RED, GREEN) }
         composeRule.runOnIdle { assertEquals(BubbleColorPair(PURPLE, null), device()?.pair(BubbleTheme.Light)) }
     }
 
@@ -152,8 +154,24 @@ class ChatBubbleColorsScreenBehaviorTest {
 
     private fun device(): BubbleColors? = appState.bubbleColorsForDevice().explicitValue
 
+    /** Saves through the app's mutation scope, as the page does, and waits for the commit. */
     private fun saveDevice(colors: BubbleColors) {
-        runBlocking { appState.saveSetting(BUBBLE_COLORS_SETTING, SettingScope.Device, colors).getOrThrow() }
+        appState.updateSetting(BUBBLE_COLORS_SETTING, SettingScope.Device, colors)
+        awaitDevice { it == colors }
+    }
+
+    /**
+     * Runs the main looper until the device's stored colours satisfy [done]. A save resumes on Main after its commit,
+     * so blocking Main instead would deadlock once a host setting save, such as the theme set in [setUp], holds the
+     * shared commit lock.
+     */
+    private fun awaitDevice(done: (BubbleColors?) -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(SAVE_TIMEOUT_SECONDS)
+        while (!done(device())) {
+            shadowOf(Looper.getMainLooper()).idle()
+            check(System.nanoTime() < deadline) { "the device colours were not saved" }
+            Thread.sleep(2)
+        }
     }
 
     /** Renders the device's page from Appearance, counting Back calls. */
@@ -195,5 +213,6 @@ class ChatBubbleColorsScreenBehaviorTest {
         const val GREEN = 0xFF15803DL
         const val TEAL = 0xFF0E7490L
         const val PURPLE = 0xFF6D28D9L
+        const val SAVE_TIMEOUT_SECONDS = 10L
     }
 }
