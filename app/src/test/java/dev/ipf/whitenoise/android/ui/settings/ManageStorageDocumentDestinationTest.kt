@@ -37,6 +37,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -159,34 +160,25 @@ class ManageStorageDocumentDestinationTest {
             }
         lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
 
-        val initialCheck = CountDownLatch(1)
-        treeAccess.onChecked = { initialCheck.countDown() }
-        var latestState: StorageDocumentDestinationState? = null
+        val latestState = AtomicReference<StorageDocumentDestinationState>()
         composeRule.setUiOtherContent {
             CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
                 val current = rememberStorageDocumentDestinationState(treeAccess)
-                SideEffect { latestState = current }
+                SideEffect { latestState.set(current) }
             }
         }
-        composeRule.waitForIdle()
-        assertTrue(initialCheck.await(5, TimeUnit.SECONDS))
-        composeRule.waitForIdle()
-        val initialState = checkNotNull(latestState)
-        assertEquals(DocumentSaveDestinationMode.CHOSEN_FOLDER, initialState.preference.mode)
-        assertFalse(initialState.folderAccessLost)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            val current = latestState.get() ?: return@waitUntil false
+            current.preference.mode == DocumentSaveDestinationMode.CHOSEN_FOLDER && !current.folderAccessLost
+        }
         val checksBeforePause = treeAccess.accessibilityChecks
 
         composeRule.runOnIdle { lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE) }
-        val resumeCheck = CountDownLatch(1)
         treeAccess.accessible = false
-        treeAccess.onChecked = { resumeCheck.countDown() }
         composeRule.runOnIdle { lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME) }
-        composeRule.waitForIdle()
-        assertTrue(resumeCheck.await(5, TimeUnit.SECONDS))
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000) { latestState.get()?.folderAccessLost == true }
 
         assertTrue(treeAccess.accessibilityChecks > checksBeforePause)
-        assertTrue(checkNotNull(latestState).folderAccessLost)
     }
 
     @Test
