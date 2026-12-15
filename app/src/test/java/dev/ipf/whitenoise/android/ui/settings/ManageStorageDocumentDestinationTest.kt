@@ -24,6 +24,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveDestinationP
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveDestinationPreferences
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentTreeAccess
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
+import dev.ipf.whitenoise.android.ui.waitUntilIdleLooper
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -167,8 +168,8 @@ class ManageStorageDocumentDestinationTest {
                 SideEffect { latestState.set(current) }
             }
         }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            val current = latestState.get() ?: return@waitUntil false
+        composeRule.waitUntilIdleLooper {
+            val current = latestState.get() ?: return@waitUntilIdleLooper false
             current.preference.mode == DocumentSaveDestinationMode.CHOSEN_FOLDER && !current.folderAccessLost
         }
         val checksBeforePause = treeAccess.accessibilityChecks
@@ -176,7 +177,7 @@ class ManageStorageDocumentDestinationTest {
         composeRule.runOnIdle { lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE) }
         treeAccess.accessible = false
         composeRule.runOnIdle { lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME) }
-        composeRule.waitUntil(timeoutMillis = 5_000) { latestState.get()?.folderAccessLost == true }
+        composeRule.waitUntilIdleLooper { latestState.get()?.folderAccessLost == true }
 
         assertTrue(treeAccess.accessibilityChecks > checksBeforePause)
     }
