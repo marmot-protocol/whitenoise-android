@@ -1,21 +1,10 @@
 package dev.ipf.whitenoise.android.translation
 
-import dev.ipf.whitenoise.android.state.ResolvedSetting
 import dev.ipf.whitenoise.android.state.SettingScope
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.resolveSetting
 import dev.ipf.whitenoise.android.state.settingOwner
 import dev.ipf.whitenoise.android.state.updateSetting
-
-/** Automatic incoming translation at one scope: the switch and the target language, each with its source. */
-internal data class TranslationSettings(
-    val enabled: ResolvedSetting<Boolean>,
-    val target: ResolvedSetting<String>,
-) {
-    /** The choice automatic translation uses; a target outside the catalog pauses it instead of substituting. */
-    val choice: TranslationChoice
-        get() = TranslationChoice(enabled.value, usableTarget(target.value))
-}
 
 /** Whether [target] is a reviewed engine target, or null when a saved code left the catalog and needs a new choice. */
 internal fun usableTarget(target: String): String? = target.takeIf(OfflineTranslatorLanguageCatalog::supportsTarget)
