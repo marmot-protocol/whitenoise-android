@@ -14,14 +14,17 @@ internal fun <T : Any> WhiteNoiseAppState.settingForAccount(
     return resolveSetting(key, SettingScope.Account(owner))
 }
 
-/** [key] in chat [groupIdHex] of [accountRef]; before that account loads, only the device value applies. */
+/**
+ * [key] in chat [groupIdHex] of [accountRef]. Before that account loads, or after it leaves, only the device value
+ * applies and the chat has no explicit value of its own, so its row and picker show the inherited device value.
+ */
 internal fun <T : Any> WhiteNoiseAppState.settingForChat(
     key: SettingKey<T>,
     groupIdHex: String,
     accountRef: String?,
 ): ResolvedSetting<T> {
-    val scope = settingOwner(accountRef)?.let { SettingScope.Chat(it, groupIdHex) } ?: Device
-    return resolveSetting(key, scope)
+    val owner = settingOwner(accountRef) ?: return resolveSetting(key, Device).copy(explicitValue = null)
+    return resolveSetting(key, SettingScope.Chat(owner, groupIdHex))
 }
 
 /** What a chat's Default follows: [accountRef]'s value, or the device's before that account loads. */

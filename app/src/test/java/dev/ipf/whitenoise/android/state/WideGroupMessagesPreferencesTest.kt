@@ -112,6 +112,18 @@ class WideGroupMessagesPreferencesTest {
             assertEquals(ResolvedSetting(false, SettingSource.Factory, null), state.wideGroupMessagesForChat("group-1"))
         }
 
+    /** A chat of an account not in the list inherits the device value, without claiming it as its own choice. */
+    @Test
+    fun chatOfUnloadedAccountInheritsTheDeviceValue() {
+        val state = appState()
+        state.save(SettingScope.Device, true)
+
+        assertEquals(
+            ResolvedSetting(true, SettingSource.Device, null),
+            state.wideGroupMessagesForChat("group-1", accountRef = "account-c"),
+        )
+    }
+
     /** A save queued for an account that has left the account list writes nothing for it. */
     @Test
     fun saveForDepartedAccountIsDropped() {
@@ -137,6 +149,7 @@ class WideGroupMessagesPreferencesTest {
         assertFalse(mainPreferenceAccountKey(WideGroupMessagesPreferences.KEY_GLOBAL_DEFAULT, departingA))
     }
 
+    /** Two loaded accounts, account-a active, over the test preferences. */
     private fun appState() =
         WhiteNoiseAppState(
             context = context,
@@ -147,11 +160,13 @@ class WideGroupMessagesPreferencesTest {
             profileReader = { null },
         )
 
+    /** The settings owner [label] with account ID [id]. */
     private fun owner(
         label: String,
         id: String,
     ) = SettingOwner(label, id)
 
+    /** Saves [value] at [scope] and waits for the commit. */
     private fun WhiteNoiseAppState.save(
         scope: SettingScope,
         value: Boolean,
