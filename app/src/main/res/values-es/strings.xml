@@ -486,7 +486,7 @@
     <string name="forward_blocked_failed">Reintenta subir el archivo adjunto antes de reenviarlo</string>
     <string name="forward_blocked_malformed">No se puede reenviar este archivo adjunto</string>
     <string name="forward_blocked_expired">Este archivo adjunto ha caducado</string>
-    <string name="forward_blocked_unavailable">Descarga este archivo adjunto antes de reenviarlo</string>
+    <string name="forward_blocked_unavailable">Descarga primero</string>
     <string name="forward_blocked_restricted">No se permite reenviar este archivo adjunto</string>
     <string name="forward_blocked_unsupported">No se puede reenviar este mensaje</string>
     <string name="forward_blocked_too_long">Este mensaje es demasiado largo para reenviarlo</string>

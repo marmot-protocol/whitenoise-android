@@ -47,12 +47,6 @@ internal fun mediaViewerMenuItems(
         }
     }
 
-/** Reports whether a share or forwarding callback makes the bottom action row applicable. */
-internal fun hasViewerBottomActions(
-    onShare: (() -> Unit)?,
-    onForwardMessage: (() -> Unit)?,
-): Boolean = onShare != null || onForwardMessage != null
-
 /** Allows reuse of prepared pixels unless animation promotion or a confirmed replacement needs fresh source work. */
 internal fun reusableViewerPresentation(
     presentation: DecodedAttachmentPresentation?,

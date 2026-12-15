@@ -141,6 +141,29 @@ class ProfileBannerControlTest {
         composeRule.onNodeWithText(app.getString(R.string.profile_banner_placeholder)).assertIsDisplayed()
     }
 
+    /** A late owner must retry the same banner URL so MDK can check the correct profile. */
+    @Test fun bannerRetriesWhenTheOwnerBecomesAvailable() {
+        var owner by mutableStateOf<String?>(null)
+        val requests = mutableListOf<String?>()
+        composeRule.setUiOtherContent {
+            val profile = owner
+            ProfileBannerControl(
+                bannerUrl = "https://example.com/late-owner.jpg",
+                isValid = true,
+                isUploading = false,
+                owner = profile,
+                imageLoader = { _, _ ->
+                    requests += profile
+                    null
+                },
+                onClick = {},
+            )
+        }
+        composeRule.runOnIdle { owner = "peer" }
+        composeRule.waitForIdle()
+        assertEquals(listOf(null, "peer"), requests)
+    }
+
     /** A 3x device asks the loader for the physical width it draws, not for the avatar cap (#2762). */
     @Test
     @Config(qualifiers = "en-w360dp-h780dp-xxhdpi")

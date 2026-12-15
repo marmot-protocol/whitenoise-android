@@ -3,14 +3,9 @@ package dev.ipf.whitenoise.android.media
 import android.os.Process
 import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
-import dev.ipf.marmotkit.AttachmentAcquisitionModeFfi
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
-import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.MarmotAndroid
-import dev.ipf.marmotkit.MarmotOptions
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
-import dev.ipf.marmotkit.RelayPolicyFfi
-import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.whitenoise.android.state.AttachmentTransferRequest
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -91,16 +86,7 @@ internal object MatrixAttachmentProbe {
         val restartSession = arguments.getString("fixtureRestartSession")
         val root = RestartAttachmentRetentionProbe.createRoot(context, role, restartSession)
         val relays = listOf("ws://127.0.0.1:$relayPort")
-        val marmot =
-            Marmot.newWithConfiguration(
-                root.absolutePath,
-                relays,
-                MarmotOptions(
-                    deployment = marmotDeploymentWhiteNoise(),
-                    relayPolicy = RelayPolicyFfi.ALLOW_LOOPBACK_RELAYS_AND_BLOBS,
-                    attachmentAcquisitionMode = AttachmentAcquisitionModeFfi.HOST_MANAGED,
-                ),
-            )
+        val marmot = FixtureSession.openMarmot(root, relays, blobPort)
         val session = FixtureSession(context, root, marmot, relays, blobPort)
         try {
             withTimeout(DEADLINE_MILLIS) {

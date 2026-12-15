@@ -31,6 +31,10 @@ internal data class GroupAvatarPresentation(
     val readOriginalBytes: (suspend () -> ByteArray?)? = null,
     val animationKey: String? = null,
     val groupAnimation: GroupAvatarAnimation? = null,
+    /** Only a group's explicitly selected legacy URL can bypass profile attribution. */
+    val legacyPublicUrl: Boolean = false,
+    /** Peer who owns a fallback profile URL, independent of the group seed and follow badge. */
+    val profileOwner: String? = null,
     /**
      * The worker domain for loading [pictureUrl]: single-use for a group's URL picture, whose host chooses its bytes,
      * and the public profiles for a person's published picture. A private contact handle decodes in its own domain.
@@ -159,6 +163,13 @@ internal fun durableGroupPictureDomain(
         accountRef,
         group.groupIdHex,
     )
+
+/** Only use the peer's profile when neither the group URL nor a decrypted group picture takes priority. */
+internal fun fallbackProfileUrl(
+    fallback: String?,
+    legacyUrl: String?,
+    encryptedImage: ImageBitmap?,
+): String? = fallback?.takeIf { legacyUrl == null && encryptedImage == null }
 
 /**
  * The worker domain of a legacy presentation's URL: a group's URL picture has host-chosen bytes, so it decodes

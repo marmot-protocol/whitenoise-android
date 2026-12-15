@@ -11,6 +11,7 @@ import androidx.core.app.Person
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.toBitmap
+import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -102,6 +103,29 @@ class NotificationGroupPictureSourcesTest {
         assertEquals(Color.BLUE, identityPixel(liveCard()))
         assertEquals(Color.GREEN, pixel(lastMessagePerson(liveCard())))
         assertTrue(liveCard().flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+    }
+
+    /** Cold profile URLs need the sender and receiver, while the group URL must stay on its own path. */
+    @Test fun firstEnrichmentKeepsSenderPolicySeparateFromTheGroupPicture() {
+        val update = group()
+        val groupUrl = "https://example.com/cold-group.png"
+        val fetched = java.util.concurrent.ConcurrentHashMap<String, Triple<String?, String?, Boolean>>()
+        var enrichment: (suspend () -> Unit)? = null
+        val presenter = presenter(resolver = null, launcher = { enrichment = it })
+        AvatarImageLoader.clear()
+        AvatarImageLoader.attachScopedFetcher { viewer, owner, url, _, publicUrl ->
+            fetched[url] = Triple(viewer, owner, publicUrl)
+            null
+        }
+        try {
+            show(presenter, update, senderUrl = PICTURE_URL, conversationUrl = groupUrl)
+            runBlocking { checkNotNull(enrichment).invoke() }
+            assertEquals(Triple(update.accountRef, update.sender.accountIdHex, false), fetched[PICTURE_URL])
+            assertEquals(Triple(null, null, true), fetched[groupUrl])
+        } finally {
+            AvatarImageLoader.resetProfileImageFetcherForTests()
+            AvatarImageLoader.clear()
+        }
     }
 
     /**
@@ -365,7 +389,7 @@ class NotificationGroupPictureSourcesTest {
     /** Builds a presenter whose posts, avatar resolution and contact pictures the scenario controls. */
     private fun presenter(
         posts: MutableList<Notification> = mutableListOf(),
-        resolver: suspend (String?) -> Bitmap? = { null },
+        resolver: (suspend (String?) -> Bitmap?)? = { null },
         launcher: (suspend () -> Unit) -> Unit = { error("ready pictures must not launch enrichment") },
         contactAvatar: (String, String) -> Pair<Boolean, Bitmap?> = { _, _ -> false to null },
         shortcutPublisher: (ShortcutInfoCompat) -> Unit = { ShortcutManagerCompat.pushDynamicShortcut(context, it) },

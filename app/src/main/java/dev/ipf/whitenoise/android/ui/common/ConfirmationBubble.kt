@@ -59,11 +59,21 @@ internal fun TransientNotice.rendersAsAnchoredOverlay(
     overlayInformation: Boolean,
     context: Context? = null,
 ): Boolean =
+    kind.canShowBubble(overlayInformation, hasDetail = detail != null) {
+        context?.let(title::resolve) ?: (title as? AppText.Plain)?.value
+    }
+
+/** Both screen and media hosts keep long recovery instructions out of the three-line bubble. */
+internal inline fun TransientNoticeKind.canShowBubble(
+    overlayInformation: Boolean,
+    hasDetail: Boolean,
+    title: () -> String?,
+): Boolean =
     when {
-        kind == TransientNoticeKind.Confirmation -> true
-        !overlayInformation || kind != TransientNoticeKind.Information || detail != null -> false
+        this == TransientNoticeKind.Confirmation -> true
+        !overlayInformation || this != TransientNoticeKind.Information || hasDetail -> false
         else -> {
-            val resolved = (context?.let(title::resolve) ?: (title as? AppText.Plain)?.value)?.trim()
+            val resolved = title()?.trim()
             resolved != null &&
                 '\n' !in resolved &&
                 resolved.codePointCount(0, resolved.length) <= COMPACT_INFORMATION_OVERLAY_MAX_CHARS
@@ -138,7 +148,7 @@ private fun BubbleNotice(
                 },
             ),
         detail = notice.detail?.resolve(context),
-        isInformation = notice.kind == TransientNoticeKind.Information,
+        kind = notice.kind,
     )
 }
 
@@ -149,7 +159,7 @@ internal fun ConfirmationBubble(
     title: String,
     modifier: Modifier = Modifier,
     detail: String? = null,
-    isInformation: Boolean = false,
+    kind: TransientNoticeKind,
 ) {
     val shape = RoundedCornerShape(Radii.lg)
     val outline = amoledOutlineBorder()
@@ -165,7 +175,7 @@ internal fun ConfirmationBubble(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (isInformation) {
+            if (kind == TransientNoticeKind.Information) {
                 Icon(painterResource(R.drawable.ic_info), contentDescription = null, modifier = Modifier.size(16.dp))
             } else {
                 Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
