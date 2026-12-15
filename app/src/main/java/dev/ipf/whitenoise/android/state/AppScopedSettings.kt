@@ -13,8 +13,9 @@ private val SCOPED_SETTINGS_MIGRATIONS: Map<String, ScopedSettingsMigration> =
 internal fun WhiteNoiseAppState.settingOwner(accountRef: String? = activeAccountRef): SettingOwner? =
     accountRef?.let { label -> accounts.firstOrNull { it.label == label } }?.let(::settingOwnerOf)
 
-/** The scoped settings owners of every loaded account. */
-private fun WhiteNoiseAppState.owners(): List<SettingOwner> = accounts.mapNotNull(::settingOwnerOf)
+/** The scoped settings owners of every loaded account, in one stable order so memoized imports key on the set. */
+private fun WhiteNoiseAppState.owners(): List<SettingOwner> =
+    accounts.mapNotNull(::settingOwnerOf).distinct().sortedWith(compareBy({ it.label }, { it.accountIdHex }))
 
 /** Whether [owner] is still a loaded account; Sign Out & Wipe and list retention drop it before their cleanup. */
 private fun WhiteNoiseAppState.ownerLive(owner: SettingOwner): Boolean = accounts.any { settingOwnerOf(it) == owner }
