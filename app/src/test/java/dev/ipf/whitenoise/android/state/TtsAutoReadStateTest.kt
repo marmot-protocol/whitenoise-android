@@ -1,11 +1,17 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.whitenoise.android.notifications.InMemorySharedPreferences
+import dev.ipf.whitenoise.android.notifications.overrideSharedPreferences
+import dev.ipf.whitenoise.android.share.PrivateShareFiles
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -119,20 +125,96 @@ class TtsAutoReadStateTest {
         assertFalse(encoded("oldest", true).first in converted.values)
     }
 
+    /** A main-file failure leaves the confirmed wipe owed when the exact identity returns. */
+    @Test
+    fun returningIdentityWaitsForItsAutoReadChoiceToBeRemoved() =
+        runBlocking {
+            val main = InMemorySharedPreferences()
+            val label = "01".repeat(32)
+            val departing = UiOtherFixtures.account(label, label)
+            val surviving = UiOtherFixtures.account("account-b", "bb")
+            val group = SettingScope.Chat(SettingOwner(label, label), GROUP)
+            appState(main, listOf(departing, surviving)).saveSetting(TTS_AUTO_READ_SETTING, group, true).getOrThrow()
+            val absent = appState(main, listOf(surviving))
+            val cleanup = AccountWipeCleanup(departing.label, shareAccount = null, removed = true)
+            assertTrue(absent.accountWipeCleanupJournal().record(cleanup))
+
+            main.failCommits = true
+            assertFalse(absent.finishAccountWipeCleanup(cleanup, PrivateShareFiles(context)))
+            main.restart()
+            val reopened = appState(main, listOf(departing, surviving))
+            assertTrue(reopened.ttsAutoReadInGroup(GROUP, departing.label))
+            assertFalse(reopened.clearWipedDrafts(departing.label))
+            assertEquals(cleanup, reopened.readAccountWipeCleanup { pendingFor(departing.label) })
+
+            main.failCommits = false
+            assertTrue(reopened.clearWipedDrafts(departing.label))
+            assertNull(reopened.readAccountWipeCleanup { pendingFor(departing.label) })
+            reopened.migrateScopedSettings().getOrThrow()
+            assertFalse(reopened.ttsAutoReadInGroup(GROUP, departing.label))
+        }
+
+    /** The shared legacy choice is copied to the survivor before retirement, and a failure keeps the wipe owed. */
+    @Test
+    fun legacyRetirementRetryKeepsTheSurvivorAndClearsTheReturningIdentity() =
+        runBlocking {
+            val departing = UiOtherFixtures.account(" account-a ", "aa")
+            val surviving = UiOtherFixtures.account("account-a", "bb")
+            val wipedOwner = SettingOwner(departing.label, departing.accountIdHex)
+            val wipedAccount = SettingScope.Account(wipedOwner)
+            val wipedChat = SettingScope.Chat(wipedOwner, GROUP)
+            val survivorChat = SettingScope.Chat(SettingOwner(surviving.label, surviving.accountIdHex), GROUP)
+            val sharedChoice = mutableSetOf("${surviving.label}|$GROUP")
+            val separate = InMemorySharedPreferences()
+            val seed = separate.edit().putStringSet(LEGACY_ON, sharedChoice).putBoolean("legacyBinaryMigrated", true)
+            assertTrue(seed.commit())
+            val wrappedContext = context.overrideSharedPreferences(TtsAutoReadPreferences.PREFERENCES_NAME) { separate }
+            val before = appState(accounts = listOf(departing), appContext = wrappedContext)
+            before.saveSetting(TTS_AUTO_READ_SETTING, wipedChat, false).getOrThrow()
+            val cleanup = AccountWipeCleanup(departing.label, shareAccount = null, removed = true)
+            val absent = appState(accounts = listOf(surviving), appContext = wrappedContext)
+            assertTrue(absent.accountWipeCleanupJournal().record(cleanup))
+
+            separate.failCommits = true
+            assertFalse(absent.finishAccountWipeCleanup(cleanup, PrivateShareFiles(context)))
+            assertEquals(true, absent.scopedSettings.explicit(TTS_AUTO_READ_SETTING, survivorChat))
+            assertEquals(false, absent.scopedSettings.explicit(TTS_AUTO_READ_SETTING, wipedChat))
+            assertTrue(absent.scopedSettings.migrated(TtsAutoReadPreferences.migration, wipedAccount))
+            separate.restart()
+            assertEquals(sharedChoice, separate.getStringSet(LEGACY_ON, mutableSetOf()))
+            val reopened = appState(accounts = listOf(departing, surviving), appContext = wrappedContext)
+            assertFalse(reopened.clearWipedDrafts(departing.label))
+
+            separate.failCommits = false
+            assertTrue(reopened.clearWipedDrafts(departing.label))
+            assertFalse(reopened.scopedSettings.migrated(TtsAutoReadPreferences.migration, wipedAccount))
+            assertNull(reopened.readAccountWipeCleanup { pendingFor(departing.label) })
+            separate.restart()
+            assertTrue(separate.getStringSet(LEGACY_ON, mutableSetOf()).orEmpty().isEmpty())
+            reopened.migrateScopedSettings().getOrThrow()
+            assertNull(reopened.scopedSettings.explicit(TTS_AUTO_READ_SETTING, wipedChat))
+            assertEquals(true, reopened.scopedSettings.explicit(TTS_AUTO_READ_SETTING, survivorChat))
+        }
+
     private fun chat(account: String): SettingScope {
         val id = if (account == "account-b") "bb" else "aa"
         return SettingScope.Chat(owner(account, id), GROUP)
     }
 
-    private fun appState() =
-        WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore(UiOtherFixtures.NoDrafts),
-            accountIdHexResolver = { if (it == "account-b") "bb" else "aa" },
-            accounts = listOf(UiOtherFixtures.account("account-a", "aa"), UiOtherFixtures.account("account-b", "bb")),
-            activeAccountRef = "account-a",
-            profileReader = { null },
-        )
+    private fun appState(
+        mainPreferences: SharedPreferences = preferences,
+        accounts: List<AccountSummaryFfi> =
+            listOf(UiOtherFixtures.account("account-a", "aa"), UiOtherFixtures.account("account-b", "bb")),
+        appContext: Context = context,
+    ) = WhiteNoiseAppState(
+        context = appContext,
+        draftStore = DraftStore(UiOtherFixtures.NoDrafts),
+        accountIdHexResolver = { label -> accounts.firstOrNull { it.label == label }?.accountIdHex },
+        accounts = accounts,
+        activeAccountRef = accounts.firstOrNull()?.label,
+        profileReader = { null },
+        preferences = mainPreferences,
+    )
 
     private fun owner(
         label: String,
@@ -147,6 +229,7 @@ class TtsAutoReadStateTest {
     private companion object {
         const val GROUP = "group-1"
         const val ID = "tts_auto_read"
+        const val LEGACY_ON = "overrideOnConversations"
         const val WRITE_TIMEOUT_MS = 5_000L
         const val POLL_MS = 10L
     }

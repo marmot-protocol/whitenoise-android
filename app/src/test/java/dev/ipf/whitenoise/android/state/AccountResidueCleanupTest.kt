@@ -163,7 +163,9 @@ class AccountResidueCleanupTest {
             val wiped = SettingScope.Chat(SettingOwner(departing, accountId(departing)), group)
             assertNull(state.scopedSettings.explicit(TTS_AUTO_READ_SETTING, survivor))
 
-            state.clearWipedAccountResidue(departing, wipedShareAccount = null, knownGroupIds = setOf(group))
+            val cleanup = AccountWipeCleanup(departing, shareAccount = null, removed = true)
+            assertTrue(state.accountWipeCleanupJournal().record(cleanup))
+            assertTrue(state.finishAccountWipeCleanup(cleanup, PrivateShareFiles(context)))
 
             assertEquals(true, state.scopedSettings.explicit(TTS_AUTO_READ_SETTING, survivor))
             assertNull(state.scopedSettings.explicit(TTS_AUTO_READ_SETTING, wiped))
