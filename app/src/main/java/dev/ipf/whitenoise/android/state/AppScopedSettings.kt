@@ -10,6 +10,10 @@ import kotlinx.coroutines.sync.withLock
 private val SCOPED_SETTINGS_MIGRATIONS: Map<String, ScopedSettingsMigration> =
     SCOPED_SETTINGS.mapNotNull { spec -> spec.migration?.let { spec.key.id to it } }.toMap()
 
+/** Whether [key] needs the scoped store's atomic legacy cleanup. */
+internal fun isScopedLegacyAccountKey(key: String): Boolean =
+    SCOPED_SETTINGS_MIGRATIONS.values.any { it.legacyAccountLabel(key) != null }
+
 /** The scoped settings owner of loaded account [accountRef], or null before the account list holds it. */
 internal fun WhiteNoiseAppState.settingOwner(accountRef: String? = activeAccountRef): SettingOwner? =
     accountRef?.let { label -> accounts.firstOrNull { it.label == label } }?.let(::settingOwnerOf)
@@ -88,6 +92,15 @@ internal fun WhiteNoiseAppState.scheduleScopedSettingsMigration(
 }
 
 /**
+ * Removes the scoped values and the raw legacy keys of every owner [match] accepts. This suspends on the host
+ * preference lock, so retention passes its account-list check as [current] instead of holding a monitor.
+ */
+internal suspend fun WhiteNoiseAppState.removeScopedSettings(
+    match: AccountResidueMatch,
+    current: () -> Boolean = { true },
+): Result<Unit> = scopedSettings.removeOwners(match, SCOPED_SETTINGS_MIGRATIONS.values, current, this::owners)
+
+/**
  * Stores [value] for [key] at [at], or clears it to inherit again when null. Pending legacy imports run first, so a
  * later import can never restore a value this write cleared. A value for an account that has since left the account
  * list is dropped, since that account's cleanup may already have run.
@@ -109,15 +122,17 @@ internal suspend fun <T : Any> WhiteNoiseAppState.saveSetting(
  * Removes every setting of chat [groupIdHex] under account [label] and retires its legacy keys in the same commit, so
  * a later import cannot bring the deleted chat's value back. Pending imports run first, so another account that read
  * the same legacy key keeps its choice; if that import fails, its copy of this chat's choice is dropped with the key.
+ * Earlier saves finish before cleanup takes the lock, so a queued save cannot recreate the removed choice.
  */
 internal suspend fun WhiteNoiseAppState.removeChatSettings(
     label: String,
     groupIdHex: String,
-): Result<Unit> {
-    migrateScopedSettings()
-    val legacy = SCOPED_SETTINGS_MIGRATIONS.values.flatMapTo(mutableSetOf()) { it.chatKeys(label, groupIdHex) }
-    return scopedSettings.removeChat(label, groupIdHex, legacy)
-}
+): Result<Unit> =
+    scopedSettings.saveOrder.withLock {
+        migrateScopedSettings()
+        val legacy = SCOPED_SETTINGS_MIGRATIONS.values.flatMapTo(mutableSetOf()) { it.chatKeys(label, groupIdHex) }
+        scopedSettings.removeChat(label, groupIdHex, legacy)
+    }
 
 /**
  * Saves like [saveSetting] without blocking the caller; a failed save keeps the old value and says so. Saves commit in

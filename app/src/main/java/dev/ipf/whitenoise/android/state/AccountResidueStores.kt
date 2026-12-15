@@ -142,19 +142,11 @@ internal fun WhiteNoiseAppState.accountResidueStores(): List<AccountResidueStore
                 clearLegacy = match.emptyInventory || (match.departed && accounts.none { !match.label(it.label) }),
             )
         },
-        AccountResidueStore { match -> preferences.removeKeys { key -> mainPreferenceAccountKey(key, match) } },
+        AccountResidueStore { match ->
+            preferences.removeKeys { key -> mainPreferenceAccountKey(key, match) && !isScopedLegacyAccountKey(key) }
+        },
         // Scoped settings suspend on the shared commit lock, so they run after these stores; see removeScopedSettings.
     )
-
-/**
- * Removes the scoped settings of every owner [match] accepts. This suspends on the host preference commit lock, which
- * other writers hold across a hop back to Main, so it must never run inside [StalenessGuard.runIfCurrent] or any other
- * monitor that Main can wait on. Retention passes its account-list check as [current], which runs under that lock.
- */
-internal suspend fun WhiteNoiseAppState.removeScopedSettings(
-    match: AccountResidueMatch,
-    current: () -> Boolean = { true },
-): Result<Unit> = scopedSettings.removeOwners(current) { match.owner(it.label, it.accountIdHex) }
 
 /**
  * Main-preference key prefixes followed by an account and then a fixed number of `:` segments. Every other key in

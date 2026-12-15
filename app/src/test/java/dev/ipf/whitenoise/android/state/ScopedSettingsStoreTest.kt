@@ -124,7 +124,8 @@ class ScopedSettingsStoreTest {
             assertEquals(true, store.explicit(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Chat(bob, "shared")))
             assertEquals(false, store.explicit(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Account(alice)))
 
-            store.removeOwners { it == bob }.getOrThrow()
+            val wipe = AccountResidueMatch.departing("bob", "bb")
+            store.removeOwners(wipe, emptyList(), currentOwners = { listOf(alice) }).getOrThrow()
             assertFalse(preferences.all.keys.any { it.startsWith("ss1:a:3:bob:") || it.startsWith("ss1:c:3:bob:") })
             assertEquals(true, store.explicit(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Device))
             assertEquals(false, store.explicit(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Account(alice)))
@@ -142,11 +143,11 @@ class ScopedSettingsStoreTest {
             val live = listOf(account("alice", "AA"), account("bob", "bb"))
 
             val absent = AccountResidueMatch.absentFrom(live)
-            store.removeOwners { absent.owner(it.label, it.accountIdHex) }.getOrThrow()
+            store.removeOwners(absent, emptyList(), currentOwners = { listOf(alice, bob) }).getOrThrow()
             assertEquals(setOf(alice, bob), owners(store))
 
             val wipe = AccountResidueMatch.departing("alice", "aa")
-            store.removeOwners { wipe.owner(it.label, it.accountIdHex) }.getOrThrow()
+            store.removeOwners(wipe, emptyList(), currentOwners = { listOf(bob) }).getOrThrow()
             assertEquals(setOf(bob), owners(store))
         }
 

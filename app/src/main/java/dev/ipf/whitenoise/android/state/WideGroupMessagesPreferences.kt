@@ -34,6 +34,7 @@ internal object WideGroupMessagesPreferences {
             device = { raw -> importDevice(raw) },
             owner = { raw, owner, owners -> importChats(raw, owner, owners) },
             chatKeys = { label, groupIdHex -> legacyChatKeys(label, groupIdHex) },
+            legacyAccountLabel = ::legacyChatAccount,
         )
 
     /** The device default as its scoped value, retiring the legacy global key. */
@@ -80,14 +81,16 @@ internal object WideGroupMessagesPreferences {
     ): Set<String> = normalizedLowerHex(groupIdHex)?.let { setOf("$CHAT_KEY_PREFIX${label.trim()}:$it") }.orEmpty()
 
     /** The group of a legacy chat key written for trimmed label [account], or null for any other key. */
-    private fun legacyChatGroup(
-        legacy: String,
-        account: String,
-    ): String? {
-        val rest = legacy.takeIf { it.startsWith(CHAT_KEY_PREFIX) }?.removePrefix(CHAT_KEY_PREFIX) ?: return null
-        val separator = rest.lastIndexOf(':')
-        return rest.takeIf { separator > 0 && rest.substring(0, separator) == account }?.substring(separator + 1)
-    }
+    private fun legacyChatGroup(legacy: String, account: String): String? =
+        legacy.takeIf { legacyChatAccount(it) == account }?.substringAfterLast(':')
+
+    /** Extracts the historical trimmed label from a legacy chat key. */
+    private fun legacyChatAccount(legacy: String): String? =
+        legacy
+            .takeIf { it.startsWith(CHAT_KEY_PREFIX) }
+            ?.removePrefix(CHAT_KEY_PREFIX)
+            ?.substringBeforeLast(':', "")
+            ?.takeIf(String::isNotEmpty)
 
     /** Returns normalized group IDs with an explicit override stored for [accountRef]. */
     fun chatGroupIds(

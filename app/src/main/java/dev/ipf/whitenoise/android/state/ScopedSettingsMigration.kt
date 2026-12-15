@@ -18,6 +18,8 @@ internal class ScopedSettingsMigration(
     val owner: (raw: Map<String, *>, owner: SettingOwner, owners: List<SettingOwner>) -> LegacyImport,
     /** Legacy keys that held chat [groupIdHex]'s choice under account [label], retired when the chat is deleted. */
     val chatKeys: (label: String, groupIdHex: String) -> Set<String> = { _, _ -> emptySet() },
+    /** The historical account label in a main preference key, or null for keys outside this import. */
+    val legacyAccountLabel: (String) -> String? = { null },
 )
 
 private const val MIGRATION_MARKER_VALUE = "1"
@@ -96,4 +98,25 @@ private fun importable(
     val owner = ScopedPreferenceKey.parse(stored)?.owner ?: return true
     val marker = ScopedPreferenceKey.encode(SettingScope.Account(owner), migration.markerId)
     return owner in live && marker?.let { it in snapshot } != true
+}
+
+/** Retires an account's raw legacy choices, copying any values still shared by an unimported account. */
+internal fun ScopedSettingsMigration.accountRemovalEdit(
+    snapshot: Map<String, String>,
+    raw: Map<String, *>,
+    match: AccountResidueMatch,
+    survivors: List<SettingOwner>,
+): ScopedSettingsEdit {
+    val removed = raw.filterKeys { legacyAccountLabel(it)?.let(match::trimmedLabel) == true }
+    if (removed.isEmpty() || survivors.isEmpty()) return ScopedSettingsEdit(removes = removed.keys)
+
+    val labels = removed.keys.mapNotNullTo(mutableSetOf(), legacyAccountLabel)
+    val live = survivors.toSet()
+    val values =
+        survivors
+            .filter { it.label.trim() in labels }
+            .flatMap { owner(raw, it, survivors).values.entries }
+            .filter { (key) -> key !in snapshot && importable(key, snapshot, this, live) }
+            .associate { it.toPair() }
+    return ScopedSettingsEdit(puts = values, removes = removed.keys)
 }

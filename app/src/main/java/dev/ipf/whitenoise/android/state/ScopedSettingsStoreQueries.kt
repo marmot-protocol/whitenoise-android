@@ -17,19 +17,27 @@ internal fun ScopedSettingsStore.overrideCount(
 }
 
 /**
- * Removes every value of each owner [remove] accepts; device values and unrecognized keys stay. Nothing is removed
- * when [current] is false under the commit lock, so a stale caller can check its token there instead of holding a
- * monitor across this suspending edit.
+ * Removes settings belonging to accounts accepted by [match]. An explicit wipe preserves an unimported choice
+ * for any loaded owner who shared its old key. Retention's [current] check runs under the commit lock.
  */
 internal suspend fun ScopedSettingsStore.removeOwners(
+    match: AccountResidueMatch,
+    migrations: Collection<ScopedSettingsMigration>,
     current: () -> Boolean = { true },
-    remove: (SettingOwner) -> Boolean,
+    currentOwners: () -> List<SettingOwner>,
 ): Result<Unit> =
-    edit { snapshot, _ ->
-        if (!current()) return@edit null
+    edit { snapshot, raw ->
         val removed =
-            snapshot.keys.filterTo(mutableSetOf()) { ScopedPreferenceKey.parse(it)?.owner?.let(remove) == true }
-        ScopedSettingsEdit(removes = removed).takeIf { removed.isNotEmpty() }
+            snapshot.keys.filter { key ->
+                val owner = ScopedPreferenceKey.parse(key)?.owner
+                owner != null && match.owner(owner.label, owner.accountIdHex)
+            }
+        val survivors =
+            if (match.departed) currentOwners().filterNot { match.owner(it.label, it.accountIdHex) } else emptyList()
+        val legacy = migrations.map { it.accountRemovalEdit(snapshot, raw, match, survivors) }
+        val keys = (removed + legacy.flatMap { it.removes }).toSet()
+        if (keys.isEmpty() || !current()) return@edit null
+        ScopedSettingsEdit(puts = legacy.flatMap { it.puts.entries }.associate { it.toPair() }, removes = keys)
     }
 
 /**

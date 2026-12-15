@@ -4,10 +4,12 @@ import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.work.testing.WorkManagerTestInitHelper
+import dev.ipf.marmotkit.AccountSummaryFfi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
@@ -44,6 +46,28 @@ class AccountResidueScopedSettingsTest {
 
             assertNull(explicit(state, LEAVING))
             assertEquals(true, explicit(state, STAYING))
+        }
+
+    /** A wipe before the upgrade import copies a shared legacy choice to the surviving owner before retiring it. */
+    @Test
+    fun wipeBeforeImportPreservesTheSurvivingAliasChoice() =
+        runBlocking {
+            val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+            val alias = "$LEAVING "
+            val keptChat = SettingScope.Chat(SettingOwner(alias, accountId(alias)), "group-1")
+            val wipedChat = SettingScope.Chat(SettingOwner(LEAVING, accountId(LEAVING)), "group-1")
+            val legacyKey = "${WideGroupMessagesPreferences.CHAT_KEY_PREFIX}$LEAVING:group-1"
+            preferences.edit().putBoolean(legacyKey, true).commit()
+            val state = appState(preferences, listOf(account(LEAVING), account(alias)))
+            state.scopedSettings.set(WIDE_GROUP_MESSAGES_SETTING, wipedChat, false).getOrThrow()
+
+            state.clearWipedAccountResidue(LEAVING, wipedShareAccount = accountId(LEAVING), knownGroupIds = emptySet())
+
+            assertFalse(preferences.contains(legacyKey))
+            val reloaded = appState(preferences, listOf(account(alias)))
+            reloaded.migrateScopedSettings().getOrThrow()
+            assertNull(reloaded.scopedSettings.explicit(WIDE_GROUP_MESSAGES_SETTING, wipedChat))
+            assertEquals(true, reloaded.scopedSettings.explicit(WIDE_GROUP_MESSAGES_SETTING, keptChat))
         }
 
     /**
@@ -119,12 +143,15 @@ class AccountResidueScopedSettingsTest {
     private fun scope(label: String) = SettingScope.Account(SettingOwner(label, accountId(label)))
 
     /** Two loaded accounts over [preferences], or the app's own preferences when null. */
-    private fun appState(preferences: SharedPreferences? = null) =
+    private fun appState(
+        preferences: SharedPreferences? = null,
+        accounts: List<AccountSummaryFfi> = listOf(account(LEAVING), account(STAYING)),
+    ) =
         WhiteNoiseAppState(
             context = context,
             draftStore = DraftStore.forContext(context),
             accountIdHexResolver = { null },
-            accounts = listOf(account(LEAVING), account(STAYING)),
+            accounts = accounts,
             activeAccountRef = LEAVING,
             preferences = preferences,
         )

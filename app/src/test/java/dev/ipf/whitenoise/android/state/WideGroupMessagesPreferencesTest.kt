@@ -4,9 +4,14 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -94,6 +99,33 @@ class WideGroupMessagesPreferencesTest {
 
             assertFalse(preferences.contains(legacyKey))
             assertEquals(ResolvedSetting(false, SettingSource.Factory, null), state.wideGroupMessagesForChat("group-1"))
+        }
+
+    /** Chat removal queues behind accepted saves, leaving the choice absent after reload. */
+    @Test
+    fun chatRemovalWaitsForQueuedSaves() =
+        runBlocking {
+            val state = appState()
+            state.migrateScopedSettings().getOrThrow()
+            val chat = SettingScope.Chat(owner("account-a", "aa"), "group-1")
+            val order = state.scopedSettings.saveOrder
+            order.lock()
+            val saves =
+                listOf(true, false).map { value ->
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        order.withLock { state.saveSetting(WIDE_GROUP_MESSAGES_SETTING, chat, value).getOrThrow() }
+                    }
+                }
+            val removal = async(start = CoroutineStart.UNDISPATCHED) { state.removeChatSettings("account-a", "group-1") }
+            try {
+                assertNull(withTimeoutOrNull(1_000) { removal.await() })
+            } finally {
+                order.unlock()
+            }
+            saves.forEach { it.await() }
+            removal.await().getOrThrow()
+
+            assertNull(appState().scopedSettings.explicit(WIDE_GROUP_MESSAGES_SETTING, chat))
         }
 
     /** Chat removal retires the legacy key in its own commit, so an import that failed first cannot restore it. */
