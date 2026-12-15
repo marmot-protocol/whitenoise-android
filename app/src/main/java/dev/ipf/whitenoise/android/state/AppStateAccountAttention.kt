@@ -8,7 +8,6 @@ import dev.ipf.marmotkit.AccountAttentionStateFfi
 import dev.ipf.marmotkit.AccountAttentionSubscription
 import dev.ipf.marmotkit.AccountAttentionTotalFfi
 import dev.ipf.marmotkit.MarmotInterface
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -115,33 +114,30 @@ internal fun WhiteNoiseAppState.applyAccountAttention(snapshot: AccountAttention
  * Receive loop: install the initial summary once, then replace it from `next()` until the stream ends.
  * A failing summary must never take the runtime down, so any failure is logged and the mirror ends.
  */
-@Suppress("TooGenericExceptionCaught")
 internal suspend fun WhiteNoiseAppState.runAccountAttentionMirror(
     mirror: AccountAttentionMirror,
     marmot: MarmotInterface,
 ) {
     val subscription =
-        try {
+        runCatchingCancellable {
             // A cancellation as the IO context returns would otherwise drop the opened handle unreleased (#3718).
             openOwnedAcrossDispatch(close = AccountAttentionSubscription::close) { deliver ->
                 withContext(Dispatchers.IO) { deliver(marmot.subscribeAccountAttention()) }
             }
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (failure: Throwable) {
+        }.getOrElse { failure ->
             appStateDebug(failure) { "account attention subscription unavailable" }
             return
         }
     try {
-        withContext(Dispatchers.IO) { subscription.snapshot() }?.let(::applyAccountAttention)
-        while (currentCoroutineContext().isActive) {
-            val next = withContext(Dispatchers.IO) { subscription.next() } ?: break
-            applyAccountAttention(next)
+        runCatchingCancellable {
+            withContext(Dispatchers.IO) { subscription.snapshot() }?.let(::applyAccountAttention)
+            while (currentCoroutineContext().isActive) {
+                val next = withContext(Dispatchers.IO) { subscription.next() } ?: break
+                applyAccountAttention(next)
+            }
+        }.onFailure { failure ->
+            appStateDebug(failure) { "account attention mirror ended" }
         }
-    } catch (cancel: CancellationException) {
-        throw cancel
-    } catch (failure: Throwable) {
-        appStateDebug(failure) { "account attention mirror ended" }
     } finally {
         withContext(NonCancellable + Dispatchers.IO) { runCatching { subscription.close() } }
         mirror.stopIfCurrent(currentCoroutineContext()[Job])

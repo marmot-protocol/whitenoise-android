@@ -173,26 +173,16 @@ class PushTokenStore(
      * returns. The retained sequence makes later wakes distinguishable even
      * after an earlier marker was cleared.
      */
-    @SuppressLint("ApplySharedPref")
-    fun recordPendingPushWakeCatchUp(): Boolean =
-        synchronized(LOCK) {
-            val previousGeneration =
-                maxOf(
-                    pendingPushWakeCatchUpGenerationLocked(),
-                    preferences.getLong(KEY_PUSH_WAKE_CATCH_UP_SEQUENCE, NO_PENDING_PUSH_WAKE_CATCH_UP),
-                )
-            val nextGeneration = nextPushWakeCatchUpGeneration(previousGeneration)
-            preferences
-                .edit()
-                .putLong(KEY_PUSH_WAKE_CATCH_UP_SEQUENCE, nextGeneration)
-                .putLong(KEY_PENDING_PUSH_WAKE_CATCH_UP_GENERATION, nextGeneration)
-                .remove(KEY_PENDING_PUSH_WAKE_CATCH_UP)
-                .commit()
-        }
+    fun recordPendingPushWakeCatchUp(): Boolean = recordPendingPushWakeCatchUpLocked(admitEpisodeAtMs = null)
 
     /** Records a new wake and reopens an eligible exhausted episode in one durable transaction. */
-    @SuppressLint("ApplySharedPref")
     internal fun recordPendingPushWakeCatchUpAndAdmitEpisode(nowMs: Long): Boolean =
+        recordPendingPushWakeCatchUpLocked(
+            admitEpisodeAtMs = nowMs,
+        )
+
+    @SuppressLint("ApplySharedPref")
+    private fun recordPendingPushWakeCatchUpLocked(admitEpisodeAtMs: Long?): Boolean =
         synchronized(LOCK) {
             val previousGeneration =
                 maxOf(
@@ -206,7 +196,11 @@ class PushTokenStore(
                 .putLong(KEY_PENDING_PUSH_WAKE_CATCH_UP_GENERATION, nextGeneration)
                 .remove(KEY_PENDING_PUSH_WAKE_CATCH_UP)
                 .apply {
-                    if (pushWakeAttempts() >= PUSH_WAKE_MAX_ATTEMPTS && pushWakeRetryDelay(nowMs) == 0L) {
+                    if (
+                        admitEpisodeAtMs != null &&
+                        pushWakeAttempts() >= PUSH_WAKE_MAX_ATTEMPTS &&
+                        pushWakeRetryDelay(admitEpisodeAtMs) == 0L
+                    ) {
                         remove(KEY_WAKE_ATTEMPTS)
                         remove(KEY_WAKE_RETRY_AT)
                     }

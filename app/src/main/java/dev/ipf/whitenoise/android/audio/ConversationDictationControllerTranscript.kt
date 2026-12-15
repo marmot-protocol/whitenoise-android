@@ -38,12 +38,6 @@ internal fun ConversationDictationController.finalizeAccumulatedTranscript(
     }
 }
 
-/** Releases capture but preserves useful text when a later generation fails fatally. */
-internal fun ConversationDictationController.preserveAccumulatedTranscriptInLatestDraft(
-    sessionId: Long,
-    target: ConversationDictationTarget,
-) = preserveTranscriptInLatestDraft(sessionId, target, accumulatedTranscript, unresolvedRecognitionFailure)
-
 /** Preserves useful text automatically in the latest draft instead of exposing a second edit action. */
 internal fun ConversationDictationController.preserveTranscriptInLatestDraft(
     sessionId: Long,
@@ -70,38 +64,62 @@ internal fun ConversationDictationController.preserveTranscriptInLatestDraft(
         preserveRecoveredTranscript(sessionId, target, transcript, failureCause)
     } else {
         clearRecognitionSession(cancel = true)
-        when (
-            completion.appendLatest(
-                ConversationDictationCompletionOwner.DraftOperation(
-                    sessionId = sessionId,
-                    target = target,
-                    text = transcript,
-                    attempts = DICTATION_DRAFT_WRITE_ATTEMPTS,
-                    currentSessionId = { state.sessionId },
-                    validate = { completedTargetValidation(target) },
-                ),
-            )
-        ) {
-            ConversationDictationCompletionOwner.PasteResult.Accepted -> complete(target)
-            ConversationDictationCompletionOwner.PasteResult.Retained ->
-                fail(
-                    sessionId,
-                    target,
-                    failureCause ?: ConversationDictationFailure.Unknown,
-                    retainedTranscript = transcript,
-                )
-            ConversationDictationCompletionOwner.PasteResult.DeferredByHost ->
-                fail(
-                    sessionId,
-                    target,
-                    ConversationDictationFailure.DraftWriteDeferred,
-                    retainedTranscript = transcript,
-                    attemptRecovery = false,
-                )
-            ConversationDictationCompletionOwner.PasteResult.Superseded,
-            ConversationDictationCompletionOwner.PasteResult.Abandoned,
-            -> Unit
+        applyDraftPasteResult(
+            sessionId = sessionId,
+            target = target,
+            transcript = transcript,
+            result = completion.appendLatest(draftOperation(sessionId, target, transcript)),
+            failureCause = failureCause,
+        )
+    }
+}
+
+internal fun ConversationDictationController.draftOperation(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+    transcript: String,
+): ConversationDictationCompletionOwner.DraftOperation =
+    ConversationDictationCompletionOwner.DraftOperation(
+        sessionId = sessionId,
+        target = target,
+        text = transcript,
+        attempts = DICTATION_DRAFT_WRITE_ATTEMPTS,
+        currentSessionId = { state.sessionId },
+        validate = { completedTargetValidation(target) },
+    )
+
+@Suppress("LongParameterList") // Shared paste-result settlement across explicit paste and fallback preservation.
+internal fun ConversationDictationController.applyDraftPasteResult(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+    transcript: String,
+    result: ConversationDictationCompletionOwner.PasteResult,
+    failureCause: ConversationDictationFailure? = null,
+    logAccepted: Boolean = false,
+) {
+    when (result) {
+        ConversationDictationCompletionOwner.PasteResult.Accepted -> {
+            if (logAccepted) conversationDictationDiagnostic("event=paste_write outcome=accepted")
+            complete(target)
         }
+        ConversationDictationCompletionOwner.PasteResult.Retained ->
+            fail(
+                sessionId,
+                target,
+                failureCause ?: ConversationDictationFailure.Unknown,
+                retainedTranscript = transcript,
+            )
+        ConversationDictationCompletionOwner.PasteResult.DeferredByHost ->
+            fail(
+                sessionId,
+                target,
+                ConversationDictationFailure.DraftWriteDeferred,
+                retainedTranscript = transcript,
+                attemptRecovery = false,
+            )
+        ConversationDictationCompletionOwner.PasteResult.Superseded,
+        ConversationDictationCompletionOwner.PasteResult.Abandoned,
+        -> Unit
     }
 }
 

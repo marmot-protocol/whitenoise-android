@@ -2,10 +2,14 @@ package dev.ipf.whitenoise.android.notifications
 
 import android.app.Notification
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationCompat.Builder
+import androidx.lifecycle.ViewModel
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
 
 /** Bundle holding the identity snapshot's monogram inputs and, for a direct chat, the contact that owns it. */
 internal const val EXTRA_IDENTITY_IMAGE = "dev.ipf.whitenoise.android.notify.identity_image"
@@ -197,3 +201,104 @@ internal fun NotificationCompat.Builder.keepingCustomViews(source: Notification)
         source.bigContentView?.let(::setCustomBigContentView)
         source.headsUpContentView?.let(::setCustomHeadsUpContentView)
     }
+
+/** Pixels identify their owning source; only earlier missing sources may retain an existing launcher icon. */
+internal data class PinnedConversationPicture(
+    val bitmap: Bitmap?,
+    val identity: String? = null,
+    val missingIdentities: Set<String> = emptySet(),
+)
+
+/**
+ * Resolve in presentation order and stop at the first cache hit. A trimmed primary can keep its platform
+ * pixels even when a fallback is cached; an old fallback cannot override a newly available primary.
+ * Only opaque digests reach launcher extras, never an image URL or private file handle.
+ */
+internal fun resolvePinnedConversationPicture(
+    account: String,
+    lifetime: Long,
+    sources: Sequence<Pair<String, () -> Bitmap?>>,
+): PinnedConversationPicture {
+    val missing = mutableSetOf<String>()
+    for ((key, read) in sources) {
+        val identity = sha256Hex("pinned-picture\u0000${account.length}:$account:$lifetime:${key.length}:$key")
+        val bitmap = read()
+        if (bitmap != null) return PinnedConversationPicture(bitmap, identity, missing)
+        missing += identity
+    }
+    return PinnedConversationPicture(null, missingIdentities = missing)
+}
+
+/** Retains only an unresolved pin tap across Activity recreation; capabilities never enter saved instance state. */
+internal class PinnedShortcutTapState : ViewModel() {
+    /** Cleared by replay or a newer accepted route; another task receives its own ViewModelStore. */
+    var held: Intent? = null
+
+    /** A finished task cannot retain its pending launcher capability through an abandoned owner. */
+    override fun onCleared() {
+        held = null
+    }
+}
+
+/** Serializes durable push-wake attempt admission and settlement on storage IO. */
+internal class PushWakeAttemptBudget(
+    private val store: PushTokenStore,
+    private val storageDispatcher: CoroutineDispatcher,
+    private val nowMs: () -> Long,
+) {
+    /** Reserves one attempt when a durable wake is pending, or admits ordinary catch-up unchanged. */
+    suspend fun reserve(): PushWakeAdmission =
+        withContext(storageDispatcher) {
+            if (!store.pushWakeCatchUpPending()) {
+                PushWakeAdmission.Admitted(claim = null)
+            } else {
+                when (val reservation = store.reservePushWakeAttempt(nowMs())) {
+                    is PushTokenStore.PushWakeAttemptReservation.Claimed ->
+                        PushWakeAdmission.Admitted(reservation.claim)
+                    PushTokenStore.PushWakeAttemptReservation.Rejected -> PushWakeAdmission.Rejected
+                    PushTokenStore.PushWakeAttemptReservation.PersistenceFailed -> {
+                        reportPersistenceFailure()
+                        PushWakeAdmission.Rejected
+                    }
+                }
+            }
+        }
+
+    /** Restores a reserved attempt when a lifecycle fence changes before native work starts. */
+    suspend fun release(claim: PushWakeAttemptClaim) {
+        withContext(storageDispatcher) {
+            if (!store.releasePushWakeAttempt(claim)) reportPersistenceFailure()
+        }
+    }
+
+    /** Settles the claimed attempt without accepting success from a stale recovery identity. */
+    suspend fun settle(
+        nativeSucceeded: Boolean,
+        identityIsCurrent: () -> Boolean,
+    ): Boolean =
+        withContext(storageDispatcher) {
+            val currentSuccess = nativeSucceeded && identityIsCurrent()
+            val persisted =
+                if (currentSuccess) {
+                    store.completePushWakeAttempt()
+                } else {
+                    store.deferPushWakeRetry(nowMs())
+                }
+            if (!persisted) reportPersistenceFailure()
+            currentSuccess && persisted
+        }
+
+    /** Emits only the bounded recovery phase without storage or account detail. */
+    private fun reportPersistenceFailure() {
+        PushWakeDiagnostics.event(PushWakeEvent.PersistenceFailed)
+    }
+}
+
+/** Result of atomically checking and reserving the shared durable attempt budget. */
+internal sealed interface PushWakeAdmission {
+    data object Rejected : PushWakeAdmission
+
+    data class Admitted(
+        val claim: PushWakeAttemptClaim?,
+    ) : PushWakeAdmission
+}

@@ -4,7 +4,6 @@ import dev.ipf.marmotkit.AttachmentLocalTargetFfi
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.media.sandbox.MediaRefusalLedger
-import kotlinx.coroutines.CancellationException
 import java.io.IOException
 
 private val NATIVE_TRANSFER_DELIBERATE_RETRY_STATES =
@@ -138,13 +137,9 @@ internal suspend fun <T> acquireOrRecoverByTap(
     tapped: () -> Boolean,
     acquire: suspend (recovering: Boolean) -> T,
 ): T =
-    try {
+    runCatchingException {
         acquire(false)
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (
-        @Suppress("TooGenericExceptionCaught") refused: Exception,
-    ) {
+    }.getOrElse { refused ->
         val recoverable =
             refused is NativeAttachmentNotAdmittedException ||
                 (refused as? NativeAttachmentTerminalException)?.state == AttachmentTransferStateFfi.POLICY_BLOCKED

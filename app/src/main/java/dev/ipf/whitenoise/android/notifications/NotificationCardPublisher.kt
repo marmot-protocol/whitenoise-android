@@ -4,11 +4,16 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.service.notification.StatusBarNotification
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
 import androidx.core.content.pm.ShortcutInfoCompat
+import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup.EXTRA_GENERATION
+import dev.ipf.whitenoise.android.state.attachmentIdentityDigest
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import java.security.MessageDigest
 import kotlin.coroutines.cancellation.CancellationException
 
 private const val NOTIFICATION_LOG_TAG_LENGTH = 16
@@ -70,13 +75,7 @@ internal class NotificationCardPublisher
          * Reads the system tray while preserving coroutine cancellation and converting platform faults to retry state.
          */
         fun readActiveNotifications(manager: NotificationManager): Array<StatusBarNotification>? =
-            try {
-                activeNotificationsProvider(manager)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Throwable) {
-                null
-            }
+            runCatchingCancellable { activeNotificationsProvider(manager) }.getOrNull()
 
         /**
          * Writes one card and reports success without allowing observer failures to alter delivery.
@@ -255,14 +254,7 @@ internal class NotificationCardPublisher
             manager: NotificationManager,
             tag: String?,
             id: Int,
-        ): StatusBarNotification? =
-            try {
-                activeNotificationsProvider(manager).firstOrNull { it.tag == tag && it.id == id }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Throwable) {
-                null
-            }
+        ): StatusBarNotification? = readActiveNotifications(manager)?.firstOrNull { it.tag == tag && it.id == id }
 
         /** Reads only the acted card's platform identity before dismissal is allowed to inspect siblings. */
         internal fun conversationCardMessageIdHex(
@@ -327,3 +319,106 @@ internal class NotificationCardPublisher
             }
         }
     }
+
+internal inline fun notificationWarning(
+    tag: String,
+    message: String,
+    throwable: Throwable? = null,
+    debugDetails: () -> String,
+) {
+    val rendered = notificationWarningMessage(message, BuildConfig.DEBUG, debugDetails)
+    if (throwable == null || !BuildConfig.DEBUG) {
+        Log.w(tag, rendered)
+    } else {
+        Log.w(tag, rendered, throwable)
+    }
+}
+
+internal inline fun notificationWarningMessage(
+    message: String,
+    includeDebugDetails: Boolean,
+    debugDetails: () -> String,
+): String =
+    if (includeDebugDetails) {
+        debugDetails().takeIf { it.isNotBlank() }?.let { "$message $it" } ?: message
+    } else {
+        message
+    }
+
+/** Evaluates private notification diagnostics only in debug builds, without changing their existing log tag. */
+internal inline fun notificationDebug(message: () -> String) {
+    if (BuildConfig.DEBUG) Log.i("DMLocalNotify", message())
+}
+
+/** Signs a notification action tuple against a live revocable action token for its card tag. */
+internal fun NotificationTapTokens.actionSignatureFor(
+    kind: NotificationActionKind,
+    actionTarget: NotificationActionTarget,
+    acceptsInlineReactionChoices: Boolean = false,
+    directReaction: String? = null,
+): String? =
+    runCatching {
+        val key = NotificationTapTokens.actionTokenKey(actionTarget.notificationTag)
+        val token = tokenFor(key, actionTarget.target.accountRef)
+        boundTap.signAction(kind, actionTarget, token, acceptsInlineReactionChoices, directReaction)
+    }.getOrNull()
+
+/** Require a live action token owned by the target account and a valid HMAC over the full action tuple. */
+internal fun NotificationTapTokens.isValidAction(
+    kind: NotificationActionKind,
+    actionTarget: NotificationActionTarget,
+    acceptsInlineReactionChoices: Boolean,
+    directReaction: String?,
+    signature: String?,
+): Boolean {
+    val key = NotificationTapTokens.storageKey(NotificationTapTokens.actionTokenKey(actionTarget.notificationTag))
+    val token = preferences.getString(key, null)?.takeIf(NotificationTapTokens::isPlausibleToken)
+    val owner = preferences.getString(NotificationTapTokens.ownerKeyFor(key), null)
+    val ownerMatches =
+        owner != null &&
+            MessageDigest.isEqual(
+                owner.toByteArray(Charsets.UTF_8),
+                attachmentIdentityDigest(actionTarget.target.accountRef).toByteArray(Charsets.UTF_8),
+            )
+    return token != null &&
+        ownerMatches &&
+        boundTap.matchesAction(
+            kind,
+            actionTarget,
+            token,
+            acceptsInlineReactionChoices,
+            directReaction,
+            signature,
+        )
+}
+
+/** Revokes only the action token for [notificationTag], leaving any long-lived shortcut tap token intact. */
+internal fun NotificationTapTokens.removeAction(notificationTag: String) {
+    if (notificationTag.isBlank()) return
+    synchronized(NotificationTapTokens.tokenMutationLock) {
+        val key = NotificationTapTokens.storageKey(NotificationTapTokens.actionTokenKey(notificationTag))
+        preferences.edit().apply { removeToken(key) }.apply()
+    }
+}
+
+/** Drops tokens explicitly owned by [accountRef] (used on plain sign-out without touching other accounts). */
+internal fun NotificationTapTokens.removeAccount(accountRef: String) {
+    if (accountRef.isBlank()) return
+    val targetOwner = attachmentIdentityDigest(accountRef)
+    synchronized(NotificationTapTokens.tokenMutationLock) {
+        val stored = preferences.all
+        val gone =
+            stored.keys.filter(NotificationTapTokens::isTokenStorageKey).filter { key ->
+                val owner = stored[NotificationTapTokens.ownerKeyFor(key)] as? String
+                owner != null &&
+                    MessageDigest.isEqual(
+                        owner.toByteArray(Charsets.UTF_8),
+                        targetOwner.toByteArray(Charsets.UTF_8),
+                    )
+            }
+        if (gone.isEmpty()) return
+        val editor = preferences.edit()
+        gone.forEach { editor.removeToken(it) }
+        check(editor.commit()) { "signed-out tap token cleanup not saved" }
+    }
+}

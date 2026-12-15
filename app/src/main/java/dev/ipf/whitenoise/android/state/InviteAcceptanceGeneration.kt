@@ -1,7 +1,23 @@
 package dev.ipf.whitenoise.android.state
 
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
+import dev.ipf.whitenoise.android.notifications.NotificationPreviewMode
+import dev.ipf.whitenoise.android.notifications.NotificationPreviewPreferences
+import dev.ipf.whitenoise.android.notifications.redactActiveNotificationPreviews
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicLong
 
 /** Immutable identity of the invitation generation rendered by a Join action. */
 internal data class InviteAcceptanceGeneration(
@@ -131,5 +147,147 @@ internal suspend fun ConversationController.refreshReplacedInviteRoster(
         canAcceptRenderedInvite(details.group, inviteGeneration(replacement))
     ) {
         applyMutationDetails(account, details)
+    }
+}
+
+/** Retains one successful native creation until its policy is qualified and Android activation accepts it. */
+internal class IdentityPolicyQualification {
+    private val lock = Mutex()
+    private var receipt: AccountSummaryFfi? = null
+
+    /** Retries qualification for the same receipt; a policy failure can never trigger a second creation. */
+    suspend fun createQualifyAndAccept(
+        create: suspend () -> AccountSummaryFfi,
+        qualify: suspend (AccountSummaryFfi) -> Unit,
+        accept: suspend (AccountSummaryFfi) -> Unit,
+    ): AccountSummaryFfi =
+        lock.withLock {
+            val account = receipt ?: create().also { receipt = it }
+            qualify(account)
+            accept(account)
+            receipt = null
+            account
+        }
+}
+
+/**
+ * Transfers the newest recovery generation from subscription publication to
+ * the next chat-list projection without relying on dispatcher confinement.
+ */
+internal class RecoveryProjectionGenerationHandoff {
+    private val pendingGeneration = AtomicLong(NO_RECOVERY_GENERATION)
+
+    /** Retains the newest valid generation published by any subscription callback. */
+    fun publish(generation: Long) {
+        if (generation <= NO_RECOVERY_GENERATION) return
+        pendingGeneration.accumulateAndGet(generation, ::maxOf)
+    }
+
+    /** Atomically consumes the pending generation, returning zero when none remains. */
+    fun consume(): Long = pendingGeneration.getAndSet(NO_RECOVERY_GENERATION)
+
+    /** Drops any pending generation when the owning chat-list controller is cleared. */
+    fun clear() {
+        pendingGeneration.set(NO_RECOVERY_GENERATION)
+    }
+}
+
+private const val NO_RECOVERY_GENERATION = 0L
+
+/**
+ * When the default notification permission may be asked for (#4278): once a reply is expected, because the person
+ * opened a conversation or shared an invite or their profile in this process, or on any process start after the one in
+ * which this install first reached a ready account. Asking earlier would interrupt a new account before notifications
+ * mean anything to it.
+ */
+internal class NotificationAskMoment(
+    private val preferences: SharedPreferences,
+) {
+    private val readySeenBeforeThisProcess = preferences.getBoolean(FIRST_READY_SEEN_KEY, false)
+    private var replyExpected by mutableStateOf(false)
+
+    /** Whether this is a moment to ask; observable, so a waiting effect re-runs when a reply becomes expected. */
+    val reached: Boolean
+        get() = replyExpected || readySeenBeforeThisProcess
+
+    fun noteReplyExpected() {
+        replyExpected = true
+    }
+
+    /** Records that this install reached a ready account, so the next process start is a moment to ask. */
+    fun noteReady() {
+        if (preferences.getBoolean(FIRST_READY_SEEN_KEY, false)) return
+        preferences.edit().putBoolean(FIRST_READY_SEEN_KEY, true).commit()
+    }
+
+    companion object {
+        /** Device fixtures set this to start as a returning install, where the explanation opens at readiness. */
+        const val FIRST_READY_SEEN_KEY = "notification_ask_first_ready_seen"
+    }
+}
+
+/** Shared device settings state; account changes cannot replace a pending privacy transaction. */
+internal class NotificationPreviewSettings private constructor(
+    private val context: Context,
+    private val scrub: suspend () -> Boolean,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) {
+    var mode by mutableStateOf(NotificationPreviewPreferences.mode(context))
+        private set
+    var busy by mutableStateOf(false)
+        private set
+    var failed by mutableStateOf(false)
+        private set
+    private var requested = mode
+
+    /** A failed change stays fail-closed in this process and keeps the same choice available for Retry. */
+    suspend fun setMode(value: NotificationPreviewMode) {
+        if (!busy) {
+            requested = value
+            update { NotificationPreviewPreferences.setMode(context, value, scrub) }
+        }
+    }
+
+    suspend fun retry() = setMode(requested)
+
+    /** Resume a saved restrictive choice after process death, before any account is configured. */
+    suspend fun recover() {
+        val saved = NotificationPreviewPreferences.mode(context)
+        if (!busy && !saved.showsMessageText) {
+            requested = saved
+            update { NotificationPreviewPreferences.recover(context, scrub) }
+        }
+    }
+
+    private suspend fun update(operation: suspend () -> Boolean) {
+        busy = true
+        try {
+            withContext(NonCancellable) {
+                val result = withContext(ioDispatcher) { operation() }
+                mode = NotificationPreviewPreferences.mode(context)
+                failed = !result
+            }
+        } finally {
+            busy = false
+        }
+    }
+
+    companion object {
+        private val lock = Any()
+        private var application: Context? = null
+        private var shared: NotificationPreviewSettings? = null
+
+        fun forContext(
+            context: Context,
+            scrub: (suspend () -> Boolean)? = null,
+        ): NotificationPreviewSettings =
+            synchronized(lock) {
+                val app = context.applicationContext
+                if (application !== app) {
+                    application = app
+                    shared = NotificationPreviewSettings(app, scrub ?: { redactActiveNotificationPreviews(app) })
+                }
+                checkNotNull(shared)
+            }
     }
 }

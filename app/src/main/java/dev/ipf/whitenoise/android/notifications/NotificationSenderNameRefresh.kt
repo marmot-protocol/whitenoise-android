@@ -6,9 +6,9 @@ import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup.dismissalTime
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Owns the silent sweep that follows one account-scoped contact nickname change: it relabels that contact's existing
@@ -45,13 +45,8 @@ internal class NotificationSenderNameRefresh(
             }
             val manager = context.getSystemService(NotificationManager::class.java) ?: return@withContext 0
             val active =
-                try {
-                    activeNotificationsProvider(manager)
-                } catch (cancellation: CancellationException) {
-                    throw cancellation
-                } catch (_: Throwable) {
-                    return@withContext 0
-                }
+                runCatchingCancellable { activeNotificationsProvider(manager) }.getOrNull()
+                    ?: return@withContext 0
             var refreshed = 0
             active
                 .filter { LocalNotificationFormatter.deterministicTagBelongsToAccount(it.tag, accountRef) }

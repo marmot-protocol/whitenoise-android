@@ -3,6 +3,11 @@ package dev.ipf.whitenoise.android.notifications
 import android.app.NotificationManager
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import androidx.core.app.NotificationManagerCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -435,3 +440,48 @@ internal class ConversationNotificationRoutingPreferences(
         private const val SHORTCUT_FIELD_INDEX = 2
     }
 }
+
+/** Read on an IO dispatcher; Android remains the authority for its channel controls. */
+internal fun androidBlockedConversationCategories(
+    context: Context,
+    settings: List<ConversationNotificationCategorySetting>,
+): Set<NotificationChannelSpec> {
+    val manager = context.getSystemService(NotificationManager::class.java)
+    val appBlocked = !NotificationManagerCompat.from(context).areNotificationsEnabled()
+    return settings
+        .filter { setting ->
+            val channel =
+                manager?.getNotificationChannel(setting.settingsTarget.channelId)
+                    ?: manager?.getNotificationChannel(setting.channel.id)
+            val groupBlocked =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    channel?.group?.let { manager?.getNotificationChannelGroup(it)?.isBlocked } == true
+                } else {
+                    false
+                }
+            appBlocked || channel?.importance == NotificationManager.IMPORTANCE_NONE || groupBlocked
+        }.map { it.channel }
+        .toSet()
+}
+
+/** Plays a single bounded preview; no pattern repeats and a new preview cancels the old one. */
+fun previewConversationVibration(
+    context: Context,
+    pattern: ConversationVibrationPattern,
+) {
+    val vibrator = conversationVibrator(context)?.takeIf { it.hasVibrator() } ?: return
+    val effect =
+        pattern.waveform?.let { VibrationEffect.createWaveform(it.copyOf(), -1) }
+            ?: VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)
+    runCatching {
+        vibrator.cancel()
+        vibrator.vibrate(effect)
+    }
+}
+
+private fun conversationVibrator(context: Context): Vibrator? =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+    } else {
+        context.getSystemService(Vibrator::class.java)
+    }

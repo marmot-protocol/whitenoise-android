@@ -4,10 +4,13 @@ import android.graphics.Bitmap
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.os.SharedMemory
-import android.system.OsConstants
+import androidx.annotation.VisibleForTesting
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedAutomaticAvTransport.Operation
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 /** Prepares selected media resources and adopts bounded output from the automatic process owner. */
 @Suppress("TooManyFunctions") // Keep every selected-source lease and its output validation together.
@@ -38,11 +41,7 @@ internal class AutomaticAvRequests(
     ): MediaProbe? =
         transport.serialized { ticket ->
             if (bytes.size.toLong() !in 1..MAX_MEDIA_SOURCE_BYTES) return@serialized null
-            val digest =
-                java.security.MessageDigest
-                    .getInstance("SHA-256")
-                    .digest(bytes)
-                    .joinToString("") { "%02x".format(it) }
+            val digest = MediaDecodeReply.sha256Hex(bytes)
             mediaAttempt(ticket, "probe:$edge:$poster:$digest") {
                 val request = MediaDecodeRequest(edge, poster, MediaDecodePolicy.PROBE)
                 ticket.session.sources.withInput(bytes) { input -> probeInput(ticket, input, request) }
@@ -285,43 +284,142 @@ internal class AutomaticAvRequests(
         return owner.use { block(it.value) }
     }
 
-    // Failed copies recycle their allocation before propagation.
-
-    /**
-     * Copy only bounded validated pixels into caller ownership and recycle allocations if the account becomes
-     * stale.
-     */
-    @Suppress("ReturnCount", "TooGenericExceptionCaught")
     private fun copyPixels(
         ticket: Operation,
         result: Bundle,
         output: SharedMemory,
         edge: Int,
-    ): Bitmap? {
-        if (!transport.current(ticket)) return null
-        val width = result.getInt("width")
-        val height = result.getInt("height")
-        val count = MediaDecodePolicy.pixelBytes(width, height, edge, output.size) ?: return null
-        if (!output.setProtect(OsConstants.PROT_READ)) return null
-        val pixels = output.mapReadOnly()
-        return try {
-            pixels.limit(count)
-            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-            try {
-                check(bitmap.byteCount == count)
-                bitmap.copyPixelsFromBuffer(pixels)
-                if (transport.current(ticket)) {
-                    bitmap
-                } else {
-                    bitmap.recycle()
-                    null
-                }
-            } catch (failure: Exception) {
-                bitmap.recycle()
-                throw failure
-            }
-        } finally {
-            SharedMemory.unmap(pixels)
-        }
+    ): Bitmap? = MediaDecodeReply.copyPixelsFromSharedMemory(result, output, edge) { transport.current(ticket) }
+}
+
+/** A device output refusal says nothing about the validity of the selected compressed source. */
+internal class RawOutputFailure(
+    message: String,
+    cause: Throwable? = null,
+) : IOException(message, cause)
+
+/** Coarse demuxer invalid-container refusal from OPEN or READ; MDK owns cache invalidation. */
+internal class RawContainerFailure : IOException("Selected media container is malformed")
+
+/** The previous paused frame remains valid and the exact seek can be retried. */
+internal class RawPausedSeekFailure(
+    val positionMs: Long,
+) : IOException("Paused video frame unavailable")
+
+/** Converts only the native demuxer INVALIDDATA marker; all other layouts retain normal validation. */
+internal fun checkedNativeRead(values: LongArray): LongArray {
+    if (values.size == 1 && values[0] == -1L) throw RawContainerFailure()
+    return values
+}
+
+/** Reservation failed before this request acquired or handed off any source descriptor. */
+internal class MediaAdmissionFailure(
+    message: String,
+) : IOException(message)
+
+/** Only explicitly attributable parent failures retain their non-source classification. */
+internal fun rawPlaybackFailure(failure: Exception): IOException =
+    when (failure) {
+        is RawOutputFailure -> failure
+        is MediaAdmissionFailure -> failure
+        else -> IOException("Isolated playback failed", failure)
     }
+
+/**
+ * Admits one automatic operation at a time, strictly in arrival order. Every automatic request waits in this one
+ * line, whatever it decodes and whether or not it may share a worker, so the request a holder may claim as its
+ * partner is the same request admission would serve next.
+ */
+internal class AutomaticAvLane {
+    private val lock = ReentrantLock()
+    private val changed = lock.newCondition()
+    private val line = ArrayDeque<Waiter>()
+    private var held = false
+
+    /**
+     * Joins the back of the line and waits up to [timeoutMs] for a turn. A waiter that names its [request] can
+     * instead be claimed by the holder, and then leaves the line without ever holding the lane.
+     */
+    fun enter(
+        timeoutMs: Long,
+        request: Any? = null,
+    ): Turn =
+        lock.withLock {
+            val waiter = Waiter(request, System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs))
+            line.addLast(waiter)
+            changed.signalAll()
+            try {
+                var waited = false
+                while (!waiter.claimed && blocked(waiter) && !waiter.expired()) {
+                    waited = true
+                    changed.awaitNanos(waiter.deadline - System.nanoTime())
+                }
+                when {
+                    waiter.claimed -> Turn.CLAIMED
+                    // A free lane is taken at once, but a caller that had to wait gets no turn after its deadline.
+                    blocked(waiter) || (waited && waiter.expired()) -> Turn.EXPIRED
+                    else -> Turn.GRANTED.also { held = true }
+                }
+            } finally {
+                // Leaving for any reason, an interrupt included, moves the line up.
+                line.remove(waiter)
+                changed.signalAll()
+            }
+        }
+
+    /** A waiter that is still in line moves only when the lane is free and nobody arrived before it. */
+    private fun blocked(waiter: Waiter): Boolean = held || line.first() !== waiter
+
+    /** Ends the holder's turn and admits whoever is first in line. */
+    fun leave() =
+        lock.withLock {
+            held = false
+            changed.signalAll()
+        }
+
+    /**
+     * Offers the holder the request that would be admitted next, waiting up to [collectMs] for one to arrive when
+     * the line is empty. [claim] runs under the lane's lock and returns whether it took the request, which then
+     * leaves the line. A request further back is never offered, because taking it would serve it ahead of
+     * everything that arrived before it. Nor is a waiter whose time in line has run out, even if its thread has
+     * not yet woken to leave: it has given up, and a claim would start work nobody is waiting for.
+     */
+    fun claimNext(
+        collectMs: Long,
+        claim: (Any) -> Boolean,
+    ): Any? =
+        lock.withLock {
+            var nanos = TimeUnit.MILLISECONDS.toNanos(collectMs)
+            while (line.isEmpty() && nanos > 0L) nanos = changed.awaitNanos(nanos)
+            val next = line.firstOrNull()?.takeUnless { it.expired() }
+            val request = next?.request
+            if (next == null || request == null || !claim(request)) {
+                null
+            } else {
+                line.removeFirst()
+                next.claimed = true
+                changed.signalAll()
+                request
+            }
+        }
+
+    /** How a wait in line ended. */
+    enum class Turn { GRANTED, CLAIMED, EXPIRED }
+
+    private class Waiter(
+        val request: Any?,
+        val deadline: Long,
+    ) {
+        var claimed = false
+
+        /** Whether the wait this caller allowed itself has run out, on the monotonic clock. */
+        fun expired(): Boolean = System.nanoTime() - deadline >= 0L
+    }
+}
+
+/** How long a new [IsolatedAvStream] opener waits for the previous lane owner to retire; tests shorten it. */
+internal object AvStreamReserveTiming {
+    @Volatile
+    @set:VisibleForTesting
+    var deadlineMs: Long = AvStreamProtocol.CALL_DEADLINE_MS
 }

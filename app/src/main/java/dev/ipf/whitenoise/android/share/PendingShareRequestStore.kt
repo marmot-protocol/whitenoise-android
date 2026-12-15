@@ -12,6 +12,10 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.security.MessageDigest
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Process-death bridge for one unresolved inbound share.
@@ -257,3 +261,63 @@ private fun JSONObject.putNullable(
 
 /** Restores optional snapshot text without changing its whitespace. */
 private fun JSONObject.nullableString(key: String): String? = if (isNull(key)) null else getString(key)
+
+/** Acquired before optimistic queuing; each queued owner releases once on acceptance or removal. */
+internal class PrivateShareSendLease private constructor(
+    private val files: PrivateShareFiles,
+    private val id: String,
+) {
+    /**
+     * Returns one idempotent release per queued slot; final ownership ends only after every slot accepts or is
+     * removed.
+     */
+    fun ownerReleases(
+        count: Int,
+        onFinalRelease: (PrivateShareSendLease) -> Unit,
+    ): List<() -> Unit> {
+        val owners = AtomicInteger(count)
+        return List(count) {
+            val released = AtomicBoolean(false)
+            val release: () -> Unit = {
+                if (released.compareAndSet(false, true) && owners.decrementAndGet() == 0) onFinalRelease(this)
+            }
+            release
+        }
+    }
+
+    /** Must run on I/O; release is safe after an earlier acceptance callback. */
+    fun release() = files.leases.releaseSend(id)
+
+    companion object {
+        /** Must run on I/O, before any queued item can appear or the shelf is cleared. */
+        fun acquire(
+            context: Context,
+            uris: List<Uri>,
+            account: String? = null,
+        ): PrivateShareSendLease? {
+            val files = PrivateShareFiles(context)
+            val owned = uris.filter(files::owns)
+            return if (owned.isEmpty()) {
+                null
+            } else {
+                val id = UUID.randomUUID().toString()
+                files.leases.holdSend(id, owned, account)
+                PrivateShareSendLease(files, id)
+            }
+        }
+    }
+}
+
+/** Opaque filesystem keys preserve the existing account/chat and pending-request lease layout. */
+internal fun privateShareLeaseFile(
+    root: File,
+    kind: String,
+    scope: String,
+): File {
+    val key =
+        MessageDigest
+            .getInstance("SHA-256")
+            .digest(scope.toByteArray())
+            .joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }
+    return File(root, "$kind-$key.lease")
+}

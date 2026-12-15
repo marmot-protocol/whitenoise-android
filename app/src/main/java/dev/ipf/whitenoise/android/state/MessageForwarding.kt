@@ -536,7 +536,7 @@ internal class ForwardSession(
         prepared: List<PreparedForwardMessage>,
     ) {
         var failureStage = ForwardFailureStage.Upload
-        try {
+        runCatchingException {
             val targetReferences = uploadedReferencesByTarget.getOrPut(targetGroupIdHex) { mutableMapOf() }
             updateForwardTarget(_state, targetGroupIdHex) {
                 it.copy(phase = ForwardTargetPhase.Uploading, failureStage = null, slow = false)
@@ -597,9 +597,7 @@ internal class ForwardSession(
                     slow = false,
                 )
             }
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (failure: Exception) {
+        }.onFailure { failure ->
             // A rejection spent the token and may mean the group has left the epoch the destination references were
             // encrypted at. Every reference uploaded before that change is then stale, so every unsent message from
             // the rejected one onward drops its references and token, and one Retry uploads and admits them afresh.
@@ -811,7 +809,7 @@ internal class ForwardOperationOwner(
 /** The stage a destination's [failure] reports: the stage it [reached], unless the failure names a more exact one. */
 private fun targetFailureStage(
     reached: ForwardFailureStage,
-    failure: Exception,
+    failure: Throwable,
 ): ForwardFailureStage =
     when (failure) {
         is ForwardUploadStalledException -> ForwardFailureStage.UploadTimeout

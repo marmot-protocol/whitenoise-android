@@ -4,13 +4,14 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.ipf.marmotkit.GroupRecoveryStatusFfi
 import dev.ipf.marmotkit.InviteDeliveryFfi
 import dev.ipf.marmotkit.InviteDeliveryStateFfi
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.Locale
+import dev.ipf.marmotkit.GroupRejoinInvitationFfi as RejoinInvitationFfi
 
 /** MDK's durable state of one invitation this account sent, reduced to what the Members screen may say. */
 internal enum class InviteDeliveryStatus {
@@ -165,19 +166,11 @@ internal class GroupInviteDeliveries(
     private val reads = Mutex()
 
     /** Re-reads the records; a failed advisory read keeps what is shown. */
-    @Suppress("TooGenericExceptionCaught") // Every non-cancellation native failure leaves the prior state.
     suspend fun refresh() {
         reads.withLock {
             if (!owns()) return
             val roster = rosterIds().toSet()
-            val records =
-                try {
-                    readDeliveries()
-                } catch (cancel: CancellationException) {
-                    throw cancel
-                } catch (_: Throwable) {
-                    return
-                }
+            val records = runCatchingCancellable { readDeliveries() }.getOrNull() ?: return
             if (owns()) {
                 deliveries = currentInviteDeliveries(records, groupIdHex)
                 rosterAtRead = roster
@@ -189,21 +182,16 @@ internal class GroupInviteDeliveries(
      * Reads once, then re-reads after each event [isChange] accepts, until the stream ends or fails or [owns] stops
      * holding, so a holder that lost its account or runtime takes no further event from the stream.
      */
-    @Suppress("TooGenericExceptionCaught") // A closed subscription is retried by the lifecycle owner.
     suspend fun <T : Any> observe(
         nextEvent: suspend () -> T?,
         isChange: (T) -> Boolean,
     ) {
         refresh()
-        try {
+        runCatchingCancellable {
             while (owns()) {
                 val event = nextEvent() ?: return
                 if (isChange(event)) refresh()
             }
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (_: Throwable) {
-            return
         }
     }
 
@@ -218,3 +206,12 @@ internal class GroupInviteDeliveries(
         }
     }
 }
+
+/** Finds an invitation only when every user-reviewed field still matches the current engine status. */
+internal fun GroupRecoveryStatusFfi.matchingRejoinInvitation(displayed: RejoinInvitationFfi): RejoinInvitationFfi? =
+    rejoinInvitations.firstOrNull {
+        it.welcomeIdHex == displayed.welcomeIdHex &&
+            it.localStateToken == displayed.localStateToken &&
+            it.welcomerAccountIdHex == displayed.welcomerAccountIdHex &&
+            it.epoch == displayed.epoch
+    }

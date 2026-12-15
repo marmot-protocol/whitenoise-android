@@ -159,19 +159,10 @@ private suspend fun drainReactionIntentLoop(
 }
 
 /** Converts a native reaction failure to a value while preserving structured cancellation. */
-@Suppress("TooGenericExceptionCaught")
 private suspend fun runReactionIntentCommit(
     desiredMine: Boolean,
     commit: suspend (desiredMine: Boolean) -> Unit,
-): Result<Unit> =
-    try {
-        commit(desiredMine)
-        Result.success(Unit)
-    } catch (cancel: CancellationException) {
-        throw cancel
-    } catch (throwable: Throwable) {
-        Result.failure(throwable)
-    }
+): Result<Unit> = runCatchingCancellable { commit(desiredMine) }
 
 /** True only for native back-pressure that rejected the mutation before accepting it. */
 internal fun isRetryableReactionMutationFailure(throwable: Throwable): Boolean {
@@ -189,7 +180,7 @@ internal fun isRetryableReactionMutationFailure(throwable: Throwable): Boolean {
 }
 
 /** Retries only explicit native back-pressure, stopping as soon as the user changes intent. */
-@Suppress("ThrowsCount", "TooGenericExceptionCaught")
+@Suppress("ThrowsCount")
 internal suspend fun <T> retryBusyReactionMutation(
     attempts: Int = 4,
     retryDelayMillis: Long = 100L,
@@ -202,15 +193,12 @@ internal suspend fun <T> retryBusyReactionMutation(
         retryableFailure?.let { failure ->
             if (!stillDesired()) throw failure
         }
-        try {
-            return block()
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (throwable: Throwable) {
+        return runCatchingCancellable { block() }.getOrElse { throwable ->
             if (!stillDesired() || !isRetryableReactionMutationFailure(throwable)) throw throwable
             retryableFailure = throwable
             if (attempt == attempts - 1) throw throwable
             delay(retryDelayMillis * (attempt + 1L))
+            return@repeat
         }
     }
     error("unreachable reaction retry state")

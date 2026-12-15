@@ -1,8 +1,14 @@
 package dev.ipf.whitenoise.android.audio.tts
 
 import dev.ipf.marmotkit.AppMessageRecordFfi
-import kotlinx.coroutines.CancellationException
+import dev.ipf.whitenoise.android.audio.tts.speech.PreparedChunkingResult
+import dev.ipf.whitenoise.android.audio.tts.speech.PreparedEngineChunker
+import dev.ipf.whitenoise.android.audio.tts.speech.PreparedSpeechMessage
+import dev.ipf.whitenoise.android.state.StalenessGuard
+import dev.ipf.whitenoise.android.state.runCatchingException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Job
+import java.util.Locale
 
 /**
  * One bounded hunt for the nearest speakable record beyond a window edge:
@@ -166,7 +172,6 @@ internal fun settleNonFoundEdgeResult(
         is TtsHistoryEdgeWalk.Result.Found, TtsHistoryEdgeWalk.Result.Stale -> null
     }
 
-@Suppress("TooGenericExceptionCaught") // Native/pager errors become retryable Failed edge state.
 internal suspend fun loadHistoryEdge(
     resolvePager: () -> TtsHistoryPager?,
     queuedMessages: () -> List<TtsQueuedMessage>,
@@ -175,7 +180,7 @@ internal suspend fun loadHistoryEdge(
 ): Pair<TtsHistoryPager?, TtsHistoryEdgeWalk.Result> {
     var pager: TtsHistoryPager? = null
     val result =
-        try {
+        runCatchingException {
             pager = resolvePager()
             val queued = queuedMessages().filter { it.messageIdHex.isNotEmpty() }
             val anchor =
@@ -194,10 +199,187 @@ internal suspend fun loadHistoryEdge(
                     isStale,
                 ).run(anchor.messageIdHex, anchor.timelineAt)
             }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            TtsHistoryEdgeWalk.Result.Failed
-        }
+        }.getOrDefault(TtsHistoryEdgeWalk.Result.Failed)
     return pager to result
+}
+
+/** One visible-message intent, resolved with the same prepared speech used for playback. */
+internal data class TtsRenderedSeekRequest(
+    val entry: TtsSpeakableEntry,
+    val sentenceIndex: (PreparedSpeechMessage) -> Int?,
+    val canCommit: () -> Boolean,
+)
+
+/** One history/seek request lifetime; invalidate before cancellation so queued completions stay stale. */
+internal class TtsHistoryPendingRequest(
+    private val clearEdge: () -> Unit,
+) {
+    val requests = StalenessGuard()
+    var job: Job? = null
+    var targetSeek = false
+    var playbackDeferral = false
+    var renderedSeek = false
+
+    fun invalidate() {
+        requests.advance()
+        job?.cancel()
+        job = null
+        targetSeek = false
+        playbackDeferral = false
+        renderedSeek = false
+        clearEdge()
+    }
+}
+
+internal data class TtsQueueSessionMeta(
+    val sessionId: Long,
+    val messageProgressGeneration: Long,
+)
+
+internal data class TtsQueuePositionState(
+    val sessionId: Long,
+    val chunkIndex: Int,
+    val chunkCount: Int,
+    val messageIndex: Int,
+    val messageCount: Int,
+    val sentenceIndex: Int,
+    val sentenceCount: Int,
+    val messagePreview: String,
+    val messageProgressFraction: Float,
+    val messageProgressGeneration: Long,
+)
+
+internal fun buildBeforePlaybackErrorState(
+    error: TtsError,
+    meta: TtsQueueSessionMeta,
+    chunkCount: Int,
+    messageCount: Int,
+    messagePreview: String,
+): TtsState.Error =
+    TtsState.Error(
+        error = error,
+        sessionId = meta.sessionId,
+        chunkIndex = 0,
+        chunkCount = chunkCount,
+        messageIndex = 0,
+        messageCount = messageCount,
+        sentenceIndexWithinMessage = 0,
+        sentenceCountWithinMessage = 0,
+        messagePreview = messagePreview,
+        messageProgressFraction = 0f,
+        messageProgressGeneration = meta.messageProgressGeneration,
+    )
+
+internal fun buildCompletedIdleState(
+    meta: TtsQueueSessionMeta,
+    chunkCount: Int,
+    messageCount: Int,
+    lastSentenceCount: Int,
+    lastPreview: String,
+): TtsState.Idle =
+    TtsState.Idle(
+        sessionId = meta.sessionId,
+        chunkIndex = chunkCount,
+        chunkCount = chunkCount,
+        messageIndex = messageCount,
+        messageCount = messageCount,
+        sentenceIndexWithinMessage = lastSentenceCount,
+        sentenceCountWithinMessage = lastSentenceCount,
+        messagePreview = lastPreview,
+        messageProgressFraction = 1f,
+        messageProgressGeneration = meta.messageProgressGeneration,
+    )
+
+internal fun buildSpeakingTtsState(
+    position: TtsQueuePositionState,
+    passage: TtsPassage?,
+): TtsState.Speaking =
+    TtsState.Speaking(
+        sessionId = position.sessionId,
+        chunkIndex = position.chunkIndex,
+        chunkCount = position.chunkCount,
+        messageIndex = position.messageIndex,
+        messageCount = position.messageCount,
+        sentenceIndexWithinMessage = position.sentenceIndex,
+        sentenceCountWithinMessage = position.sentenceCount,
+        messagePreview = position.messagePreview,
+        messageProgressFraction = position.messageProgressFraction,
+        messageProgressGeneration = position.messageProgressGeneration,
+        passage = passage,
+    )
+
+internal fun buildPausedTtsState(
+    error: TtsError?,
+    position: TtsQueuePositionState,
+    passage: TtsPassage?,
+): TtsState.Paused =
+    TtsState.Paused(
+        error = error,
+        sessionId = position.sessionId,
+        chunkIndex = position.chunkIndex,
+        chunkCount = position.chunkCount,
+        messageIndex = position.messageIndex,
+        messageCount = position.messageCount,
+        sentenceIndexWithinMessage = position.sentenceIndex,
+        sentenceCountWithinMessage = position.sentenceCount,
+        messagePreview = position.messagePreview,
+        messageProgressFraction = position.messageProgressFraction,
+        messageProgressGeneration = position.messageProgressGeneration,
+        passage = passage,
+    )
+
+internal fun preparedQueuedMessage(
+    prepared: PreparedSpeechMessage,
+    senderKey: String,
+    senderDisplayName: String,
+    maxChunkLength: Int,
+    timelineAt: ULong = 0uL,
+): TtsQueuedMessage? {
+    val result = PreparedEngineChunker.chunk(prepared, maxChunkLength) as? PreparedChunkingResult.Chunks
+    if (result == null || result.chunks.isEmpty()) return null
+    val chunks =
+        result.chunks.mapIndexed { index, chunk ->
+            val prefixLength = chunk.senderPrefix?.end ?: 0
+            TtsChunk(
+                text = chunk.text,
+                index = index,
+                sentenceIndex = chunk.sentenceOrdinal,
+                sourceStart = chunk.utteranceOffset + prefixLength,
+                sourceEnd =
+                    chunk.utteranceOffset + chunk.text.length,
+                sourceText = chunk.utterance.engineText,
+                messageIdHex = prepared.messageIdHex,
+                projectionId = prepared.provenance.sourceRevisionId,
+                timelineAt = timelineAt,
+                visibleSpans =
+                    chunk.originRuns.flatMap { run ->
+                        var cursor = run.spoken.start
+                        run.sources.map { span ->
+                            val spoken =
+                                if (run.kind ==
+                                    dev.ipf.whitenoise.android.audio.tts.speech.SpeechMappingKind.Identity
+                                ) {
+                                    TtsTextRange(cursor, cursor + span.end - span.start)
+                                } else {
+                                    run.spoken
+                                }
+                            cursor += span.end - span.start
+                            TtsSpokenTextSpan(spoken, TtsVisibleTextSpan(span.leafId, span.start, span.end), run.kind)
+                        }
+                    },
+                senderPrefix = chunk.senderPrefix,
+                locale = Locale.forLanguageTag(prepared.provenance.effectiveLanguageTag),
+            )
+        }
+    return TtsQueuedMessage(
+        senderKey,
+        senderDisplayName,
+        prepared.displayPreview,
+        chunks,
+        prepared.messageIdHex,
+        prepared.provenance.sourceRevisionId,
+        timelineAt,
+        announcementsPrepared = true,
+        prepared = prepared,
+    )
 }

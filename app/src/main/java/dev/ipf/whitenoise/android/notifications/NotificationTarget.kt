@@ -7,8 +7,8 @@ import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.share.ShareRequest
 import dev.ipf.whitenoise.android.state.nextRetryBackoffMillis
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.delay
-import kotlin.coroutines.cancellation.CancellationException
 
 /** What a tapped notification should open. */
 enum class NotificationTargetKind { MESSAGE, INVITE, CHAT_LIST }
@@ -229,13 +229,9 @@ internal fun <T> NotificationMessagePreload<T>?.stateFor(key: NotificationMessag
 /** Performs the one-group local read without swallowing structured cancellation (#586). */
 @Suppress("MaxLineLength")
 internal suspend fun <T> loadNotificationMessageDirectly(load: suspend () -> T): NotificationMessageDirectLoadOutcome<T> =
-    try {
+    runCatchingCancellable {
         NotificationMessageDirectLoadOutcome.OpenConversation(load())
-    } catch (cancellation: CancellationException) {
-        throw cancellation
-    } catch (_: Throwable) {
-        NotificationMessageDirectLoadOutcome.AwaitChatList
-    }
+    }.getOrDefault(NotificationMessageDirectLoadOutcome.AwaitChatList)
 
 /**
  * Classifies whether an authoritative invite target is still openable.

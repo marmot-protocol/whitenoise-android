@@ -13,7 +13,6 @@ import dev.ipf.marmotkit.HistoryNoticeCauseFfi
 import dev.ipf.marmotkit.HistoryNoticeFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.R
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -151,7 +150,6 @@ internal class ConversationGroupRecovery(
      * While it runs the card shows progress and the other recovery actions wait. A chat that stays parked gets a
      * localized reason, never the engine's own text.
      */
-    @Suppress("TooGenericExceptionCaught") // Every non-cancellation native failure is mapped to a localized reason.
     suspend fun retryGroupConvergence() {
         if (groupRecoveryMutationInFlight || !groupConvergenceParked) return
         val accountRef = host.conversationAccountRef ?: return
@@ -162,15 +160,9 @@ internal class ConversationGroupRecovery(
         groupConvergenceRetryFailure = null
         try {
             val failure =
-                try {
-                    groupConvergenceRetrier(accountRef, groupIdHex)
-                    null
-                } catch (cancel: CancellationException) {
-                    throw cancel
-                } catch (throwable: Throwable) {
-                    Log.w("DMConversation", releaseFailureMarker("GROUP_CONVERGENCE_RETRY", throwable))
-                    throwable
-                }
+                runCatchingCancellable { groupConvergenceRetrier(accountRef, groupIdHex) }
+                    .onFailure { Log.w("DMConversation", releaseFailureMarker("GROUP_CONVERGENCE_RETRY", it)) }
+                    .exceptionOrNull()
             val stillParked = readGroupConvergenceParkedAfterRetry()
             if (ownsGroupRecoveryRead(accountRef, groupIdHex, runtimeGeneration)) {
                 groupConvergenceRetryFailure = groupConvergenceRetryFailureMessage(failure, stillParked)
@@ -219,7 +211,6 @@ internal class ConversationGroupRecovery(
     }
 
     /** Accepts exactly the still-present invitation that the user confirmed. */
-    @Suppress("TooGenericExceptionCaught") // Every non-cancellation rejoin failure is recorded as a mutation failure.
     suspend fun confirmGroupRejoin(invitation: GroupRejoinInvitationFfi) {
         if (groupRecoveryMutationInFlight) return
         val accountRef = host.conversationAccountRef
@@ -229,37 +220,36 @@ internal class ConversationGroupRecovery(
         val recoveryEpoch = groupRecoveryLifetime.capture()
         groupRecoveryMutationInFlight = true
         try {
-            val status =
-                host.marmotIo {
-                    confirmGroupRejoin(accountRef, current.welcomeIdHex, current.localStateToken)
+            runCatchingCancellable {
+                val status =
+                    host.marmotIo {
+                        confirmGroupRejoin(accountRef, current.welcomeIdHex, current.localStateToken)
+                    }
+                val rejoined = firstGroupNoticeRejoined(accountRef, status)
+                var published = false
+                groupRecoveryLifetime.runIfCurrent(recoveryEpoch) {
+                    if (ownsGroupRecoveryGroup(groupIdHex) && status.groupIdHex == groupIdHex) {
+                        groupRecoveryStatus = status
+                        groupHistoryNoticeRejoined = rejoined
+                        groupRecoveryReadFailed = false
+                        host.presentConversationTransient(R.string.group_rejoin_success)
+                        published = true
+                    }
                 }
-            val rejoined = firstGroupNoticeRejoined(accountRef, status)
-            var published = false
-            groupRecoveryLifetime.runIfCurrent(recoveryEpoch) {
-                if (ownsGroupRecoveryGroup(groupIdHex) && status.groupIdHex == groupIdHex) {
-                    groupRecoveryStatus = status
-                    groupHistoryNoticeRejoined = rejoined
-                    groupRecoveryReadFailed = false
-                    host.presentConversationTransient(R.string.group_rejoin_success)
-                    published = true
+                if (published) {
+                    runCatchingCancellable { host.reloadMembers() }
+                    runCatchingCancellable { host.reloadTimeline(accountRef) }
                 }
+            }.onFailure { throwable ->
+                refreshGroupRecoveryStatus()
+                host.recordMutationFailure(R.string.group_rejoin_failed, "GROUP_REJOIN_CONFIRM", throwable)
             }
-            if (published) {
-                runCatchingCancellable { host.reloadMembers() }
-                runCatchingCancellable { host.reloadTimeline(accountRef) }
-            }
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (throwable: Throwable) {
-            refreshGroupRecoveryStatus()
-            host.recordMutationFailure(R.string.group_rejoin_failed, "GROUP_REJOIN_CONFIRM", throwable)
         } finally {
             groupRecoveryMutationInFlight = false
         }
     }
 
     /** Declines exactly the still-present invitation selected by the user. */
-    @Suppress("TooGenericExceptionCaught") // Every non-cancellation decline failure is recorded as a mutation failure.
     suspend fun declineGroupRejoin(invitation: GroupRejoinInvitationFfi) {
         if (groupRecoveryMutationInFlight) return
         val accountRef = host.conversationAccountRef
@@ -269,28 +259,28 @@ internal class ConversationGroupRecovery(
         val recoveryEpoch = groupRecoveryLifetime.capture()
         groupRecoveryMutationInFlight = true
         try {
-            host.marmotIo {
-                declineGroupRejoin(accountRef, current.welcomeIdHex)
-            }
-            groupRecoveryLifetime.runIfCurrent(recoveryEpoch) {
-                if (ownsGroupRecoveryGroup(groupIdHex)) {
-                    // Only the declined invitation leaves. The notice ids, and with them the rejoin wording, stay
-                    // as they are until the refresh below rereads both.
-                    groupRecoveryStatus =
-                        groupRecoveryStatus?.copy(
-                            rejoinInvitations =
-                                groupRecoveryStatus?.rejoinInvitations.orEmpty().filterNot {
-                                    it.welcomeIdHex == current.welcomeIdHex
-                                },
-                        )
+            runCatchingCancellable {
+                host.marmotIo {
+                    declineGroupRejoin(accountRef, current.welcomeIdHex)
                 }
+                groupRecoveryLifetime.runIfCurrent(recoveryEpoch) {
+                    if (ownsGroupRecoveryGroup(groupIdHex)) {
+                        // Only the declined invitation leaves. The notice ids, and with them the rejoin wording, stay
+                        // as they are until the refresh below rereads both.
+                        groupRecoveryStatus =
+                            groupRecoveryStatus?.copy(
+                                rejoinInvitations =
+                                    groupRecoveryStatus?.rejoinInvitations.orEmpty().filterNot {
+                                        it.welcomeIdHex == current.welcomeIdHex
+                                    },
+                            )
+                    }
+                }
+                refreshGroupRecoveryStatus()
+            }.onFailure { throwable ->
+                refreshGroupRecoveryStatus()
+                host.recordMutationFailure(R.string.group_rejoin_decline_failed, "GROUP_REJOIN_DECLINE", throwable)
             }
-            refreshGroupRecoveryStatus()
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (throwable: Throwable) {
-            refreshGroupRecoveryStatus()
-            host.recordMutationFailure(R.string.group_rejoin_decline_failed, "GROUP_REJOIN_DECLINE", throwable)
         } finally {
             groupRecoveryMutationInFlight = false
         }
@@ -300,20 +290,17 @@ internal class ConversationGroupRecovery(
      * Re-reads group recovery after each authoritative group-state edge. The parked flag is read separately, by the
      * raw-event loop, so this open-path read stays a single account-worker command.
      */
-    @Suppress("TooGenericExceptionCaught") // Every non-cancellation native failure is classified for presentation.
     suspend fun refreshGroupRecoveryStatus() {
         val accountRef = host.conversationAccountRef ?: return
         val groupIdHex = host.groupIdHex
         val runtimeGeneration = host.runtimeGeneration
         val recoveryEpoch = groupRecoveryLifetime.capture()
         val status =
-            try {
+            runCatchingCancellable {
                 retryTransientGroupRecoveryRead {
                     groupRecoveryStatusReader(accountRef, groupIdHex)
                 }
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (failure: Throwable) {
+            }.getOrElse { failure ->
                 // An advisory read that has never succeeded for a group this account just created
                 // is not evidence of anything; see groupRecoveryReadFailureIsPresentable.
                 val presentable =
@@ -347,20 +334,12 @@ internal class ConversationGroupRecovery(
      * Whether the first of [status]'s notice ids is a rejoin notice, the one the card words. The cause lives only in
      * the account's notice list, and a failed advisory read falls back to the general wording.
      */
-    @Suppress("TooGenericExceptionCaught") // Any non-cancellation native failure keeps the general wording.
     private suspend fun firstGroupNoticeRejoined(
         accountRef: String,
         status: GroupRecoveryStatusFfi,
     ): Boolean {
         val first = status.historyNoticeIds.firstOrNull() ?: return false
-        val notices =
-            try {
-                historyNoticesReader(accountRef)
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (_: Throwable) {
-                emptyList()
-            }
+        val notices = runCatchingCancellable { historyNoticesReader(accountRef) }.getOrDefault(emptyList())
         return notices.firstOrNull { it.noticeId == first }?.cause == HistoryNoticeCauseFfi.BEFORE_REJOIN
     }
 

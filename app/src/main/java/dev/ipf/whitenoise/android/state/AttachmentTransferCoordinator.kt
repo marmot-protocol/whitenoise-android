@@ -383,13 +383,9 @@ internal class AttachmentTransferCoordinator(
 
     /** Converts a non-cancellation cache probe failure into an unavailable result. */
     private suspend fun probeAvailability(probe: suspend () -> Boolean): Boolean =
-        try {
+        runCatchingException {
             probe()
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: Exception) {
-            false
-        }
+        }.getOrDefault(false)
 
     /** Removes per-key state and its guards after both owners and observers have departed. */
     private fun retireStateIfUnused(key: String) {
@@ -496,13 +492,9 @@ internal class AttachmentAvailabilitySignals {
 }
 
 private suspend fun probeForRefresh(probe: suspend () -> Boolean): Boolean? =
-    try {
+    runCatchingException {
         probe()
-    } catch (cancellation: CancellationException) {
-        throw cancellation
-    } catch (_: Exception) {
-        null
-    }
+    }.getOrNull()
 
 private fun cancellationTerminalState(stateBeforeDownload: AttachmentTransferState): AttachmentTransferState =
     when {

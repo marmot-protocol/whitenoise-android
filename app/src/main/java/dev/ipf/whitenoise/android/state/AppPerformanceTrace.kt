@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.os.SystemClock
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.diagnostics.InteractionPerformance
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
@@ -10,6 +11,7 @@ import dev.ipf.whitenoise.android.diagnostics.PerformanceOperation
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.PerformanceTrace
 import dev.ipf.whitenoise.android.diagnostics.StartupPerformanceDiagnostics
+import java.util.Locale
 
 private data class PendingAccountSwitchTrace(
     val accountRef: String,
@@ -213,3 +215,96 @@ internal class AppPerformanceTrace(
         startupPerformance.record(PerformancePhase.RELAY_CATCH_UP_READY)
     }
 }
+
+/**
+ * Whether MDK holds [request]'s body parked for lack of storage, read once and without demanding anything. A park only
+ * follows a demand, so a surface entered after one can restore the reader's earlier download instead of offering
+ * Download again. Only a request whose native target is already known is read, so no history paging runs.
+ */
+internal suspend fun WhiteNoiseAppState.nativeAttachmentParkedForStorage(request: AttachmentTransferRequest): Boolean =
+    nativeAttachmentState(request) == AttachmentTransferStateFfi.STORAGE_BLOCKED
+
+/** [request]'s native transfer state, read once without requesting or watching it; null when it cannot be read. */
+internal suspend fun WhiteNoiseAppState.nativeAttachmentState(request: AttachmentTransferRequest) =
+    request.nativeTarget()?.let { target ->
+        runCatchingCancellable {
+            marmotIo {
+                attachmentTransferSnapshot(request.accountRef, request.groupIdHex, listOf(target.toFfi()))
+                    .items
+                    .singleOrNull()
+                    ?.state
+            }
+        }.getOrNull()
+    }
+
+/** The reader-facing identity of an attachment, the same however its native source is resolved. */
+private fun AttachmentTransferRequest.parkKey(): String = "$accountRef|$groupIdHex|$messageIdHex|$attachmentIndex"
+
+/**
+ * Records that the reader's own download of [request] is parked for storage. Kept for this process only, bounded, and
+ * dropped at an account boundary.
+ */
+internal fun WhiteNoiseAppState.recordReaderParkedDownload(request: AttachmentTransferRequest) {
+    readerParkedDownloads.add(request.parkKey())
+}
+
+/**
+ * Whether the reader's own earlier download of [request] is still parked for storage: it was recorded in this process,
+ * and MDK still holds the body parked. MDK does not say which demand parked a body, and an automatic download is never
+ * recorded, so reopening its chat never turns it into an explicit request against the reader's settings. A record
+ * whose park has ended is dropped.
+ */
+internal suspend fun WhiteNoiseAppState.readerDownloadParkedForStorage(request: AttachmentTransferRequest): Boolean {
+    val key = request.parkKey()
+    if (key !in readerParkedDownloads) return false
+    val parked = nativeAttachmentParkedForStorage(request)
+    if (!parked) readerParkedDownloads.remove(key)
+    return parked
+}
+
+/** Inline account profiles that the chat-list top bar can render at once. */
+internal const val MAX_TOP_BAR_OTHER_ACCOUNTS = 3
+
+/**
+ * Signed-in signing accounts other than [activeLabel], for the chat-list top
+ * bar's one-tap switcher row. Signed-out, read-only (neither local nor
+ * external signer), and blank-label entries are excluded (they are not one-tap
+ * switch targets from the chat-list chrome).
+ *
+ * Returns empty when [activeLabel] is null. A destructive Sign Out & Wipe
+ * transiently nulls the active account while it drains the wiped account's
+ * streams (#610), *before* [WhiteNoiseAppState.accounts] is refreshed. Without
+ * this guard the "other accounts" filter (`label != activeLabel`) would match
+ * every entry in the still-stale list and flash the just-wiped account — and
+ * any account lingering in that pre-refresh snapshot — until the wipe settles
+ * (#809). The row's premise is "accounts other than the active one," which is
+ * undefined with no active account, so it must present nothing across that
+ * transition.
+ */
+internal fun otherAccountAvatars(
+    accounts: List<AccountSummaryFfi>,
+    activeLabel: String?,
+): List<AccountSummaryFfi> {
+    if (activeLabel == null) return emptyList()
+    return accounts.filter { account ->
+        account.isSignedInSigningAccount() &&
+            account.label != activeLabel
+    }
+}
+
+/**
+ * Profiles that must be materialized before an account-switch composition is
+ * published. Direct-chat peers seed the target chat list, while the bounded
+ * account ids seed the other-account avatars rendered in its top bar.
+ */
+internal fun accountSwitchProfileSeedIds(
+    directPeerIds: List<String>,
+    accounts: List<AccountSummaryFfi>,
+    targetAccountRef: String,
+): List<String> =
+    (
+        directPeerIds +
+            otherAccountAvatars(accounts, targetAccountRef)
+                .take(MAX_TOP_BAR_OTHER_ACCOUNTS)
+                .map(AccountSummaryFfi::accountIdHex)
+    ).distinctBy { it.lowercase(Locale.ROOT) }

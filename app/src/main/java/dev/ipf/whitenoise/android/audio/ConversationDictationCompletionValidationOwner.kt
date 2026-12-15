@@ -1,6 +1,6 @@
 package dev.ipf.whitenoise.android.audio
 
-import kotlinx.coroutines.CancellationException
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Owns a pending target-validation answer; late completions cannot outlive its token. */
@@ -35,12 +35,8 @@ internal class ConversationDictationCompletionValidationOwner {
         validator: suspend (String, String) -> ConversationDictationTargetValidation,
         target: ConversationDictationTarget,
     ): ConversationDictationTargetValidation =
-        try {
+        runCatchingCancellable {
             withTimeoutOrNull(timeoutMillis) { validator(target.accountRef, target.groupIdHex) }
                 ?: ConversationDictationTargetValidation.Indeterminate
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Throwable) {
-            ConversationDictationTargetValidation.Indeterminate
-        }
+        }.getOrDefault(ConversationDictationTargetValidation.Indeterminate)
 }

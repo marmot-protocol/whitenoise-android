@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import android.os.Build
 import android.util.Log
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatListViewFfi
@@ -7,6 +8,8 @@ import dev.ipf.marmotkit.ChatListViewQueryFfi
 import dev.ipf.marmotkit.ChatPinStateFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.PresentedChatRowFfi
+import dev.ipf.marmotkit.RelayTelemetryResourceFfi
+import dev.ipf.marmotkit.RelayTelemetryRuntimeConfigFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import java.util.Locale
 
@@ -132,3 +135,40 @@ internal fun ChatsController.applyPinState(state: ChatPinStateFfi) {
     }
     if (changed) scheduleRecompute()
 }
+
+/** Installs the independent OTLP destination; native usage consent remains authoritative. */
+internal suspend fun MarmotInterface.configureTelemetryRuntime() {
+    val installId = runCatchingCancellable { telemetryInstallId() }.getOrNull().orEmpty()
+    setRelayTelemetryRuntimeConfig(
+        RelayTelemetryRuntimeConfigFfi(
+            otlpEndpoint = BuildConfig.WHITENOISE_OTLP_ENDPOINT.nonBlankOrNull(),
+            authorizationBearerToken = BuildConfig.WHITENOISE_OTLP_AUTH_TOKEN.nonBlankOrNull(),
+            resource =
+                RelayTelemetryResourceFfi(
+                    serviceVersion = telemetryServiceVersion(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
+                    serviceInstanceId = installId,
+                    deploymentEnvironment =
+                        telemetryDeploymentEnvironment(BuildConfig.WHITENOISE_DEPLOYMENT_ENVIRONMENT),
+                    tenant = BuildConfig.WHITENOISE_TELEMETRY_TENANT.ifBlank { "whitenoise-android" },
+                    osType = "linux",
+                    osVersion = Build.VERSION.RELEASE.ifBlank { Build.VERSION.SDK_INT.toString() },
+                    deviceModelIdentifier = telemetryDeviceModelIdentifier(Build.MODEL),
+                ),
+        ),
+    )
+}
+
+internal fun telemetryServiceVersion(
+    versionName: String,
+    versionCode: Int,
+): String = "${versionName.trim()}+$versionCode"
+
+internal fun telemetryDeploymentEnvironment(value: String): String =
+    when (val normalized = value.trim().lowercase(Locale.ROOT)) {
+        "production", "staging", "development", "test" -> normalized
+        "android-release" -> "production"
+        "dev" -> "development"
+        else -> "production"
+    }
+
+internal fun telemetryDeviceModelIdentifier(model: String): String? = model.trim().takeIf { it.isNotEmpty() }

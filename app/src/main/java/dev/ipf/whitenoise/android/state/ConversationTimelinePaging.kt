@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package dev.ipf.whitenoise.android.state
 
 import android.os.SystemClock
@@ -107,42 +109,25 @@ internal suspend fun ConversationController.loadOlderPageInternal(
     val subscription = timelineSubscription ?: return ConversationPageLoad.INACTIVE
     val priorMessageIds = timelineRecords.keys.toSet()
     val priorOldestId = timeline.firstOrNull()?.id
-    // Opportunistic work must not dismiss an unrelated explicit navigation failure.
-    beginPageLoad(ConversationSearchPageDirection.OLDER, origin)
-    val trace = PerformanceDiagnostics.begin(PerformanceOperation.CHAT_HISTORY_PAGE)
-    val startedMs = SystemClock.elapsedRealtime()
-    val hostAttempt = appState.beginHostPerformance(HostPerformanceOperationFfi.TIMELINE_PAGE)
-    return try {
+    var answeredAutomatically = false
+    return runTracedPageLoad(
+        ConversationSearchPageDirection.OLDER,
+        origin,
+        onCompleted = { load -> settleOlderPrefetchGuard(load, answeredAutomatically) },
+    ) { trace ->
         // The subscription's paginate_backwards extends the runtime's
         // materialized window backwards by `count` and returns the new
         // authoritative window — already deduped, sorted, head-anchored,
         // and cap-trimmed. We render it by extending the current window.
         val outcome = pageOlderIfActive(subscription, anchorId, trace, origin)
+        answeredAutomatically = automatic && outcome is TimelinePageOutcome.Advanced
         when (outcome) {
             null -> ConversationPageLoad.INACTIVE
             is TimelinePageOutcome.Unchanged ->
                 unchangedPageLoad(outcome, ConversationSearchPageDirection.OLDER, origin, priorOldestId)
             is TimelinePageOutcome.Advanced -> {
-                // Outside the paging lock and before the apply timing: the page's cards are read first (#2238).
-                val olderPage = warmLaterPageEventCards(outcome.page)
-                val appliedAtMs = SystemClock.elapsedRealtime()
-                var committed = false
-                tracedPagingSection(ConversationPagingTraceSection.APPLY) {
-                    measureHostPerformanceCommit(
-                        appState.beginHostPerformance(HostPerformanceOperationFfi.TIMELINE_APPLY),
-                    ) { onCommitted ->
-                        applyTimelinePage(
-                            olderPage,
-                            replaceWindow = false,
-                            updatePagination = true,
-                            onCommitted = {
-                                committed = true
-                                onCommitted()
-                            },
-                        )
-                    }
-                }
-                if (!committed) {
+                val appliedAtMs = commitWarmedPage(outcome.page, reconcileNewExtendedRecords = false)
+                if (appliedAtMs == null) {
                     ConversationPageLoad.INACTIVE
                 } else {
                     hasLoadedOlderPages = true
@@ -157,24 +142,7 @@ internal suspend fun ConversationController.loadOlderPageInternal(
                     progressPageLoad(priorMessageIds)
                 }
             }
-        }.also { load ->
-            trace.recordCompletion(load, startedMs)
-            hostAttempt.complete(load.hostOutcome())
-            settleOlderPrefetchGuard(load, automatic && outcome is TimelinePageOutcome.Advanced)
         }
-    } catch (cancel: CancellationException) {
-        // A cancelled page used to leave no trace at all, so a tester could not tell it from one
-        // still waiting on the engine. `INACTIVE` closes it as `dropped`.
-        trace.recordCompletion(ConversationPageLoad.INACTIVE, startedMs)
-        hostAttempt.cancel()
-        throw cancel
-    } catch (throwable: Throwable) {
-        trace.recordCompletion(ConversationPageLoad.FAILED, startedMs)
-        hostAttempt.failure()
-        reportPageFailure(ConversationSearchPageDirection.OLDER, throwable, origin)
-        ConversationPageLoad.FAILED
-    } finally {
-        pageLoadInFlight = null
     }
 }
 
@@ -194,6 +162,77 @@ private fun ConversationController.settleOlderPrefetchGuard(
     }
 }
 
+@Suppress("TooGenericExceptionCaught")
+private suspend fun ConversationController.runTracedPageLoad(
+    direction: ConversationSearchPageDirection,
+    origin: PagingOrigin,
+    onCompleted: (ConversationPageLoad) -> Unit = {},
+    block: suspend (PerformanceTrace?) -> ConversationPageLoad,
+): ConversationPageLoad {
+    beginPageLoad(direction, origin)
+    val trace = PerformanceDiagnostics.begin(PerformanceOperation.CHAT_HISTORY_PAGE)
+    val startedMs = SystemClock.elapsedRealtime()
+    val hostAttempt = appState.beginHostPerformance(HostPerformanceOperationFfi.TIMELINE_PAGE)
+    return try {
+        block(trace).also { load ->
+            trace.recordCompletion(load, startedMs)
+            hostAttempt.complete(
+                when (load) {
+                    ConversationPageLoad.ADVANCED,
+                    ConversationPageLoad.NO_PROGRESS,
+                    -> HostPerformanceOutcomeFfi.SUCCESS
+                    ConversationPageLoad.TIMED_OUT -> HostPerformanceOutcomeFfi.TIMEOUT
+                    ConversationPageLoad.INACTIVE -> HostPerformanceOutcomeFfi.CANCELLED
+                    ConversationPageLoad.NOT_READY -> HostPerformanceOutcomeFfi.UNAVAILABLE
+                    ConversationPageLoad.FAILED -> HostPerformanceOutcomeFfi.FAILURE
+                },
+            )
+            onCompleted(load)
+        }
+    } catch (cancel: CancellationException) {
+        // A cancelled page used to leave no trace at all, so a tester could not tell it from one
+        // still waiting on the engine. `INACTIVE` closes it as `dropped`.
+        trace.recordCompletion(ConversationPageLoad.INACTIVE, startedMs)
+        hostAttempt.cancel()
+        throw cancel
+    } catch (throwable: Throwable) {
+        trace.recordCompletion(ConversationPageLoad.FAILED, startedMs)
+        hostAttempt.failure()
+        reportPageFailure(direction, throwable, origin)
+        ConversationPageLoad.FAILED
+    } finally {
+        pageLoadInFlight = null
+    }
+}
+
+/** Warms later-page event cards and applies [page]; returns apply-start timestamp when committed, else null. */
+private suspend fun ConversationController.commitWarmedPage(
+    page: TimelinePageFfi,
+    reconcileNewExtendedRecords: Boolean,
+): Long? {
+    // Outside the paging lock and before the apply timing: the page's cards are read first (#2238).
+    val warmed = warmLaterPageEventCards(page)
+    val appliedAtMs = SystemClock.elapsedRealtime()
+    var committed = false
+    tracedPagingSection(ConversationPagingTraceSection.APPLY) {
+        measureHostPerformanceCommit(
+            appState.beginHostPerformance(HostPerformanceOperationFfi.TIMELINE_APPLY),
+        ) { onCommitted ->
+            applyTimelinePage(
+                warmed,
+                replaceWindow = false,
+                updatePagination = true,
+                reconcileNewExtendedRecords = reconcileNewExtendedRecords,
+                onCommitted = {
+                    committed = true
+                    onCommitted()
+                },
+            )
+        }
+    }
+    return appliedAtMs.takeIf { committed }
+}
+
 /**
  * Pages the window towards newer history, back down to the live tail.
  *
@@ -205,7 +244,7 @@ private fun ConversationController.settleOlderPrefetchGuard(
  * the retries so the effect cannot re-issue the page on every layout pass (#2764).
  * `formal/conversation-window` models its in-flight check and guard use; change its replay fake with them.
  */
-@Suppress("TooGenericExceptionCaught", "ReturnCount")
+@Suppress("ReturnCount")
 internal suspend fun ConversationController.loadNewerPageInternal(origin: PagingOrigin): ConversationPageLoad {
     val subscription = timelineSubscription
     if (!hasMoreAfter || isLoadingPage) return ConversationPageLoad.NO_PROGRESS
@@ -215,46 +254,16 @@ internal suspend fun ConversationController.loadNewerPageInternal(origin: Paging
     val priorMessageIds = timelineRecords.keys.toSet()
     // An opportunistic page must not clear a failure the reader can still act on; it clears only
     // the matching newer-page failure, and only once newer rows have actually arrived.
-    beginPageLoad(ConversationSearchPageDirection.NEWER, origin)
-    val trace = PerformanceDiagnostics.begin(PerformanceOperation.CHAT_HISTORY_PAGE)
-    val startedMs = SystemClock.elapsedRealtime()
-    val hostAttempt = appState.beginHostPerformance(HostPerformanceOperationFfi.TIMELINE_PAGE)
-    return try {
+    return runTracedPageLoad(ConversationSearchPageDirection.NEWER, origin) { trace ->
         val outcome = pageNewerIfActive(subscription, trace)
         when (outcome) {
             null -> ConversationPageLoad.INACTIVE
             is TimelinePageOutcome.Unchanged ->
                 unchangedPageLoad(outcome, ConversationSearchPageDirection.NEWER, origin)
             is TimelinePageOutcome.Advanced -> applyNewerPage(outcome.page, priorMessageIds, trace)
-        }.also {
-            trace.recordCompletion(it, startedMs)
-            hostAttempt.complete(it.hostOutcome())
         }
-    } catch (cancel: CancellationException) {
-        trace.recordCompletion(ConversationPageLoad.INACTIVE, startedMs)
-        hostAttempt.cancel()
-        throw cancel
-    } catch (throwable: Throwable) {
-        trace.recordCompletion(ConversationPageLoad.FAILED, startedMs)
-        hostAttempt.failure()
-        reportPageFailure(ConversationSearchPageDirection.NEWER, throwable, origin)
-        ConversationPageLoad.FAILED
-    } finally {
-        pageLoadInFlight = null
     }
 }
-
-/** Maps the page contract onto MDK's bounded terminal vocabulary. */
-private fun ConversationPageLoad.hostOutcome(): HostPerformanceOutcomeFfi =
-    when (this) {
-        ConversationPageLoad.ADVANCED,
-        ConversationPageLoad.NO_PROGRESS,
-        -> HostPerformanceOutcomeFfi.SUCCESS
-        ConversationPageLoad.TIMED_OUT -> HostPerformanceOutcomeFfi.TIMEOUT
-        ConversationPageLoad.INACTIVE -> HostPerformanceOutcomeFfi.CANCELLED
-        ConversationPageLoad.NOT_READY -> HostPerformanceOutcomeFfi.UNAVAILABLE
-        ConversationPageLoad.FAILED -> HostPerformanceOutcomeFfi.FAILURE
-    }
 
 /**
  * Folds a newer page in and settles the state a forward advance clears: the recovered failure, the
@@ -266,27 +275,7 @@ private suspend fun ConversationController.applyNewerPage(
     priorMessageIds: Set<String>,
     trace: PerformanceTrace?,
 ): ConversationPageLoad {
-    // Outside the paging lock and before the apply timing: the page's cards are read first (#2238).
-    val newerPage = warmLaterPageEventCards(page)
-    val appliedAtMs = SystemClock.elapsedRealtime()
-    var committed = false
-    tracedPagingSection(ConversationPagingTraceSection.APPLY) {
-        measureHostPerformanceCommit(
-            appState.beginHostPerformance(HostPerformanceOperationFfi.TIMELINE_APPLY),
-        ) { onCommitted ->
-            applyTimelinePage(
-                newerPage,
-                replaceWindow = false,
-                updatePagination = true,
-                reconcileNewExtendedRecords = true,
-                onCommitted = {
-                    committed = true
-                    onCommitted()
-                },
-            )
-        }
-    }
-    if (!committed) return ConversationPageLoad.INACTIVE
+    val appliedAtMs = commitWarmedPage(page, reconcileNewExtendedRecords = true) ?: return ConversationPageLoad.INACTIVE
     clearRecoveredPageFailure(ConversationSearchPageDirection.NEWER)
     automaticPaging.newer.reset()
     protectedTimelineMessageIds.clear()

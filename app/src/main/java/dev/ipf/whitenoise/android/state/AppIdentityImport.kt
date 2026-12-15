@@ -85,20 +85,11 @@ internal class AppIdentityImport(
      * error next to the field — the raw engine message only goes to the debug
      * log.
      */
-    @Suppress("TooGenericExceptionCaught") // Failures map to a user-facing outcome; cancellation is rethrown.
-    internal suspend fun importIdentity(identity: String): IdentityImportOutcome {
-        val trimmed = identity.trim()
-        if (!permitsDirectIdentityImport(trimmed)) return IdentityImportOutcome.Failed
-        return try {
-            // Read without requiring a runtime, so an injected login seam reaches its engine calls unchanged.
-            val originRuntime = host.marmotOrNull()
-            val originEpoch = host.runtimeGeneration
-            val originSelection = host.accountSession.handoff.capture()
-            val ownsOrigin = {
-                host.runtimeGeneration == originEpoch &&
-                    host.marmotOrNull() === originRuntime &&
-                    host.accountSession.handoff.isCurrent(originSelection)
-            }
+    internal suspend fun importIdentity(identity: String): IdentityImportOutcome =
+        runDirectIdentityImport(
+            identity,
+            "identity import",
+        ) { trimmed, originRuntime, originEpoch, originSelection, ownsOrigin ->
             val setup = beginIdentitySetup(trimmed, originRuntime, originEpoch, ownsOrigin)
             if (setup != null) {
                 IdentityImportOutcome.SetupStarted
@@ -107,12 +98,7 @@ internal class AppIdentityImport(
                 activateImportedIdentity(summary, originRuntime, originEpoch, originSelection)
                 IdentityImportOutcome.Success
             }
-        } catch (error: Throwable) {
-            rethrowIfCancellation(error)
-            logRedactedIdentityFailure("identity import", error)
-            identityImportOutcome(error)
         }
-    }
 
     /**
      * Consent-gated recovery for an account whose pre-journal setup left an
@@ -124,11 +110,31 @@ internal class AppIdentityImport(
      * The one-call engine API clears the partial shape and retries login
      * itself, so no separate reset step is issued.
      */
-    @Suppress("TooGenericExceptionCaught") // Failures map to a user-facing outcome; cancellation is rethrown.
-    internal suspend fun recoverIncompleteIdentitySetup(identity: String): IdentityImportOutcome {
+    internal suspend fun recoverIncompleteIdentitySetup(identity: String): IdentityImportOutcome =
+        runDirectIdentityImport(
+            identity,
+            "identity setup recovery",
+        ) { trimmed, originRuntime, originEpoch, originSelection, ownsOrigin ->
+            val summary = engineRecoveringLogin(trimmed, ownsOrigin)
+            activateImportedIdentity(summary, originRuntime, originEpoch, originSelection)
+            IdentityImportOutcome.Success
+        }
+
+    private suspend fun runDirectIdentityImport(
+        identity: String,
+        failureLabel: String,
+        action: suspend (
+            trimmed: String,
+            originRuntime: MarmotInterface?,
+            originEpoch: Int,
+            originSelection: Long,
+            ownsOrigin: () -> Boolean,
+        ) -> IdentityImportOutcome,
+    ): IdentityImportOutcome {
         val trimmed = identity.trim()
         if (!permitsDirectIdentityImport(trimmed)) return IdentityImportOutcome.Failed
-        return try {
+        return runCatchingCancellable {
+            // Read without requiring a runtime, so an injected login seam reaches its engine calls unchanged.
             val originRuntime = host.marmotOrNull()
             val originEpoch = host.runtimeGeneration
             val originSelection = host.accountSession.handoff.capture()
@@ -137,12 +143,9 @@ internal class AppIdentityImport(
                     host.marmotOrNull() === originRuntime &&
                     host.accountSession.handoff.isCurrent(originSelection)
             }
-            val summary = engineRecoveringLogin(trimmed, ownsOrigin)
-            activateImportedIdentity(summary, originRuntime, originEpoch, originSelection)
-            IdentityImportOutcome.Success
-        } catch (error: Throwable) {
-            rethrowIfCancellation(error)
-            logRedactedIdentityFailure("identity setup recovery", error)
+            action(trimmed, originRuntime, originEpoch, originSelection, ownsOrigin)
+        }.getOrElse { error ->
+            logRedactedIdentityFailure(failureLabel, error)
             identityImportOutcome(error)
         }
     }

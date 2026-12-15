@@ -1,7 +1,9 @@
 package dev.ipf.whitenoise.android.media.sandbox
 
 import android.app.Service
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -12,7 +14,13 @@ import android.os.Process
 import android.os.SharedMemory
 import android.system.Os
 import android.system.OsConstants
+import com.google.common.util.concurrent.SettableFuture
 import dev.ipf.whitenoise.android.audio.WaveformAccumulator
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import java.io.FileNotFoundException
 import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
@@ -77,7 +85,7 @@ class MediaAvDecodeService : Service() {
 
     /** Encode codec failures without letting one source's refusal become another source's result. */
     private fun decode(data: Bundle): Bundle {
-        val response = isolation(data)
+        val response = MediaDecodeReply.workerIsolationBundle(this, data.getString("canaryPath"))
         return try {
             execute(data, response)
         } catch (_: java.io.IOException) {
@@ -127,7 +135,7 @@ class MediaAvDecodeService : Service() {
                 }
                 val mode = Os.fcntlInt(input.fileDescriptor, OsConstants.F_GETFL, 0) and OsConstants.O_ACCMODE
                 if (mode != OsConstants.O_RDONLY) return result
-                result.putInt("inputWriteErrno", readOnlyErrno(input))
+                result.putInt("inputWriteErrno", MediaDecodeReply.readOnlyInputErrno(input))
                 NativeMediaEngine.ensureLoaded()
                 val handle = NativeMediaEngine.nativeOpen(input.fd, offset, length, edge, playbackColors)
                 if (handle <= 0L) return result
@@ -249,19 +257,6 @@ class MediaAvDecodeService : Service() {
         return null
     }
 
-    /** Collects only fixed isolation and debug denial diagnostics, without user media or account data. */
-    private fun isolation(data: Bundle): Bundle =
-        Bundle().apply {
-            putBoolean("isolated", Process.isIsolated())
-            val internet = checkSelfPermission(android.Manifest.permission.INTERNET)
-            putBoolean("internetGranted", internet == android.content.pm.PackageManager.PERMISSION_GRANTED)
-            val app = application as dev.ipf.whitenoise.android.WhiteNoiseApplication
-            putBoolean("runtimeInitialized", app.initializedAppState() != null)
-            val errno = canaryErrno(data)
-            putInt("privateCanaryErrno", errno)
-            putBoolean("privateCanaryDenied", errno in setOf(OsConstants.EACCES, OsConstants.EPERM, OsConstants.ENOENT))
-        }
-
     /** Stops worker executors and terminates the disposable isolated process rather than reusing parser state. */
     override fun onDestroy() {
         codec.shutdownNow()
@@ -288,32 +283,93 @@ private fun playbackColorsFor(data: Bundle): Boolean? =
 private fun ScheduledExecutorService.armWatchdog(limit: Long): ScheduledFuture<*> =
     schedule({ Process.killProcess(Process.myPid()) }, limit, TimeUnit.MILLISECONDS)
 
-/** Checks the selected descriptor write denial only for debug qualification; release builds do not write. */
-private fun readOnlyErrno(input: ParcelFileDescriptor): Int {
-    if (!dev.ipf.whitenoise.android.BuildConfig.DEBUG) return -1
-    return try {
-        Os.write(input.fileDescriptor, byteArrayOf(0), 0, 1)
-        0
-    } catch (failure: android.system.ErrnoException) {
-        failure.errno
-    }
-}
-
-/** Tests only the fixed debug canary suffix and reports a bounded errno without disclosing file contents. */
-private fun canaryErrno(data: Bundle): Int {
-    val path = data.getString("canaryPath")?.takeIf { it.endsWith("/files/media-containment-canary") }
-    if (!dev.ipf.whitenoise.android.BuildConfig.DEBUG || path == null) return -1
-    return try {
-        Os.close(Os.open(path, OsConstants.O_RDONLY, 0))
-        0
-    } catch (failure: android.system.ErrnoException) {
-        failure.errno
-    }
-}
-
 /** Requires a real bounded selected file and an offset/length wholly inside that descriptor. */
 private fun validSelectedMediaRange(
     input: ParcelFileDescriptor,
     offset: Long,
     length: Long,
 ): Boolean = input.statSize in 1..MAX_MEDIA_SOURCE_BYTES && validMediaRange(input.statSize, offset, length)
+
+/** A paused seek acknowledges its bounded attempt; a refused attempt never invents a new frame. */
+internal class RawAvPausedSeekRequest(
+    val target: RawAvPosterTarget,
+    val completion: SettableFuture<Void?>,
+    val explicit: Boolean = true,
+) {
+    /**
+     * Completes the exact seek future on acceptance or cancels it on refusal without interruption.
+     */
+    fun finish(accepted: Boolean) {
+        if (accepted) completion.set(null) else completion.cancel(false)
+    }
+}
+
+internal interface RawAvPausedPosterOwner {
+    /**
+     * Waits for initial preparation before sharing its automatic decode lane; cancellation may propagate.
+     */
+    fun awaitPrepared()
+
+    /**
+     * Tests whether a paused target still belongs to the current source, seek and position.
+     */
+    fun posterCurrent(target: RawAvPosterTarget): Boolean
+
+    /** True transfers ownership of any returned poster; false leaves recycling to the helper. */
+    fun posterResult(
+        request: RawAvPausedSeekRequest,
+        probe: MediaProbe?,
+        missing: FileNotFoundException? = null,
+    ): Boolean
+}
+
+/** One in-flight automatic request and one conflated target; no playback lane or focus ownership. */
+internal class RawAvPausedPoster(
+    private val context: Context,
+    private val uri: Uri,
+    scope: CoroutineScope,
+    private val owner: RawAvPausedPosterOwner,
+) {
+    private val requests = Channel<RawAvPausedSeekRequest>(Channel.CONFLATED)
+
+    init {
+        scope.launch {
+            for (request in requests) attempt(request)
+        }
+    }
+
+    /**
+     * Offers a target to the conflated producer; only its latest queued request is retained.
+     */
+    fun submit(request: RawAvPausedSeekRequest) {
+        requests.trySend(request)
+    }
+
+    /**
+     * Checks preparation and target currency before probing, then lets the owner accept the result.
+     * Refusal recycles the returned poster and cancels that request without replacing the prior frame.
+     */
+    @Suppress("TooGenericExceptionCaught") // Bounded optional poster refusal preserves the prior frame and duration.
+    private fun attempt(request: RawAvPausedSeekRequest) {
+        var probe: MediaProbe? = null
+        var accepted = false
+        try {
+            // Initial preparation owns the same automatic lane; never race it with a second request.
+            owner.awaitPrepared()
+            if (!request.completion.isCancelled && owner.posterCurrent(request.target)) {
+                probe = IsolatedMediaDecoder.probeUriAt(context.contentResolver, uri, request.target.positionMs)
+            }
+            accepted = owner.posterResult(request, probe)
+        } catch (_: CancellationException) {
+            // Stop may cancel the preparation future; that request is refused without killing this producer.
+            accepted = owner.posterResult(request, null)
+        } catch (missing: FileNotFoundException) {
+            accepted = owner.posterResult(request, null, missing)
+        } catch (_: Exception) {
+            accepted = owner.posterResult(request, null)
+        } finally {
+            if (!accepted) probe?.poster?.recycle()
+            if (!accepted) request.finish(false)
+        }
+    }
+}

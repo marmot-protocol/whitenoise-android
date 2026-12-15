@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppMessageRecordFfi
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.ReplyMediaKind
@@ -217,13 +218,9 @@ internal class NotificationFirstPostContentCoordinator(
             val context = if (callerReadScope != null) dispatcher + callerReadScope else dispatcher
             scope.async(context, start = CoroutineStart.LAZY) {
                 val result =
-                    try {
+                    runCatchingCancellable {
                         NotificationFirstPostContentResult.Resolved(block())
-                    } catch (cancellation: CancellationException) {
-                        throw cancellation
-                    } catch (_: Throwable) {
-                        NotificationFirstPostContentResult.Failed
-                    }
+                    }.getOrDefault(NotificationFirstPostContentResult.Failed)
                 NotificationFirstPostContentCompletion(result, elapsedRealtimeMillis())
             }
         } catch (cancellation: CancellationException) {
@@ -268,5 +265,34 @@ internal class NotificationFirstPostContentCoordinator(
     private companion object {
         // End local work before the observed 100 ms ceiling to leave room for caller resumption.
         const val FIRST_POST_CONTENT_TIMEOUT_MILLIS = 75L
+    }
+}
+
+/** A raw event invalidated by MDK contributes neither notification content nor a navigation target. */
+internal fun List<AppMessageRecordFfi>.validRawMessage(id: String): AppMessageRecordFfi? =
+    firstOrNull { it.messageIdHex.equals(id, ignoreCase = true) }?.takeUnless(AppMessageRecordFfi::invalidated)
+
+/**
+ * Runs one call to [account]'s worker for a delivery-mode change. A worker that already timed out in an open change
+ * fails the call at once with the same error instead of waiting out the timeout again, and a new timeout marks it.
+ * The open-change check and the mark share a lock with the last change's clear, so a timeout that lands as the last
+ * change ends can never leave a mark behind.
+ */
+internal suspend fun <T> NotificationDeliveryController.accountWorkerCall(
+    account: String,
+    call: suspend () -> T,
+): T {
+    val skip =
+        synchronized(unresponsiveAccountWorkers) {
+            activeDeliveryModeTransactions.get() > 0 && account in unresponsiveAccountWorkers
+        }
+    if (skip) throw MarmotKitException.AccountWorkerResponseTimedOut()
+    return try {
+        call()
+    } catch (timedOut: MarmotKitException.AccountWorkerResponseTimedOut) {
+        synchronized(unresponsiveAccountWorkers) {
+            if (activeDeliveryModeTransactions.get() > 0) unresponsiveAccountWorkers += account
+        }
+        throw timedOut
     }
 }

@@ -3,7 +3,7 @@ package dev.ipf.whitenoise.android.audio
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.CancellationException
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -136,13 +136,9 @@ internal class ConversationDictationCompletionDispatchOwner(
         transport: Transport,
         request: ConversationDictationSendRequest,
     ): ConversationDictationSend? =
-        try {
+        runCatchingCancellable {
             transport.prepare(request)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Throwable) {
-            null
-        }
+        }.getOrNull()
 
     private fun guardedRequest(
         context: DispatchContext,

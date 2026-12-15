@@ -200,15 +200,9 @@ private suspend fun MarmotInterface.uploadStage(
     artwork: List<LocalEmojiArtwork>,
     currentEpoch: suspend () -> ULong,
 ): Map<String, MediaAttachmentReferenceFfi> =
-    try {
+    runCatchingException {
         cache.referencesFor(this, account, group, artwork, currentEpoch)
-    } catch (cancel: CancellationException) {
-        throw cancel
-    } catch (
-        @Suppress("TooGenericExceptionCaught") failure: Exception,
-    ) {
-        throw EmojiUploadFailure(failure)
-    }
+    }.getOrElse { failure -> throw EmojiUploadFailure(failure) }
 
 /**
  * One upload-then-publish pass. The upload and tag checks run outside any lock, so a slow upload

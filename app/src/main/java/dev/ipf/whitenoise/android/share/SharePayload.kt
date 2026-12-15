@@ -1,8 +1,12 @@
 package dev.ipf.whitenoise.android.share
 
+import android.content.ContentResolver
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.IntentCompat
+import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.ui.conversation.media.coerceResolvedMime
 
 /**
  * Parsed inbound share payload from [Intent.ACTION_SEND] or
@@ -100,5 +104,138 @@ private fun Intent.extractMultipleStreams(): List<Uri> {
                         ?.let(::add)
                 }
             }.distinct()
+    }
+}
+
+/** MIME-resolved share content that can be applied to one or more local drafts on Main. */
+internal data class PreparedInboundShare(
+    val text: String?,
+    val streamStaging: ShareStreamStaging?,
+)
+
+/**
+ * Stage an inbound share into one or more chats without invoking any send,
+ * publish, or upload path. Text is merged through the MDK draft boundary; streams land in
+ * [ShareStagingStore] for the conversation media preview flow.
+ */
+class ShareInboundStager(
+    private val stageText: (accountRef: String, groupIdHex: String, text: String) -> Unit,
+    private val shareStaging: ShareStagingStore,
+    private val resolveMime: (Context, Uri) -> String,
+) {
+    internal constructor(
+        draftStore: DraftStore,
+        shareStaging: ShareStagingStore,
+        resolveMime: (Context, Uri) -> String,
+    ) : this(
+        stageText = draftStore::mergeText,
+        shareStaging = shareStaging,
+        resolveMime = resolveMime,
+    )
+
+    /** Resolves provider MIME metadata; callers choose the appropriate I/O dispatcher. */
+    internal fun prepare(
+        context: Context,
+        payload: SharePayload,
+    ): PreparedInboundShare =
+        PreparedInboundShare(
+            text = payload.text?.takeIf { it.isNotBlank() },
+            streamStaging =
+                payload.streamUris
+                    .takeIf { it.isNotEmpty() }
+                    ?.let { uris ->
+                        classifyImportedShareStreams(
+                            uris = uris,
+                            resolveMime = { uri -> resolveMime(context, uri) },
+                            intentMimeType = payload.intentMimeType,
+                            importReady = payload.importReady,
+                        )
+                    },
+        )
+
+    /** Applies already-prepared content without content-provider calls. */
+    internal fun stagePreparedToChats(
+        accountIdHex: String,
+        groupIds: List<String>,
+        prepared: PreparedInboundShare,
+        draftAccountRef: String,
+    ) {
+        if (accountIdHex.isBlank() || groupIds.isEmpty()) return
+        var textStaged = false
+        var streamsStaged = false
+        groupIds.forEach { groupIdHex ->
+            if (groupIdHex.isBlank()) return@forEach
+            prepared.text?.let { text ->
+                stageText(draftAccountRef, groupIdHex, text)
+                textStaged = true
+            }
+            prepared.streamStaging?.takeUnless { it.isEmpty() }?.let { staging ->
+                shareStaging.stage(accountIdHex, groupIdHex, staging)
+                streamsStaged = true
+            }
+        }
+        if (textStaged && !streamsStaged) shareStaging.notifyTextStaged()
+    }
+
+    /** Convenience path for non-first-frame callers that may prepare synchronously. */
+    fun stageToChats(
+        context: Context,
+        accountIdHex: String,
+        groupIds: List<String>,
+        payload: SharePayload,
+        draftAccountRef: String,
+    ) {
+        stagePreparedToChats(
+            accountIdHex = accountIdHex,
+            groupIds = groupIds,
+            prepared = prepare(context, payload),
+            draftAccountRef = draftAccountRef,
+        )
+    }
+}
+
+/** Resolves provider type through the existing guarded MIME adapter; caller preparation chooses the I/O dispatcher. */
+internal fun shareResolveMime(
+    context: Context,
+    uri: Uri,
+): String = coerceResolvedMime { context.contentResolver.getType(uri) }
+
+/**
+ * Gate for URIs another app hands us (share intents, keyboard and clipboard paste).
+ *
+ * We open these URIs with our own permissions. A `file:` URI or a URI naming one of our own providers would make
+ * us read app-private plaintext, such as decrypted attachments in the FileProvider cache, and attach it to an
+ * outgoing message. Only `content:` URIs served by another app pass.
+ */
+internal object ForeignContentSource {
+    /**
+     * The URI ContentResolver will actually route to, or null when [uri] is not a `content:` URI with an authority.
+     * ContentResolver drops Android's `user@` prefix before choosing a provider, so the gate does too. Callers keep
+     * the original URI for the read so the sender's grant still applies.
+     */
+    fun providerUri(uri: Uri): Uri? =
+        uri.authority
+            ?.takeIf { uri.scheme == ContentResolver.SCHEME_CONTENT }
+            ?.substringAfterLast('@')
+            ?.takeIf { it.isNotBlank() }
+            ?.let { authority -> uri.buildUpon().authority(authority).build() }
+
+    /** True when [providerUri] resolves to a provider running under this app's uid. */
+    fun isAppOwned(
+        context: Context,
+        providerUri: Uri,
+    ): Boolean =
+        context.packageManager
+            .resolveContentProvider(providerUri.authority.orEmpty(), 0)
+            ?.applicationInfo
+            ?.uid == context.applicationInfo.uid
+
+    /** True when [uri] is a `content:` URI served by another app. */
+    fun isForeign(
+        uri: Uri,
+        isAppOwned: (Uri) -> Boolean,
+    ): Boolean {
+        val provider = providerUri(uri) ?: return false
+        return !isAppOwned(provider)
     }
 }

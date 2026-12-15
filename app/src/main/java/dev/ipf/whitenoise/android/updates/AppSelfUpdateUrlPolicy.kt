@@ -1,8 +1,11 @@
 package dev.ipf.whitenoise.android.updates
 
+import android.content.Context
 import dev.ipf.whitenoise.android.core.HostSafety
+import kotlinx.coroutines.CoroutineScope
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.io.File
 
 /**
  * Strict HTTPS URL policy for Zapstore self-update downloads and redirects.
@@ -81,4 +84,94 @@ object AppSelfUpdateUrlPolicy {
     }
 
     private const val SCHEME_SEPARATOR_LENGTH = 3
+}
+
+/** Flavor-neutral self-update controller API used by [dev.ipf.whitenoise.android.state.WhiteNoiseAppState]. */
+interface AppSelfUpdateFlow {
+    val state: AppSelfUpdateState
+
+    fun start(
+        scope: CoroutineScope,
+        version: String,
+        onStateChanged: (AppSelfUpdateState) -> Unit,
+    )
+
+    fun confirmDownload(
+        scope: CoroutineScope,
+        onStateChanged: (AppSelfUpdateState) -> Unit,
+    )
+
+    fun retry(
+        scope: CoroutineScope,
+        version: String,
+        onStateChanged: (AppSelfUpdateState) -> Unit,
+    )
+
+    fun cancel(
+        deleteVerifiedApk: Boolean,
+        onStateChanged: ((AppSelfUpdateState) -> Unit)? = null,
+    )
+
+    fun refreshInstallPermission(onStateChanged: (AppSelfUpdateState) -> Unit)
+
+    fun launchInstall(
+        scope: CoroutineScope,
+        context: Context,
+        onStateChanged: (AppSelfUpdateState) -> Unit,
+    ): Boolean
+
+    fun openInstallPermissionSettings(context: Context)
+
+    fun sweepStaleApks()
+}
+
+data class ZapstoreApkAsset(
+    val eventId: String,
+    val appId: String,
+    val version: String,
+    val sha256Hex: String,
+    val downloadUrl: String,
+    val sizeBytes: Long?,
+    val platformIds: Set<String>,
+)
+
+sealed interface AppSelfUpdateState {
+    data object Idle : AppSelfUpdateState
+
+    data object Resolving : AppSelfUpdateState
+
+    data class Confirming(
+        val asset: ZapstoreApkAsset,
+    ) : AppSelfUpdateState
+
+    data class Downloading(
+        val asset: ZapstoreApkAsset,
+        val bytesRead: Long,
+        val totalBytes: Long?,
+    ) : AppSelfUpdateState
+
+    /**
+     * The downloaded bytes are undergoing checksum, package identity/signature verification,
+     * or final installer session submission. Once [cancellable] is false, submission owns the
+     * operation and cancellation is unavailable.
+     */
+    data class Verifying(
+        val asset: ZapstoreApkAsset,
+        val cancellable: Boolean = true,
+    ) : AppSelfUpdateState
+
+    data class Verified(
+        val asset: ZapstoreApkAsset,
+        val apkFile: File,
+    ) : AppSelfUpdateState
+
+    data class PermissionRequired(
+        val asset: ZapstoreApkAsset,
+        val apkFile: File,
+    ) : AppSelfUpdateState
+
+    data class Error(
+        val messageRes: Int,
+        val retryable: Boolean,
+    ) : AppSelfUpdateState
 }

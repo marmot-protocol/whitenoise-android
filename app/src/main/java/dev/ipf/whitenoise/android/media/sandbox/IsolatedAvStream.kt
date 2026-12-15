@@ -2,10 +2,8 @@
 
 package dev.ipf.whitenoise.android.media.sandbox
 
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.ServiceConnection
 import android.graphics.Bitmap
 import android.os.Binder
 import android.os.Handler
@@ -127,14 +125,10 @@ internal class IsolatedAvStream private constructor(
         }
 
     private val connection =
-        object : ServiceConnection {
-            /** Retains the actual endpoint and death registration even when startup was already revoked. */
-            override fun onServiceConnected(
-                name: ComponentName,
-                service: IBinder,
-            ) {
+        MediaDecodeReply.serviceConnection(
+            onConnected = { service ->
                 synchronized(stateLock) {
-                    if (endpoint != null) return
+                    if (endpoint != null) return@serviceConnection
                     endpoint = service
                 }
                 try {
@@ -149,17 +143,9 @@ internal class IsolatedAvStream private constructor(
                 connected.countDown()
                 if (lifetime.closed) retire()
                 finishIfPossible()
-            }
-
-            /** Revokes availability without converting a framework disconnect into kernel absence evidence. */
-            override fun onServiceDisconnected(name: ComponentName) = unavailable()
-
-            /** Retains the process credit after framework binding loss until exact cleanup can be proved. */
-            override fun onBindingDied(name: ComponentName) = unavailable()
-
-            /** Revokes this generation without inventing a worker PID or releasing an accepted binding credit. */
-            override fun onNullBinding(name: ComponentName) = unavailable()
-        }
+            },
+            onUnavailable = ::unavailable,
+        )
 
     private val readyCallback =
         object : Binder() {

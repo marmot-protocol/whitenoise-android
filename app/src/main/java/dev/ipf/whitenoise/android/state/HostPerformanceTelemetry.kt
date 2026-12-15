@@ -134,24 +134,12 @@ internal class HostPerformanceRecorder(
     }
 
     /** Measures one suspending block and maps every exit to a terminal MDK outcome. */
-    @Suppress("TooGenericExceptionCaught", "ThrowsCount") // The outer boundary must classify every terminal exit.
     suspend fun <T> measure(
         operation: HostPerformanceOperationFfi,
         block: suspend () -> T,
     ): T {
         val attempt = begin(operation)
-        return try {
-            block().also { attempt.success() }
-        } catch (timeout: TimeoutCancellationException) {
-            attempt.timeout()
-            throw timeout
-        } catch (cancel: CancellationException) {
-            attempt.cancel()
-            throw cancel
-        } catch (throwable: Throwable) {
-            attempt.failure()
-            throw throwable
-        }
+        return recordAttemptFailure(attempt) { block().also { attempt.success() } }
     }
 
     /** Returns the published owner or a replayable sink created atomically with publication. */
@@ -175,17 +163,30 @@ internal class HostPerformanceRecorder(
  * A normally returned stale-generation apply is cancelled, while thrown exits preserve their
  * timeout, cancellation, or failure classification.
  */
-@Suppress("TooGenericExceptionCaught", "ThrowsCount")
 internal suspend fun <T> measureHostPerformanceCommit(
     attempt: HostPerformanceAttempt,
     block: suspend (onCommitted: () -> Unit) -> T,
 ): T {
     var committed = false
     return try {
-        block {
-            committed = true
-            attempt.success()
+        recordAttemptFailure(attempt) {
+            block {
+                committed = true
+                attempt.success()
+            }
         }
+    } finally {
+        if (!committed) attempt.cancel()
+    }
+}
+
+@Suppress("TooGenericExceptionCaught", "ThrowsCount") // Every exit must classify timeout, cancel, or failure.
+private inline fun <T> recordAttemptFailure(
+    attempt: HostPerformanceAttempt,
+    block: () -> T,
+): T =
+    try {
+        block()
     } catch (timeout: TimeoutCancellationException) {
         attempt.timeout()
         throw timeout
@@ -195,10 +196,7 @@ internal suspend fun <T> measureHostPerformanceCommit(
     } catch (throwable: Throwable) {
         attempt.failure()
         throw throwable
-    } finally {
-        if (!committed) attempt.cancel()
     }
-}
 
 /** One currently published runtime emitter and its identity fence. */
 private data class BoundHostPerformanceEmitter(
@@ -397,22 +395,12 @@ internal class HostPerformanceAttemptRegistry {
 }
 
 /** Converts the actual durable preference commit result into one terminal timing outcome. */
-@Suppress("TooGenericExceptionCaught", "ThrowsCount") // The commit boundary must classify every provider failure.
 internal fun completeHostPreferenceCommit(
     attempt: HostPerformanceAttempt,
     commit: () -> Boolean,
 ) {
-    try {
+    recordAttemptFailure(attempt) {
         if (commit()) attempt.success() else attempt.failure()
-    } catch (timeout: TimeoutCancellationException) {
-        attempt.timeout()
-        throw timeout
-    } catch (cancel: CancellationException) {
-        attempt.cancel()
-        throw cancel
-    } catch (throwable: Throwable) {
-        attempt.failure()
-        throw throwable
     }
 }
 

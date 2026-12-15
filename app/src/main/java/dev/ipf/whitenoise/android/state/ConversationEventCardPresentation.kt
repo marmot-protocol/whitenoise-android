@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.state
 import android.os.SystemClock
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.whitenoise.android.core.ConversationSearchMatch
+import dev.ipf.whitenoise.android.core.ReplyNavigation
 import dev.ipf.whitenoise.android.core.nostrEventReferences
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformanceLayer
@@ -14,11 +16,13 @@ import dev.ipf.whitenoise.android.ui.conversation.nostr.NEWEST_FIRST
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardSnapshots
 import dev.ipf.whitenoise.android.ui.conversation.nostr.mayRenderNostrEventCard
 import dev.ipf.whitenoise.android.ui.conversation.nostr.readCachedPublicEventCards
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicLong
@@ -277,5 +281,193 @@ internal class ConversationEventCardPresentation(
             layer = PerformanceLayer.STORAGE,
             count = rows,
         )
+    }
+}
+
+/**
+ * Two threads of the IO pool kept for a later page's event-card read (#2238). The whole read runs on it, so each of
+ * its binding calls hops IO to IO and resumes here instead of on the main thread, and the read needs one main-thread
+ * turn, its final resume, however busy the main thread is. A `limitedParallelism` view of [Dispatchers.IO] gets threads
+ * beyond the shared IO limit.
+ */
+internal object EventCardReadLane {
+    val dispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(EVENT_CARD_READ_PARALLELISM)
+}
+
+/** Runs [block] on [EventCardReadLane]. */
+internal suspend fun <T> onEventCardReadLane(block: suspend () -> T): T {
+    val lane = EventCardReadLane.dispatcher
+    return withContext(lane) { block() }
+}
+
+private const val EVENT_CARD_READ_PARALLELISM = 2
+
+/** Whether an exact message was materialized, proved absent, or can be retried after a window delay. */
+internal enum class MessageAvailability {
+    AVAILABLE,
+    MISSING,
+    RETRYABLE,
+}
+
+/** Exact-message jump result before the optional legacy timeline fallback. */
+internal enum class ConversationWindowJumpResult {
+    AVAILABLE,
+    MISSING,
+    RETRYABLE,
+    UNSUPPORTED,
+}
+
+/**
+ * Loads one exact message without reporting a retryable window delay as a missing projection. An available message is
+ * reported only once it is on screen, since every caller then looks it up among the shown rows: a page committed
+ * before the conversation's first presentation is ready is indexed but held unpublished for its event cards until
+ * then (#2238).
+ */
+internal suspend fun ConversationController.loadMessageAvailability(
+    messageIdHex: String,
+    maxOlderPages: Int = ReplyNavigation.MaxOlderPages,
+    isCurrent: () -> Boolean = { true },
+): MessageAvailability =
+    materializeMessage(messageIdHex, maxOlderPages, isCurrent).also { availability ->
+        if (availability == MessageAvailability.AVAILABLE) awaitEventCardHoldReleased()
+    }
+
+/** Indexes one exact message by a window jump, or by older pages where jumps are unsupported, and classifies it. */
+@Suppress("ReturnCount")
+private suspend fun ConversationController.materializeMessage(
+    messageIdHex: String,
+    maxOlderPages: Int,
+    isCurrent: () -> Boolean,
+): MessageAvailability {
+    if (timelineRecords.containsKey(messageIdHex)) {
+        return if (isMessagePublished(messageIdHex)) MessageAvailability.AVAILABLE else MessageAvailability.RETRYABLE
+    }
+    when (jumpWindowToMessage(messageIdHex, isCurrent)) {
+        ConversationWindowJumpResult.AVAILABLE -> return MessageAvailability.AVAILABLE
+        ConversationWindowJumpResult.MISSING -> return MessageAvailability.MISSING
+        ConversationWindowJumpResult.RETRYABLE -> return MessageAvailability.RETRYABLE
+        ConversationWindowJumpResult.UNSUPPORTED -> Unit
+    }
+    var loadedPageCount = 0
+    while (
+        ReplyNavigation.shouldLoadOlder(
+            targetLoaded = timelineRecords.containsKey(messageIdHex),
+            hasMoreBefore = hasMoreBefore,
+            loadedPageCount = loadedPageCount,
+            maxOlderPages = maxOlderPages,
+        )
+    ) {
+        if (!isCurrent() || loadOlderPageInternal() != ConversationPageLoad.ADVANCED) break
+        loadedPageCount += 1
+    }
+    return currentMessageAvailability(messageIdHex)
+}
+
+private fun ConversationController.currentMessageAvailability(messageIdHex: String): MessageAvailability =
+    when {
+        isMessagePublished(messageIdHex) -> MessageAvailability.AVAILABLE
+        olderPageBlocked || hasMoreBefore || timelineRecords.containsKey(messageIdHex) -> MessageAvailability.RETRYABLE
+        else -> MessageAvailability.MISSING
+    }
+
+/** Availability is actionable only once the row belongs to the published transcript. */
+private fun ConversationController.isMessagePublished(id: String) = timeline.any { it.record.messageIdHex == id }
+
+/** Compatibility boolean for callers that do not present a missing-target error themselves. */
+suspend fun ConversationController.loadUntilMessageAvailable(
+    messageIdHex: String,
+    maxOlderPages: Int = ReplyNavigation.MaxOlderPages,
+): Boolean = loadMessageAvailability(messageIdHex, maxOlderPages) == MessageAvailability.AVAILABLE
+
+/** Recenters the active window while preserving retryable, missing and unsupported outcomes. */
+private suspend fun ConversationController.jumpWindowToMessage(
+    messageIdHex: String,
+    isCurrent: () -> Boolean,
+): ConversationWindowJumpResult =
+    retryConversationWindowJump(
+        subscription = timelineSubscription,
+        messageIdHex = messageIdHex,
+        targetLoaded = { isMessagePublished(messageIdHex) },
+        isCurrent = isCurrent,
+        jumpIfActive = { subscription, id -> jumpIfSubscriptionActive(subscription, id, isCurrent) },
+        installPage = { page ->
+            // The jumped-to window shows once its cards are read, so the landing never composes a card Loading.
+            val warmed = warmLaterPageEventCards(page, anchorMessageId = messageIdHex)
+            tracedPagingSection(ConversationPagingTraceSection.APPLY) {
+                applyTimelinePage(
+                    warmed,
+                    replaceWindow = false,
+                    updatePagination = true,
+                    reconcileNewExtendedRecords = true,
+                )
+            }
+            // The reader landed somewhere else in history, so an older prefetch that stood
+            // down at the previous edge may ask again from here (#2727).
+            automaticPaging.older.reset()
+            // The jump must classify its target after the held page becomes the published transcript.
+            awaitEventCardHoldReleased()
+        },
+    )
+
+/** Runs one exact-message jump under the active-call guard so teardown cannot close the handle mid-call. */
+private suspend fun ConversationController.jumpIfSubscriptionActive(
+    subscription: ConversationTimelineSubscriptionHandle,
+    messageIdHex: String,
+    isCurrent: () -> Boolean,
+): ConversationJumpOutcome? =
+    timelineSubscriptionActiveCallMutex.withLock {
+        val stillActive =
+            synchronized(liveSubscriptionLock) {
+                !accountTeardownRequested && timelineSubscription === subscription
+            }
+        if (!stillActive || !isCurrent()) return@withLock null
+        runCatchingCancellable {
+            tracedPagingSection(ConversationPagingTraceSection.WINDOW) {
+                withContext(Dispatchers.IO) { subscription.jumpToMessage(messageIdHex) }
+            }
+        }.getOrNull()
+    }
+
+/**
+ * Move the subscription-owned bounded window toward [match] until that
+ * exhaustive local-search result is present or the relevant side of local
+ * history is exhausted. Timestamp + id let traversal page in either
+ * direction after an earlier jump shifted the capped window.
+ *
+ * [isCurrent] is checked before every page, so a navigation the reader superseded mid-traversal, such as a search
+ * return interrupted by a drag, requests no further page (#4224).
+ */
+internal suspend fun ConversationController.loadSearchResultMessageAvailable(
+    match: ConversationSearchMatch,
+    isCurrent: () -> Boolean = { true },
+): Boolean {
+    var progressing = true
+    while (progressing && !timelineRecords.containsKey(match.messageIdHex) && isCurrent()) {
+        progressing = pageTowardSearchMatch(match)
+    }
+    return timelineRecords.containsKey(match.messageIdHex)
+}
+
+/** Pages the window once toward [match]; false when it is empty, has no history left that way, or made no progress. */
+private suspend fun ConversationController.pageTowardSearchMatch(match: ConversationSearchMatch): Boolean {
+    val order = compareBy<TimelineMessageRecordFfi>({ it.timelineAt }, { it.messageIdHex })
+    val oldest = timelineRecords.values.minWithOrNull(order) ?: return false
+    val newest = timelineRecords.values.maxWith(order)
+    val direction =
+        conversationSearchPageDirection(
+            match = match,
+            oldestTimelineAt = oldest.timelineAt,
+            oldestMessageId = oldest.messageIdHex,
+            newestTimelineAt = newest.timelineAt,
+            newestMessageId = newest.messageIdHex,
+            hasMoreBefore = hasMoreBefore,
+            hasMoreAfter = hasMoreAfter,
+        )
+    return when (direction) {
+        // Anchor at the oldest held row: an unanchored page at the window cap stays
+        // head-anchored and trims what it just fetched, so it never reaches the match (#2873).
+        ConversationSearchPageDirection.OLDER -> loadOlderPage(anchorMessageIdHex = oldest.messageIdHex)
+        ConversationSearchPageDirection.NEWER -> loadNewerPage()
+        null -> false
     }
 }

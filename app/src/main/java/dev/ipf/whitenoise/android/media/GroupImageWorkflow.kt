@@ -1,14 +1,23 @@
 package dev.ipf.whitenoise.android.media
 
 import android.content.ContentResolver
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
+import androidx.core.content.FileProvider
 import dev.ipf.marmotkit.InitialGroupImageFfi
 import dev.ipf.whitenoise.android.core.DiagnosticErrorMetadata
 import dev.ipf.whitenoise.android.core.SafeHttpsGet
 import dev.ipf.whitenoise.android.core.SafeHttpsGetDependencies
+import dev.ipf.whitenoise.android.state.ContactPictureStore
+import dev.ipf.whitenoise.android.state.MediaQuality
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
 
 internal const val REMOTE_PROFILE_IMAGE_MAX_BYTES = 2 * 1024 * 1024
@@ -287,5 +296,76 @@ internal object GroupImageDraftProcessor {
             dim = "${prepared.width}x${prepared.height}",
             thumbhash = prepared.thumbhash,
         )
+    }
+}
+
+/** Local pixel transformation only: bounded, oriented square PNG with no original metadata or upload step. */
+internal suspend fun preparePrivateContactPicture(
+    source: ByteArray,
+    crop: IdentityImageCrop,
+): ByteArray {
+    require(source.size in 1..IDENTITY_IMAGE_SOURCE_MAX_BYTES)
+    val rendered = renderIdentityImageDraft(source, crop, MediaQuality.Low)
+    return withContext(Dispatchers.Default) {
+        val decoded = checkNotNull(MediaPipeline.decodeSampledBitmap(rendered.plaintext, PRIVATE_CONTACT_PICTURE_EDGE))
+        try {
+            val edge = minOf(decoded.width, decoded.height, PRIVATE_CONTACT_PICTURE_EDGE)
+            val bounded = Bitmap.createScaledBitmap(decoded, edge, edge, true)
+            try {
+                val output = ByteArrayOutputStream()
+                check(bounded.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, output))
+                output.toByteArray().also { require(it.size <= ContactPictureStore.MAX_BYTES) }
+            } finally {
+                if (bounded !== decoded) bounded.recycle()
+            }
+        } finally {
+            decoded.recycle()
+        }
+    }
+}
+
+internal const val PRIVATE_CONTACT_PICTURE_EDGE = 512
+
+private const val PNG_QUALITY = 100
+
+private const val PENDING_REVOCATIONS = "pending_share_revocations"
+private val shareGrantFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+
+/** Revokes a staged file's grant, keeping its URI for a retry if Android rejects the revocation. */
+internal fun revokeSharedPlaintextGrant(
+    context: Context,
+    file: File,
+    area: String,
+    onFailure: (String, Throwable) -> Unit,
+) {
+    val uri =
+        runCatching { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file) }
+            .onFailure { onFailure(area, it) }
+            .getOrNull() ?: return
+    runCatching { context.revokeUriPermission(uri, shareGrantFlags) }.onFailure { failure ->
+        val preferences = context.getSharedPreferences(WIPE_PREFERENCES, Context.MODE_PRIVATE)
+        val pending = preferences.getStringSet(PENDING_REVOCATIONS, emptySet()).orEmpty() + uri.toString()
+        if (!preferences.edit().putStringSet(PENDING_REVOCATIONS, pending).commit()) {
+            onFailure(WIPE_PREFERENCES, IOException("could not persist share grant revocation"))
+        }
+        onFailure(area, failure)
+    }
+}
+
+/** Retries grants even if their backing files were already removed. Caller holds the shared plaintext mutex. */
+internal fun retrySharedPlaintextGrantRevocations(
+    context: Context,
+    onFailure: (String, Throwable) -> Unit,
+) {
+    val preferences = context.getSharedPreferences(WIPE_PREFERENCES, Context.MODE_PRIVATE)
+    val pending = preferences.getStringSet(PENDING_REVOCATIONS, emptySet()).orEmpty()
+    val remaining =
+        pending.filterTo(mutableSetOf()) { path ->
+            runCatching { context.revokeUriPermission(Uri.parse(path), shareGrantFlags) }
+                .onFailure { onFailure(WIPE_PREFERENCES, it) }
+                .isFailure
+        }
+    if (remaining != pending && !preferences.edit().putStringSet(PENDING_REVOCATIONS, remaining).commit()) {
+        onFailure(WIPE_PREFERENCES, IOException("could not record share grant revocations"))
     }
 }

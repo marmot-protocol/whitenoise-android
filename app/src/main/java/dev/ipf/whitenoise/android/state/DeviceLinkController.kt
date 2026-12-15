@@ -7,7 +7,6 @@ import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.DeviceLinkSnapshotFfi
 import dev.ipf.marmotkit.LinkedDeviceFfi
 import dev.ipf.marmotkit.MarmotEventFfi
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.consumeEach
 import kotlinx.coroutines.coroutineScope
@@ -147,19 +146,11 @@ internal class DeviceLinkController(
     }
 
     /** Re-reads the roster. A failed read keeps the rows already shown and marks the failure for a retry. */
-    @Suppress("TooGenericExceptionCaught") // Every non-cancellation native failure keeps the prior rows.
     suspend fun refreshRoster() {
         rosterReads.withLock {
             if (!current) return
             roster = roster.copy(refreshing = true)
-            val devices =
-                try {
-                    native.linkedDevices(accountRef)
-                } catch (cancel: CancellationException) {
-                    throw cancel
-                } catch (_: Throwable) {
-                    null
-                }
+            val devices = runCatchingCancellable { native.linkedDevices(accountRef) }.getOrNull()
             if (!current) return
             roster =
                 if (devices == null) {
@@ -171,18 +162,10 @@ internal class DeviceLinkController(
     }
 
     /** Re-reads the link snapshot. A failed read keeps the snapshot already shown. */
-    @Suppress("TooGenericExceptionCaught") // Every non-cancellation native failure keeps the prior snapshot.
     suspend fun refreshLink() {
         linkReads.withLock {
             if (!canLink || !current) return
-            val snapshot =
-                try {
-                    native.deviceLinkSnapshot(accountRef)
-                } catch (cancel: CancellationException) {
-                    throw cancel
-                } catch (_: Throwable) {
-                    null
-                }
+            val snapshot = runCatchingCancellable { native.deviceLinkSnapshot(accountRef) }.getOrNull()
             if (!current) return
             linkReadFailed = snapshot == null
             if (snapshot != null) link = snapshot
@@ -200,7 +183,6 @@ internal class DeviceLinkController(
      * dropped too. The command holds the link-read lock from its native call to its publication, so a read can
      * neither publish between the two nor be overtaken by the command's older snapshot.
      */
-    @Suppress("TooGenericExceptionCaught") // Every non-cancellation native failure is shown to the user once.
     suspend fun command(
         kind: DeviceLinkCommand,
         run: suspend DeviceLinkNative.(accountRef: String) -> DeviceLinkSnapshotFfi,
@@ -208,18 +190,18 @@ internal class DeviceLinkController(
         if (!canLink || !current || !commands.tryLock()) return
         try {
             running = kind
-            linkReads.withLock {
-                if (!current) return
-                val snapshot = native.run(accountRef)
-                if (current) {
-                    link = snapshot
-                    linkReadFailed = false
+            runCatchingCancellable {
+                linkReads.withLock {
+                    if (!current) return
+                    val snapshot = native.run(accountRef)
+                    if (current) {
+                        link = snapshot
+                        linkReadFailed = false
+                    }
                 }
+            }.onFailure { error ->
+                if (current) failure = DeviceLinkCommandFailure(kind, error)
             }
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (error: Throwable) {
-            if (current) failure = DeviceLinkCommandFailure(kind, error)
         } finally {
             running = null
             commands.unlock()
@@ -231,7 +213,6 @@ internal class DeviceLinkController(
      * events that arrive while a read is running collapse into one further read, so a burst costs one refresh and
      * nothing polls. MDK also sends both events when the account's worker opens or reconnects.
      */
-    @Suppress("TooGenericExceptionCaught") // A closed subscription is reopened by the lifecycle owner.
     suspend fun observe(nextEvent: suspend () -> MarmotEventFfi?) {
         coroutineScope {
             val rosterInvalidations = Channel<Unit>(Channel.CONFLATED)
@@ -241,17 +222,15 @@ internal class DeviceLinkController(
             rosterInvalidations.trySend(Unit)
             linkInvalidations.trySend(Unit)
             try {
-                while (true) {
-                    when (deviceLinkInvalidation(nextEvent() ?: break, accountRef)) {
-                        DeviceLinkInvalidation.Roster -> rosterInvalidations.trySend(Unit)
-                        DeviceLinkInvalidation.Link -> linkInvalidations.trySend(Unit)
-                        null -> Unit
+                runCatchingCancellable {
+                    while (true) {
+                        when (deviceLinkInvalidation(nextEvent() ?: break, accountRef)) {
+                            DeviceLinkInvalidation.Roster -> rosterInvalidations.trySend(Unit)
+                            DeviceLinkInvalidation.Link -> linkInvalidations.trySend(Unit)
+                            null -> Unit
+                        }
                     }
                 }
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (_: Throwable) {
-                // The owner reopens the stream; the reads already requested still finish below.
             } finally {
                 rosterInvalidations.close()
                 linkInvalidations.close()

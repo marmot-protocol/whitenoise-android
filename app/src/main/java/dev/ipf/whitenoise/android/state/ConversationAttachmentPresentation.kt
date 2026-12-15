@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -332,3 +334,187 @@ internal class ConversationAttachmentPresentation(
         const val ATTACHMENT_REFERENCE_RESOLVE_BACKOFF_MILLIS = 150L
     }
 }
+
+/**
+ * Conversation-scoped intent for the two-stage jump button. This is transient
+ * UI state: only a stable message id is retained, never message content.
+ */
+internal data class ConversationUnreadJumpState(
+    val pendingMessageId: String? = null,
+    val unreadStackActive: Boolean = false,
+    val initialized: Boolean = false,
+) {
+    /** Retire this stack without allowing a later arrival to retarget it. */
+    fun suppressCurrentStack(): ConversationUnreadJumpState =
+        copy(
+            pendingMessageId = null,
+            unreadStackActive = true,
+            initialized = true,
+        )
+}
+
+/**
+ * Freezes the first received, non-derived row when an off-tail unread stack
+ * begins. Once consumed or invalidated, that stack cannot capture a new target
+ * until its unread count returns to zero.
+ */
+@Suppress("ReturnCount") // Guard clauses make each state-machine terminal condition explicit.
+internal fun reconcileConversationUnreadJump(
+    current: ConversationUnreadJumpState,
+    timeline: List<TimelineMessage>,
+    readAnchorMessageId: String?,
+    unreadCount: Int,
+    nearBottom: Boolean,
+): ConversationUnreadJumpState {
+    if (unreadCount <= 0) {
+        return ConversationUnreadJumpState(initialized = true)
+    }
+    if (!current.initialized) {
+        // Entry unread is owned by the initial-anchor flow. Seed it as an
+        // already-active stack so opening a chat does not create a new target.
+        return ConversationUnreadJumpState(
+            unreadStackActive = true,
+            initialized = true,
+        )
+    }
+    if (nearBottom) return current.suppressCurrentStack()
+
+    val pending = current.pendingMessageId
+    if (pending != null) {
+        val stillResolvable =
+            timeline.any { message ->
+                message.record.messageIdHex == pending && message.isUnreadJumpDestination()
+            }
+        return if (stillResolvable) current else current.suppressCurrentStack()
+    }
+    if (current.unreadStackActive) return current
+
+    val anchorIndex =
+        when {
+            readAnchorMessageId == null -> -1
+            else -> timeline.indexOfFirst { it.record.messageIdHex == readAnchorMessageId }
+        }
+    val candidate =
+        if (readAnchorMessageId != null && anchorIndex < 0) {
+            null
+        } else {
+            timeline
+                .asSequence()
+                .drop(anchorIndex + 1)
+                .firstOrNull(TimelineMessage::isUnreadJumpDestination)
+                ?.record
+                ?.messageIdHex
+                ?.takeIf(String::isNotBlank)
+        }
+    return ConversationUnreadJumpState(
+        pendingMessageId = candidate,
+        unreadStackActive = true,
+        initialized = true,
+    )
+}
+
+private fun TimelineMessage.isUnreadJumpDestination(): Boolean =
+    isUnreadEligible() &&
+        record.messageIdHex.isNotBlank()
+
+internal enum class AccountUnreadFreshness {
+    CONFIRMED,
+    UNKNOWN,
+}
+
+/**
+ * One account's latest unread evidence.
+ *
+ * [unreadCount] is retained while a refresh is unknown so a transient partial
+ * result does not manufacture a false zero. UI consumers must use
+ * [confirmedUnreadCount] and [showsUnreadDot], which never present that retained
+ * value as current. A nullable [hasManualUnread] means the row projection has
+ * not established the manual-attention bit yet.
+ */
+internal data class AccountUnreadValue(
+    val unreadCount: ULong,
+    val freshness: AccountUnreadFreshness,
+    val hasManualUnread: Boolean?,
+)
+
+internal fun AccountUnreadValue?.confirmedUnreadCount(): ULong =
+    if (this?.freshness == AccountUnreadFreshness.CONFIRMED) {
+        unreadCount
+    } else {
+        0uL
+    }
+
+internal fun AccountUnreadValue?.showsUnreadDot(): Boolean =
+    confirmedUnreadCount() > 0uL ||
+        this?.hasManualUnread == true
+
+/**
+ * Seed per-account values from Marmot's cheap, best-effort aggregate.
+ *
+ * A missing account row is explicitly unknown, not an assertion that its old
+ * value is still current. The retained count remains available for a later
+ * authoritative merge, while presentation stays quiet until that evidence
+ * arrives.
+ */
+internal fun rawAccountUnreadValues(
+    accounts: Iterable<AccountSummaryFfi>,
+    rawCountsByAccountId: Map<String, ULong>?,
+    previous: Map<String, AccountUnreadValue> = emptyMap(),
+): Map<String, AccountUnreadValue> =
+    accounts.associate { account ->
+        val previousValue = previous[account.label]
+        val hasFreshValue = rawCountsByAccountId?.containsKey(account.accountIdHex) == true
+        account.label to
+            if (hasFreshValue) {
+                AccountUnreadValue(
+                    unreadCount = checkNotNull(rawCountsByAccountId).getValue(account.accountIdHex),
+                    freshness = AccountUnreadFreshness.CONFIRMED,
+                    hasManualUnread = previousValue?.hasManualUnread,
+                )
+            } else {
+                AccountUnreadValue(
+                    unreadCount = previousValue?.unreadCount ?: 0uL,
+                    freshness = AccountUnreadFreshness.UNKNOWN,
+                    hasManualUnread = previousValue?.hasManualUnread,
+                )
+            }
+    }
+
+internal fun accountUnreadValueAfterRefresh(
+    rawCount: ULong?,
+    previous: AccountUnreadValue?,
+    exactUnreadCount: ULong?,
+    exactHasManualUnread: Boolean?,
+): AccountUnreadValue =
+    when {
+        exactUnreadCount != null ->
+            AccountUnreadValue(
+                unreadCount = exactUnreadCount,
+                freshness = AccountUnreadFreshness.CONFIRMED,
+                hasManualUnread = exactHasManualUnread,
+            )
+
+        rawCount != null ->
+            AccountUnreadValue(
+                unreadCount = rawCount,
+                freshness = AccountUnreadFreshness.CONFIRMED,
+                hasManualUnread = previous?.hasManualUnread,
+            )
+
+        else ->
+            AccountUnreadValue(
+                unreadCount = previous?.unreadCount ?: 0uL,
+                freshness = AccountUnreadFreshness.UNKNOWN,
+                hasManualUnread = previous?.hasManualUnread,
+            )
+    }
+
+internal fun accountUnreadValueFromRows(
+    rows: Iterable<ChatListRowFfi>,
+    activeAccountIdHex: String?,
+): AccountUnreadValue =
+    AccountUnreadValue(
+        unreadCount = accountUnreadCount(rows, activeAccountIdHex, emptyMap()),
+        freshness = AccountUnreadFreshness.CONFIRMED,
+        hasManualUnread = accountHasManualUnread(rows, activeAccountIdHex, emptyMap()),
+    )

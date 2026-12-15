@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.ChatListMessagePreviewFfi
+import dev.ipf.marmotkit.SelectedChatPreviewFfi
+
 /**
  * Chat-list ordering: the comparator the visible list is sorted by, and the
  * per-row keys it reads.
@@ -163,3 +166,16 @@ private fun chatListItemRecencyTie(
  * tied comparison reuses it instead of re-sanitizing and re-lowercasing.
  */
 internal fun chatListItemSortKey(item: ChatListItem): String = item.sortTitleKey
+
+/** A selected draft, invitation, or empty row never inherits the previous message's deadline. */
+internal fun ChatListItem.messagePreviewForRetention(): ChatListMessagePreviewFfi? =
+    projection?.lastMessage?.takeIf {
+        selectedPreview == null || selectedPreview == SelectedChatPreviewFfi.Message
+    }
+
+/** Uses only the selected message's pinned finite deadline; unknown, disabled, and overflow remain distinct. */
+internal fun ChatListMessagePreviewFfi?.previewExpired(nowSeconds: ULong): Boolean =
+    this != null &&
+        retentionSeconds != null &&
+        retentionSeconds != 0uL &&
+        retentionExpiresAt?.let { nowSeconds >= it } == true

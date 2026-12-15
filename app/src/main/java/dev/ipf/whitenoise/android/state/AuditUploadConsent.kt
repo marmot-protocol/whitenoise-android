@@ -58,12 +58,10 @@ internal class AuditUploadConsent(
     @Suppress("TooGenericExceptionCaught") // A failed deletion is retried later and must not fail the choice.
     suspend fun purgeUnsharedLogs(purge: suspend () -> Unit) {
         if (!invitation.purgePending) return
-        try {
+        runCatchingException {
             purge()
             invitation.purged()
-        } catch (failure: CancellationException) {
-            throw failure
-        } catch (failure: Exception) {
+        }.onFailure { failure ->
             val detail = failure.takeIf { BuildConfig.DEBUG }
             Log.w("WhiteNoiseAudit", "Could not delete unshared diagnostic logs; retrying at next start", detail)
         }

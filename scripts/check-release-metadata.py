@@ -25,7 +25,7 @@ UPDATE_MODELS = (
     / "whitenoise"
     / "android"
     / "updates"
-    / "AppUpdateModels.kt"
+    / "AppUpdateRepository.kt"
 )
 METADATA = ROOT / "fastlane" / "metadata" / "android" / "en-US"
 

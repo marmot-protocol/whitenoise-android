@@ -364,13 +364,11 @@ internal class AppReviewDemo(
         task =
             scope.launch {
                 initialLoad.join()
-                try {
+                runCatchingException {
                     withContext(ioDispatcher) { store.clear() }
                     hasSavedSetup = false
                     status = ReviewDemoStatus.Idle
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
+                }.onFailure {
                     status = ReviewDemoStatus.Failed(ReviewDemoStage.Preparing, ReviewDemoProblem.OperationFailed)
                 }
             }
@@ -492,11 +490,9 @@ internal class AppReviewDemo(
                     requireOwned()
                     val found = backend.existingDirectConversation(original.ref, demo.id)
                     val id =
-                        found ?: try {
+                        found ?: runCatchingException {
                             backend.createDirectConversation(original.ref, demo.id)
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (failure: Exception) {
+                        }.getOrElse { failure ->
                             // A native create can succeed before its reply is lost.
                             backend.existingDirectConversation(original.ref, demo.id) ?: throw failure
                         }
@@ -623,12 +619,13 @@ internal class AppReviewDemo(
         ref: String,
         requireOwned: () -> Unit,
     ) {
-        repeat(DELIVERY_ATTEMPTS) {
-            requireOwned()
-            if (backend.accountNetworkReady(ref)) return
-            delay(DELIVERY_POLL_MS)
+        pollUntil(
+            requireOwned = requireOwned,
+            problem = ReviewDemoProblem.AccountSetupTimedOut,
+            catchUp = false,
+        ) {
+            if (backend.accountNetworkReady(ref)) Unit else null
         }
-        throw ReviewDemoFailure(ReviewDemoProblem.AccountSetupTimedOut)
     }
 
     private suspend fun waitForInvitation(
@@ -636,13 +633,9 @@ internal class AppReviewDemo(
         groupId: String,
         requireOwned: () -> Unit,
     ) {
-        repeat(DELIVERY_ATTEMPTS) {
-            requireOwned()
-            backend.catchUp()
-            if (backend.invitation(ref, groupId) != null) return
-            delay(DELIVERY_POLL_MS)
+        pollUntil(requireOwned = requireOwned) {
+            backend.invitation(ref, groupId)?.let { Unit }
         }
-        throw ReviewDemoFailure(ReviewDemoProblem.DeliveryTimedOut)
     }
 
     private suspend fun ensureMessage(
@@ -655,30 +648,21 @@ internal class AppReviewDemo(
         requireOwned: () -> Unit,
     ): ReviewDemoMessage {
         val token = checkpoint.token(step)
-        backend
-            .timeline(sender.ref, groupId)
-            .firstOrNull {
-                it.token == token &&
-                    it.sender.equals(sender.id, ignoreCase = true) &&
-                    it.text == text &&
-                    it.replyTo.equals(replyTo, ignoreCase = true)
-            }?.let { return it }
+        val find =
+            suspend {
+                backend
+                    .timeline(sender.ref, groupId)
+                    .firstOrNull {
+                        it.token == token &&
+                            it.sender.equals(sender.id, ignoreCase = true) &&
+                            it.text == text &&
+                            it.replyTo.equals(replyTo, ignoreCase = true)
+                    }
+            }
+        find()?.let { return it }
         requireOwned()
         backend.submitMessage(sender.ref, groupId, text, replyTo, token)
-        repeat(DELIVERY_ATTEMPTS) {
-            requireOwned()
-            backend.catchUp()
-            backend
-                .timeline(sender.ref, groupId)
-                .firstOrNull {
-                    it.token == token &&
-                        it.sender.equals(sender.id, ignoreCase = true) &&
-                        it.text == text &&
-                        it.replyTo.equals(replyTo, ignoreCase = true)
-                }?.let { return it }
-            delay(DELIVERY_POLL_MS)
-        }
-        throw ReviewDemoFailure(ReviewDemoProblem.DeliveryTimedOut)
+        return pollUntil(requireOwned = requireOwned, probe = find)
     }
 
     private suspend fun waitForMessage(
@@ -688,18 +672,13 @@ internal class AppReviewDemo(
         senderId: String,
         requireOwned: () -> Unit,
     ) {
-        repeat(DELIVERY_ATTEMPTS) {
-            requireOwned()
-            backend.catchUp()
-            if (backend.timeline(ref, groupId).any {
+        pollUntil(requireOwned = requireOwned) {
+            val found =
+                backend.timeline(ref, groupId).any {
                     it.id.equals(messageId, ignoreCase = true) && it.sender.equals(senderId, ignoreCase = true)
                 }
-            ) {
-                return
-            }
-            delay(DELIVERY_POLL_MS)
+            if (found) Unit else null
         }
-        throw ReviewDemoFailure(ReviewDemoProblem.DeliveryTimedOut)
     }
 
     @Suppress("ReturnCount") // Early exits prevent replaying an unkeyed reaction.
@@ -716,13 +695,15 @@ internal class AppReviewDemo(
         if (step in checkpoint.reactionAttempts) {
             // A dropped native reply may already have published. Never replay
             // an unkeyed reaction while its outcome is still uncertain.
-            repeat(REACTION_RECHECK_ATTEMPTS) {
-                requireOwned()
-                backend.catchUp()
-                if (hasReaction(sender.ref, groupId, targetId, sender.id, emoji)) return checkpoint
-                delay(REACTION_RECHECK_MS)
+            pollUntil(
+                attempts = REACTION_RECHECK_ATTEMPTS,
+                delayMs = REACTION_RECHECK_MS,
+                problem = ReviewDemoProblem.ReactionUncertain,
+                requireOwned = requireOwned,
+            ) {
+                if (hasReaction(sender.ref, groupId, targetId, sender.id, emoji)) Unit else null
             }
-            throw ReviewDemoFailure(ReviewDemoProblem.ReactionUncertain)
+            return checkpoint
         }
         requireOwned()
         val attempted = checkpoint.copy(reactionAttempts = checkpoint.reactionAttempts + step)
@@ -741,13 +722,27 @@ internal class AppReviewDemo(
         emoji: String,
         requireOwned: () -> Unit,
     ) {
-        repeat(DELIVERY_ATTEMPTS) {
-            requireOwned()
-            backend.catchUp()
-            if (hasReaction(ref, groupId, targetId, senderId, emoji)) return
-            delay(DELIVERY_POLL_MS)
+        pollUntil(requireOwned = requireOwned) {
+            if (hasReaction(ref, groupId, targetId, senderId, emoji)) Unit else null
         }
-        throw ReviewDemoFailure(ReviewDemoProblem.DeliveryTimedOut)
+    }
+
+    @Suppress("LongParameterList")
+    private suspend fun <T> pollUntil(
+        attempts: Int = DELIVERY_ATTEMPTS,
+        delayMs: Long = DELIVERY_POLL_MS,
+        problem: ReviewDemoProblem = ReviewDemoProblem.DeliveryTimedOut,
+        requireOwned: () -> Unit,
+        catchUp: Boolean = true,
+        probe: suspend () -> T?,
+    ): T {
+        repeat(attempts) {
+            requireOwned()
+            if (catchUp) backend.catchUp()
+            probe()?.let { return it }
+            delay(delayMs)
+        }
+        throw ReviewDemoFailure(problem)
     }
 
     private suspend fun hasReaction(

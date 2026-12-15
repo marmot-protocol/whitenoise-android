@@ -115,7 +115,7 @@ class ConversationAnchoringSourceCoverageTest {
         val entry =
             conversationScreenSource()
                 .parentFile
-                .resolve("../../state/ConversationEntryChatListRow.kt")
+                .resolve("../../state/ChatListActionOwner.kt")
                 .motionOwnerSource()
         assertTrue(
             "the unread line must start from the controller's live row and seed it from the backing row",

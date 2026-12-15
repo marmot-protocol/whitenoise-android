@@ -3,13 +3,10 @@ package dev.ipf.whitenoise.android.media.sandbox
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.Bundle
-import android.os.IBinder
 import android.os.Message
 import android.os.Messenger
 import android.os.ParcelFileDescriptor
-import android.os.Process
 import android.os.SharedMemory
-import android.system.OsConstants
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -127,43 +124,27 @@ internal class IsolatedMediaTransport(
         worker: MediaWorker,
         exchange: MediaExchange,
     ): Messenger =
-        Messenger(
-            object : android.os.Binder() {
-                @Suppress("ReturnCount") // Reject unrelated, oversized or retired callback capabilities before parsing.
-                override fun onTransact(
-                    code: Int,
-                    data: android.os.Parcel,
-                    response: android.os.Parcel?,
-                    flags: Int,
-                ): Boolean {
-                    if (code != IBinder.FIRST_CALL_TRANSACTION) return super.onTransact(code, data, response, flags)
-                    if (worker.exchange !== exchange || data.dataAvail() > MediaDecodePolicy.MAX_REPLY_BYTES) {
-                        return false
+        MediaDecodeReply.oneShotReplyMessenger(
+            expectedId = exchange.id,
+            isAdmitted = { worker.exchange === exchange },
+        ) { result ->
+            synchronized(bindingLock) {
+                // A retiring generation's capability is already dead, whatever its id.
+                if (closed || worker.exchange !== exchange || worker.retiring) {
+                    false
+                } else {
+                    if (exchange.completed.compareAndSet(false, true)) {
+                        exchange.result = result
+                        // Revoke the capability before retirement, reuse or another callback.
+                        worker.exchange = null
+                        pending.remove(worker)
+                        result?.let(IsolatedMediaDecoder::recordStillImageIsolation)
+                        exchange.ready.countDown()
                     }
-                    val result =
-                        try {
-                            data.enforceInterface(MEDIA_REPLY_DESCRIPTOR)
-                            if (data.readInt() != exchange.id) return false
-                            readMediaDecodeReply(data).apply { putInt("uid", android.os.Binder.getCallingUid()) }
-                        } catch (_: RuntimeException) {
-                            null
-                        }
-                    synchronized(bindingLock) {
-                        // A retiring generation's capability is already dead, whatever its id.
-                        if (closed || worker.exchange !== exchange || worker.retiring) return false
-                        if (exchange.completed.compareAndSet(false, true)) {
-                            exchange.result = result
-                            // Revoke the capability before retirement, reuse or another callback.
-                            worker.exchange = null
-                            pending.remove(worker)
-                            result?.let(IsolatedMediaDecoder::recordStillImageIsolation)
-                            exchange.ready.countDown()
-                        }
-                    }
-                    return true
+                    true
                 }
-            },
-        )
+            }
+        }
 
     override fun decode(
         bytes: ByteArray,
@@ -541,7 +522,7 @@ internal class IsolatedMediaTransport(
                     what = MediaDecodePolicy.DECODE
                     arg1 = exchange.id
                     replyTo = responseCapability(selected, exchange)
-                    data = requestPayload(input, output, request)
+                    data = MediaDecodeReply.decodeRequestBundle(context, input, output, request)
                 },
             )
             IsolatedMediaDecoder.recordDispatch()
@@ -593,13 +574,7 @@ internal class IsolatedMediaTransport(
             }
         }
 
-    private fun validResult(result: Bundle): Boolean = result.getBoolean("success") && validIsolation(result)
-
-    private fun validIsolation(result: Bundle): Boolean {
-        val isolated = result.getInt("uid") != Process.myUid() && result.getBoolean("isolated")
-        val restricted = !result.getBoolean("internetGranted") && !result.getBoolean("runtimeInitialized")
-        return isolated && restricted
-    }
+    private fun validResult(result: Bundle): Boolean = MediaDecodeReply.validIsolation(result, requireSuccess = true)
 
     internal fun isRequestDispatchedForTest(): Boolean {
         check(dev.ipf.whitenoise.android.BuildConfig.DEBUG)
@@ -625,40 +600,12 @@ internal class IsolatedMediaTransport(
         now: Long,
     ) = selected.refusals.refuse(key, now + MediaDecodePolicy.REFUSAL_TTL_MS)
 
-    // Failed copies recycle their allocation before propagation.
-    @Suppress("ReturnCount", "TooGenericExceptionCaught")
     private fun copyPixels(
         ticket: Operation,
         result: Bundle,
         output: SharedMemory,
         edge: Int,
-    ): Bitmap? {
-        if (!current(ticket)) return null
-        val width = result.getInt("width")
-        val height = result.getInt("height")
-        val count = MediaDecodePolicy.pixelBytes(width, height, edge, output.size) ?: return null
-        if (!output.setProtect(OsConstants.PROT_READ)) return null
-        val pixels = output.mapReadOnly()
-        return try {
-            pixels.limit(count)
-            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-            try {
-                check(bitmap.byteCount == count)
-                bitmap.copyPixelsFromBuffer(pixels)
-                if (current(ticket)) {
-                    bitmap
-                } else {
-                    bitmap.recycle()
-                    null
-                }
-            } catch (failure: Exception) {
-                bitmap.recycle()
-                throw failure
-            }
-        } finally {
-            SharedMemory.unmap(pixels)
-        }
-    }
+    ): Bitmap? = MediaDecodeReply.copyPixelsFromSharedMemory(result, output, edge) { current(ticket) }
 
     override fun close() {
         synchronized(bindingLock) { closed = true }

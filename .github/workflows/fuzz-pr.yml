@@ -18,7 +18,7 @@ on:
       - 'app/src/main/java/dev/ipf/whitenoise/android/core/RecipientReference.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/core/GroupSystemEventJson.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/core/GroupSystemEvents.kt'
-      - 'app/src/main/java/dev/ipf/whitenoise/android/media/MediaReferenceSupport.kt'
+      - 'app/src/main/java/dev/ipf/whitenoise/android/media/MediaCacheDirs.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/media/ImageContainerBytes.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/media/JpegIccProfileValidator.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/media/AnimationSourceAdmission.kt'

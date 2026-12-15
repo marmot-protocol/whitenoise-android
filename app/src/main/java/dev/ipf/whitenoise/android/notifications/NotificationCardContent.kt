@@ -6,7 +6,14 @@ import android.graphics.Bitmap
 import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
+import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.ui.CustomEmojiSet
+import dev.ipf.whitenoise.android.ui.EmojiShortcodes
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 internal const val EXTRA_EXPANDED_SINGLE_MESSAGE_BODY =
     "dev.ipf.whitenoise.extra.EXPANDED_SINGLE_MESSAGE_BODY"
@@ -338,4 +345,109 @@ internal fun reactionStyle(
         .MessagingStyle(self)
         .setGroupConversation(false)
         .addMessage(content.body, timestampMs, sender)
+}
+
+/** A process-local lease for a preparing post and its detached enrichment. */
+internal class NotificationCardGeneration(
+    val id: String,
+) {
+    val dismissed = AtomicBoolean()
+    var references = 1
+}
+
+/**
+ * Contains only active Android writes, never unread/protocol state. A delete callback invalidates
+ * only the displayed generation; new, not-yet-displayed messages always have a different generation.
+ */
+internal object NotificationCardGenerations {
+    private val lock = Any()
+    private val active = mutableMapOf<String, NotificationCardGeneration>()
+
+    fun register(generationId: String = UUID.randomUUID().toString()): NotificationCardGeneration =
+        synchronized(lock) {
+            val existing = active[generationId]
+            if (existing != null) {
+                existing.references++
+                existing
+            } else {
+                NotificationCardGeneration(generationId).also { active[it.id] = it }
+            }
+        }
+
+    fun retain(generation: NotificationCardGeneration): Boolean =
+        synchronized(lock) {
+            if (active[generation.id] !== generation || generation.dismissed.get()) return@synchronized false
+            generation.references++
+            true
+        }
+
+    fun release(generation: NotificationCardGeneration) {
+        synchronized(lock) {
+            if (active[generation.id] !== generation) return
+            generation.references--
+            if (generation.references == 0) active.remove(generation.id)
+        }
+    }
+
+    fun dismiss(generationId: String) {
+        synchronized(lock) { active[generationId]?.dismissed?.set(true) }
+    }
+
+    fun isDismissed(generationId: String?): Boolean =
+        synchronized(lock) {
+            val generation = active[generationId]
+            generation?.dismissed?.get() == true
+        }
+}
+
+/** Resolve device emoji before a background surface publishes a label from a cold process. */
+internal suspend fun Context.prepareEmojiLabels(labels: Iterable<String?>) {
+    val app = applicationContext as? WhiteNoiseApplication ?: return
+    if (labels.none { label ->
+            label != null &&
+                EmojiShortcodes.presentationShortcodes(label).any {
+                    EmojiShortcodes.builtinDrawable(it) == null
+                }
+        }
+    ) {
+        return
+    }
+    runCatchingCancellable { app.customEmojiStore.load() }
+}
+
+internal suspend fun Context.prepareNotificationEmojiLabels(
+    update: NotificationUpdateFfi,
+    conversationTitle: String?,
+    senderName: String?,
+    recipientLabel: String?,
+) {
+    if (!NotificationPreviewPreferences.capture(this).allowed) return
+    prepareEmojiLabels(
+        listOf(
+            conversationTitle,
+            update.groupName,
+            senderName,
+            update.sender.displayName,
+            update.receiver.displayName,
+            recipientLabel,
+        ),
+    )
+}
+
+/**
+ * [text] for a surface that can only draw text (notification names, shortcut labels, widget and tile text): every
+ * `:shortcode:` that renders as artwork in the app reads as its name, the way a Unicode emoji reads natively.
+ * Uses the device's own emoji already in memory, so before the store has loaded only built-ins are replaced.
+ */
+internal fun Context.emojiPlainText(text: String): String {
+    if (':' !in text) return text
+    val custom = (applicationContext as? WhiteNoiseApplication)?.customEmojiStore?.emoji ?: CustomEmojiSet.Empty
+    return EmojiShortcodes.plainText(text, custom, resources)
+}
+
+/** Freeze the local catalog so the first-write projection and presenter format the same labels. */
+internal fun Context?.notificationEmojiLabelFormatter(): (String) -> String {
+    val resources = this?.resources ?: return { it }
+    val custom = (applicationContext as? WhiteNoiseApplication)?.customEmojiStore?.emoji ?: CustomEmojiSet.Empty
+    return { EmojiShortcodes.plainText(it, custom, resources) }
 }

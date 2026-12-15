@@ -5,7 +5,22 @@ import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.TimelineProjector
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.Closeable
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn
+import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 
 /**
  * How one authoritative window replaces what the timeline is holding.
@@ -24,7 +39,7 @@ internal enum class WindowApplyMode {
     /**
      * The window shares at least one row with what the timeline holds — it slid by a page, came
      * back to the live tail, or a new arrival grew it. Rows the window still holds keep their
-     * projected items, rows it slid past are retained (see `ConversationTimelineRetention.kt`),
+     * projected items, rows it slid past are retained (see `ConversationControllerTranscript.kt`),
      * rows it proves gone depart, and the page's rows take ordinals aligned to a shared row, so
      * the reader's list only ever grows or changes the rows that actually changed.
      */
@@ -294,3 +309,209 @@ internal fun shiftedOrder(
     } else {
         (index.toLong() + shift).coerceAtLeast(0L).toULong()
     }
+
+/** The optimistic row a first text send created, carried into admission, reconciliation and failure handling. */
+internal class OptimisticTextSendRow(
+    val key: String,
+    val tempId: String,
+    val record: AppMessageRecordFfi,
+    val order: ULong,
+    val chatListPreviewReserved: Boolean,
+)
+
+/** One largest-first attachment list, across the account or within one chat, and the user's selection. */
+internal data class StoredAttachmentsUiState(
+    val items: List<StoredAttachment> = emptyList(),
+    val complete: Boolean = false,
+    val loading: Boolean = false,
+    val failed: Boolean = false,
+    val selected: Set<String> = emptySet(),
+) {
+    /** The selected attachments, in list order. */
+    val selection: List<StoredAttachment> get() = items.filter { it.key in selected }
+
+    /** Total bytes of the selection, shown while selecting. */
+    val selectedBytes: Long get() = selection.sumOf { it.bytes }
+
+    /** True once the user has selected anything. */
+    val selecting: Boolean get() = selected.isNotEmpty()
+}
+
+/**
+ * Pages one attachment list for a screen on the Main dispatcher. [groupIdHex] null lists the whole account.
+ * Selection keeps only keys still listed, so a removal or reload never leaves a ghost selected.
+ */
+internal class StoredAttachmentsController(
+    private val access: ManageStorageAccess?,
+    private val scope: CoroutineScope,
+    private val groupIdHex: String?,
+) : Closeable {
+    private val mutable = MutableStateFlow(StoredAttachmentsUiState())
+    val state = mutable.asStateFlow()
+    private var closed = false
+    private var cursor: StorageCursor? = null
+    private var job: Job? = null
+
+    private val current: Boolean get() = !closed && access?.isCurrent() == true
+
+    /** Starts the list over from its largest attachment. */
+    fun reload() {
+        if (!current) return
+        job?.cancel()
+        replaceCursor(null)
+        mutable.value = state.value.copy(items = emptyList(), complete = false, failed = false)
+        job = scope.launch { loadPage() }
+    }
+
+    /** Loads the next page when one exists and none is loading. */
+    fun loadMore() {
+        val value = state.value
+        val idle = !value.loading && !value.complete
+        if (!current || !idle || cursor == null) return
+        job = scope.launch { loadPage() }
+    }
+
+    /** Adds or removes one attachment from the selection. */
+    fun toggle(key: String) {
+        val selected = state.value.selected
+        mutable.value = state.value.copy(selected = if (key in selected) selected - key else selected + key)
+    }
+
+    /** Selects every loaded attachment, or clears the selection when [all] is false. */
+    fun selectAll(all: Boolean) {
+        val keys = if (all) state.value.items.mapTo(HashSet()) { it.key } else emptySet()
+        mutable.value = state.value.copy(selected = keys)
+    }
+
+    /** Loads the page after the cursor, appending new rows and keeping only selected keys still listed. */
+    private suspend fun loadPage() {
+        if (!current) return
+        mutable.value = state.value.copy(loading = true)
+        val page = runCatchingAction { requireNotNull(access).attachments(groupIdHex, cursor) }
+        if (!current) {
+            page?.next?.close()
+            return
+        }
+        // A failed page keeps its cursor, so Try again resumes from the same place.
+        if (page != null) replaceCursor(page.next)
+        val known = state.value.items.mapTo(HashSet()) { it.key }
+        val items = state.value.items + page?.items.orEmpty().filter { known.add(it.key) }
+        mutable.value =
+            state.value.copy(
+                items = items,
+                complete = page != null && page.next == null,
+                loading = false,
+                failed = page == null,
+                selected = state.value.selected intersect items.mapTo(HashSet()) { it.key },
+            )
+    }
+
+    /** Closes the held cursor and keeps [next] in its place. */
+    private fun replaceCursor(next: StorageCursor?) {
+        cursor?.close()
+        cursor = next
+    }
+
+    /** Releases the cursor and stops loading. */
+    override fun close() {
+        closed = true
+        job?.cancel()
+        replaceCursor(null)
+    }
+}
+
+/** A self-pruning set of mutexes keyed by an application-owned identifier. */
+internal class KeyedMutexPool {
+    private class Entry {
+        val mutex = Mutex()
+        var users = 0
+    }
+
+    /** The entries the current coroutine holds, so [releasedWhile] can tell its own hold from someone else's. */
+    private class Held(
+        val entries: Set<Entry>,
+    ) : AbstractCoroutineContextElement(Held) {
+        companion object Key : CoroutineContext.Key<Held>
+    }
+
+    private val entries = mutableMapOf<String, Entry>()
+    private val entriesLock = Any()
+
+    /** Runs [block] while holding the mutex for [key]. */
+    suspend fun <T> withLock(
+        key: String,
+        block: suspend () -> T,
+    ): T {
+        val entry = synchronized(entriesLock) { entries.getOrPut(key) { Entry() }.also { it.users += 1 } }
+        try {
+            val held = currentCoroutineContext()[Held]?.entries.orEmpty()
+            return entry.mutex.withLock { withHeld(Held(held + entry), block) }
+        } finally {
+            synchronized(entriesLock) {
+                entry.users -= 1
+                if (entry.users == 0 && !entry.mutex.isLocked && entries[key] === entry) entries.remove(key)
+            }
+        }
+    }
+
+    /** Runs [block] holding [key], taking it only when the calling coroutine does not hold it already. */
+    suspend fun <T> withLockUnlessHeld(
+        key: String,
+        block: suspend () -> T,
+    ): T {
+        val entry = synchronized(entriesLock) { entries[key] }
+        val held = currentCoroutineContext()[Held]?.entries.orEmpty()
+        return if (entry != null && entry in held) block() else withLock(key, block)
+    }
+
+    /**
+     * Runs [block] with [key] released when the calling coroutine holds it, and holds it again before returning, even
+     * when [block] is cancelled. Others may take the lock meanwhile, so state read under it before [block] can be
+     * stale afterwards. A key the caller does not hold is left alone, and inside [block] this key no longer counts as
+     * held, so nothing nested can release a lock another caller has taken meanwhile.
+     */
+    suspend fun <T> releasedWhile(
+        key: String,
+        block: suspend () -> T,
+    ): T {
+        val entry = synchronized(entriesLock) { entries[key] }
+        val held = currentCoroutineContext()[Held]?.entries.orEmpty()
+        if (entry == null || entry !in held) return block()
+        entry.mutex.unlock()
+        try {
+            return withHeld(Held(held - entry), block)
+        } finally {
+            withContext(NonCancellable) { entry.mutex.lock() }
+        }
+    }
+
+    /**
+     * Runs [block] with [held] in its context but no child job of its own, so a block that finishes after its caller
+     * was cancelled still hands its result back, exactly as an unmarked lock body would.
+     */
+    private suspend fun <T> withHeld(
+        held: Held,
+        block: suspend () -> T,
+    ): T =
+        suspendCoroutineUninterceptedOrReturn { caller ->
+            block.startCoroutineUninterceptedOrReturn(HeldContinuation(caller, held))
+        }
+
+    /** Resumes [caller] directly, with [held] added to the context the block sees. */
+    private class HeldContinuation<T>(
+        private val caller: Continuation<T>,
+        held: Held,
+    ) : Continuation<T> {
+        override val context: CoroutineContext = caller.context + held
+
+        /** Hands the block's outcome straight to the caller. */
+        override fun resumeWith(result: Result<T>) = caller.resumeWith(result)
+    }
+
+    /** Forgets every entry nobody holds or waits for. */
+    fun pruneIdle() {
+        synchronized(entriesLock) {
+            entries.entries.removeAll { (_, entry) -> entry.users == 0 && !entry.mutex.isLocked }
+        }
+    }
+}

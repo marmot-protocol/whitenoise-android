@@ -10,7 +10,6 @@ import dev.ipf.marmotkit.DeviceLinkPromptStateFfi
 import dev.ipf.marmotkit.DeviceLinkSnapshotFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.NewDeviceLinkStateFfi
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -383,15 +382,10 @@ internal class DeviceLinkRequestWatcher(
         queue = queue.offer(visible)
     }
 
-    @Suppress("TooGenericExceptionCaught") // Every non-cancellation native failure keeps the prior snapshot.
     private suspend fun read(accountRef: String): DeviceLinkSnapshotFfi? =
-        try {
+        runCatchingCancellable {
             readSnapshot(accountRef)
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (_: Throwable) {
-            null
-        }
+        }.getOrNull()
 }
 
 /** Re-reads the one profile [event] concerns, when it is a link change for a watched profile. */

@@ -283,7 +283,7 @@ internal fun sanitizeStrokePoints(
     return sampled
 }
 
-private fun squaredDistance(
+internal fun squaredDistance(
     first: NormalizedPoint,
     second: NormalizedPoint,
 ): Float {

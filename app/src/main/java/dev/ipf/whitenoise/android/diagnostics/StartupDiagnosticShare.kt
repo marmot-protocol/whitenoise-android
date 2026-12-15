@@ -6,7 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import dev.ipf.whitenoise.android.R
-import kotlinx.coroutines.CancellationException
+import dev.ipf.whitenoise.android.state.runCatchingException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -39,14 +39,10 @@ internal class StartupDiagnosticExportCoordinator(
         if (!busy.compareAndSet(false, true)) return StartupDiagnosticExportResult.Busy
         val export = scope.async { create() }
         export.invokeOnCompletion { busy.set(false) }
-        return try {
+        return runCatchingException {
             withTimeoutOrNull(waitMs) { StartupDiagnosticExportResult.Ready(export.await()) }
                 ?: StartupDiagnosticExportResult.Failed
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (_: Exception) {
-            StartupDiagnosticExportResult.Failed
-        }
+        }.getOrDefault(StartupDiagnosticExportResult.Failed)
     }
 }
 

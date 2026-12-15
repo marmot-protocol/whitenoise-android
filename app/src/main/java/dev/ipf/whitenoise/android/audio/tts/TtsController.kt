@@ -912,11 +912,7 @@ class TtsController internal constructor(
         utteranceId: String?,
         errorCode: Int,
     ) {
-        // Only the active utterance may clear its timing measurement.
-        if (queue.submittedChunk(utteranceId) != null) {
-            if (activeTiming?.utteranceId == utteranceId) activeTiming = null
-            utteranceId?.let(utterances.rates::remove)
-        }
+        clearActiveUtteranceTiming(utteranceId)
         queue.onError(utteranceId, errorCode)
         syncPlaybackSpeed()
     }
@@ -947,13 +943,17 @@ class TtsController internal constructor(
         utteranceId: String?,
         interrupted: Boolean,
     ) {
-        // Same staleness rule as onError: see there.
+        clearActiveUtteranceTiming(utteranceId)
+        queue.onStopped(utteranceId, interrupted)
+        syncPlaybackSpeed()
+    }
+
+    // Only the active utterance may clear its timing measurement.
+    private fun clearActiveUtteranceTiming(utteranceId: String?) {
         if (queue.submittedChunk(utteranceId) != null) {
             if (activeTiming?.utteranceId == utteranceId) activeTiming = null
             utteranceId?.let(utterances.rates::remove)
         }
-        queue.onStopped(utteranceId, interrupted)
-        syncPlaybackSpeed()
     }
 
     /** Publishes the real applied utterance speed while speaking and 0f when paused, unknown, or inactive. */

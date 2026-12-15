@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import android.os.Build
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -113,3 +114,40 @@ internal class InFlightAttachmentAcquisitions(
         owners.forEach { it.cancel() }
     }
 }
+
+/** Shareable result of choosing one network acquisition path for an attachment. */
+internal sealed interface AttachmentAcquisitionOutcome {
+    /** Plaintext produced by the legacy download path. */
+    data class LegacyBytes(
+        val bytes: ByteArray,
+    ) : AttachmentAcquisitionOutcome
+
+    /** MarmotKit now retains the plaintext; each consumer must open its own lease. */
+    data class NativeRetained(
+        val request: AttachmentTransferRequest,
+    ) : AttachmentAcquisitionOutcome
+}
+
+/** How one durable transfer may run once Android would otherwise stop ordinary background work. */
+internal enum class AttachmentExecutionClass {
+    /** An Android 14+ user-initiated data-transfer job, scheduled only for a visible explicit request. */
+    UserInitiatedJob,
+
+    /** A WorkManager request that promotes itself to a typed foreground service when it runs. */
+    ForegroundWork,
+
+    /** Ordinary background work that Android may stop whenever the app leaves the foreground. */
+    OrdinaryWork,
+}
+
+/** The one decision that elevates reader-requested transfers; automatic work is never elevated. */
+internal fun attachmentExecutionClass(
+    priority: AttachmentDownloadPriority,
+    userVisible: Boolean,
+    sdkInt: Int,
+): AttachmentExecutionClass =
+    when {
+        priority != AttachmentDownloadPriority.Interactive -> AttachmentExecutionClass.OrdinaryWork
+        userVisible && sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> AttachmentExecutionClass.UserInitiatedJob
+        else -> AttachmentExecutionClass.ForegroundWork
+    }

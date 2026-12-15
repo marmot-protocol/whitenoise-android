@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
-import kotlinx.coroutines.CancellationException
 
 /**
  * Gives MDK back the staging of uploaded [references] this host will not admit, such as a composer send cancelled or
@@ -11,7 +10,6 @@ import kotlinx.coroutines.CancellationException
  * database and staging MDK keeps for a later sign-in, and MDK refuses it only for an account that no longer exists. MDK
  * keeps any reference a pending or sent message already owns, so a late call is safe.
  */
-@Suppress("TooGenericExceptionCaught") // Best effort: an unreleased row expires on its own.
 internal fun WhiteNoiseAppState.abandonUploadedMedia(
     account: String,
     groupIdHex: String,
@@ -19,12 +17,10 @@ internal fun WhiteNoiseAppState.abandonUploadedMedia(
 ) {
     if (references.isEmpty()) return
     launchMutation {
-        try {
+        runCatchingException {
             marmotIo { abandonUploadedMedia(account, groupIdHex, references) }
             appStateDebug { "gave back the staging of ${references.size} uploaded attachment(s)" }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
+        }.onFailure { failure ->
             appStateDebug(failure) { "uploaded media staging release failed" }
         }
     }

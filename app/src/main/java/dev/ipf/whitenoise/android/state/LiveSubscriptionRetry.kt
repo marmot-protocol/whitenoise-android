@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -104,30 +103,15 @@ internal suspend fun CoroutineScope.runUntilFirstLiveSubscriptionEnds(
         val ended = CompletableDeferred<Unit>()
         val failure = AtomicReference<Throwable?>(null)
         val jobs =
-            listOf(
+            listOf(first, second).map { body ->
                 launch {
                     try {
-                        first()
-                    } catch (cancel: CancellationException) {
-                        throw cancel
-                    } catch (throwable: Throwable) {
-                        failure.compareAndSet(null, throwable)
+                        runCatchingCancellable { body() }.onFailure { failure.compareAndSet(null, it) }
                     } finally {
                         ended.complete(Unit)
                     }
-                },
-                launch {
-                    try {
-                        second()
-                    } catch (cancel: CancellationException) {
-                        throw cancel
-                    } catch (throwable: Throwable) {
-                        failure.compareAndSet(null, throwable)
-                    } finally {
-                        ended.complete(Unit)
-                    }
-                },
-            )
+                }
+            }
         try {
             ended.await()
         } finally {

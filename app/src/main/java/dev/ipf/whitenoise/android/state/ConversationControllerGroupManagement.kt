@@ -30,7 +30,6 @@ suspend fun ConversationController.updateMessageRetention(disappearingMessageSec
                 }
             }
             appState.retentionWakes.invalidate()
-            val previousRetention = group.disappearingMessageSecs
             group = group.copy(disappearingMessageSecs = disappearingMessageSecs)
             // The engine prunes plaintext older than the new window during the
             // call above. Reload the open timeline so the admin who just set

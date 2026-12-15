@@ -1,11 +1,23 @@
 package dev.ipf.whitenoise.android.state
 
+import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import dev.ipf.whitenoise.android.media.editor.CoalescingMessageDraftWriter
+import dev.ipf.whitenoise.android.media.editor.MessageDraftMergeCompletion
+import dev.ipf.whitenoise.android.media.editor.MessageDraftMutationResult
+import dev.ipf.whitenoise.android.notifications.LocalNotificationPresenter
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.UUID
 import java.util.WeakHashMap
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
@@ -329,3 +341,194 @@ internal val WhiteNoiseAppState.attachmentCollections: AttachmentCollectionRegis
                 AttachmentCollectionRegistry(journal)
             }
         }
+
+/** Owns queued UI-open notification cleanup across rapid conversation transitions. */
+internal class ConversationOpenNotificationDismissalCoordinator(
+    private val scope: CoroutineScope,
+    private val dispatcher: CoroutineDispatcher,
+    private val presenter: LocalNotificationPresenter,
+) {
+    private val lifetime = StalenessGuard()
+
+    /** Invalidates cleanup queued by every earlier visible-conversation transition. */
+    fun invalidate() {
+        lifetime.advance()
+    }
+
+    /** Captures the opening boundary synchronously, then cancels its cards off main. */
+    fun dismiss(
+        accountRef: String?,
+        groupIdHex: String?,
+    ) {
+        val target = conversationOpenDismissalTarget(accountRef, groupIdHex) ?: return
+        val generation = lifetime.capture()
+        val request = presenter.captureConversationDismissal(target.accountRef, target.groupIdHex) ?: return
+        scope.launch(dispatcher) {
+            presenter.dismissConversationMessages(request, dispatcher) { lifetime.isCurrent(generation) }
+        }
+    }
+}
+
+/** Optional conversation header shortcuts; each one reuses the chat details action of the same name. */
+internal enum class HeaderShortcut { Search, MuteUnmute, ReadAloud, Members, AddMembers, Agent }
+
+/** Device-wide header shortcut choice: ordered, empty by default. */
+internal class HeaderShortcutPreferences(
+    private val preferences: SharedPreferences,
+) {
+    var shortcuts by mutableStateOf(read())
+        private set
+
+    /** Adds a shortcut at the end or removes it. */
+    fun toggle(shortcut: HeaderShortcut) {
+        write(if (shortcut in shortcuts) shortcuts - shortcut else shortcuts + shortcut)
+    }
+
+    /** Saves [next] in order and republishes it through the same filter as a cold read. */
+    private fun write(next: List<HeaderShortcut>) {
+        preferences.edit().putString(KEY, next.joinToString(",") { it.name }).apply()
+        shortcuts = read()
+    }
+
+    /** Unknown or duplicate saved names are dropped so a corrupt value cannot repeat or invent a button. */
+    private fun read(): List<HeaderShortcut> {
+        val stored = runCatching { preferences.getString(KEY, null) }.getOrNull().orEmpty()
+        return stored
+            .split(',')
+            .mapNotNull { name -> HeaderShortcut.entries.firstOrNull { it.name == name } }
+            .distinct()
+    }
+
+    companion object {
+        private const val KEY = "conversation_header_shortcuts"
+    }
+}
+
+private val headerShortcutHolders = WeakHashMap<WhiteNoiseAppState, HeaderShortcutPreferences>()
+
+/** One shared header shortcut choice per app state, so the chat header and its settings list stay in step. */
+internal val WhiteNoiseAppState.headerShortcutPreferences: HeaderShortcutPreferences
+    get() =
+        synchronized(headerShortcutHolders) {
+            headerShortcutHolders.getOrPut(this) { HeaderShortcutPreferences(preferences) }
+        }
+
+/**
+ * Starts each cold shell session in a disjoint generation range while remaining
+ * saveable across activity and process-state restoration. The sign bit also
+ * prevents collision with legacy zero-based generations already on disk.
+ */
+internal fun newAttachmentOpenNavigationGeneration(sessionId: UUID = UUID.randomUUID()): Long =
+    (sessionId.mostSignificantBits xor sessionId.leastSignificantBits) or Long.MIN_VALUE
+
+/** Null route slots never constitute the same visible conversation. */
+internal fun attachmentOpenChatSelectionMatches(
+    selectedChatId: String?,
+    controllerChatId: String?,
+): Boolean = selectedChatId != null && controllerChatId != null && selectedChatId == controllerChatId
+
+/** The exact visible conversation session allowed to dispatch a persisted attachment open. */
+internal data class AttachmentOpenDestination(
+    val accountRef: String,
+    val groupIdHex: String,
+    val navigationGeneration: Long,
+) {
+    fun matches(request: AttachmentTransferRequest): Boolean =
+        accountRef == request.accountRef &&
+            groupIdHex.equals(request.groupIdHex, ignoreCase = true)
+}
+
+/** A transfer identity plus the navigation session in which the user tapped it. */
+internal data class AttachmentOpenRequest(
+    val transferRequest: AttachmentTransferRequest,
+    val navigationGeneration: Long,
+) {
+    val destination: AttachmentOpenDestination
+        get() =
+            AttachmentOpenDestination(
+                accountRef = transferRequest.accountRef,
+                groupIdHex = transferRequest.groupIdHex,
+                navigationGeneration = navigationGeneration,
+            )
+}
+
+internal fun attachmentOpenDestinationVisible(
+    selectedDestination: AttachmentOpenDestination?,
+    request: AttachmentOpenRequest,
+    appInForeground: Boolean,
+    activeAccountRef: String?,
+    activeGroupIdHex: String?,
+): Boolean =
+    appInForeground &&
+        selectedDestination == request.destination &&
+        activeAccountRef == request.transferRequest.accountRef &&
+        activeGroupIdHex?.equals(request.transferRequest.groupIdHex, ignoreCase = true) == true
+
+/** Identity of one native draft attachment whose explicit removal is still in flight. */
+internal data class DraftAttachmentRemovalKey(
+    val accountRef: String,
+    val groupIdHex: String,
+    val attachmentId: String,
+)
+
+/**
+ * Process-owned removal intent shared across composer instances. A composer can
+ * disappear during native cleanup; a replacement must not restore the same
+ * attachment until that cleanup has actually completed.
+ */
+internal class DraftAttachmentRemovalTombstones {
+    private val pending = mutableMapOf<DraftAttachmentRemovalKey, Int>()
+
+    /** Records user intent before asynchronous native cleanup starts. */
+    @Synchronized
+    fun begin(
+        accountRef: String,
+        groupIdHex: String,
+        attachmentId: String,
+    ): DraftAttachmentRemovalKey =
+        DraftAttachmentRemovalKey(accountRef, groupIdHex, attachmentId).also { key ->
+            pending[key] = pending.getOrDefault(key, 0) + 1
+        }
+
+    /** Releases one removal ticket without unblocking any overlapping cleanup for the same attachment. */
+    @Synchronized
+    fun complete(key: DraftAttachmentRemovalKey) {
+        val remaining = pending.getOrDefault(key, 0) - 1
+        if (remaining > 0) pending[key] = remaining else pending -= key
+    }
+
+    /** Returns attachment ids a new composer instance must exclude from restoration. */
+    @Synchronized
+    fun attachmentIds(
+        accountRef: String,
+        groupIdHex: String,
+    ): Set<String> =
+        pending.keys
+            .asSequence()
+            .filter { it.accountRef == accountRef && it.groupIdHex == groupIdHex }
+            .mapTo(mutableSetOf(), DraftAttachmentRemovalKey::attachmentId)
+}
+
+/** Both Android intake paths reject a merge completion after a newer edit or accepted send. */
+internal fun CoalescingMessageDraftWriter.hydrateMergedDraft(
+    store: DraftStore,
+    accountRef: String,
+    groupIdHex: String,
+    completion: MessageDraftMergeCompletion,
+    onHydrated: () -> Unit,
+) {
+    if (completion.result !is MessageDraftMutationResult.Success) return
+    val generation = completion.generation ?: return
+    runHydrationIfCurrent(accountRef, groupIdHex, generation) {
+        completion.contentForHydration?.let { content ->
+            store.hydrate(
+                accountRef,
+                groupIdHex,
+                content,
+                completion.draftedAtMs ?: System.currentTimeMillis(),
+                replaceExisting = true,
+            )
+            onHydrated()
+        }
+    }
+}

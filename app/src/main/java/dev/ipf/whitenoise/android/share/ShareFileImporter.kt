@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.CancellationSignal
 import android.provider.OpenableColumns
+import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.stagedDiagnosticExportSource
 import dev.ipf.whitenoise.android.ui.conversation.media.normalizeDocumentMime
 import kotlinx.coroutines.CoroutineDispatcher
@@ -389,3 +390,9 @@ private fun sha256Of(file: java.io.File): ByteArray {
     }
     return digest.digest()
 }
+
+/** True when inbound share routing/presentation may run (not while app-locked). */
+fun shouldPresentInboundShare(
+    phase: AppPhase,
+    appLockScreenVisible: Boolean,
+): Boolean = phase == AppPhase.Ready && !appLockScreenVisible

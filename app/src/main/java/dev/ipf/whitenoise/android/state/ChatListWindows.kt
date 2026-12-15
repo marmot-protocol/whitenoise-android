@@ -7,7 +7,6 @@ import dev.ipf.marmotkit.ChatListViewQueryFfi
 import dev.ipf.marmotkit.ChatListWindowSnapshotFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.PresentedChatRowFfi
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
@@ -142,7 +141,6 @@ internal class ChatListWindowSet private constructor(
      * dispatcher after each newer replacement has been installed. Mirrors runUntilFirstLiveSubscriptionEnds:
      * any sibling failure is recorded and rethrown once.
      */
-    @Suppress("TooGenericExceptionCaught")
     suspend fun receive(onReplacement: suspend (ChatListViewFfi, ChatListWindowSnapshotFfi) -> Unit) {
         supervisorScope {
             val ended = CompletableDeferred<Unit>()
@@ -151,13 +149,9 @@ internal class ChatListWindowSet private constructor(
                 handles.keys.map { key ->
                     val job =
                         launch(start = CoroutineStart.LAZY) {
-                            try {
+                            runCatchingCancellable {
                                 receiveView(key, onReplacement)
-                            } catch (cancel: CancellationException) {
-                                throw cancel
-                            } catch (throwable: Throwable) {
-                                failure.compareAndSet(null, throwable)
-                            }
+                            }.onFailure { failure.compareAndSet(null, it) }
                         }
                     job.invokeOnCompletion {
                         lifetime.unregisterReceiver(job)

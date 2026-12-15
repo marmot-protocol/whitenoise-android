@@ -81,7 +81,7 @@ class MediaAnimationService : Service() {
         val output = requireNotNull(data.getParcelable<SharedMemory>("output"))
         nativeWork {
             val bytes = input.use { requireNotNull(readDecoderInput(it)) }
-            val canary = canaryErrno(data)
+            val canary = MediaDecodeReply.readDebugCanaryErrno(data.getString("canaryPath"))
             val viewerOutput = readViewerAnimationOutput(data)
             if (viewerOutput?.singlePassGifBudget == true) {
                 armSinglePassDurationCap(callback)
@@ -177,22 +177,27 @@ class MediaAnimationService : Service() {
             )
     }
 
-    private fun canaryErrno(data: android.os.Bundle): Int {
-        val path = data.getString("canaryPath")?.takeIf { it.endsWith("/files/media-containment-canary") }
-        if (!dev.ipf.whitenoise.android.BuildConfig.DEBUG || path == null) return -1
-        return try {
-            val fd = android.system.Os.open(path, android.system.OsConstants.O_RDONLY, 0)
-            android.system.Os.close(fd)
-            0
-        } catch (failure: android.system.ErrnoException) {
-            failure.errno
-        }
-    }
-
     override fun onDestroy() {
         watchdog.shutdownNow()
         codecThread.quitSafely()
         super.onDestroy()
         if (Process.isIsolated()) Process.killProcess(Process.myPid())
+    }
+}
+
+/** An exact regular input capability, including truncation/trailing-byte guards, for both workers. */
+@Suppress("ReturnCount") // Length and read failures stop before native parsing.
+internal fun readDecoderInput(input: ParcelFileDescriptor): ByteArray? {
+    val size = input.statSize
+    if (size !in 1..MediaDecodePolicy.MAX_INPUT_BYTES.toLong()) return null
+    return ParcelFileDescriptor.AutoCloseInputStream(ParcelFileDescriptor.dup(input.fileDescriptor)).use { stream ->
+        val bytes = ByteArray(size.toInt())
+        var offset = 0
+        while (offset < bytes.size) {
+            val count = stream.read(bytes, offset, bytes.size - offset)
+            if (count <= 0) return null
+            offset += count
+        }
+        bytes.takeIf { stream.read() == -1 }
     }
 }

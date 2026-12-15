@@ -1,5 +1,11 @@
 package dev.ipf.whitenoise.android.audio.tts
 
+import dev.ipf.marmotkit.AppMessageRecordFfi
+import dev.ipf.whitenoise.android.core.MessageProjector
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import kotlin.math.abs
+
 /** One utterance's audible length, measured from the gap between two utterance starts. */
 internal data class TtsPaceSample(
     val units: Int,
@@ -212,3 +218,307 @@ internal const val MIN_SEAM_SIGNIFICANCE = 4
 
 private const val SENTENCE_TERMINALS = ".?!…"
 private const val SENTENCE_TRAILING_WRAPPERS = ")]}\"'”’"
+
+internal data class TtsSpeakableSource(
+    val text: String,
+    val useStoredContentTokens: Boolean,
+)
+
+internal fun resolveTtsSpeakableSource(
+    message: AppMessageRecordFfi,
+    editedText: String?,
+): TtsSpeakableSource? {
+    val text = MessageProjector.copyableText(message, editedText) ?: return null
+    val hasActiveEdit = message.kind == 9uL && !editedText.isNullOrBlank()
+    return TtsSpeakableSource(
+        text = text,
+        useStoredContentTokens = !hasActiveEdit && message.contentTokens.blocks.isNotEmpty(),
+    )
+}
+
+/** What one call to [TtsPaceCalibrator.observe] did with the sample it was given. */
+internal enum class TtsPaceObservation {
+    /** Too short, or outside the plausible band: nothing was learned. */
+    Rejected,
+
+    /** Believed and blended in, but the estimate did not move enough to notice. */
+    Accepted,
+
+    /** Believed, blended in, and the estimate moved. */
+    Moved,
+}
+
+/**
+ * Learns how fast the installed voice actually speaks.
+ *
+ * The estimated word highlight is only as good as its idea of the speaking
+ * rate, and a fixed constant cannot be right for every voice. What a sample is
+ * — and why an utterance's own start-to-done duration is not a good one — lives
+ * in [ttsPaceOutcomeOf]; this class only decides how much of a sample to
+ * believe. Callback scheduling can add slack, so short samples are rejected and
+ * each accepted sample is damped and clamped rather than trusted outright.
+ *
+ * [observe] distinguishes "rejected" from "accepted but unmoved" because the
+ * caller needs both answers for different questions: whether the estimate
+ * changed, and whether this voice has been measured at all. Collapsing them
+ * into one Boolean means a voice whose true pace is within a hair of the value
+ * already held is never recorded as measured, and re-measures from nothing in
+ * every future process.
+ *
+ * UNITS: everything here is milliseconds per SPEECH UNIT — a tenth of a
+ * syllable, the unit [TtsWordTimingEstimate] weighs words in. The rate must be
+ * learned per the same unit it is spent in: a rate learned per raw character
+ * while the plan spends per weighted unit runs systematically slow on every
+ * digit- or acronym-carrying sentence, compounding toward the end.
+ */
+internal class TtsPaceCalibrator(
+    initialMsPerUnitAt1x: Double = TtsWordTimingEstimate.DEFAULT_MS_PER_UNIT_AT_1X,
+) {
+    var msPerUnitAt1x: Double = initialMsPerUnitAt1x.coerceIn(MIN_MS_PER_UNIT, MAX_MS_PER_UNIT)
+        private set
+
+    /**
+     * Feeds in one measured utterance. [unitCount] is the payload's weighted
+     * length from [TtsWordTimingEstimate.weightedLengthOf] — never a character
+     * count — and [elapsedMs] is the audible time that payload took at [rate].
+     */
+    @Suppress("ReturnCount")
+    fun observe(
+        unitCount: Int,
+        elapsedMs: Long,
+        rate: Float,
+    ): TtsPaceObservation {
+        if (unitCount < MIN_SAMPLE_UNITS || elapsedMs < MIN_SAMPLE_MS) return TtsPaceObservation.Rejected
+        val at1x = elapsedMs * TtsWordTimingEstimate.clampRate(rate) / unitCount
+        if (at1x < MIN_MS_PER_UNIT || at1x > MAX_MS_PER_UNIT) return TtsPaceObservation.Rejected
+        val blended = msPerUnitAt1x * (1 - WEIGHT) + at1x * WEIGHT
+        val next = blended.coerceIn(MIN_MS_PER_UNIT, MAX_MS_PER_UNIT)
+        val moved = abs(next - msPerUnitAt1x) > MOVE_THRESHOLD
+        msPerUnitAt1x = next
+        return if (moved) TtsPaceObservation.Moved else TtsPaceObservation.Accepted
+    }
+
+    /** A different engine is a different voice; forget what the old one taught. */
+    fun reset(msPerUnitAt1x: Double = TtsWordTimingEstimate.DEFAULT_MS_PER_UNIT_AT_1X) {
+        this.msPerUnitAt1x = msPerUnitAt1x.coerceIn(MIN_MS_PER_UNIT, MAX_MS_PER_UNIT)
+    }
+
+    private companion object {
+        /**
+         * How much of one measurement to believe. Low, because a single
+         * utterance's sample can be stretched by anything the device happens
+         * to be doing.
+         */
+        const val WEIGHT = 0.25
+
+        /** Below ~6 syllables an utterance is too short for its duration to say much. */
+        const val MIN_SAMPLE_UNITS = 60
+
+        /**
+         * A wall-clock floor against callback jitter. It is deliberately NOT
+         * rate-normalised: it guards against scheduling slack, which is real
+         * time and does not shrink because the voice is speaking faster. Each
+         * caller states its own accuracy budget on top of this.
+         */
+        const val MIN_SAMPLE_MS = 400L
+
+        /**
+         * The band the learned rate may occupy, around the 17.5 default: ~90 ms
+         * to ~400 ms per syllable at 1x covers every plausible system voice,
+         * while a measurement outside it is a corrupted sample, not a discovery.
+         */
+        const val MIN_MS_PER_UNIT = 9.0
+        const val MAX_MS_PER_UNIT = 40.0
+
+        const val MOVE_THRESHOLD = 0.1
+    }
+}
+
+/** Cancellable handle for one armed stall timer. */
+internal fun interface TtsStallTimerHandle {
+    fun cancel()
+}
+
+/** Schedules delayed stall checks; production uses a daemon executor and tests inject a fake clock. */
+internal fun interface TtsStallScheduler {
+    fun schedule(
+        delayMs: Long,
+        action: () -> Unit,
+    ): TtsStallTimerHandle
+}
+
+/**
+ * Conservative, generation-scoped stall watchdog for active speech playback.
+ *
+ * Never infers spoken words from elapsed time: missing native word ranges are a supported engine
+ * capability difference. This watchdog only detects an engine that stops delivering lifecycle
+ * progress altogether, transitioning it to recoverable pause.
+ *
+ * Lock order: callers always hold [TtsController]'s monitor before calling [consumeIfCurrent] or
+ * any arm/cancel method. Timer callbacks deliver [token] without pre-consuming it so the
+ * controller revalidates ownership atomically under its own monitor.
+ */
+@Suppress("LongParameterList")
+internal class TtsPlaybackStallWatchdog(
+    private val scheduler: TtsStallScheduler = DefaultTtsStallScheduler,
+    private val handOffTimeoutMs: Long = DEFAULT_HANDOFF_TIMEOUT_MS,
+    private val startupTimeoutMs: Long = DEFAULT_STARTUP_TIMEOUT_MS,
+    private val minTerminalTimeoutMs: Long = DEFAULT_MIN_TERMINAL_TIMEOUT_MS,
+    private val msPerCharAt1x: Long = DEFAULT_MS_PER_CHAR_AT_1X,
+    private val rangeInactivityTimeoutMs: Long = DEFAULT_RANGE_INACTIVITY_TIMEOUT_MS,
+    private val onStall: (token: Long, generation: Long, chunkIndex: Int) -> Unit,
+) {
+    private val lock = Any()
+    private var activeGeneration: Long = -1L
+    private var activeChunkIndex: Int = -1
+    private var token: Long = 0L
+    private var handle: TtsStallTimerHandle? = null
+
+    /** Arms the bounded handoff deadline before async framework `speak()` acceptance is confirmed. */
+    fun armHandOff(
+        generation: Long,
+        chunkIndex: Int,
+    ) {
+        arm(generation, chunkIndex, handOffTimeoutMs)
+    }
+
+    /** Arms the startup deadline after framework `speak()` acceptance while awaiting `onStart`. */
+    fun armStartup(
+        generation: Long,
+        chunkIndex: Int,
+    ) {
+        arm(generation, chunkIndex, startupTimeoutMs)
+    }
+
+    /** Arms the conservative terminal deadline after `onStart`, scaled by chunk length and speed. */
+    fun armTerminal(
+        generation: Long,
+        chunkIndex: Int,
+        chunkCharCount: Int,
+        speechRate: Float,
+    ) {
+        arm(generation, chunkIndex, terminalTimeoutMs(chunkCharCount, speechRate))
+    }
+
+    /** Renews a conservative deadline after forward `onRangeStart`, preserving remaining slow-rate allowance. */
+    fun armRangeActivity(
+        generation: Long,
+        chunkIndex: Int,
+        remainingChars: Int,
+        speechRate: Float,
+    ) {
+        val remainingAllowance = terminalTimeoutMs(remainingChars, speechRate)
+        arm(generation, chunkIndex, maxOf(rangeInactivityTimeoutMs, remainingAllowance))
+    }
+
+    /**
+     * Atomically validates and consumes [firedToken] under the controller monitor. Returns false if
+     * any newer arm/cancel superseded the timer before the controller lock was acquired.
+     */
+    fun consumeIfCurrent(
+        firedToken: Long,
+        generation: Long,
+        chunkIndex: Int,
+    ): Boolean =
+        synchronized(lock) {
+            val current =
+                token == firedToken &&
+                    activeGeneration == generation &&
+                    activeChunkIndex == chunkIndex
+            if (current) {
+                token += 1L
+                activeGeneration = -1L
+                activeChunkIndex = -1
+                handle = null
+            }
+            current
+        }
+
+    /** Cancels any armed stall check when playback pauses, stops, parks, or completes. */
+    fun cancel() {
+        val previous =
+            synchronized(lock) {
+                token += 1L
+                activeGeneration = -1L
+                activeChunkIndex = -1
+                handle.also { handle = null }
+            }
+        previous?.cancel()
+    }
+
+    /** Computes a generous uncapped upper bound covering supported chunk lengths and 0.1x speeds. */
+    internal fun terminalTimeoutMs(
+        chunkCharCount: Int,
+        speechRate: Float,
+    ): Long {
+        val safeRate = speechRate.takeIf { it.isFinite() && it > 0f }?.coerceIn(MIN_RATE, MAX_RATE) ?: 1f
+        val scaled = ((chunkCharCount.coerceAtLeast(1).toDouble() * msPerCharAt1x) / safeRate).toLong()
+        return maxOf(minTerminalTimeoutMs, scaled)
+    }
+
+    private fun arm(
+        generation: Long,
+        chunkIndex: Int,
+        delayMs: Long,
+    ) {
+        val armedToken: Long
+        val previous: TtsStallTimerHandle?
+        synchronized(lock) {
+            token += 1L
+            armedToken = token
+            activeGeneration = generation
+            activeChunkIndex = chunkIndex
+            previous = handle
+            handle = null
+        }
+        previous?.cancel()
+        val scheduled =
+            scheduler.schedule(delayMs) {
+                onStall(armedToken, generation, chunkIndex)
+            }
+        val cancelLate =
+            synchronized(lock) {
+                if (token == armedToken) {
+                    handle = scheduled
+                    false
+                } else {
+                    true
+                }
+            }
+        if (cancelLate) scheduled.cancel()
+    }
+
+    internal companion object {
+        /** Generous ceiling covering catalogue open + read + voice check before framework speak(). */
+        const val DEFAULT_HANDOFF_TIMEOUT_MS = 25_000L
+        const val DEFAULT_STARTUP_TIMEOUT_MS = 10_000L
+        const val DEFAULT_MIN_TERMINAL_TIMEOUT_MS = 15_000L
+        const val DEFAULT_MS_PER_CHAR_AT_1X = 250L
+        const val DEFAULT_RANGE_INACTIVITY_TIMEOUT_MS = 30_000L
+        private const val MIN_RATE = 0.1f
+        private const val MAX_RATE = 10f
+    }
+}
+
+private object DefaultTtsStallScheduler : TtsStallScheduler {
+    private const val IDLE_SECONDS = 30L
+
+    @Suppress("MissingUseCall") // Process-wide daemon watchdog executor with idle thread timeout.
+    private val executor: ScheduledThreadPoolExecutor by lazy {
+        ScheduledThreadPoolExecutor(1) { task ->
+            Thread(task, "tts-stall-watchdog").apply { isDaemon = true }
+        }.apply {
+            removeOnCancelPolicy = true
+            setKeepAliveTime(IDLE_SECONDS, TimeUnit.SECONDS)
+            allowCoreThreadTimeOut(true)
+        }
+    }
+
+    override fun schedule(
+        delayMs: Long,
+        action: () -> Unit,
+    ): TtsStallTimerHandle {
+        val future = executor.schedule(action, delayMs.coerceAtLeast(0L), TimeUnit.MILLISECONDS)
+        return TtsStallTimerHandle { future.cancel(false) }
+    }
+}

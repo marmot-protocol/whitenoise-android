@@ -3,13 +3,19 @@ package dev.ipf.whitenoise.android.updates
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.core.DiagnosticFormatter
-import kotlinx.coroutines.CancellationException
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.math.BigInteger
 import java.time.Instant
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 
 class AppUpdateRepository(
@@ -86,9 +92,8 @@ class AppUpdateRepository(
         }
 
     /** Records completion, leaving cancellation unrecorded so a stopped owner cannot poison retries. */
-    @Suppress("TooGenericExceptionCaught") // Repository boundary records every non-cancellation fetch failure.
     private suspend fun fetchAndPersist(installedVersion: String) {
-        try {
+        runCatchingCancellable {
             val release = fetchLatestRelease(AppUpdateConstants.WHITENOISE_ZAPSTORE_APP_ID, installedVersion)
             val checkedAt = currentTimeMillis()
             preferences
@@ -105,12 +110,9 @@ class AppUpdateRepository(
                         putInt(KEY_RELEASES_BEHIND, release.releasesBehind ?: RELEASES_BEHIND_UNKNOWN)
                     }
                 }.apply()
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (error: Throwable) {
+        }.onFailure { error ->
             recordFailure(error)
-            throw error
-        }
+        }.getOrThrow()
     }
 
     /**
@@ -211,4 +213,112 @@ class AppUpdateRepository(
         const val CHECK_INTERVAL_MS: Long = 24L * 60L * 60L * 1000L
         const val FULL_RECONCILE_INTERVAL_MS: Long = 7L * 24L * 60L * 60L * 1000L
     }
+}
+
+/** Constants for White Noise's Zapstore listing and release metadata. */
+object AppUpdateConstants {
+    const val WHITENOISE_ZAPSTORE_APP_ID = "dev.ipf.whitenoise.android"
+    const val ZAPSTORE_LISTING_URL = "https://zapstore.dev/apps/$WHITENOISE_ZAPSTORE_APP_ID"
+    const val FAR_BEHIND_RELEASES = 3
+}
+
+data class AppUpdateInfo(
+    val installedVersion: String,
+    val latestVersion: String?,
+    val checkedAtMillis: Long?,
+    val dismissedVersion: String?,
+    val releasesBehind: Int?,
+    val lastAttemptAtMillis: Long? = null,
+    val lastAttemptErrorReport: String? = null,
+) {
+    val isUpdateAvailable: Boolean
+        get() = latestVersion?.let { CalVer.compare(it, installedVersion) > 0 } ?: false
+
+    val isDismissedForLatest: Boolean
+        get() = latestVersion != null && latestVersion == dismissedVersion
+
+    val isFarBehind: Boolean
+        get() = (releasesBehind ?: 0) >= AppUpdateConstants.FAR_BEHIND_RELEASES
+
+    val shouldShowBanner: Boolean
+        get() = isUpdateAvailable && (isFarBehind || !isDismissedForLatest)
+}
+
+data class ZapstoreLatestRelease(
+    val version: String,
+    val releasesBehind: Int?,
+)
+
+internal fun shouldPostAppUpdateNotification(
+    info: AppUpdateInfo,
+    notifyIfNewer: Boolean,
+    appInForeground: Boolean,
+): Boolean = notifyIfNewer && !appInForeground && info.shouldShowBanner
+
+/** CalVer segment comparison for Zapstore version strings such as `2026.6.20`. */
+object CalVer {
+    private val leadingNumber = Regex("^\\d+")
+
+    fun compare(
+        left: String,
+        right: String,
+    ): Int {
+        val l = segments(left)
+        val r = segments(right)
+        val width = maxOf(l.size, r.size)
+        for (index in 0 until width) {
+            val cmp = l.getOrElse(index) { BigInteger.ZERO }.compareTo(r.getOrElse(index) { BigInteger.ZERO })
+            if (cmp != 0) return cmp
+        }
+        return 0
+    }
+
+    fun releasesBehind(
+        installedVersion: String,
+        releaseVersions: Collection<String>,
+    ): Int =
+        releaseVersions
+            .asSequence()
+            .distinct()
+            .count { compare(it, installedVersion) > 0 }
+
+    private fun segments(version: String): List<BigInteger> =
+        version
+            .trim()
+            .split('.')
+            .filter { it.isNotEmpty() }
+            .map { segment -> leadingNumber.find(segment)?.value?.let(::BigInteger) ?: BigInteger.ZERO }
+}
+
+/** Process-local lifecycle state used to keep app-update OS notifications background-only. */
+internal object AppUpdateForegroundState {
+    @Volatile
+    private var foreground: Boolean = false
+    private val foregroundListeners = CopyOnWriteArrayList<() -> Unit>()
+
+    var isForeground: Boolean
+        get() = foreground
+        set(value) {
+            val resumed = value && !foreground
+            foreground = value
+            if (resumed) {
+                foregroundListeners.forEach { listener -> runCatching { listener() } }
+            }
+        }
+
+    fun shouldPostBackgroundNotification(): Boolean = !foreground
+
+    /** Registers a callback invoked whenever the app transitions from background to foreground. */
+    fun addForegroundListener(listener: () -> Unit): () -> Unit {
+        foregroundListeners += listener
+        return { foregroundListeners -= listener }
+    }
+}
+
+/** Counts update notification taps the shell has not opened yet, retained so recreation keeps an unopened tap. */
+internal class AppUpdateTapState : ViewModel() {
+    var pending by mutableIntStateOf(0)
+
+    /** The unopened taps as a pending route, null once none remain. */
+    val route: Int? get() = pending.takeIf { it != 0 }
 }

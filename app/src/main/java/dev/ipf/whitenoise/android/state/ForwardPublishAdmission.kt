@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.LocalSendAcceptanceFfi
 import dev.ipf.marmotkit.LocalSendStatusFfi
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
@@ -95,11 +94,9 @@ private suspend fun admitOrClassify(
     admit: suspend () -> LocalSendAcceptanceFfi,
 ) {
     val acceptance =
-        try {
+        runCatchingException {
             admit()
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (failure: Exception) {
+        }.getOrElse { failure ->
             when (probeOrNull(probe)) {
                 LocalSendStatusFfi.Rejected, LocalSendStatusFfi.RefusedNewMembers ->
                     throw ForwardPublishRejectedException(messageIndex)
@@ -130,15 +127,10 @@ private suspend fun awaitEngineHandoff(
 }
 
 /** Reads a token's status, treating an unreadable status like an unknown one; cancellation still propagates. */
-@Suppress("TooGenericExceptionCaught")
 private suspend fun probeOrNull(probe: suspend () -> LocalSendStatusFfi?): LocalSendStatusFfi? =
-    try {
+    runCatchingException {
         probe()
-    } catch (cancellation: CancellationException) {
-        throw cancellation
-    } catch (_: Exception) {
-        null
-    }
+    }.getOrNull()
 
 /**
  * One forward session's client tokens: one opaque token per destination and message, minted once and kept across

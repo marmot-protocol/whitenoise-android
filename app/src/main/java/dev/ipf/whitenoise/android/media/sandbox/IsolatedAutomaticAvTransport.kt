@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.media.sandbox
 
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
@@ -12,7 +11,6 @@ import android.os.IBinder
 import android.os.Message
 import android.os.Messenger
 import android.os.ParcelFileDescriptor
-import android.os.Process
 import android.os.SharedMemory
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -228,17 +226,10 @@ internal class IsolatedAutomaticAvTransport(
 
     /** Bind callbacks to the selected generation so a stale service connection cannot replace a newer owner. */
     private fun connection(selected: Worker): ServiceConnection =
-        object : ServiceConnection {
-            /**
-             * Attach the exact Binder death witness before waking the admitted caller or retiring a late
-             * connection.
-             */
-            override fun onServiceConnected(
-                name: ComponentName,
-                service: IBinder,
-            ) {
+        MediaDecodeReply.serviceConnection(
+            onConnected = { service ->
                 synchronized(bindingLock) {
-                    if (worker !== selected || selected.binder != null) return
+                    if (worker !== selected || selected.binder != null) return@serviceConnection
                     selected.binder = service
                     selected.bound = true
                     selected.remote = Messenger(service)
@@ -262,20 +253,9 @@ internal class IsolatedAutomaticAvTransport(
                 }
                 if (selected.retiring) retire(selected)
                 dispose(selected)
-            }
-
-            /** Revoke the endpoint without treating disconnection as proof that its kernel process disappeared. */
-            override fun onServiceDisconnected(name: ComponentName) = disconnected(selected)
-
-            /**
-             * Retire the disconnected binding while preserving the process-absence and resource-cleanup
-             * requirements.
-             */
-            override fun onBindingDied(name: ComponentName) = disconnected(selected)
-
-            /** Handle a null service endpoint through the same exact-generation retirement policy. */
-            override fun onNullBinding(name: ComponentName) = disconnected(selected)
-        }
+            },
+            onUnavailable = { disconnected(selected) },
+        )
 
     /** Invalidate the selected reply and initiate retirement without inferring process death from Binder state. */
     private fun disconnected(selected: Worker) {
@@ -567,8 +547,8 @@ internal class IsolatedAutomaticAvTransport(
     /** Attribute a well-formed worker refusal only to its own source. */
     private fun validatedReply(result: Bundle?): AutomaticAvResult =
         AutomaticAvResult(
-            result?.takeIf(::validResult),
-            result != null && validIsolation(result) && !result.getBoolean("success"),
+            result?.takeIf { MediaDecodeReply.validIsolation(it, requireSuccess = true) },
+            result != null && MediaDecodeReply.validIsolation(result) && !result.getBoolean("success"),
             responded = result != null,
         )
 
@@ -612,16 +592,6 @@ internal class IsolatedAutomaticAvTransport(
                 selected.remote
             }
         }
-
-    /** Require both a successful reply and the expected isolated-worker identity before consuming output. */
-    private fun validResult(result: Bundle): Boolean = result.getBoolean("success") && validIsolation(result)
-
-    /** Reject a reply attributed to the privileged caller rather than the selected isolated UID. */
-    private fun validIsolation(result: Bundle): Boolean {
-        val isolated = result.getInt("uid") != Process.myUid() && result.getBoolean("isolated")
-        val restricted = !result.getBoolean("internetGranted") && !result.getBoolean("runtimeInitialized")
-        return isolated && restricted
-    }
 
     /** The same input-free reply capability identifies a worker during admission or retirement. */
     private fun identify(

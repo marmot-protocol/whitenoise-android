@@ -172,20 +172,7 @@ object MessageProjector {
     fun displayBody(
         message: AppMessageRecordFfi,
         copy: MessageTextCopy = MessageTextCopy.Default,
-    ): String =
-        when {
-            isReaction(message) -> copy.reacted(message.plaintext.ifBlank { copy.reactionFallback })
-            isDelete(message) -> copy.deleted
-            isPollKind(message.kind) -> copy.poll
-            // Never the raw JSON: kind-1210 content must not render as a chat
-            // body. The conversation row builds the name-resolved summary;
-            // this name-free form covers reply previews and copy-text.
-            isGroupSystem(message) -> GroupSystemEvents.previewText(message.plaintext, copy.groupSystem)
-            isChatKind(message.kind) && RemoteGiphyMedia.isEnvelopeText(message.plaintext) -> copy.giphyMedia
-            isMedia(message) -> mediaBodyText(message, copy)
-            isBareSticker(message) -> copy.sticker
-            else -> message.plaintext
-        }
+    ): String = projectedBody(message, copy, fallbackPlaintext = null)
 
     /** A sticker with no caption, which reads as "Sticker" wherever text stands in for it. */
     fun isBareSticker(message: AppMessageRecordFfi): Boolean = message.sticker != null && message.plaintext.isBlank()
@@ -195,19 +182,25 @@ object MessageProjector {
         message: AppMessageRecordFfi?,
         copy: MessageTextCopy = MessageTextCopy.Default,
         empty: String = "No messages yet",
-    ): String {
-        if (message == null) return empty
-        return when {
+    ): String = if (message == null) empty else projectedBody(message, copy, fallbackPlaintext = copy.message)
+
+    private fun projectedBody(
+        message: AppMessageRecordFfi,
+        copy: MessageTextCopy,
+        fallbackPlaintext: String?,
+    ): String =
+        when {
             isReaction(message) -> copy.reacted(message.plaintext.ifBlank { copy.reactionFallback })
             isDelete(message) -> copy.deleted
             isPollKind(message.kind) -> copy.poll
+            // Never the raw JSON: kind-1210 content must not render as a chat body.
             isGroupSystem(message) -> GroupSystemEvents.previewText(message.plaintext, copy.groupSystem)
             isChatKind(message.kind) && RemoteGiphyMedia.isEnvelopeText(message.plaintext) -> copy.giphyMedia
             isMedia(message) -> mediaBodyText(message, copy)
             isBareSticker(message) -> copy.sticker
-            else -> message.plaintext.ifBlank { copy.message }
+            fallbackPlaintext != null -> message.plaintext.ifBlank { fallbackPlaintext }
+            else -> message.plaintext
         }
-    }
 
     fun reactionTallies(
         records: List<AppMessageRecordFfi>,

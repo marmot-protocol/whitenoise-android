@@ -21,7 +21,6 @@ internal val sourceFileSizeBaseline: Map<String, Int> =
         "dev/ipf/whitenoise/android/media/DiskByteCache.kt" to 1236,
         "dev/ipf/whitenoise/android/media/MediaPipeline.kt" to 1404,
         "dev/ipf/whitenoise/android/media/editor/MessageDraftRepository.kt" to 618,
-        "dev/ipf/whitenoise/android/media/sandbox/IsolatedAnimationSession.kt" to 611,
         "dev/ipf/whitenoise/android/media/sandbox/IsolatedAutomaticAvTransport.kt" to 813,
         "dev/ipf/whitenoise/android/media/sandbox/IsolatedAvStream.kt" to 876,
         "dev/ipf/whitenoise/android/media/sandbox/IsolatedMediaTransport.kt" to 705,
