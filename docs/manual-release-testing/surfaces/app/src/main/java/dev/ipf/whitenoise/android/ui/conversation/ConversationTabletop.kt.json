@@ -8,7 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTabletop.kt",
         "anchor": "fun ConversationBottomBarFrame(",
         "test_ids": [
-          "AXY-017"
+          "AXY-017",
+          "MSG-007"
         ]
       }
     ]

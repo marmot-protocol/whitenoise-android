@@ -65,7 +65,13 @@ internal fun AgentTurnLine(
     Column(modifier.fillMaxWidth()) {
         AgentTurnHeader(item, actions, expanded, onToggle = if (expandable) ({ expanded = !expanded }) else null) {
             // An opening failure carries its cut notes in the details, beside the text they describe.
-            AgentTurnSummary(item, meta, showCutNotes = showMeta && !expandable, preview = !expanded)
+            val status =
+                if (item.state.isOpen && actions.canRetry) {
+                    stringResource(R.string.agent_request_unanswered)
+                } else {
+                    turnLineStatus(item, preview = !expanded)
+                }
+            AgentTurnSummary(item, status, meta, showCutNotes = showMeta && !expandable)
         }
         if (expandable) AgentActivityDetailsReveal(item, expanded, motionEnabled)
     }
@@ -115,20 +121,17 @@ private fun AgentTurnHeader(
     }
 }
 
-/**
- * The turn's state, its starter and usage, and its cut notes when [showCutNotes]. A failure previews its first line
- * while [preview] is on; opened, the details show the whole text instead.
- */
+/** Shows the turn's [status], starter and usage, plus cut notes when the details don't already show them. */
 @Composable
 private fun AgentTurnSummary(
     item: AgentItem,
+    status: String,
     meta: String?,
     showCutNotes: Boolean,
-    preview: Boolean,
 ) {
     val failed = item.state == AgentItemState.Failed
     Text(
-        text = turnLineStatus(item, preview),
+        text = status,
         style = MaterialTheme.typography.labelMedium,
         color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 2,

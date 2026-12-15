@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
 import dev.ipf.whitenoise.android.core.agent.AgentFilesIn
@@ -8,6 +9,7 @@ import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAgentSlot
 import dev.ipf.whitenoise.android.ui.conversation.composer.ExplainAboveComposer
+import dev.ipf.whitenoise.android.ui.conversation.composer.LocalComposerPlaceholder
 
 /** The files an agent can read, with the name to show for it in the composer notice. */
 @Immutable
@@ -16,7 +18,10 @@ internal data class AgentAttachmentLimit(
     val filesIn: AgentFilesIn,
 )
 
-/** Use the same live sessions for the toolbar and staged files, even when the Agent shortcut is unpinned. */
+/**
+ * Use the same live sessions for the toolbar and staged files, even when the Agent shortcut is unpinned. While the
+ * shortcut is pinned, the empty composer also says how to reach agents that answer only mentions and replies.
+ */
 @Composable
 @Suppress("FunctionNaming")
 internal fun ComposerWithAgentFiles(
@@ -33,7 +38,10 @@ internal fun ComposerWithAgentFiles(
     val agents = rememberAgentSelectorAgents(appState, controller, known)
     val selector = rememberAgentComposerSelector(appState, controller, activity, if (pinned) agents else emptyList())
     val limits = if (hasPendingAttachments) controller.attachmentLimits(agents) else emptyList()
-    ExplainAboveComposer { content(selector, limits) }
+    val hint = agentComposerHint(controller, activity, if (pinned) agents else emptyList())
+    CompositionLocalProvider(LocalComposerPlaceholder provides hint) {
+        ExplainAboveComposer { content(selector, limits) }
+    }
 }
 
 /** A session from history stops qualifying after its agent leaves the committed group roster. */

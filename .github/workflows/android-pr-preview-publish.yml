@@ -39,7 +39,8 @@ jobs:
       - name: Checkout trusted request verifier only
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          # Keep the verifier on the default-branch commit associated with this run.
+          ref: ${{ github.sha }}
           persist-credentials: false
           sparse-checkout: .github/scripts
           path: trusted
@@ -133,7 +134,7 @@ jobs:
       - name: Checkout trusted publisher only
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       # These checks are authoritative only here, against trusted default-

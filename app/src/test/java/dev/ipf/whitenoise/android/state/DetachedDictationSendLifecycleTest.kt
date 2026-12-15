@@ -5,11 +5,16 @@ import android.hardware.biometrics.BiometricManager
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.LocalSendStatusFfi
+import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
 import dev.ipf.whitenoise.android.audio.ConversationDictationMode
 import dev.ipf.whitenoise.android.audio.ConversationDictationTarget
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslationChoice
+import dev.ipf.whitenoise.android.media.editor.MessageDraftMutationResult
 import dev.ipf.whitenoise.android.translation.TranslationPreferences
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentAnswerDraft
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentAnswerRecipient
+import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -26,6 +31,56 @@ import org.robolectric.shadows.ShadowBiometricManager
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructiveLifecycleFixture() {
+    /** Dictation bypasses the keyboard, but must still wait for an option to finish addressing the draft. */
+    @Test
+    fun mountedDictationRefusesSendWhileAnAnswerIsPending() =
+        runBlocking {
+            val fixture = fixture()
+            val appState = fixture.appState
+            appState.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue("typed"))
+            val request = dictationRequest(appState, "typed")
+            appState.retainedConversationStates.agentAnswerWrites(ACCOUNT_REF, GROUP_ID).track {
+                assertFalse(appState.sendDictationTranscriptIfOriginUnchanged(request))
+            }
+            assertEquals(0, fixture.calls.send.get())
+            assertEquals("typed", appState.draftFor(ACCOUNT_REF, GROUP_ID))
+            assertTrue(appState.sendDictationTranscriptIfOriginUnchanged(request))
+            assertEquals(1, fixture.calls.send.get())
+        }
+
+    /** A photo finishing during a mention lookup keeps the typed caption and the tapped answer together. */
+    @Test
+    fun attachmentOnlyChangeKeepsPendingAnswerButHydratedTextRetiresIt() =
+        runBlocking {
+            val fixture = fixture()
+            val app = fixture.appState
+            val controller = fixture.conversationController
+            val typed = TextFieldValue("A & B")
+            app.setDraft(ACCOUNT_REF, GROUP_ID, typed)
+            val editor = ComposerTextState(typed, controller.agentAnswerWrites(), controller::captureAnswerDraft)
+            val draft =
+                AgentAnswerDraft(editor) { value, changed -> app.setDraft(ACCOUNT_REF, GROUP_ID, value, changed) }
+            val photo =
+                MessageDraftAttachmentFfi("p", "p.jpg", "image/jpeg", byteArrayOf(1), null, null, null, emptyList())
+            val attach =
+                AgentAnswerRecipient("npub1agent") {
+                    val result = app.messageDraftRepository.addAttachment(ACCOUNT_REF, GROUP_ID, photo)
+                    assertTrue(result is MessageDraftMutationResult.Success)
+                    false
+                }
+            draft.insert("Yes", attach)
+            val addressed = "@npub1agent A & B\nYes"
+            assertEquals(addressed, app.draftFor(ACCOUNT_REF, GROUP_ID))
+            val hydrate =
+                AgentAnswerRecipient("npub1agent") {
+                    app.draftStore.set(ACCOUNT_REF, GROUP_ID, TextFieldValue("merged share"))
+                    true
+                }
+            draft.insert("Later", hydrate)
+            assertEquals("merged share", app.draftFor(ACCOUNT_REF, GROUP_ID))
+            assertEquals(addressed, editor.valueState.value.text)
+        }
+
     /** Leaving the chat after Send on a confirmed reply still sends as that reply via process transport. */
     @Test
     fun detachedConfirmedReplyDictationSendsAsReplyViaProcessTransport() =

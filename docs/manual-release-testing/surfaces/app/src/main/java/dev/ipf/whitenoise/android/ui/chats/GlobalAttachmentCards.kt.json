@@ -133,6 +133,15 @@
           "FIND-013",
           "FIND-017"
         ]
+      },
+      {
+        "surface": "string:media_downloading",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalAttachmentCards.kt",
+        "anchor": "R.string.media_downloading",
+        "test_ids": [
+          "MED-037",
+          "FIND-013"
+        ]
       }
     ]
   },

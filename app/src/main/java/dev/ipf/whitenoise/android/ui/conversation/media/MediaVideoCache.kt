@@ -26,6 +26,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.automaticAttachmentHoldForMessage
 import dev.ipf.whitenoise.android.state.downloadAttachmentSource
 import dev.ipf.whitenoise.android.state.evictCachedAttachment
+import dev.ipf.whitenoise.android.state.hasHostCachedAttachmentAfterHydration
 import dev.ipf.whitenoise.android.state.retainedAttachmentVerification
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -158,7 +159,7 @@ internal suspend fun <T> withMaterializedVideoFile(
         mine &&
             (
                 controller.pendingAttachmentsList(messageIdHex).getOrNull(attachmentIndex) != null ||
-                    controller.hasCachedAttachment(messageIdHex, attachmentIndex)
+                    controller.hasHostCachedAttachmentAfterHydration(messageIdHex, attachmentIndex)
             )
     if (localUpload) {
         return withHeldMaterializedFile(

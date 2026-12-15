@@ -15,7 +15,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
@@ -29,9 +28,7 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.common.AppMotionCloseEasing
 import dev.ipf.whitenoise.android.ui.common.AppMotionOpenEasing
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
@@ -41,49 +38,10 @@ internal const val COMPOSER_SUGGESTION_OPEN_MILLIS = 240
 internal const val COMPOSER_SUGGESTION_CLOSE_MILLIS = 180
 internal const val COMPOSER_SUGGESTION_FILTER_RESIZE_MILLIS = 180
 
-// Short sync window catches Android 11+ IME target arrival without freezing cold or floating keyboards.
-internal const val COMPOSER_COMMANDS_IME_PENDING_TIMEOUT_MILLIS = 120L
-private const val NANOS_PER_MILLI = 1_000_000L
 private const val COMPOSER_SUGGESTION_START_SCALE = 0.97f
-private const val COMMANDS_PENDING_IME_MAX_SHARE = 0.45f
 private const val CENTER_PIVOT_FRACTION = 0.5f
 
-// Never let a pending IME guess push the composer below regular-height headroom into compact inline mode.
-private val CommandsPendingImeMinRemainingHeight = 480.dp
-
 private val SuggestionRevealOrigin = TransformOrigin(CENTER_PIVOT_FRACTION, 1f)
-
-/** Resolves the composer's bottom inset, including pending `/` keyboard height while IME target is arriving. */
-@Suppress("LongParameterList")
-internal fun composerBottomInsetWithPendingCommandsIme(
-    appliesImePadding: Boolean,
-    imeTargetBottom: Dp,
-    navigationBottom: Dp,
-    commandsImePending: Boolean,
-    targetImePaneHeight: Dp,
-    expectedKeyboardHeight: Dp,
-    boundedHeight: Dp,
-): Dp {
-    if (!appliesImePadding) return navigationBottom
-    val pending =
-        composerPendingCommandsImeInset(commandsImePending, targetImePaneHeight, expectedKeyboardHeight, boundedHeight)
-    return maxOf(imeTargetBottom, navigationBottom, pending)
-}
-
-/** Reserves expected keyboard height while `/` waits for Android to deliver the live IME target inset. */
-internal fun composerPendingCommandsImeInset(
-    commandsImePending: Boolean,
-    targetImePaneHeight: Dp,
-    expectedKeyboardHeight: Dp,
-    boundedHeight: Dp,
-): Dp =
-    if (commandsImePending && targetImePaneHeight <= 0.dp) {
-        val maxShare = boundedHeight * COMMANDS_PENDING_IME_MAX_SHARE
-        val headroom = (boundedHeight - CommandsPendingImeMinRemainingHeight).coerceAtLeast(0.dp)
-        minOf(expectedKeyboardHeight, maxShare, headroom).coerceAtLeast(0.dp)
-    } else {
-        0.dp
-    }
 
 /** Smoothly resizes suggestion lists as typed filters change their row count, snapping under reduced motion. */
 internal fun Modifier.composerSuggestionFilterSize(motionEnabled: Boolean): Modifier =
@@ -95,31 +53,6 @@ internal fun Modifier.composerSuggestionFilterSize(motionEnabled: Boolean): Modi
     } else {
         this
     }
-
-/** Tracks and auto-clears the short-lived `/` keyboard reservation once the IME target arrives or times out. */
-@Composable
-internal fun rememberComposerCommandsImePending(
-    ownerKey: Any,
-    targetImePaneHeight: Dp,
-    showEmojiPane: Boolean,
-): androidx.compose.runtime.MutableState<Boolean> {
-    val pending = remember(ownerKey) { mutableStateOf(false) }
-    LaunchedEffect(pending.value, targetImePaneHeight > 0.dp, showEmojiPane) {
-        if (!pending.value) return@LaunchedEffect
-        if (targetImePaneHeight > 0.dp || showEmojiPane) {
-            pending.value = false
-            return@LaunchedEffect
-        }
-        val startNanos = withFrameNanos { it }
-        val timeoutNanos = COMPOSER_COMMANDS_IME_PENDING_TIMEOUT_MILLIS * NANOS_PER_MILLI
-        var elapsedNanos = 0L
-        while (elapsedNanos < timeoutNanos) {
-            elapsedNanos = withFrameNanos { it } - startNanos
-        }
-        pending.value = false
-    }
-    return pending
-}
 
 /** Per-exit animation token so an interrupted close cannot clear a freshly reopened suggestion palette. */
 internal class ComposerSuggestionExitSession(

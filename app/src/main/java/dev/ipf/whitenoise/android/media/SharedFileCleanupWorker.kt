@@ -7,6 +7,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.await
+import androidx.work.workDataOf
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.conversation.media.sweepAgedSharedMedia
 import kotlinx.coroutines.Dispatchers
@@ -15,7 +16,14 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
 internal const val SHARED_CLEANUP_TAG = "shared-file-expiry"
+internal const val KEY_SHARED_CLEANUP_WAKE_MS = "wake_ms"
 private const val BUCKET_MS = 60_000L
+
+/** Rounds a share's reader deadline up to the next minute bucket so nearby shares coalesce. */
+internal fun sharedFileCleanupWakeBucket(writtenAt: Long): Long {
+    val expires = writtenAt + AttachmentPlaintextCache.SHARED_READER_WINDOW_MILLIS
+    return (expires / BUCKET_MS + 1) * BUCKET_MS
+}
 
 /** Round up past the last reader deadline in this minute. Later shares never replace an earlier wake. */
 internal suspend fun scheduleSharedFileCleanup(
@@ -23,11 +31,11 @@ internal suspend fun scheduleSharedFileCleanup(
     writtenAt: Long = System.currentTimeMillis(),
 ) {
     val now = System.currentTimeMillis()
-    val expires = writtenAt + AttachmentPlaintextCache.SHARED_READER_WINDOW_MILLIS
-    val wake = (expires / BUCKET_MS + 1) * BUCKET_MS
+    val wake = sharedFileCleanupWakeBucket(writtenAt)
     val request =
         OneTimeWorkRequestBuilder<SharedFileCleanupWorker>()
-            .setInitialDelay(wake - now, TimeUnit.MILLISECONDS)
+            .setInitialDelay((wake - now).coerceAtLeast(0L), TimeUnit.MILLISECONDS)
+            .setInputData(workDataOf(KEY_SHARED_CLEANUP_WAKE_MS to wake))
             .addTag(SHARED_CLEANUP_TAG)
             .build()
     WorkManager
@@ -45,7 +53,13 @@ class SharedFileCleanupWorker(
     override suspend fun doWork(): Result =
         withContext(Dispatchers.IO) {
             runCatchingCancellable {
-                if (cleanSharedFiles(applicationContext)) Result.success() else Result.retry()
+                val runningWake =
+                    inputData.getLong(KEY_SHARED_CLEANUP_WAKE_MS, Long.MIN_VALUE).takeIf { it != Long.MIN_VALUE }
+                if (cleanSharedFiles(applicationContext, runningWake, fromWorker = true)) {
+                    Result.success()
+                } else {
+                    Result.retry()
+                }
             }.getOrElse { Result.retry() }
         }
 }
@@ -56,7 +70,11 @@ internal suspend fun reconcileSharedFileExpiry(context: Context) {
 }
 
 /** Serialize cleanup with publishers and retry a failed grant revocation even after its file has gone. */
-internal suspend fun cleanSharedFiles(context: Context): Boolean =
+internal suspend fun cleanSharedFiles(
+    context: Context,
+    runningWake: Long? = null,
+    fromWorker: Boolean = false,
+): Boolean =
     sharedPlaintextMutex.withLock {
         var complete = true
         retrySharedPlaintextGrantRevocations(context) { _, _ -> complete = false }
@@ -67,6 +85,16 @@ internal suspend fun cleanSharedFiles(context: Context): Boolean =
             onFailure = { complete = false },
             onRetained = { earliest = minOf(earliest, it) },
         )
-        if (earliest != Long.MAX_VALUE) scheduleSharedFileCleanup(context, earliest)
+        if (earliest != Long.MAX_VALUE) {
+            val sameOrLegacyRunningBucket =
+                fromWorker && (runningWake == null || sharedFileCleanupWakeBucket(earliest) == runningWake)
+            if (sameOrLegacyRunningBucket) {
+                // ExistingWorkPolicy.KEEP ignores re-enqueues targeting this still-RUNNING bucket, and
+                // legacy workers queued before wake_ms existed cannot tell which bucket owns them.
+                complete = false
+            } else {
+                scheduleSharedFileCleanup(context, earliest)
+            }
+        }
         complete
     }

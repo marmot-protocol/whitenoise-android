@@ -339,9 +339,12 @@ internal fun AgentSelectorMenuContent(
             .testTag(AGENT_SELECTOR_MENU_TAG),
         verticalArrangement = Arrangement.spacedBy(MenuDefaults.GroupSpacing),
     ) {
+        val target = entries.firstOrNull { it.targeted }?.takeIf { onTarget != null }
+        val groupCount = listOfNotNull(target, entries.firstOrNull()).size + 1
+        target?.let { AgentSelectorTargetGroup(it, groupCount) { onTarget?.invoke(it) } }
         if (entries.isNotEmpty()) {
             DropdownMenuGroup(
-                shapes = MenuDefaults.groupShape(0, 2),
+                shapes = MenuDefaults.groupShape(groupCount - 2, groupCount),
                 border = amoledOutlineBorder(),
                 shadowElevation = MenuDefaults.ShadowElevation,
             ) {
@@ -354,7 +357,6 @@ internal fun AgentSelectorMenuContent(
                 }
             }
         }
-        val groupCount = if (entries.isNotEmpty()) 2 else 1
         AgentSelectorDetailsGroup(
             groupIndex = groupCount - 1,
             groupCount = groupCount,
