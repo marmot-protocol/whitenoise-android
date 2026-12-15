@@ -28,6 +28,7 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.FOCUSED_ACTION_MENU_S
 import dev.ipf.whitenoise.android.ui.conversation.messages.FOCUSED_OVERLAY_FRAME_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.FOCUSED_REACTION_RAIL_TEST_TAG
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -46,7 +47,10 @@ class LearnMessageDemoTest {
     @Test
     fun incomingTextUsesTheChatMenuAndOpensTheLocalForwardEmptyState() {
         render()
+        val neighbor = rule.onNodeWithText("I’ll save us a table.")
+        val restingBounds = neighbor.fetchSemanticsNode().boundsInRoot
         openMenu("See you tomorrow!")
+        assertEquals(restingBounds, neighbor.fetchSemanticsNode().boundsInRoot)
         val rail = rule.onNodeWithTag(FOCUSED_REACTION_RAIL_TEST_TAG).fetchSemanticsNode().boundsInRoot
         val preview = rule.onNodeWithTag("message-actions-preview").fetchSemanticsNode().boundsInRoot
         val actions = rule.onNodeWithTag(FOCUSED_ACTION_MENU_SCROLL_TEST_TAG).fetchSemanticsNode().boundsInRoot

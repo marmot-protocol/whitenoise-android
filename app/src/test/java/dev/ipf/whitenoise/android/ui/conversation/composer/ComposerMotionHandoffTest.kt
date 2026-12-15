@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -87,6 +88,7 @@ class ComposerMotionHandoffTest {
                     controller.lock()
                 }
                 assertEquals(0f, controller.hold.dragOffsetPx, 0f)
+                Snapshot.sendApplyNotifications()
             }
             rule.mainClock.advanceTimeByFrame()
             rule.runOnIdle { assertEquals(if (motion) -90f else 0f, drawn, 0f) }
@@ -141,13 +143,19 @@ class ComposerMotionHandoffTest {
         rule.mainClock.advanceTimeByFrame()
         rule.onNodeWithTag("results").assertIsDisplayed()
         assertEquals(Color.Red, rule.onRoot().captureToImage().toPixelMap()[20, 20])
-        rule.runOnIdle { open.value = false }
+        rule.runOnIdle {
+            open.value = false
+            Snapshot.sendApplyNotifications()
+        }
         rule.mainClock.advanceTimeBy(96L)
         rule.onNodeWithTag("results").assertDoesNotExist()
         val fading = rule.onRoot().captureToImage().toPixelMap()[20, 20]
         assertTrue("render the old matches through the fade", fading.red > 0f && fading.red < 1f)
         assertEquals(0f, fading.blue, 0f)
-        rule.runOnIdle { open.value = true }
+        rule.runOnIdle {
+            open.value = true
+            Snapshot.sendApplyNotifications()
+        }
         rule.mainClock.advanceTimeBy(COMPOSER_EMOJI_PANE_MOTION_MILLIS + 100L)
         rule.onNodeWithTag("results").assertIsDisplayed()
         assertEquals(Color.Red, rule.onRoot().captureToImage().toPixelMap()[20, 20])

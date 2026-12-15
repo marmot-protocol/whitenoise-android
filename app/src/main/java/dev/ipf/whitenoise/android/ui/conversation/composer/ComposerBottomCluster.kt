@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
@@ -50,9 +49,8 @@ internal fun rememberComposerBottomInset(
     val density = LocalDensity.current
     val navigationInsets = WindowInsets.navigationBars
     val imeTargetInsets = WindowInsets.imeAnimationTarget
-    val liveImeInsets = WindowInsets.ime
     val heldImeBottom = LocalConversationHeldImeBottom.current.takeIf { usesScaffoldHold }
-    return remember(density, navigationInsets, imeTargetInsets, liveImeInsets, heldImeBottom, showEmojiPane) {
+    return remember(density, navigationInsets, imeTargetInsets, heldImeBottom, showEmojiPane) {
         derivedStateOf(structuralEqualityPolicy()) {
             with(density) {
                 val navigationBottom = navigationInsets.getBottom(this).toDp()
@@ -61,10 +59,9 @@ internal fun rememberComposerBottomInset(
                         imeTargetBottom = imeTargetInsets.getBottom(this).toDp(),
                         navigationBottom = navigationBottom,
                         heldImeBottom = heldImeBottom?.invoke(),
-                        liveImeBottom = if (heldImeBottom == null) 0.dp else liveImeInsets.getBottom(this).toDp(),
                     )
                 } else {
-                    navigationBottom
+                    if (heldImeBottom == null) navigationBottom else 0.dp
                 }
             }
         }
@@ -76,13 +73,12 @@ internal fun composerBottomInset(
     imeTargetBottom: Dp,
     navigationBottom: Dp,
     heldImeBottom: Dp?,
-    liveImeBottom: Dp,
 ): Dp =
     if (heldImeBottom == null) {
         maxOf(imeTargetBottom, navigationBottom)
     } else {
-        // The scaffold has already shrunk the constraints by the hold and consumed the live inset.
-        maxOf(0.dp, imeTargetBottom - heldImeBottom, navigationBottom - liveImeBottom)
+        // The scaffold consumes the bottom navigation strip throughout the hold.
+        (imeTargetBottom - maxOf(heldImeBottom, navigationBottom)).coerceAtLeast(0.dp)
     }
 
 /**

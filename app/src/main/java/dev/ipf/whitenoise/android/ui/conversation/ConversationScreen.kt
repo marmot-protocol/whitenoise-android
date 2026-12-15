@@ -9,7 +9,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
@@ -2534,7 +2533,7 @@ internal fun ConversationScreen(
                         if (presentedImeBottom != null) {
                             Modifier
                                 .heldImeBottomPadding(presentedImeBottom)
-                                .consumeWindowInsets(WindowInsets.ime)
+                                .consumeHeldImeInsets()
                         } else {
                             Modifier
                         },

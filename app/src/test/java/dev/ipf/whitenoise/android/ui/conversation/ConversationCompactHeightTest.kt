@@ -20,7 +20,6 @@ class ConversationCompactHeightTest {
                     imeTargetBottom = target,
                     navigationBottom = 24.dp,
                     heldImeBottom = held,
-                    liveImeBottom = 100.dp,
                 )
             assertEquals(expectedInset, inset)
             val ceiling = resolveAutomaticComposerCeiling(available - topClearance - inset)
@@ -28,13 +27,15 @@ class ConversationCompactHeightTest {
         }
     }
 
-    /** Navigation space still occupies the viewport until the rising keyboard consumes it. */
+    /** A held keyboard reserves the bottom navigation bar even between keyboard windows. */
     @Test
-    fun heldKeyboardBudgetIncludesUnconsumedNavigationSpace() {
-        assertEquals(48.dp, composerBottomInset(300.dp, 48.dp, heldImeBottom = 300.dp, liveImeBottom = 0.dp))
-        assertEquals(32.dp, composerBottomInset(300.dp, 48.dp, heldImeBottom = 300.dp, liveImeBottom = 16.dp))
-        assertEquals(40.dp, composerBottomInset(340.dp, 48.dp, heldImeBottom = 300.dp, liveImeBottom = 16.dp))
-        assertEquals(300.dp, composerBottomInset(300.dp, 48.dp, heldImeBottom = null, liveImeBottom = 16.dp))
+    fun heldKeyboardBudgetReservesNavigationOnce() {
+        assertEquals(0.dp, composerBottomInset(300.dp, 48.dp, heldImeBottom = 300.dp))
+        assertEquals(0.dp, composerBottomInset(0.dp, 48.dp, heldImeBottom = 300.dp))
+        assertEquals(40.dp, composerBottomInset(340.dp, 48.dp, heldImeBottom = 300.dp))
+        assertEquals(252.dp, composerBottomInset(300.dp, 48.dp, heldImeBottom = 16.dp))
+        assertEquals(300.dp, composerBottomInset(300.dp, 48.dp, heldImeBottom = null))
+        assertEquals(48.dp, composerBottomInset(0.dp, 48.dp, heldImeBottom = null))
     }
 
     /** Compact height is decided from the viewport left after the status bar, IME and navigation insets. */

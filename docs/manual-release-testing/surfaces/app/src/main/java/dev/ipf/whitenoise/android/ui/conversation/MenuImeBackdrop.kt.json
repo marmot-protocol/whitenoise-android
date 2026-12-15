@@ -26,6 +26,24 @@
         "test_ids": [
           "MSG-007"
         ]
+      },
+      {
+        "surface": "presentedMenuImeBottom",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/MenuImeBackdrop.kt",
+        "anchor": "fun presentedMenuImeBottom(",
+        "test_ids": [
+          "MSG-004",
+          "MSG-007"
+        ]
+      },
+      {
+        "surface": "Modifier.consumeHeldImeInsets",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/MenuImeBackdrop.kt",
+        "anchor": "fun Modifier.consumeHeldImeInsets(",
+        "test_ids": [
+          "MSG-004",
+          "MSG-007"
+        ]
       }
     ],
     "source_coverage": [

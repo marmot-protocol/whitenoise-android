@@ -129,11 +129,8 @@ internal data class EditImeMetrics(
     fun liftTo(targetBottomPx: Int): Float {
         // In tabletop posture the composer uses a hinge-relative anchor.
         if (!usesImeProjection) return 0f
-        // While the scaffold holds the keyboard height it consumes the live IME inset; only
-        // the part of the navigation bar outside that inset still adds padding.
-        val applied =
-            heldImeBottomPx?.plus((navBottomPx - imeBottomPx).coerceAtLeast(0))
-                ?: maxOf(navBottomPx, imeBottomPx)
+        // A held keyboard already includes the navigation strip, even while the live IME hides.
+        val applied = maxOf(navBottomPx, heldImeBottomPx ?: imeBottomPx)
         return (maxOf(navBottomPx, targetBottomPx, imeBottomPx) - applied).toFloat()
     }
 }

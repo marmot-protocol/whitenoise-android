@@ -147,7 +147,7 @@ class ComposerEditStartCoverageTest {
             assertTrue(lift.ready)
             assertFalse(lift.motionStarted)
         }
-        composeRule.mainClock.advanceTimeBy(64)
+        composeRule.mainClock.advanceTimeByFrame()
         composeRule.runOnIdle {
             assertFalse(lift.firstFrame.isReleased)
             assertTrue(lift.motionStarted)
@@ -359,6 +359,9 @@ class ComposerEditStartCoverageTest {
     @Test
     fun editFlightProjectsFromTheHeldComposerUntilTheLiveImeTakesOver() {
         val taller = EditImeMetrics(40, 340, navBottomPx = 24, heldImeBottomPx = 220)
+        for (live in listOf(0, 12, 24, 220)) {
+            assertEquals(120f, taller.copy(imeBottomPx = live).remainingLiftPx, 0f)
+        }
         val livePastHold = taller.copy(imeBottomPx = 280)
         assertEquals(120f, taller.remainingLiftPx, 0f)
         assertEquals(120f, livePastHold.remainingLiftPx, 0f)
