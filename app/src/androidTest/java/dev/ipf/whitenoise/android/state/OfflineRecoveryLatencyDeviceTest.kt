@@ -150,48 +150,54 @@ class OfflineRecoveryLatencyDeviceTest {
         runBlocking {
             OfflineRecoveryControlledFixture(targetContext).use { fixture ->
                 val setup = fixture.establishDualChats()
-                val connectionsBefore = fixture.relay.acceptedConnections.get()
+                val receiverId = setup.receiver.account.accountIdHex
+                val connectionsBefore = requireAttributedReceiverConnection(fixture, receiverId)
                 fixture.takeOffline(setup.receiver)
                 val offlineTarget = "offline-healthy-${SystemClock.elapsedRealtime()}"
                 val offlineControl = "control-offline-${SystemClock.elapsedRealtime()}"
                 fixture.sendControlledMessage(setup.sender, setup.targetGroupIdHex, offlineTarget)
                 fixture.sendControlledMessage(setup.sender, setup.controlGroupIdHex, offlineControl)
 
-                setup.receiver = fixture.reopenOnline(setup.receiver, start = false)
-                val nativeBefore = setup.receiver.native.appPerformanceSnapshot()
-                val surface = fixture.mountReceiverSurface(composeRule, setup.receiver, setup.targetGroupIdHex)
+                // Park receiver's relay handshakes during setup so startup catch-up cannot recover early.
+                val offline = mountHealthyOfflineSurface(fixture, setup, offlineTarget)
+                val surface = offline.surface
                 val baseline = latestGeneration(surface.appState.recoveryDiagnostics)
-                val restored = fixture.triggerNetworkRestoreAndAwaitHonestCatchUp(surface, baseline)
+                val offlineObserver =
+                    fixture.startObservingTarget(
+                        this,
+                        setup.receiver,
+                        surface,
+                        setup.targetGroupIdHex,
+                        offlineTarget,
+                        offline.initialAbsent,
+                    )
+                val restored =
+                    fixture.triggerNetworkRestoreAndAwaitHonestCatchUp(surface, baseline) {
+                        fixture.releaseConnectionHold(offline.connectionHold)
+                    }
                 val settledAt = restored.settledAtMillis
                 val provenance = ReconnectCycleProvenance.RecoveryGeneration(restored.generation, baseline)
-
-                val relayReconnectedAt = fixture.awaitRelayReconnect(connectionsBefore)
-                fixture.observeAndAssertTarget(
-                    label = "Offline healthy target",
-                    origin = ReconnectTargetOrigin.OfflineHealthy(settledAt),
-                    provenance = provenance,
-                    receiver = setup.receiver,
-                    surface = surface,
-                    targetGroupIdHex = setup.targetGroupIdHex,
-                    expectedText = offlineTarget,
+                val relayReconnectedAt = fixture.awaitReceiverRelayReconnect(receiverId, connectionsBefore)
+                fixture.assertTargetOutcome(
+                    "Offline healthy target",
+                    ReconnectTargetOrigin.OfflineHealthy(settledAt),
+                    provenance,
+                    offlineObserver.await(),
                 )
                 fixture.awaitDurableInGroup(setup.receiver, setup.controlGroupIdHex, offlineControl)
 
                 val postTarget = "post-reconnect-healthy-${SystemClock.elapsedRealtime()}"
                 val postControl = "control-post-${SystemClock.elapsedRealtime()}"
-                val postSentAt = fixture.sendControlledMessage(setup.sender, setup.targetGroupIdHex, postTarget)
-                fixture.sendControlledMessage(setup.sender, setup.controlGroupIdHex, postControl)
-                fixture.observeAndAssertTarget(
-                    label = "Post-reconnect healthy target",
-                    origin = ReconnectTargetOrigin.PostReconnectHealthy(settledAt, relayReconnectedAt, postSentAt),
-                    provenance = provenance,
-                    receiver = setup.receiver,
-                    surface = surface,
-                    targetGroupIdHex = setup.targetGroupIdHex,
-                    expectedText = postTarget,
+                val (postSentAt, postObservations) =
+                    sendTargetWithControlAndObserve(this, fixture, setup, surface, postTarget, postControl)
+                fixture.assertTargetOutcome(
+                    "Post-reconnect healthy target",
+                    ReconnectTargetOrigin.PostReconnectHealthy(settledAt, relayReconnectedAt, postSentAt),
+                    provenance,
+                    postObservations,
                 )
                 val nativeDeltas =
-                    nativeReconnectStageDeltas(nativeBefore, setup.receiver.native.appPerformanceSnapshot())
+                    nativeReconnectStageDeltas(offline.nativeBefore, setup.receiver.native.appPerformanceSnapshot())
                 assertNotNull(
                     "Expected native MDK catch-up or projection delta to be observed",
                     nativeDeltas[NativeReconnectStage.ACCOUNT_CATCH_UP]
@@ -199,6 +205,27 @@ class OfflineRecoveryLatencyDeviceTest {
                 )
             }
         }
+
+    /** Reopens the healthy-scenario receiver with handshakes parked and verifies [offlineTarget] stays absent. */
+    private suspend fun mountHealthyOfflineSurface(
+        fixture: OfflineRecoveryControlledFixture,
+        setup: OfflineRecoveryControlledFixture.DualChatSetup,
+        offlineTarget: String,
+    ): HealthyOfflineSetup =
+        fixture.withConnectionsHeld { hold ->
+            setup.receiver = fixture.reopenOnline(setup.receiver, start = false)
+            val before = setup.receiver.native.appPerformanceSnapshot()
+            val mounted = fixture.mountReceiverSurface(composeRule, setup.receiver, setup.targetGroupIdHex)
+            val absent = fixture.assertTargetAbsent(setup.receiver, mounted, setup.targetGroupIdHex, offlineTarget)
+            HealthyOfflineSetup(mounted, absent, before, hold)
+        }
+
+    private data class HealthyOfflineSetup(
+        val surface: OfflineRecoveryControlledFixture.ReceiverSurface,
+        val initialAbsent: OfflineRecoveryControlledFixture.TargetSurfaceObservations,
+        val nativeBefore: dev.ipf.marmotkit.AppPerformanceSnapshotFfi,
+        val connectionHold: LoopbackNostrRelay.ConnectionHold,
+    )
 
     /**
      * Held-relay + banner-timing controlled scenario (#5281): holds target-chat delivery while control-chat
@@ -210,7 +237,8 @@ class OfflineRecoveryLatencyDeviceTest {
         runBlocking {
             OfflineRecoveryControlledFixture(targetContext).use { fixture ->
                 val setup = fixture.establishDualChats()
-                val connectionsBefore = fixture.relay.acceptedConnections.get()
+                val receiverId = setup.receiver.account.accountIdHex
+                val connectionsBefore = requireAttributedReceiverConnection(fixture, receiverId)
                 fixture.takeOffline(setup.receiver)
                 val hold =
                     fixture.relay.GroupDeliveryHold(
@@ -220,51 +248,91 @@ class OfflineRecoveryLatencyDeviceTest {
                 fixture.relay.groupDeliveryHold = hold
                 val offlineTarget = "offline-held-${SystemClock.elapsedRealtime()}"
                 fixture.sendControlledMessage(setup.sender, setup.targetGroupIdHex, offlineTarget)
-
-                setup.receiver = fixture.reopenOnline(setup.receiver, start = false)
-                val surface = fixture.mountReceiverSurface(composeRule, setup.receiver, setup.targetGroupIdHex)
-                fixture.awaitBannerPhase(surface, PerformancePhase.CONNECTION_BANNER_OFFLINE)
+                val (surface, connectionHold) = mountHeldOfflineSurface(fixture, setup, offlineTarget)
                 val baseline = latestGeneration(surface.appState.recoveryDiagnostics)
-                val restored = fixture.triggerNetworkRestoreAndAwaitHonestCatchUp(surface, baseline)
+                val restored =
+                    fixture.triggerNetworkRestoreAndAwaitHonestCatchUp(surface, baseline) {
+                        fixture.releaseConnectionHold(connectionHold)
+                    }
                 val settledAt = restored.settledAtMillis
-                assertTrue(fixture.awaitRelayReconnect(connectionsBefore) >= settledAt)
+                assertTrue(fixture.awaitReceiverRelayReconnect(receiverId, connectionsBefore) >= settledAt)
 
                 val bannerTiming = fixture.awaitProductionBannerCycle(surface, settledAt)
-                val controlWhileHeld = "control-while-held-${SystemClock.elapsedRealtime()}"
-                fixture.sendControlledMessage(setup.sender, setup.controlGroupIdHex, controlWhileHeld)
-                fixture.awaitDurableInGroup(setup.receiver, setup.controlGroupIdHex, controlWhileHeld)
-                assertEquals(0, fixture.countDurable(setup.receiver, setup.targetGroupIdHex, offlineTarget))
-
+                assertControlFlowsWhileTargetHeld(fixture, setup, offlineTarget)
                 val postBannerTarget = "post-banner-held-${SystemClock.elapsedRealtime()}"
-                val postBannerSentAt =
-                    fixture.sendControlledMessage(setup.sender, setup.targetGroupIdHex, postBannerTarget)
-                delay(OfflineRecoveryControlledFixture.HOLD_WAIT_MILLIS)
-                assertEquals(0, fixture.countDurable(setup.receiver, setup.targetGroupIdHex, postBannerTarget))
+                val (postBannerSentAt, initialHeld) =
+                    sendAndHoldPostBannerTarget(fixture, setup, surface, postBannerTarget)
 
                 hold.close()
                 val releasedAt = hold.releasedAtMillis
+                val postBannerObserver =
+                    fixture.startObservingTarget(
+                        this,
+                        setup.receiver,
+                        surface,
+                        setup.targetGroupIdHex,
+                        postBannerTarget,
+                        initialHeld,
+                    )
                 fixture.awaitDurableInGroup(setup.receiver, setup.targetGroupIdHex, offlineTarget)
+                val origin =
+                    ReconnectTargetOrigin.PostBannerHidden(
+                        settledAt,
+                        requireNotNull(bannerTiming.connectedAtMillis),
+                        requireNotNull(bannerTiming.hiddenAfterConnectedAtMillis),
+                        postBannerSentAt,
+                        releasedAt,
+                    )
                 val latency =
-                    fixture.observeAndAssertTarget(
-                        label = "Post-banner held target",
-                        origin =
-                            ReconnectTargetOrigin.PostBannerHidden(
-                                settledRouteAtMillis = settledAt,
-                                bannerConnectedAtMillis = requireNotNull(bannerTiming.connectedAtMillis),
-                                bannerHiddenAtMillis = requireNotNull(bannerTiming.hiddenAfterConnectedAtMillis),
-                                fixtureSentAtMillis = postBannerSentAt,
-                                fixtureReleasedAtMillis = releasedAt,
-                            ),
-                        provenance = ReconnectCycleProvenance.RecoveryGeneration(restored.generation, baseline),
-                        receiver = setup.receiver,
-                        surface = surface,
-                        targetGroupIdHex = setup.targetGroupIdHex,
-                        expectedText = postBannerTarget,
+                    fixture.assertTargetOutcome(
+                        "Post-banner held target",
+                        origin,
+                        ReconnectCycleProvenance.RecoveryGeneration(restored.generation, baseline),
+                        postBannerObserver.await(),
                     )
                 assertTrue(requireNotNull(latency.relayHoldMillis) >= OfflineRecoveryControlledFixture.HOLD_WAIT_MILLIS)
                 assertTrue(bannerTiming.acknowledgedAndHiddenBefore(releasedAt + latency.durableLatencyMillis))
             }
         }
+
+    /** Sends [target] behind an active hold, waits [HOLD_WAIT_MILLIS], and verifies pre-release absence. */
+    private suspend fun sendAndHoldPostBannerTarget(
+        fixture: OfflineRecoveryControlledFixture,
+        setup: OfflineRecoveryControlledFixture.DualChatSetup,
+        surface: OfflineRecoveryControlledFixture.ReceiverSurface,
+        target: String,
+    ): Pair<Long, OfflineRecoveryControlledFixture.TargetSurfaceObservations> {
+        val sentAt = fixture.sendControlledMessage(setup.sender, setup.targetGroupIdHex, target)
+        delay(OfflineRecoveryControlledFixture.HOLD_WAIT_MILLIS)
+        val absent = fixture.assertTargetAbsent(setup.receiver, surface, setup.targetGroupIdHex, target)
+        return sentAt to absent
+    }
+
+    /** Reopens [setup]'s receiver with handshakes parked and verifies [offlineTarget] stays absent. */
+    private suspend fun mountHeldOfflineSurface(
+        fixture: OfflineRecoveryControlledFixture,
+        setup: OfflineRecoveryControlledFixture.DualChatSetup,
+        offlineTarget: String,
+    ): Pair<OfflineRecoveryControlledFixture.ReceiverSurface, LoopbackNostrRelay.ConnectionHold> =
+        fixture.withConnectionsHeld { hold ->
+            setup.receiver = fixture.reopenOnline(setup.receiver, start = false)
+            val mounted = fixture.mountReceiverSurface(composeRule, setup.receiver, setup.targetGroupIdHex)
+            fixture.awaitBannerPhase(mounted, PerformancePhase.CONNECTION_BANNER_OFFLINE)
+            fixture.assertTargetAbsent(setup.receiver, mounted, setup.targetGroupIdHex, offlineTarget)
+            mounted to hold
+        }
+
+    /** Proves control-chat traffic flows freely while [heldTarget] stays parked behind the relay hold. */
+    private suspend fun assertControlFlowsWhileTargetHeld(
+        fixture: OfflineRecoveryControlledFixture,
+        setup: OfflineRecoveryControlledFixture.DualChatSetup,
+        heldTarget: String,
+    ) {
+        val controlWhileHeld = "control-while-held-${SystemClock.elapsedRealtime()}"
+        fixture.sendControlledMessage(setup.sender, setup.controlGroupIdHex, controlWhileHeld)
+        fixture.awaitDurableInGroup(setup.receiver, setup.controlGroupIdHex, controlWhileHeld)
+        assertEquals(0, fixture.countDurable(setup.receiver, setup.targetGroupIdHex, heldTarget))
+    }
 
     /**
      * Controlled overlapping validated-route handoff (#4947 / #5281): keeps a second validated route active
@@ -276,6 +344,7 @@ class OfflineRecoveryLatencyDeviceTest {
         runBlocking {
             OfflineRecoveryControlledFixture(targetContext).use { fixture ->
                 val setup = fixture.establishDualChats()
+                val receiverId = setup.receiver.account.accountIdHex
                 val surface =
                     fixture.mountReceiverSurface(
                         composeRule = composeRule,
@@ -289,50 +358,71 @@ class OfflineRecoveryLatencyDeviceTest {
                 connectivity.validatedInternetNetworks.update(202L, available = true)
                 connectivity.noteActiveNetworkSnapshot(isOnline = true, identityChanged = true)
 
-                val connectionsBefore = fixture.relay.acceptedConnections.get()
+                val connectionsBefore = requireAttributedReceiverConnection(fixture, receiverId)
                 val groupQueriesBefore =
-                    fixture.relay.answeredGroupQueries(
-                        OfflineRecoveryControlledFixture.GROUP_KIND,
-                        setup.targetNostrGroupTag,
+                    fixture.relay.answeredGroupQueriesFor(
+                        accountIdHex = receiverId,
+                        kind = OfflineRecoveryControlledFixture.GROUP_KIND,
+                        groupTag = setup.targetNostrGroupTag,
                     )
                 val cutAt = fixture.relay.disconnectAllClients()
                 // Drop original route while replacement stays validated and app stays foregrounded.
                 connectivity.validatedInternetNetworks.update(101L, available = false)
                 connectivity.noteActiveNetworkSnapshot(isOnline = true, identityChanged = true)
-                assertTrue(
-                    "Replacement route must remain validated during handoff",
-                    connectivity.hasValidatedInternet(),
-                )
+                assertTrue("Replacement route must remain validated", connectivity.hasValidatedInternet())
 
-                // Both sender and receiver re-establish their group subscription natively after the transport cut.
                 val relayReconnectedAt =
-                    fixture.awaitGroupRelayReconnect(
+                    fixture.awaitReceiverGroupRelayReconnect(
+                        accountIdHex = receiverId,
                         connectionsBefore = connectionsBefore,
                         groupQueriesBefore = groupQueriesBefore,
                         groupTag = setup.targetNostrGroupTag,
-                        expectedGroupQueries = 2,
                     )
                 val handoffTarget = "handoff-target-${SystemClock.elapsedRealtime()}"
                 val handoffControl = "handoff-control-${SystemClock.elapsedRealtime()}"
-                val sentAt = fixture.sendControlledMessage(setup.sender, setup.targetGroupIdHex, handoffTarget)
-                fixture.sendControlledMessage(setup.sender, setup.controlGroupIdHex, handoffControl)
-                fixture.observeAndAssertTarget(
+                val (sentAt, observations) =
+                    sendTargetWithControlAndObserve(this, fixture, setup, surface, handoffTarget, handoffControl)
+                fixture.assertTargetOutcome(
                     label = "Overlapping route handoff target",
                     origin = ReconnectTargetOrigin.RouteHandoff(cutAt, relayReconnectedAt, sentAt),
                     provenance =
                         ReconnectCycleProvenance.RouteHandoffReconnect(
-                            observedConnections = fixture.relay.acceptedConnections.get(),
+                            observedConnections = fixture.relay.acceptedConnectionsFor(receiverId),
                             baselineConnections = connectionsBefore,
                             replacementRouteValidated = connectivity.hasValidatedInternet(),
                         ),
-                    receiver = setup.receiver,
-                    surface = surface,
-                    targetGroupIdHex = setup.targetGroupIdHex,
-                    expectedText = handoffTarget,
+                    observations = observations,
                 )
                 fixture.awaitDurableInGroup(setup.receiver, setup.controlGroupIdHex, handoffControl)
             }
         }
+
+    /** Verifies [receiverId] already has an attributed relay connection and returns its count. */
+    private fun requireAttributedReceiverConnection(
+        fixture: OfflineRecoveryControlledFixture,
+        receiverId: String,
+    ): Int =
+        fixture.relay.acceptedConnectionsFor(receiverId).also { count ->
+            assertTrue("Receiver must have an attributed relay connection", count >= 1)
+        }
+
+    /** Starts target observation before sending [targetText], then sends [controlText] concurrently. */
+    @Suppress("LongParameterList")
+    private suspend fun sendTargetWithControlAndObserve(
+        scope: kotlinx.coroutines.CoroutineScope,
+        fixture: OfflineRecoveryControlledFixture,
+        setup: OfflineRecoveryControlledFixture.DualChatSetup,
+        surface: OfflineRecoveryControlledFixture.ReceiverSurface,
+        targetText: String,
+        controlText: String,
+    ): Pair<Long, OfflineRecoveryControlledFixture.TargetSurfaceObservations> {
+        val initial = fixture.assertTargetAbsent(setup.receiver, surface, setup.targetGroupIdHex, targetText)
+        val observer =
+            fixture.startObservingTarget(scope, setup.receiver, surface, setup.targetGroupIdHex, targetText, initial)
+        val sentAt = fixture.sendControlledMessage(setup.sender, setup.targetGroupIdHex, targetText)
+        fixture.sendControlledMessage(setup.sender, setup.controlGroupIdHex, controlText)
+        return sentAt to observer.await()
+    }
 
     /** Verifies one externally coordinated cycle against durable storage, banner timing, and honest phase budgets. */
     @Suppress("LongParameterList")

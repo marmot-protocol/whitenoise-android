@@ -26,10 +26,9 @@ internal class ConnectivityBannerTimingRecorder(
     /** Records a closed banner transition on the monotonic clock, deduplicating steady repeats. */
     fun record(phase: PerformancePhase) {
         if (phase !in BANNER_PHASES) return
-        val sample = ConnectivityBannerTimingSample(phase = phase, recordedAtMillis = nowMillis())
         synchronized(lock) {
             if (recent.lastOrNull()?.phase == phase) return
-            recent.addLast(sample)
+            recent.addLast(ConnectivityBannerTimingSample(phase = phase, recordedAtMillis = nowMillis()))
             while (recent.size > limit) recent.removeFirst()
         }
     }

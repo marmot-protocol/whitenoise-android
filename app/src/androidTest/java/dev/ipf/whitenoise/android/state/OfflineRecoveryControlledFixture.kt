@@ -3,12 +3,13 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
+import android.view.WindowManager
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
@@ -23,11 +24,17 @@ import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.whitenoise.android.MainActivity
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
+import dev.ipf.whitenoise.android.ui.GroupSyncStatusHost
 import dev.ipf.whitenoise.android.ui.chats.ChatListInlineConnectivityIndicator
+import dev.ipf.whitenoise.android.ui.chats.ChatRow
 import dev.ipf.whitenoise.android.ui.chats.rememberChatListConnectivityState
+import dev.ipf.whitenoise.android.ui.conversation.TimelineRowMessageBubble
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -144,35 +151,64 @@ internal class OfflineRecoveryControlledFixture(
         return sentAt
     }
 
-    /** Waits until [relay] observes a new WebSocket connection and [expectedGroupQueries] fresh `#h` queries. */
-    suspend fun awaitGroupRelayReconnect(
+    /** Collected target observations across durable storage, rendered `ChatRow`, and `TimelineRowMessageBubble`. */
+    data class TargetSurfaceObservations(
+        val durable: List<TargetObservation>,
+        val chatList: List<TargetObservation>,
+        val conversation: List<TargetObservation>,
+    )
+
+    /** Waits for a new connection and [expectedGroupQueries] `#h` queries attributed to [accountIdHex]. */
+    suspend fun awaitReceiverGroupRelayReconnect(
+        accountIdHex: String,
         connectionsBefore: Int,
         groupQueriesBefore: Int,
         groupTag: String,
-        expectedGroupQueries: Int,
+        expectedGroupQueries: Int = 1,
     ): Long =
         withTimeout(DELIVERY_TIMEOUT_MILLIS) {
             while (
-                relay.acceptedConnections.get() <= connectionsBefore ||
-                relay.answeredGroupQueries(GROUP_KIND, groupTag) < groupQueriesBefore + expectedGroupQueries
+                relay.acceptedConnectionsFor(accountIdHex) <= connectionsBefore ||
+                relay.answeredGroupQueriesFor(accountIdHex, GROUP_KIND, groupTag) <
+                groupQueriesBefore + expectedGroupQueries
             ) {
                 delay(POLL_MILLIS)
             }
-            maxOf(relay.lastConnectionAcceptedAtMillis.get(), SystemClock.elapsedRealtime())
+            maxOf(relay.lastConnectionAcceptedAtMillisFor(accountIdHex), SystemClock.elapsedRealtime())
         }
 
-    /** Waits until [relay] independently observes at least [expectedNewConnections] new WebSocket connections. */
-    suspend fun awaitRelayReconnect(
+    /** Waits until [relay] observes at least [expectedNewConnections] new connections for [accountIdHex]. */
+    suspend fun awaitReceiverRelayReconnect(
+        accountIdHex: String,
         connectionsBefore: Int,
         expectedNewConnections: Int = 1,
     ): Long =
         withTimeout(DELIVERY_TIMEOUT_MILLIS) {
             val targetConnections = connectionsBefore + expectedNewConnections.coerceAtLeast(1)
-            while (relay.acceptedConnections.get() < targetConnections) {
+            while (relay.acceptedConnectionsFor(accountIdHex) < targetConnections) {
                 delay(POLL_MILLIS)
             }
-            relay.lastConnectionAcceptedAtMillis.get()
+            relay.lastConnectionAcceptedAtMillisFor(accountIdHex)
         }
+
+    /** Runs [block] while new relay handshakes are parked, releasing them if setup fails. */
+    suspend fun <T> withConnectionsHeld(block: suspend (LoopbackNostrRelay.ConnectionHold) -> T): T {
+        val hold = LoopbackNostrRelay.ConnectionHold()
+        relay.connectionHold = hold
+        return try {
+            block(hold)
+        } catch (error: Throwable) {
+            relay.connectionHold = null
+            hold.close()
+            throw error
+        }
+    }
+
+    /** Releases a held relay connection gate so parked handshakes complete immediately. */
+    fun releaseConnectionHold(hold: LoopbackNostrRelay.ConnectionHold) {
+        if (relay.connectionHold === hold) relay.connectionHold = null
+        hold.close()
+    }
 
     /** Waits until the production banner records [phase] on [surface]'s recovery diagnostics. */
     suspend fun awaitBannerPhase(
@@ -211,9 +247,11 @@ internal class OfflineRecoveryControlledFixture(
         surface: ReceiverSurface,
         baselineGeneration: Long,
         routeHandle: Long = DEFAULT_ROUTE_HANDLE,
+        onEdgeRecorded: () -> Unit = {},
     ): RestoredRecoveryCycle {
         val connectivity = surface.appState.network
         val settledAtMillis = SystemClock.elapsedRealtime()
+        onEdgeRecorded()
         connectivity.validatedInternetNetworks.update(routeHandle, available = true)
         connectivity.noteActiveNetworkSnapshot(isOnline = true, identityChanged = true)
         val observedGeneration =
@@ -267,31 +305,76 @@ internal class OfflineRecoveryControlledFixture(
             "Timed out waiting for Connected->Hidden banner cycle after settledAt=$settledAt; " +
                 "samples=${surface.appState.recoveryDiagnostics.bannerTimingSamples()}, " +
                 "signals=${surface.appState.connectivitySignals.value}, " +
-                "activeAccountRef=${surface.appState.activeAccountRef}, " +
-                "runtimeGeneration=${surface.appState.runtimeGeneration}, " +
+                "phase=${surface.appState.phase}, " +
+                "groupSync=${surface.appState.runtimeMirrors.groupSync.factsFor(surface.appState.activeAccountRef)}, " +
+                "pendingRecovery=${surface.chatsController.connectionOwner.pendingRecovery}, " +
                 "connectionState=${surface.chatsController.connectionState}",
         )
 
-    /** Observes [expectedText] across durable storage and Compose UI, enforcing causal provenance and budget. */
-    @Suppress("LongParameterList")
-    suspend fun observeAndAssertTarget(
-        label: String,
-        origin: ReconnectTargetOrigin,
-        provenance: ReconnectCycleProvenance,
+    /** Verifies [expectedText] is absent from durable storage and both production Compose surfaces. */
+    fun assertTargetAbsent(
         receiver: Participant,
         surface: ReceiverSurface,
         targetGroupIdHex: String,
         expectedText: String,
+    ): TargetSurfaceObservations {
+        val durableCount = countDurable(receiver, targetGroupIdHex, expectedText)
+        val durableNow = SystemClock.elapsedRealtime()
+        val previewCount = countRenderedSurface(surface, CHAT_LIST_PREVIEW_TAG, expectedText)
+        val chatListNow = SystemClock.elapsedRealtime()
+        val openCount = countRenderedSurface(surface, OPEN_CONVERSATION_ROW_TAG, expectedText)
+        val conversationNow = SystemClock.elapsedRealtime()
+        assertEquals("Target must be absent from durable storage before boundary: $expectedText", 0, durableCount)
+        assertEquals("Target must be absent from rendered ChatRow before boundary: $expectedText", 0, previewCount)
+        assertEquals(
+            "Target must be absent from rendered TimelineRowMessageBubble before boundary: $expectedText",
+            0,
+            openCount,
+        )
+        return TargetSurfaceObservations(
+            durable = listOf(TargetObservation(durableNow, matchesTarget = true, count = durableCount)),
+            chatList = listOf(TargetObservation(chatListNow, matchesTarget = true, count = previewCount)),
+            conversation = listOf(TargetObservation(conversationNow, matchesTarget = true, count = openCount)),
+        )
+    }
+
+    /** Starts collecting target arrival concurrently from the exact restore, send, or release boundary. */
+    @Suppress("LongParameterList")
+    fun startObservingTarget(
+        scope: CoroutineScope,
+        receiver: Participant,
+        surface: ReceiverSurface,
+        targetGroupIdHex: String,
+        expectedText: String,
+        initial: TargetSurfaceObservations = TargetSurfaceObservations(emptyList(), emptyList(), emptyList()),
+    ): Deferred<TargetSurfaceObservations> =
+        scope.async(Dispatchers.Default) {
+            observeTargetAcrossSurfaces(
+                receiver = receiver,
+                surface = surface,
+                targetGroupIdHex = targetGroupIdHex,
+                expectedText = expectedText,
+                initialDurable = initial.durable,
+                initialChatList = initial.chatList,
+                initialConversation = initial.conversation,
+            )
+        }
+
+    /** Evaluates collected [observations] against causal provenance and the five-second ceiling. */
+    fun assertTargetOutcome(
+        label: String,
+        origin: ReconnectTargetOrigin,
+        provenance: ReconnectCycleProvenance,
+        observations: TargetSurfaceObservations,
     ): ReconnectTargetLatency {
-        val observations = observeTargetAcrossSurfaces(receiver, surface, targetGroupIdHex, expectedText)
         val outcome =
             evaluateReconnectTarget(
                 ReconnectTargetMeasurement(
                     origin = origin,
                     provenance = provenance,
-                    durableObservations = observations.first,
-                    chatListObservations = observations.second,
-                    conversationObservations = observations.third,
+                    durableObservations = observations.durable,
+                    chatListObservations = observations.chatList,
+                    conversationObservations = observations.conversation,
                     ceilingMillis = HEALTHY_CEILING_MILLIS,
                 ),
             )
@@ -300,8 +383,8 @@ internal class OfflineRecoveryControlledFixture(
     }
 
     /**
-     * Waits for [expectedText] across durable storage and real committed Compose UI (chat-list preview and
-     * open conversation), timestamping each observation after its read completes.
+     * Waits for [expectedText] across durable storage and real committed Compose UI (`ChatRow` preview and
+     * `TimelineRowMessageBubble` open conversation), timestamping each observation after its read completes.
      */
     @Suppress("LongParameterList")
     suspend fun observeTargetAcrossSurfaces(
@@ -312,7 +395,7 @@ internal class OfflineRecoveryControlledFixture(
         initialDurable: List<TargetObservation> = emptyList(),
         initialChatList: List<TargetObservation> = emptyList(),
         initialConversation: List<TargetObservation> = emptyList(),
-    ): Triple<List<TargetObservation>, List<TargetObservation>, List<TargetObservation>> {
+    ): TargetSurfaceObservations {
         val durable = initialDurable.toMutableList()
         val chatList = initialChatList.toMutableList()
         val conversation = initialConversation.toMutableList()
@@ -326,17 +409,9 @@ internal class OfflineRecoveryControlledFixture(
                 durable += TargetObservation(durableNow, matchesTarget = true, count = durableCount)
                 if (durableCount == 1) durableSeen = true
 
-                val previewCount =
-                    surface.composeRule
-                        .onAllNodes(hasTestTag(CHAT_LIST_PREVIEW_TAG) and hasText(expectedText))
-                        .fetchSemanticsNodes()
-                        .size
+                val previewCount = countRenderedSurface(surface, CHAT_LIST_PREVIEW_TAG, expectedText)
                 val chatListNow = SystemClock.elapsedRealtime()
-                val openCount =
-                    surface.composeRule
-                        .onAllNodes(hasTestTag(OPEN_CONVERSATION_ROW_TAG) and hasText(expectedText))
-                        .fetchSemanticsNodes()
-                        .size
+                val openCount = countRenderedSurface(surface, OPEN_CONVERSATION_ROW_TAG, expectedText)
                 val conversationNow = SystemClock.elapsedRealtime()
                 chatList += TargetObservation(chatListNow, matchesTarget = true, count = previewCount)
                 conversation += TargetObservation(conversationNow, matchesTarget = true, count = openCount)
@@ -345,8 +420,19 @@ internal class OfflineRecoveryControlledFixture(
                 if (!durableSeen || !chatListSeen || !conversationSeen) delay(FAST_POLL_MILLIS)
             }
         }
-        return Triple(durable, chatList, conversation)
+        return TargetSurfaceObservations(durable, chatList, conversation)
     }
+
+    /** Counts rendered nodes matching [expectedText] inside the production surface [containerTag]. */
+    private fun countRenderedSurface(
+        surface: ReceiverSurface,
+        containerTag: String,
+        expectedText: String,
+    ): Int =
+        surface.composeRule
+            .onAllNodes(hasAnyAncestor(hasTestTag(containerTag)) and hasText(expectedText, substring = true))
+            .fetchSemanticsNodes()
+            .size
 
     /** Waits until [expectedText] reaches durable storage in [groupIdHex]. */
     suspend fun awaitDurableInGroup(
@@ -493,26 +579,33 @@ internal class OfflineRecoveryControlledFixture(
         targetGroupIdHex: String,
     ) {
         withContext(Dispatchers.Main.immediate) {
+            composeRule.activity.setShowWhenLocked(true)
+            composeRule.activity.setTurnScreenOn(true)
+            composeRule.activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             composeRule.activity.setContent {
-                MaterialTheme {
+                WhiteNoiseTheme(darkTheme = false) {
+                    GroupSyncStatusHost(appState)
                     val bannerState = rememberChatListConnectivityState(appState, chatsController)
                     Column {
                         ChatListInlineConnectivityIndicator(bannerState)
-                        val preview =
+                        Box(Modifier.testTag(CHAT_LIST_PREVIEW_TAG)) {
                             chatsController.items
                                 .firstOrNull { it.id == targetGroupIdHex }
-                                ?.latest
-                                ?.plaintext
-                                .orEmpty()
-                        Text(
-                            text = preview,
-                            modifier = Modifier.testTag(CHAT_LIST_PREVIEW_TAG),
-                        )
-                        conversationController.timeline.forEach { entry ->
-                            Text(
-                                text = entry.record.plaintext,
-                                modifier = Modifier.testTag(OPEN_CONVERSATION_ROW_TAG),
-                            )
+                                ?.let { targetItem ->
+                                    ChatRow(
+                                        item = targetItem,
+                                        appState = appState,
+                                        onClick = {},
+                                        onOpenProfile = {},
+                                    )
+                                }
+                        }
+                        Box(Modifier.testTag(OPEN_CONVERSATION_ROW_TAG)) {
+                            Column {
+                                conversationController.timeline.forEach { entry ->
+                                    ControlledConversationRow(entry, conversationController, appState)
+                                }
+                            }
                         }
                     }
                 }
@@ -631,4 +724,44 @@ internal class OfflineRecoveryControlledFixture(
         private const val SETUP_TIMEOUT_MILLIS = 40_000L
         private const val DELIVERY_TIMEOUT_MILLIS = 30_000L
     }
+}
+
+@androidx.compose.runtime.Composable
+@Suppress("FunctionNaming")
+private fun ControlledConversationRow(
+    entry: TimelineMessage,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+) {
+    TimelineRowMessageBubble(
+        messageIdHex = entry.record.messageIdHex,
+        item = entry,
+        controller = controller,
+        appState = appState,
+        highlighted = false,
+        selectionMode = false,
+        textSelectionMode = false,
+        onTextSelectionModeChange = {},
+        onTextSelectionBoundsChange = {},
+        batchSelectable = false,
+        selected = false,
+        onToggleSelection = {},
+        rangeDragActive = false,
+        onDragSelectionStart = {},
+        onDragSelection = { false },
+        onDragSelectionEnd = {},
+        onDragSelectionCancel = {},
+        quickReactionEmojis = emptyList(),
+        recentEmojis = emptyList(),
+        onEmojiUsed = {},
+        isActionMenuOpen = false,
+        onActionMenuOpenChange = {},
+        onQuickReactionsSave = {},
+        onReplyPreviewClick = {},
+        showSenderName = false,
+        showSenderAvatar = false,
+        collapseLongMessages = false,
+        readOnly = false,
+        parseMarkdown = { entry.record.contentTokens },
+    )
 }

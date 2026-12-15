@@ -304,7 +304,7 @@ internal fun rememberChatListConnectivityState(
             connection = controller.connectionOwner,
             foregroundEpoch = foregroundEpoch,
         )
-    LaunchedEffect(controller, target, renderedPresentation.displayed, foregroundEpoch) {
+    SideEffect {
         appState.recoveryDiagnostics.recordBannerState(renderedPresentation.displayed.diagnosticPhase())
     }
     // Built once per appState rather than invoking map{} directly in the composable body, which
