@@ -256,7 +256,9 @@ internal fun rememberChatListConnectivityState(
             target = target,
         )
     LaunchedEffect(controller, target, renderedPresentation.displayed, foregroundEpoch) {
-        controller.noteConnectionPresentation(renderedPresentation.displayed.diagnosticPhase())
+        val phase = renderedPresentation.displayed.diagnosticPhase()
+        controller.noteConnectionPresentation(phase)
+        appState.recoveryDiagnostics.recordBannerState(phase)
     }
     // Built once per appState rather than invoking map{} directly in the composable body, which
     // would construct a new Flow on every recomposition (FlowOperatorInvokedInComposition).

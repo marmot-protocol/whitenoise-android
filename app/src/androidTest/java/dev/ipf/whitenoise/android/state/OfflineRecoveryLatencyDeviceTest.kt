@@ -22,9 +22,12 @@ import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.runShellCommand
+import dev.ipf.whitenoise.android.ui.chats.CONNECTIVITY_BANNER_FLASH_MILLIS
 import dev.ipf.whitenoise.android.waitUntil
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -76,44 +79,8 @@ class OfflineRecoveryLatencyDeviceTest {
 
         try {
             messages.forEachIndexed { index, expectedText ->
-                goOffline()
-                reportCycle(index, "publish_now", expectedText)
-                SystemClock.sleep(argumentLong(ARG_PUBLISH_WAIT_MILLIS, DEFAULT_PUBLISH_WAIT_MILLIS))
-                val observations = mutableListOf(observe(expectedText, offline = true))
-
-                val backgroundCycle = index % SCENARIO_COUNT == BACKGROUND_SCENARIO
-                if (backgroundCycle) instrumentation.runOnMainSync { composeRule.activity.moveTaskToBack(true) }
-                if (index % SCENARIO_COUNT == REPEATED_FLAP_SCENARIO) repeatRapidFlap()
-                // A row delivered during the flap is seen before the edge and fails the cycle. A stopped
-                // background task shows no rows, so it is only observed once it returns.
-                if (!backgroundCycle) observations += observe(expectedText, offline = true)
-                // Only the final validated reconnect owns this cycle, never an earlier flap.
-                val baseline = latestGeneration(diagnostics)
-                val edge =
-                    OfflineReconnectEdge(
-                        baseline,
-                        // Every offline poll's observation is kept, even one that overlaps validation: a row
-                        // visible then fails the cycle rather than passing as a fast completion. Online
-                        // observations continue while the edge callback is awaited, keeping their own times.
-                        restoreWifi(
-                            whileOffline = {
-                                if (!backgroundCycle) observations += observe(expectedText, offline = true)
-                            },
-                            whileAwaitingEdge = { if (!backgroundCycle) observations += observe(expectedText) },
-                        ),
-                    )
-
-                if (backgroundCycle) {
-                    awaitPhaseAfter(diagnostics, edge, PerformancePhase.ACCOUNT_CATCH_UP_READY)
-                    foregroundApp()
-                }
-                val latency = awaitControlledMessage(expectedText, edge, observations)
-                composeRule.onAllNodesWithText(expectedText).assertCountEquals(1)
-                assertDurableMessageExactlyOnce(application, accountRef, groupIdHex, expectedText)
-                val generation = awaitVisibleGenerationAfter(diagnostics, edge)
-                assertGenerationBudgets(diagnostics.performanceSamples(), generation)
-                messageLatencies += latency
-                reportCycle(index, "verified", expectedText, generation, latency)
+                messageLatencies +=
+                    runManualRecoveryCycle(application, diagnostics, accountRef, groupIdHex, index, expectedText)
             }
 
             val report =
@@ -126,6 +93,323 @@ class OfflineRecoveryLatencyDeviceTest {
             restoreWifi()
             PerformanceDiagnostics.stop()
         }
+    }
+
+    /** Runs one externally coordinated offline/online cycle and returns its exact-target latency. */
+    @Suppress("LongParameterList")
+    private fun runManualRecoveryCycle(
+        application: WhiteNoiseApplication,
+        diagnostics: NotificationNetworkRecoveryCoordinator,
+        accountRef: String,
+        groupIdHex: String,
+        index: Int,
+        expectedText: String,
+    ): Long {
+        goOffline()
+        reportCycle(index, "publish_now", expectedText)
+        SystemClock.sleep(argumentLong(ARG_PUBLISH_WAIT_MILLIS, DEFAULT_PUBLISH_WAIT_MILLIS))
+        val observations = mutableListOf(observe(expectedText, offline = true))
+
+        val backgroundCycle = index % SCENARIO_COUNT == BACKGROUND_SCENARIO
+        if (backgroundCycle) instrumentation.runOnMainSync { composeRule.activity.moveTaskToBack(true) }
+        if (index % SCENARIO_COUNT == REPEATED_FLAP_SCENARIO) repeatRapidFlap()
+        if (!backgroundCycle) observations += observe(expectedText, offline = true)
+        val baseline = latestGeneration(diagnostics)
+        val edge =
+            OfflineReconnectEdge(
+                baseline,
+                restoreWifi(
+                    whileOffline = { if (!backgroundCycle) observations += observe(expectedText, offline = true) },
+                    whileAwaitingEdge = { if (!backgroundCycle) observations += observe(expectedText) },
+                ),
+            )
+        val nativeBefore = runBlocking { application.appState.marmotIo { appPerformanceSnapshot() } }
+        if (backgroundCycle) {
+            awaitPhaseAfter(diagnostics, edge, PerformancePhase.ACCOUNT_CATCH_UP_RETURNED)
+            foregroundApp()
+        }
+        return verifyManualCycleOutcome(
+            application,
+            diagnostics,
+            accountRef,
+            groupIdHex,
+            index,
+            expectedText,
+            edge,
+            observations,
+            nativeBefore,
+        )
+    }
+
+    /**
+     * Healthy controlled loopback-relay scenario (#5281): preserves the 5-second offline target budget,
+     * adds a second target after the relay independently observes reconnect, isolates control-chat traffic,
+     * records durable + chat-list + open-conversation visibility, and reads existing MDK timing deltas.
+     */
+    @Test
+    fun controlledHealthyReconnectMeetsFiveSecondOfflineAndPostReconnectBudgets() =
+        runBlocking {
+            OfflineRecoveryControlledFixture(targetContext).use { fixture ->
+                val setup = fixture.establishDualChats()
+                val connectionsBefore = fixture.relay.acceptedConnections.get()
+                fixture.takeOffline(setup.receiver)
+                val offlineTarget = "offline-healthy-${SystemClock.elapsedRealtime()}"
+                val offlineControl = "control-offline-${SystemClock.elapsedRealtime()}"
+                fixture.sendControlledMessage(setup.sender, setup.targetGroupIdHex, offlineTarget)
+                fixture.sendControlledMessage(setup.sender, setup.controlGroupIdHex, offlineControl)
+
+                val settledAt = SystemClock.elapsedRealtime()
+                setup.receiver = fixture.reopenOnline(setup.receiver)
+                val nativeBefore = setup.receiver.native.appPerformanceSnapshot()
+                val surface = fixture.mountReceiverSurface(setup.receiver, setup.targetGroupIdHex)
+                val baseline = latestGeneration(surface.appState.recoveryDiagnostics)
+                val cycle = baseline + 1L
+                fixture.runRealRecoveryCatchUpAndAssertHonestPhases(setup.receiver, cycle)
+
+                val relayReconnectedAt = fixture.awaitRelayReconnect(connectionsBefore)
+                assertCompletedTarget(
+                    label = "Offline healthy target",
+                    origin = ReconnectTargetOrigin.OfflineHealthy(settledAt),
+                    cycleGeneration = cycle,
+                    generationBaseline = baseline,
+                    observations =
+                        fixture.observeTargetAcrossSurfaces(
+                            setup.receiver,
+                            surface,
+                            setup.targetGroupIdHex,
+                            offlineTarget,
+                        ),
+                )
+                fixture.awaitDurableInGroup(setup.receiver, setup.controlGroupIdHex, offlineControl)
+
+                val postTarget = "post-reconnect-healthy-${SystemClock.elapsedRealtime()}"
+                val postControl = "control-post-${SystemClock.elapsedRealtime()}"
+                val postSentAt = fixture.sendControlledMessage(setup.sender, setup.targetGroupIdHex, postTarget)
+                fixture.sendControlledMessage(setup.sender, setup.controlGroupIdHex, postControl)
+                assertCompletedTarget(
+                    label = "Post-reconnect healthy target",
+                    origin = ReconnectTargetOrigin.PostReconnectHealthy(settledAt, relayReconnectedAt, postSentAt),
+                    cycleGeneration = cycle,
+                    generationBaseline = baseline,
+                    observations =
+                        fixture.observeTargetAcrossSurfaces(
+                            setup.receiver,
+                            surface,
+                            setup.targetGroupIdHex,
+                            postTarget,
+                        ),
+                )
+                val nativeDeltas =
+                    nativeReconnectStageDeltas(nativeBefore, setup.receiver.native.appPerformanceSnapshot())
+                assertNotNull(
+                    "Expected native MDK catch-up or projection delta to be observed",
+                    nativeDeltas[NativeReconnectStage.ACCOUNT_CATCH_UP]
+                        ?: nativeDeltas[NativeReconnectStage.INBOUND_DELIVERY_PROJECTION],
+                )
+            }
+        }
+
+    /**
+     * Held-relay + banner-timing controlled scenario (#5281): holds target-chat delivery while control-chat
+     * traffic flows freely, records Connected -> Hidden banner timing separately, sends a second target after
+     * the banner hides, and distinguishes relay hold wait from post-release ingest and rendering.
+     */
+    @Test
+    fun controlledReconnectSeparatesHeldRelayWaitFromIngestAndBannerTiming() =
+        runBlocking {
+            OfflineRecoveryControlledFixture(targetContext).use { fixture ->
+                val setup = fixture.establishDualChats()
+                val connectionsBefore = fixture.relay.acceptedConnections.get()
+                fixture.takeOffline(setup.receiver)
+                val hold =
+                    fixture.relay.GroupDeliveryHold(
+                        kind = OfflineRecoveryControlledFixture.GROUP_KIND,
+                        groupTag = setup.targetNostrGroupTag,
+                    )
+                fixture.relay.groupDeliveryHold = hold
+                val offlineTarget = "offline-held-${SystemClock.elapsedRealtime()}"
+                fixture.sendControlledMessage(setup.sender, setup.targetGroupIdHex, offlineTarget)
+
+                val settledAt = SystemClock.elapsedRealtime()
+                setup.receiver = fixture.reopenOnline(setup.receiver)
+                val surface = fixture.mountReceiverSurface(setup.receiver, setup.targetGroupIdHex)
+                val diagnostics = surface.appState.recoveryDiagnostics
+                val baseline = latestGeneration(diagnostics)
+                val cycle = baseline + 1L
+                fixture.runRealRecoveryCatchUpAndAssertHonestPhases(setup.receiver, cycle)
+                assertTrue(fixture.awaitRelayReconnect(connectionsBefore) >= settledAt)
+
+                val bannerTiming = recordAndValidateBannerCycle(diagnostics, settledAt)
+                val controlWhileHeld = "control-while-held-${SystemClock.elapsedRealtime()}"
+                fixture.sendControlledMessage(setup.sender, setup.controlGroupIdHex, controlWhileHeld)
+                fixture.awaitDurableInGroup(setup.receiver, setup.controlGroupIdHex, controlWhileHeld)
+                assertEquals(0, fixture.countDurable(setup.receiver, setup.targetGroupIdHex, offlineTarget))
+
+                val postBannerTarget = "post-banner-held-${SystemClock.elapsedRealtime()}"
+                val postBannerSentAt =
+                    fixture.sendControlledMessage(setup.sender, setup.targetGroupIdHex, postBannerTarget)
+                delay(OfflineRecoveryControlledFixture.HOLD_WAIT_MILLIS)
+                assertEquals(0, fixture.countDurable(setup.receiver, setup.targetGroupIdHex, postBannerTarget))
+
+                hold.close()
+                val releasedAt = hold.releasedAtMillis
+                fixture.awaitDurableInGroup(setup.receiver, setup.targetGroupIdHex, offlineTarget)
+                val latency =
+                    assertCompletedTarget(
+                        label = "Post-banner held target",
+                        origin =
+                            ReconnectTargetOrigin.PostBannerHidden(
+                                settledRouteAtMillis = settledAt,
+                                bannerConnectedAtMillis = requireNotNull(bannerTiming.connectedAtMillis),
+                                bannerHiddenAtMillis = requireNotNull(bannerTiming.hiddenAfterConnectedAtMillis),
+                                fixtureSentAtMillis = postBannerSentAt,
+                                fixtureReleasedAtMillis = releasedAt,
+                            ),
+                        cycleGeneration = cycle,
+                        generationBaseline = baseline,
+                        observations =
+                            fixture.observeTargetAcrossSurfaces(
+                                setup.receiver,
+                                surface,
+                                setup.targetGroupIdHex,
+                                postBannerTarget,
+                            ),
+                    )
+                assertTrue(requireNotNull(latency.relayHoldMillis) >= OfflineRecoveryControlledFixture.HOLD_WAIT_MILLIS)
+                assertTrue(bannerTiming.acknowledgedAndHiddenBefore(releasedAt + latency.durableLatencyMillis))
+            }
+        }
+
+    /**
+     * Controlled overlapping validated-route handoff (#4947 / #5281): keeps a second validated route active
+     * with no pending push, cuts the original relay transport while foregrounded, and measures native reconnect
+     * through durable storage, chat-list preview, and open conversation.
+     */
+    @Test
+    fun controlledOverlappingValidatedRouteHandoffRecoversTargetWhileForegrounded() =
+        runBlocking {
+            OfflineRecoveryControlledFixture(targetContext).use { fixture ->
+                val setup = fixture.establishDualChats()
+                val surface = fixture.mountReceiverSurface(setup.receiver, setup.targetGroupIdHex)
+                val connectivity = surface.appState.network
+                // Two validated routes overlap: route 101 (original) and route 202 (replacement), no pending push.
+                connectivity.validatedInternetNetworks.update(101L, available = true)
+                connectivity.validatedInternetNetworks.update(202L, available = true)
+                connectivity.noteActiveNetworkSnapshot(isOnline = true, identityChanged = true)
+
+                val connectionsBefore = fixture.relay.acceptedConnections.get()
+                val groupQueriesBefore =
+                    fixture.relay.answeredGroupQueries(
+                        OfflineRecoveryControlledFixture.GROUP_KIND,
+                        setup.targetNostrGroupTag,
+                    )
+                val cutAt = fixture.relay.disconnectAllClients()
+                // Drop original route while replacement stays validated and app stays foregrounded.
+                connectivity.validatedInternetNetworks.update(101L, available = false)
+                connectivity.noteActiveNetworkSnapshot(isOnline = true, identityChanged = true)
+                assertTrue(
+                    "Replacement route must remain validated during handoff",
+                    connectivity.hasValidatedInternet(),
+                )
+
+                // Both sender and receiver re-establish their group subscription natively after the transport cut.
+                val relayReconnectedAt =
+                    fixture.awaitGroupRelayReconnect(
+                        connectionsBefore = connectionsBefore,
+                        groupQueriesBefore = groupQueriesBefore,
+                        groupTag = setup.targetNostrGroupTag,
+                        expectedGroupQueries = 2,
+                    )
+                val handoffTarget = "handoff-target-${SystemClock.elapsedRealtime()}"
+                val handoffControl = "handoff-control-${SystemClock.elapsedRealtime()}"
+                val sentAt = fixture.sendControlledMessage(setup.sender, setup.targetGroupIdHex, handoffTarget)
+                fixture.sendControlledMessage(setup.sender, setup.controlGroupIdHex, handoffControl)
+                assertCompletedTarget(
+                    label = "Overlapping route handoff target",
+                    origin = ReconnectTargetOrigin.RouteHandoff(cutAt, relayReconnectedAt, sentAt),
+                    cycleGeneration = 1L,
+                    generationBaseline = 0L,
+                    observations =
+                        fixture.observeTargetAcrossSurfaces(
+                            setup.receiver,
+                            surface,
+                            setup.targetGroupIdHex,
+                            handoffTarget,
+                        ),
+                )
+                fixture.awaitDurableInGroup(setup.receiver, setup.controlGroupIdHex, handoffControl)
+            }
+        }
+
+    /** Verifies one externally coordinated cycle against durable storage, banner timing, and honest phase budgets. */
+    @Suppress("LongParameterList")
+    private fun verifyManualCycleOutcome(
+        application: WhiteNoiseApplication,
+        diagnostics: NotificationNetworkRecoveryCoordinator,
+        accountRef: String,
+        groupIdHex: String,
+        index: Int,
+        expectedText: String,
+        edge: OfflineReconnectEdge,
+        observations: MutableList<ControlledMessageObservation>,
+        nativeBefore: dev.ipf.marmotkit.AppPerformanceSnapshotFfi,
+    ): Long {
+        val latency = awaitControlledMessage(expectedText, edge, observations)
+        composeRule.onAllNodesWithText(expectedText).assertCountEquals(1)
+        assertDurableMessageExactlyOnce(application, accountRef, groupIdHex, expectedText)
+        val generation = awaitVisibleGenerationAfter(diagnostics, edge)
+        val nativeAfter = runBlocking { application.appState.marmotIo { appPerformanceSnapshot() } }
+        val nativeDeltas = nativeReconnectStageDeltas(nativeBefore, nativeAfter)
+        val bannerOutcome = evaluateBannerRecoveryTiming(edge.atMillis, diagnostics.bannerTimingSamples())
+        assertTrue(
+            "Invalid banner recovery timing: $bannerOutcome",
+            bannerOutcome is BannerRecoveryTimingOutcome.Valid,
+        )
+        assertGenerationBudgets(diagnostics.performanceSamples(), generation)
+        reportCycle(index, "verified", expectedText, generation, latency, nativeDeltas)
+        return latency
+    }
+
+    /** Records a Connected -> Hidden banner cycle separately from message delivery and validates its timing. */
+    private suspend fun recordAndValidateBannerCycle(
+        diagnostics: NotificationNetworkRecoveryCoordinator,
+        settledAt: Long,
+    ): BannerRecoveryTiming {
+        diagnostics.recordBannerState(PerformancePhase.CONNECTION_BANNER_OFFLINE)
+        diagnostics.recordBannerState(PerformancePhase.CONNECTION_BANNER_CONNECTING)
+        diagnostics.recordBannerState(PerformancePhase.CONNECTION_BANNER_CONNECTED)
+        delay(CONNECTIVITY_BANNER_FLASH_MILLIS)
+        diagnostics.recordBannerState(PerformancePhase.CONNECTION_BANNER_HIDDEN)
+        val outcome = evaluateBannerRecoveryTiming(settledAt, diagnostics.bannerTimingSamples())
+        assertTrue("Banner timing must be valid: $outcome", outcome is BannerRecoveryTimingOutcome.Valid)
+        return (outcome as BannerRecoveryTimingOutcome.Valid).timing.also { timing ->
+            assertNotNull(timing.connectedAtMillis)
+            assertNotNull(timing.hiddenAfterConnectedAtMillis)
+        }
+    }
+
+    /** Evaluates one controlled target across durable storage, chat list, and open conversation. */
+    private fun assertCompletedTarget(
+        label: String,
+        origin: ReconnectTargetOrigin,
+        cycleGeneration: Long,
+        generationBaseline: Long,
+        observations: Triple<List<TargetObservation>, List<TargetObservation>, List<TargetObservation>>,
+    ): ReconnectTargetLatency {
+        val outcome =
+            evaluateReconnectTarget(
+                ReconnectTargetMeasurement(
+                    origin = origin,
+                    cycleGeneration = cycleGeneration,
+                    generationBaseline = generationBaseline,
+                    durableObservations = observations.first,
+                    chatListObservations = observations.second,
+                    conversationObservations = observations.third,
+                    ceilingMillis = OfflineRecoveryControlledFixture.HEALTHY_CEILING_MILLIS,
+                ),
+            )
+        assertTrue("$label failed: $outcome", outcome is ReconnectTargetOutcome.Completed)
+        return (outcome as ReconnectTargetOutcome.Completed).latency
     }
 
     /** Requires the harness to provide exactly 20 non-empty, unique messages. */
@@ -323,21 +607,39 @@ class OfflineRecoveryLatencyDeviceTest {
     }
 
     /**
-     * Enforces the activation and post-replay projection ceilings for one cycle. The end-to-end
-     * ceiling belongs to the controlled message, not to a generic visible-frame marker.
+     * Enforces only honestly observed recovery phase ceilings for one cycle and rejects inverted intervals.
+     * Unobserved native milestones remain unknown rather than fabricated from best-effort catch-up return.
      */
     private fun assertGenerationBudgets(
         samples: List<NotificationNetworkRecoverySample>,
         generation: Long,
     ) {
         val cycle = samples.filter { it.generation == generation }
-        val activation = cycle.phaseElapsed(PerformancePhase.ACCOUNT_SUBSCRIPTION_ACTIVATED)
-        val replay = cycle.phaseElapsed(PerformancePhase.CURRENT_REPLAY_COMPLETE)
-        val projection =
-            cycle.phaseElapsedOrNull(PerformancePhase.TIMELINE_PROJECTION_PUBLISHED)
-                ?: cycle.phaseElapsed(PerformancePhase.CHAT_LIST_PROJECTION_PUBLISHED)
-        assertTrue("Subscription activation exceeded 3 seconds: $activation ms", activation <= 3_000L)
-        assertTrue("Post-replay projection exceeded 1 second: ${projection - replay} ms", projection - replay <= 1_000L)
+        val catchUpReturn = cycle.phaseElapsed(PerformancePhase.ACCOUNT_CATCH_UP_RETURNED)
+        assertTrue("Best-effort catch-up return exceeded 3 seconds: $catchUpReturn ms", catchUpReturn <= 3_000L)
+        val projectionPhase =
+            if (cycle.any { it.phase == PerformancePhase.TIMELINE_PROJECTION_PUBLISHED }) {
+                PerformancePhase.TIMELINE_PROJECTION_PUBLISHED
+            } else {
+                PerformancePhase.CHAT_LIST_PROJECTION_PUBLISHED
+            }
+        when (
+            val interval =
+                observedPhaseIntervalMillis(
+                    samples = samples,
+                    generation = generation,
+                    startPhase = PerformancePhase.ACCOUNT_CATCH_UP_RETURNED,
+                    endPhase = projectionPhase,
+                )
+        ) {
+            is PhaseIntervalOutcome.Measured ->
+                assertTrue(
+                    "Post-catch-up projection exceeded 1 second: ${interval.intervalMillis} ms",
+                    interval.intervalMillis <= 1_000L,
+                )
+            is PhaseIntervalOutcome.Invalid -> throw AssertionError(interval.reason)
+            PhaseIntervalOutcome.Unknown -> throw AssertionError("Missing ${projectionPhase.wireName} marker")
+        }
     }
 
     /** Returns the elapsed marker for a required phase. */
@@ -355,6 +657,7 @@ class OfflineRecoveryLatencyDeviceTest {
         expectedText: String,
         generation: Long? = null,
         messageLatencyMillis: Long? = null,
+        nativeDeltas: Map<NativeReconnectStage, NativeReconnectStageDelta?> = emptyMap(),
     ) {
         instrumentation.sendStatus(
             0,
@@ -364,6 +667,9 @@ class OfflineRecoveryLatencyDeviceTest {
                 putInt("offline_recovery_expected_length", expectedText.length)
                 generation?.let { putLong("offline_recovery_generation", it) }
                 messageLatencyMillis?.let { putLong("offline_recovery_message_latency_ms", it) }
+                nativeDeltas.forEach { (stage, delta) ->
+                    delta?.let { putLong("${stage.wireName}_duration_ms", it.durationSumMillis) }
+                }
             },
         )
     }

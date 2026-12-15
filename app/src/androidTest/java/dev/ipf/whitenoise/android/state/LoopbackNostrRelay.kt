@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import android.os.SystemClock
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
@@ -16,6 +17,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
 /**
@@ -61,6 +63,15 @@ internal class LoopbackNostrRelay(
 
     /** Leaves queries for one kind unanswered until the hold is closed, as a relay that answers history late. */
     @Volatile var historyHold: HistoryHold? = null
+
+    /** Holds stored and live deliveries for one Nostr `#h` group tag while other chats flow freely. */
+    @Volatile var groupDeliveryHold: GroupDeliveryHold? = null
+
+    /** Count of completed WebSocket client handshakes so fixtures can independently observe reconnects. */
+    val acceptedConnections = AtomicInteger()
+
+    /** Monotonic `elapsedRealtime()` timestamp of the latest completed WebSocket client handshake. */
+    val lastConnectionAcceptedAtMillis = AtomicLong(0L)
 
     /** Clamps every filter's result count, as deployed strfry silently clamps REQ limits to 500. */
     @Volatile var requestLimitClamp: Int? = null
@@ -234,6 +245,83 @@ internal class LoopbackNostrRelay(
         }
     }
 
+    /**
+     * Holds stored and live events for one Nostr `#h` group tag without delaying traffic in other chats.
+     * Closing the hold stamps its monotonic release time and flushes every held event to matching live subscriptions.
+     */
+    inner class GroupDeliveryHold(
+        val kind: Int,
+        val groupTag: String,
+    ) : Closeable {
+        private val held = LinkedHashMap<String, JSONObject>()
+
+        @Volatile var released = false
+            private set
+
+        @Volatile var releasedAtMillis: Long = 0L
+            private set
+
+        /** Number of distinct target-chat events currently held behind the relay barrier. */
+        val heldEventCount: Int get() = synchronized(this) { held.size }
+
+        /** Whether [event] belongs to the held kind and `#h` group tag while this hold is active. */
+        internal fun matchesHeld(event: JSONObject): Boolean {
+            val tags = if (released || event.optInt("kind") != kind) null else event.optJSONArray("tags")
+            return tags != null &&
+                (0 until tags.length()).any { index ->
+                    val tag = tags.optJSONArray(index)
+                    tag != null && tag.length() > 1 && tag.optString(0) == "h" && tag.optString(1) == groupTag
+                }
+        }
+
+        /** Records one held event while active; returns true if delivery should remain parked. */
+        internal fun parkEvent(event: JSONObject): Boolean =
+            synchronized(this) {
+                if (released || !matchesHeld(event)) {
+                    false
+                } else {
+                    held[event.getString("id")] = JSONObject(event.toString())
+                    true
+                }
+            }
+
+        /** Releases the hold, records monotonic release time, and delivers every held event to live subscribers. */
+        override fun close() {
+            val toDeliver =
+                synchronized(this) {
+                    if (released) return
+                    released = true
+                    releasedAtMillis = SystemClock.elapsedRealtime()
+                    held.values.toList().also { held.clear() }
+                }
+            toDeliver.forEach { event ->
+                clients.forEach { client -> runCatching { client.deliver(event) } }
+            }
+        }
+    }
+
+    /** Counts answered queries of [kind] whose `#h` tag filter includes [groupTag]. */
+    fun answeredGroupQueries(
+        kind: Int,
+        groupTag: String,
+    ): Int =
+        answeredQueries(kind).count { (filters, _) ->
+            filters.any { filter ->
+                val tags = filter.optJSONArray("#h") ?: return@any false
+                (0 until tags.length()).any { tags.optString(it) == groupTag }
+            }
+        }
+
+    /** Number of currently connected WebSocket clients on this relay. */
+    fun activeClientCount(): Int = clients.size
+
+    /** Drops every open WebSocket client without shutting down the relay, simulating a severed transport. */
+    fun disconnectAllClients(): Long {
+        val cutAt = SystemClock.elapsedRealtime()
+        clients.toList().forEach(Client::close)
+        return cutAt
+    }
+
     /** Records every publication attempt, including repeated sends with the same event ID. */
     fun publicationAttempts(kind: Int): List<JSONObject> =
         synchronized(lock) {
@@ -275,14 +363,18 @@ internal class LoopbackNostrRelay(
     }
 
     /** Keeps query and live-delivery visibility identical for controlled negative fixtures. */
-    private fun visible(event: JSONObject): Boolean =
-        event.optInt("kind") !in hiddenKinds &&
+    private fun visible(event: JSONObject): Boolean {
+        val heldByGroup = groupDeliveryHold?.parkEvent(event) == true
+        return !heldByGroup &&
+            event.optInt("kind") !in hiddenKinds &&
             event.optString("id") !in hiddenEventIds &&
             event.optString("pubkey") !in hiddenAuthorsByKind[event.optInt("kind")].orEmpty()
+    }
 
     /** Stops accepting and drops every open connection. */
     override fun close() {
         packageReadHold?.close()
+        groupDeliveryHold?.close()
         runCatching { server.close() }
         clients.forEach(Client::close)
         clients.clear()
@@ -341,6 +433,8 @@ internal class LoopbackNostrRelay(
             )
             output.flush()
             clients += this
+            lastConnectionAcceptedAtMillis.set(SystemClock.elapsedRealtime())
+            acceptedConnections.incrementAndGet()
             try {
                 readFrames()
             } catch (_: IOException) {

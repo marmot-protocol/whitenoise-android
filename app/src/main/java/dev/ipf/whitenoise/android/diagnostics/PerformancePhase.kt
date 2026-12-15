@@ -72,7 +72,7 @@ internal enum class PerformancePhase(
     ACCOUNT_SUBSCRIPTION_ACTIVATED("account_subscription_activated"),
     CURRENT_REPLAY_COMPLETE("current_replay_complete"),
     DURABLE_INGEST_READY("durable_ingest_ready"),
-    ACCOUNT_CATCH_UP_READY("account_catch_up_ready"),
+    ACCOUNT_CATCH_UP_RETURNED("account_catch_up_returned"),
     ACCOUNT_CATCH_UP_RETRY("account_catch_up_retry"),
     CHAT_LIST_SUBSCRIPTION_RECEIVED("chat_list_subscription_received"),
     TIMELINE_SUBSCRIPTION_RECEIVED("timeline_subscription_received"),
