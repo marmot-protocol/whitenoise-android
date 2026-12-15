@@ -42,14 +42,17 @@ internal data class NativeFetchPlan(
     }
 }
 
-/** Never infer an unmetered connection from an unknown transport or missing validation. */
+/**
+ * Report the validated transport to MDK. An app pause stops the four attachment categories only.
+ * Visible avatars still use the native avatar policy, including any system network restriction.
+ */
 internal fun AttachmentPermissionNetworkSnapshot.fetchPlan(
     matrix: MediaAutoDownloadMatrix,
     paused: Boolean,
 ): NativeFetchPlan {
     val network =
         when {
-            systemSaverRestricted || paused -> RuntimeNetworkClassFfi.RESTRICTED
+            systemSaverRestricted -> RuntimeNetworkClassFfi.RESTRICTED
             !hasValidatedInternet -> RuntimeNetworkClassFfi.OFFLINE
             networkTypes.isEmpty() -> RuntimeNetworkClassFfi.UNKNOWN
             MediaAutoDownloadNetwork.Metered in networkTypes -> RuntimeNetworkClassFfi.METERED

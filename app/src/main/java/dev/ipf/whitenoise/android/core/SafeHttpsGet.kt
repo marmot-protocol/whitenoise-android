@@ -117,7 +117,7 @@ object SafeHttpsGet {
             "proxy-authorization",
         )
 
-    private val defaultDependencies =
+    internal val defaultDependencies =
         SafeHttpsGetDependencies(
             resolve = { host -> InetAddress.getAllByName(host) },
             openPinnedConnection = { request -> openPinnedConnection(request) },

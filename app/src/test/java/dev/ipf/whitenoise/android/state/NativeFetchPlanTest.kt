@@ -64,7 +64,33 @@ class NativeFetchPlanTest {
             assertEquals(listOf("beginNetworkClassUpdate"), calls)
         }
 
-    /** No validation, unknown transport, saver mode and user pause each close the automatic lease. */
+    /** An attachment pause on Wi-Fi still lets MDK apply its own rule to visible avatars. */
+    @Test
+    fun lowDataModePausesOnlyAttachmentsAndRestoresPreferencesOnResume() =
+        runTest {
+            val fixture = NativeFetchPolicyFixture()
+            val engine = nativeBoundary(fixture) { method, _ -> error(method) }
+            val saved = fixture.policy.copy(remoteAvatars = AutoFetchNetworkRuleFfi.UNMETERED_ONLY)
+            fixture.policy = saved
+            val paused = wifi.fetchPlan(matrix, paused = true)
+            paused.prepare(engine, "viewer")
+            assertEquals(RuntimeNetworkClassFfi.UNMETERED, paused.network)
+            assertEquals(
+                saved.copy(
+                    images = AutoFetchNetworkRuleFfi.NEVER,
+                    videos = AutoFetchNetworkRuleFfi.NEVER,
+                    audio = AutoFetchNetworkRuleFfi.NEVER,
+                    files = AutoFetchNetworkRuleFfi.NEVER,
+                ),
+                fixture.policy,
+            )
+            val resumed = wifi.fetchPlan(matrix, paused = false)
+            resumed.prepare(engine, "viewer")
+            assertEquals(resumed.permission, fixture.applied(resumed.network))
+            assertEquals(saved.remoteAvatars, fixture.policy.remoteAvatars)
+        }
+
+    /** A user pause must neither invent connectivity nor override Android's restrictions. */
     @Test
     fun classifiesNetworkAndTemporaryRestrictions() {
         val metered = wifi.copy(networkTypes = wifi.networkTypes + MediaAutoDownloadNetwork.Metered)
@@ -75,6 +101,9 @@ class NativeFetchPlanTest {
         assertEquals(RuntimeNetworkClassFfi.OFFLINE, offline.fetchPlan(matrix, false).network)
         assertEquals(RuntimeNetworkClassFfi.UNKNOWN, unknown.fetchPlan(matrix, false).network)
         assertEquals(RuntimeNetworkClassFfi.RESTRICTED, restricted.fetchPlan(matrix, false).network)
-        assertEquals(RuntimeNetworkClassFfi.RESTRICTED, wifi.fetchPlan(matrix, true).network)
+        assertEquals(RuntimeNetworkClassFfi.METERED, metered.fetchPlan(matrix, true).network)
+        assertEquals(RuntimeNetworkClassFfi.OFFLINE, offline.fetchPlan(matrix, true).network)
+        assertEquals(RuntimeNetworkClassFfi.UNKNOWN, unknown.fetchPlan(matrix, true).network)
+        assertEquals(RuntimeNetworkClassFfi.RESTRICTED, restricted.fetchPlan(matrix, true).network)
     }
 }

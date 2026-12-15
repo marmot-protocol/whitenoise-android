@@ -1,7 +1,10 @@
 package dev.ipf.whitenoise.android.core
 
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.whitenoise.android.media.GroupImageDraftProcessor
+import dev.ipf.whitenoise.android.media.ImageUploadPreparationException
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
+import dev.ipf.whitenoise.android.media.REMOTE_PROFILE_IMAGE_MAX_BYTES
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -11,10 +14,14 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.InetAddress
 import java.util.Base64
 
 @RunWith(RobolectricTestRunner::class)
@@ -30,6 +37,41 @@ class ProfileImageFetchTest {
         const val ONE_PIXEL_PNG_BASE64 =
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
     }
+
+    /** The same public image fits the tapped viewer but exceeds the image draft budget. */
+    @Test
+    fun publicImageReadsRespectTheViewerAndDraftLimits() {
+        val url = "https://images.example/picture.jpg"
+        val viewerLimit = bannerRequest(url, 800, MediaTrustDomain.Unique).maxBytes
+        val image = ByteArray(REMOTE_PROFILE_IMAGE_MAX_BYTES + 1)
+        val transport = imageResponse(image)
+        assertArrayEquals(image, GroupImageDraftProcessor.fetchRemoteImage(url, viewerLimit, transport).second)
+        assertThrows(ImageUploadPreparationException.DownloadFailed::class.java) {
+            GroupImageDraftProcessor.fetchRemoteImage(url, dependencies = transport)
+        }
+        assertThrows(ImageUploadPreparationException.DownloadFailed::class.java) {
+            GroupImageDraftProcessor.fetchRemoteImage(url, viewerLimit, imageResponse(ByteArray(viewerLimit + 1)))
+        }
+    }
+
+    /** An unknown body length exercises the bounded stream read without a live network. */
+    private fun imageResponse(body: ByteArray) =
+        SafeHttpsGetDependencies(
+            resolve = { arrayOf(InetAddress.getByName("8.8.8.8")) },
+            openPinnedConnection = { request ->
+                object : HttpURLConnection(request.parsed) {
+                    override fun connect() = Unit
+
+                    override fun disconnect() = Unit
+
+                    override fun usingProxy(): Boolean = false
+
+                    override fun getResponseCode(): Int = HTTP_OK
+
+                    override fun getInputStream(): InputStream = body.inputStream()
+                }
+            },
+        )
 
     /** A legacy thumbnail can join its availability probe without collapsing attributed profile lookups. */
     @Test
