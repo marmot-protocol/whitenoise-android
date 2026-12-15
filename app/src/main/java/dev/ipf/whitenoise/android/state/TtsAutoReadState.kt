@@ -51,6 +51,34 @@ internal fun WhiteNoiseAppState.toggleTtsAutoReadInChat(
     updateSettingInChat(TTS_AUTO_READ_SETTING, groupIdHex, !on, accountRef)
 }
 
+/** Commits surviving accounts' choices before a wipe retires their shared legacy chat records. */
+internal suspend fun WhiteNoiseAppState.removeWipedLegacyAutoRead(match: AccountResidueMatch) {
+    val migration = TtsAutoReadPreferences.migration
+    val survivors = { legacyAutoReadSurvivors(match) }
+    val pendingOwners = survivors()
+    if (pendingOwners.isNotEmpty()) {
+        scopedSettings.migrate(migration, pendingOwners, migration.legacyPreferences(appContext)).getOrThrow()
+    }
+    scopedSettings
+        .edit { snapshot, _ ->
+            val saved =
+                survivors().all { owner ->
+                    val marker = ScopedPreferenceKey.encode(SettingScope.Account(owner), migration.markerId)
+                    marker != null && marker in snapshot
+                }
+            check(saved) { "legacy auto-read choices still needed" }
+            ttsAutoReadPreferences.removeAccounts(match::trimmedLabel)
+            null
+        }.getOrThrow()
+}
+
+/** The accepted account list can still contain the departing account when its preferences are wiped. */
+private fun WhiteNoiseAppState.legacyAutoReadSurvivors(match: AccountResidueMatch): List<SettingOwner> =
+    accounts.mapNotNull { account ->
+        if (match.label(account.label) || !match.trimmedLabel(account.label.trim())) return@mapNotNull null
+        ScopedPreferenceKey.normalizedOwner(SettingOwner(account.label, account.accountIdHex))
+    }
+
 /**
  * After every committed auto-read change, from any screen or import, revokes pending auto-read and stops owned
  * auto-read speech in a chat that no longer reads aloud. The watcher shares the state dispatcher and exception

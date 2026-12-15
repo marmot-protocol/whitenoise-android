@@ -109,7 +109,9 @@ internal fun WhiteNoiseAppState.accountResidueStores(): List<AccountResidueStore
         AccountResidueStore { defaultDisappearingMessagesPreferences.removeAccounts(it::trimmedLabel) },
         AccountResidueStore { legacyDraftMigrationSource.removeAccounts(it) },
         AccountResidueStore { conversationVibrationPreferences.removeAccounts(it::trimmedLabel) },
-        AccountResidueStore { ttsAutoReadPreferences.removeAccounts(it::trimmedLabel) },
+        AccountResidueStore { match ->
+            if (!match.departed) ttsAutoReadPreferences.removeAccounts(match::trimmedLabel)
+        },
         AccountResidueStore { DeviceLinkOffers.shared(appContext).removeAccounts(it::accountId) },
         AccountResidueStore { LinkedDeviceNotices.shared(appContext).removeAccounts(it::lowercaseLabel) },
         AccountResidueStore { deviceLinkRequests.removeAccounts(it) },

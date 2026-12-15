@@ -12,6 +12,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
+import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.amber.AMBER_CERT
 import dev.ipf.whitenoise.android.amber.Nip55
 import dev.ipf.whitenoise.android.amber.installSigner
@@ -147,6 +148,29 @@ class AccountResidueCleanupTest {
             assertTrue(LEGACY_BUBBLE_GLOBAL in state.preferences.all)
             assertFalse(exports.exists())
             assertFalse(capture.exists())
+        }
+
+    /** A wipe removes the shared legacy entry after saving the choice for the remaining account. */
+    @Test
+    fun wipePreservesUnimportedAutoReadForAnAccountWithTheSameTrimmedLabel() =
+        runBlocking {
+            val departing = " $STAYING "
+            val legacy = context.getSharedPreferences(TtsAutoReadPreferences.PREFERENCES_NAME, Context.MODE_PRIVATE)
+            val group = GROUP.lowercase()
+            legacy.edit().putStringSet(READ_ALOUD_ON, setOf("$STAYING|$group")).commit()
+            val state = appState(accounts = listOf(account(LEAVING), account(departing), account(STAYING)))
+            val survivor = SettingScope.Chat(SettingOwner(STAYING, accountId(STAYING)), group)
+            val wiped = SettingScope.Chat(SettingOwner(departing, accountId(departing)), group)
+            assertNull(state.scopedSettings.explicit(TTS_AUTO_READ_SETTING, survivor))
+
+            state.clearWipedAccountResidue(departing, wipedShareAccount = null, knownGroupIds = setOf(group))
+
+            assertEquals(true, state.scopedSettings.explicit(TTS_AUTO_READ_SETTING, survivor))
+            assertNull(state.scopedSettings.explicit(TTS_AUTO_READ_SETTING, wiped))
+            assertTrue(legacy.getStringSet(READ_ALOUD_ON, emptySet()).orEmpty().isEmpty())
+
+            state.migrateScopedSettings().getOrThrow()
+            assertNull(state.scopedSettings.explicit(TTS_AUTO_READ_SETTING, wiped))
         }
 
     @Test
@@ -497,12 +521,12 @@ class AccountResidueCleanupTest {
 
     private fun widgetId(account: String) = if (account == LEAVING) 1 else 2
 
-    private fun appState() =
+    private fun appState(accounts: List<AccountSummaryFfi> = listOf(account(LEAVING), account(STAYING))) =
         WhiteNoiseAppState(
             context = context,
             draftStore = DraftStore.forContext(context),
             accountIdHexResolver = { null },
-            accounts = listOf(account(LEAVING), account(STAYING)),
+            accounts = accounts,
             activeAccountRef = LEAVING,
         )
 

@@ -54,6 +54,7 @@ internal suspend fun WhiteNoiseAppState.clearWipedAccountResidue(
         attemptResidueCleanup("notification action") { cancelAccountNotificationActions(appContext, wipedRef) }
         val departing = AccountResidueMatch.departing(wipedRef, wipedShareAccount)
         attemptResidueCleanup("kept unlinked account") { removeKeptUnlinkedAccounts(departing) }
+        attemptResidueCleanup("legacy auto-read choices") { removeWipedLegacyAutoRead(departing) }
         accountResidueStores().forEach { store ->
             attemptResidueCleanup("account choice") { store.removeAccounts(departing) }
         }
