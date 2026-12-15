@@ -1,0 +1,100 @@
+package dev.ipf.whitenoise.android.state
+
+import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.whitenoise.android.core.GroupTitleCopy
+import dev.ipf.whitenoise.android.ui.chats.ChatDepartureTarget
+import dev.ipf.whitenoise.android.ui.chats.ChatDepartureUi
+import dev.ipf.whitenoise.android.ui.chats.DepartureRoster
+import dev.ipf.whitenoise.android.ui.chats.PendingChatDeparture
+import dev.ipf.whitenoise.android.ui.chats.bulkLeaveCallbacks
+import dev.ipf.whitenoise.android.ui.chats.departureCallbacks
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/** Exercise both production preflights and choosers without committing either bulk action. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "en")
+internal class BulkChatDepartureSuccessorTest : ComposerExpansionDestructiveLifecycleFixture() {
+    private val target = ChatDepartureTarget(GROUP_ID, "Group", false)
+    private val extra = AppGroupMemberRecordFfi("c3".repeat(32), null, false)
+
+    @Test fun leaveOrdersRosterChangesAroundNativeRead() = checkOrdering(keepHistory = true)
+
+    @Test fun leaveAndDeleteOrdersRosterChangesAroundNativeRead() = checkOrdering(keepHistory = false)
+
+    /** Deliver a stale addition before groupDetails reads its roster and a real removal after the read. */
+    private fun checkOrdering(keepHistory: Boolean) {
+        val fixture = fixture(groupRecord = group().copy(admins = listOf(ACCOUNT_ID)))
+        val chats = fixture.seededChatsController()
+        val ui = ChatDepartureUi()
+        val started = CompletableDeferred<Unit>()
+        val resume = CountDownLatch(1)
+        fixture.calls.onChatListRow = {
+            started.complete(Unit)
+            check(resume.await(10, TimeUnit.SECONDS))
+        }
+        try {
+            runBlocking {
+                val titles = GroupTitleCopy("", "", "Group")
+                val request = PendingChatDeparture(emptyList(), chats, fixture.appState, titles)
+                val leave = bulkLeaveCallbacks(chats, ui, { true }, { false })
+                val delete = departureCallbacks(request, chats, ui, { true }, { false })
+                val read =
+                    async {
+                        if (keepHistory) {
+                            (leave.prepare(GROUP_ID) as BulkLeavePreparation.NeedsSuccessor).candidates
+                        } else {
+                            delete.prepare(GROUP_ID)
+                        }
+                    }
+                withTimeout(10_000) { started.await() }
+                chats.applyLocalGroupDetails(fixture.groupRecord, members() + extra)
+                resume.countDown()
+                val prepared = read.await()
+                assertTrue(fixture.calls.chatListRow.get() >= 2)
+                val choose = if (keepHistory) leave.choose else delete.choose
+                val choice = async(start = CoroutineStart.UNDISPATCHED) { choose(target, prepared) }
+                val decision = checkNotNull(ui.decision)
+                assertEquals(listOf(PEER_ID), decision.candidates().map { it.memberIdHex })
+                assertEquals(PEER_ID, ui.selected?.memberIdHex)
+                chats.applyLocalGroupDetails(fixture.groupRecord, members().take(1))
+                assertNull(decision.current(prepared.single()))
+                decision.answer.complete(null)
+                assertNull(choice.await())
+                assertTrue(fixture.calls.order.isEmpty())
+            }
+        } finally {
+            resume.countDown()
+            chats.onCleared()
+        }
+    }
+
+    /** A seat without its account mapping must never make the caller their own successor. */
+    @Test fun idOnlyRefreshKeepsTheOtherLocalAccountAndExcludesTheActorSeat() {
+        val fixture = fixture(groupRecord = group().copy(admins = listOf(ACCOUNT_ID)))
+        val chats = fixture.seededChatsController()
+        try {
+            val actor = extra.copy(account = ACCOUNT_ID, local = true)
+            val peer = members().last().copy(local = true)
+            chats.applyLocalGroupDetails(fixture.groupRecord, listOf(actor, peer))
+            val roster = DepartureRoster(chats, GROUP_ID)
+            val ids = memberRecordsFromIds(listOf(actor.memberIdHex, peer.memberIdHex), ACCOUNT_ID)
+            chats.applyLocalGroupDetails(fixture.groupRecord, ids)
+            assertEquals(listOf(PEER_ID), roster.candidates(listOf(peer)).map { it.memberIdHex })
+        } finally {
+            chats.onCleared()
+        }
+    }
+}

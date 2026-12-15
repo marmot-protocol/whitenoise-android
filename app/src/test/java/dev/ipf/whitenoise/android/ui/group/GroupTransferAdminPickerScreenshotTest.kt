@@ -160,7 +160,11 @@ class GroupTransferAdminPickerScreenshotTest : ShotsComposeTest() {
             openBulkPicker()
             search.performTextReplacement(REVIEW_SECOND_MEMBER_HEX)
             composeRule.onNodeWithTag(noraTag).assertDoesNotExist()
-            composeRule.runOnIdle { chats.applyLocalGroupDetails(group, listOf(self, bob, other, nora)) }
+            val joined = listOf(self, bob, other, nora)
+            val promoted = group.copy(admins = group.admins + nora.memberIdHex)
+            composeRule.runOnIdle { chats.applyLocalGroupDetails(promoted, joined) }
+            composeRule.onNodeWithTag(noraTag).assertDoesNotExist()
+            composeRule.runOnIdle { chats.applyLocalGroupDetails(group, joined) }
             composeRule.onNodeWithTag(noraTag).assertIsDisplayed().performClick()
             composeRule.onNodeWithTag("confirmation.confirm").assertIsDisplayed().performClick()
             composeRule.waitUntil(5_000) { pending.answer.isCompleted }

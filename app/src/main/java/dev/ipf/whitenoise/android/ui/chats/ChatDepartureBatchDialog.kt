@@ -97,18 +97,26 @@ internal class ChatDepartureUi {
     var roster: DepartureRoster? = null
         private set
 
-    /** Both batches prepare and choose one group at a time. Observe changes even during the native read. */
+    /** Both batches prepare then choose one group at a time under the existing departure step deadline. */
     fun <T> prepare(
         controller: ChatsController,
         read: suspend (String) -> T,
     ): suspend (String) -> T =
         { groupId ->
-            roster = DepartureRoster(controller, groupId)
-            read(groupId)
+            // We cannot order a projection delivered during the native read against its result.
+            // Repeat only the read, never the leave or grant, until the two sources no longer overlap.
+            var snapshot: DepartureRoster
+            var result: T
+            do {
+                snapshot = DepartureRoster(controller, groupId)
+                result = read(groupId)
+            } while (snapshot.changed())
+            roster = snapshot
+            result
         }
 }
 
-/** Only projections published after preparation starts supersede the native handover list. */
+/** Only projections published after a stable native read can supersede its handover list. */
 internal class DepartureRoster(
     private val chats: ChatsController,
     private val groupId: String,
@@ -116,17 +124,31 @@ internal class DepartureRoster(
     private val initialGroup = chats.groupRecordsById[groupId]
     private val initialRoster = chats.memberCacheByGroup[groupId]
 
+    /** Ignore updates to other chats while preparing this group. */
+    fun changed(): Boolean =
+        chats.groupRecordsById[groupId] !== initialGroup ||
+            chats.memberCacheByGroup[groupId] !== initialRoster
+
     /** A sole admin can offer any other member until a newer role projection says otherwise. */
     fun candidates(prepared: List<AppGroupMemberRecordFfi>): List<AppGroupMemberRecordFfi> {
         val group = chats.groupRecordsById[groupId]?.takeUnless { it === initialGroup }
         chats.memberSnapshotsRevision
         val roster = chats.memberCacheByGroup[groupId]?.takeUnless { it === initialRoster }
         val actor = chats.boundAccountIdHex() ?: return emptyList()
-        return when {
-            group != null -> (roster ?: prepared).filter { GroupProjector.canTransferAdminTo(group, it, actor) }
-            roster != null -> roster.filterNot { GroupProjector.isActiveAccountMember(it, actor) }
-            else -> prepared
-        }
+        val members = roster?.withoutActor(actor, prepared) ?: prepared
+        return if (group == null) members else members.filter { GroupProjector.canTransferAdminTo(group, it, actor) }
+    }
+
+    /** An ID-only snapshot can lose the account mapping for the acting member's distinct MLS seat. */
+    private fun List<AppGroupMemberRecordFfi>.withoutActor(
+        actor: String,
+        prepared: List<AppGroupMemberRecordFfi>,
+    ): List<AppGroupMemberRecordFfi> {
+        val others = filterNot { GroupProjector.isActiveAccountMember(it, actor) }
+        if (others.size < size) return others
+        // Without proof of which seat is ours, only retain members already cleared by native preparation.
+        val known = prepared.mapTo(hashSetOf()) { it.memberIdHex.lowercase() }
+        return filter { it.memberIdHex.lowercase() in known }
     }
 }
 
