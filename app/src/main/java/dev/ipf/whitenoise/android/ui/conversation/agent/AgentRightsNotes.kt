@@ -33,14 +33,14 @@ internal fun approvalHolderKeys(
     viewerPubkeyHex: String?,
 ): List<String>? = rights?.approve.limitedExcluding(viewerPubkeyHex)
 
-/** Names of the members who alone may prompt, when the agent lists some and the viewer is not among them. */
+/**
+ * Names of the members who alone may prompt, when the agent lists members and the viewer is not among them.
+ * Empty when the agent lists nobody; null when anyone or the viewer may prompt, or rights are absent.
+ */
 internal fun AgentSessionRights?.promptHolderNames(
     viewerPubkeyHex: String?,
     nameOf: (String) -> String,
-): List<String> {
-    val keys = this?.prompt.limitedExcluding(viewerPubkeyHex).orEmpty()
-    return keys.map(nameOf)
-}
+): List<String>? = this?.prompt.limitedExcluding(viewerPubkeyHex)?.map(nameOf)
 
 /** The newest loaded session row of [agent] and its version, which change when the agent restates its rights. */
 internal fun List<TimelineMessage>.latestSessionVersion(agent: String): Pair<String, Long>? =

@@ -30,7 +30,7 @@ jna = "5.19.1"
 zxing = "3.5.4"
 cameraX = "1.7.0"
 ktlint = "1.5.0"
-ktlintGradle = "14.2.0"
+ktlintGradle = "15.0.1"
 # Detekt 2 supports this project's Kotlin 2.4 / AGP 9 built-in Kotlin stack.
 detekt = "2.0.0-alpha.7"
 firebaseBom = "35.2.0"
