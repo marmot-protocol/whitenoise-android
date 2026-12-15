@@ -76,7 +76,7 @@ import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.conversation.composer.EmojiPickerSheet
 import dev.ipf.whitenoise.android.ui.conversation.composer.insertEmojiAtSelection
 import dev.ipf.whitenoise.android.ui.profile.AvatarFullScreenViewer
-import dev.ipf.whitenoise.android.ui.profile.rememberAvatarImageAvailable
+import dev.ipf.whitenoise.android.ui.profile.rememberImageAvailable
 import dev.ipf.whitenoise.android.ui.rememberRecentEmojiRecentsOwner
 import dev.ipf.whitenoise.android.ui.settings.SettingsBottomAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
@@ -203,12 +203,7 @@ internal fun GroupEditScreen(
         val groupAvatar = rememberConversationGroupAvatar(appState, controller)
         val groupAvatarUrl = groupAvatar.pictureUrl
         val encryptedGroupAvatar = groupAvatar.image
-        val legacyGroupAvatarAvailable =
-            rememberAvatarImageAvailable(
-                groupAvatarUrl.takeIf { encryptedGroupAvatar == null },
-                groupAvatar.pictureDomain,
-            )
-        val groupAvatarImageAvailable = encryptedGroupAvatar != null || legacyGroupAvatarAvailable
+        val groupAvatarImageAvailable = groupAvatar.rememberImageAvailable()
         val hasGroupImage =
             ProfileSanitizer.protocolImageUrl(controller.group.avatarUrl) != null ||
                 controller.group.imageHashHex != null
@@ -595,6 +590,8 @@ internal fun GroupEditScreen(
                                 picture = encryptedGroupAvatar,
                                 groupAnimation = groupAvatar.groupAnimation,
                                 pictureDomain = groupAvatar.pictureDomain,
+                                publicUrl = groupAvatar.legacyPublicUrl,
+                                profileOwner = groupAvatar.profileOwner,
                             )
                         }
                     },
@@ -659,6 +656,9 @@ internal fun GroupEditScreen(
                 picture = encryptedGroupAvatar,
                 onDismiss = { avatarViewerOpen = false },
                 readLocalBytes = groupAvatar.readOriginalBytes,
+                publicUrl = groupAvatar.legacyPublicUrl,
+                profileOwner = groupAvatar.profileOwner,
+                domain = groupAvatar.pictureDomain,
                 editActionLabel = if (canEdit) stringResource(R.string.group_image_search_edit) else null,
                 onEditPicture =
                     if (canEdit) {

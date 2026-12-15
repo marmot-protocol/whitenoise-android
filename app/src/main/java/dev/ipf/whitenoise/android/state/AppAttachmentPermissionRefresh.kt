@@ -144,15 +144,13 @@ internal class AppAttachmentPermissionRefresh(
                     // The editor commits off-main. Revoke first, then wait for queued
                     // settings saves so this generation never restores an obsolete matrix.
                     preferenceCommitMutex.withLock {
-                        val evaluatedNetwork = if (networkCallback) attachmentPermissionNetworkSnapshot() else null
-                        if (evaluatedNetwork != null) {
+                        val evaluatedNetwork = attachmentPermissionNetworkSnapshot()
+                        if (networkCallback) {
                             permissions.noteNetworkEvaluation(revision, runtime, evaluatedNetwork)
                         }
-                        appState.settings.loadMediaAutoDownloadMatrix(account).nativePermission(
-                            evaluatedNetwork?.networkTypes ?: appState.activeNetworkTypes(),
-                            evaluatedNetwork?.hasValidatedInternet ?: appState.hasValidatedInternet(),
+                        evaluatedNetwork.fetchPlan(
+                            appState.settings.loadMediaAutoDownloadMatrix(account),
                             appState.isAutomaticDownloadPausedForAccount(account),
-                            evaluatedNetwork?.systemSaverRestricted ?: appState.systemSaverRestrictsAutoDownloads,
                         )
                     }
                 }

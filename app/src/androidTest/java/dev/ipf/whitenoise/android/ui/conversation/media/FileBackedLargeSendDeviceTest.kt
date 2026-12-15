@@ -79,7 +79,7 @@ class FileBackedLargeSendDeviceTest {
             require(largeBytes in (CANCEL_BYTES + 1)..FILE_BACKED_ATTACHMENT_MAX_BYTES)
             MarmotAndroid.initialize(context)
             val root = RestartAttachmentRetentionProbe.createRoot(context, null, null)
-            val marmot = TileFixtureSupport.openRuntime(root, relays)
+            val marmot = FixtureSession.openMarmot(root, relays, blobPort)
             val session = FixtureSession(context, root, marmot, relays, blobPort)
             try {
                 withTimeout(TIMEOUT_MILLIS) {

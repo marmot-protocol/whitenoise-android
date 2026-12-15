@@ -143,6 +143,7 @@ class PublicJpegMessagePreviewsGateTest {
                     appState = state,
                     accountRef = ACCOUNT,
                     messageId = "msg-visibility",
+                    senderPubkeyHex = ZeroFetchGuardFixtures.SENDER_HEX,
                     document = combined,
                 )
             }

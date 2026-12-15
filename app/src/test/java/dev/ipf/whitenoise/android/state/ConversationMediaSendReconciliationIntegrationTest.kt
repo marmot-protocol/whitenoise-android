@@ -182,7 +182,9 @@ class ConversationMediaSendReconciliationIntegrationTest {
                         "attachmentLocalAssets" -> listOf(localAssetFixture(null, 0u))
                         "attachmentTransferSnapshot" ->
                             AttachmentTransferSnapshotFfi(
-                                listOf(AttachmentTransferStatusFfi("native-job", nativeState, 1u, 0u, null, null)),
+                                listOf(
+                                    AttachmentTransferStatusFfi("native-job", nativeState, null, 1u, 0u, null, null),
+                                ),
                             )
                         "downloadAttachmentAgain" -> {
                             admissions++
@@ -826,7 +828,7 @@ class ConversationAttachmentRetryRecoveryTest {
                     val answer = if (held != null) AttachmentTransferStateFfi.PAUSED else nativeState
                     AttachmentTransferSnapshotFfi(
                         listOf(
-                            AttachmentTransferStatusFfi("native-job", answer, 1u, 0u, null, null),
+                            AttachmentTransferStatusFfi("native-job", answer, null, 1u, 0u, null, null),
                         ),
                     )
                 }

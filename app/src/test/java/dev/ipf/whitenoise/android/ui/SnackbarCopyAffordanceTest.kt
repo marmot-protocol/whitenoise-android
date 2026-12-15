@@ -26,12 +26,14 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.NoticeTier
+import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.privacySafeErrorPresentation
 import dev.ipf.whitenoise.android.ui.common.LocalTopNoticeHost
 import dev.ipf.whitenoise.android.ui.common.TOP_NOTICE_REGION_TAG
 import dev.ipf.whitenoise.android.ui.common.ToastSnackbarVisuals
 import dev.ipf.whitenoise.android.ui.common.TopNoticeHost
 import dev.ipf.whitenoise.android.ui.common.TopNoticeSlot
+import dev.ipf.whitenoise.android.ui.common.canShowBubble
 import dev.ipf.whitenoise.android.ui.common.snackbarShowsCopyAffordance
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -168,10 +170,22 @@ class SnackbarCopyAffordanceTest {
                 tier = NoticeTier.ActionableError,
                 copyText = "operation=SAVE\nerror=CONNECTIVITY",
             )
+        assertEquals(TransientNoticeKind.Confirmation, confirmation.kind)
         assertEquals(SnackbarDuration.Short, confirmation.duration)
         assertEquals(SnackbarDuration.Indefinite, error.duration)
         assertEquals("operation=SAVE\nerror=CONNECTIVITY", error.copyText)
         assertTrue(error.withDismissAction)
+    }
+
+    /** Screen and media hosts reserve the shared bubble for short, single-line information. */
+    @Test fun informationBubbleKeepsLongInstructionsAndDetailsInTheBanner() {
+        val info = TransientNoticeKind.Information
+        assertTrue(info.canShowBubble(overlayInformation = true, hasDetail = false) { "Download first" })
+        assertTrue(info.canShowBubble(overlayInformation = true, hasDetail = false) { "📷".repeat(24) })
+        assertFalse(info.canShowBubble(overlayInformation = true, hasDetail = false) { "a".repeat(25) })
+        assertFalse(info.canShowBubble(overlayInformation = true, hasDetail = false) { "a\nb" })
+        assertFalse(info.canShowBubble(overlayInformation = true, hasDetail = true) { "a" })
+        assertFalse(info.canShowBubble(overlayInformation = false, hasDetail = false) { "a" })
     }
 
     @Test fun migratedFailureShowsDiagnosticCopy() {

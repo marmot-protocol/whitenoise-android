@@ -2,7 +2,12 @@ package dev.ipf.whitenoise.android.media
 
 import android.content.Context
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.AttachmentAcquisitionModeFfi
 import dev.ipf.marmotkit.Marmot
+import dev.ipf.marmotkit.MarmotDeploymentFfi
+import dev.ipf.marmotkit.MarmotOptions
+import dev.ipf.marmotkit.RelayPolicyFfi
+import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
@@ -80,8 +85,28 @@ internal class FixtureSession(
         check(cleanup.all { it.isSuccess }) { "fixture account cleanup failed" }
     }
 
-    private companion object {
-        const val CLEANUP_TIMEOUT_MILLIS = 5_000L
+    companion object {
+        private const val CLEANUP_TIMEOUT_MILLIS = 5_000L
+
+        /** RC2 tries deployment servers before group and sender URLs. Keep the probes on loopback. */
+        fun mediaDeployment(blobPort: Int): MarmotDeploymentFfi =
+            marmotDeploymentWhiteNoise().copy(newGroupMediaEndpoints = listOf("http://127.0.0.1:$blobPort"))
+
+        /** Opens the host-managed runtime with the fixture's media server on startup and reopen. */
+        fun openMarmot(
+            root: File,
+            relays: List<String>,
+            blobPort: Int,
+        ): Marmot =
+            Marmot.newWithConfiguration(
+                root.absolutePath,
+                relays,
+                MarmotOptions(
+                    deployment = mediaDeployment(blobPort),
+                    relayPolicy = RelayPolicyFfi.ALLOW_LOOPBACK_RELAYS_AND_BLOBS,
+                    attachmentAcquisitionMode = AttachmentAcquisitionModeFfi.HOST_MANAGED,
+                ),
+            )
     }
 
     /** The generated session has no persisted user draft. */

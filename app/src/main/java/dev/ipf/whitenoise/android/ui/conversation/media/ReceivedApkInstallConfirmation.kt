@@ -19,6 +19,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.requestAttachmentInstallerHandoff
@@ -104,13 +105,24 @@ internal fun rememberInstallWarningAttachmentOpener(senderDisplayName: String? =
                 open(source, mediaType, fileName, persistence, dispatchGuard)
             } else {
                 val answer = CompletableDeferred<Boolean>()
+                val removeFenceListener =
+                    dispatchGuard?.removalFence?.let { fence ->
+                        AttachmentCachePublication.addMessageFenceListener {
+                            if (!fence.isCurrent()) answer.complete(false)
+                        }
+                    }
                 // One warning at a time: an unanswered earlier open is declined rather than left waiting.
                 pending?.second?.complete(false)
                 pending = fileName to answer
                 val confirmed =
                     try {
-                        answer.await()
+                        if (dispatchGuard?.allowsDispatch() == false) {
+                            false
+                        } else {
+                            answer.await() && dispatchGuard?.allowsDispatch() != false
+                        }
                     } finally {
+                        removeFenceListener?.invoke()
                         if (pending?.second === answer) pending = null
                     }
                 if (confirmed) {
