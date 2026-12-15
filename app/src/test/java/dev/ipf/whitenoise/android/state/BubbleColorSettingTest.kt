@@ -151,13 +151,16 @@ class BubbleColorSettingTest {
         assertFalse(mainPreferenceAccountKey(chatKey("account-b", "mine"), departingA))
     }
 
+    /** Overrides the sent bubble colour only in Light. */
     private fun light(mine: Long) = BubbleColors.THEME.with(BubbleTheme.Light, BubbleColorPair(mine, null))
 
+    /** Legacy key for [account]'s [side] in the shared fixture chat. */
     private fun chatKey(
         account: String,
         side: String,
     ) = "${LegacyBubbleColors.CHAT_PREFIX}$account:$GROUP:$side"
 
+    /** Two account bindings share the test chat and observe their own scoped preferences. */
     private fun appState() =
         WhiteNoiseAppState(
             context = context,
@@ -168,6 +171,7 @@ class BubbleColorSettingTest {
             profileReader = { null },
         )
 
+    /** Uses the same commit path as a real edit, with no pending UI work on Main. */
     private fun WhiteNoiseAppState.save(
         scope: SettingScope,
         value: BubbleColors,

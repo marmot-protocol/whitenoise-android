@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -31,6 +32,7 @@ import dev.ipf.whitenoise.android.state.bubbleColorsForDevice
 import dev.ipf.whitenoise.android.state.updateSetting
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
@@ -152,6 +154,26 @@ class ChatBubbleColorsScreenBehaviorTest {
         }
     }
 
+    /** Restoring the page keeps the unsaved pair only when the theme stays the same. */
+    @Test fun restoredDraftBelongsToTheOriginalTheme() {
+        val restoration = StateRestorationTester(composeRule)
+        var darkTheme = false
+        restoration.setContent {
+            WhiteNoiseTheme(darkTheme = darkTheme) {
+                ChatBubbleColorsScreen(appState = appState, onBack = {})
+            }
+        }
+        composeRule.onNode(swatch("#B91C1C", "mine")).performScrollTo().performClick()
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.onNodeWithTag(SAVE).assertIsEnabled()
+
+        composeRule.runOnIdle { darkTheme = true }
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.onNodeWithTag(DEFAULT).assertIsSelected()
+        composeRule.onNodeWithTag(SAVE).assertIsNotEnabled()
+    }
+
+    /** The currently committed device colour override. */
     private fun device(): BubbleColors? = appState.bubbleColorsForDevice().explicitValue
 
     /** Saves through the app's mutation scope, as the page does, and waits for the commit. */

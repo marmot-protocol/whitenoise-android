@@ -58,6 +58,7 @@ class ChatBubbleColorsPreviewScreenshotTest : ShotsComposeTest() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name")
     }
 
+    /** Returns the vertical position of a preview message so capture also checks reading order. */
     private fun previewTop(textRes: Int): Float =
         composeRule
             .onNodeWithText(context.getString(textRes))
@@ -84,6 +85,7 @@ class ChatBubbleColorsPreviewScreenshotTest : ShotsComposeTest() {
             it.saveSettingOnMain(BUBBLE_COLORS_SETTING, SettingScope.Device, colors)
         }
 
+    /** The account open while changing device defaults from Appearance. */
     private fun activeAccount() = ShotsFixtures.account(ACCOUNT_REF, ACCOUNT_HEX)
 
     private companion object {

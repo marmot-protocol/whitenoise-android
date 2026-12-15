@@ -9,6 +9,7 @@ internal data class BubbleColorPair(
     val mine: Long?,
     val other: Long?,
 ) {
+    /** The chosen colour for [side], or null when it uses its theme's fill. */
     fun side(side: BubbleSide): Long? = if (side == BubbleSide.Mine) mine else other
 
     /** This pair with [side] set to [argb]. */
@@ -25,6 +26,7 @@ internal data class BubbleColorPair(
 internal data class BubbleColors(
     val themes: Map<BubbleTheme, BubbleColorPair>,
 ) {
+    /** The pair for [theme], using both default fills when the theme has no entry. */
     fun pair(theme: BubbleTheme): BubbleColorPair = themes[theme] ?: NO_COLORS
 
     /** These colours with [pair] for [theme]; every other theme keeps its colours. */
@@ -44,11 +46,13 @@ internal object BubbleColorsCodec : SettingCodec<BubbleColors> {
     private const val NONE = "-"
     private const val PARTS = 3
 
+    /** Serializes only stored pairs, in the order of the app's themes. */
     override fun encode(value: BubbleColors): String =
         BubbleTheme.entries
             .mapNotNull { theme -> value.themes[theme]?.let { "${theme.id}:${hex(it.mine)}:${hex(it.other)}" } }
             .joinToString(";")
 
+    /** Rejects bad entries or duplicate themes and drops pairs that only restate the default fills. */
     override fun decode(stored: String): BubbleColors? {
         val entries = stored.split(';').filter(String::isNotEmpty).map(::entry)
         val themes = entries.mapNotNull { it?.first }
@@ -66,6 +70,7 @@ internal object BubbleColorsCodec : SettingCodec<BubbleColors> {
         return theme to BubbleColorPair(mine.getOrNull(), other.getOrNull())
     }
 
+    /** Encodes an opaque colour in lowercase hexadecimal, or `-` for a default fill. */
     private fun hex(argb: Long?): String = argb?.let { "%08x".format(Locale.ROOT, it) } ?: NONE
 
     /** A decoded side: success with null for `-`, or null when [text] is not an opaque colour. */

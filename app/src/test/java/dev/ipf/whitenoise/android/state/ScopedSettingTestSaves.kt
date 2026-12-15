@@ -23,10 +23,14 @@ internal fun <T : Any> WhiteNoiseAppState.saveSettingOnMain(
 ) {
     val save = CoroutineScope(Dispatchers.IO).async { saveSetting(key, at, value) }
     val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(SAVE_TIMEOUT_SECONDS)
-    while (!save.isCompleted) {
-        shadowOf(Looper.getMainLooper()).idle()
-        check(System.nanoTime() < deadline) { "saving ${key.id} at $at did not finish" }
-        Thread.sleep(2)
+    try {
+        while (!save.isCompleted && System.nanoTime() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(2)
+        }
+        check(save.isCompleted) { "saving ${key.id} at $at did not finish" }
+        save.getCompleted().getOrThrow()
+    } finally {
+        save.cancel()
     }
-    save.getCompleted().getOrThrow()
 }

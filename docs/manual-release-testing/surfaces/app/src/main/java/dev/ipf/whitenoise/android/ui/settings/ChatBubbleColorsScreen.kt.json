@@ -22,6 +22,15 @@
         ]
       },
       {
+        "surface": "ThemeBubbleColorsPage",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatBubbleColorsScreen.kt",
+        "anchor": "fun ThemeBubbleColorsPage(",
+        "test_ids": [
+          "SET-005",
+          "SET-108"
+        ]
+      },
+      {
         "surface": "ChatBubbleColorsScreen",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatBubbleColorsScreen.kt",
         "anchor": "fun ChatBubbleColorsScreen(",

@@ -70,10 +70,10 @@ internal fun ChatBubbleColorsScreen(
 }
 
 /**
- * One level's bubble colours for the current theme. Default follows the request's parent; picking a colour starts
- * this level's own colours from the ones shown, and Save writes both sides together. Other themes keep theirs.
+ * One level's bubble colours for the current theme. Key the page by theme so a recreated window restores only a
+ * draft for the theme it is showing.
  */
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("FunctionNaming")
 @Composable
 internal fun BubbleColorsPage(
     request: ScopedSettingEditRequest<BubbleColors>,
@@ -81,6 +81,20 @@ internal fun BubbleColorsPage(
     modifier: Modifier = Modifier,
 ) {
     val theme = currentBubbleTheme()
+    key(theme.name) {
+        ThemeBubbleColorsPage(theme, request, destination, modifier)
+    }
+}
+
+/** Saving picked colours changes this theme's pair. Saving Default clears this level's colours for every theme. */
+@Suppress("FunctionNaming", "LongMethod")
+@Composable
+private fun ThemeBubbleColorsPage(
+    theme: BubbleTheme,
+    request: ScopedSettingEditRequest<BubbleColors>,
+    destination: Any,
+    modifier: Modifier,
+) {
     val parent = request.parent.value.pair(theme)
     val initial = request.explicit?.pair(theme)
     // A new theme or stored value starts a fresh draft; local edits never leak between them.
@@ -199,6 +213,7 @@ private fun BubbleColorsDefaultRow(
     }
 }
 
+/** Commits the pair only when both pickers are valid and at least one choice changed. */
 @Suppress("FunctionNaming")
 @Composable
 private fun BubbleColorsSaveButton(
@@ -223,6 +238,7 @@ private fun BubbleColorsSaveButton(
     }
 }
 
+/** Explains filled colours in Light and Dark and border colours in AMOLED. */
 @Composable
 private fun bubbleColorsDetail(theme: BubbleTheme): String =
     if (theme == BubbleTheme.Amoled) {

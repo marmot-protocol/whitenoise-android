@@ -16,6 +16,7 @@ import dev.ipf.whitenoise.android.state.BubbleTheme
 import dev.ipf.whitenoise.android.state.ScopedSettingEditRequest
 import dev.ipf.whitenoise.android.state.ScopedSettingEditor
 import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
+import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.LocalAmoledSurfaceTheme
 
 private const val DARK_SURFACE_LUMINANCE = 0.5f
@@ -25,12 +26,14 @@ private const val DARK_SURFACE_LUMINANCE = 0.5f
  * device's page in Appearance. Its label names the current theme's colours.
  */
 internal object BubbleColorsEditor : ScopedSettingEditor<BubbleColors> {
+    /** Reports whether the current theme has any custom colours. */
     @Composable
     override fun label(value: BubbleColors): String {
         val custom = value.pair(currentBubbleTheme()) != BubbleColors.NO_COLORS
         return stringResource(if (custom) R.string.bubble_colors_custom else R.string.bubble_colors_theme)
     }
 
+    /** Opens the account or chat page and exposes its selectors in the separate dialog window during tests. */
     @Composable
     override fun Editor(request: ScopedSettingEditRequest<BubbleColors>) {
         MeasuredPlaybackDialog(
@@ -41,7 +44,7 @@ internal object BubbleColorsEditor : ScopedSettingEditor<BubbleColors> {
             BubbleColorsPage(
                 request = ScopedSettingEditRequest(request.explicit, request.parent, dismiss, request.onSelect),
                 destination = "bubble-colors",
-                modifier = Modifier.testTag("scoped_setting.${BUBBLE_COLORS.key.id}"),
+                modifier = Modifier.exposePerformanceTestTags().testTag("scoped_setting.${BUBBLE_COLORS.key.id}"),
             )
         }
     }

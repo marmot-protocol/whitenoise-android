@@ -22,12 +22,14 @@ internal object LegacyBubbleColors {
             chatKeys = ::chatKeys,
         )
 
+    /** Imports the unqualified global values as the device pair for each theme. */
     private fun importDevice(raw: Map<String, *>): LegacyImport {
         val entries = globalEntries(raw, account = "")
         val values = colors(entries)?.let { value(SettingScope.Device, it) }.orEmpty()
         return LegacyImport(values, entries.mapTo(mutableSetOf()) { it.key })
     }
 
+    /** Retains the old account and chat colours for every loaded claimant of the trimmed label. */
     private fun importOwner(
         raw: Map<String, *>,
         owner: SettingOwner,
@@ -89,6 +91,7 @@ internal object LegacyBubbleColors {
             Entry(key, "", parsed, side, raw[key].opaque())
         }
 
+    /** Matches [account]'s legacy chat sides, which applied the same colour in every theme. */
     private fun chatEntries(
         raw: Map<String, *>,
         account: String,
@@ -144,6 +147,7 @@ internal object LegacyBubbleColors {
         }
     }
 
+    /** Reads colours already imported or set at [scope], for inheriting an unset legacy side. */
     private fun stored(
         raw: Map<String, *>,
         scope: SettingScope,
@@ -152,6 +156,7 @@ internal object LegacyBubbleColors {
         return (raw[key] as? String)?.let(BubbleColorsCodec::decode)
     }
 
+    /** Encodes [colors] under the scoped store's key when [scope] is valid. */
     private fun value(
         scope: SettingScope,
         colors: BubbleColors,
@@ -160,6 +165,7 @@ internal object LegacyBubbleColors {
         return mapOf(key to BubbleColorsCodec.encode(colors))
     }
 
+    /** Legacy SharedPreferences used opaque ARGB `Long` values for bubble colours. */
     private fun Any?.opaque(): Long? = (this as? Long)?.takeIf(::isOpaqueArgb)
 
     private val BubbleTheme.id: String get() = name.lowercase(Locale.ROOT)

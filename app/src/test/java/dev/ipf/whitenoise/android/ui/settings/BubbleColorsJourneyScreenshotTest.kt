@@ -39,6 +39,7 @@ class BubbleColorsJourneyScreenshotTest {
         )
     }
 
+    /** Only Light has a custom pair in this journey. */
     private fun light(
         mine: Long?,
         other: Long?,
