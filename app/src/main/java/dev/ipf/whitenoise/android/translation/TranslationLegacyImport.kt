@@ -30,6 +30,7 @@ internal object TranslationLegacyImport {
             legacyFile = TRANSLATION_PREFERENCES_NAME,
         )
 
+    /** Imports the device's toggle and target, applying the privacy reset to the old toggle. */
     private fun importDevice(raw: Map<String, *>): LegacyImport {
         val values = mutableMapOf<String, String>()
         val retire = mutableSetOf<String>()
@@ -69,6 +70,7 @@ internal object TranslationLegacyImport {
         return LegacyImport(values, chats.retire)
     }
 
+    /** Stores [value] under the canonical key when [scope] has a valid identity. */
     private fun putValue(
         values: MutableMap<String, String>,
         scope: SettingScope,
@@ -126,6 +128,7 @@ internal object TranslationLegacyImport {
         val targets = sortedMapOf<String, LegacyTarget>()
         val retire = mutableSetOf<String>()
 
+        /** Normalizes the chat ID before collecting its mode or target. */
         fun add(
             chat: LegacyChatKey,
             key: String,
@@ -138,6 +141,7 @@ internal object TranslationLegacyImport {
             }
         }
 
+        /** Keeps Off if any case variant has it or the privacy reset is pending. */
         private fun addMode(
             group: String,
             key: String,
@@ -153,6 +157,7 @@ internal object TranslationLegacyImport {
             retire += key
         }
 
+        /** Prefers the lowercase record if multiple legacy keys name the same chat. */
         private fun addTarget(
             group: String,
             canonical: Boolean,

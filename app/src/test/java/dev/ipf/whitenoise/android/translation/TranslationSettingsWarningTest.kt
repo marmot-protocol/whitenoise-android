@@ -18,6 +18,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -96,15 +97,19 @@ class TranslationSettingsWarningTest {
         composeRule.onNodeWithTag("translation.automatic").assertIsOn()
     }
 
-    /** The chat opt-in shows the same provider warning before enabling automatic translation. */
+    /** The privacy warning precedes On even in the compact chat picker at double text size. */
     @Test
+    @Config(qualifiers = "en-w320dp-h568dp-mdpi")
     fun chatOptInAlsoShowsTheProviderWarning() {
         val state = appState()
         state.save(SettingScope.Device, enabled = false, target = "en")
         state.save(chat, enabled = false)
-        composeRule.setContent { WhiteNoiseTheme { ChatPicker(state, TRANSLATION_ENABLED) } }
-        composeRule.onNodeWithText(context.getString(R.string.translation_privacy_warning)).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.setting_on)).performClick()
+        composeRule.setContent { WhiteNoiseTheme(fontScale = 2f) { ChatPicker(state, TRANSLATION_ENABLED) } }
+        val warning = composeRule.onNodeWithText(context.getString(R.string.translation_privacy_warning))
+        val on = composeRule.onNodeWithText(context.getString(R.string.setting_on))
+        warning.assertIsDisplayed()
+        assertTrue(warning.getUnclippedBoundsInRoot().bottom <= on.getUnclippedBoundsInRoot().top)
+        on.performScrollTo().performClick()
         awaitSaved { state.translationChoiceForChat(ACCOUNT, GROUP).enabled }
     }
 
@@ -344,6 +349,7 @@ class TranslationSettingsWarningTest {
         )
     }
 
+    /** Creates the picker state with one loaded account. */
     private fun appState() =
         WhiteNoiseAppState(
             context = context,
@@ -354,6 +360,7 @@ class TranslationSettingsWarningTest {
             profileReader = { null },
         )
 
+    /** Waits for each setup value to be committed before opening a picker. */
     private fun WhiteNoiseAppState.save(
         scope: SettingScope,
         enabled: Boolean? = null,

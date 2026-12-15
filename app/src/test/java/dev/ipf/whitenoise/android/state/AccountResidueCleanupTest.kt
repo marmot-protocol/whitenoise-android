@@ -148,6 +148,7 @@ class AccountResidueCleanupTest {
             assertFalse(capture.exists())
         }
 
+    /** Wiping one account removes its translation overrides and preserves the other account's choices. */
     @Test
     fun wipeDropsTheLeavingAccountsScopedTranslationChoices() =
         runBlocking {

@@ -189,6 +189,7 @@ internal fun <T : Any> ScopedChoiceDialog(
     val defaultLabel = stringResource(R.string.setting_default_value, spec.valueLabel(parent.value))
     val defaultSpoken = defaultLabel + ", " + stringResource(settingSourceDescription(parent.source))
     val labels = spec.options.associate { it.value to stringResource(it.label) }
+    val description = spec.description?.let { stringResource(it) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     // The Default choice's spoken label already names the source, so its icon stays silent.
     val sourceCue: @Composable () -> Unit = { ScopedSourceIcon(parent.source, muted, Modifier.clearAndSetSemantics {}) }
@@ -197,7 +198,8 @@ internal fun <T : Any> ScopedChoiceDialog(
         values = listOf(null) + spec.options.map { it.value },
         selected = request.explicit,
         label = { value -> value?.let(labels::getValue) ?: defaultLabel },
-        supportingText = spec.description?.let { stringResource(it) },
+        supportingText = description.takeUnless { spec.describeBeforeChoices },
+        introductoryText = description.takeIf { spec.describeBeforeChoices },
         trailing = { value -> sourceCue.takeIf { value == null } },
         accessibilityLabel = { value -> if (value == null) defaultSpoken else null },
         onDismiss = request.onDismiss,

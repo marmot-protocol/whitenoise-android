@@ -8,6 +8,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.translation.TranslationGlobalSettingsContent
 
+/** Opens the device's translation controls from its Settings route. */
 @Composable
 internal fun TranslationSettingsScreen(
     appState: WhiteNoiseAppState,

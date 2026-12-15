@@ -27,6 +27,7 @@ internal val TRANSLATION_ENABLED =
         options = ON_OFF_OPTIONS,
         description = R.string.translation_privacy_warning,
         migration = TranslationLegacyImport.migration,
+        describeBeforeChoices = true,
     )
 
 /** The language automatic translation writes into, chosen from the reviewed catalog with [TranslationTargetEditor]. */
@@ -78,6 +79,7 @@ internal object TranslationTargetEditor : ScopedSettingEditor<String> {
         )
     }
 
+    /** Names the inherited language and speaks its source once. */
     @Composable
     private fun defaultChoice(
         request: ScopedSettingEditRequest<String>,

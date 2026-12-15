@@ -231,6 +231,7 @@ internal suspend fun ScopedSettingsStore.removeLegacyChat(
     }
 }
 
+/** Removes every present obsolete key in one write and reports a failed commit to the caller. */
 private fun SharedPreferences.removeCommitted(keys: Collection<String>) {
     val present = keys.filter(::contains)
     if (present.isEmpty()) return
