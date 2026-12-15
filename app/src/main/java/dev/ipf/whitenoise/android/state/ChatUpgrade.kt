@@ -4,7 +4,9 @@ import androidx.compose.runtime.mutableStateMapOf
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.audio.VoiceNoteKey
+import dev.ipf.whitenoise.android.notifications.ConversationVibrationPattern
 import dev.ipf.whitenoise.android.notifications.NotificationChannelWriteGuard
+import dev.ipf.whitenoise.android.notifications.NotificationProfilesState
 import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup
 import dev.ipf.whitenoise.android.notifications.conversationShortcutId
 import dev.ipf.whitenoise.android.notifications.copyUpgradedChannels
@@ -12,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * A successor id in a retired record is only a hint. Only a native read of the old id that returns a
@@ -182,6 +185,7 @@ internal class ChatUpgradeProbes(
     )
 
     private val pending = mutableMapOf<String, Pending>()
+    private val retryingDiscovery = AtomicBoolean(false)
     val verified = mutableStateMapOf<String, String>()
     var read: suspend (String, String) -> AppGroupRecordFfi = { owner, id ->
         chats.appState.marmotIo { groupDetails(owner, id).group }
@@ -202,6 +206,24 @@ internal class ChatUpgradeProbes(
     fun clear() {
         pending.clear()
         verified.clear()
+        retryingDiscovery.set(false)
+    }
+
+    /** Re-runs cold-start preference discovery for the bound account once an unavailable store recovers. */
+    fun retryDiscoveryIfNeeded() {
+        val owner = chats.appState.chatUpgradeOwner(chats.accountRef) ?: return
+        val upgrades = chats.appState.chatMuteOwner.upgrades
+        val shouldRetry =
+            upgrades.needsDiscoveryRetry(owner.label, owner) &&
+                retryingDiscovery.compareAndSet(false, true)
+        if (!shouldRetry) return
+        chats.recomputeScope.launch {
+            try {
+                chats.restoreChatUpgrades(emptyMap())
+            } finally {
+                retryingDiscovery.set(false)
+            }
+        }
     }
 
     /** A partial invitation can be projected before the replacement is joined locally. */
@@ -266,18 +288,30 @@ internal class ChatUpgradeProbes(
     }
 }
 
+/** Discovery output plus the exact immutable store snapshots inspected, so Session stays current after reloads. */
+internal data class NotificationPreferenceDiscovery(
+    val preferenceIds: Set<String>,
+    val inventory: Long,
+    val members: Set<String>,
+    val modes: ChatNotificationState,
+    val alerts: Map<String, Boolean>,
+    val vibration: Map<String, ConversationVibrationPattern>,
+    val profiles: NotificationProfilesState,
+)
+
 /** Enumerate only groups with device-specific choices, including pre-index choices where ids are known. */
 internal suspend fun WhiteNoiseAppState.chatPreferenceIds(
     owner: String,
     knownIds: Collection<String>,
+    inventoryUnavailable: () -> Unit = {},
 ): Set<String> =
     withContext(Dispatchers.IO) {
         val speech = ttsAutoReadPreferences.state.value.overrides.keys
         val spoken = speech.filter { it.substringBeforeLast('|') == owner }.map { it.substringAfterLast('|') }
-        notificationPreferenceIds(owner, knownIds) +
+        notificationPreferenceIds(owner, knownIds, inventoryUnavailable) +
             chatFolderPreferences.upgradeCandidates(owner) +
             spoken +
-            remainingChatPreferenceIds(owner)
+            remainingChatPreferenceIds(owner, inventoryUnavailable)
     }
 
 /** A headless push needs only preferences that affect notification delivery. */
@@ -285,19 +319,44 @@ internal suspend fun WhiteNoiseAppState.notificationPreferenceIds(
     owner: String,
     knownIds: Collection<String>,
     inventoryUnavailable: () -> Unit = {},
-): Set<String> =
+): Set<String> = discoverNotificationPreferences(owner, knownIds, inventoryUnavailable).preferenceIds
+
+/** Discovers notification preference ids together with the exact store snapshots used for that discovery. */
+internal suspend fun WhiteNoiseAppState.discoverNotificationPreferences(
+    owner: String,
+    knownIds: Collection<String>,
+    inventoryUnavailable: () -> Unit = {},
+): NotificationPreferenceDiscovery =
     withContext(Dispatchers.IO) {
+        val inventory = ChatUpgradeResources.revision
         memberMutePreferences.awaitReady()
-        val modes = chatMutePreferences.state.value.notificationModes
-        val modeIds = modes.keys.filter { it.substringBeforeLast('|') == owner }.map { it.substringAfterLast('|') }
+        val members = memberMutePreferences.state.value
+        val modes = chatMutePreferences.state.value
+        val alerts = conversationAlertPreferences.state.value
+        val vibration = conversationVibrationPreferences.state.value
+        val modeIds =
+            modes.notificationModes.keys
+                .filter { it.substringBeforeLast('|') == owner }
+                .map { it.substringAfterLast('|') }
+        var profiles = notificationProfiles.state.value
         val profileChats =
             runCatching {
-                notificationProfiles.allowedChatGroupIdsForAccount(owner)
+                notificationProfiles.allowedChatGroupIdsForAccount(owner) { profiles = it }
             }.onFailure { inventoryUnavailable() }.getOrDefault(emptySet())
-        memberMutePreferences.groupIdsForAccount(owner) +
-            conversationVibrationPreferences.groupIdsForAccount(owner) +
-            conversationAlertPreferences.groupIdsForAccount(owner, knownIds) +
-            modeIds + profileChats + pendingResourceIds(owner, inventoryUnavailable)
+        val preferenceIds =
+            memberMutePreferences.groupIdsForAccount(owner) +
+                conversationVibrationPreferences.groupIdsForAccount(owner) +
+                conversationAlertPreferences.groupIdsForAccount(owner, knownIds) +
+                modeIds + profileChats + pendingResourceIds(owner, inventoryUnavailable)
+        NotificationPreferenceDiscovery(
+            preferenceIds = preferenceIds,
+            inventory = inventory,
+            members = members,
+            modes = modes,
+            alerts = alerts,
+            vibration = vibration,
+            profiles = profiles,
+        )
     }
 
 /** Only pending inventory entries need a fresh native read. Completed aliases exist solely for cleanup. */
@@ -311,15 +370,24 @@ private fun WhiteNoiseAppState.pendingResourceIds(
 
 /** A restart can skip retirement. Only compare ids against complete group snapshots, never a viewport. */
 internal suspend fun ChatsController.restoreChatUpgrades(previous: Map<String, AppGroupRecordFfi>) {
-    val owner = appState.chatUpgradeOwner(accountRef) ?: return
-    if (owner.label != appState.activeAccountRef) return
+    val owner = appState.chatUpgradeOwner(accountRef)?.takeIf { it.label == appState.activeAccountRef } ?: return
     val epoch = bindEpoch
     val current = groupRecordsById
+    var inventoryUnavailable = false
     val candidates =
         withContext(Dispatchers.IO) {
-            val choices = appState.chatPreferenceIds(owner.label, previous.keys + current.keys)
+            val choices =
+                appState.chatPreferenceIds(owner.label, previous.keys + current.keys) {
+                    inventoryUnavailable = true
+                }
             (previous.keys + choices) - current.keys
         }
+    if (!isActiveBindEpoch(epoch) || appState.chatUpgradeOwner(accountRef) != owner) return
+    if (inventoryUnavailable) {
+        appState.chatMuteOwner.upgrades.noteDiscoveryUnavailable(owner)
+    } else {
+        appState.chatMuteOwner.upgrades.clearDiscoveryRetry(owner)
+    }
     for (id in candidates) {
         if (!isActiveBindEpoch(epoch) || appState.chatUpgradeOwner(accountRef) != owner) break
         readChatUpgrade(id)

@@ -3,7 +3,9 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import androidx.compose.runtime.mutableStateOf
 import dev.ipf.whitenoise.android.translation.TRANSLATION_CHAT_KEY_PREFIX
+import dev.ipf.whitenoise.android.translation.TRANSLATION_PREFERENCES_LOCK
 import dev.ipf.whitenoise.android.translation.TRANSLATION_PREFERENCES_NAME
+import dev.ipf.whitenoise.android.ui.conversation.WAVE_DISMISSAL_PREFERENCES_LOCK
 import dev.ipf.whitenoise.android.ui.conversation.WAVE_DISMISSAL_PREFERENCES_NAME
 
 /**
@@ -26,12 +28,17 @@ internal suspend fun WhiteNoiseAppState.moveRemainingChatPreferences(
 }
 
 /** Enumerates groups that hold any of the remaining device-local per-chat preferences for [owner]. */
-internal fun WhiteNoiseAppState.remainingChatPreferenceIds(owner: String): Set<String> {
+internal fun WhiteNoiseAppState.remainingChatPreferenceIds(
+    owner: String,
+    inventoryUnavailable: () -> Unit = {},
+): Set<String> {
     val hiddenIds =
-        MessageHidePreferences
-            .accountKeyPrefix(owner)
-            ?.let(hiddenMessagesStore::groupIdsForAccount)
-            .orEmpty()
+        runCatching {
+            MessageHidePreferences
+                .accountKeyPrefix(owner)
+                ?.let(hiddenMessagesStore::groupIdsForAccount)
+                .orEmpty()
+        }.onFailure { inventoryUnavailable() }.getOrDefault(emptySet())
     return BubbleColorPreferences.chatGroupIds(preferences, owner) +
         LongMessageCollapsePreferences.chatGroupIds(preferences, owner) +
         WideGroupMessagesPreferences.chatGroupIds(preferences, owner) +
@@ -58,15 +65,18 @@ private fun WhiteNoiseAppState.moveChatBubbleColorSide(
     val oldKey = BubbleColorPreferences.chatKey(account, previousId, side)
     val newKey = BubbleColorPreferences.chatKey(account, target, side)
     val movable = oldKey != null && newKey != null && oldKey != newKey
-    if (!movable || !preferences.contains(oldKey)) return
-    val oldColor = BubbleColorPreferences.readChatColor(preferences, account, previousId, side)
-    val hasNew = preferences.contains(newKey)
-    val editor = preferences.edit().remove(oldKey)
-    if (!hasNew && oldColor != null) editor.putLong(newKey, oldColor)
-    check(editor.commit()) { "bubble color move not saved" }
-    chatBubbleColors.remove(oldKey)
-    if (!hasNew && oldColor != null) {
-        chatBubbleColors.getOrPut(newKey) { mutableStateOf(oldColor) }.value = oldColor
+    if (!movable) return
+    synchronized(chatBubbleColorMutationLock) {
+        if (!preferences.contains(oldKey)) return
+        val oldColor = BubbleColorPreferences.readChatColor(preferences, account, previousId, side)
+        val hasNew = preferences.contains(newKey)
+        val editor = preferences.edit().remove(oldKey)
+        if (!hasNew && oldColor != null) editor.putLong(newKey, oldColor)
+        check(editor.commit()) { "bubble color move not saved" }
+        chatBubbleColors.remove(oldKey)
+        if (!hasNew && oldColor != null) {
+            chatBubbleColors.getOrPut(newKey) { mutableStateOf(oldColor) }.value = oldColor
+        }
     }
 }
 
@@ -86,22 +96,24 @@ internal fun moveWaveHiDismissals(
     val preferences =
         context.applicationContext.getSharedPreferences(WAVE_DISMISSAL_PREFERENCES_NAME, Context.MODE_PRIVATE)
     val prefix = "${account.length}:$account:"
-    val matching =
-        preferences.all.entries.filter { (key, _) ->
-            key.startsWith(prefix) &&
-                key.removePrefix(prefix).let { rest ->
-                    rest.contains(':') && rest.substringBefore(':').equals(previousId, ignoreCase = true)
-                }
+    synchronized(WAVE_DISMISSAL_PREFERENCES_LOCK) {
+        val matching =
+            preferences.all.entries.filter { (key, _) ->
+                key.startsWith(prefix) &&
+                    key.removePrefix(prefix).let { rest ->
+                        rest.contains(':') && rest.substringBefore(':').equals(previousId, ignoreCase = true)
+                    }
+            }
+        if (matching.isEmpty()) return
+        val editor = preferences.edit()
+        matching.forEach { (oldKey, value) ->
+            val messageId = oldKey.removePrefix(prefix).substringAfter(':')
+            val newKey = "$prefix$currentId:$messageId"
+            if ((value as? Boolean) == true && !preferences.contains(newKey)) editor.putBoolean(newKey, true)
+            editor.remove(oldKey)
         }
-    if (matching.isEmpty()) return
-    val editor = preferences.edit()
-    matching.forEach { (oldKey, value) ->
-        val messageId = oldKey.removePrefix(prefix).substringAfter(':')
-        val newKey = "$prefix$currentId:$messageId"
-        if ((value as? Boolean) == true && !preferences.contains(newKey)) editor.putBoolean(newKey, true)
-        editor.remove(oldKey)
+        check(editor.commit()) { "wave dismissal move not saved" }
     }
-    check(editor.commit()) { "wave dismissal move not saved" }
 }
 
 /** Returns group IDs with stored wave-hi dismissal entries for [account]. */
@@ -113,12 +125,14 @@ internal fun waveHiDismissalGroupIds(
     val preferences =
         context.applicationContext.getSharedPreferences(WAVE_DISMISSAL_PREFERENCES_NAME, Context.MODE_PRIVATE)
     val prefix = "${account.length}:$account:"
-    return preferences.all.keys
-        .filter { it.startsWith(prefix) }
-        .mapNotNullTo(mutableSetOf()) { key ->
-            val rest = key.removePrefix(prefix)
-            rest.substringBefore(':', "").takeIf { rest.contains(':') && it.isNotBlank() }
-        }
+    return synchronized(WAVE_DISMISSAL_PREFERENCES_LOCK) {
+        preferences.all.keys
+            .filter { it.startsWith(prefix) }
+            .mapNotNullTo(mutableSetOf()) { key ->
+                val rest = key.removePrefix(prefix)
+                rest.substringBefore(':', "").takeIf { rest.contains(':') && it.isNotBlank() }
+            }
+    }
 }
 
 /** Moves per-chat translation override, incoming target and outgoing target across an MLS group upgrade. */
@@ -137,22 +151,24 @@ internal fun moveTranslationChoices(
     val preferences =
         context.applicationContext.getSharedPreferences(TRANSLATION_PREFERENCES_NAME, Context.MODE_PRIVATE)
     val prefix = "$TRANSLATION_CHAT_KEY_PREFIX${account.length}:$account:"
-    val matching =
-        preferences.all.entries.filter { (key, _) ->
-            key.startsWith(prefix) &&
-                translationChatGroupAndSuffix(key.removePrefix(prefix))
-                    ?.first
-                    ?.equals(previousId, ignoreCase = true) == true
+    synchronized(TRANSLATION_PREFERENCES_LOCK) {
+        val matching =
+            preferences.all.entries.filter { (key, _) ->
+                key.startsWith(prefix) &&
+                    translationChatGroupAndSuffix(key.removePrefix(prefix))
+                        ?.first
+                        ?.equals(previousId, ignoreCase = true) == true
+            }
+        if (matching.isEmpty()) return
+        val editor = preferences.edit()
+        matching.forEach { (oldKey, value) ->
+            val suffix = translationChatGroupAndSuffix(oldKey.removePrefix(prefix))?.second.orEmpty()
+            val newKey = "$prefix$currentId$suffix"
+            if (!preferences.contains(newKey) && value is String) editor.putString(newKey, value)
+            editor.remove(oldKey)
         }
-    if (matching.isEmpty()) return
-    val editor = preferences.edit()
-    matching.forEach { (oldKey, value) ->
-        val suffix = translationChatGroupAndSuffix(oldKey.removePrefix(prefix))?.second.orEmpty()
-        val newKey = "$prefix$currentId$suffix"
-        if (!preferences.contains(newKey) && value is String) editor.putString(newKey, value)
-        editor.remove(oldKey)
+        check(editor.commit()) { "translation choice move not saved" }
     }
-    check(editor.commit()) { "translation choice move not saved" }
 }
 
 /** Returns group IDs with any per-chat translation preference stored for [account]. */
@@ -164,9 +180,11 @@ internal fun translationChoiceGroupIds(
     val preferences =
         context.applicationContext.getSharedPreferences(TRANSLATION_PREFERENCES_NAME, Context.MODE_PRIVATE)
     val prefix = "$TRANSLATION_CHAT_KEY_PREFIX${account.length}:$account:"
-    return preferences.all.keys
-        .filter { it.startsWith(prefix) }
-        .mapNotNullTo(mutableSetOf()) { key -> translationChatGroupAndSuffix(key.removePrefix(prefix))?.first }
+    return synchronized(TRANSLATION_PREFERENCES_LOCK) {
+        preferences.all.keys
+            .filter { it.startsWith(prefix) }
+            .mapNotNullTo(mutableSetOf()) { key -> translationChatGroupAndSuffix(key.removePrefix(prefix))?.first }
+    }
 }
 
 private fun translationChatGroupAndSuffix(rest: String): Pair<String, String>? {

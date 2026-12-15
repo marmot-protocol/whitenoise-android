@@ -1,9 +1,12 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import android.content.SharedPreferences
+import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.media.sandbox.installLocalStoreTestKeys
 import dev.ipf.whitenoise.android.notifications.NotificationProfile
 import dev.ipf.whitenoise.android.notifications.NotificationProfileChat
+import dev.ipf.whitenoise.android.notifications.NotificationProfilePreferences
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.ACCOUNT
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.OTHER_ACCOUNT
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.appState
@@ -11,6 +14,8 @@ import dev.ipf.whitenoise.android.translation.TranslationOverride
 import dev.ipf.whitenoise.android.translation.TranslationPreferences
 import dev.ipf.whitenoise.android.ui.conversation.WAVE_DISMISSAL_PREFERENCES_NAME
 import dev.ipf.whitenoise.android.ui.conversation.loadWaveHiDismissal
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,7 +24,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.security.ProviderException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import javax.crypto.SecretKey
+import javax.crypto.spec.SecretKeySpec
+import kotlin.concurrent.thread
 
 /** Verifies all remaining device-local per-chat preferences survive MLS group upgrades (#5402). */
 @RunWith(RobolectricTestRunner::class)
@@ -178,6 +192,186 @@ class ChatUpgradeLocalPreferencesTest {
                 app.notificationProfiles.state.value.profiles
                     .single { it.id == "retry-profile" }
             assertTrue(NotificationProfileChat(ACCOUNT, head) in profile.allowedChats)
+        }
+
+    @Test
+    fun recoveredNotificationProfileReconcilesBeforeFirstSuccessorNotification() =
+        runTest {
+            val failKey = AtomicBoolean(false)
+            val context = RuntimeEnvironment.getApplication()
+            try {
+                NotificationProfilePreferences.installKeyProvider(toggleableKeyProvider(failKey))
+                val seeder = NotificationProfilePreferences(context)
+                assertTrue(
+                    seeder.save(
+                        NotificationProfile(
+                            id = "work-profile",
+                            name = "Work",
+                            allowedChats = setOf(NotificationProfileChat(ACCOUNT, old)),
+                            allowMentions = false,
+                            schedule = null,
+                            createdAtMs = 1L,
+                        ),
+                    ),
+                )
+                assertTrue(seeder.turnOn("work-profile", untilMs = null))
+
+                failKey.set(true)
+                val restarted = appState()
+                val profilesState = restarted.notificationProfiles.state.value
+                assertTrue(profilesState.profiles.isEmpty())
+
+                failKey.set(false)
+                restarted.prepareChatPreferences(ACCOUNT, head) { _, id -> if (id == old) head else null }
+
+                val active = checkNotNull(restarted.notificationProfiles.active())
+                val work = active.profile
+                assertEquals("work-profile", work.id)
+                assertFalse(NotificationProfileChat(ACCOUNT, old) in work.allowedChats)
+                assertTrue(NotificationProfileChat(ACCOUNT, head) in work.allowedChats)
+            } finally {
+                installLocalStoreTestKeys()
+            }
+        }
+
+    @Test
+    fun coldStartHiddenMessageKeystoreFailurePropagatesAndRetriesWhenStoreRecovers() =
+        runTest {
+            val app = appState()
+            val owner = checkNotNull(app.chatUpgradeOwner(ACCOUNT))
+            assertTrue(app.hideMessageForMe(ACCOUNT, old, hiddenOld))
+            val successor = InviteAcceptanceTestData.group(false, null).copy(groupIdHex = head)
+            val chats = ChatsController(app, ACCOUNT) { _, _ -> emptyList() }
+            app.attachChatsController(chats)
+            try {
+                chats.groupRecordsById = mapOf(head to successor)
+                chats.upgrades.read = { _, id ->
+                    if (id == old) successor else InviteAcceptanceTestData.group(false, null).copy(groupIdHex = id)
+                }
+                val prefix = checkNotNull(MessageHidePreferences.accountKeyPrefix(ACCOUNT))
+                try {
+                    MessageHideSecureStore.installKeyProvider(failingKeyProvider())
+                    assertTrue(runCatching { app.hiddenMessagesStore.groupIdsForAccount(prefix) }.isFailure)
+                    chats.restoreChatUpgrades(emptyMap())
+                    assertTrue(app.chatMuteOwner.upgrades.needsDiscoveryRetry(ACCOUNT, owner))
+                } finally {
+                    installLocalStoreTestKeys()
+                }
+
+                // Reading the now-readable store triggers cold-start discovery retry for the same account.
+                app.hiddenMessageIdsInGroup(ACCOUNT, head)
+                awaitOnMainLooper { hiddenOld in app.hiddenMessageIdsInGroup(ACCOUNT, head) }
+                assertFalse(app.chatMuteOwner.upgrades.needsDiscoveryRetry(ACCOUNT, owner))
+                assertEquals(setOf(hiddenOld), app.hiddenMessageIdsInGroup(ACCOUNT, head))
+                assertTrue(app.hiddenMessageIdsInGroup(ACCOUNT, old).isEmpty())
+            } finally {
+                app.attachChatsController(null)
+                chats.onCleared()
+            }
+        }
+
+    @Test
+    fun moveHiddenMessagesRepublishesAlreadyPublishedSuccessorConversationTimeline() =
+        runTest {
+            val app = appState()
+            assertTrue(app.hideMessageForMe(ACCOUNT, old, hiddenOld))
+            val successor = InviteAcceptanceTestData.group(false, null).copy(groupIdHex = head)
+            val visibleId = "3333333333333333"
+            val controller = ConversationController(appState = app, initialGroup = successor)
+            app.attachConversationController(controller)
+            try {
+                val page =
+                    TimelinePageFfi(
+                        messages =
+                            listOf(
+                                stateBTimelineRecord().copy(messageIdHex = hiddenOld, groupIdHex = head),
+                                stateBTimelineRecord().copy(
+                                    messageIdHex = visibleId,
+                                    groupIdHex = head,
+                                    timelineAt = 2uL,
+                                ),
+                            ),
+                        hasMoreBefore = false,
+                        hasMoreAfter = false,
+                    )
+                controller.testRefreshCurrentTimeline(ACCOUNT) { page }
+                assertEquals(listOf(hiddenOld, visibleId), controller.timeline.map { it.record.messageIdHex })
+
+                val moveJob = async(Dispatchers.Default) { app.moveHiddenMessagesForGroup(ACCOUNT, old, head) }
+                awaitOnMainLooper { moveJob.isCompleted }
+                moveJob.await()
+                assertEquals(listOf(visibleId), controller.timeline.map { it.record.messageIdHex })
+            } finally {
+                app.detachConversationController(controller)
+                controller.onCleared()
+            }
+        }
+
+    @Test
+    fun concurrentSettingsWriteDuringWideGroupMoveNeverLosesNewerSuccessorChoice() {
+        val context = RuntimeEnvironment.getApplication().applicationContext
+        val backing = context.getSharedPreferences("wide-lock-test", Context.MODE_PRIVATE)
+        backing.edit().clear().commit()
+        val oldKey = checkNotNull(WideGroupMessagesPreferences.chatKey(ACCOUNT, old))
+        val newKey = checkNotNull(WideGroupMessagesPreferences.chatKey(ACCOUNT, head))
+        backing.edit().putBoolean(oldKey, true).commit()
+
+        val moveEnteredCheck = CountDownLatch(1)
+        val allowMoveToProceed = CountDownLatch(1)
+        val wrapped =
+            object : SharedPreferences by backing {
+                override fun contains(key: String?): Boolean {
+                    val present = backing.contains(key)
+                    if (key == newKey) {
+                        moveEnteredCheck.countDown()
+                        assertTrue(allowMoveToProceed.await(5, TimeUnit.SECONDS))
+                    }
+                    return present
+                }
+            }
+        val state = WideGroupMessagesState(ScopedCacheRegistry(), wrapped, maxEntries = 16)
+        val moveThread = thread { state.moveGroup(ACCOUNT, old, head) }
+        assertTrue(moveEnteredCheck.await(5, TimeUnit.SECONDS))
+
+        val writerFinished = CountDownLatch(1)
+        val writeThread =
+            thread {
+                state.updateOverride(ACCOUNT, head, WideGroupMessagesOverride.OFF)
+                writerFinished.countDown()
+            }
+        // Writer must wait on the shared mutation lock instead of racing between contains(newKey) and commit().
+        assertFalse(writerFinished.await(150, TimeUnit.MILLISECONDS))
+        allowMoveToProceed.countDown()
+        moveThread.join(5_000L)
+        writeThread.join(5_000L)
+        assertTrue(writerFinished.await(1, TimeUnit.SECONDS))
+        assertEquals(WideGroupMessagesOverride.OFF, state.overrideFor(ACCOUNT, head))
+        assertEquals(WideGroupMessagesOverride.OFF, WideGroupMessagesPreferences.readOverrideByKey(backing, newKey))
+    }
+
+    private fun awaitOnMainLooper(condition: () -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (!condition()) {
+            shadowOf(RuntimeEnvironment.getApplication().mainLooper).idle()
+            if (condition()) return
+            assertTrue("Timed out waiting for main looper condition", System.nanoTime() < deadline)
+            Thread.sleep(10L)
+        }
+    }
+
+    private fun failingKeyProvider(): SecureStoreKeyProvider =
+        object : SecureStoreKeyProvider {
+            override fun secretKey(): Nothing = throw ProviderException("locked")
+        }
+
+    private fun toggleableKeyProvider(fail: AtomicBoolean): SecureStoreKeyProvider =
+        object : SecureStoreKeyProvider {
+            private val key = SecretKeySpec(ByteArray(32) { (41 + it).toByte() }, "AES")
+
+            override fun secretKey(): SecretKey {
+                if (fail.get()) throw ProviderException("locked")
+                return key
+            }
         }
 
     private suspend fun seedAllEightStores(

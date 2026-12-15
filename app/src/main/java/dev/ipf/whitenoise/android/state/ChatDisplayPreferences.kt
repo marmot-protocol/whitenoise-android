@@ -89,6 +89,8 @@ internal class LongMessageCollapseState(
     private val preferences: SharedPreferences,
     maxEntries: Int,
 ) {
+    private val mutationLock = Any()
+
     private val values =
         ScopedCache<String, MutableState<Boolean>>(
             registry = registry,
@@ -102,10 +104,12 @@ internal class LongMessageCollapseState(
         groupIdHex: String,
     ): Boolean {
         val key = LongMessageCollapsePreferences.preferenceKey(accountRef, groupIdHex) ?: return true
-        return values
-            .getOrPut(key) {
-                mutableStateOf(LongMessageCollapsePreferences.readCollapseLongMessagesByKey(preferences, key))
-            }.value
+        return synchronized(mutationLock) {
+            values
+                .getOrPut(key) {
+                    mutableStateOf(LongMessageCollapsePreferences.readCollapseLongMessagesByKey(preferences, key))
+                }.value
+        }
     }
 
     fun updateCollapseLongMessages(
@@ -114,8 +118,10 @@ internal class LongMessageCollapseState(
         enabled: Boolean,
     ) {
         val key = LongMessageCollapsePreferences.preferenceKey(accountRef, groupIdHex) ?: return
-        values.getOrPut(key) { mutableStateOf(enabled) }.value = enabled
-        LongMessageCollapsePreferences.writeCollapseLongMessagesByKey(preferences, key, enabled)
+        synchronized(mutationLock) {
+            values.getOrPut(key) { mutableStateOf(enabled) }.value = enabled
+            LongMessageCollapsePreferences.writeCollapseLongMessagesByKey(preferences, key, enabled)
+        }
     }
 
     fun moveGroup(
@@ -126,13 +132,16 @@ internal class LongMessageCollapseState(
         val oldKey = LongMessageCollapsePreferences.preferenceKey(accountRef, previousId)
         val newKey = LongMessageCollapsePreferences.preferenceKey(accountRef, currentId)
         val movable = oldKey != null && newKey != null && oldKey != newKey
-        if (!movable || !preferences.contains(oldKey)) return
-        val oldValue = LongMessageCollapsePreferences.readCollapseLongMessagesByKey(preferences, oldKey)
-        val hasNew = preferences.contains(newKey)
-        val editor = preferences.edit().remove(oldKey)
-        if (!hasNew) editor.putBoolean(newKey, oldValue)
-        check(editor.commit()) { "long-message collapse move not saved" }
-        values.remove(oldKey)
-        if (!hasNew) values.getOrPut(newKey) { mutableStateOf(oldValue) }.value = oldValue
+        if (!movable) return
+        synchronized(mutationLock) {
+            if (!preferences.contains(oldKey)) return
+            val oldValue = LongMessageCollapsePreferences.readCollapseLongMessagesByKey(preferences, oldKey)
+            val hasNew = preferences.contains(newKey)
+            val editor = preferences.edit().remove(oldKey)
+            if (!hasNew) editor.putBoolean(newKey, oldValue)
+            check(editor.commit()) { "long-message collapse move not saved" }
+            values.remove(oldKey)
+            if (!hasNew) values.getOrPut(newKey) { mutableStateOf(oldValue) }.value = oldValue
+        }
     }
 }

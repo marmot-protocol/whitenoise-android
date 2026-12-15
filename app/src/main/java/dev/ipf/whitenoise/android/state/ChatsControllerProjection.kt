@@ -43,6 +43,7 @@ internal fun ChatsController.foldGroup(
         }
         // Local projections can combine a roster's LEFT with an older leave-request flag.
         syncVoiceTranscriptionMembership(folded)
+        upgrades.retryDiscoveryIfNeeded()
         chatRowsByGroup[chatRowKey(record.groupIdHex)]?.let { settleInvitationFromMdk(it) }
     }
     val invalidated = invalidateMembers && invalidateMemberCacheForGroup(record.groupIdHex)

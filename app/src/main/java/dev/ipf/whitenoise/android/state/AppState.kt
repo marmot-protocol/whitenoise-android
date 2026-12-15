@@ -1766,7 +1766,7 @@ class WhiteNoiseAppState private constructor(
 
     internal val attachedChatList = AttachedChatList(draftStore)
     internal val chatsController: ChatsController? get() = attachedChatList.controller
-    private val conversationControllers = MountedConversationControllers()
+    internal val conversationControllers = MountedConversationControllers()
 
     val activeAccount: AccountSummaryFfi?
         get() = activeAccountRef?.let { ref -> accounts.firstOrNull { it.label == ref } }

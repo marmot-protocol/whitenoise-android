@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 internal const val TRANSLATION_PREFERENCES_NAME = "translation_choices"
+internal val TRANSLATION_PREFERENCES_LOCK = Any()
 
 /** Per-chat keys are `chat:<account length>:<account>:<group>`, plus `:target` and `:outgoing` variants. */
 internal const val TRANSLATION_CHAT_KEY_PREFIX = "chat:"
@@ -48,16 +49,18 @@ internal class TranslationPreferences(
 
     /** Earlier previews enabled automatic translation without the provider logging notice. */
     private fun resetLegacyAutomaticChoices() {
-        val noticeVersion = runCatching { preferences.getInt(PRIVACY_NOTICE_VERSION, 0) }.getOrDefault(0)
-        if (noticeVersion >= CURRENT_PRIVACY_NOTICE) return
-        val edit = preferences.edit().putInt(PRIVACY_NOTICE_VERSION, CURRENT_PRIVACY_NOTICE)
-        if (preferences.contains("global")) edit.putBoolean("global", false)
-        preferences.all.forEach { (key, value) ->
-            if (key.startsWith("chat:") && !key.endsWith(":target") && value == TranslationOverride.ON.name) {
-                edit.putString(key, TranslationOverride.OFF.name)
+        synchronized(TRANSLATION_PREFERENCES_LOCK) {
+            val noticeVersion = runCatching { preferences.getInt(PRIVACY_NOTICE_VERSION, 0) }.getOrDefault(0)
+            if (noticeVersion >= CURRENT_PRIVACY_NOTICE) return
+            val edit = preferences.edit().putInt(PRIVACY_NOTICE_VERSION, CURRENT_PRIVACY_NOTICE)
+            if (preferences.contains("global")) edit.putBoolean("global", false)
+            preferences.all.forEach { (key, value) ->
+                if (key.startsWith("chat:") && !key.endsWith(":target") && value == TranslationOverride.ON.name) {
+                    edit.putString(key, TranslationOverride.OFF.name)
+                }
             }
+            edit.apply()
         }
-        edit.apply()
     }
 
     fun close() {
@@ -125,10 +128,12 @@ internal class TranslationPreferences(
         group: String,
         override: TranslationOverride,
     ) {
-        val edit = preferences.edit()
         val key = key(account, group)
-        if (override == TranslationOverride.INHERIT) edit.remove(key) else edit.putString(key, override.name)
-        edit.apply()
+        synchronized(TRANSLATION_PREFERENCES_LOCK) {
+            val edit = preferences.edit()
+            if (override == TranslationOverride.INHERIT) edit.remove(key) else edit.putString(key, override.name)
+            edit.apply()
+        }
     }
 
     /** Saves a reviewed target for one chat, or null to inherit the global target again. */
@@ -139,9 +144,11 @@ internal class TranslationPreferences(
     ) {
         require(target == null || OfflineTranslatorLanguageCatalog.supportsTarget(target))
         val key = key(account, group) + ":target"
-        val edit = preferences.edit()
-        if (target == null) edit.remove(key) else edit.putString(key, target)
-        edit.apply()
+        synchronized(TRANSLATION_PREFERENCES_LOCK) {
+            val edit = preferences.edit()
+            if (target == null) edit.remove(key) else edit.putString(key, target)
+            edit.apply()
+        }
     }
 
     /**
@@ -162,7 +169,10 @@ internal class TranslationPreferences(
         target: String,
     ) {
         require(OfflineTranslatorLanguageCatalog.supportsTarget(target))
-        preferences.edit().putString(key(account, group) + OUTGOING_SUFFIX, target).apply()
+        val key = key(account, group) + OUTGOING_SUFFIX
+        synchronized(TRANSLATION_PREFERENCES_LOCK) {
+            preferences.edit().putString(key, target).apply()
+        }
     }
 
     /**

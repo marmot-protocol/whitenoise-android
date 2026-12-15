@@ -180,10 +180,15 @@ internal class NotificationProfilePreferences(
     }
 
     /** Returns normalized group IDs referenced by any profile's allowed-chats list for [account]. */
-    fun allowedChatGroupIdsForAccount(account: String): Set<String> =
+    fun allowedChatGroupIdsForAccount(
+        account: String,
+        onSnapshot: (NotificationProfilesState) -> Unit = {},
+    ): Set<String> =
         synchronized(mutationLock) {
             check(ensureLoadedLocked()) { "notification profiles unavailable" }
-            _state.value.profiles.flatMapTo(mutableSetOf()) { profile ->
+            val snapshot = _state.value
+            onSnapshot(snapshot)
+            snapshot.profiles.flatMapTo(mutableSetOf()) { profile ->
                 profile.allowedChats
                     .filter { it.accountRef == account }
                     .map { it.groupIdHex }

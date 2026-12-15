@@ -5,6 +5,7 @@ import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.media.PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME
 import dev.ipf.whitenoise.android.media.REMOTE_GIPHY_AUTO_LOAD_PREFERENCES_NAME
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -67,7 +68,7 @@ class ChatUpgradePreferenceCoverageTest {
             "whitenoise.chat_mute" to
                 Decision.Migrated(
                     "chatMutePreferences.moveNotifyMode(account, previousId, target)",
-                    "chatMutePreferences.state.value.notificationModes",
+                    "chatMutePreferences.state.value",
                 ),
             "whitenoise.contact_details.keystore" to Decision.NotPerChat("per-contact private nicknames and notes"),
             "whitenoise.conversation_alerts" to
@@ -167,15 +168,23 @@ class ChatUpgradePreferenceCoverageTest {
 
     @Test
     fun everyAccountPreferenceFileInAccountResidueCoverageHasAnUpgradeDecision() {
-        val residueSource =
-            appModuleSource("src/test/java/dev/ipf/whitenoise/android/state/AccountResidueCoverageTest.kt")
-        val discovered = parseNonDevicePreferenceFiles(residueSource)
+        val discovered = accountScopedPreferenceFiles(AccountResidueCoverageTest().preferenceFiles)
         assertEquals(
             "Classify every new account-scoped preference file for MLS chat upgrades in ChatUpgrade",
             preferenceFiles.keys.toSortedSet(),
             discovered,
         )
         assertEvidence(preferenceFiles)
+    }
+
+    @Test
+    fun namedConstantAccountStoreIsNotSkippedByUpgradeCoverageRegistry() {
+        val augmented =
+            AccountResidueCoverageTest().preferenceFiles +
+                (NAMED_CONSTANT_TEST_STORE to AccountResidueCoverageTest.Decision.Registry("custom.removeAccounts("))
+        val discovered = accountScopedPreferenceFiles(augmented)
+        assertTrue(NAMED_CONSTANT_TEST_STORE in discovered)
+        assertFalse(NAMED_CONSTANT_TEST_STORE in preferenceFiles)
     }
 
     @Test
@@ -197,12 +206,20 @@ class ChatUpgradePreferenceCoverageTest {
         )
         assertTrue(
             "chatPreferenceIds must include remainingChatPreferenceIds",
-            "remainingChatPreferenceIds(owner)" in upgrade.functionBody("chatPreferenceIds"),
+            "remainingChatPreferenceIds(owner, inventoryUnavailable)" in upgrade.functionBody("chatPreferenceIds"),
+        )
+        val notificationIdsDecl =
+            upgrade
+                .substringAfter("fun WhiteNoiseAppState.notificationPreferenceIds(")
+                .substringBefore("internal suspend fun WhiteNoiseAppState.discoverNotificationPreferences(")
+        assertTrue(
+            "notificationPreferenceIds must delegate to discoverNotificationPreferences",
+            "discoverNotificationPreferences(owner, knownIds, inventoryUnavailable)" in notificationIdsDecl,
         )
         assertTrue(
-            "notificationPreferenceIds must include notificationProfiles.allowedChatGroupIdsForAccount",
+            "discoverNotificationPreferences must include notificationProfiles.allowedChatGroupIdsForAccount",
             "notificationProfiles.allowedChatGroupIdsForAccount(owner)" in
-                upgrade.functionBody("notificationPreferenceIds"),
+                upgrade.functionBody("discoverNotificationPreferences"),
         )
     }
 
@@ -216,6 +233,7 @@ class ChatUpgradePreferenceCoverageTest {
         val candidateBodies =
             upgrade.functionBody("chatPreferenceIds") + "\n" +
                 upgrade.functionBody("notificationPreferenceIds") + "\n" +
+                upgrade.functionBody("discoverNotificationPreferences") + "\n" +
                 local.functionBody("remainingChatPreferenceIds") + "\n" +
                 resources
         decisions.forEach { (store, decision) ->
@@ -232,24 +250,14 @@ class ChatUpgradePreferenceCoverageTest {
         }
     }
 
-    private fun parseNonDevicePreferenceFiles(residueSource: String): Set<String> {
-        val start = residueSource.indexOf("private val preferenceFiles")
-        val end = residueSource.indexOf("private val forwarders", start)
-        require(start >= 0 && end > start) { "preferenceFiles table not found in AccountResidueCoverageTest" }
-        val block = residueSource.substring(start, end)
-        val constants =
-            mapOf(
-                "PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME" to PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME,
-                "REMOTE_GIPHY_AUTO_LOAD_PREFERENCES_NAME" to REMOTE_GIPHY_AUTO_LOAD_PREFERENCES_NAME,
-            )
-        val constGroup = "(PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME|REMOTE_GIPHY_AUTO_LOAD_PREFERENCES_NAME)"
-        val entryPattern = Regex("""(?:"([^"]+)"|$constGroup)\s+to\s+Decision\.(\w+)""")
-        return entryPattern
-            .findAll(block)
-            .mapNotNull { match ->
-                val name = match.groupValues[1].ifEmpty { constants.getValue(match.groupValues[2]) }
-                val kind = match.groupValues[3]
-                name.takeUnless { kind == "Device" || kind == "ByKey" }
-            }.toSortedSet()
+    private fun accountScopedPreferenceFiles(registry: Map<String, AccountResidueCoverageTest.Decision>): Set<String> =
+        registry
+            .filterValues {
+                it !is AccountResidueCoverageTest.Decision.Device && it !is AccountResidueCoverageTest.Decision.ByKey
+            }.keys
+            .toSortedSet()
+
+    private companion object {
+        const val NAMED_CONSTANT_TEST_STORE = "whitenoise.named_constant_probe"
     }
 }

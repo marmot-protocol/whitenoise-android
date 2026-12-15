@@ -17,6 +17,8 @@ internal class WideGroupMessagesState(
     )
         private set
 
+    private val mutationLock = Any()
+
     private val overrides =
         ScopedCache<String, MutableState<WideGroupMessagesOverride?>>(
             registry = registry,
@@ -38,10 +40,12 @@ internal class WideGroupMessagesState(
         groupIdHex: String,
     ): WideGroupMessagesOverride? {
         val key = WideGroupMessagesPreferences.chatKey(accountRef, groupIdHex) ?: return null
-        return overrides
-            .getOrPut(key) {
-                mutableStateOf(WideGroupMessagesPreferences.readOverrideByKey(preferences, key))
-            }.value
+        return synchronized(mutationLock) {
+            overrides
+                .getOrPut(key) {
+                    mutableStateOf(WideGroupMessagesPreferences.readOverrideByKey(preferences, key))
+                }.value
+        }
     }
 
     /** Updates and persists the per-group override; null clears it so the group follows the global default. */
@@ -51,8 +55,10 @@ internal class WideGroupMessagesState(
         override: WideGroupMessagesOverride?,
     ) {
         val key = WideGroupMessagesPreferences.chatKey(accountRef, groupIdHex) ?: return
-        overrides.getOrPut(key) { mutableStateOf(override) }.value = override
-        WideGroupMessagesPreferences.writeOverrideByKey(preferences, key, override)
+        synchronized(mutationLock) {
+            overrides.getOrPut(key) { mutableStateOf(override) }.value = override
+            WideGroupMessagesPreferences.writeOverrideByKey(preferences, key, override)
+        }
     }
 
     /** Returns whether wide group messages are active for [accountRef] in [groupIdHex]. */
@@ -73,17 +79,20 @@ internal class WideGroupMessagesState(
         val oldKey = WideGroupMessagesPreferences.chatKey(accountRef, previousId)
         val newKey = WideGroupMessagesPreferences.chatKey(accountRef, currentId)
         val movable = oldKey != null && newKey != null && oldKey != newKey
-        if (!movable || !preferences.contains(oldKey)) return
-        val oldOverride = WideGroupMessagesPreferences.readOverrideByKey(preferences, oldKey)
-        val hasNew = preferences.contains(newKey)
-        val editor = preferences.edit().remove(oldKey)
-        if (!hasNew && oldOverride != null) {
-            editor.putBoolean(newKey, oldOverride == WideGroupMessagesOverride.ON)
-        }
-        check(editor.commit()) { "wide group messages move not saved" }
-        overrides.remove(oldKey)
-        if (!hasNew && oldOverride != null) {
-            overrides.getOrPut(newKey) { mutableStateOf(oldOverride) }.value = oldOverride
+        if (!movable) return
+        synchronized(mutationLock) {
+            if (!preferences.contains(oldKey)) return
+            val oldOverride = WideGroupMessagesPreferences.readOverrideByKey(preferences, oldKey)
+            val hasNew = preferences.contains(newKey)
+            val editor = preferences.edit().remove(oldKey)
+            if (!hasNew && oldOverride != null) {
+                editor.putBoolean(newKey, oldOverride == WideGroupMessagesOverride.ON)
+            }
+            check(editor.commit()) { "wide group messages move not saved" }
+            overrides.remove(oldKey)
+            if (!hasNew && oldOverride != null) {
+                overrides.getOrPut(newKey) { mutableStateOf(oldOverride) }.value = oldOverride
+            }
         }
     }
 }

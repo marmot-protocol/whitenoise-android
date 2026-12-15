@@ -82,19 +82,18 @@ internal class MessageHideSecureStore private constructor(
         }
     }
 
-    /** Returns normalized group IDs with stored hidden messages for [accountPrefix]. */
+    /** Returns normalized group IDs with stored hidden messages for [accountPrefix], throwing if Keystore fails. */
     @Synchronized
-    fun groupIdsForAccount(accountPrefix: String): Set<String> =
-        runCatching {
-            migrateLegacyLocked()
-            secureStore
-                .readAll()
-                .keys
-                .filter { it.startsWith(accountPrefix) }
-                .mapNotNullTo(mutableSetOf()) { key ->
-                    MessageHidePreferences.normalizedGroupId(key.removePrefix(accountPrefix))
-                }
-        }.getOrDefault(emptySet())
+    fun groupIdsForAccount(accountPrefix: String): Set<String> {
+        migrateLegacyLocked()
+        return secureStore
+            .readAll(fresh = true)
+            .keys
+            .filter { it.startsWith(accountPrefix) }
+            .mapNotNullTo(mutableSetOf()) { key ->
+                MessageHidePreferences.normalizedGroupId(key.removePrefix(accountPrefix))
+            }
+    }
 
     @Synchronized
     fun removeMatchingDurably(

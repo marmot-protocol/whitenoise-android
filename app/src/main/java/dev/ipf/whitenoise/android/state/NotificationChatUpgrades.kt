@@ -82,8 +82,31 @@ internal class NotificationChatUpgrades {
     }
 
     private val sessions = mutableMapOf<String, Session>()
+    private val pendingDiscoveryRetries = mutableMapOf<String, ChatUpgradeOwner>()
 
     @Volatile private var starting: Map<String, ChatUpgradeOwner> = emptyMap()
+
+    /** Records that cold-start preference discovery hit an unavailable store for [owner] and must retry. */
+    fun noteDiscoveryUnavailable(owner: ChatUpgradeOwner) {
+        synchronized(pendingDiscoveryRetries) { pendingDiscoveryRetries[owner.label] = owner }
+    }
+
+    /** Clears any pending cold-start discovery retry for [owner] once inventory reads succeed cleanly. */
+    fun clearDiscoveryRetry(owner: ChatUpgradeOwner) {
+        synchronized(pendingDiscoveryRetries) {
+            if (pendingDiscoveryRetries[owner.label] == owner) pendingDiscoveryRetries.remove(owner.label)
+        }
+    }
+
+    /** Whether [currentOwner] still needs a cold-start preference discovery retry after an earlier store failure. */
+    fun needsDiscoveryRetry(
+        label: String?,
+        currentOwner: ChatUpgradeOwner?,
+    ): Boolean =
+        synchronized(pendingDiscoveryRetries) {
+            val pending = pendingDiscoveryRetries[label]
+            pending != null && pending == currentOwner
+        }
 
     /** The receiver can start before the account inventory is published in a headless process. */
     fun beginBootstrap(
@@ -108,16 +131,16 @@ internal class NotificationChatUpgrades {
     ): ChatUpgradeOwner? = starting[label]?.takeIf { it.generation == generation }
 
     private class Session(
-        app: WhiteNoiseAppState,
         val identity: ChatUpgradeOwner,
+        discovery: NotificationPreferenceDiscovery,
     ) {
-        var preferenceIds: Set<String> = emptySet()
-        private val inventory = ChatUpgradeResources.revision
-        private val members = app.memberMutePreferences.state.value
-        private val modes = app.chatMutePreferences.state.value
-        private val alerts = app.conversationAlertPreferences.state.value
-        private val vibration = app.conversationVibrationPreferences.state.value
-        private val profiles = app.notificationProfiles.state.value
+        val preferenceIds: Set<String> = discovery.preferenceIds
+        private val inventory = discovery.inventory
+        private val members = discovery.members
+        private val modes = discovery.modes
+        private val alerts = discovery.alerts
+        private val vibration = discovery.vibration
+        private val profiles = discovery.profiles
         private val checked = linkedSetOf<String>()
 
         /** Store snapshots are immutable and replaced on edits, so the common check is constant time. */
@@ -172,10 +195,14 @@ internal class NotificationChatUpgrades {
             if (app.chatUpgradeOwner(owner) != identity) return@withLock
             val session =
                 sessions[owner]?.takeIf { it.current(app) }
-                    ?: Session(app, identity).also {
+                    ?: run {
                         var ready = true
-                        it.preferenceIds = app.notificationPreferenceIds(owner, listOf(incomingId)) { ready = false }
-                        if (ready) sessions[owner] = it else sessions.remove(owner)
+                        val discovery =
+                            app.discoverNotificationPreferences(owner, listOf(incomingId)) { ready = false }
+                        if (app.chatUpgradeOwner(owner) != identity) return@withLock
+                        Session(identity, discovery).also {
+                            if (ready) sessions[owner] = it else sessions.remove(owner)
+                        }
                     }
             session.reconcile(app, incomingId, resolve)
         }
