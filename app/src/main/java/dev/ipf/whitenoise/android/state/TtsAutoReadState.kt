@@ -2,11 +2,11 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 
 /** Reading unread messages aloud on open in the shared scoped-settings UI: On/Off at the device, account and chat. */
@@ -53,16 +53,19 @@ internal fun WhiteNoiseAppState.toggleTtsAutoReadInChat(
 
 /**
  * After every committed auto-read change, from any screen or import, revokes pending auto-read and stops owned
- * auto-read speech in a chat that no longer reads aloud. The watcher lives as long as the app state in its own scope,
- * so waiting for [WhiteNoiseAppState.mutationsScope]'s work to finish never waits for it.
+ * auto-read speech in a chat that no longer reads aloud. The watcher shares the state dispatcher and exception
+ * handling. It stays outside finite mutations and stops when the state cancels its mutation scope.
  */
 internal fun WhiteNoiseAppState.watchTtsAutoReadChanges() {
     val suffix = ":${TTS_AUTO_READ_SETTING.id}"
-    CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).launch {
-        scopedSettings.values
-            .map { values -> values.filterKeys { it.endsWith(suffix) } }
-            .distinctUntilChanged()
-            .drop(1)
-            .collect { readAloud.onTtsAutoReadChanged() }
-    }
+    val scope = CoroutineScope(mutationsScope.coroutineContext + SupervisorJob())
+    val watcher =
+        scope.launch {
+            scopedSettings.values
+                .map { values -> values.filterKeys { it.endsWith(suffix) } }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { readAloud.onTtsAutoReadChanged() }
+        }
+    mutationsScope.coroutineContext.job.invokeOnCompletion { watcher.cancel() }
 }

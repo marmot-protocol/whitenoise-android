@@ -149,6 +149,7 @@ class TtsAutoReadPreferences(
                 legacyFile = PREFERENCES_NAME,
             )
 
+        /** Moves the legacy device default into the scoped store and retires the old key. */
         private fun importDevice(raw: Map<String, *>): LegacyImport {
             val enabled = raw[KEY_GLOBAL_DEFAULT] as? Boolean
             val key = ScopedPreferenceKey.encode(SettingScope.Device, TTS_AUTO_READ_SETTING.id)
@@ -181,6 +182,7 @@ class TtsAutoReadPreferences(
                 stringSet(raw, KEY_OVERRIDE_OFF).forEach { put(it, false) }
             }
 
+        /** Reads the valid normalized chat keys from one legacy set. */
         private fun stringSet(
             raw: Map<String, *>,
             key: String,

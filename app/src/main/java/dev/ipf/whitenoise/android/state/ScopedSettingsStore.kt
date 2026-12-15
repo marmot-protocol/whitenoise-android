@@ -185,8 +185,9 @@ internal class ScopedSettingsStore(
     ) {
         val scoped = next.filterKeys { it.startsWith(SCOPED_SETTINGS_KEY_PREFIX) }
         val published = ScopedSettingsView(scoped, legacyValues(raw))
-        committed.value = published.scoped
         Snapshot.withMutableSnapshot { composeView = published }
+        // Auto-read observers resolve from the Compose state as soon as the flow wakes them.
+        committed.value = published.scoped
     }
 
     /** Every main preference, or none when the file cannot be read. */
