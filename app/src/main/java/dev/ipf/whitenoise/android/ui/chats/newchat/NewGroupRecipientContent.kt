@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,6 +34,7 @@ import dev.ipf.whitenoise.android.ui.common.selectionConfirmLabel
 import dev.ipf.whitenoise.android.ui.settings.SettingsNativeViewport
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
 import dev.ipf.whitenoise.android.ui.settings.SettingsSection
+import java.util.Locale
 
 /** Existing picker capabilities, including profile long-press. */
 internal data class NewGroupRecipientActions(
@@ -44,7 +47,7 @@ internal data class NewGroupRecipientActions(
     val profile: (RecipientSearch.Candidate, Rect?) -> Unit,
 )
 
-/** Search-first prototype member selection, with a pinned action including explicit solo-group creation. */
+/** Search-first member selection, with a pinned action including explicit solo-group creation. */
 @Composable
 @Suppress("FunctionNaming", "LongMethod") // Compose naming follows the framework convention.
 internal fun NewGroupRecipientContent(
@@ -58,10 +61,18 @@ internal fun NewGroupRecipientContent(
     isValidNpub: (String) -> Boolean,
     addressLookupFailed: Boolean = false,
     startingAs: StartingAccount? = null,
+    listState: LazyListState = rememberLazyListState(),
 ) {
     // Selected (N) narrows the list to the picked people; an emptied selection returns to the whole list.
     var showSelectedFilter by rememberSelectedFilterState(selectedCount = selected.size, query = query.text.toString())
     val showingSelected = showSelectedFilter && selected.isNotEmpty()
+    val selectedIds = selected.mapTo(mutableSetOf()) { it.candidate.accountIdHex.lowercase(Locale.ROOT) }
+    val browseRows =
+        if (query.text.isBlank() && selected.isNotEmpty()) {
+            selected + people.filterNot { it.candidate.accountIdHex.lowercase(Locale.ROOT) in selectedIds }
+        } else {
+            people
+        }
     SettingsScaffold(
         topBarActions = { StartingAccountIndicator(startingAs) },
         title = stringResource(R.string.new_group),
@@ -83,6 +94,7 @@ internal fun NewGroupRecipientContent(
         SettingsNativeViewport { viewport ->
             WhiteNoiseLazyColumn(
                 modifier = Modifier.fillMaxSize().then(viewport).testTag("new_group.list"),
+                state = listState,
                 contentPadding = PaddingValues(bottom = 24.dp),
             ) {
                 item {
@@ -106,23 +118,12 @@ internal fun NewGroupRecipientContent(
                 }
                 item { SettingsSection(stringResource(R.string.new_message_people)) }
                 if (showingSelected) {
-                    newGroupPersonRows(selected, selected, actions)
+                    newGroupPersonRows(selected, selectedIds, actions)
                     return@WhiteNoiseLazyColumn
                 }
-                if (addressLookupFailed) item { RecipientAddressLookupFeedback(false, actions.retry) }
-                if (searching) item { UserSearchStatusRow(R.string.user_search_searching, showProgress = true) }
-                if (failed || incomplete) {
-                    item {
-                        UserSearchStatusRow(
-                            if (failed) R.string.user_search_failed else R.string.user_search_incomplete,
-                        )
-                        TextButton(actions.retry, Modifier.padding(horizontal = 16.dp).testTag("new_group.retry")) {
-                            Text(stringResource(R.string.retry))
-                        }
-                    }
-                }
+                newGroupSearchFeedback(addressLookupFailed, searching, failed, incomplete, actions.retry)
                 val searchComplete = !searching && !failed && !incomplete
-                if (people.isEmpty() && searchComplete) {
+                if (browseRows.isEmpty() && searchComplete) {
                     item {
                         WhiteNoiseEmptyState(
                             stringResource(R.string.no_matches),
@@ -136,7 +137,29 @@ internal fun NewGroupRecipientContent(
                         )
                     }
                 }
-                newGroupPersonRows(people, selected, actions)
+                newGroupPersonRows(browseRows, selectedIds, actions)
+            }
+        }
+    }
+}
+
+/** Both kinds of search failures keep the existing retry actions above the results. */
+private fun LazyListScope.newGroupSearchFeedback(
+    addressLookupFailed: Boolean,
+    searching: Boolean,
+    failed: Boolean,
+    incomplete: Boolean,
+    retry: () -> Unit,
+) {
+    if (addressLookupFailed) item { RecipientAddressLookupFeedback(false, retry) }
+    if (searching) item { UserSearchStatusRow(R.string.user_search_searching, showProgress = true) }
+    if (failed || incomplete) {
+        item {
+            UserSearchStatusRow(
+                if (failed) R.string.user_search_failed else R.string.user_search_incomplete,
+            )
+            TextButton(retry, Modifier.padding(horizontal = 16.dp).testTag("new_group.retry")) {
+                Text(stringResource(R.string.retry))
             }
         }
     }
@@ -145,7 +168,7 @@ internal fun NewGroupRecipientContent(
 /** One checked-or-unchecked row per person; a tap toggles them and a long press opens their profile. */
 private fun LazyListScope.newGroupPersonRows(
     people: List<GroupCreationPerson>,
-    selected: List<GroupCreationPerson>,
+    selectedIds: Set<String>,
     actions: NewGroupRecipientActions,
 ) {
     itemsIndexed(people, key = { _, person -> person.candidate.accountIdHex }) { index, person ->
@@ -153,7 +176,7 @@ private fun LazyListScope.newGroupPersonRows(
             person,
             index,
             people.size,
-            selected = selected.any { it.candidate.accountIdHex.equals(person.candidate.accountIdHex, true) },
+            selected = person.candidate.accountIdHex.lowercase(Locale.ROOT) in selectedIds,
             onClick = { actions.toggle(person.candidate) },
             onLongClick = { origin -> actions.profile(person.candidate, origin) },
         )

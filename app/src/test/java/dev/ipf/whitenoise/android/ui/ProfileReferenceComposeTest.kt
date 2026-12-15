@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui
 
+import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
@@ -15,23 +16,32 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownNostrEntityFfi
 import dev.ipf.marmotkit.MarkdownNostrHrpFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.chatListItemFromProjection
+import dev.ipf.whitenoise.android.state.notificationChatListRow
+import dev.ipf.whitenoise.android.state.stateBAccount
+import dev.ipf.whitenoise.android.ui.chats.ChatListRow
 import dev.ipf.whitenoise.android.ui.conversation.messages.FocusedTextMessagePreview
 import dev.ipf.whitenoise.android.ui.conversation.messages.focusedMessagePreviewText
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubblePresentation
 import dev.ipf.whitenoise.android.ui.conversation.replies.ReplyPreviewCard
+import dev.ipf.whitenoise.android.ui.group.MEMBER_HEX
 import dev.ipf.whitenoise.android.ui.group.MEMBER_NPROFILE
 import dev.ipf.whitenoise.android.ui.group.MEMBER_NPUB
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -205,4 +215,91 @@ class ProfileReferenceComposeTest {
         val focusedRects = focusedLayouts.single().placeholderRects
         assertEquals(2, focusedRects.filterNotNull().size)
     }
+
+    /** Real bubble and ChatListRow preview share the viewing account's private nickname and update live on edits. */
+    @Test fun sentMentionBubbleAndChatRowPreviewSharePrivateNicknameAndRefresh() {
+        val primaryRef = "primary"
+        val appState = mentionComposeAppState(primaryRef)
+        val doc = mentionDocument(MEMBER_NPUB)
+        val row =
+            chatListItemFromProjection(
+                row = notificationChatListRow().copy(title = "Release group"),
+                activeAccountIdHex = "11".repeat(32),
+                previewTokens = doc,
+            )
+        var tapped: String? = null
+        try {
+            composeRule.setUiOtherContent {
+                Column(Modifier.width(320.dp)) {
+                    MarkdownMessageBody(
+                        document = doc,
+                        mentionDisplayName = appState::mentionDisplayName,
+                        onNostrProfileTap = { tapped = it },
+                    )
+                    ChatListRow(
+                        item = row,
+                        appState = appState,
+                        accountRef = primaryRef,
+                        isMuted = false,
+                        selectionMode = false,
+                        selected = false,
+                        onOpen = {},
+                        onOpenProfile = {},
+                        onOpenActions = {},
+                        onDragSelectionStart = {},
+                        onDragSelection = { false },
+                        onDragSelectionEnd = {},
+                        onDragSelectionCancel = {},
+                        rangeDragActive = false,
+                        onToggleSelection = {},
+                    )
+                }
+            }
+            val fallback = "@${shortenedBech32(MEMBER_NPUB)} check this"
+            assertEquals(2, composeRule.onAllNodesWithText(fallback).fetchSemanticsNodes().size)
+
+            composeRule.runOnIdle { appState.setContactNickname(MEMBER_HEX, "Build agent") }
+            assertEquals(2, composeRule.onAllNodesWithText("@Build agent check this").fetchSemanticsNodes().size)
+            composeRule
+                .onAllNodesWithText("@Build agent check this")[0]
+                .performTouchInput { click(Offset(20f, centerY)) }
+            composeRule.runOnIdle { assertEquals(MEMBER_NPUB, tapped) }
+
+            composeRule.runOnIdle { appState.setContactNickname(MEMBER_HEX, "CI bot") }
+            assertEquals(2, composeRule.onAllNodesWithText("@CI bot check this").fetchSemanticsNodes().size)
+
+            composeRule.runOnIdle { appState.setContactNickname(MEMBER_HEX, "") }
+            assertEquals(2, composeRule.onAllNodesWithText(fallback).fetchSemanticsNodes().size)
+        } finally {
+            appState.setContactNickname(MEMBER_HEX, "")
+        }
+    }
+
+    private fun mentionComposeAppState(primaryRef: String): WhiteNoiseAppState {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        return WhiteNoiseAppState(
+            context = context,
+            draftStore = DraftStore.forContext(context),
+            accountIdHexResolver = { bech32 -> MEMBER_HEX.takeIf { bech32 == MEMBER_NPUB } },
+            accounts = listOf(stateBAccount(primaryRef, "11".repeat(32))),
+            activeAccountRef = primaryRef,
+            profileReader = { null },
+            profileDisplayNameReader = { null },
+        )
+    }
+
+    private fun mentionDocument(bech32: String): MarkdownDocumentFfi =
+        MarkdownDocumentFfi(
+            blocks =
+                listOf(
+                    MarkdownBlockFfi.Paragraph(
+                        listOf(
+                            MarkdownInlineFfi.NostrMention(MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, bech32)),
+                            MarkdownInlineFfi.Text(" check this"),
+                        ),
+                    ),
+                ),
+            truncated = false,
+            blankLinesBefore = byteArrayOf(),
+        )
 }

@@ -109,6 +109,7 @@ internal enum class PerformancePhase(
     CONNECTION_BANNER_HIDDEN("connection_banner_hidden"),
     CONNECTION_BANNER_OFFLINE("connection_banner_offline"),
     CONNECTION_BANNER_CONNECTING("connection_banner_connecting"),
+    CONNECTION_BANNER_CATCHING_UP("connection_banner_catching_up"),
     CONNECTION_BANNER_CONNECTED("connection_banner_connected"),
     TIMELINE_PROJECTION_PUBLISHED("timeline_projection_published"),
     RECOVERY_FIRST_VISIBLE_FRAME("recovery_first_visible_frame"),

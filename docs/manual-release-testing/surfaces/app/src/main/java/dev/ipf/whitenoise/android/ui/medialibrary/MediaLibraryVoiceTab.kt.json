@@ -42,6 +42,14 @@
         "test_ids": [
           "MED-037"
         ]
+      },
+      {
+        "surface": "VoiceLibraryActionButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibraryVoiceTab.kt",
+        "anchor": "fun VoiceLibraryActionButton(",
+        "test_ids": [
+          "MED-037"
+        ]
       }
     ],
     "settings_controls": [
@@ -81,6 +89,14 @@
         "surface": "string:media_tap_to_download",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibraryVoiceTab.kt",
         "anchor": "R.string.media_tap_to_download",
+        "test_ids": [
+          "MED-037"
+        ]
+      },
+      {
+        "surface": "string:media_cancel_download",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibraryVoiceTab.kt",
+        "anchor": "R.string.media_cancel_download",
         "test_ids": [
           "MED-037"
         ]

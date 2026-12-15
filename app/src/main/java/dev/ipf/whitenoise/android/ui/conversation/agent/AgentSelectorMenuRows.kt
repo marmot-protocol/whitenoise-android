@@ -93,21 +93,22 @@ internal fun AgentPromptRestrictionNote(
     entry: AgentSelectorEntry,
     modifier: Modifier = Modifier,
 ) {
-    if (entry.promptHolders.isEmpty()) return
+    val holders = entry.promptHolders ?: return
+    val text =
+        if (holders.isEmpty()) {
+            stringResource(R.string.agent_prompt_nobody, entry.name)
+        } else {
+            pluralStringResource(R.plurals.agent_prompt_restricted, holders.size, listNames(holders), entry.name)
+        }
     Text(
-        pluralStringResource(
-            R.plurals.agent_prompt_restricted,
-            entry.promptHolders.size,
-            listNames(entry.promptHolders),
-            entry.name,
-        ),
+        text,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier,
     )
 }
 
-/** One compact scannable row per agent in a multi-agent chat, showing avatar, name, status·model, and @ if targeted. */
+/** One compact scannable row per agent in a multi-agent chat, showing avatar, name and status·model. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AgentSelectorSummaryRow(
@@ -138,22 +139,12 @@ internal fun AgentSelectorSummaryRow(
                         )
                     }
                 }
-                Row(Modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-                    if (entry.targeted) {
-                        Icon(
-                            painterResource(R.drawable.ic_alternate_email),
-                            null,
-                            Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                    Icon(
-                        painterResource(R.drawable.ic_chevron_right),
-                        null,
-                        Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Icon(
+                    painterResource(R.drawable.ic_chevron_right),
+                    null,
+                    Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         },
         onClick = onClick,
@@ -223,18 +214,28 @@ internal fun AgentSelectorRow(
     )
 }
 
-/** Group-chat targeting toggle: mentions this agent on subsequent messages, or clears targeting when checked. */
+/**
+ * Group-chat targeting toggle: mentions this agent on subsequent messages, or clears targeting when checked. With
+ * [name], the row names the agent, for the agent list where it stands apart from any one agent's page.
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AgentSelectorTargetRow(
     targeted: Boolean,
     position: Pair<Int, Int>,
     onClick: () -> Unit,
+    name: String? = null,
 ) {
+    val label =
+        if (name == null) {
+            stringResource(R.string.agent_selector_target)
+        } else {
+            stringResource(R.string.agent_selector_target_named, name)
+        }
     DropdownMenuItem(
         selected = targeted,
         onClick = onClick,
-        text = { Text(stringResource(R.string.agent_selector_target), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        text = { Text(label, maxLines = if (name == null) 1 else 2, overflow = TextOverflow.Ellipsis) },
         shapes = MenuDefaults.itemShape(position.first, position.second),
         modifier =
             Modifier.testTag(AGENT_SELECTOR_TARGET_ROW_TAG).semantics {
@@ -245,6 +246,26 @@ internal fun AgentSelectorTargetRow(
         selectedLeadingIcon = { Icon(painterResource(R.drawable.ic_check), null, Modifier.size(24.dp)) },
         colors = MenuDefaults.selectableItemColors(),
     )
+}
+
+/**
+ * The agent list's first group while the viewer's messages mention an agent: one checked row naming it, which clears
+ * the choice. Picking another agent stays on that agent's page.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun AgentSelectorTargetGroup(
+    target: AgentSelectorEntry,
+    groupCount: Int,
+    onClear: () -> Unit,
+) {
+    DropdownMenuGroup(
+        shapes = MenuDefaults.groupShape(0, groupCount),
+        border = amoledOutlineBorder(),
+        shadowElevation = MenuDefaults.ShadowElevation,
+    ) {
+        AgentSelectorTargetRow(targeted = true, position = 0 to 1, onClick = onClear, name = target.name)
+    }
 }
 
 /** Back header for an agent's drill-in controls page inside a multi-agent popup. */

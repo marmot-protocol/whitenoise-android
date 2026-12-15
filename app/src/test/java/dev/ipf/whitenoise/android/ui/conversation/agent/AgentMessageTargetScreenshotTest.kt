@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.LayoutDirection
@@ -25,10 +26,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
 
-/** Choosing the agent the viewer's group messages go to: the menu row, the button's @ badge and what TalkBack reads. */
+/** Choosing the agent the viewer's group messages go to: the menu rows, the button's selected ring and TalkBack. */
 @Config(qualifiers = "w360dp-h800dp-xhdpi")
 class AgentMessageTargetScreenshotTest : ShotsComposeV2Test() {
-    /** Each agent offers the row first; the targeted one shows a check in place of the @. */
+    /** The targeted agent's checked row leads the menu by name, and each agent's drill-in offers the row first. */
     @Test fun menuLight() = recordMenu(dark = false, LayoutDirection.Ltr, fontScale = 1f, "light")
 
     /** The same menu in the AMOLED theme. */
@@ -37,10 +38,10 @@ class AgentMessageTargetScreenshotTest : ShotsComposeV2Test() {
     /** The row mirrors in right-to-left and keeps its label on one line in a large font. */
     @Test fun menuRtlLarge() = recordMenu(dark = false, LayoutDirection.Rtl, fontScale = 1.3f, "rtl_large")
 
-    /** The @ badge sits on the bottom corner, clear of the waiting badge and the working ring. */
+    /** The selected ring circles the targeted agent's mark, clear of the waiting badge and the working ring. */
     @Test fun buttonsLight() = recordButtons(dark = false, "light")
 
-    /** The badge in the AMOLED theme. */
+    /** The ring in the AMOLED theme. */
     @Test fun buttonsDark() = recordButtons(dark = true, "dark")
 
     /**
@@ -71,11 +72,45 @@ class AgentMessageTargetScreenshotTest : ShotsComposeV2Test() {
         assertEquals(listOf("Claude Code"), chosen)
         composeRule
             .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
-            .assertContentDescriptionEquals("Claude Code, ready. Agent options. Your messages mention Claude Code")
-        composeRule.onNodeWithTag(AGENT_SELECTOR_TARGET_BADGE_TAG, useUnmergedTree = true).assertExists()
+            .assertContentDescriptionEquals(
+                "Claude Code, ready. Agent options. Gemini CLI waiting for you. Your messages mention Claude Code",
+            )
+        composeRule.onNodeWithTag(AGENT_SELECTOR_SELECTED_TAG, useUnmergedTree = true).assertExists()
         composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
         composeRule.onNodeWithTag("$AGENT_SELECTOR_AGENT_ROW_TAG_PREFIX.${claude.pubkeyHex}").performClick()
         composeRule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertIsSelected().assertIsOn()
+    }
+
+    /** With a target set, the menu opens on a checked row naming it, and tapping that row clears the target. */
+    @Test fun theNamedTargetRowClearsTheTarget() {
+        val chosen = mutableListOf<String>()
+        var targeted by mutableStateOf<String?>(claude.pubkeyHex)
+        setThemed(dark = false) {
+            Box(Modifier.padding(top = 600.dp, start = 16.dp)) {
+                AgentComposerSelector(
+                    entries = listOf(gemini, claude).map { it.copy(targeted = it.pubkeyHex == targeted) },
+                    onSet = { _, _, _ -> },
+                    onDetails = {},
+                    onTarget = { entry ->
+                        chosen += entry.name
+                        targeted = entry.pubkeyHex.takeUnless { it == targeted }
+                    },
+                )
+            }
+        }
+        composeRule.onNodeWithTag(AGENT_SELECTOR_SELECTED_TAG, useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
+        composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertExists()
+        composeRule
+            .onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG)
+            .assertTextEquals("Mention Claude Code in my messages")
+            .assertIsOn()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertDoesNotExist()
+        assertEquals(listOf("Claude Code"), chosen)
+        assertEquals(null, targeted)
+        composeRule.onNodeWithTag(AGENT_SELECTOR_SELECTED_TAG, useUnmergedTree = true).assertDoesNotExist()
     }
 
     /** Without a target action, as in a direct chat, the menu has no target row. */
@@ -104,7 +139,7 @@ class AgentMessageTargetScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/agent_target_menu_$suffix.png")
     }
 
-    /** Records the targeted button in each status, so the @ badge is checked against every status color. */
+    /** Records the targeted button in each status, so the selected ring is checked against every status color. */
     private fun recordButtons(
         dark: Boolean,
         suffix: String,
@@ -112,7 +147,8 @@ class AgentMessageTargetScreenshotTest : ShotsComposeV2Test() {
         setThemed(dark) {
             Row(Modifier.padding(8.dp).testTag(TAG)) {
                 listOf(AgentStatus.Idle, AgentStatus.Working, AgentStatus.WaitingForYou).forEach { status ->
-                    AgentSelectorButton(claude.copy(status = status, targeted = true), expanded = false, onClick = {})
+                    val face = agentButtonFace(listOf(claude.copy(status = status, targeted = true)))
+                    AgentSelectorButton(face, expanded = false, onClick = {})
                 }
             }
         }

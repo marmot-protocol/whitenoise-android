@@ -2090,6 +2090,7 @@
     <string name="tts_rate_apply">Käytä</string>
     <string name="connectivity_offline">Offline-tilassa</string>
     <string name="connectivity_connecting">Yhdistetään…</string>
+    <string name="connectivity_catching_up">Haetaan viestejä…</string>
     <string name="connectivity_connected">Yhdistetty</string>
     <string name="amber_signin_waiting_request">Hyväksy identiteettipyyntö allekirjoittajassasi (vaihe 1/2)…</string>
     <string name="amber_signin_waiting_proof">Allekirjoita identiteettitodiste allekirjoittajassasi (vaihe 2/2)…</string>

@@ -37,7 +37,7 @@ internal suspend fun ConversationController.sendAgentRequest(
     return try {
         val account = checkNotNull(boundAccountRef?.takeIf { canSendMessages && target.agent.isNotBlank() })
         val progress = retainedAgentRequestProgress()
-        val retired = progress.retiredModelAdmission(target.rowId)
+        val excludedIds = progress.excludedAdmissionIds(target.rowId)
         val admission =
             appState.withGroupCommitLock(account, groupId) {
                 check(canSendMessages && boundAccountRef == account && group.groupIdHex == groupId)
@@ -52,7 +52,7 @@ internal suspend fun ConversationController.sendAgentRequest(
                         throw SecretAnswerRefused()
                     }
                     val history = agentNativeRequestHistory(account, groupId, listOf(target))
-                    val outstanding = history.outstanding(target)?.takeUnless { it.eventId == retired }
+                    val outstanding = history.reusableRequest(target, excludedIds)
                     if (outstanding != null &&
                         request is AgentRequest.Set &&
                         request.setting == AGENT_MODEL_SETTING_ID

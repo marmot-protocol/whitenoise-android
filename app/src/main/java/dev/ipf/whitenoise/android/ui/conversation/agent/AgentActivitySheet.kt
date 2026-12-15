@@ -68,6 +68,8 @@ internal fun rememberConversationAgentActivity(
     LaunchedEffect(account, seen) {
         if (account != null && seen.isNotEmpty()) controller.appState.rememberKnownAgents(account, seen)
     }
+    // Known agents in the roster count from the start, wherever the timeline is, and leave with the roster.
+    val rosterAgents = rememberUpdatedState(rememberRosterAgents(controller))
     val open = remember(controller) { mutableStateOf(false) }
     val logOpen = remember(controller) { mutableStateOf(false) }
     val threadPath = remember(controller) { mutableStateOf(emptyList<String>()) }
@@ -82,6 +84,7 @@ internal fun rememberConversationAgentActivity(
             controller = controller,
             showShortcut = showShortcut,
             agents = shownAgents,
+            rosterAgents = rosterAgents,
             open = open,
             logOpen = logOpen,
             threadPath = threadPath,
@@ -99,6 +102,7 @@ internal class ConversationAgentActivity(
     private val controller: ConversationController,
     private val showShortcut: Boolean,
     private val agents: State<List<String>>,
+    private val rosterAgents: State<List<String>> = mutableStateOf(emptyList()),
     private val open: MutableState<Boolean>,
     private val logOpen: MutableState<Boolean>,
     private val threadPath: MutableState<List<String>>,
@@ -110,9 +114,12 @@ internal class ConversationAgentActivity(
 ) {
     val headerSlots: Int get() = if (showShortcut) 1 else 0
 
-    /** The agents seen sending items in the loaded timeline, plus any active persisted target. */
+    /**
+     * The agents seen sending items in the loaded timeline, then the roster's known agents, plus any active persisted
+     * target.
+     */
     val knownAgents: List<String>
-        get() = messageTarget.agent?.pubkeyHex?.let { seenAgents(agents.value, listOf(it)) } ?: agents.value
+        get() = seenAgents(agents.value, rosterAgents.value + listOfNotNull(messageTarget.agent?.pubkeyHex))
 
     /**
      * Chat details is a stable entry point even before the viewport finds agent items. Opens on the overview,

@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,7 +33,13 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
+import dev.ipf.whitenoise.android.ui.common.TopNoticeSlot
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSnackbarHost
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBarNavigation
+import dev.ipf.whitenoise.android.ui.settings.rememberSettingsRouteClick
 import dev.ipf.whitenoise.android.ui.theme.Radii
+import dev.ipf.whitenoise.android.ui.theme.amoledSheetContainerColor
 import dev.ipf.whitenoise.android.ui.theme.amoledSurfaceBorderStroke
 
 /**
@@ -180,5 +188,35 @@ internal fun ShareChatPickerAccountIdentity(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+/** Share-specific actions, app notices, and snackbar host below the shared Close bar. */
+@Composable
+internal fun ShareChatPickerTopBar(
+    title: String,
+    selectedAccountRef: String?,
+    onDismiss: () -> Unit,
+    snackbarHostState: SnackbarHostState,
+    onOpenEmojiSet: ((String) -> Unit)?,
+) {
+    // App banners and the picker's own snackbars sit below its bar, never over the footer (#3312).
+    Column {
+        WhiteNoiseTopBar(
+            title = title,
+            onBack = onDismiss,
+            containerColor = amoledSheetContainerColor(),
+            navigation = WhiteNoiseTopBarNavigation.Close,
+            actions = {
+                if (onOpenEmojiSet != null && selectedAccountRef != null) {
+                    val (origin, open) = rememberSettingsRouteClick { onOpenEmojiSet(selectedAccountRef) }
+                    TextButton(onClick = open, modifier = origin) {
+                        Text(stringResource(R.string.emoji_sets_open))
+                    }
+                }
+            },
+        )
+        TopNoticeSlot()
+        WhiteNoiseSnackbarHost(snackbarHostState)
     }
 }

@@ -1,0 +1,65 @@
+name: Android Offline Translation
+
+on:
+  pull_request:
+    branches: [develop, master]
+    paths:
+      - '.github/workflows/android-offline-translation.yml'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/translation/MentionTranslationDeviceTest.kt'
+      - 'app/src/main/aidl/dev/davidv/translator/**'
+      - 'app/src/main/java/dev/ipf/whitenoise/android/translation/**'
+      - 'app/src/main/AndroidManifest.xml'
+      - 'config/offline-translator-models.sha256'
+      - 'scripts/check_instrumented_required_cases.py'
+      - 'scripts/run-offline-translation-fixture.sh'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-offline-translation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline-translation:
+    name: Translate synthetic messages with the released Offline Translator
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: true
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Exercise real translation
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash scripts/run-offline-translation-fixture.sh
+      - name: Upload connected test reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android-offline-translation-results
+          path: |
+            app/build/reports/androidTests/
+            app/build/outputs/androidTest-results/
+          if-no-files-found: ignore
+          retention-days: 7

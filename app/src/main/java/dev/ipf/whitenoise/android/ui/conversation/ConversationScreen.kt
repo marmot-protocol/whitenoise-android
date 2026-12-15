@@ -94,10 +94,9 @@ import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
 import dev.ipf.whitenoise.android.ui.common.rememberMessageTextCopy
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberConversationAgentActivity
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
-import dev.ipf.whitenoise.android.ui.conversation.composer.composerDraftOwnerKey
 import dev.ipf.whitenoise.android.ui.conversation.composer.rememberAttachmentState
 import dev.ipf.whitenoise.android.ui.conversation.composer.rememberComposerShareRevision
-import dev.ipf.whitenoise.android.ui.conversation.composer.rememberComposerTextState
+import dev.ipf.whitenoise.android.ui.conversation.composer.rememberConversationComposerTextState
 import dev.ipf.whitenoise.android.ui.conversation.composer.rememberConversationMentionPickerState
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerSendMotionMediaGate
 import dev.ipf.whitenoise.android.ui.conversation.media.ConversationMediaViewer
@@ -676,13 +675,10 @@ internal fun ConversationScreen(
         remember(renderedTimeline, selectableMessageProjector) {
             selectableMessageProjector.project(renderedTimeline, controller)
         }
-    val orderedTimelineIds = remember(renderedTimeline) { renderedTimeline.map { it.presentationId } }
-    val timelineSelectionById =
+    // Builds its whole-timeline lookups only when a selection or a selection drag reads them (#4944).
+    val selectionTimeline =
         remember(renderedTimeline, selectableMessages) {
-            renderedTimeline
-                .mapNotNull { item ->
-                    selectableMessages[item.record.messageIdHex]?.let { item.presentationId to it }
-                }.toMap()
+            ConversationTimelineSelectionIndex(renderedTimeline, selectableMessages)
         }
 
     /** Records the first visible frame after a recovery projection for diagnostics. */
@@ -697,8 +693,6 @@ internal fun ConversationScreen(
         }
     }
     recoveryFirstFrameEffect()
-    val timelineIdSet = remember(orderedTimelineIds) { orderedTimelineIds.toSet() }
-    val selectableTimelineIds = remember(timelineSelectionById) { timelineSelectionById.keys }
 
     /** Captures the logical first visible message against the latest filtered timeline. */
     fun currentScrollAnchor(): ConversationScrollAnchor {
@@ -722,10 +716,7 @@ internal fun ConversationScreen(
             currentScrollAnchor = ::currentScrollAnchor,
             inputs =
                 ConversationMessageDragSelection.Inputs(
-                    orderedTimelineIds = orderedTimelineIds,
-                    timelineIdSet = timelineIdSet,
-                    selectableTimelineIds = selectableTimelineIds,
-                    timelineSelectionById = timelineSelectionById,
+                    timeline = selectionTimeline,
                     selectedMessages = selectedMessages,
                     scrollCoordinator = scrollCoordinator,
                 ),
@@ -774,22 +765,12 @@ internal fun ConversationScreen(
     }
     viewportEvidenceEffect()
 
-    messageDragSelection.messageDragSelectionEffects(orderedTimelineIds, selectableTimelineIds)
-    val invalidVisibleMessageIds =
-        remember(renderedTimeline, selectableMessages) {
-            renderedTimeline
-                .asSequence()
-                .map { it.record.messageIdHex }
-                .filter { it.isNotBlank() && it !in selectableMessages }
-                .toSet()
-        }
+    messageDragSelection.messageDragSelectionEffects(selectionTimeline)
     LaunchedEffect(
         controller,
         selectedMessages,
-        selectableMessages,
-        renderedTimeline,
+        selectionTimeline,
         eligibilityNowSeconds,
-        invalidVisibleMessageIds,
         controller.deletedMessageIds,
         controller.pendingTimelineRemovedMessageIds,
     ) {
@@ -800,9 +781,7 @@ internal fun ConversationScreen(
         observeBatchSelectionCache(
             controller = controller,
             selectedMessages = selectedMessages,
-            selectableVisible = selectableMessages,
-            renderedTimeline = renderedTimeline,
-            invalidVisibleMessageIds = invalidVisibleMessageIds,
+            timeline = selectionTimeline,
             pendingTimelineRemovedMessageIds = pendingTimelineRemovals,
             eligibilityNowSeconds = eligibilityNowSeconds,
             mediaCacheRevisionState = mediaCacheRevisionState,
@@ -2117,8 +2096,7 @@ internal fun ConversationScreen(
     val composerDictationRevisionOnEntry =
         rememberComposerDictationRevisionOnEntry(controller.group.groupIdHex, composerDictationRevision)
     val composerTextState =
-        rememberComposerTextState(
-            draftKey = composerDraftOwnerKey(draftAccountRef, controller.group.groupIdHex),
+        controller.rememberConversationComposerTextState(
             initialDraft = restoredDraftSnapshot?.textFieldValue ?: TextFieldValue(""),
             externalRevision = draftExternalRevision,
         )

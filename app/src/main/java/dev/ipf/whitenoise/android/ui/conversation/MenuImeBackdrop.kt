@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableFloatState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -27,6 +28,9 @@ import kotlin.math.roundToInt
 private const val MENU_IME_RESTORE_TIMEOUT_MILLIS = 1_500L
 private const val MENU_IME_SPRING_VISIBILITY_THRESHOLD = 0.5f
 private const val NANOS_PER_MILLIS = 1_000_000L
+
+/** Reads the keyboard height already reserved by the conversation scaffold. */
+internal val LocalConversationHeldImeBottom = compositionLocalOf<(() -> Dp)?> { null }
 
 /** A closed keyboard creates no hold; a visible handoff may still end at zero. */
 internal fun captureMenuImeBackdrop(
@@ -53,8 +57,12 @@ internal fun presentedMenuImeBottom(
     displayedBottom: (() -> Int)?,
 ): (() -> Int)? = outgoingBottom?.let { held -> { held } } ?: displayedBottom
 
-/** The held inset in dp for the tabletop bottom bar, converted only when the bar reads it. */
-internal fun Density.heldImeBottomDp(bottom: (() -> Int)?): () -> Dp = { (bottom?.invoke() ?: 0).toDp() }
+/** Converts the held inset to dp when the bottom bar reads it. */
+@Composable
+internal fun Density.heldImeBottomDp(bottom: (() -> Int)?): (() -> Dp)? =
+    remember(this, bottom) {
+        bottom?.let { readBottom -> { readBottom().toDp() } }
+    }
 
 /**
  * Hold menu geometry, then hand it back only at the same live IME height. Returns a reader for the held

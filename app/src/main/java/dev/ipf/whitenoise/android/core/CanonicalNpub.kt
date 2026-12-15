@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.core
 
+import dev.ipf.whitenoise.android.core.nostr.toHex
+
 internal const val NPUB_PREFIX = "npub1"
 private const val NPUB_LENGTH = 63
 private const val BECH32_CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
@@ -23,19 +25,23 @@ private val BECH32_GENERATORS = intArrayOf(0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0
  * decodes to exactly 32 bytes with zero padding bits. A middle-ellipsized, grouped or corrupted label never qualifies,
  * so a string that is not a real key can never establish the identity a copy hands out (#3565).
  */
-internal fun isCanonicalNpub(value: String): Boolean {
+internal fun isCanonicalNpub(value: String): Boolean = canonicalNpubBytes(value) != null
+
+/** Returns the public key for a canonical npub, or null when the string is not a valid npub. */
+internal fun canonicalNpubHex(value: String): String? = canonicalNpubBytes(value)?.toHex()
+
+private fun canonicalNpubBytes(value: String): ByteArray? {
     val wellFormed =
         value.length == NPUB_LENGTH &&
             value.startsWith(NPUB_PREFIX) &&
             value.drop(NPUB_PREFIX.length).all { it in BECH32_CHARSET }
-    return wellFormed && hasDecodableNpubPayload(value)
-}
-
-/** Checks the bech32 checksum and that the data groups, less the checksum, decode to a 32-byte key. */
-private fun hasDecodableNpubPayload(npub: String): Boolean {
-    val groups = npub.drop(NPUB_PREFIX.length).map(BECH32_CHARSET::indexOf)
-    val checksumValid = bech32Polymod(bech32HrpExpand(NPUB_HRP) + groups) == 1
-    return checksumValid && fiveBitGroupsToBytes(groups.dropLast(BECH32_CHECKSUM_LENGTH))?.size == NPUB_KEY_BYTES
+    if (!wellFormed) return null
+    val groups = value.drop(NPUB_PREFIX.length).map(BECH32_CHARSET::indexOf)
+    return if (bech32Polymod(bech32HrpExpand(NPUB_HRP) + groups) == 1) {
+        fiveBitGroupsToBytes(groups.dropLast(BECH32_CHECKSUM_LENGTH))?.takeIf { it.size == NPUB_KEY_BYTES }
+    } else {
+        null
+    }
 }
 
 /** BIP-173 human-readable-part expansion used by the checksum. */

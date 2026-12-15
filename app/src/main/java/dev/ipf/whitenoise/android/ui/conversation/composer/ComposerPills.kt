@@ -1530,7 +1530,7 @@ internal fun ComposerPill(
                                 )
                             if (placeholderShown) {
                                 Text(
-                                    stringResource(R.string.message),
+                                    composerPlaceholder(),
                                     modifier = Modifier.graphicsLayer { alpha = placeholderAlpha },
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,

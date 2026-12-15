@@ -9,11 +9,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -72,60 +70,13 @@ class ComposerSuggestionRevealGhostTest {
         assertFalse("Exit ghost must clear after close duration", hasForeground(settledPixels, bg))
     }
 
-    /** Tapping `/` with keyboard closed defers `/` insertion until the rising keyboard begins moving. */
-    @Test fun slashShortcutDefersDraftInsertionUntilImeBeginsRising() {
+    /** The `/` shortcut types `/` on the tapped frame; a blocked composer refuses to open but can always close. */
+    @Test fun slashShortcutOpensOnTapAndOnlyOpeningIsGated() {
         val commandState = ComposerAgentCommandState()
         val textState = ComposerTextState(TextFieldValue(""))
-        val liveIme = mutableStateOf(0.dp)
-        var showCalls = 0
-        var shortcut: (() -> Unit)? = null
-        val keyboard =
-            object : SoftwareKeyboardController {
-                override fun show() {
-                    showCalls++
-                }
-
-                override fun hide() = Unit
-            }
-        composeRule.mainClock.autoAdvance = false
-        composeRule.setContent {
-            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
-                shortcut =
-                    rememberComposerCommandsShortcut(
-                        state = commandState,
-                        textState = textState,
-                        focus = FocusRequester(),
-                        imePaneHeights = { 0.dp to liveIme.value },
-                        keyboardController = keyboard,
-                        apply = { textState.valueState.value = it },
-                    )
-            }
-        }
-        composeRule.mainClock.advanceTimeByFrame()
-        composeRule.runOnIdle { checkNotNull(shortcut).invoke() }
-        composeRule.mainClock.advanceTimeBy(48)
-        assertEquals(1, showCalls)
-        assertEquals("Draft must wait for rising IME before inserting /", "", textState.valueState.value.text)
-
-        composeRule.runOnIdle { liveIme.value = 16.dp }
-        composeRule.mainClock.advanceTimeByFrame()
-        assertEquals("Draft must insert / on the exact frame IME starts rising", "/", textState.valueState.value.text)
-    }
-
-    /** Dismissing or closing during the 420ms IME wait cancels the deferred `/` open so `/` is never inserted. */
-    @Test fun dismissAndCloseDuringDeferredImeWaitNeverInsertSlashOrOpenPalette() {
-        val commandState = ComposerAgentCommandState()
-        val textState = ComposerTextState(TextFieldValue(""))
-        val liveIme = mutableStateOf(0.dp)
         val eligible = mutableStateOf(true)
-        var imePending = false
+        var beforeOpen = 0
         var shortcut: (() -> Unit)? = null
-        val keyboard =
-            object : SoftwareKeyboardController {
-                override fun show() = Unit
-
-                override fun hide() = Unit
-            }
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
@@ -133,50 +84,30 @@ class ComposerSuggestionRevealGhostTest {
                     rememberComposerCommandsShortcut(
                         state = commandState,
                         textState = textState,
-                        focus = FocusRequester(),
-                        imePaneHeights = { 0.dp to liveIme.value },
                         canOpen = { eligible.value },
-                        onImePendingChange = { imePending = it },
-                        keyboardController = keyboard,
+                        onBeforeOpen = { beforeOpen++ },
                         apply = { textState.valueState.value = it },
                     )
             }
         }
         composeRule.mainClock.advanceTimeByFrame()
 
-        // Back / dismiss() during the 420ms wait cancels deferred open; timeout + late IME rise must not insert `/`.
         composeRule.runOnIdle { checkNotNull(shortcut).invoke() }
-        composeRule.mainClock.advanceTimeBy(64)
-        assertTrue(commandState.pendingOpen)
-        composeRule.runOnIdle { assertTrue(commandState.dismiss(textState.valueState.value)) }
-        composeRule.mainClock.advanceTimeBy(COMPOSER_COMMANDS_IME_PENDING_TIMEOUT_MILLIS + 120L)
-        composeRule.runOnIdle { liveIme.value = 24.dp }
-        composeRule.mainClock.advanceTimeByFrame()
+        assertEquals("/", textState.valueState.value.text)
+        assertEquals(1, beforeOpen)
+
+        // The list reports itself open; a blocked composer still closes it and takes its `/` back out.
+        composeRule.runOnIdle {
+            commandState.listOpen = true
+            eligible.value = false
+            checkNotNull(shortcut).invoke()
+        }
         assertEquals("", textState.valueState.value.text)
-        assertFalse(commandState.pendingOpen)
         assertFalse(commandState.listOpen)
-        assertFalse(imePending)
-
-        // Reset IME and verify close() / eligibility loss also cancels before timeout.
-        composeRule.runOnIdle { liveIme.value = 0.dp }
-        composeRule.mainClock.advanceTimeByFrame()
-        composeRule.runOnIdle { checkNotNull(shortcut).invoke() }
-        composeRule.mainClock.advanceTimeBy(64)
-        assertTrue(commandState.pendingOpen)
-        composeRule.runOnIdle { commandState.close() }
-        composeRule.mainClock.advanceTimeBy(COMPOSER_COMMANDS_IME_PENDING_TIMEOUT_MILLIS + 120L)
-        composeRule.mainClock.advanceTimeByFrame()
-        assertEquals("", textState.valueState.value.text)
-        assertFalse(commandState.pendingOpen)
 
         composeRule.runOnIdle { checkNotNull(shortcut).invoke() }
-        composeRule.mainClock.advanceTimeBy(64)
-        assertTrue(commandState.pendingOpen)
-        composeRule.runOnIdle { eligible.value = false }
-        composeRule.mainClock.advanceTimeBy(COMPOSER_COMMANDS_IME_PENDING_TIMEOUT_MILLIS + 120L)
-        composeRule.mainClock.advanceTimeByFrame()
         assertEquals("", textState.valueState.value.text)
-        assertFalse(commandState.pendingOpen)
+        assertEquals(1, beforeOpen)
     }
 
     /** Voice review picks 2-row waveform layout from settled height even while the pill is mid-expansion at 56dp. */

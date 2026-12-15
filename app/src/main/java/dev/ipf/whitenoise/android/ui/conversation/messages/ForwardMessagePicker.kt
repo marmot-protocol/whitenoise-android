@@ -7,16 +7,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -94,10 +92,12 @@ import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
 import dev.ipf.whitenoise.android.ui.share.DestinationFilterIncomplete
 import dev.ipf.whitenoise.android.ui.share.DestinationFolderFilterState
 import dev.ipf.whitenoise.android.ui.share.DestinationFolderFilters
+import dev.ipf.whitenoise.android.ui.share.DestinationPickerConfirmButton
 import dev.ipf.whitenoise.android.ui.share.ShareChatPickerAccountSheet
 import dev.ipf.whitenoise.android.ui.share.destinationFolderInputsComplete
 import dev.ipf.whitenoise.android.ui.share.rememberDestinationFolderRows
 import dev.ipf.whitenoise.android.ui.share.rememberShareChatPickerDataSource
+import dev.ipf.whitenoise.android.ui.share.selectedDestinationsHidden
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.amoledSheetContainerColor
@@ -354,6 +354,9 @@ internal fun ForwardMessagePickerContent(
                     filter.accepts(item.group.groupIdHex, folderRows, selected)
             }
         }
+    val visibleIds = filteredTargets.map { (item, _) -> item.group.groupIdHex.lowercase(Locale.ROOT) }
+    val needsReview = selectedDestinationsHidden(selected, visibleIds)
+    val listState = key(destination.selectedAccountRef) { rememberLazyListState() }
     val sendingAccount = destination.accounts.firstOrNull { it.label == destination.selectedAccountRef }
     val forwardTitle = stringResource(R.string.forward)
 
@@ -476,36 +479,26 @@ internal fun ForwardMessagePickerContent(
         },
         bottomBar = {
             StickyFormActionBar {
-                Button(
+                DestinationPickerConfirmButton(
+                    label = forwardConfirmLabel(selected.size),
+                    icon = R.drawable.ic_forward,
+                    needsReview = needsReview,
+                    enabled = selected.isNotEmpty() && (!needsReview || query.isNotBlank() || filter.folderId != null),
                     onClick = {
-                        val destinationAccountRef =
-                            destination.selectedAccountRef?.takeIf { appState.isForwardOwnerSignedIn(it) }
-                        val recipients = forwardRecipientGroupIds(selected, originGroupIdHex)
-                        startFailed =
-                            destinationAccountRef == null ||
-                            !confirmForwardTargets(
-                                targets = recipients,
-                                start = { targetIds -> onForward(destinationAccountRef, targetIds) },
-                                dismiss = onDismiss,
-                            )
-                    },
-                    enabled = selected.isNotEmpty(),
-                    modifier = Modifier.fillMaxWidth().testTag("forward.confirm"),
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_forward),
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        if (selected.isEmpty()) {
-                            stringResource(R.string.forward)
+                        if (needsReview) {
+                            filter.reviewSelected()
+                            closeSearch()
+                            listState.requestScrollToItem(0)
                         } else {
-                            pluralStringResource(R.plurals.forward_to_chats_count, selected.size, selected.size)
-                        },
-                    )
-                }
+                            val owner = destination.selectedAccountRef?.takeIf { appState.isForwardOwnerSignedIn(it) }
+                            val recipients = forwardRecipientGroupIds(selected, originGroupIdHex)
+                            startFailed =
+                                owner == null ||
+                                !confirmForwardTargets(recipients, { onForward(owner, it) }, onDismiss)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("forward.confirm"),
+                )
             }
         },
     ) { padding ->
@@ -529,11 +522,7 @@ internal fun ForwardMessagePickerContent(
                 if (filter.folderId != null || filter.reviewingSelected || query.isNotBlank()) {
                     ForwardVisibleSelectionAction(
                         selected = selected,
-                        visibleIds =
-                            filteredTargets.map {
-                                it.first.group.groupIdHex
-                                    .lowercase(Locale.ROOT)
-                            },
+                        visibleIds = visibleIds,
                         complete = folderComplete && dataSource.targetsComplete,
                         onSelectionChange = { selected = ArrayList(it) },
                     )
@@ -559,6 +548,7 @@ internal fun ForwardMessagePickerContent(
                 targetsComplete = folderComplete,
                 browsingFiltered = filter.folderId != null || filter.reviewingSelected || query.isNotBlank(),
                 targetError = targetError,
+                listState = listState,
                 retryLoad = dataSource.retryLoad,
                 ownerAccountRef = destination.selectedAccountRef,
                 ownerAccountIdHex = destination.selectedAccountIdHex,
@@ -586,6 +576,15 @@ internal fun ForwardMessagePickerContent(
         )
     }
 }
+
+/** Labels confirmation with the number of selected forward destinations. */
+@Composable
+private fun forwardConfirmLabel(count: Int): String =
+    if (count == 0) {
+        stringResource(R.string.forward)
+    } else {
+        pluralStringResource(R.plurals.forward_to_chats_count, count, count)
+    }
 
 @Composable
 private fun ForwardSelectionSummary(
@@ -628,6 +627,7 @@ private fun ForwardTargetList(
     ownerAccountIdHex: String?,
     selected: List<String>,
     onSelectionChange: (List<String>) -> Unit,
+    listState: LazyListState,
     modifier: Modifier = Modifier,
 ) {
     val awaitingRows = awaitingForwardFilterRows(targets.isEmpty(), filteredTargets.isEmpty(), browsingFiltered)
@@ -636,7 +636,6 @@ private fun ForwardTargetList(
         filteredTargets.take(VISIBLE_GROUP_AVATAR_LIMIT).mapNotNull { it.first.selectedAvatarAsset },
         ownerAccountRef,
     ) {
-        val listState = rememberLazyListState()
         WhiteNoiseLazyColumn(
             modifier = modifier.fillMaxWidth().testTag("forward.destinations").trackWhiteNoiseHeader(listState),
             state = listState,
