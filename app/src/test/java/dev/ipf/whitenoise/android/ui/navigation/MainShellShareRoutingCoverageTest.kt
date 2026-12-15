@@ -52,7 +52,8 @@ class MainShellShareRoutingCoverageTest {
                 .substringBefore("} else if (ownsShare(request.requestId)) {", missingDelimiterValue = "")
         val stageIndex = directShareBranch.indexOf("stageInboundShareForFirstFrame(")
         val clearIndex = directShareBranch.indexOf("clearSharePickerRequest()")
-        val openIndex = directShareBranch.indexOf("openAfterStagedShare(")
+        val targetIndex = directShareBranch.indexOf("val target = chatsController.retainedShareTarget(directGroupId)")
+        val openIndex = directShareBranch.indexOf("finishStagedShareOpen(target, 0, openChatForShare)")
         assertTrue("direct shares must prepare without Main-thread provider I/O", stageIndex >= 0)
         assertTrue("direct shares must clear an existing picker", clearIndex >= 0)
         assertTrue("durable local staging must precede acknowledgement", stageIndex < clearIndex)
@@ -61,7 +62,7 @@ class MainShellShareRoutingCoverageTest {
             "failed Direct Share staging must remain recoverable",
             successGuardIndex in (stageIndex + 1) until clearIndex,
         )
-        assertTrue("the destination opens only after staging and acknowledgement", clearIndex < openIndex)
+        assertTrue("a shortcut can open only a retained target", targetIndex in (clearIndex + 1) until openIndex)
         assertTrue(
             "direct routing must not acknowledge the same request a second time",
             "onShareRequestHandled(request)" !in directShareBranch,
@@ -95,15 +96,9 @@ class MainShellShareRoutingCoverageTest {
                 .substringAfter("val stageShareToChats:", missingDelimiterValue = "")
                 .substringBefore("    ConversationShortcutRefreshEffect(", missingDelimiterValue = "")
         val stagedOpen = shell.parentFile.resolve("StagedShareChatOpen.kt").readText()
-        val nonActiveAccountBranch =
-            stagedOpen
-                .substringAfter("        } else {", missingDelimiterValue = "")
-                .substringBefore("private fun StagedShareOpenEffect(", missingDelimiterValue = "")
+        val opener = stagedOpen.substringAfter("fun MainShellStateHolder.openAfterStagedShare(", "")
         val pendingOpenEffect =
-            stagedOpen.substringAfter(
-                "    LaunchedEffect(\n        pendingStagedShareOpen,",
-                missingDelimiterValue = "",
-            )
+            stagedOpen.substringAfter("internal fun StagedShareOpenEffect(", missingDelimiterValue = "")
         assertTrue(
             "picker callback must forward its chosen account",
             "stageShareToChats(request, accountRef, groupIds)" in pickerCallback,
@@ -114,34 +109,64 @@ class MainShellShareRoutingCoverageTest {
         )
         assertTrue(
             "the shell must use the staged-share opener with the retained holder",
-            "stagedShareChatOpener(appState, chatsController, shellStateHolder, openChatForShare)" in source,
+            "shellStateHolder.openAfterStagedShare(appState, request.requestId, accountRef, groupIds)" in
+                shareStageSection,
         )
         assertTrue(
-            "the opener must wire the pending handoff effect to the same holder",
-            "StagedShareOpenEffect(appState, chatsController, shellStateHolder, openChatForShare)" in stagedOpen,
+            "the shell must wire the pending handoff effect to the same holder",
+            "StagedShareOpenEffect(appState, chatsController, shellStateHolder, openChatForShare)" in source,
         )
-        val pendingIndex = nonActiveAccountBranch.indexOf("pendingStagedShareOpen = pending")
-        val switchIndex = nonActiveAccountBranch.indexOf("appState.setActiveAccount(accountRef,")
+        val pendingIndex = opener.indexOf("pendingStagedShareOpen = pending")
+        val switchIndex = opener.indexOf("appState.setActiveAccount(")
         assertTrue(
             "a superseded share's delayed switch must not activate its account (#3698)",
-            "shouldActivate = { pendingStagedShareOpen === pending }" in nonActiveAccountBranch,
+            "shouldActivate = { pendingStagedShareOpen === pending && pending.isCurrentFor(appState) }" in opener,
         )
-        val failedSwitchGuardIndex = nonActiveAccountBranch.indexOf("appState.activeAccountRef != accountRef")
+        val failedSwitchGuardIndex = opener.indexOf("appState.activeAccountRef != accountRef")
         assertTrue(
             "non-active staging must retain its open before switching accounts",
             pendingIndex >= 0 && pendingIndex < switchIndex,
         )
         assertTrue(
             "a failed switch must discard only its own pending open",
-            switchIndex < failedSwitchGuardIndex && "pendingStagedShareOpen === pending" in nonActiveAccountBranch,
+            switchIndex < failedSwitchGuardIndex && "pendingStagedShareOpen === pending" in opener,
         )
         val activeAccountGuardIndex =
             pendingOpenEffect.indexOf("if (appState.activeAccountRef != pending.accountRef) return@LaunchedEffect")
-        val openIndex = pendingOpenEffect.indexOf("openChatForShare(allChats, pending.groupIdHex)")
+        val openIndex = pendingOpenEffect.indexOf("openChatForShare(item)")
         assertTrue(
             "the staged chat must open only after its account becomes active",
             activeAccountGuardIndex >= 0 && activeAccountGuardIndex < openIndex,
         )
+    }
+
+    /** Only explicit picker selections may resolve a missing chat through the exact MDK read. */
+    @Test fun bothPickerPathsFinishThroughOneEligibleTargetLookup() {
+        val shell = mainShellSource()
+        val source = shell.readText()
+        val staged = shell.parentFile.resolve("StagedShareChatOpen.kt").readText()
+        val resetIndex = source.indexOf("shellNav(ShellNavEvent.AccountSwitched(")
+        val effectIndex = source.indexOf("StagedShareOpenEffect(")
+        assertTrue("the account reset cannot clear a preloaded destination", resetIndex in 0 until effectIndex)
+        val opener =
+            staged
+                .substringAfter("internal fun MainShellStateHolder.openAfterStagedShare(")
+                .substringBefore("internal fun WhiteNoiseAppState.presentExplicitShareRejection")
+        val effect = staged.substringAfter("internal fun StagedShareOpenEffect(", missingDelimiterValue = "")
+        val pendingIndex = opener.indexOf("pendingStagedShareOpen = pending")
+        val switchIndex = opener.indexOf("if (accountRef != appState.activeAccountRef)")
+        assertTrue("both paths hand off the first destination", "groupIdHex = groupIds.first()" in opener)
+        assertTrue(pendingIndex in 0 until switchIndex)
+        val readIndex = effect.indexOf("chatsController.stagedShareTarget(pending.groupIdHex)")
+        val ownershipIndex = effect.lastIndexOf("if (pendingStagedShareOpen !== pending)")
+        val openIndex = effect.indexOf("openChatForShare(item)")
+        assertTrue(
+            "only the current request may navigate",
+            readIndex >= 0 && readIndex < ownershipIndex && ownershipIndex < openIndex,
+        )
+        assertTrue("resolveChatListActionRow(groupIdHex, owner)" in staged)
+        assertTrue("isEligibleForwardTarget(item," in staged)
+        assertTrue("staging must never be retried by navigation", "stageInboundShare" !in staged)
     }
 
     @Test fun signInReviewRetiresThePickerAndAnyDeferredShareOpenBeforeRoutingToDevices() {

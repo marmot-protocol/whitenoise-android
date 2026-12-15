@@ -4,22 +4,46 @@ import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.lifecycle.SavedStateHandle
+import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
+import dev.ipf.marmotkit.ChatListRowActionsFfi
+import dev.ipf.marmotkit.ConversationPresentationFfi
+import dev.ipf.marmotkit.PresentationResolutionFfi
+import dev.ipf.marmotkit.PresentationSourceFfi
+import dev.ipf.marmotkit.PresentationTextFfi
+import dev.ipf.marmotkit.PresentedChatRowFfi
+import dev.ipf.marmotkit.SelectedAvatarFfi
+import dev.ipf.marmotkit.SelectedChatPreviewFfi
 import dev.ipf.whitenoise.android.MainActivity
 import dev.ipf.whitenoise.android.ManualDeviceFixture
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.state.AppPhase
+import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
+import dev.ipf.whitenoise.android.state.ChatsController
+import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
+import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.WarmResumeRenderedSurface
 import dev.ipf.whitenoise.android.state.WarmResumeTrace
+import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
+import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.notificationChatListRow
+import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
+import dev.ipf.whitenoise.android.ui.navigation.StagedShareOpenEffect
+import dev.ipf.whitenoise.android.ui.navigation.openAfterStagedShare
 import dev.ipf.whitenoise.android.ui.share.SHARE_CHAT_PICKER_SCREEN_TEST_TAG
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
@@ -29,6 +53,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** Repeated external shares reuse one task, keep only the newest request and draw the picker before returning. */
 @PullRequestDeviceSmoke
@@ -36,6 +61,88 @@ import org.junit.runner.RunWith
 class InboundShareTaskReuseDeviceTest {
     @get:Rule
     val composeRule = createEmptyComposeRule()
+
+    /** The staged picker handoff opens its first chat exactly once without adding it to the retained list. */
+    @Test
+    fun stagedPickerOpensAnOlderChatOutsideTheLoadedWindow() {
+        val account = ConversationTimelineTestIds.ACCOUNT_REF
+        val target = presentedShareTarget()
+        val group = target.row.groupIdHex
+        val opened = CopyOnWriteArrayList<String>()
+        val app =
+            conversationTimelineTestAppState(
+                ScriptedConversationLiveSubscriptions(emptyList(), conversationTimelineTestGroup()).subscriptions,
+            )
+        app.liveSubscriptionOverrides.chatList =
+            ChatListLiveSubscriptions(
+                openChatListWindow = { _, _ -> error("The retained window is already loaded") },
+                openChats = { _, _ -> error("The retained window is already loaded") },
+                presentedRowByGroup = { owner, id -> target.takeIf { owner == account && id == group } },
+            )
+        val holder = composeRule.runOnUiThread { MainShellStateHolder(app, SavedStateHandle()) }
+        val controller =
+            composeRule.runOnUiThread {
+                ChatsController(app, account) { _, _ -> emptyList() }.apply { isLoading = false }
+            }
+        try {
+            ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+                scenario.onActivity { activity ->
+                    activity.setContent {
+                        StagedShareOpenEffect(app, controller, holder) { opened += it.group.groupIdHex }
+                        LaunchedEffect(Unit) {
+                            holder.openAfterStagedShare(app, "device-share", account, listOf(group))
+                        }
+                    }
+                }
+                composeRule.waitUntil(timeoutMillis = TIMEOUT_MILLIS) { opened.isNotEmpty() || app.toast != null }
+                composeRule.runOnIdle {
+                    assertEquals(listOf(group), opened.toList())
+                    assertNull(app.toast)
+                    assertNull(holder.pendingStagedShareOpen)
+                    assertTrue(controller.forwardTargets().isEmpty())
+                }
+            }
+        } finally {
+            composeRule.runOnUiThread {
+                holder.release()
+                controller.onCleared()
+                app.mutationsScope.cancel()
+            }
+        }
+    }
+
+    private fun presentedShareTarget(): PresentedChatRowFfi {
+        val row = notificationChatListRow()
+        val fallback = PresentationSourceFfi.GROUP_FALLBACK
+        return PresentedChatRowFfi(
+            row = row,
+            draftVersion = null,
+            preview = SelectedChatPreviewFfi.Empty,
+            avatarAsset = null,
+            presentation =
+                ConversationPresentationFfi(
+                    title = PresentationTextFfi.Literal(row.title),
+                    avatar = SelectedAvatarFfi.Placeholder(row.groupIdHex, fallback),
+                    titleSource = fallback,
+                    avatarSource = fallback,
+                    peerId = null,
+                    resolution = PresentationResolutionFfi.FALLBACK,
+                ),
+            actions =
+                ChatListRowActionsFfi(
+                    canMarkRead = false,
+                    canMarkUnread = false,
+                    canPin = false,
+                    canUnpin = false,
+                    canMute = false,
+                    canUnmute = false,
+                    canArchive = false,
+                    canRestore = false,
+                    canStartLeave = false,
+                    canDeleteLocal = false,
+                ),
+        )
+    }
 
     /**
      * Uses external intents, background return and activity recreation to verify one task and newest-request ownership.

@@ -9,8 +9,13 @@ import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.isEligibleForwardTarget
+import dev.ipf.whitenoise.android.state.isForwardTargetDmPeerBlocked
 import dev.ipf.whitenoise.android.state.isSignedInSigningAccount
 import dev.ipf.whitenoise.android.state.loadAccountWideForwardTargets
+import dev.ipf.whitenoise.android.state.projectPresentedRow
+import dev.ipf.whitenoise.android.state.resolveChatListActionRow
+import dev.ipf.whitenoise.android.state.resolveForwardTargetMembers
 
 /** Resolves a visible Direct Share only from the active account's eligible forward targets. */
 internal fun MainShellStateHolder.resolveVisibleShareDirectGroupId(
@@ -41,13 +46,6 @@ internal fun MainShellStateHolder.areEligibleShareTargets(
             groupIds.all { it in eligible }
         }
 
-/** Returns whether [groupIdHex] is currently an eligible retained Direct Share target. */
-internal fun MainShellStateHolder.isEligibleShareTarget(
-    activeAccountRef: String?,
-    runtimeGeneration: Int,
-    groupIdHex: String,
-): Boolean = areEligibleShareTargets(activeAccountRef, runtimeGeneration, listOf(groupIdHex))
-
 private fun MainShellStateHolder.eligibleShareTargetGroupIds(
     activeAccountRef: String?,
     runtimeGeneration: Int,
@@ -58,48 +56,33 @@ private fun MainShellStateHolder.eligibleShareTargetGroupIds(
     return controller.forwardTargets().mapTo(mutableSetOf()) { it.group.groupIdHex }
 }
 
-/** Opens a staged share immediately or leaves an account-switch handoff for the shell to consume. */
-@Composable
-internal fun stagedShareChatOpener(
+/** Both picker paths leave one navigation-only handoff. A failed open never repeats staging. */
+internal fun MainShellStateHolder.openAfterStagedShare(
     appState: WhiteNoiseAppState,
-    chatsController: ChatsController,
-    shellStateHolder: MainShellStateHolder,
-    openChatForShare: (List<ChatListItem>, String) -> Boolean,
-): (String, String, List<String>) -> Unit {
-    StagedShareOpenEffect(appState, chatsController, shellStateHolder, openChatForShare)
-    var pendingStagedShareOpen by shellStateHolder::pendingStagedShareOpen
-    return openStagedShare@{ id, accountRef, groupIds ->
-        if (groupIds.isEmpty()) return@openStagedShare
-        val otherCount = groupIds.size - 1
-        if (accountRef == appState.activeAccountRef) {
-            val allChats = chatsController.items + chatsController.archivedItems
-            val opened =
-                openChatForShare(allChats, groupIds.first()) ||
-                    openChatForShare(chatsController.forwardTargets(), groupIds.first())
-            if (!opened) {
-                appState.present(R.string.toast_notification_conversation_unavailable)
-                return@openStagedShare
-            }
-            if (otherCount > 0) {
-                appState.presentTransient(
-                    AppText.Plural(R.plurals.toast_share_staged_other_chats, otherCount),
-                )
-            }
-        } else {
-            val pending =
-                PendingStagedShareOpen(
-                    requestId = id,
-                    accountRef = accountRef,
-                    groupIdHex = groupIds.first(),
-                    otherChatCount = otherCount,
-                )
-            pendingStagedShareOpen = pending
-            appState.launchMutation {
-                // A newer share retires this open; its delayed switch must then not change the account (#3698).
-                appState.setActiveAccount(accountRef, shouldActivate = { pendingStagedShareOpen === pending })
-                if (appState.activeAccountRef != accountRef && pendingStagedShareOpen === pending) {
-                    pendingStagedShareOpen = null
-                }
+    id: String,
+    accountRef: String,
+    groupIds: List<String>,
+) {
+    val account = appState.accounts.firstOrNull { it.label == accountRef } ?: return
+    val pending =
+        PendingStagedShareOpen(
+            requestId = id,
+            accountRef = accountRef,
+            groupIdHex = groupIds.first(),
+            otherChatCount = groupIds.size - 1,
+            accountIdHex = account.accountIdHex,
+            runtimeGeneration = appState.runtimeGeneration,
+        )
+    pendingStagedShareOpen = pending
+    if (accountRef != appState.activeAccountRef) {
+        appState.launchMutation {
+            // A newer share retires this open; its delayed switch must then not change the account (#3698).
+            appState.setActiveAccount(
+                accountRef,
+                shouldActivate = { pendingStagedShareOpen === pending && pending.isCurrentFor(appState) },
+            )
+            if (appState.activeAccountRef != accountRef && pendingStagedShareOpen === pending) {
+                pendingStagedShareOpen = null
             }
         }
     }
@@ -167,55 +150,92 @@ private fun ChatsController.buildExplicitShareTargetCheck(
         }
     }
 
+/** A shortcut can open only a target still eligible in the retained projection. */
+internal fun ChatsController.retainedShareTarget(groupIdHex: String): ChatListItem? =
+    forwardTargets().firstOrNull { it.group.groupIdHex.equals(groupIdHex, ignoreCase = true) }
+
+/** The live window wins, including rows that became ineligible during a keyed MDK read. */
+private suspend fun ChatsController.stagedShareTarget(
+    groupIdHex: String,
+    isCurrent: () -> Boolean,
+): ChatListItem? {
+    val owner = captureChatListActionOwner(isCurrent) ?: return null
+    val revision = materializedGroupsRevision
+    val presented = if (containsGroup(groupIdHex)) null else resolveChatListActionRow(groupIdHex, owner)
+    if (presented != null && projectPresentedRow(presented).isDm()) {
+        resolveForwardTargetMembers(listOf(presented), awaitInFlight = true)
+    }
+    return when {
+        !chatListActionIsCurrent(owner) -> null
+        containsGroup(groupIdHex) -> retainedShareTarget(groupIdHex)
+        presented == null || revision != materializedGroupsRevision -> null
+        else ->
+            projectPresentedRow(presented).takeIf { item ->
+                isEligibleForwardTarget(item, boundAccountIdHex(), isForwardTargetDmPeerBlocked(item))
+            }
+    }
+}
+
 /** Consumes the matching handoff once its account's chat list is ready. */
 @Suppress("FunctionNaming")
 @Composable
-private fun StagedShareOpenEffect(
+internal fun StagedShareOpenEffect(
     appState: WhiteNoiseAppState,
     chatsController: ChatsController,
     shellStateHolder: MainShellStateHolder,
-    openChatForShare: (List<ChatListItem>, String) -> Boolean,
+    openChatForShare: (ChatListItem) -> Unit,
 ) {
     var pendingStagedShareOpen by shellStateHolder::pendingStagedShareOpen
+    val pending = pendingStagedShareOpen ?: return
     LaunchedEffect(
-        pendingStagedShareOpen,
+        pending,
         appState.activeAccountRef,
+        appState.runtimeGeneration,
         appState.accounts,
         chatsController,
         chatsController.boundAccountRef,
         chatsController.isLoading,
-        chatsController.items,
-        chatsController.archivedItems,
     ) {
-        val pending = pendingStagedShareOpen ?: return@LaunchedEffect
-        if (!pending.isFresh()) {
-            // A handoff that outlived its share must not open a chat the user has long left.
+        if (pendingStagedShareOpen !== pending) return@LaunchedEffect
+        if (!pending.isCurrentFor(appState)) {
             pendingStagedShareOpen = null
-            return@LaunchedEffect
-        }
-        if (appState.accounts.none { it.label == pending.accountRef && it.isSignedInSigningAccount() }) {
-            pendingStagedShareOpen = null
-            appState.present(R.string.toast_notification_account_unavailable)
+            if (pending.isFresh() && pending.runtimeGeneration == appState.runtimeGeneration) {
+                appState.present(R.string.toast_notification_account_unavailable)
+            }
             return@LaunchedEffect
         }
         if (appState.activeAccountRef != pending.accountRef) return@LaunchedEffect
-        val chatListReady =
-            chatsController.boundAccountRef == pending.accountRef &&
-                !chatsController.isLoading
-        if (!chatListReady) return@LaunchedEffect
-        val allChats = chatsController.items + chatsController.archivedItems
+        if (chatsController.boundAccountRef != pending.accountRef || chatsController.isLoading) return@LaunchedEffect
+        val item =
+            try {
+                chatsController.stagedShareTarget(pending.groupIdHex) {
+                    pendingStagedShareOpen === pending && pending.isCurrentFor(appState)
+                }
+            } finally {
+                // Leaving this account while the read suspends must not replay the open on a later switch back.
+                if (appState.activeAccountRef != pending.accountRef && pendingStagedShareOpen === pending) {
+                    pendingStagedShareOpen = null
+                }
+            }
+        if (pendingStagedShareOpen !== pending) return@LaunchedEffect
         pendingStagedShareOpen = null
-        val opened =
-            openChatForShare(allChats, pending.groupIdHex) ||
-                openChatForShare(chatsController.forwardTargets(), pending.groupIdHex)
-        if (!opened) {
-            appState.present(R.string.toast_notification_conversation_unavailable)
-            return@LaunchedEffect
-        }
-        if (pending.otherChatCount > 0) {
-            appState.presentTransient(
-                AppText.Plural(R.plurals.toast_share_staged_other_chats, pending.otherChatCount),
-            )
-        }
+        if (!pending.isCurrentFor(appState)) return@LaunchedEffect
+        appState.finishStagedShareOpen(item, pending.otherChatCount, openChatForShare)
+    }
+}
+
+/** Navigation and feedback for an already committed draft, including a retained Direct Share shortcut. */
+internal fun WhiteNoiseAppState.finishStagedShareOpen(
+    item: ChatListItem?,
+    otherChatCount: Int,
+    openChatForShare: (ChatListItem) -> Unit,
+) {
+    if (item == null) {
+        present(R.string.toast_notification_conversation_unavailable)
+        return
+    }
+    openChatForShare(item)
+    if (otherChatCount > 0) {
+        presentTransient(AppText.Plural(R.plurals.toast_share_staged_other_chats, otherChatCount))
     }
 }

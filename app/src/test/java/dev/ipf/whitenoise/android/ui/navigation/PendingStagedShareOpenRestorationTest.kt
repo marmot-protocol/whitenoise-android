@@ -11,7 +11,9 @@ import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -40,6 +42,25 @@ class PendingStagedShareOpenRestorationTest {
         val token = token(stagedAt = SystemClock.elapsedRealtime())
         holder(saved).pendingStagedShareOpen = token
         assertEquals(token, holder(saved).pendingStagedShareOpen)
+    }
+
+    /** A handoff is live only for its original runtime and signing identity, even after restoring the token. */
+    @Test fun removedAccountReusedLabelAndChangedRuntimeCannotCompleteAHandoff() {
+        val account = UiOtherFixtures.account("share-account", "share-id")
+        val owner = UiOtherFixtures.appState(context, account.label, listOf(account))
+        try {
+            val current = token(SystemClock.elapsedRealtime()).copy(runtimeGeneration = owner.runtimeGeneration)
+            val state = SavedStateHandle()
+            holder(state).pendingStagedShareOpen = current
+            val restored = requireNotNull(holder(state).pendingStagedShareOpen)
+            assertTrue(restored.isCurrentFor(owner))
+            assertFalse("removed account", restored.isCurrentFor(app))
+            assertFalse("same label, other key", restored.copy(accountIdHex = "other-id").isCurrentFor(owner))
+            val retired = restored.copy(runtimeGeneration = owner.runtimeGeneration + 1)
+            assertFalse("retired runtime", retired.isCurrentFor(owner))
+        } finally {
+            owner.mutationsScope.cancel()
+        }
     }
 
     /** A token restored after the handoff window is dropped and removed from saved state. */
@@ -98,6 +119,8 @@ class PendingStagedShareOpenRestorationTest {
             accountRef = "share-account",
             groupIdHex = "share-group",
             otherChatCount = 1,
+            accountIdHex = "share-id",
+            runtimeGeneration = 3,
             stagedAtElapsedMillis = stagedAt,
         )
 
