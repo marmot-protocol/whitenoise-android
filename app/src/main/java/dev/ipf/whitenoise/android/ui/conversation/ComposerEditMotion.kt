@@ -411,7 +411,7 @@ private fun DrawScope.drawEditFlightFrame(
         if (active.scrimColor.alpha > 0f) (backdropFactor * EDIT_HANDOFF_SCRIM_ALPHA).coerceIn(0f, 1f) else 0f
     if (drawnScrimAlpha > 0f) drawRect(active.scrimColor, alpha = drawnScrimAlpha)
 
-    val source = active.source
+    val source = editWakeSource(active.source, imeState, metrics, canvasOrigin.y)
     val surfaceTransformed = imeState.composerSurfaceAlpha(progress) > 0f
     val resolved = targetCache.resolve(surfaceAnchor, sendMotion, editorViewport, source, surfaceTransformed)
     val liftPx = imeState.effectiveLiftPx(metrics, maxSafeLiftPx = resolved.surface.top)

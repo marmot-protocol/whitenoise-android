@@ -86,6 +86,33 @@ class ComposerEditStartCoverageTest {
         assertTrue("Scrim softens within three frames", drawn.scrimAlpha < EDIT_HANDOFF_SCRIM_ALPHA)
     }
 
+    /** After the chrome fades, a cold keyboard must not leave the bubble parked until the wake timeout. */
+    @Test
+    fun coldEditKeepsMovingThroughTheWakeWindowAndFallsBackWhenTheKeyboardNeverAppears() {
+        val send = ComposerSendMotion()
+        val editing = mutableStateOf<String?>(null)
+        val frames = mutableListOf<ComposerEditFlightGeometry>()
+        val (motion, layout) = mountEditHost(send, editing, frames)
+        val source = editSource(Rect(120f, 120f, 340f, 190f), layout)
+        motion.imeMetricsProvider = { EditImeMetrics(0, 0, navBottomPx = 0, heldImeBottomPx = null) }
+        composeRule.publishEditMotionState {
+            editing.value = source.messageIdHex
+            assertTrue(motion.start(source))
+        }
+        composeRule.mainClock.advanceTimeBy(80)
+        composeRule.onRoot().captureToImage()
+        var previous = frames.last().bounds.top
+        repeat(6) {
+            composeRule.mainClock.advanceTimeBy(96)
+            composeRule.onRoot().captureToImage()
+            val top = frames.last().bounds.top
+            assertTrue("No vertical motion between samples $previous and $top", abs(top - previous) >= 1f)
+            previous = top
+        }
+        composeRule.mainClock.advanceTimeBy(700)
+        assertFalse("The direct fallback must complete without a keyboard", motion.hidesEditorText)
+    }
+
     /** The menu's reserved height and target inset cannot start descent before the real keyboard rises. */
     @Test
     fun editFlightWaitsForLiveImeWhenMenuHoldsKeyboardHeight() {

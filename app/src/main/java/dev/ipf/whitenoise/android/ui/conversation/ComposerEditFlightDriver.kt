@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -51,6 +52,7 @@ internal const val EDIT_IME_SYNC_FLIGHT_MILLIS = 230
 internal const val EDIT_CHROME_DISMISS_MILLIS = 180
 internal const val EDIT_LEAD_IN_BACKDROP_FRACTION = 0.25f
 private const val EDIT_IME_WAKE_TIMEOUT_MILLIS = 750L
+private const val EDIT_WAKE_LEAD_DELAY_MILLIS = 48
 internal const val EDIT_IME_SETTLE_TAIL_MILLIS = 350L
 private const val EDIT_PROJECTION_RELEASE_MILLIS = 110
 private const val EDIT_MAX_SCALED_FLIGHT_MILLIS = 10_000L
@@ -147,6 +149,9 @@ internal class EditFlightImeState(
     private var heldRestoreTargetPx by mutableStateOf<Int?>(null)
     private val liftWeight = Animatable(1f)
 
+    /** Separate from the landing clock so waiting never reveals the editor before the keyboard rises. */
+    val wakeLead = Animatable(0f)
+
     /** Keeps a held restore's destination steady if the IME is retargeted mid-descent. */
     fun pinHeldRestoreTarget(metrics: EditImeMetrics) {
         heldRestoreTargetPx = metrics.heldImeBottomPx?.let { metrics.imeTargetBottomPx }
@@ -216,7 +221,7 @@ internal fun editBackdropPresence(
  * 1. Immediately on frame 0, starts parting and fading the reaction rail and action menu
  *    ([chromeProgress]), softening the backdrop and widening the bubble toward the composer
  *    ([editHorizontalProgress]) so tapping Edit shows motion on the first frame.
- * 2. When a soft keyboard is expected to rise, holds the bubble's vertical descent until
+ * 2. When a soft keyboard is expected to rise, lifts the bubble gently until
  *    [EditImeMetrics.imeStartedRising] fires (bounded by the wake timeout), then drives the bubble,
  *    text morph, remaining backdrop clear, and composer pill reveal on a fixed
  *    `tween(EDIT_IME_SYNC_FLIGHT_MILLIS, LinearOutSlowInEasing)` curve sized to the platform IME
@@ -250,11 +255,7 @@ internal suspend fun runUnifiedEditFlight(
             if (!imeState.imeCoupled) {
                 animateStandardFlight(progress, scaledBaseMillis)
             } else {
-                val wakeTimeout = scaledMillis(EDIT_IME_WAKE_TIMEOUT_MILLIS, scale)
-                val woke =
-                    withTimeoutOrNull(wakeTimeout) {
-                        snapshotFlow(readMetrics).first { it.imeStartedRising }
-                    }
+                val woke = awaitEditKeyboard(imeState, readMetrics, scale)
                 if (woke == null || woke.alreadyDocked) {
                     imeState.lockAligned()
                     animateStandardFlight(progress, scaledBaseMillis)
@@ -268,6 +269,27 @@ internal suspend fun runUnifiedEditFlight(
         }
     }
 }
+
+/** Keep moving after the initial widening. Freeze the lift at wake so descent starts at the drawn position. */
+private suspend fun awaitEditKeyboard(
+    state: EditFlightImeState,
+    readMetrics: () -> EditImeMetrics,
+    scale: Float,
+): EditImeMetrics? =
+    coroutineScope {
+        val lead =
+            launch {
+                val duration = EDIT_IME_WAKE_TIMEOUT_MILLIS.toInt() - EDIT_WAKE_LEAD_DELAY_MILLIS
+                state.wakeLead.animateTo(1f, tween(duration, EDIT_WAKE_LEAD_DELAY_MILLIS, LinearEasing))
+            }
+        try {
+            withTimeoutOrNull(scaledMillis(EDIT_IME_WAKE_TIMEOUT_MILLIS, scale)) {
+                snapshotFlow(readMetrics).first { it.imeStartedRising }
+            }
+        } finally {
+            lead.cancel()
+        }
+    }
 
 /** Runs one [COMPOSER_EDIT_MOTION_MILLIS] flight straight to live bounds when no keyboard rise is coupled. */
 private suspend fun animateStandardFlight(
