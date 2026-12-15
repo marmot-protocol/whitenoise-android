@@ -3,6 +3,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -15,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.TimelineProjector
@@ -51,11 +53,14 @@ internal fun rememberSubagentThreadTask(
                     retainedThreadParent(account, controller.group.groupIdHex, taskId)
                 }
             }.getOrNull()
-        value =
-            read
-                ?.let { AgentItemReader.read(TimelineProjector.toAppMessageRecord(it), it) }
-                ?.takeIf { it.isSubagentTask() }
+        value = read?.asSubagentTask()
     }.value?.takeIf { it.rowId == taskId }
+
+/** Read the same actionable task kind for the thread header and for request restoration. */
+internal fun TimelineMessageRecordFfi.asSubagentTask(): AgentItem? {
+    if (deleted || invalidationStatus != null || agentItem?.itemType != "task") return null
+    return AgentItemReader.read(TimelineProjector.toAppMessageRecord(this), this)?.takeIf { it.isSubagentTask() }
+}
 
 /** The task's title and state with its Stop, above the thread's rows. */
 @Composable
@@ -71,8 +76,19 @@ internal fun AgentSubagentThreadHeader(
             agentName = appState.displayNameForAccount(controller.conversationAccountRef, task.agentPubkeyHex),
             enabled = !readOnly,
             status = requests.status,
+            noResponse = requests.noResponse,
             onSend = requests::send,
         )
+    AgentSubagentHeading(task, actions)
+}
+
+/** Show the same unanswered Stop beside the task title here and in the activity list. */
+@Composable
+internal fun AgentSubagentHeading(
+    task: AgentItem,
+    actions: AgentItemActions,
+) {
+    val canStop = task.isOpenSubagentTask() && actions.enabled
     Row(
         modifier =
             Modifier
@@ -82,14 +98,16 @@ internal fun AgentSubagentThreadHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
     ) {
-        Text(
-            text = agentActivitySubject(task).ifBlank { agentActivityTitle(task) },
-            style = MaterialTheme.typography.titleSmall,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        if (task.isOpenSubagentTask() && actions.enabled) AgentStopButton(actions)
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = agentActivitySubject(task).ifBlank { agentActivityTitle(task) },
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (canStop && actions.noResponse) AgentRequestStatusLabel(actions)
+        }
+        if (canStop) AgentStopButton(actions)
     }
 }
 

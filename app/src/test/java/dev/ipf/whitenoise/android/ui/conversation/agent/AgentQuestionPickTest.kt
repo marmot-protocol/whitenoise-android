@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentQuestion
 import dev.ipf.whitenoise.android.core.agent.AgentQuestionOption
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -49,19 +50,79 @@ class AgentQuestionPickTest {
     }
 
     @Test
-    fun draftInsertionJoinsOnItsOwnLine() {
-        assertEquals("Yes", agentDraftInserted("Yes", ""))
-        assertEquals("Yes", agentDraftInserted("Yes", "  \n"))
-        assertEquals("hi\nYes", agentDraftInserted("Yes", "hi"))
-        assertEquals("hi Yes", agentDraftInserted("Yes", "hi "))
-        assertNull(agentDraftInserted("  ", "hi"))
+    fun draftInsertionJoinsOnItsOwnLine() =
+        runTest {
+            assertEquals("Yes", agentDraftInserted("Yes", ""))
+            assertEquals("Yes", agentDraftInserted("Yes", "  \n"))
+            assertEquals("hi\nYes", agentDraftInserted("Yes", "hi"))
+            assertEquals("hi Yes", agentDraftInserted("Yes", "hi "))
+            assertNull(agentDraftInserted("  ", "hi"))
+        }
+
+    /** The question author gets one leading mention in groups. DMs keep the plain label. */
+    @Test
+    fun tappedOptionAddressesTheAskingAgentInGroupsOnly() =
+        runTest {
+            assertEquals("@npub1agent Option 0", tapInto("", "npub1agent"))
+            assertEquals("Hello @npub1agent\nOption 0", tapInto("Hello @npub1agent", "npub1agent", mentioned = true))
+            assertEquals("Option 0", tapInto("", null))
+            assertEquals("Draft Option 0", tapInto("Draft ", null))
+            assertNull(tapInto("Draft", ""))
+        }
+
+    /** An unrelated mention or a longer npub must not suppress the intended recipient. */
+    @Test
+    fun keepsDraftFormattingWhenAddingAnAddress() =
+        runTest {
+            assertEquals("@npub1agent hello\nOption 0", tapInto("hello", "npub1agent"))
+            assertEquals("@npub1agent @npub1agent2\nOption 0", tapInto("@npub1agent2", "npub1agent"))
+            assertEquals("@npub1agent @npub1other /help\nOption 0", tapInto("@npub1other /help", "npub1agent"))
+            assertEquals("@npub1agent\n\n- List\nOption 0", tapInto("- List", "npub1agent"))
+            assertEquals("nostr:npub1agent Option 0", tapInto("nostr:npub1agent ", "npub1agent", mentioned = true))
+        }
+
+    /** The parser excludes a code example, even when it contains a complete address. */
+    @Test
+    fun inlineCodeAndTablesKeepTheirMarkdownWhenAddressed() =
+        runTest {
+            val example = "Example `@npub1agent`"
+            assertEquals("@npub1agent $example\nOption 0", tapInto(example, "npub1agent"))
+            val addressed = "Hey @npub1agent $example"
+            assertEquals("$addressed\nOption 0", tapInto(addressed, "npub1agent", mentioned = true))
+
+            // Prefixing the header line itself would add a column to the Markdown table.
+            val table = "| Item | Value |\n| --- | --- |\n| count | one |\n\n"
+            assertEquals("@npub1agent\n\n" + table + "Option 0", tapInto(table, "npub1agent"))
+
+            val details = "<DeTaIlS>\n<summary>Logs</summary>\nBody\n</DeTaIlS>\n\n"
+            assertEquals("@npub1agent\n\n" + details + "Option 0", tapInto(details, "npub1agent"))
+        }
+
+    /** Route a real option tap through draft insertion. Neither selection nor immediate send is allowed. */
+    private suspend fun tapInto(
+        current: String,
+        agentNpub: String?,
+        mentioned: Boolean = false,
+    ): String? {
+        val question = asked()
+        val body = body(question).copy(answerViaMessage = true)
+        var label: String? = null
+        tapOption(
+            AgentOptionTap(AgentOptionPick.InsertDraft, body, question, "o0", emptyMap()),
+            send = { error("An option must not send before review") },
+            insertDraft = { label = it },
+            select = { error("An option should fill the composer") },
+        )
+        val recipient = agentNpub?.let { AgentAnswerRecipient(it) { mentioned } }
+        return agentDraftInserted(requireNotNull(label), current, recipient)
     }
 
     @Test
     fun insertingFromTheSheetClosesIt() {
         val seen = mutableListOf<String>()
-        closingAfterInsert({ seen += "insert:$it" }, { seen += "close" })!!("Yes")
-        assertEquals(listOf("insert:Yes", "close"), seen)
+        val insert = closingAfterInsert({ label, address -> seen += "${address?.npub}:$label" }, { seen += "close" })
+        requireNotNull(insert)("Yes", AgentAnswerRecipient("npub1agent") { false })
+        assertEquals(listOf("npub1agent:Yes", "close"), seen)
         assertNull(closingAfterInsert(null) {})
     }
 }

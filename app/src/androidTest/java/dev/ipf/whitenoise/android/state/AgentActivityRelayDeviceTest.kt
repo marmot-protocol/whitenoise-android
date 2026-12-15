@@ -7,6 +7,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.ConversationOpenModeFfi
+import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.MarmotAndroid
 import dev.ipf.marmotkit.MarmotKitException
@@ -19,6 +20,10 @@ import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.core.agent.AgentRequestEncoder
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRequestSender
 import dev.ipf.whitenoise.android.ui.conversation.agent.activityHistoryRows
+import dev.ipf.whitenoise.android.ui.conversation.agent.agentDraftInserted
+import dev.ipf.whitenoise.android.ui.conversation.agent.answerRecipient
+import dev.ipf.whitenoise.android.ui.conversation.agent.awaitRequestTimeout
+import dev.ipf.whitenoise.android.ui.conversation.agent.composerStopAction
 import dev.ipf.whitenoise.android.ui.conversation.conversationTimelineRowVisible
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -54,6 +59,97 @@ class AgentActivityRelayDeviceTest {
         runBlocking {
             withAgentGroup("Model admission") { fixture -> verifyModelAdmission(fixture) }
         }
+
+    /** Leave Stop unanswered on a real relay, reread native history and retry with a different event. */
+    @Test(timeout = 180_000L)
+    fun unansweredStopCanBeRetriedWithoutLosingLateSettlements() =
+        runBlocking {
+            withAgentGroup("Stop retry") { fixture ->
+                val row = fixture.publishAgentItem("turn", "running", 1, """{"type":"turn","body":{}}""")
+                val target = AgentRequestTarget(row.messageIds.single(), fixture.agent.accountIdHex)
+                fixture.awaitReceivedAgentItem(target.rowId)
+                val details = fixture.viewerRuntime.groupDetails(fixture.viewer.label, fixture.group)
+                withContext(Dispatchers.Main.immediate) {
+                    val controller =
+                        ConversationController(
+                            appState = fixture.newAppState(),
+                            initialGroup = details.group,
+                            startOnConstruction = true,
+                        )
+                    try {
+                        while (!controller.canSendMessages) delay(100L)
+                        fixture.verifyStopRetry(controller, target)
+                    } finally {
+                        controller.onCleared()
+                    }
+                }
+            }
+        }
+
+    /** Exercise the composer action, the retained timer, cold history reconstruction and the send lock. */
+    private suspend fun AgentRelayGroup.verifyStopRetry(
+        controller: ConversationController,
+        target: AgentRequestTarget,
+    ) = coroutineScope {
+        val progress = controller.retainedAgentRequestProgress()
+        val sender =
+            AgentRequestSender(progress, target.rowId, target.agent) { request, token, complete ->
+                launch { complete(controller.sendAgentRequest(target, request, token)) }
+            }
+
+        fun stop() = sender.composerStopAction("Agent", "Stop")
+        stop().onStop()
+        while (progress.nextDeadline == null) delay(100L)
+        val first = withContext(Dispatchers.IO) { awaitAgentRequest(agentRuntime, agent.label, group) }
+        assertTrue(stop().stopping)
+        progress.awaitRequestTimeout(requireNotNull(progress.nextDeadline))
+        assertFalse(stop().stopping)
+        assertTrue(sender.noResponse)
+
+        val cold = AgentRequestProgress()
+        restoreRequests(cold, target)
+        assertTrue(cold.noResponse(target.rowId))
+        assertEquals(setOf(first.messageIdHex), cold.admittedEventIds)
+        stop().onStop()
+        val second =
+            withContext(Dispatchers.IO) {
+                awaitAgentRequest(agentRuntime, agent.label, group, first.messageIdHex)
+            }
+        while (progress.nextDeadline == null) delay(100L)
+        assertEquals(setOf(second.messageIdHex), progress.admittedEventIds)
+        settleStop(first.messageIdHex, 2)
+        restoreRequests(cold, target)
+        assertFalse(cold.noResponse(target.rowId))
+        restoreRequests(progress, target)
+        assertTrue(stop().stopping)
+        settleStop(second.messageIdHex, 3)
+        restoreRequests(progress, target)
+        assertFalse(stop().stopping)
+        assertFalse(sender.noResponse)
+    }
+
+    /** Load the same persisted requests and confirmations as a newly opened conversation. */
+    private suspend fun AgentRelayGroup.restoreRequests(
+        progress: AgentRequestProgress,
+        target: AgentRequestTarget,
+    ) {
+        val targets = listOf(target)
+        val ids = progress.admittedEventIds
+        val history =
+            withContext(Dispatchers.IO) {
+                viewerRuntime.agentNativeRequestHistory(viewer.label, group, targets, ids)
+            }
+        progress.reconcileHistory(history, targets, progress.historyRevision)
+    }
+
+    /** Return an authenticated receipt from the other member of the disposable group. */
+    private suspend fun AgentRelayGroup.settleStop(
+        event: String,
+        sequence: Int,
+    ) = withContext(Dispatchers.IO) {
+        val receipt = publishAgentItem("turn", "done", sequence, """{"type":"turn","body":{}}""", event)
+        awaitReceivedAgentItem(receipt.messageIds.single())
+    }
 
     /** Waits for the agent's running turn in activity and checks its Stop request arrives intact. */
     private suspend fun runRoundTrip(fixture: AgentRelayGroup) {
@@ -177,6 +273,49 @@ class AgentActivityRelayDeviceTest {
             sender.send(AgentRequest.Set("model", "opus", "Use Opus")) { admitted.complete(it) }
             assertTrue(admitted.await())
             requireNotNull(progress.modelChange(agent)?.eventId)
+        }
+
+    /** Check the actual parser and the recipient tag delivered to an unpinned group agent. */
+    @Test(timeout = 180_000L)
+    fun groupAnswerKeepsLiteralCodeAndRealMentionsDistinct() =
+        runBlocking {
+            withAgentGroup("Agent answers") { fixture ->
+                val agent = fixture.agent.accountIdHex
+                val npub = requireNotNull(fixture.viewerRuntime.npub(agent))
+                val details = fixture.viewerRuntime.groupDetails(fixture.viewer.label, fixture.group)
+                val message =
+                    withContext(Dispatchers.Main.immediate) {
+                        val state = fixture.newAppState()
+                        val controller =
+                            ConversationController(
+                                appState = state,
+                                initialGroup = details.group,
+                                startOnConstruction = true,
+                            )
+                        try {
+                            while (!controller.canSendMessages) delay(100L)
+                            val recipient = controller.answerRecipient(agent)
+                            val example = "Example `@$npub`"
+                            val first = requireNotNull(agentDraftInserted("Yes", example, recipient))
+                            assertEquals("@$npub $example\nYes", first)
+                            assertEquals("$first\nNext", agentDraftInserted("Next", first, recipient))
+                            val table = "| A | B |\n| --- | --- |\n| 1 | 2 |\n\n"
+                            val answer = requireNotNull(agentDraftInserted("Yes", table, recipient))
+                            val document = withContext(Dispatchers.IO) { fixture.viewerRuntime.parseMarkdown(answer) }
+                            assertTrue(document.blocks.any { it is MarkdownBlockFfi.Table })
+                            assertTrue(state.sendConversationText(controller, first))
+                            first
+                        } finally {
+                            controller.onCleared()
+                        }
+                    }
+                fixture.awaitPeerPrompt(message)
+                val delivered =
+                    fixture.agentRuntime
+                        .messages(fixture.agent.label, fixture.group, null, listOf(MARMOT_CHAT_EVENT_KIND))
+                        .single { it.sender == fixture.viewer.accountIdHex && it.plaintext == message }
+                assertTrue(delivered.tags.any { it.values.take(2) == listOf("p", agent) })
+            }
         }
 
     /** Counts this draft's text messages in the viewer's live native store, including local admissions. */
@@ -324,14 +463,18 @@ class AgentActivityRelayDeviceTest {
         }
     }
 
-    /** Waits for the first agent request, kind 1202, to arrive. */
+    /** Waits for a new agent request, excluding the previous attempt when retrying. */
     private suspend fun awaitAgentRequest(
         native: Marmot,
         account: String,
         group: String,
+        previous: String? = null,
     ): AppMessageRecordFfi {
         while (true) {
-            native.messages(account, group, 10u, listOf(AgentItemReader.REQUEST_KIND)).firstOrNull()?.let { return it }
+            native
+                .messages(account, group, 10u, listOf(AgentItemReader.REQUEST_KIND))
+                .firstOrNull { it.messageIdHex != previous }
+                ?.let { return it }
             delay(150)
         }
     }

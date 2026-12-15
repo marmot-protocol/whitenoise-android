@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -24,6 +25,7 @@ import dev.ipf.whitenoise.android.state.AgentRequestStatus
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentActivityLine
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentItemActions
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRunningBarContent
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentSubagentHeading
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentSubagentThreadNote
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -62,9 +64,32 @@ class AgentSubagentScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithText(context.getString(R.string.agent_turn_stopping)).assertIsDisplayed()
     }
 
+    /** The activity row explains why an unanswered Stop can be retried. */
+    @Test fun unansweredTaskStopLight() {
+        show("agent_subagent_task_stop_unanswered_light.png") { row(AgentItemState.Running, noResponse = true) }
+        assertManualRetry()
+    }
+
+    /** The same task in its thread keeps the title and the retry note readable together. */
+    @Test fun unansweredThreadStopAmoledLargeRtl() {
+        show("agent_subagent_thread_stop_unanswered_amoled_large_rtl.png", dark = true, amoled = true, rtl = true) {
+            row(AgentItemState.Running, noResponse = true, header = true)
+        }
+        assertManualRetry()
+    }
+
+    /** A timeout explains the next tap without sending a second interrupt on its own. */
+    private fun assertManualRetry() {
+        composeRule.onNodeWithText(context.getString(R.string.agent_request_unanswered)).assertIsDisplayed()
+        assertEquals(0, sent.size)
+        composeRule.onNodeWithText(context.getString(R.string.agent_turn_stop)).assertIsEnabled().performClick()
+        assertEquals(1, sent.size)
+    }
+
     /** A finished subagent row offers no Stop. */
     @Test fun taskRowDoneNoStop() {
-        show(null) { row(AgentItemState.Done) }
+        show(null) { row(AgentItemState.Done, noResponse = true) }
+        composeRule.onNodeWithText(context.getString(R.string.agent_request_unanswered)).assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.agent_turn_stop)).assertDoesNotExist()
     }
 
@@ -80,24 +105,26 @@ class AgentSubagentScreenshotTest : ShotsComposeTest() {
         state: AgentItemState,
         status: AgentRequestStatus = AgentRequestStatus.Idle,
         stop: Boolean = true,
+        noResponse: Boolean = false,
+        header: Boolean = false,
     ) {
-        Column {
-            AgentActivityLine(
-                item =
-                    AgentItem(
-                        rowId = "t1",
-                        agentPubkeyHex = "c0de",
-                        version = 1,
-                        state = state,
-                        title = "",
-                        text = "",
-                        itemId = "t1",
-                        session = "s",
-                        turn = null,
-                        body = AgentItemBody.Task("Update the tests", "subagent"),
-                    ),
-                actions = AgentItemActions("Codex", enabled = stop, status = status, onSend = { sent += it }),
+        val task =
+            AgentItem(
+                rowId = "t1",
+                agentPubkeyHex = "c0de",
+                version = 1,
+                state = state,
+                title = "",
+                text = "",
+                itemId = "t1",
+                session = "s",
+                turn = null,
+                body = AgentItemBody.Task("Update the tests", "subagent"),
             )
+        val actions =
+            AgentItemActions("Codex", enabled = stop, status = status, noResponse = noResponse, onSend = { sent += it })
+        Column {
+            if (header) AgentSubagentHeading(task, actions) else AgentActivityLine(task, actions = actions)
         }
     }
 

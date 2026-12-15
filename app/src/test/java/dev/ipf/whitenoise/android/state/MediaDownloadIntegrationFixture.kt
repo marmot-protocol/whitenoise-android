@@ -516,11 +516,17 @@ internal class MediaDownloadIntegrationFixture(
         return AttachmentTransferStatusFfi(if (call == null) null else key, state, 0u, 0u, null, null)
     }
 
+    /** Emits the DOWNLOADING snapshot when a subscription opened before the job was admitted (off by default). */
+    @Volatile var emitAdmissionSnapshot = false
+
     /** Emits an initial snapshot like a native feed: open until a job exists, silent after READY. */
     private fun subscription(key: String): AttachmentTransferSubscription {
         val initialSnapshot = AttachmentTransferSnapshotFfi(listOf(status(key)))
         return nativeStub(FixtureTransferFeed::class.java).also {
             var initial = true
+            var admittedDelivered =
+                !emitAdmissionSnapshot ||
+                    initialSnapshot.items.single().state != AttachmentTransferStateFfi.NOT_REQUESTED
             var pauseDelivered = false
             var resumeDelivered = false
             var readyDelivered = initialSnapshot.items.single().state == AttachmentTransferStateFfi.READY
@@ -537,24 +543,28 @@ internal class MediaDownloadIntegrationFixture(
                     jobAdmissions.first { jobs[key] != null }
                     val call = checkNotNull(jobs[key])
                     call.observed.complete(Unit)
-                    val deliverPause =
-                        !pauseDelivered &&
-                            select {
-                                call.result.onJoin { false }
-                                call.pausedSignal.onJoin { true }
-                            }
-                    val deliverResume =
-                        !deliverPause &&
-                            pauseDelivered &&
-                            !resumeDelivered &&
-                            select {
-                                call.result.onJoin { false }
-                                call.resumedSignal.onJoin { true }
-                            }
-                    when {
-                        deliverPause -> pauseDelivered = true
-                        deliverResume -> resumeDelivered = true
-                        else -> call.result.await()
+                    if (!admittedDelivered) {
+                        admittedDelivered = true
+                    } else {
+                        val deliverPause =
+                            !pauseDelivered &&
+                                select {
+                                    call.result.onJoin { false }
+                                    call.pausedSignal.onJoin { true }
+                                }
+                        val deliverResume =
+                            !deliverPause &&
+                                pauseDelivered &&
+                                !resumeDelivered &&
+                                select {
+                                    call.result.onJoin { false }
+                                    call.resumedSignal.onJoin { true }
+                                }
+                        when {
+                            deliverPause -> pauseDelivered = true
+                            deliverResume -> resumeDelivered = true
+                            else -> call.result.await()
+                        }
                     }
                     AttachmentTransferSnapshotFfi(listOf(status(key))).also { snapshot ->
                         readyDelivered = snapshot.items.single().state == AttachmentTransferStateFfi.READY

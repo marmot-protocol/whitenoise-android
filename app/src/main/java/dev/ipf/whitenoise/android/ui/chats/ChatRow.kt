@@ -52,6 +52,7 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WarmResumeInputTrace
 import dev.ipf.whitenoise.android.state.WarmResumeRenderedSurface
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.mentionDisplayNameFor
 import dev.ipf.whitenoise.android.state.messagePreviewForRetention
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.MarkdownTimestampText
@@ -346,8 +347,8 @@ internal fun ChatRow(
                         markdownPreview,
                         applyProfileDirection = false,
                         mentionDisplayName =
-                            remember(appState) {
-                                { bech32: String -> appState.mentionDisplayName(bech32) }
+                            remember(appState, accountRef) {
+                                { bech32: String -> appState.mentionDisplayNameFor(accountRef, bech32) }
                             },
                     )
                 } else {

@@ -695,7 +695,7 @@ internal fun ComposerBar(
     val finishControlMorph = LocalFinishControlMorph.current
     val modelCheck = composerModelSendCheck(agentModelAllowsSend, textState, translation)
     val submitMessage: () -> Unit = submit@{
-        if (dictationMustFinish()) return@submit
+        if (textState.agentAnswerPending || dictationMustFinish()) return@submit
         finishControlMorph()
         // An IME can commit text and request Send before the next composition.
         // Eligibility and submission must use the same live editor content.
@@ -826,7 +826,6 @@ internal fun ComposerBar(
     val emojiPaneMoving by remember(renderedEmojiPaneHeight, targetPaneHeight) {
         derivedStateOf { renderedEmojiPaneHeight() != targetPaneHeight }
     }
-    var commandsImePending by rememberComposerCommandsImePending(draftOverlays, targetImePaneHeight, showEmojiPane)
     // Consume side navigation insets before using these constraints to measure the editor width.
     BoxWithConstraints(
         modifier
@@ -835,20 +834,8 @@ internal fun ComposerBar(
             .windowInsetsPadding(navigationInsets.only(WindowInsetsSides.Horizontal)),
     ) {
         val statusBarTop = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
-        val appliesImePadding = composerBottomClusterAppliesImePadding(showEmojiPane = showEmojiPane)
         val boundedHeight = if (maxHeight == Dp.Infinity) configuration.screenHeightDp.dp else maxHeight
-        val bottomInset =
-            with(density) {
-                composerBottomInsetWithPendingCommandsIme(
-                    appliesImePadding,
-                    imeTargetInsets.getBottom(this).toDp(),
-                    navigationInsets.getBottom(this).toDp(),
-                    commandsImePending,
-                    targetImePaneHeight,
-                    composerKeyboardHeight,
-                    boundedHeight,
-                )
-            }
+        val bottomInset by rememberComposerBottomInset(showEmojiPane, usesScaffoldHold = maxHeight != Dp.Infinity)
         val compactMeasurementWidth =
             with(density) { maxWidth - (2 * ComposerViewportHorizontalPadding.roundToPx()).toDp() }
                 .coerceAtLeast(0.dp)
@@ -1151,8 +1138,14 @@ internal fun ComposerBar(
                         dismissInProgress = composerDismissInProgress,
                     )
                 }
-                ComposerAgentCommandLifecycle(agentCommandState, textState, commandsSuppressed(), keyboardController) {
-                    commandsImePending = false
+                ComposerAgentCommandLifecycle(agentCommandState, textState, commandsSuppressed()) {
+                    applyComposerFieldValue(it)
+                }
+                // Closes input that competes with a suggestion list without raising the keyboard.
+                val closeOtherInput = {
+                    composerEmojiPickerOpen = false
+                    composerEmojiPickerRequested = false
+                    attachmentSheetState.dismiss()
                 }
                 ComposerSuggestions(
                     textState,
@@ -1169,12 +1162,8 @@ internal fun ComposerBar(
                         applyComposerFieldValue(updated)
                         runCatching { composerFocus.requestFocus() }
                     },
-                    onDismissOtherInput = {
-                        commandsImePending = false
-                        composerEmojiPickerOpen = false
-                        composerEmojiPickerRequested = false
-                        attachmentSheetState.dismiss()
-                    },
+                    onDismissOtherInput = closeOtherInput,
+                    onCommandInserted = { keyboardController?.show() },
                 )
                 val showDictationRecovery =
                     dictationOwnedByComposer && dictationController?.recoveryHandedToComposer == true
@@ -1267,12 +1256,11 @@ internal fun ComposerBar(
                 val configuredVoiceVisible = voiceSelected && voiceSlotBounds != null
                 // Send placement shares Send's slot while empty, matching the unconfigured composer.
                 val voiceOnSend = !configuredToolbar || renderedToolbar.first.voiceOnSend
-                val showAgentStop by remember(textState, hasPendingAttachments, editingMessageId, voicePhase) {
-                    derivedStateOf(structuralEqualityPolicy()) {
-                        composerShowsStop(textFieldValue.text, hasPendingAttachments, editingMessageId, voicePhase)
+                val agentStopShown =
+                    agentStop?.takeIf {
+                        composerShowsStop(draftBlank, hasPendingAttachments, editingMessageId, voicePhase)
                     }
-                }
-                val agentStopShown = agentStop?.takeIf { showAgentStop }
+                if (showPrimaryTrailingAction && agentStopShown?.noResponse == true) ComposerStopRetryNote()
                 val showConfiguredMic =
                     showMicButton &&
                         (voiceOnSend || isRecordingVoice || configuredVoiceVisible)
@@ -1320,15 +1308,18 @@ internal fun ComposerBar(
                     rememberComposerCommandsShortcut(
                         state = agentCommandState,
                         textState = textState,
-                        focus = composerFocus,
-                        emojiPickerOpen = { composerEmojiPickerOpen },
-                        imePaneHeights = { targetImePaneHeight to currentImePaneHeight() },
-                        canOpen = { !commandsSuppressed() && guards.canEditDraft() && inventory.offersCommands },
-                        onDismissAttachments = attachmentSheetState::dismiss,
-                        onRestoreKeyboardFromEmojiPane = ::restoreKeyboardFromEmojiPane,
-                        onImePendingChange = { commandsImePending = it && textFieldValue.text.isEmpty() },
-                        keyboardController = keyboardController,
+                        // Opening closes the emoji pane and attachment sheet, so only modes that outlast it block.
+                        canOpen = {
+                            !composerCommandsBlocked(editingMessageId != null, voicePhase, composerDismissInProgress) &&
+                                guards.canEditDraft() &&
+                                hasScopedAgentCommands(
+                                    agentCommands,
+                                    textState.valueState.value.text,
+                                    mentionCandidates.takeIf { mentionPickerEnabled },
+                                )
+                        },
                         onBeforeOpen = {
+                            closeOtherInput()
                             if (composerExpansion.mode != ComposerExpansionMode.Automatic) {
                                 transitionComposerExpansion(ComposerExpansionState())
                             }
@@ -1361,7 +1352,7 @@ internal fun ComposerBar(
                         hidden = dictationActiveInComposer,
                         twoSlots = (showMicButton && voiceRecordingController.locked) || stopBesideVoice,
                     )
-                val ordinarySendAlpha = if (dictationMustFinish()) 0.38f else 1f
+                val sendPaused = textState.agentAnswerPending || dictationMustFinish()
                 // Translate mode shows Send only once the translation of this draft is ready; the gate in
                 // submitMessage stays as the safety net for Enter and the keyboard's Send action.
                 val translationReady by remember(textState, translation) {
@@ -1372,7 +1363,7 @@ internal fun ComposerBar(
                 val translationSendHidden = translation?.active == true && !draftBlank && !translationReady
                 val primaryActionEnabled =
                     modelCheck?.allowed != false &&
-                        !dictationMustFinish() &&
+                        !sendPaused &&
                         (!showMicButton || !draftBlank || hasPendingAttachments) &&
                         (!hasPendingAttachments || editingMessageId != null || attachmentSendEnabled) &&
                         translationReady
@@ -1385,7 +1376,7 @@ internal fun ComposerBar(
                         enabled = primaryActionEnabled,
                         width = actionTargetWidth,
                         actionColors = actionColors,
-                        alpha = ordinarySendAlpha,
+                        alpha = if (sendPaused) 0.38f else 1f,
                         onSend = { submitMessage() },
                     )
                 }
@@ -1523,7 +1514,7 @@ internal fun ComposerBar(
                                     closePopup = closeExplanation ?: closeSendingIdentity,
                                     agentCommandState = agentCommandState,
                                     draft = textState.valueState.value,
-                                    clearCommandsImePending = { commandsImePending = false },
+                                    applyDraft = ::applyComposerFieldValue,
                                     dismissComposer = {
                                         dismissComposerPreIme(onComposerPreImeBack, focusManager, keyboardController)
                                     },
@@ -1693,7 +1684,7 @@ internal fun ComposerBar(
                             scrollOwnerKey = Triple(draftKey, draftAccountRef, draftGroupIdHex),
                             pasteTargetKey = editingMessageId,
                             multilineControlsSuppressed = compactControlLayout,
-                            dismissInProgress = composerDismissInProgress || commandsImePending,
+                            dismissInProgress = composerDismissInProgress,
                             collapsedBySend = textState.collapsedBySend,
                             animatedSendCollapse = animatedSendCollapse,
                             onSendCollapseApplied = textState::consumeSendCollapse,

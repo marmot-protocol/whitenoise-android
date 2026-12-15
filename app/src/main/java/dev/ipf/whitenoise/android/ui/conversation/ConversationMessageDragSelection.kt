@@ -41,13 +41,11 @@ internal class ConversationMessageDragSelection(
 ) {
     /**
      * The values one composition of the screen computed for drag selection. A plain class, compared by identity
-     * like the lambda it replaced, so updating it never compares the timeline lists.
+     * like the lambda it replaced, so updating it never compares the timeline lists. [timeline] builds its lookups
+     * only when a drag reads them.
      */
     internal class Inputs(
-        val orderedTimelineIds: List<String>,
-        val timelineIdSet: Set<String>,
-        val selectableTimelineIds: Set<String>,
-        val timelineSelectionById: Map<String, BatchMessageSelection>,
+        val timeline: ConversationTimelineSelectionIndex,
         val selectedMessages: SnapshotStateMap<String, BatchMessageSelection>,
         val scrollCoordinator: ConversationScrollCoordinator,
     )
@@ -89,7 +87,7 @@ internal class ConversationMessageDragSelection(
                     timelineViewport.readingLayoutInfo().visibleItemsInfo.mapNotNull { visible ->
                         val id = visible.key as? String
                         id
-                            ?.takeIf(timelineIdSet::contains)
+                            ?.takeIf(timeline.timelineIdSet::contains)
                             ?.let {
                                 DragSelectionVisibleItem(
                                     key = it,
@@ -107,12 +105,12 @@ internal class ConversationMessageDragSelection(
             if (endpointId == anchorId && selectedMessages.isEmpty()) return false
             val nextTimelineIds =
                 anchoredDragSelection(
-                    orderedIds = orderedTimelineIds,
-                    eligibleIds = selectableTimelineIds,
+                    orderedIds = timeline.orderedTimelineIds,
+                    eligibleIds = timeline.selectableTimelineIds,
                     anchorId = anchorId,
                     endpointId = endpointId,
                 )
-            val nextSelections = nextTimelineIds.mapNotNull(timelineSelectionById::get)
+            val nextSelections = nextTimelineIds.mapNotNull(timeline.timelineSelectionById::get)
             val nextMessageIds = nextSelections.mapTo(linkedSetOf()) { it.action.messageId }
             if (nextMessageIds == selectedMessages.keys) return nextMessageIds.isNotEmpty()
             selectedMessages.clear()
@@ -139,19 +137,17 @@ internal class ConversationMessageDragSelection(
      * Resolve the stationary pointer again after the native list has consumed the scroll.
      *
      * Non-restartable like the screen-local function it replaced, so its reads stay in the screen's scope.
+     * The anchor check reads [timeline]'s lookups only while a drag is active.
      */
     @Composable
     @NonRestartableComposable
-    fun messageDragSelectionEffects(
-        orderedTimelineIds: List<String>,
-        selectableTimelineIds: Set<String>,
-    ) {
+    fun messageDragSelectionEffects(timeline: ConversationTimelineSelectionIndex) {
         val dragSelectionDensity = LocalDensity.current
         val dragEdgeThresholdPx = with(dragSelectionDensity) { 56.dp.toPx() }
         val dragMaxScrollStepPx = with(dragSelectionDensity) { 18.dp.toPx() }
-        LaunchedEffect(orderedTimelineIds, selectableTimelineIds) {
+        LaunchedEffect(timeline) {
             val anchorId = dragAnchorTimelineId ?: return@LaunchedEffect
-            if (anchorId !in orderedTimelineIds || anchorId !in selectableTimelineIds) {
+            if (anchorId !in timeline.timelineIdSet || anchorId !in timeline.selectableTimelineIds) {
                 finishMessageDrag(clearSelection = true)
             }
         }

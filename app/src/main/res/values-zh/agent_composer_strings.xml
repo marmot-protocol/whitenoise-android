@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="composer_hint_mention_agent">提及 %1$s 来提问</string>
+    <string name="composer_hint_mention_agents">提及一个代理来提问</string>
+    <string name="agent_selector_description_also_working">%1$s。同时在工作：%2$s</string>
+    <string name="agent_selector_description_other_waiting_for_you">%1$s。%2$s 等待你</string>
+    <string name="agent_selector_description_other_waiting">%1$s。%2$s 等待回复</string>
+</resources>
