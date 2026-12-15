@@ -65,7 +65,9 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Invariant gate and repeatable eval benchmark for notification arrival and tap-to-open (#5229):
- * 1) Receive -> first post collapses duplicate per-update FFI reads and finishes under the 75ms budget
+ * 1) Receive -> first post reads the presented row and one timeline page once each and resolves content without the
+ *    fallback. The main clock is held here, so `NotificationHapticVisualTimingDeviceTest` and the deadline boundary
+ *    cases in `NotificationFirstPostContentCoordinatorTest` own real timing
  * 2) Warm push-wake runtime start begins catch-up ahead of push-token sync without skipping sync
  * 3) Notification tap-to-open renders zero full-screen or transcript loading spinners
  * 4) Foreground maintenance defers until notification first frame while App Lock keeps cold-start isolation

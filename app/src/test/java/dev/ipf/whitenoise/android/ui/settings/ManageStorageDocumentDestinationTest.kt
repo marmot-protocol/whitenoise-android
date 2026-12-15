@@ -145,6 +145,7 @@ class ManageStorageDocumentDestinationTest {
         assertEquals(listOf(DocumentSaveDestinationMode.CHOSEN_FOLDER), selected)
     }
 
+    /** A lifecycle resume re-checks the chosen folder and publishes lost access. */
     @Test
     fun destinationStateRefreshesFolderAvailabilityOnLifecycleResume() {
         val treeAccess = MutableTreeAccess(accessible = true)
@@ -176,6 +177,7 @@ class ManageStorageDocumentDestinationTest {
         assertTrue(treeAccess.accessibilityChecks > checksBeforePause)
     }
 
+    /** Slow validation holding the preference lock leaves composition unblocked, then the chosen folder publishes. */
     @Test
     fun reopeningDestinationStateWhileSlowValidationHoldsLockDoesNotBlockMainThread() {
         val validationEntered = CountDownLatch(1)

@@ -617,9 +617,9 @@ class HumanSnappinessInvariantsTest {
             val controller = ChatsController(appState, ACCOUNT_REF) { _, _ -> emptyList() }
             val bindJob = launch(Dispatchers.Default) { controller.bind(ACCOUNT_REF) }
             assertTrue("group snapshot must start", snapshotEntered.await(5, TimeUnit.SECONDS))
-            withTimeout(5_000L) {
-                controller.closeLiveSubscriptionsForAccountTeardown(ACCOUNT_REF)
-            }
+            // Windows open beside the chats stream, so wait for them; otherwise the close check below counts nothing.
+            awaitWindowHandleOpened(windowsOpened)
+            withTimeout(5_000L) { controller.closeLiveSubscriptionsForAccountTeardown(ACCOUNT_REF) }
             bindJob.join()
             controller.onCleared()
             assertEquals("chat stream must close exactly once during teardown", 1, chatsClosed.get())
