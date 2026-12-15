@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="composer_hint_mention_agent">Menciona a %1$s para preguntarle</string>
-    <string name="composer_hint_mention_agents">Menciona a un agente para preguntarle</string>
+    <string name="composer_hint_mention_agent">Pregunta con @ a %1$s</string>
+    <string name="composer_hint_mention_agents">Pregunta con @ a un agente</string>
     <string name="agent_selector_description_also_working">%1$s. También trabajando: %2$s</string>
     <string name="agent_selector_description_other_waiting_for_you">%1$s. %2$s esperándote</string>
     <string name="agent_selector_description_other_waiting">%1$s. %2$s esperando una respuesta</string>

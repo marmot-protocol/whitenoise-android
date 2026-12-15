@@ -22,17 +22,22 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MessageTextCopy
+import dev.ipf.whitenoise.android.core.agent.AgentItem
+import dev.ipf.whitenoise.android.core.agent.AgentItemBody
+import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
 import dev.ipf.whitenoise.android.ui.chats.ChatRowPortFixtures
 import dev.ipf.whitenoise.android.ui.common.Avatar
@@ -139,16 +144,32 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
     }
 
     /** A group whose agent answers only mentions and replies says how to ask it in the empty composer. */
-    @Test fun mentionHintLight() = recordMentionHint(dark = false, "light")
+    @Test fun mentionHintLight() = recordMentionHint(dark = false, suffix = "light", entries = listOf(claude))
 
     /** The mention hint in the AMOLED theme. */
-    @Test fun mentionHintDark() = recordMentionHint(dark = true, "dark")
+    @Test fun mentionHintDark() = recordMentionHint(dark = true, suffix = "dark", entries = listOf(claude))
+
+    /** A group with several mention-only agents keeps the instruction visible at 360 dp. */
+    @Test fun mentionHintMultiAgentLight() = recordMentionHint(false, "multi_light", listOf(claude, codex))
+
+    /** German keeps the instruction before the agent's name at 360 dp. */
+    @Config(qualifiers = "de-w360dp-h780dp-xhdpi")
+    @Test
+    fun mentionHintGermanLight() = recordMentionHint(dark = false, suffix = "de", entries = listOf(claude))
+
+    /** Turkish keeps the instruction before the agent's name at 360 dp. */
+    @Config(qualifiers = "tr-w360dp-h780dp-xhdpi")
+    @Test
+    fun mentionHintTurkishLight() = recordMentionHint(dark = false, suffix = "tr", entries = listOf(claude))
+
+    /** At a large font scale, the mention hint keeps the instruction first and truncates only the trailing name. */
+    @Test fun mentionHintLargeFontLight() = recordMentionHint(false, "large_font", listOf(claude), fontScale = 1.3f)
 
     /** Without a hint the empty composer keeps its usual Message placeholder. */
     @Test fun noHintKeepsTheMessagePlaceholder() {
         renderConversation(title = "Design review", subtitle = "3 members", entries = listOf(claude), popup = {})
         rule.onNodeWithText("Message", useUnmergedTree = true).assertExists()
-        rule.onNodeWithText("Mention Claude Code to ask it", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithText("Type @ to ask Claude Code", useUnmergedTree = true).assertDoesNotExist()
     }
 
     /** Records the group chat with Claude Code targeted and the agent menu open at its root. */
@@ -167,36 +188,55 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
         rule.onNodeWithTag(ROOT_TAG).captureRoboImage("src/test/snapshots/agent_chrome_targeted_root_$suffix.png")
     }
 
-    /** Records a group chat whose only agent answers mentions, with the composer showing the mention hint. */
+    /** Records a group chat whose mention-only agents compute the composer hint through [agentComposerHint]. */
     private fun recordMentionHint(
         dark: Boolean,
         suffix: String,
+        entries: List<AgentSelectorEntry>,
+        fontScale: Float = 1f,
     ) {
+        val slots = entries.map(::mentionOnlySlot)
+        val expectedHint =
+            if (entries.size == 1) {
+                context.getString(R.string.composer_hint_mention_agent, entries.single().name)
+            } else {
+                context.getString(R.string.composer_hint_mention_agents)
+            }
         renderConversation(
             title = "Design review",
             subtitle = "3 members",
-            entries = listOf(claude),
+            entries = entries,
             popup = {},
             dark = dark,
-            placeholder = "Mention Claude Code to ask it",
+            fontScale = fontScale,
+            placeholderProvider = {
+                agentComposerHint(slots, VIEWER_HEX) { key -> entries.first { it.pubkeyHex == key }.name }
+            },
         )
-        rule.onNodeWithText("Mention Claude Code to ask it", useUnmergedTree = true).assertExists()
-        rule.onNodeWithText("Message", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithText(expectedHint, useUnmergedTree = true).assertExists()
+        rule.onNodeWithText(context.getString(R.string.message), useUnmergedTree = true).assertDoesNotExist()
         rule.onNodeWithTag(ROOT_TAG).captureRoboImage("src/test/snapshots/agent_chrome_mention_hint_$suffix.png")
     }
 
-    /** Shows the conversation chrome with [entries] on the Agent button, [popup] open and [placeholder] composing. */
+    /** Shows the conversation chrome with [entries] on the Agent button, [popup] open and optional hint provider. */
+    @Suppress("LongParameterList") // Test fixture helper mirroring conversation chrome inputs.
     private fun renderConversation(
         title: String,
         subtitle: String?,
         entries: List<AgentSelectorEntry>,
         popup: @Composable () -> Unit,
         dark: Boolean = false,
-        placeholder: String? = null,
+        fontScale: Float = 1f,
+        placeholderProvider: (@Composable () -> String?)? = null,
     ) {
         rule.setContent {
+            val baseDensity = LocalDensity.current
             ShotsTheme(darkTheme = dark, amoled = dark) {
-                CompositionLocalProvider(LocalComposerPlaceholder provides placeholder) {
+                val placeholder = placeholderProvider?.invoke()
+                CompositionLocalProvider(
+                    LocalDensity provides Density(baseDensity.density, fontScale),
+                    LocalComposerPlaceholder provides placeholder,
+                ) {
                     ConversationChromePreview(
                         title = title,
                         subtitle = subtitle,
@@ -327,6 +367,30 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
 
     private companion object {
         const val ROOT_TAG = "agent-chrome-root"
+        val VIEWER_HEX = "ee".repeat(32)
+
+        fun mentionOnlySlot(entry: AgentSelectorEntry): AgentSelectorSlot {
+            val answers = AgentSessionSetting("answers", "Answers", "mentions", listOf("default", "mentions"))
+            val body = AgentItemBody.Session(settings = entry.settings.map { it.setting } + answers)
+            val item =
+                AgentItem(
+                    rowId = "row-${entry.pubkeyHex}",
+                    agentPubkeyHex = entry.pubkeyHex,
+                    version = 1,
+                    state = AgentItemState.Running,
+                    title = "",
+                    text = "",
+                    itemId = "item-${entry.pubkeyHex}",
+                    session = entry.session ?: "session-1",
+                    turn = null,
+                    body = body,
+                )
+            return AgentSelectorSlot(
+                entry.pubkeyHex,
+                AgentSelectorAgent(AgentOverview(item, body, entry.status ?: AgentStatus.Idle), 1u),
+                loading = false,
+            )
+        }
 
         fun setting(
             id: String,
