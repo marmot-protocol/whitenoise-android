@@ -46,8 +46,16 @@ adb shell mkdir -p "$app_dir/files/bin"
 adb push "$scratch/bin/." "$app_dir/files/bin/"
 adb shell chown -R "$owner" "$app_dir/files"
 adb shell restorecon -RF "$app_dir/files"
-adb unroot
-adb wait-for-device
+if ! timeout 30s adb unroot; then
+  # The transport can close while adbd is restarting.
+  timeout 30s adb wait-for-device
+  timeout 30s adb unroot
+fi
+timeout 30s adb wait-for-device
+if [[ "$(timeout 30s adb shell id -u | tr -d '\r')" != 2000 ]]; then
+  echo 'The emulator must return to the shell user before running translation tests' >&2
+  exit 1
+fi
 
 case_name=dev.ipf.whitenoise.android.translation.MentionTranslationDeviceTest#mentionsLinksCodeAndShortcodesSurviveRealTranslation
 printf '%s\n' "$case_name" > "$scratch/required.txt"
