@@ -91,9 +91,10 @@ internal object TranslationTargetEditor : ScopedSettingEditor<String> {
             value = null,
             title = title,
             accessibilityLabel = spoken,
-            leading = {
-                TranslationCueSlot { ScopedSourceIcon(parent.source, muted, Modifier.clearAndSetSemantics {}) }
-            },
+            // An empty cue slot keeps the label in line with the language names; the source icon trails it, as
+            // in every other Default row.
+            leading = { TranslationCueSlot {} },
+            trailing = { ScopedSourceIcon(parent.source, muted, Modifier.clearAndSetSemantics {}) },
         )
     }
 

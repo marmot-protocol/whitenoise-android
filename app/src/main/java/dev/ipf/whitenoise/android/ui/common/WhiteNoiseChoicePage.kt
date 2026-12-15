@@ -32,14 +32,15 @@ import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
- * One row of a [WhiteNoiseChoicePage]: the value it applies, its label, optional detail and decorative cue, and
- * whether it can be chosen at all.
+ * One row of a [WhiteNoiseChoicePage]: the value it applies, its label, optional detail, decorative cues before
+ * and after the label, and whether it can be chosen at all.
  */
 internal data class WhiteNoisePageChoice<T>(
     val value: T,
     val title: String,
     val subtitle: String? = null,
     val leading: (@Composable () -> Unit)? = null,
+    val trailing: (@Composable () -> Unit)? = null,
     val accessibilityLabel: String? = null,
     val enabled: Boolean = true,
 )
@@ -164,6 +165,7 @@ private fun <T> PopupSurfaceMotion.ChoicePageRow(
         subtitle = choice.subtitle,
         accessibilityLabel = choice.accessibilityLabel,
         leading = choice.leading,
+        trailing = choice.trailing,
     )
 }
 
