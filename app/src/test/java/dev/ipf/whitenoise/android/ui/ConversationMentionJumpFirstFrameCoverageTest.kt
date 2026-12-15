@@ -3,13 +3,11 @@ package dev.ipf.whitenoise.android.ui
 import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -22,39 +20,30 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListRowFfi
-import dev.ipf.marmotkit.ConversationAnchorKindFfi
-import dev.ipf.marmotkit.ConversationAnchorOutcomeFfi
-import dev.ipf.marmotkit.ConversationCapabilitiesFfi
-import dev.ipf.marmotkit.ConversationHeaderFfi
 import dev.ipf.marmotkit.ConversationMessageReferencesFfi
-import dev.ipf.marmotkit.ConversationOpenReadStateFfi
-import dev.ipf.marmotkit.ConversationParticipationFfi
-import dev.ipf.marmotkit.ConversationPresentationFfi
 import dev.ipf.marmotkit.ConversationReactionsFfi
 import dev.ipf.marmotkit.ConversationWindowRevisionFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
-import dev.ipf.marmotkit.MessageDraftRevisionFfi
-import dev.ipf.marmotkit.PresentationResolutionFfi
-import dev.ipf.marmotkit.PresentationSourceFfi
-import dev.ipf.marmotkit.PresentationTextFfi
-import dev.ipf.marmotkit.SelectedAvatarFfi
-import dev.ipf.marmotkit.SelectedMessageDraftFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationWindowFrame
 import dev.ipf.whitenoise.android.state.ConversationWindowState
-import dev.ipf.whitenoise.android.state.TimelineMessage
-import dev.ipf.whitenoise.android.state.unreadReceivedMentionIds
+import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.MarmotWindowTestFakes
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.installWindowFrame
+import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.ui.chats.ChatRowPortFixtures
 import dev.ipf.whitenoise.android.ui.conversation.ConversationCoreRecords
 import dev.ipf.whitenoise.android.ui.conversation.ConversationJumpToMentionButton
 import dev.ipf.whitenoise.android.ui.conversation.ConversationMentionCoverage
-import dev.ipf.whitenoise.android.ui.conversation.ConversationMentionJumpSeed
 import dev.ipf.whitenoise.android.ui.conversation.ConversationMentionSearch
 import dev.ipf.whitenoise.android.ui.conversation.ConversationNavigationControl
-import dev.ipf.whitenoise.android.ui.conversation.conversationMentionCoverage
+import dev.ipf.whitenoise.android.ui.conversation.ConversationUnreadMentions
 import dev.ipf.whitenoise.android.ui.conversation.jumpTarget
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationMentionJumpSeed
+import dev.ipf.whitenoise.android.ui.conversation.rememberConversationUnreadMentions
 import dev.ipf.whitenoise.android.ui.conversation.resolveFirstUnreadMention
 import dev.ipf.whitenoise.android.ui.conversation.timelineMessageMentionsSelf
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -71,10 +60,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * #4030: a conversation whose entry row counts unread mentions shows a tappable jump-to-mention control before any
- * timeline row is loaded, and a chat or account without unread mentions shows none, even when the same composition
- * moves to it from one that has them. The composed checks drive the production seed, control and button with no
- * loaded rows; the source checks pin how `ConversationScreen` wires them.
+ * #4030 & #4381: a conversation whose entry row counts unread mentions shows a tappable jump-to-mention control before
+ * any timeline row is loaded; once anchored or paged, mention targeting and count reconciliation consume MDK's
+ * authoritative `mentionsViewer` classifier (including plain-text tag-only mentions), jump to the mention and retire
+ * it after reading; and switching chats or accounts clears previous targets.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -112,152 +101,209 @@ class ConversationMentionJumpFirstFrameCoverageTest {
     }
 
     /**
-     * #4381: a received plain-text message that mentions the viewer only via a protocol `p` tag carries
-     * `mentionsViewer = true` on its prepared window references. Once the entry seed hands off to the anchored
-     * window, the button stays available, jumps to that message, and retires once read.
+     * #4381: drives production `rememberConversationUnreadMentions` on a real `ConversationController` from entry
+     * seed through anchoring on a received plain-text tag-only mention (`mentionsViewer = true`), tapping to jump to
+     * that message, and retiring the button after reading.
      */
     @Test fun entrySeedHandsOffToATagOnlyMentionJumpsToItAndRetiresAfterReading() {
         val readBoundary = "r1"
         val tagMentionId = "m_tag_only"
+        val appState = testAppState()
+        val chat = ChatRowPortFixtures.item()
+        val controller = ConversationController(appState, chat.group)
         val entryRow =
             row(mentions = 1uL).copy(lastReadMessageIdHex = readBoundary, firstUnreadMessageIdHex = tagMentionId)
-        var anchored by mutableStateOf(false)
-        var readAnchor by mutableStateOf<String?>(readBoundary)
-        var timeline by mutableStateOf<List<TimelineMessage>>(emptyList())
-        val window = ConversationWindowState()
+        val anchored = mutableStateOf(false)
+        val readAnchor = mutableStateOf<String?>(readBoundary)
         val jumpedTargets = mutableListOf<String>()
-        var activeSeed: ConversationMentionJumpSeed? = null
-        var loadedTargets: List<String> = emptyList()
+        lateinit var projection: ConversationUnreadMentions
 
         composeRule.setContent {
-            TagOnlyMentionSession(
-                sessionIdentity = "alice/busy",
+            ProductionMentionControl(
+                appState = appState,
+                controller = controller,
+                chat = chat,
                 selfAccountIdHex = ALICE_HEX,
+                sessionIdentity = controller to 1L,
                 entryRow = entryRow,
                 anchored = anchored,
                 readAnchor = readAnchor,
-                timeline = timeline,
-                window = window,
-                onState = { seed, ids ->
-                    activeSeed = seed
-                    loadedTargets = ids
-                },
+                onProjection = { projection = it },
                 onClick = {
-                    val target = resolveLoadedMention(requireNotNull(activeSeed), loadedTargets)
+                    val target = resolveLoadedTarget(projection)
                     if (target != null) {
                         jumpedTargets += target
-                        readAnchor = target
-                        requireNotNull(activeSeed).visited(target)
+                        readAnchor.value = target
+                        projection.seed.visited(target)
                     }
                 },
             )
         }
         composeRule.waitForIdle()
-        // Frame 1: entry seed shows the button before any timeline row loads.
         composeRule.onNodeWithContentDescription(mentionLabel(1), useUnmergedTree = true).assertIsDisplayed()
 
-        // Anchor the complete unread range containing a plain-text tag-only mention (no @npub in text).
-        window.install(windowFrame(1uL, mapOf(readBoundary to false, tagMentionId to true)))
-        timeline =
-            listOf(
-                ConversationCoreRecords.receivedRow(readBoundary, "Earlier plain message", sender = "peer"),
-                ConversationCoreRecords.receivedRow(tagMentionId, "Plain text without markdown", sender = "peer"),
-            )
-        anchored = true
+        composeRule.runOnIdle {
+            controller.window.install(windowFrame(1uL, mapOf(readBoundary to false, tagMentionId to true)))
+            controller.timeline =
+                listOf(
+                    ConversationCoreRecords.receivedRow(readBoundary, "Earlier plain message", sender = "peer"),
+                    ConversationCoreRecords.receivedRow(tagMentionId, "Plain text without markdown", sender = "peer"),
+                )
+            anchored.value = true
+        }
         composeRule.waitForIdle()
 
-        // Button stays available after anchoring because authoritative mentionsViewer is true.
-        assertEquals(listOf(tagMentionId), loadedTargets)
+        assertEquals(listOf(tagMentionId), projection.messageIds.value)
+        assertEquals(1, projection.count.value)
         val button = composeRule.onNodeWithContentDescription(mentionLabel(1), useUnmergedTree = true)
         button.assertIsDisplayed()
 
-        // Tapping jumps to the tag-only message and advances the read anchor past it.
         button.performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(tagMentionId), jumpedTargets)
-        assertTrue("reading the tag-only mention clears loaded targets", loadedTargets.isEmpty())
+        assertTrue("reading the tag-only mention clears loaded targets", projection.messageIds.value.isEmpty())
+        assertEquals(0, projection.count.value)
         mentionNodes().assertCountEquals(0)
     }
 
-    private fun resolveLoadedMention(
-        seed: ConversationMentionJumpSeed,
-        loadedTargets: List<String>,
-    ): String? {
-        val result =
-            runBlocking {
-                seed.jumpTarget(
-                    awaitAnchored = {},
-                    loadedTarget = { loadedTargets.firstOrNull() },
-                    resolve = { error("loaded tag-only mention should win without paging") },
+    /**
+     * #4381: when a timeline row lands before its prepared window frame installs `mentionsViewer = true`, the
+     * production projection updates and its seed observation reconciles so the count survives later partial coverage.
+     */
+    @Test fun lateWindowFrameReconcilesTagOnlyMentionCountAcrossPartialCoverage() {
+        val readBoundary = "r1"
+        val tagMentionId = "m_tag_late"
+        val appState = testAppState()
+        val chat = ChatRowPortFixtures.item()
+        val controller = ConversationController(appState, chat.group)
+        val entryRow =
+            row(mentions = 1uL).copy(lastReadMessageIdHex = readBoundary, firstUnreadMessageIdHex = tagMentionId)
+        val anchored = mutableStateOf(true)
+        val readAnchor = mutableStateOf<String?>(readBoundary)
+        lateinit var projection: ConversationUnreadMentions
+
+        controller.timeline =
+            listOf(
+                ConversationCoreRecords.receivedRow(readBoundary, "Read row", sender = "peer"),
+                ConversationCoreRecords.receivedRow(tagMentionId, "Plain text tag mention", sender = "peer"),
+            )
+
+        composeRule.setContent {
+            ProductionMentionControl(
+                appState = appState,
+                controller = controller,
+                chat = chat,
+                selfAccountIdHex = ALICE_HEX,
+                sessionIdentity = controller to 1L,
+                entryRow = entryRow,
+                anchored = anchored,
+                readAnchor = readAnchor,
+                onProjection = { projection = it },
+                onClick = {},
+            )
+        }
+        composeRule.waitForIdle()
+        assertTrue("no window classification yet falls back to empty", projection.messageIds.value.isEmpty())
+        assertEquals(0, projection.count.value)
+
+        // Only the prepared window frame changes; controller.timeline reference is unchanged.
+        composeRule.runOnIdle {
+            controller.window.install(windowFrame(1uL, mapOf(readBoundary to false, tagMentionId to true)))
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf(tagMentionId), projection.messageIds.value)
+        assertEquals(1, projection.count.value)
+
+        // Evict the mention into older history (coverage becomes PARTIAL without moving the read anchor).
+        composeRule.runOnIdle {
+            controller.hasMoreAfter = true
+            controller.timeline =
+                listOf(
+                    ConversationCoreRecords.receivedRow("o1", "Older row", sender = "peer"),
+                    ConversationCoreRecords.receivedRow(readBoundary, "Read row", sender = "peer"),
                 )
-            }
-        return (result as? ConversationMentionSearch.Found)?.messageId
+        }
+        composeRule.waitForIdle()
+        assertEquals(
+            "seed observation of the late frame keeps the reconciled mention count under partial coverage",
+            1,
+            projection.count.value,
+        )
+        composeRule.onNodeWithContentDescription(mentionLabel(1), useUnmergedTree = true).assertIsDisplayed()
     }
 
-    /** #4381: switching accounts clears the previous account's loaded tag-only mention targets. */
+    /** #4381: switching accounts swaps controller and account id in production and clears prior targets. */
     @Test fun switchingAccountsClearsLoadedTagOnlyMentionTargets() {
         val readBoundary = "r1"
         val tagMentionId = "m_tag_only"
+        val appState = testAppState()
+        val chat = ChatRowPortFixtures.item()
         val sharedRows =
             listOf(
                 ConversationCoreRecords.receivedRow(readBoundary, "Earlier message", sender = "peer"),
                 ConversationCoreRecords.receivedRow(tagMentionId, "Plain text tag mention", sender = "peer"),
             )
-        val aliceWindow =
-            ConversationWindowState().apply {
-                install(windowFrame(1uL, mapOf(readBoundary to false, tagMentionId to true)))
-            }
-        val bobWindow =
-            ConversationWindowState().apply {
-                install(windowFrame(1uL, mapOf(readBoundary to false, tagMentionId to false)))
-            }
-        var session by mutableStateOf(
+        var active by mutableStateOf(
             AccountMentionSession(
-                identity = "alice/shared",
+                controller =
+                    controllerWithMentions(appState, chat, sharedRows, readBoundary to false, tagMentionId to true),
                 selfAccountIdHex = ALICE_HEX,
                 entryRow =
                     row(mentions = 1uL).copy(
                         lastReadMessageIdHex = readBoundary,
                         firstUnreadMessageIdHex = tagMentionId,
                     ),
-                window = aliceWindow,
             ),
         )
-        var loadedTargets: List<String> = emptyList()
+        val anchored = mutableStateOf(true)
+        val readAnchor = mutableStateOf<String?>(readBoundary)
+        lateinit var projection: ConversationUnreadMentions
 
         composeRule.setContent {
-            TagOnlyMentionSession(
-                sessionIdentity = session.identity,
-                selfAccountIdHex = session.selfAccountIdHex,
-                entryRow = session.entryRow,
-                anchored = true,
-                readAnchor = readBoundary,
-                timeline = sharedRows,
-                window = session.window,
-                onState = { _, ids -> loadedTargets = ids },
+            ProductionMentionControl(
+                appState = appState,
+                controller = active.controller,
+                chat = chat,
+                selfAccountIdHex = active.selfAccountIdHex,
+                sessionIdentity = active.controller to 1L,
+                entryRow = active.entryRow,
+                anchored = anchored,
+                readAnchor = readAnchor,
+                onProjection = { projection = it },
                 onClick = {},
             )
         }
         composeRule.waitForIdle()
-        assertEquals(listOf(tagMentionId), loadedTargets)
+        assertEquals(listOf(tagMentionId), projection.messageIds.value)
         composeRule.onNodeWithContentDescription(mentionLabel(1), useUnmergedTree = true).assertIsDisplayed()
 
-        // Switch to another account in the same group where that row does not mention the viewer.
-        session =
+        active =
             AccountMentionSession(
-                identity = "bob/shared",
+                controller =
+                    controllerWithMentions(appState, chat, sharedRows, readBoundary to false, tagMentionId to false),
                 selfAccountIdHex = BOB_HEX,
                 entryRow =
                     row(mentions = 0uL).copy(
                         lastReadMessageIdHex = readBoundary,
                         firstUnreadMessageIdHex = null,
                     ),
-                window = bobWindow,
             )
         composeRule.waitForIdle()
-        assertTrue("previous account targets must clear on account switch", loadedTargets.isEmpty())
+        assertTrue("previous account targets must clear on account switch", projection.messageIds.value.isEmpty())
+        assertEquals(0, projection.count.value)
         mentionNodes().assertCountEquals(0)
     }
+
+    private fun controllerWithMentions(
+        appState: WhiteNoiseAppState,
+        chat: dev.ipf.whitenoise.android.state.ChatListItem,
+        rows: List<dev.ipf.whitenoise.android.state.TimelineMessage>,
+        vararg mentions: Pair<String, Boolean>,
+    ): ConversationController =
+        ConversationController(appState, chat.group).apply {
+            timeline = rows
+            window.install(windowFrame(1uL, mentions.toMap()))
+        }
 
     /** #4381: paging newer pages resolves a plain-text tag-only mention via the prepared window classifier. */
     @Test fun pagingNewerPagesFindsATagOnlyMentionFromPreparedWindow() =
@@ -299,6 +345,30 @@ class ConversationMentionJumpFirstFrameCoverageTest {
                 )
             assertEquals(ConversationMentionSearch.Found("m_tag_far"), result)
         }
+
+    /**
+     * #4381: controller `installWindowFrame` retains `mentionsViewer` while an older row stays in `timelineRecords`.
+     */
+    @Test fun installWindowFrameRetainsMentionsViewerForHeldTimelineRows() {
+        val appState = testAppState()
+        val chat = ChatRowPortFixtures.item()
+        val controller = ConversationController(appState, chat.group)
+
+        controller.timelineRecordIndex.put("m1", timelineRecord(messageId = "m1", timelineAt = 1uL, plaintext = "m1"))
+        controller.installWindowFrame(windowFrame(1uL, mapOf("m1" to true)))
+        assertEquals(true, controller.window.mentionsViewer("m1"))
+
+        // Window slides past m1 while m1 stays retained in timelineRecords.
+        controller.timelineRecordIndex.put("m2", timelineRecord(messageId = "m2", timelineAt = 2uL, plaintext = "m2"))
+        controller.installWindowFrame(windowFrame(2uL, mapOf("m2" to false)))
+        assertEquals(true, controller.window.mentionsViewer("m1"))
+        assertEquals(false, controller.window.mentionsViewer("m2"))
+
+        // Once m1 leaves timelineRecords, the next installed frame drops its retained classification.
+        controller.timelineRecordIndex.remove("m1")
+        controller.installWindowFrame(windowFrame(3uL, mapOf("m2" to false)))
+        assertEquals(null, controller.window.mentionsViewer("m1"))
+    }
 
     /** #4381: authoritative `mentionsViewer = false` is never overridden by rendered Markdown text. */
     @Test fun authoritativeFalseIsNotOverriddenByMarkdownFallback() {
@@ -366,52 +436,61 @@ class ConversationMentionJumpFirstFrameCoverageTest {
     }
 
     private data class AccountMentionSession(
-        val identity: Any,
+        val controller: ConversationController,
         val selfAccountIdHex: String,
         val entryRow: ChatListRowFfi,
-        val window: ConversationWindowState,
     )
 
-    /** Exercises production seed, authoritative mentionsViewer lookup, coverage and jump button together. */
+    private fun testAppState(): WhiteNoiseAppState =
+        WhiteNoiseAppState(
+            context = context,
+            draftStore = DraftStore.forContext(context),
+            accountIdHexResolver = { null },
+            accounts = emptyList(),
+            activeAccountRef = null,
+        )
+
+    private fun resolveLoadedTarget(projection: ConversationUnreadMentions): String? {
+        val result =
+            runBlocking {
+                projection.seed.jumpTarget(
+                    awaitAnchored = {},
+                    loadedTarget = { projection.messageIds.value.firstOrNull() },
+                    resolve = { error("loaded tag-only mention should win without paging") },
+                )
+            }
+        return (result as? ConversationMentionSearch.Found)?.messageId
+    }
+
+    /** Drives the real production `rememberConversationUnreadMentions` and renders the jump button from its count. */
     @Composable
     @Suppress("FunctionNaming", "LongParameterList")
-    private fun TagOnlyMentionSession(
-        sessionIdentity: Any,
+    private fun ProductionMentionControl(
+        appState: WhiteNoiseAppState,
+        controller: ConversationController,
+        chat: dev.ipf.whitenoise.android.state.ChatListItem,
         selfAccountIdHex: String?,
-        entryRow: ChatListRowFfi,
-        anchored: Boolean,
-        readAnchor: String?,
-        timeline: List<TimelineMessage>,
-        window: ConversationWindowState,
-        onState: (ConversationMentionJumpSeed, List<String>) -> Unit,
+        sessionIdentity: Any,
+        entryRow: ChatListRowFfi?,
+        anchored: MutableState<Boolean>,
+        readAnchor: MutableState<String?>,
+        onProjection: (ConversationUnreadMentions) -> Unit,
         onClick: () -> Unit,
     ) {
         WhiteNoiseTheme {
-            val seed = rememberConversationMentionJumpSeed(sessionIdentity, entryRow)
-            val mentionsSelf: (TimelineMessage) -> Boolean = { msg ->
-                timelineMessageMentionsSelf(
-                    message = msg,
+            val mentions =
+                rememberConversationUnreadMentions(
+                    appState = appState,
+                    controller = controller,
+                    chat = chat,
                     selfAccountIdHex = selfAccountIdHex,
-                    authoritativeMentionsViewer = window::mentionsViewer,
-                    fallbackDocumentMentionsSelf = { false },
+                    entryUnreadSessionIdentity = sessionIdentity,
+                    entryRow = entryRow,
+                    initialTimelineAnchoredState = anchored,
+                    readAnchor = readAnchor,
                 )
-            }
-            val loadedIds by remember(sessionIdentity, selfAccountIdHex, window, anchored, readAnchor, timeline) {
-                derivedStateOf {
-                    if (!anchored || selfAccountIdHex.isNullOrBlank() || readAnchor == null) {
-                        emptyList()
-                    } else {
-                        unreadReceivedMentionIds(timeline, readAnchor, mentionsSelf)
-                    }
-                }
-            }
-            val coverage = conversationMentionCoverage(anchored, readAnchor, timeline, hasMoreAfter = false)
-            LaunchedEffect(seed, window, selfAccountIdHex, timeline, readAnchor, coverage) {
-                snapshotFlow { Triple(timeline, readAnchor, window.frame) }
-                    .collect { (rows, anchor, _) -> seed.observe(rows, anchor, coverage, mentionsSelf) }
-            }
-            onState(seed, loadedIds)
-            val count = seed.count(loadedIds, coverage)
+            SideEffect { onProjection(mentions) }
+            val count by mentions.count
             Column {
                 ConversationNavigationControl(visible = count > 0, motionEnabled = false) {
                     ConversationJumpToMentionButton(count, onClick)
@@ -424,22 +503,8 @@ class ConversationMentionJumpFirstFrameCoverageTest {
         sequence: ULong,
         mentionsViewerById: Map<String, Boolean>,
     ): ConversationWindowFrame =
-        ConversationWindowFrame(
+        MarmotWindowTestFakes.conversationFrame("Busy group").copy(
             revision = ConversationWindowRevisionFfi(generation = "gen", sequence = sequence),
-            header = testConversationHeader(),
-            identities = emptyMap(),
-            readState =
-                ConversationOpenReadStateFfi(
-                    initialized = true,
-                    lastReadMessageIdHex = null,
-                    lastReadTimelineAt = null,
-                    manuallyMarkedUnread = false,
-                    unreadCount = 0uL,
-                    unreadMentionCount = mentionsViewerById.values.count { it }.toULong(),
-                    firstUnreadMessageIdHex = null,
-                ),
-            draft = SelectedMessageDraftFfi(allocateDraftRevisionStub(), null),
-            anchor = ConversationAnchorOutcomeFfi(ConversationAnchorKindFfi.LATEST, 0u),
             references =
                 mentionsViewerById.mapValues { (id, mentionsViewer) ->
                     ConversationMessageReferencesFfi(
@@ -456,49 +521,6 @@ class ConversationMentionJumpFirstFrameCoverageTest {
                     )
                 },
         )
-
-    private fun testConversationHeader(): ConversationHeaderFfi =
-        ConversationHeaderFfi(
-            selected =
-                ConversationPresentationFfi(
-                    title = PresentationTextFfi.Literal("Busy group"),
-                    avatar = SelectedAvatarFfi.Placeholder("group", PresentationSourceFfi.GROUP_FALLBACK),
-                    titleSource = PresentationSourceFfi.GROUP_FALLBACK,
-                    avatarSource = PresentationSourceFfi.GROUP_FALLBACK,
-                    peerId = null,
-                    resolution = PresentationResolutionFfi.FALLBACK,
-                ),
-            memberCount = 3uL,
-            archived = false,
-            epoch = 1uL,
-            lifecycle = GroupLifecycleStateFfi.STABLE,
-            disbanding = false,
-            unrecoverable = false,
-            avatarAsset = null,
-            capabilities =
-                ConversationCapabilitiesFfi(
-                    participation = ConversationParticipationFfi.ACTIVE,
-                    isSelfAdmin = false,
-                    isLastAdmin = false,
-                    canSend = true,
-                    canInvite = false,
-                    canEditGroup = false,
-                    canLeave = true,
-                    requiresSelfDemoteBeforeLeave = false,
-                    canCancelLeave = false,
-                    canEnableDisbanding = false,
-                    canDisband = false,
-                ),
-        )
-
-    private fun allocateDraftRevisionStub(): MessageDraftRevisionFfi {
-        val unsafeClass = Class.forName("sun.misc.Unsafe")
-        val field = unsafeClass.getDeclaredField("theUnsafe").apply { isAccessible = true }
-        val unsafe = field.get(null)
-        return unsafeClass
-            .getMethod("allocateInstance", Class::class.java)
-            .invoke(unsafe, MessageDraftRevisionFfi::class.java) as MessageDraftRevisionFfi
-    }
 
     /** The screen's mention control with no loaded rows: pending coverage and no timeline targets. */
     @Composable
