@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -48,6 +49,10 @@ class BackgroundPresentationPollingCoverageTest {
         agentSessions.assertStartedWork("agentSessionReads(", occurrence = 1)
         val sessionReads = source("ui/conversation/agent/AgentSelectorLoader.kt").functionBody("agentSessionReads")
         assertTrue("agentSessionReads must own the refresh timer", "delay(AGENT_SESSION_REFRESH_MS)" in sessionReads)
+        assertFalse(
+            "activeAgentSessions must not run the refresh timer itself",
+            "delay(AGENT_SESSION_REFRESH_MS)" in agentSessions,
+        )
         giphy.assertStartedWork("delay(preview.frames[index].durationMs)")
         pollWatch.assertStartedWork("observePollProjection(")
         videoSeek.assertStartedWork("delay(VIDEO_PROGRESS_POLL_MILLIS)")
