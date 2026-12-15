@@ -91,7 +91,13 @@ private class EmojiPickerModel(
     val searching: Boolean,
     val searchedQuery: String,
 ) {
-    val sectionRanges = emojiSectionRanges(sections)
+    private val sectionRanges = emojiSectionRanges(sections)
+
+    /** The section containing the first visible grid cell, including its header. */
+    fun categoryAt(index: Int): EmojiPickerTab? {
+        val section = sectionRanges.lastOrNull { it.firstItemIndex <= index }
+        return section?.category ?: sections.firstOrNull()?.category
+    }
 
     /** Grid index of [category]'s section header, or null when the category is not shown. */
     fun firstItemIndex(category: EmojiPickerTab): Int? {
@@ -190,10 +196,7 @@ internal fun EmojiPickerContent(
     val categoryState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val activeCategory by remember(gridState, model) {
-        derivedStateOf {
-            model.sectionRanges.lastOrNull { it.firstItemIndex <= gridState.firstVisibleItemIndex }?.category
-                ?: model.sections.firstOrNull()?.category
-        }
+        derivedStateOf { model.categoryAt(gridState.firstVisibleItemIndex) }
     }
     EmojiPickerScrollSync(
         model,

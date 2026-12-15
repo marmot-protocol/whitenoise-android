@@ -77,6 +77,72 @@ class ImageToolsMotionDeviceTest {
         device.settled(By.text("Avatar"))
     }
 
+    /** Page both ways across the actual staged attachment strip and close without sending. */
+    @Test
+    fun selectDistantPreviewThenReturnToFirstImage() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val device = UiDevice.getInstance(instrumentation)
+        val context = instrumentation.targetContext
+        val frames =
+            List(4) { index ->
+                val uri = GeneratedDocumentProvider.uri(instrumentation.context.packageName, 256, "frame-$index.png")
+                PendingMediaSlot("frame-$index", uri)
+            }
+        val photos = frames.mapIndexed { index, slot -> slot.id to preparedFrame(index) }.toMap()
+        scenario.scenario.onActivity { activity ->
+            activity.enableEdgeToEdge()
+            activity.setContent {
+                WhiteNoiseTheme(darkTheme = true, amoled = true) {
+                    var visible by remember { mutableStateOf(false) }
+                    Column(Modifier.safeDrawingPadding()) {
+                        Button(onClick = { visible = true }) { Text("Review photos") }
+                    }
+                    if (visible) {
+                        MediaPreviewScreen(
+                            mediaSlots = frames,
+                            documentUris = emptyList(),
+                            chatTitle = null,
+                            onDismiss = { visible = false },
+                            onSend = { _, _ -> error("Unexpected send") },
+                            onRemoveAt = {},
+                            onRemoveDocumentAt = {},
+                            onAddPhotos = {},
+                            onAddDocuments = {},
+                            preparedPhotoPreviews = photos,
+                            previewOnly = true,
+                        )
+                    }
+                }
+            }
+        }
+        device.settled(By.text("Review photos")).click()
+        device.settled(By.res("conversation.media.preview.image.0"))
+        for (page in listOf(3, 0)) {
+            device.settled(By.desc(context.getString(R.string.media_preview_position_badge, page + 1))).click()
+            device.settled(By.res("conversation.media.preview.image.$page"))
+        }
+        device.settled(By.desc(context.getString(R.string.cancel_media_changes))).click()
+        device.settled(By.text("Review photos"))
+    }
+
+    /** The static landmark and changing page number identify restored pages and any missing intermediate images. */
+    private fun preparedFrame(index: Int): PreparedPhotoPreview {
+        val bitmap = motionLandmarks()
+        try {
+            val label =
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = android.graphics.Color.WHITE
+                    textSize = 72f
+                }
+            Canvas(bitmap).drawText((index + 1).toString(), 40f + 110f * index, 110f, label)
+            val bytes = java.io.ByteArrayOutputStream()
+            check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes))
+            return PreparedPhotoPreview("frame-$index", bytes.toByteArray())
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
     /** Keep a short still interval between physical actions without advancing a test clock. */
     private fun UiDevice.settled(selector: BySelector): UiObject2 {
         val node = checkNotNull(wait(Until.findObject(selector), 5_000L)) { "Missing $selector" }
