@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.whitenoise.android.share.PrivateShareFiles
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -149,7 +150,9 @@ class BubbleColorSettingTest {
             val survivor = SettingScope.Chat(OWNER_A, GROUP)
             val wiped = SettingScope.Chat(padded, GROUP)
 
-            state.removeScopedSettings(AccountResidueMatch.departing(padded.label, padded.accountIdHex)).getOrThrow()
+            val cleanup = AccountWipeCleanup(padded.label, shareAccount = null, removed = true)
+            assertTrue(state.accountWipeCleanupJournal().record(cleanup))
+            assertTrue(state.finishAccountWipeCleanup(cleanup, PrivateShareFiles(context)))
 
             val saved = state.scopedSettings.explicit(BUBBLE_COLORS_SETTING, survivor)
             assertEquals(BubbleColorPair(GREEN, RED), saved?.pair(BubbleTheme.Dark))
