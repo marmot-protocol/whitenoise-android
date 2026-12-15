@@ -31,7 +31,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveDestinationP
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveDestinationPreferences
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentTreeAccess
 import dev.ipf.whitenoise.android.ui.conversation.media.openDocumentTreeIntent
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -54,18 +53,15 @@ internal fun rememberStorageDocumentDestinationState(): StorageDocumentDestinati
 }
 
 @Composable
-internal fun rememberStorageDocumentDestinationState(
-    access: DocumentTreeAccess,
-    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-): StorageDocumentDestinationState {
+internal fun rememberStorageDocumentDestinationState(access: DocumentTreeAccess): StorageDocumentDestinationState {
     val context = LocalContext.current
     val revision by DocumentSaveDestinationPreferences.revision.collectAsStateWithLifecycle()
     var resumeGeneration by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumeGeneration += 1 }
     var state by remember(context) { mutableStateOf(StorageDocumentDestinationState()) }
-    LaunchedEffect(context, revision, resumeGeneration, access, ioDispatcher) {
+    LaunchedEffect(context, revision, resumeGeneration, access) {
         state =
-            withContext(ioDispatcher) {
+            withContext(Dispatchers.IO) {
                 val preference = DocumentSaveDestinationPreferences.read(context)
                 val treeUri = preference.parsedFolderTreeUri
                 val folderAvailable =

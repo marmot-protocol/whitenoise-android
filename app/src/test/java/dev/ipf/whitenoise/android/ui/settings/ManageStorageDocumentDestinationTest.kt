@@ -2,19 +2,16 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import android.content.Context
 import android.net.Uri
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.activity.ComponentActivity
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.LifecycleRegistry
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ManageStorageUiState
@@ -25,7 +22,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveDestinationP
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentTreeAccess
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.waitUntilIdleLooper
-import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -46,7 +42,7 @@ import java.util.concurrent.atomic.AtomicReference
 @Config(sdk = [36])
 class ManageStorageDocumentDestinationTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
@@ -155,19 +151,10 @@ class ManageStorageDocumentDestinationTest {
         assertTrue(DocumentSaveDestinationPreferences.setChosenFolder(context, folderUri, treeAccess))
         treeAccess.accessibilityChecks = 0
 
-        val lifecycleOwner =
-            object : LifecycleOwner {
-                val registry = LifecycleRegistry.createUnsafe(this)
-                override val lifecycle: Lifecycle = registry
-            }
-        lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
-
         val latestState = AtomicReference<StorageDocumentDestinationState>()
         composeRule.setUiOtherContent {
-            CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
-                val current = rememberStorageDocumentDestinationState(treeAccess, ioDispatcher = Dispatchers.Unconfined)
-                SideEffect { latestState.set(current) }
-            }
+            val current = rememberStorageDocumentDestinationState(treeAccess)
+            SideEffect { latestState.set(current) }
         }
         composeRule.waitUntilIdleLooper {
             val current = latestState.get() ?: return@waitUntilIdleLooper false
@@ -175,11 +162,10 @@ class ManageStorageDocumentDestinationTest {
         }
         val checksBeforePause = treeAccess.accessibilityChecks
 
-        composeRule.runOnIdle {
-            lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
-            treeAccess.accessible = false
-        }
-        composeRule.runOnIdle { lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME) }
+        val scenario = composeRule.activityRule.scenario
+        scenario.moveToState(Lifecycle.State.STARTED)
+        treeAccess.accessible = false
+        scenario.moveToState(Lifecycle.State.RESUMED)
         composeRule.waitUntilIdleLooper { latestState.get()?.folderAccessLost == true }
 
         assertTrue(treeAccess.accessibilityChecks > checksBeforePause)
