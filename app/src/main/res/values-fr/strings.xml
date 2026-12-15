@@ -486,7 +486,7 @@
     <string name="forward_blocked_failed">Réessayez de téléverser la pièce jointe avant de la transférer</string>
     <string name="forward_blocked_malformed">Impossible de transférer cette pièce jointe</string>
     <string name="forward_blocked_expired">Cette pièce jointe a expiré</string>
-    <string name="forward_blocked_unavailable">Téléchargez cette pièce jointe avant de la transférer</string>
+    <string name="forward_blocked_unavailable">Téléchargez d’abord</string>
     <string name="forward_blocked_restricted">Le transfert de cette pièce jointe n’est pas autorisé</string>
     <string name="forward_blocked_unsupported">Impossible de transférer ce message</string>
     <string name="forward_blocked_too_long">Ce message est trop long pour être transféré</string>

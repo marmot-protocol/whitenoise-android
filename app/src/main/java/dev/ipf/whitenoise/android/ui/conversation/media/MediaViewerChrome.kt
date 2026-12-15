@@ -41,6 +41,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
+import dev.ipf.whitenoise.android.state.TransientNoticeKind
+import dev.ipf.whitenoise.android.ui.common.ToastSnackbarVisuals
 import dev.ipf.whitenoise.android.ui.conversation.messages.forwardBlockedReasonLabel
 import kotlin.math.roundToInt
 
@@ -123,7 +125,9 @@ internal fun MediaViewerBottomActions(
                 var explaining by remember { mutableStateOf(false) }
                 if (reason != null && explaining) {
                     LaunchedEffect(reason, snackbarHostState) {
-                        snackbarHostState.showSnackbar(reason)
+                        snackbarHostState.showSnackbar(
+                            ToastSnackbarVisuals(message = reason, kind = TransientNoticeKind.Information),
+                        )
                         explaining = false
                     }
                 }

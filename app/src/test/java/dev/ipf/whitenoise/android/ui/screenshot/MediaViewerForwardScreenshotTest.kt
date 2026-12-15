@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -24,6 +23,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
+import dev.ipf.whitenoise.android.state.TransientNoticeKind
+import dev.ipf.whitenoise.android.ui.common.ToastSnackbarVisuals
 import dev.ipf.whitenoise.android.ui.conversation.media.LocalMediaViewerBottomActionsClearance
 import dev.ipf.whitenoise.android.ui.conversation.media.MEDIA_VIEWER_BOTTOM_CHROME_TAG
 import dev.ipf.whitenoise.android.ui.conversation.media.MEDIA_VIEWER_CONTENT_TAG
@@ -48,6 +49,7 @@ class MediaViewerForwardScreenshotTest : ShotsComposeTest() {
         dark: Boolean,
         largeRtl: Boolean = false,
     ) {
+        val host = SnackbarHostState()
         var playbackClearance = 0.dp
         composeRule.setContent {
             ShotsTheme(darkTheme = dark, amoled = dark, fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
@@ -58,7 +60,7 @@ class MediaViewerForwardScreenshotTest : ShotsComposeTest() {
                     onSave = {},
                     onShare = {},
                     forwardBlockedReason = ForwardBlockedReason.UnavailableAttachment,
-                    snackbarHostState = remember { SnackbarHostState() },
+                    snackbarHostState = host,
                     pageCount = 2,
                 ) {
                     val clearance = LocalMediaViewerBottomActionsClearance.current
@@ -89,6 +91,10 @@ class MediaViewerForwardScreenshotTest : ShotsComposeTest() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/media_viewer_forward_download_$name.png")
         forward.performClick()
         val hint = composeRule.onNodeWithText(reason).assertIsDisplayed().getUnclippedBoundsInRoot()
+        composeRule.runOnIdle {
+            val visuals = host.currentSnackbarData?.visuals as? ToastSnackbarVisuals
+            assertEquals(TransientNoticeKind.Information, visuals?.kind)
+        }
         assertTrue(hint.bottom <= actions.top)
         assertEquals(bounds, forward.getUnclippedBoundsInRoot())
         composeRule.onRoot().captureRoboImage("src/test/snapshots/media_viewer_forward_download_${name}_hint.png")

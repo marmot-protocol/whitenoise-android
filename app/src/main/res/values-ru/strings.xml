@@ -510,7 +510,7 @@
     <string name="forward_blocked_failed">Повторите загрузку вложения перед пересылкой</string>
     <string name="forward_blocked_malformed">Это вложение нельзя переслать</string>
     <string name="forward_blocked_expired">Срок действия этого вложения истёк</string>
-    <string name="forward_blocked_unavailable">Скачайте это вложение перед пересылкой</string>
+    <string name="forward_blocked_unavailable">Сначала скачайте файл</string>
     <string name="forward_blocked_restricted">Пересылка этого вложения запрещена</string>
     <string name="forward_blocked_unsupported">Это сообщение нельзя переслать</string>
     <string name="forward_blocked_too_long">Это сообщение слишком длинное для пересылки</string>

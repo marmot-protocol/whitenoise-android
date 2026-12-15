@@ -197,6 +197,7 @@ internal fun rememberMediaViewerForwardActions(
         )
     }
 
+    /** Returns the whole message only while this page still belongs to the viewer and forwarding is allowed. */
     fun payloadFor(
         page: MediaViewerPage,
         atSeconds: ULong,

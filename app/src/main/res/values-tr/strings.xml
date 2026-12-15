@@ -484,7 +484,7 @@
     <string name="forward_blocked_failed">İletmeden önce eki yeniden yüklemeyi deneyin</string>
     <string name="forward_blocked_malformed">Bu ek iletilemiyor</string>
     <string name="forward_blocked_expired">Bu ekin süresi doldu</string>
-    <string name="forward_blocked_unavailable">İletmeden önce bu eki indirin</string>
+    <string name="forward_blocked_unavailable">Önce indirin</string>
     <string name="forward_blocked_restricted">Bu ekin iletilmesine izin verilmiyor</string>
     <string name="forward_blocked_unsupported">Bu mesaj iletilemiyor</string>
     <string name="forward_blocked_too_long">Bu mesaj iletmek için çok uzun</string>
