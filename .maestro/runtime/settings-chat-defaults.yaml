@@ -19,6 +19,13 @@ name: settings-chat-defaults
 - back
 - assertVisible:
     id: "settings.chat_defaults.group"
+- tapOn: "Chat header shortcuts"
+- assertVisible: "The header shows as many as fit beside the chat name, in the order you check them."
+- assertVisible:
+    id: "chatHeader.search"
+- back
+- assertVisible:
+    id: "settings.chat_defaults.group"
 - back
 - assertVisible:
     id: "settings.account.group"

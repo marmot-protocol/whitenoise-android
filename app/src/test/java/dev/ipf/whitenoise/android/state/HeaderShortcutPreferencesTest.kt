@@ -83,7 +83,8 @@ class HeaderShortcutPreferencesTest {
             state.migrateScopedSettings().getOrThrow()
 
             assertTrue(preferences.contains(LEGACY))
-            assertEquals(ResolvedSetting(emptyList(), SettingSource.Factory, null), state.headerShortcutsForDevice())
+            val factory = ResolvedSetting(emptyList<HeaderShortcut>(), SettingSource.Factory, null)
+            assertEquals(factory, state.headerShortcutsForDevice())
         }
 
     /** Chat, then account, then device decides, each storing a whole list; other accounts keep the device list. */
@@ -144,7 +145,7 @@ class HeaderShortcutPreferencesTest {
             state.removeChatSettings("account-a", "group-1").getOrThrow()
 
             val resolved = state.headerShortcutsForChat("group-1", "account-a")
-            assertEquals(ResolvedSetting(emptyList(), SettingSource.Factory, null), resolved)
+            assertEquals(ResolvedSetting(emptyList<HeaderShortcut>(), SettingSource.Factory, null), resolved)
         }
 
     private fun appState() =

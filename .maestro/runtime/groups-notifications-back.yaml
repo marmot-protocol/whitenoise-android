@@ -35,6 +35,12 @@ name: groups-notifications-back
 - assertVisible: "Off"
 - back
 - assertVisible: "Chat settings"
+- tapOn: "Chat header shortcuts"
+- assertVisible: "The header shows as many as fit beside the chat name, in the order you check them."
+- assertVisible:
+    id: "chatHeader.search"
+- back
+- assertVisible: "Chat settings"
 - tapOn: "Reading & language"
 - assertVisible: "Collapse long messages"
 - back
