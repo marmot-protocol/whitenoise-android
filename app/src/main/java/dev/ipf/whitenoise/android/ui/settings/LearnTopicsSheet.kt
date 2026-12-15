@@ -75,7 +75,12 @@ internal fun LearnTopicsSheet(
                 ) {
                     val colors = MaterialTheme.colorScheme
                     val tint = if (isCurrent) colors.primary else colors.onSurfaceVariant
-                    Icon(painterResource(screen.icon), contentDescription = null, tint = tint)
+                    Icon(
+                        painterResource(screen.icon),
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp),
+                        tint = tint,
+                    )
                     Text(
                         stringResource(screen.title),
                         modifier = Modifier.weight(1f),
