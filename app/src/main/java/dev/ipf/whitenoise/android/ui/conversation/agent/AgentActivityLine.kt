@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -34,6 +35,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -62,14 +64,17 @@ internal fun AgentActivityLine(
     modifier: Modifier = Modifier,
     actions: AgentItemActions? = null,
 ) {
-    val expandable = agentActivityExpandable(item)
-    val title = agentActivityTitle(item)
+    // A warning's paragraph that no longer fits its line opens like a multi-line one; the flag stays set once it clips.
+    var labelClipped by remember(item.rowId, item.title, item.text) { mutableStateOf(false) }
     var expanded by rememberSaveable(item.rowId) { mutableStateOf(false) }
+    // An open line stays closable even if its label fits again after recreation or an update.
+    val expandable = agentActivityExpandable(item, labelClipped) || expanded
+    // An open warning or error reads in full below, so its preview leaves the line, as a failed turn's does.
+    val preview = !(expanded && agentDiagnosticCopyText(item) != null)
+    val title = agentActivityTitle(item).let { if (preview) it else agentDiagnosticTitle(item, it) }
     // An error the agent will retry is still in progress, so only a final one reads as a failure.
     val retrying = (item.body as? AgentItemBody.Error)?.willRetry == true
     val failed = !retrying && (item.state == AgentItemState.Failed || item.body is AgentItemBody.Error)
-    val toggleLabel =
-        stringResource(if (expanded) R.string.group_system_hide_details else R.string.group_system_show_details)
     val motionEnabled = rememberConversationMotionEnabled()
     Column(modifier.fillMaxWidth()) {
         Row(
@@ -78,13 +83,8 @@ internal fun AgentActivityLine(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = if (expandable) AgentTappableLineMinHeight else AgentLineMinHeight)
                     .clip(MaterialTheme.shapes.small)
-                    .then(
-                        if (expandable) {
-                            Modifier.clickable(onClickLabel = toggleLabel, role = Role.Button) { expanded = !expanded }
-                        } else {
-                            Modifier
-                        },
-                    ).padding(horizontal = Dimens.spaceXs),
+                    .agentDisclosure(expandable, expanded) { expanded = !expanded }
+                    .padding(horizontal = Dimens.spaceXs),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
         ) {
@@ -97,9 +97,10 @@ internal fun AgentActivityLine(
             )
             AgentActivityLabel(
                 title = title,
-                subject = agentActivitySubject(item).takeIf { it != title }.orEmpty(),
+                subject = agentActivitySubject(item).takeIf { preview && it != title }.orEmpty(),
                 monospace = agentActivityMonospace(item),
                 titleColor = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                onClipped = { labelClipped = true },
                 modifier = Modifier.weight(1f),
             )
             AgentActivityTrailing(item, expandable, expanded)
@@ -109,9 +110,46 @@ internal fun AgentActivityLine(
     }
 }
 
+/**
+ * An open warning's or error's title. An untitled one reads "Warning" or "Error", since its details show the text in
+ * full and its first line would repeat it.
+ */
+@Composable
+private fun agentDiagnosticTitle(
+    item: AgentItem,
+    title: String,
+): String {
+    val fromText = item.title.isBlank() && (title.isBlank() || title == item.text.lineSequence().firstOrNull())
+    return when {
+        !fromText -> title
+        item.body is AgentItemBody.Error -> stringResource(R.string.agent_error_title)
+        item.body is AgentItemBody.Notice -> stringResource(R.string.agent_warning_title)
+        else -> title
+    }
+}
+
+/**
+ * Makes a line the toggle for its details when [expandable]: one button that names Show or Hide details and reads
+ * Expanded or Collapsed. Shared by activity lines and failed turn lines so both disclose the same way.
+ */
+@Composable
+internal fun Modifier.agentDisclosure(
+    expandable: Boolean,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+): Modifier {
+    if (!expandable) return this
+    val toggleLabel =
+        stringResource(if (expanded) R.string.group_system_hide_details else R.string.group_system_show_details)
+    val state =
+        stringResource(if (expanded) R.string.onboarding_details_expanded else R.string.onboarding_details_collapsed)
+    return clickable(onClickLabel = toggleLabel, role = Role.Button, onClick = onToggle)
+        .semantics { stateDescription = state }
+}
+
 /** Expands and collapses activity details in sync with [DisclosureChevron], with a reduced-motion fallback. */
 @Composable
-private fun AgentActivityDetailsReveal(
+internal fun AgentActivityDetailsReveal(
     item: AgentItem,
     expanded: Boolean,
     motionEnabled: Boolean,
@@ -149,13 +187,17 @@ private fun AgentActivityDetailsReveal(
     }
 }
 
-/** Single-line title followed by an ellipsized subject, set in monospace when the subject is code. */
+/**
+ * Single-line title followed by an ellipsized subject, set in monospace when the subject is code. [onClipped] runs when
+ * either no longer fits.
+ */
 @Composable
 private fun AgentActivityLabel(
     title: String,
     subject: String,
     monospace: Boolean,
     titleColor: Color,
+    onClipped: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -169,6 +211,7 @@ private fun AgentActivityLabel(
             color = titleColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (it.hasVisualOverflow) onClipped() },
         )
         if (subject.isNotEmpty()) {
             Text(
@@ -178,6 +221,7 @@ private fun AgentActivityLabel(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                onTextLayout = { if (it.hasVisualOverflow) onClipped() },
                 modifier = Modifier.weight(1f, fill = false),
             )
         }
