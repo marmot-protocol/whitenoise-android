@@ -355,7 +355,7 @@
     <string name="profile_name_from_profile">Имя (из профиля): %1$s</string>
     <string name="profile_nickname_and_notes">Псевдоним и заметки</string>
     <string name="profile_add_nickname_and_notes">Добавить псевдоним и заметки</string>
-    <string name="profile_contact_name_hint">Имя</string>
+    <string name="profile_contact_name_hint">Псевдоним</string>
     <string name="profile_contact_notes_hint">Заметки</string>
     <string name="profile_contact_editor_private_hint">Псевдонимы сохраняются для этого профиля на этом устройстве. Они могут появляться в уведомлениях Android, в том числе при дублировании уведомлений на сопряжённых устройствах. Заметки остаются на этом устройстве и видны только вам. Очистите псевдоним, чтобы снова показывать имя из профиля. Длина псевдонима — не более 80 символов.</string>
     <string name="dismiss">Закрыть</string>
@@ -3133,6 +3133,7 @@
         <item quantity="other">%1$d группы</item>
     </plurals>
     <string name="profile_contact_settings_title">Настройки контакта</string>
+    <string name="profile_contact_settings_subtitle">Уведомления, псевдоним и заметки</string>
     <string name="document_save_cancelled">Сохранение отменено</string>
     <string name="document_save_folder_unavailable">Сохранённая папка больше недоступна. Выберите другое место сохранения.</string>
 </resources>

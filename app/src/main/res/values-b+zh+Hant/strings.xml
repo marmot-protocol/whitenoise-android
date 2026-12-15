@@ -316,7 +316,7 @@
     <string name="profile_name_from_profile">名稱（來自個人檔案）：%1$s</string>
     <string name="profile_nickname_and_notes">暱稱與備註</string>
     <string name="profile_add_nickname_and_notes">新增暱稱與備註</string>
-    <string name="profile_contact_name_hint">名稱</string>
+    <string name="profile_contact_name_hint">暱稱</string>
     <string name="profile_contact_notes_hint">備註</string>
     <string name="profile_contact_editor_private_hint">暱稱會儲存在此裝置上的目前個人檔案中。暱稱可能出現在 Android 通知中，包括鏡像到已配對裝置的通知。備註只會儲存在此裝置上，而且只有你看得到。清除暱稱即可恢復顯示對方的個人檔案名稱。暱稱最多 80 個字元。</string>
     <string name="dismiss">關閉</string>
@@ -2946,6 +2946,7 @@
         <item quantity="other">%1$d 個群組</item>
     </plurals>
     <string name="profile_contact_settings_title">聯絡人設定</string>
+    <string name="profile_contact_settings_subtitle">通知、暱稱與備註</string>
     <string name="document_save_cancelled">已取消儲存</string>
     <string name="document_save_folder_unavailable">已儲存的資料夾已無法使用。請選擇其他位置。</string>
 </resources>

@@ -331,7 +331,7 @@
     <string name="profile_name_from_profile">Nom (du profil) : %1$s</string>
     <string name="profile_nickname_and_notes">Surnom et notes</string>
     <string name="profile_add_nickname_and_notes">Ajouter un surnom et des notes</string>
-    <string name="profile_contact_name_hint">Nom</string>
+    <string name="profile_contact_name_hint">Surnom</string>
     <string name="profile_contact_notes_hint">Remarques</string>
     <string name="profile_contact_editor_private_hint">Les surnoms sont enregistrés pour ce profil sur cet appareil. Ils peuvent apparaître dans les notifications Android, y compris lorsqu’elles sont dupliquées sur des appareils associés. Les notes restent sur cet appareil et vous seul pouvez les voir. Effacez le surnom pour réafficher le nom du profil. Un surnom peut comporter jusqu’à 80 caractères.</string>
     <string name="dismiss">Fermer</string>
@@ -3011,6 +3011,7 @@
         <item quantity="other">%1$d groupes</item>
     </plurals>
     <string name="profile_contact_settings_title">Paramètres du contact</string>
+    <string name="profile_contact_settings_subtitle">Notifications, surnom et notes</string>
     <string name="document_save_cancelled">Enregistrement annulé</string>
     <string name="document_save_folder_unavailable">Le dossier enregistré n\'est plus disponible. Choisissez une autre destination.</string>
 </resources>

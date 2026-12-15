@@ -329,7 +329,7 @@
     <string name="profile_name_from_profile">Ad (profilden): %1$s</string>
     <string name="profile_nickname_and_notes">Takma ad ve notlar</string>
     <string name="profile_add_nickname_and_notes">Takma ad ve not ekle</string>
-    <string name="profile_contact_name_hint">Ad</string>
+    <string name="profile_contact_name_hint">Takma ad</string>
     <string name="profile_contact_notes_hint">Notlar</string>
     <string name="profile_contact_editor_private_hint">Takma adlar bu cihazda bu profil için kaydedilir. Android bildirimleri eşleştirilmiş cihazlara yansıtıldığında da takma adlar görünebilir. Notlar bu cihazda kalır ve yalnızca siz görürsünüz. Profil adını yeniden göstermek için takma adı temizleyin. Takma adlar en fazla 80 karakter olabilir.</string>
     <string name="dismiss">Kapat</string>
@@ -3003,6 +3003,7 @@
         <item quantity="other">%1$d grup</item>
     </plurals>
     <string name="profile_contact_settings_title">Kişi ayarları</string>
+    <string name="profile_contact_settings_subtitle">Bildirimler, takma ad ve notlar</string>
     <string name="document_save_cancelled">Kaydetme iptal edildi</string>
     <string name="document_save_folder_unavailable">Kaydedilen klasör artık kullanılamıyor. Başka bir hedef seçin.</string>
 </resources>
