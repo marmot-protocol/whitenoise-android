@@ -42,7 +42,7 @@ internal class ScopedSettingsMigration(
 
 /** The separate legacy preferences file of this migration, or null when it reads the main preferences. */
 internal fun ScopedSettingsMigration.legacyPreferences(context: Context): SharedPreferences? =
-    legacyFile?.let { context.getSharedPreferences(it, Context.MODE_PRIVATE) }
+    legacyFile?.let { file -> context.getSharedPreferences(file, Context.MODE_PRIVATE) }
 
 private const val MIGRATION_MARKER_VALUE = "1"
 

@@ -7,6 +7,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
@@ -14,6 +18,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -21,6 +26,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -87,8 +93,8 @@ class TranslationSettingsWarningTest {
             .onNodeWithTag("translation.automatic")
             .assertIsOff()
             .performClick()
-            .assertIsOn()
         awaitSaved { state.translationSettings().enabled.explicitValue == true }
+        composeRule.onNodeWithTag("translation.automatic").assertIsOn()
     }
 
     /** The chat opt-in shows the same provider warning before enabling automatic translation. */
@@ -124,11 +130,13 @@ class TranslationSettingsWarningTest {
         state.save(chat, target = "fr")
         composeRule.setContent { WhiteNoiseTheme { ChatPicker(state, TRANSLATION_TARGET) } }
         composeRule.onNodeWithTag("translation.language.fr").assertIsSelected()
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
         composeRule
             .onNodeWithTag("translation.language.default")
             .assert(hasText(context.getString(R.string.setting_default_value, "German")))
             .assertIsNotSelected()
             .performClick()
+        composeRule.waitForIdle()
         awaitSaved { state.translationSettings(chat).target.explicitValue == null }
         assertEquals("de", state.translationChoiceForChat(ACCOUNT, GROUP).target)
     }
@@ -171,8 +179,8 @@ class TranslationSettingsWarningTest {
             .performScrollTo()
             .assertIsOff()
             .performClick()
-            .assertIsOn()
         awaitSaved { state.translationSettings().enabled.value }
+        composeRule.onNodeWithTag("translation.automatic").assertIsOn()
     }
 
     /** The device target picker offers Slovak and saves the engine's own `sk` code. */
@@ -183,8 +191,8 @@ class TranslationSettingsWarningTest {
         composeRule.setContent { WhiteNoiseTheme { TranslationGlobalSettingsContent(state) } }
         globalTarget().assert(hasText("Spanish")).performClick()
         chooseLanguage("Slovak")
-        globalTarget().assert(hasText("Slovak"))
         awaitSaved { state.translationSettings().choice == TranslationChoice(true, "sk") }
+        globalTarget().assert(hasText("Slovak"))
     }
 
     /** An unsupported saved device target shows recovery, not English, until a catalog language replaces it. */
@@ -197,8 +205,8 @@ class TranslationSettingsWarningTest {
         globalTarget().assert(hasText("English").not())
         globalTarget().assert(hasText("Choose a language")).performClick()
         chooseLanguage("Chinese (Traditional)")
-        composeRule.onNodeWithTag("translation.target_recovery").assertDoesNotExist()
         awaitSaved { state.translationSettings().target.value == "zh_hant" }
+        composeRule.onNodeWithTag("translation.target_recovery").assertDoesNotExist()
     }
 
     /** Target pickers omit into-English-only languages and label Chinese and Norwegian variants distinctly. */
@@ -276,6 +284,7 @@ class TranslationSettingsWarningTest {
     private fun chooseLanguage(label: String) {
         searchLanguages(label)
         composeRule.onNode(languageRow(label)).performClick()
+        composeRule.waitForIdle()
     }
 
     /** Matches a language row, not the search field that echoes the same text. */
@@ -284,25 +293,27 @@ class TranslationSettingsWarningTest {
     /** The device settings target-language link row, whose value names the current target. */
     private fun globalTarget() = composeRule.onNodeWithTag("translation.target")
 
-    /** Saves land off the main thread and finish on the main looper, so idle it while waiting for [saved]. */
+    /** Saves commit on the IO dispatcher and the UI follows the committed value, so wait for [saved] first. */
     private fun awaitSaved(saved: () -> Boolean) =
         composeRule.waitUntil(timeoutMillis = 5_000) {
             ShadowLooper.idleMainLooper()
             saved()
         }
 
-    /** [spec]'s shared picker for chat [GROUP] of [ACCOUNT], as Chat settings opens it. */
+    /** [spec]'s shared picker for chat [GROUP] of [ACCOUNT], open until dismissed, as Chat settings shows it. */
     @Composable
     private fun <T : Any> ChatPicker(
         state: WhiteNoiseAppState,
         spec: ScopedSettingSpec<T>,
     ) {
+        var open by remember { mutableStateOf(true) }
+        if (!open) return
         ScopedSettingPicker(
             spec,
             ScopedSettingEditRequest(
                 explicit = state.settingForChat(spec.key, GROUP, ACCOUNT).explicitValue,
                 parent = state.settingChatParent(spec.key, ACCOUNT),
-                onDismiss = {},
+                onDismiss = { open = false },
                 onSelect = { state.updateSettingInChat(spec.key, GROUP, it, ACCOUNT) },
             ),
         )
