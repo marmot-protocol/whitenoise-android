@@ -28,12 +28,13 @@ import dev.ipf.whitenoise.android.state.ScopedSettingEditRequest
 import dev.ipf.whitenoise.android.state.ScopedSettingSpec
 import dev.ipf.whitenoise.android.state.SettingSource
 import dev.ipf.whitenoise.android.ui.common.ChoiceDialog
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 
 /** Size of the source icon after a value; it follows the value text rather than the row's leading icon. */
 private val SourceIconSize = 16.dp
 
 /** Space between a value, its source icon and the customized-chats count. */
-private val SourceIconGap = 4.dp
+private val SourceIconGap = Dimens.spaceXs
 
 /** Where a value comes from as an icon: the phone for the device, the person for the account, a bubble for a chat. */
 @DrawableRes
@@ -128,6 +129,7 @@ internal fun SettingsGroupScope.scopedSettingRow(
     }
 }
 
+/** The value, its source icon and the customized-chat count under a scoped setting row. */
 @Composable
 private fun ScopedSettingValueLine(state: ScopedSettingRowState) {
     val scheme = MaterialTheme.colorScheme
@@ -148,7 +150,7 @@ private fun ScopedSettingValueLine(state: ScopedSettingRowState) {
             Row(
                 modifier =
                     Modifier
-                        .padding(start = SourceIconGap * 2)
+                        .padding(start = Dimens.spaceSm)
                         .clearAndSetSemantics { contentDescription = description },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(SourceIconGap),
