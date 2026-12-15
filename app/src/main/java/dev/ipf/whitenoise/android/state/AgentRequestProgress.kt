@@ -58,6 +58,13 @@ internal class AgentRequestProgress {
         recentModelTokens.clear()
     }
 
+    /** Only widen for requests that could have fallen out of the opening snapshot before we subscribed. */
+    fun recoverMissingRequests(ids: Set<String>) {
+        modelChanges.values.filter { it.eventId in ids && awaitingMountedModel(it) }.forEach {
+            recentModelTokens.remove(it.target.agent.lowercase())
+        }
+    }
+
     /** Freeze the scope before leaving the UI dispatcher for a native read. */
     fun requestReplay(): AgentRequestReplay {
         val models =
@@ -68,10 +75,15 @@ internal class AgentRequestProgress {
         return AgentRequestReplay(
             admittedIds = admittedEventIds,
             models = models,
-            recentOnly = models.filterValues { it.token == recentModelTokens[it.target.agent.lowercase()] }.keys,
+            recentOnly = models.filterValues(::awaitingMountedModel).keys,
             finishedIds = confirmedModelAdmissions.values.toSet() + retiredModelAdmissions.values,
         )
     }
+
+    /** Mounted prompts can wait for their own opening stream. Detached sends need a usable snapshot. */
+    fun awaitingMountedModel(change: AgentModelChange): Boolean =
+        change.status == AgentModelChangeStatus.Pending &&
+            change.token == recentModelTokens[change.target.agent.lowercase()]
 
     /** Send can leave the draft in place immediately while the chat owns confirmation. */
     fun awaitingLiveModel(change: AgentModelChange): Boolean {
@@ -233,10 +245,10 @@ internal class AgentRequestProgress {
     var historyRevision by mutableLongStateOf(0L)
         private set
 
+    val hasPendingModelReceipt: Boolean
+        get() = modelChanges.values.any { it.status == AgentModelChangeStatus.Pending && it.eventId != null }
     val hasAdmittedRequests: Boolean
-        get() =
-            pending.values.any { it.admission != null } ||
-                modelChanges.values.any { it.status == AgentModelChangeStatus.Pending && it.eventId != null }
+        get() = pending.values.any { it.admission != null } || hasPendingModelReceipt
     val admittedEventIds: Set<String>
         get() =
             (

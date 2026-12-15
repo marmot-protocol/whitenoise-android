@@ -85,6 +85,7 @@ internal suspend fun WhiteNoiseAppState.prepareMountedAgentModelPrompt(
                     readAgentPromptMentions(outgoing.trim()) ?: return@withGroupCommitLock refuseAgentModelPrompt()
                 }
             val changes = controller.modelChangesForPrompt(progress, mentions)
+            if (changes.any(progress::awaitingMountedModel)) return@withGroupCommitLock refuseAgentModelPrompt()
             admitAgentModelPrompt(progress, account, group, changes, allowFollowUp)
         }
     return admitted?.takeIf {

@@ -195,5 +195,5 @@ internal fun List<MessageTagFfi>.agentSettlementIds(): Sequence<String> =
 private val ITEM_ACTIONS = setOf("choice", "questions", "interrupt")
 private val SESSION_ACTIONS = setOf("set", "new_session", "own")
 internal val AGENT_SETTLEMENT_KINDS = listOf(9uL, MESSAGE_EDIT_EVENT_KIND, 1111uL, AgentItemReader.ITEM_KIND)
-private const val AGENT_RECENT_SETTLEMENTS = 32u
+internal const val AGENT_RECENT_SETTLEMENTS = 32u
 private const val AGENT_SETTLEMENT_REPLAY_PAGE = 400u
