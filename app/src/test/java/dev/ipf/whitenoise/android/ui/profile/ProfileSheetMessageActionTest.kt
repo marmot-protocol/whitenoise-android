@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.ui.profile
 
 import android.app.Application
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.ButtonColors
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
@@ -10,6 +12,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -24,7 +29,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.WCAG_AA_NORMAL_TEXT_CONTRAST
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.contrastRatio
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.common.LocalWhiteNoiseHeaderScroll
 import dev.ipf.whitenoise.android.ui.navigation.ProfileGroupForegroundCoordinator
@@ -161,6 +168,52 @@ class ProfileSheetMessageActionTest {
             scrolledHeight > atRestHeight,
         )
     }
+
+    /** AMOLED profile footer uses a dark borderless fill with WCAG-readable content at rest and while busy (#5351). */
+    @Test fun amoledFooterUsesDarkContrastingFillWhileKeepingLightAndDarkDefaults() {
+        var amoledRest: ButtonColors? = null
+        var amoledBusy: ButtonColors? = null
+        var darkDefault: ButtonColors? = null
+        var darkActual: ButtonColors? = null
+        var lightDefault: ButtonColors? = null
+        var lightActual: ButtonColors? = null
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = true, amoled = true) {
+                amoledRest = personProfileBottomActionColors(busy = false)
+                amoledBusy = personProfileBottomActionColors(busy = true)
+            }
+            WhiteNoiseTheme(darkTheme = true, amoled = false) {
+                darkDefault = ButtonDefaults.buttonColors()
+                darkActual = personProfileBottomActionColors(busy = false)
+            }
+            WhiteNoiseTheme(darkTheme = false, amoled = false) {
+                lightDefault = ButtonDefaults.buttonColors()
+                lightActual = personProfileBottomActionColors(busy = false)
+            }
+        }
+        composeRule.waitForIdle()
+        val rest = requireNotNull(amoledRest)
+        val busy = requireNotNull(amoledBusy)
+        assertEquals(AmoledProfileActionContainerColor, rest.containerColor)
+        assertTrue("AMOLED fill must be distinguishable from pure black", rest.containerColor != Color.Black)
+        assertTrue("AMOLED fill must stay dark rather than solid white", rest.containerColor.luminance() < 0.1f)
+        val restContrast = contrastRatio(rest.contentColor.toOpaqueArgb(), rest.containerColor.toOpaqueArgb())
+        assertTrue(
+            "Resting AMOLED button text/icon must meet WCAG AA (was $restContrast)",
+            restContrast >= WCAG_AA_NORMAL_TEXT_CONTRAST,
+        )
+        assertEquals(AmoledProfileActionContainerColor, busy.disabledContainerColor)
+        val busyContrast =
+            contrastRatio(busy.disabledContentColor.toOpaqueArgb(), busy.disabledContainerColor.toOpaqueArgb())
+        assertTrue(
+            "Busy AMOLED button label/spinner must meet WCAG AA (was $busyContrast)",
+            busyContrast >= WCAG_AA_NORMAL_TEXT_CONTRAST,
+        )
+        assertEquals(darkDefault, darkActual)
+        assertEquals(lightDefault, lightActual)
+    }
+
+    private fun Color.toOpaqueArgb(): Long = toArgb().toLong() and 0xFFFFFFFFL
 
     private fun renderProfile(): WhiteNoiseAppState {
         val appState =
