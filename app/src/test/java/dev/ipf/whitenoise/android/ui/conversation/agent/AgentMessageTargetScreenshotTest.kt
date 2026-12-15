@@ -80,6 +80,32 @@ class AgentMessageTargetScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertIsSelected().assertIsOn()
     }
 
+    /** With a target set, the menu opens on a checked row naming it, and tapping that row clears the target. */
+    @Test fun theNamedTargetRowClearsTheTarget() {
+        val chosen = mutableListOf<String>()
+        var targeted by mutableStateOf<String?>(claude.pubkeyHex)
+        setThemed(dark = false) {
+            Box(Modifier.padding(top = 600.dp, start = 16.dp)) {
+                AgentComposerSelector(
+                    entries = listOf(gemini, claude).map { it.copy(targeted = it.pubkeyHex == targeted) },
+                    onSet = { _, _, _ -> },
+                    onDetails = {},
+                    onTarget = { entry ->
+                        chosen += entry.name
+                        targeted = entry.pubkeyHex.takeUnless { it == targeted }
+                    },
+                )
+            }
+        }
+        composeRule.onNodeWithTag(AGENT_SELECTOR_SELECTED_TAG, useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
+        composeRule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertIsOn().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("Claude Code"), chosen)
+        assertEquals(null, targeted)
+        composeRule.onNodeWithTag(AGENT_SELECTOR_SELECTED_TAG, useUnmergedTree = true).assertDoesNotExist()
+    }
+
     /** Without a target action, as in a direct chat, the menu has no target row. */
     @Test fun noTargetActionHidesTheRow() {
         setThemed(dark = false) { AgentSelectorMenuContent(listOf(claude), onSetting = { _, _ -> }, onDetails = {}) }

@@ -134,10 +134,8 @@ internal fun AgentFaceMarks(
             Box(
                 Modifier
                     .matchParentSize()
-                    .graphicsLayer {
-                        alpha = pulse.value
-                        compositingStrategy = CompositingStrategy.Offscreen
-                    }.drawWithContent {
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
                         drawContent()
                         // The front mark's centre, from the measured face so a narrower toolbar slot keeps the cut.
                         val inset = (ring + frontSize / 2).toPx()
@@ -148,10 +146,13 @@ internal fun AgentFaceMarks(
                     }.testTag(AGENT_SELECTOR_ALSO_WORKING_TAG),
             ) {
                 if (face.target?.pubkeyHex == other.pubkeyHex) {
-                    RingedMark(face, other, StackedBackSize - SelectedRingWidth, Modifier.align(Alignment.TopStart))
+                    // Only the avatar breathes, so the ring naming the mentioned agent stays steady.
+                    val place = Modifier.align(Alignment.TopStart)
+                    RingedMark(face, other, StackedBackSize - SelectedRingWidth, place) { pulse.value }
                 } else {
                     val inset = Modifier.padding(start = StackedBackInset, top = StackedBackInset)
-                    val place = Modifier.align(Alignment.TopStart).then(inset)
+                    val breathing = Modifier.graphicsLayer { alpha = pulse.value }
+                    val place = Modifier.align(Alignment.TopStart).then(inset).then(breathing)
                     AgentLabAvatar(other, StackedBackSize, place, face.showsLabMark(other))
                 }
             }
