@@ -170,9 +170,12 @@ class ComposerEditMotionTest {
         composeRule.mainClock.advanceTimeBy(80)
         composeRule.onRoot().captureToImage()
         assertEquals("No second flight after keyboard startup", 1f, editMotion.handoffProgress, 0.001f)
-        stepUntilFlightClears(editMotion, maxSteps = 40)
+        stepUntilFlightClears(editMotion, maxSteps = 3)
         assertFalse("Flight must clear once animation finishes", editMotion.hidesEditorText)
         assertEquals("Shared backdrop blur must release to zero once flight ends", 0f, backdrop.presence, 0.001f)
+        // Clearing the flight schedules removal. Compose disposes its backdrop lease on the next composition.
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.onNodeWithTag(COMPOSER_EDIT_OVERLAY_TAG).assertDoesNotExist()
         assertNull("Shared backdrop owner must clear once flight ends", backdrop.owner)
     }
 
@@ -194,10 +197,12 @@ class ComposerEditMotionTest {
             Snapshot.sendApplyNotifications()
         }
         composeRule.mainClock.advanceTimeByFrame()
-        composeRule.mainClock.advanceTimeBy(760)
-        stepUntilFlightClears(editMotion, maxSteps = 40)
+        // One large clock advance can remove the overlay without a single Android draw.
+        stepUntilFlightClears(editMotion, maxSteps = 18)
 
         val landing = checkNotNull(observed.lastOrNull())
+        assertTrue("The renderer must draw during travel", observed.any { it.progress > 0f && it.progress < 1f })
+        assertEquals("The renderer must reach the endpoint", 1f, landing.progress, 0.001f)
         assertTrue(
             "Final landing frame must match live composer top ($expectedSurfaceTop), got ${landing.bounds.top}",
             abs(landing.bounds.top - expectedSurfaceTop) <= EDIT_SURFACE_ALIGN_TOLERANCE_PX,
