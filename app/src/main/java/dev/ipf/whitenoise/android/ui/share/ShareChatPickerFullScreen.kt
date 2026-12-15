@@ -186,6 +186,7 @@ private fun ShareChatPickerScaffold(
     }
 }
 
+/** Reads the current sending account's folders and eligible destination rows. */
 @Composable
 private fun rememberShareChatPickerFolders(pickerState: ShareChatPickerState) =
     rememberDestinationFolderRows(
@@ -398,6 +399,7 @@ private fun ShareChatPickerTargetList(
     }
 }
 
+/** Reveals hidden choices before allowing the user to stage drafts. */
 @Composable
 private fun ShareChatPickerFooter(
     pickerState: ShareChatPickerState,
@@ -429,6 +431,7 @@ private fun ShareChatPickerFooter(
     }
 }
 
+/** Labels confirmation with the number of selected share destinations. */
 @Composable
 private fun shareConfirmLabel(count: Int): String =
     if (count == 0) {

@@ -112,7 +112,7 @@ internal fun DestinationFolderFilters(
     }
     if (!alwaysShow && rows.isEmpty() && selected.isEmpty()) return
     val listState = rememberLazyListState()
-    LaunchedEffect(state.reviewingSelected) {
+    LaunchedEffect(state, state.reviewRequestCount) {
         if (state.reviewingSelected) listState.scrollToItem(0)
     }
     val title = stringResource(R.string.destination_filter_label)

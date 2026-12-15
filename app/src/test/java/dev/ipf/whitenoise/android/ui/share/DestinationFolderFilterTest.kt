@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.share
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
@@ -93,9 +94,41 @@ class DestinationFolderFilterTest {
         composeRule.onNodeWithText("Bob").assertDoesNotExist()
         composeRule.runOnIdle { assertEquals(emptyList<String>(), committed) }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/${picker}_picker_review_selection.png")
+        verifyRepeatedReviewRevealsSelectedChip(state, share)
         composeRule.onNodeWithText(confirm).performClick()
         composeRule.waitUntil(5_000) { committed.isNotEmpty() }
         assertEquals(listOf(GROUP_A), committed)
+    }
+
+    /** A second review brings the selected chip back after browsing the overflow folders. */
+    private fun verifyRepeatedReviewRevealsSelectedChip(
+        state: WhiteNoiseAppState,
+        share: Boolean,
+    ) {
+        val lastFolder =
+            composeRule.runOnIdle {
+                (1..4)
+                    .map { index ->
+                        requireNotNull(
+                            state.chatFolderPreferences.commitFolderDraft(
+                                ACCOUNT_REF,
+                                null,
+                                "Extra folder $index",
+                                "",
+                                setOf(GROUP_B),
+                                null,
+                            ),
+                        )
+                    }.last()
+            }
+        val selectedChip = composeRule.onNodeWithTag("destination.filter.selected")
+        val lastFolderTag = "destination.filter.${lastFolder.id}"
+        composeRule.onNodeWithTag("destination.filters").performScrollToNode(hasTestTag(lastFolderTag))
+        selectedChip.assertIsNotDisplayed()
+        if (!share) composeRule.onNodeWithContentDescription("Search chats").performClick()
+        composeRule.onNode(hasSetTextAction()).performTextInput("Bob")
+        composeRule.onNodeWithText("Review selection").performClick()
+        selectedChip.assertIsDisplayed().assertIsSelected()
     }
 
     /** Forward folder membership, rename and deletion update in the mounted picker. */

@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.share
 
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.whitenoise.android.state.ChatFolder
@@ -14,6 +15,8 @@ internal class DestinationFolderFilterState {
         private set
     var reviewingSelected by mutableStateOf(false)
         private set
+    var reviewRequestCount by mutableIntStateOf(0)
+        private set
 
     /** Selects one browsing filter without changing any recipients. */
     fun selectFolder(id: String?) {
@@ -25,6 +28,7 @@ internal class DestinationFolderFilterState {
     fun reviewSelected() {
         folderId = null
         reviewingSelected = true
+        reviewRequestCount++
     }
 
     /** Intersects the existing search results with eligible folder membership or the selected-only view. */

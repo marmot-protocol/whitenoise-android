@@ -356,7 +356,7 @@ internal fun ForwardMessagePickerContent(
         }
     val visibleIds = filteredTargets.map { (item, _) -> item.group.groupIdHex.lowercase(Locale.ROOT) }
     val needsReview = selectedDestinationsHidden(selected, visibleIds)
-    val listState = rememberLazyListState()
+    val listState = key(destination.selectedAccountRef) { rememberLazyListState() }
     val sendingAccount = destination.accounts.firstOrNull { it.label == destination.selectedAccountRef }
     val forwardTitle = stringResource(R.string.forward)
 
@@ -577,6 +577,7 @@ internal fun ForwardMessagePickerContent(
     }
 }
 
+/** Labels confirmation with the number of selected forward destinations. */
 @Composable
 private fun forwardConfirmLabel(count: Int): String =
     if (count == 0) {
