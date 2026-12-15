@@ -23,7 +23,14 @@ class ProfileSheetBannerLoadTest {
 
     @Test fun failedBannerLoadStopsSpinningAndDropsTheBanner() {
         composeRule.setUiOtherContent {
-            ProfileBannerImage(BANNER_URL, peek = { _, _ -> null }, load = { _, _ -> null })
+            ProfileBannerImage(
+                rememberProfileBannerLoadState(
+                    bannerUrl = BANNER_URL,
+                    targetWidthPx = 360,
+                    peek = { _, _ -> null },
+                    load = { _, _ -> null },
+                ),
+            )
         }
         composeRule.onAllNodesWithTag(PROFILE_BANNER_LOADING_TAG).assertCountEquals(0)
         composeRule.onAllNodesWithTag(PROFILE_BANNER_TAG).assertCountEquals(0)
@@ -31,7 +38,14 @@ class ProfileSheetBannerLoadTest {
 
     @Test fun bannerShowsProgressWhileTheLoadIsStillRunning() {
         composeRule.setUiOtherContent {
-            ProfileBannerImage(BANNER_URL, peek = { _, _ -> null }, load = { _, _ -> awaitCancellation() })
+            ProfileBannerImage(
+                rememberProfileBannerLoadState(
+                    bannerUrl = BANNER_URL,
+                    targetWidthPx = 360,
+                    peek = { _, _ -> null },
+                    load = { _, _ -> awaitCancellation() },
+                ),
+            )
         }
         composeRule.onNodeWithTag(PROFILE_BANNER_LOADING_TAG).assertExists()
         composeRule.onNodeWithTag(PROFILE_BANNER_TAG).assertExists()

@@ -115,10 +115,10 @@ internal fun ProfileBannerControl(
     // Decode for the full banner width rather than the avatar cap (#2762).
     val targetWidthPx = profileBannerTargetWidthPx(LocalConfiguration.current.screenWidthDp.dp)
     var bannerImage by
-        remember(bannerUrl, targetWidthPx) {
+        remember(bannerUrl, targetWidthPx, owner) {
             mutableStateOf(AvatarImageLoader.peekBanner(bannerUrl, targetWidthPx))
         }
-    LaunchedEffect(bannerUrl, targetWidthPx) {
+    LaunchedEffect(bannerUrl, targetWidthPx, owner) {
         if (bannerImage == null && bannerUrl != null) bannerImage = imageLoader(bannerUrl, targetWidthPx)
     }
     Column(

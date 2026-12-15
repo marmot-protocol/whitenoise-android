@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.ui.profile
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -69,22 +68,6 @@ internal fun rememberProfileBannerLoadState(
         }
     }
     return ProfileBannerLoadState(image = image, settled = settled)
-}
-
-@Composable
-@Suppress("FunctionNaming")
-internal fun ProfileBannerImage(
-    bannerUrl: String,
-    peek: (String, Int) -> ImageBitmap? = AvatarImageLoader::peekBanner,
-    load: suspend (String, Int) -> ImageBitmap? = { url, width ->
-        // A kind-0 banner is published, so it decodes in the public profiles.
-        AvatarImageLoader.loadBanner(url, width, AvatarImageLoader.publicProfiles())
-    },
-) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val targetWidthPx = profileBannerTargetWidthPx(maxWidth)
-        ProfileBannerImage(rememberProfileBannerLoadState(bannerUrl, targetWidthPx, peek, load = load))
-    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

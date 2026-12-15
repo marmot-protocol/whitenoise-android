@@ -63,7 +63,7 @@ internal fun rememberGroupAvatarPresentation(
             ?.takeIf(dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader::isPrivate)
     val lifetime = AvatarImageLoader.currentCacheLifetime()
     val (privateImage, privateStoredMissing) =
-        key(appState, accountRef, privateSource, lifetime) {
+        key(appState, accountRef, privateSource, lifetime, profileOwner) {
             val storedMissing = remember { mutableStateOf(false) }
             val image by rememberRecoverableAvatar(
                 initialImage = privateSource?.let { PrivateContactAvatarLoader.peek(it, accountRef) },
@@ -108,6 +108,7 @@ internal fun rememberGroupAvatarPresentation(
         groupOwnsPicture,
         compatibility,
         effectiveAllowRemoteFetch,
+        profileOwner,
     )
 }
 
@@ -123,6 +124,7 @@ private fun rememberCompatibilityGroupAvatar(
     groupOwnsPicture: Boolean,
     compatibility: RetainedGroupCompatibilityPixels?,
     allowRemoteFetch: Boolean,
+    profileOwner: String?,
 ): GroupAvatarPresentation {
     val legacyUrl = ProfileSanitizer.protocolImageUrl(group.avatarUrl).takeIf { allowRemoteFetch }
     val encryptedKey = encryptedGroupAvatarCacheKey(accountRef, group).takeIf { allowRemoteFetch }
@@ -158,6 +160,7 @@ private fun rememberCompatibilityGroupAvatar(
         pictureUrl = legacyUrl ?: ownedFallback?.takeIf { encryptedImage == null },
         pictureDomain = legacyGroupPictureDomain(legacyUrl, accountRef),
         legacyPublicUrl = legacyUrl != null,
+        profileOwner = profileOwner?.takeIf { legacyUrl == null && encryptedImage == null && ownedFallback != null },
         readOriginalBytes = originalReader,
         groupAnimation =
             originalReader?.takeIf { groupOwnsPicture }?.let {
@@ -416,6 +419,8 @@ internal fun GroupAvatar(
     retainCompatibility: Boolean = false,
     // The direct chat's peer, as public-key hex, so the avatar carries the followed-person badge; null for groups.
     followedAccount: String? = null,
+    // The profile that owns a fallback picture can differ from the monogram seed and the follow badge.
+    profileOwner: String? = followedAccount,
     allowRemoteFetch: Boolean = !group.pendingConfirmation,
 ) {
     val effectiveAllowRemoteFetch = allowRemoteFetch && !group.pendingConfirmation
@@ -442,6 +447,7 @@ internal fun GroupAvatar(
             durableAvatarIsPersonPicture,
             compatibility,
             allowRemoteFetch = effectiveAllowRemoteFetch,
+            profileOwner = profileOwner,
         )
     val url = presentation.pictureUrl?.takeIf { presentation.image == null }
     // Private contact pictures have their own acquisition and invalidation boundaries.
@@ -462,6 +468,7 @@ internal fun GroupAvatar(
         groupAnimation = presentation.groupAnimation,
         pictureDomain = presentation.pictureDomain,
         publicUrl = presentation.legacyPublicUrl,
+        profileOwner = presentation.profileOwner,
         initialUrlImage = publicUrl?.let { compatibility?.imageFor(group.groupIdHex, urlSource, it) },
         onUrlImageDisplayed =
             compatibility?.takeIf { presentation.image == null }?.let { retained ->
