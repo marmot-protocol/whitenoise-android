@@ -127,7 +127,8 @@ internal suspend fun materializeDocumentAttachmentSource(
         }
     val attachmentKey =
         AttachmentCachePublication.attachmentKey(messageIdHex, attachmentIndex, reference.sourceEpoch)
-    return documentMaterializations.run(file.absolutePath) {
+    val flightKey = documentMaterializationFlightKey(file, requireVerification)
+    return documentMaterializations.run(flightKey) {
         withContext(Dispatchers.IO) {
             val existing =
                 if (requireVerification) {
@@ -174,6 +175,11 @@ internal suspend fun materializeDocumentAttachmentSource(
         }
     }
 }
+
+private fun documentMaterializationFlightKey(
+    file: java.io.File,
+    requireVerification: Boolean,
+): String = if (requireVerification) "${file.absolutePath}#verified" else file.absolutePath
 
 private fun AttachmentPlaintext.requireDocumentVerification(requireVerification: Boolean) =
     if (requireVerification && verification == null) {

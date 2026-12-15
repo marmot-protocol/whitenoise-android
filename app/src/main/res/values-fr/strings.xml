@@ -1903,6 +1903,7 @@
     <string name="tts_rate_apply">Appliquer</string>
     <string name="connectivity_offline">Hors ligne</string>
     <string name="connectivity_connecting">Connexion…</string>
+    <string name="connectivity_catching_up">Récupération des messages…</string>
     <string name="connectivity_connected">Connecté</string>
     <string name="amber_signin_waiting_request">Approuvez la demande d\'identité dans votre signataire (étape 1 sur 2)…</string>
     <string name="amber_signin_waiting_proof">Signez la preuve d\'identité dans votre signataire (étape 2 sur 2)…</string>

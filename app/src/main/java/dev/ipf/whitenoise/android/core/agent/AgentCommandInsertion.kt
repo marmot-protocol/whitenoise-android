@@ -4,21 +4,20 @@ import dev.ipf.whitenoise.android.core.MentionComposer
 
 private const val MIN_NPUB_PREFIX_LENGTH = 6
 
+/** Reads the leading mention token, including when a pasted mention is the whole draft. */
+internal fun leadingAgentMentionNpub(text: String): String? {
+    if (!text.startsWith("@npub1")) return null
+    val end = text.indexOfFirst(Char::isWhitespace).takeIf { it >= 0 } ?: text.length
+    val npub = text.substring(1, end)
+    return npub.takeIf { end > MIN_NPUB_PREFIX_LENGTH && it.all { ch -> ch in 'a'..'z' || ch in '0'..'9' } }
+}
+
 /** Index of a command-starting `/` at position 0 or immediately after a leading `@npub1... ` mention, or -1. */
-internal fun leadingAgentSlashIndex(text: String): Int =
-    when {
-        text.startsWith('/') -> 0
-        !text.startsWith("@npub1") -> -1
-        else -> {
-            val space = text.indexOf(' ')
-            val valid =
-                space > MIN_NPUB_PREFIX_LENGTH &&
-                    space + 1 < text.length &&
-                    text[space + 1] == '/' &&
-                    text.substring(1, space).all { it in 'a'..'z' || it in '0'..'9' }
-            if (valid) space + 1 else -1
-        }
-    }
+internal fun leadingAgentSlashIndex(text: String): Int {
+    if (text.startsWith('/')) return 0
+    val slash = leadingAgentMentionNpub(text)?.let { it.length + 2 }
+    return slash?.takeIf { text.getOrNull(it) == '/' } ?: -1
+}
 
 /** Resolves any leading `@npub1... ` mention prefix ahead of a command or matching agent mention. */
 internal fun leadingAgentMentionPrefix(
@@ -26,9 +25,10 @@ internal fun leadingAgentMentionPrefix(
     mention: MentionComposer.Candidate?,
 ): String {
     val slashIndex = leadingAgentSlashIndex(text)
+    val npub = leadingAgentMentionNpub(text)
     return when {
         slashIndex > 0 -> text.substring(0, slashIndex)
-        mention != null && text.startsWith("@${mention.npub} ") -> "@${mention.npub} "
+        npub != null && npub == mention?.npub -> text.substring(0, minOf(npub.length + 2, text.length))
         else -> ""
     }
 }
@@ -46,8 +46,7 @@ internal fun finishAgentCommandInsertion(
             val prefix =
                 when {
                     mention == null -> leadingMention
-                    "@${mention.npub}" in leadingMention -> leadingMention
-                    "@${mention.npub}" in rest -> ""
+                    leadingMention.trimEnd() != "@${mention.npub}" && "@${mention.npub}" in rest -> ""
                     else -> "@${mention.npub} "
                 }
             MentionComposer.Insertion(prefix + withCommand, prefix.length + caret)

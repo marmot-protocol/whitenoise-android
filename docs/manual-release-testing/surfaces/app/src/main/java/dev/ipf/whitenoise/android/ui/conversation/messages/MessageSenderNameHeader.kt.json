@@ -19,6 +19,22 @@
         "test_ids": [
           "MSG-037"
         ]
+      },
+      {
+        "surface": "SenderNameWithInlinePhoto",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageSenderNameHeader.kt",
+        "anchor": "fun SenderNameWithInlinePhoto(",
+        "test_ids": [
+          "SET-100"
+        ]
+      },
+      {
+        "surface": "InlinePhotoSlot",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageSenderNameHeader.kt",
+        "anchor": "fun InlinePhotoSlot(",
+        "test_ids": [
+          "SET-100"
+        ]
       }
     ],
     "settings_controls": [

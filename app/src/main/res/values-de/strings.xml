@@ -1895,6 +1895,7 @@
     <string name="tts_rate_apply">Anwenden</string>
     <string name="connectivity_offline">Keine Verbindung</string>
     <string name="connectivity_connecting">Verbinden…</string>
+    <string name="connectivity_catching_up">Nachrichten werden nachgeladen…</string>
     <string name="connectivity_connected">Verbunden</string>
     <string name="amber_signin_waiting_request">Identitätsanfrage im Signer bestätigen (Schritt 1 von 2)…</string>
     <string name="amber_signin_waiting_proof">Identitätsnachweis im Signer signieren (Schritt 2 von 2)…</string>

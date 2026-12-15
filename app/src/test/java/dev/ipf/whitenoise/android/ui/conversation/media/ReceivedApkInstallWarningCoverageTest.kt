@@ -78,6 +78,7 @@ class ReceivedApkInstallWarningCoverageTest {
         val externalOpen = appModuleSource("$MAIN/$EXTERNAL_OPEN")
         assertTrue("if (requireVerification && verification == null)" in externalOpen)
         assertTrue("source.requireDocumentVerification(requireVerification)" in externalOpen)
+        assertTrue("documentMaterializationFlightKey(file, requireVerification)" in externalOpen)
         val fileAccess = appModuleSource("$MAIN/$FILE_ACCESS")
         assertTrue("requireVerification: Boolean = retained == null," in fileAccess)
         assertTrue("requireVerification = requireVerification," in fileAccess)

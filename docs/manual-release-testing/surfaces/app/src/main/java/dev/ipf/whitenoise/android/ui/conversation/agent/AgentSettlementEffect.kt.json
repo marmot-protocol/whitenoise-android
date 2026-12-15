@@ -9,7 +9,9 @@
         "anchor": "fun ObserveAgentSettlements(",
         "test_ids": [
           "CON-058",
-          "CON-059"
+          "CON-059",
+          "CON-072",
+          "CON-090"
         ]
       },
       {
@@ -18,7 +20,9 @@
         "anchor": "fun ObserveAgentSettlementEvents(",
         "test_ids": [
           "CON-058",
-          "CON-059"
+          "CON-059",
+          "CON-072",
+          "CON-090"
         ]
       },
       {
@@ -26,7 +30,9 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSettlementEffect.kt",
         "anchor": "R.string.agent_request_failed",
         "test_ids": [
-          "CON-058"
+          "CON-058",
+          "CON-059",
+          "CON-072"
         ]
       }
     ]

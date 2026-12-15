@@ -42,7 +42,8 @@ internal fun GroupCreationPersonRow(
         modifier = profileModifier.testTag("new_group.person.${candidate.accountIdHex}"),
         index = index,
         count = count,
-        isFollowed = candidate.isFollowing,
+        // Checked people and the setup roster take their follow status from the live account.
+        isFollowed = selected == false && candidate.isFollowing,
         followedAccount = candidate.accountIdHex,
         readyAccount = candidate.accountIdHex,
         selectionState = selected,

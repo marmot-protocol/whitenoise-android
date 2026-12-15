@@ -69,33 +69,31 @@ private fun TimelineMessage.reusesSelectionProjection(selection: BatchMessageSel
 /**
  * Reconciles only the selected snapshots when the cache or selection changes. Reading the revision inside
  * [snapshotFlow] leaves composition alone. Rows outside the loaded window retain their last known snapshot.
+ * An empty selection has nothing to reconcile, so it reads none of [timeline]'s whole-timeline lookups.
  */
 @Suppress("LongParameterList")
 internal suspend fun observeBatchSelectionCache(
     controller: ConversationController,
     selectedMessages: SnapshotStateMap<String, BatchMessageSelection>,
-    selectableVisible: Map<String, BatchMessageSelection>,
-    renderedTimeline: List<TimelineMessage>,
-    invalidVisibleMessageIds: Set<String>,
+    timeline: ConversationTimelineSelectionIndex,
     pendingTimelineRemovedMessageIds: Set<String>,
     eligibilityNowSeconds: ULong,
     mediaCacheRevisionState: State<Long>,
 ) {
-    val visibleRowsByMessageId by lazy(LazyThreadSafetyMode.NONE) {
-        renderedTimeline.associateBy { it.record.messageIdHex }
-    }
+    val selectableVisible = timeline.selectableMessages
     snapshotFlow {
         val selection = selectedMessages.toMap()
         val tracksCache = selection.keys.any { id -> selectableVisible[id]?.action?.forwardingUsesMediaCache == true }
         selection to if (tracksCache) mediaCacheRevisionState.value else null
     }.collect { (selection) ->
+        if (selection.isEmpty()) return@collect
         val refreshedVisible =
             buildMap {
                 selection.keys.forEach { id ->
                     val visible = selectableVisible[id] ?: return@forEach
                     val refreshed =
                         if (visible.action.forwardingUsesMediaCache) {
-                            visibleRowsByMessageId[id]?.let {
+                            timeline.visibleRowsByMessageId[id]?.let {
                                 selectableMessageProjection(it, controller, eligibilityNowSeconds)
                             }
                         } else {
@@ -110,7 +108,7 @@ internal suspend fun observeBatchSelectionCache(
                 selectableVisible = refreshedVisible,
                 deletedMessageIds = controller.deletedMessageIds,
                 pendingTimelineRemovedMessageIds = pendingTimelineRemovedMessageIds,
-                invalidVisibleMessageIds = invalidVisibleMessageIds,
+                invalidVisibleMessageIds = timeline.invalidVisibleMessageIds,
             )
         selection.keys.filterNot(reconciled::containsKey).forEach(selectedMessages::remove)
         reconciled.forEach { (messageId, updated) ->

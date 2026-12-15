@@ -26,6 +26,7 @@ import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.resolveAttachmentPlaintext
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -377,6 +378,71 @@ class InstallWarningAttachmentOpenerTest {
             assertEquals(OpenAttachmentResult.DestinationNotVisible, result)
             assertNull(shadowApplication().peekNextStartedActivity())
         }
+
+    @Test fun openOverlappingPendingSaveReceivesNativeVerdictOrRefusesWithoutInheritingSaveFile() =
+        runBlocking {
+            val reference = testInvoiceReference()
+            val payload = "PK\u0003\u0004zip-archive".toByteArray()
+            val saveEntered = CompletableDeferred<Unit>()
+            val releaseSave = CompletableDeferred<Unit>()
+            val saveOnlyVerdict =
+                AttachmentVerificationFfi(
+                    kind = AttachmentKindFfi.APK,
+                    declaredMatch = AttachmentDeclaredMatchFfi.DIFFERS,
+                    openClass = AttachmentOpenClassFfi.RUNS_CODE,
+                    declaredMediaType = reference.mediaType,
+                    fileName = reference.fileName,
+                )
+
+            val saveJob =
+                async {
+                    materializeInvoice(reference, requireVerification = false) {
+                        saveEntered.complete(Unit)
+                        releaseSave.await()
+                        AttachmentPlaintext.Bytes(payload, verification = null)
+                    }
+                }
+            saveEntered.await()
+
+            // Verified Open overlapping Save must run its own verified flight and preserve the refusal verdict.
+            val verifiedOpenFile =
+                materializeInvoice(reference, requireVerification = true) {
+                    AttachmentPlaintext.Bytes(payload, verification = saveOnlyVerdict)
+                }
+            assertEquals(saveOnlyVerdict, verifiedOpenFile.documentVerification)
+            val openResult = open(reference.fileName, reference.mediaType, source = verifiedOpenFile)
+            assertEquals(OpenAttachmentResult.SaveOnly, await(openResult))
+            assertNull(shadowApplication().peekNextStartedActivity())
+
+            // Unverified Open overlapping the same pending Save must fail closed instead of inheriting Save's file.
+            val unverifiedOpenError =
+                runCatching {
+                    materializeInvoice(reference, requireVerification = true) {
+                        AttachmentPlaintext.Bytes(payload, verification = null)
+                    }
+                }.exceptionOrNull()
+            assertTrue(unverifiedOpenError is java.io.IOException)
+
+            releaseSave.complete(Unit)
+            val savedFile = saveJob.await()
+            assertTrue(savedFile.exists())
+            assertNull(savedFile.documentVerification)
+        }
+
+    private suspend fun materializeInvoice(
+        reference: dev.ipf.marmotkit.MediaAttachmentReferenceFfi,
+        requireVerification: Boolean,
+        resolveSource: suspend () -> AttachmentPlaintext,
+    ): File =
+        materializeDocumentAttachmentSource(
+            context = ApplicationProvider.getApplicationContext<Application>(),
+            accountRef = "alice",
+            messageIdHex = "55".repeat(32),
+            attachmentIndex = 0,
+            reference = reference,
+            requireVerification = requireVerification,
+            resolveSource = resolveSource,
+        )
 
     private fun testInvoiceReference() =
         MediaDownloadIntegrationFixture.reference(0).copy(
