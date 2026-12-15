@@ -364,9 +364,8 @@ private fun FocusedActionMenuSlot(
                     mine = mine,
                     aboveBubble = false,
                     layoutDirection = LocalLayoutDirection.current,
-                    editHandoffProgress = { editMotion?.handoffProgress ?: 1f },
-                ).captureFocusedEditChrome(isReaction = false, active = lift.ready && !lift.handedOff)
-                .testTag(FOCUSED_ACTION_MENU_SCROLL_TEST_TAG),
+                    editHandoffAlpha = { editMotion?.popupChromeAlpha() ?: 0f },
+                ).testTag(FOCUSED_ACTION_MENU_SCROLL_TEST_TAG),
     ) {
         FocusedActionMenu(
             actions = actions,
@@ -402,8 +401,8 @@ private fun FocusedMenuReactions(
                 mine = mine,
                 aboveBubble = true,
                 layoutDirection = LocalLayoutDirection.current,
-                editHandoffProgress = { editMotion?.handoffProgress ?: 1f },
-            ).captureFocusedEditChrome(isReaction = true, active = lift.ready && !lift.handedOff),
+                editHandoffAlpha = { editMotion?.popupChromeAlpha() ?: 0f },
+            ),
     ) {
         FocusedReactionRail(
             quickReactions = quickReactions,
@@ -572,7 +571,7 @@ internal fun rememberFocusedMessagePopupMotion(
             onDismiss()
         },
         presentationReady = lift.motionStarted,
-        dismissEnabled = { !lift.handoffPending },
+        dismissEnabled = { !lift.handoffPending && !lift.handedOff },
         onCloseStart = lift::dismiss,
         awaitExitFrame = lift::awaitTranscriptDraw,
     )

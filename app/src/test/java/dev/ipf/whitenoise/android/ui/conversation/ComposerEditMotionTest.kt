@@ -494,25 +494,30 @@ class ComposerEditMotionTest {
         assertNull("User typing must immediately release backdrop blur ownership", backdrop.owner)
     }
 
-    /** Multi-line reflow cross-dissolve must never drop combined text coverage near zero mid-flight. */
     @Test
-    fun multilineReflowCrossfadePreservesMinimumTextCoverage() {
-        val (startSrc, startDst) = editTextCrossfadeAlphas(0f)
-        assertEquals(1f, startSrc, 0.001f)
-        assertEquals(0f, startDst, 0.001f)
+    fun multilineReflowChangesLayoutOnlyOnceBeforeControlsAppear() {
+        val frames = (0..100).map { useEditorWrapping(sameWrap = false, progress = it / 100f) }
+        assertFalse(frames.first())
+        assertTrue(frames.last())
+        assertEquals(1, frames.zipWithNext().count { (before, after) -> before != after })
+        assertTrue(useEditorWrapping(false, EDIT_COMPOSER_REVEAL_START))
+        assertFalse(useEditorWrapping(true, 1f))
+    }
 
-        val (endSrc, endDst) = editTextCrossfadeAlphas(1f)
-        assertEquals(0f, endSrc, 0.001f)
-        assertEquals(1f, endDst, 0.001f)
-
-        for (step in 0..100) {
-            val p = step / 100f
-            val (src, dst) = editTextCrossfadeAlphas(p)
-            assertTrue(
-                "Combined text coverage dipped too low at p=$p (src=$src, dst=$dst)",
-                src + dst >= 0.999f,
-            )
-        }
+    @Test
+    fun keyboardWakeIgnoresThePlaceholderInsetOnBothEdges() {
+        val bubble = Rect(120f, 20f, 320f, 80f)
+        val text = Rect(130f, 30f, 310f, 70f)
+        val target = Rect(10f, 100f, 350f, 180f)
+        val draft = Rect(105f, 110f, 250f, 160f)
+        val moving = editFlightBounds(bubble, target, 0.25f, 0f)
+        assertEquals(moving, editTextViewport(moving, target, draft, 0f))
+        assertEquals(draft, editTextViewport(target, target, draft, 1f))
+        assertEquals(moving.top + 5f, editTextViewport(moving, target, draft, 0.5f).top, 0.01f)
+        assertEquals(moving.left + 10f, editTextAnchorX(bubble, text, target, draft, moving, false, 0f), 0.01f)
+        assertEquals(moving.right - 10f, editTextAnchorX(bubble, text, target, draft, moving, true, 0f), 0.01f)
+        assertEquals(draft.left, editTextAnchorX(bubble, text, target, draft, target, false, 1f), 0.01f)
+        assertEquals(draft.right, editTextAnchorX(bubble, text, target, draft, target, true, 1f), 0.01f)
     }
 
     private fun mountEditMotionHost(

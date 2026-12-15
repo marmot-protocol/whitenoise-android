@@ -26,19 +26,13 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import dev.ipf.whitenoise.android.ui.common.LocalWindowFolds
-import dev.ipf.whitenoise.android.ui.conversation.messages.editChromeAlpha
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -55,9 +49,6 @@ private const val EDIT_IME_WAKE_TIMEOUT_MILLIS = 750L
 internal const val EDIT_IME_SETTLE_TAIL_MILLIS = 350L
 private const val EDIT_PROJECTION_RELEASE_MILLIS = 110
 private const val EDIT_MAX_SCALED_FLIGHT_MILLIS = 10_000L
-private const val EDIT_CHROME_INITIAL_SCALE = 0.94f
-private val EditChromePartingDistance = 10.dp
-private const val EDIT_CHROME_FADE_END = 0.64f
 private const val EDIT_WAKE_GLIDE_SHARE = 0.44f
 
 /** Dismiss controls promptly, then keep widening through a slow keyboard wake without a dead interval. */
@@ -343,44 +334,6 @@ private suspend fun trackRisingImeSynchronized(
     imeState.lockAligned()
     // Present one aligned u=1.0 frame before clearing the overlay.
     withFrameNanos {}
-}
-
-/** Recorded reaction rail or action menu layer handed into the Activity window so popup teardown never stalls IME. */
-internal data class EditChromeLayerSnapshot(
-    val layer: GraphicsLayer,
-    val boundsOnScreen: Rect,
-)
-
-/** Draws handed-off reaction rail and action menu behind the gliding bubble and rising keyboard. */
-internal fun DrawScope.drawEditHandoffChrome(
-    reactionChrome: EditChromeLayerSnapshot?,
-    menuChrome: EditChromeLayerSnapshot?,
-    chromeDismissProgress: Float,
-    flightProgress: Float,
-) {
-    val flightChrome = editChromeAlpha(1f, handedOff = true, handoffProgress = flightProgress)
-    val chromeAlpha = minOf((1f - chromeDismissProgress / EDIT_CHROME_FADE_END).coerceIn(0f, 1f), flightChrome)
-    if (chromeAlpha <= 0f) return
-    val scale = EDIT_CHROME_INITIAL_SCALE + (1f - EDIT_CHROME_INITIAL_SCALE) * chromeAlpha
-    val partingPx = (1f - chromeAlpha) * EditChromePartingDistance.toPx()
-    drawChromeSnapshot(reactionChrome, chromeAlpha, scale, offsetY = -partingPx)
-    drawChromeSnapshot(menuChrome, chromeAlpha, scale, offsetY = partingPx)
-}
-
-/** Draws one handed-off chrome layer at its recorded screen bounds with the given fade, scale and parting offset. */
-private fun DrawScope.drawChromeSnapshot(
-    snapshot: EditChromeLayerSnapshot?,
-    alpha: Float,
-    scale: Float,
-    offsetY: Float,
-) {
-    val layer = snapshot?.layer?.takeUnless { it.isReleased } ?: return
-    layer.alpha = alpha
-    layer.scaleX = scale
-    layer.scaleY = scale
-    translate(snapshot.boundsOnScreen.left, snapshot.boundsOnScreen.top + offsetY) {
-        drawLayer(layer)
-    }
 }
 
 /** Scales a duration by the motion duration scale, capped at the longest flight we allow. */

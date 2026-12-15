@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
@@ -18,6 +17,7 @@ import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.unit.toSize
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.chats.ChatListBodyFrame
 import dev.ipf.whitenoise.android.ui.chats.ChatRow
 import dev.ipf.whitenoise.android.ui.navigation.ConversationRouteAnimatedContent
 import dev.ipf.whitenoise.android.ui.navigation.rememberConversationRouteTransition
@@ -46,7 +46,10 @@ internal fun RecordedChatRoute(
         activatingBounds = { if (it != null) origin else null },
     ) { destination ->
         if (destination == null) {
-            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
+            ChatListBodyFrame(
+                ttsTransport = {},
+                modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding(),
+            ) {
                 ChatRow(
                     item = chat,
                     appState = appState,

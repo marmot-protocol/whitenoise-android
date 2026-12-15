@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.util.lerp
 
 /** Share of the bubble's horizontal morph that the chrome lead-in clock drives before the keyboard rises. */
 internal const val EDIT_LEAD_IN_HORIZONTAL_FRACTION = 0.55f
@@ -48,3 +49,35 @@ internal fun editVerticalProgress(
     val clearance = (source.bottom - live.bottom) / distance
     return maxOf(progress, clearance.coerceIn(0f, 1f))
 }
+
+/**
+ * Follow the moving shell edge with the original padding while the editor is still a one-line draft.
+ * Only interpolate to the measured editor inset once the flight starts. The trailing edge anchors RTL.
+ */
+internal fun editTextAnchorX(
+    sourceFrame: Rect,
+    sourceText: Rect,
+    targetFrame: Rect,
+    targetEditor: Rect,
+    bounds: Rect,
+    rightAnchored: Boolean,
+    progress: Float,
+): Float {
+    fun edge(rect: Rect) = if (rightAnchored) rect.right else rect.left
+    val padding = lerp(edge(sourceText) - edge(sourceFrame), edge(targetEditor) - edge(targetFrame), progress)
+    return edge(bounds) + padding
+}
+
+/** Animate the clipping insets inside the moving shell, never toward a stationary editor across the screen. */
+internal fun editTextViewport(
+    bounds: Rect,
+    surface: Rect,
+    viewport: Rect,
+    progress: Float,
+): Rect =
+    Rect(
+        left = bounds.left + (viewport.left - surface.left) * progress,
+        top = bounds.top + (viewport.top - surface.top) * progress,
+        right = bounds.right + (viewport.right - surface.right) * progress,
+        bottom = bounds.bottom + (viewport.bottom - surface.bottom) * progress,
+    )

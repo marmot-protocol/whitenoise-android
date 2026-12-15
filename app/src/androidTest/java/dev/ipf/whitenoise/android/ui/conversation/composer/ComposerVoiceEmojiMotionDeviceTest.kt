@@ -35,6 +35,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Real-time capture of the production composer using an empty draft and an in-memory, silent recorder. */
 @ManualDeviceFixture
@@ -44,6 +46,7 @@ class ComposerVoiceEmojiMotionDeviceTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val device = UiDevice.getInstance(instrumentation)
     private val context = instrumentation.targetContext
+    private val discarded = CountDownLatch(2)
 
     /** Track the timer across a diagonal lock and check that the cancel hint stays faded after release. */
     @Test fun diagonalLockAndCancel() {
@@ -55,8 +58,9 @@ class ComposerVoiceEmojiMotionDeviceTest {
         checkNotNull(device.wait(Until.findObject(delete), TIMEOUT_MS)).click()
         slideMic(towardCancel = 145f, up = 0f)
         SystemClock.sleep(SETTLE_MS)
-        val idle = By.res("composer.voice.launcher").desc(context.getString(R.string.voice_message_record))
-        assertTrue(device.wait(Until.hasObject(idle), TIMEOUT_MS))
+        assertTrue("Both recordings must be discarded", discarded.await(TIMEOUT_MS, TimeUnit.MILLISECONDS))
+        assertTrue(device.wait(Until.hasObject(By.res("composer.voice.launcher")), TIMEOUT_MS))
+        assertTrue(device.wait(Until.gone(By.res("composer.voice.pause")), TIMEOUT_MS))
     }
 
     /** Track the typed query and its matches until they disappear, then check that a new search is empty. */
@@ -118,7 +122,7 @@ class ComposerVoiceEmojiMotionDeviceTest {
                     onPermissionRequest = { true },
                     onRecordingComplete = { _, _ -> error("The fixture never produces a voice note") },
                     onError = { throw it },
-                    recorderFactory = { _, _, _ -> SilentSession },
+                    recorderFactory = { _, _, _ -> SilentSession() },
                 )
             activity.setContent {
                 DisposableEffect(controller) { onDispose { controller.release() } }
@@ -144,12 +148,12 @@ class ComposerVoiceEmojiMotionDeviceTest {
         }
     }
 
-    private object SilentSession : VoiceRecordingSession {
+    private inner class SilentSession : VoiceRecordingSession {
         override fun start() = Unit
 
         override fun stop() = null
 
-        override fun cancel() = Unit
+        override fun cancel() = discarded.countDown()
     }
 
     private companion object {

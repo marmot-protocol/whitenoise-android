@@ -131,12 +131,12 @@ internal fun Modifier.focusedChromeMotion(
     mine: Boolean,
     aboveBubble: Boolean,
     layoutDirection: LayoutDirection,
-    editHandoffProgress: () -> Float = { 1f },
+    editHandoffAlpha: () -> Float = { 0f },
 ): Modifier =
     graphicsLayer {
         val p = presence.value.coerceIn(0f, 1f)
         val handedOff = lift.handedOff
-        val chromePresence = editChromeAlpha(p, handedOff, editHandoffProgress())
+        val chromePresence = if (handedOff) editHandoffAlpha() else p
         val delta =
             if (handedOff) {
                 val parting = (1f - chromePresence) * EditChromePartingDistance.toPx()

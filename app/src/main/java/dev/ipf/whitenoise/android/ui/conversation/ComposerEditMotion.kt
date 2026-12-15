@@ -34,8 +34,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -60,8 +58,7 @@ internal const val EDIT_SHELL_FADE_START = 0.68f
 internal const val EDIT_SHELL_FADE_INTERVAL = 0.32f
 private const val EDIT_SURFACE_MIN_SCALE = 0.82f
 private const val EDIT_SURFACE_MAX_SCALE = 1.18f
-private const val EDIT_TEXT_FADE_START = 0.30f
-private const val EDIT_TEXT_FADE_INTERVAL = 0.34f
+private const val EDIT_TEXT_REFLOW_PROGRESS = 0.55f
 internal const val EDIT_MOTION_DEADLINE_BUFFER_MILLIS = 320L
 
 internal val LocalComposerEditMotion = staticCompositionLocalOf<ComposerEditMotion?> { null }
@@ -108,8 +105,6 @@ internal class ComposerEditFlight(
     val preview = BubbleFrameHandoff()
     var fromPopup = false
     var scrimColor by mutableStateOf(initialScrimColor)
-    var reactionChrome: EditChromeLayerSnapshot? = null
-    var menuChrome: EditChromeLayerSnapshot? = null
 }
 
 internal data class ComposerEditFlightGeometry(
@@ -123,7 +118,7 @@ internal data class ComposerEditFlightGeometry(
 
 /**
  * Owns the edit transition from a lifted message bubble into the rising composer pill.
- * The popup retires once the activity has submitted the replacement picture.
+ * The popup retains its controls until they finish fading around the replacement picture.
  */
 internal class ComposerEditMotion {
     var flight: ComposerEditFlight? by mutableStateOf(null)
@@ -138,12 +133,6 @@ internal class ComposerEditMotion {
 
     /** Untransformed composer pill anchor captured upstream of the edit-handoff graphics layer. */
     internal var surfaceAnchor: LayoutCoordinates? = null
-
-    /** Host-owned chrome layers so reaction rail and action menu survive immediate popup dismissal. */
-    internal var reactionChromeLayer: GraphicsLayer? = null
-    internal var menuChromeLayer: GraphicsLayer? = null
-    internal var reactionChromeBounds: Rect? = null
-    internal var menuChromeBounds: Rect? = null
 
     /** Pre-scroll visible editor viewport coordinates for clipping long landing drafts cleanly. */
     internal var editorViewport: LayoutCoordinates? = null
@@ -164,7 +153,7 @@ internal class ComposerEditMotion {
     /** True while the traveling copy owns the message text so the native editor avoids a duplicate layer. */
     val hidesEditorText: Boolean get() = flight != null
 
-    /** Flight 0..1 progress driving bubble morph, text crossfade, remaining backdrop clear, and composer reveal. */
+    /** Flight 0..1 progress driving bubble morph, text reflow, remaining backdrop clear, and composer reveal. */
     val handoffProgress: Float
         get() = if (flight == null) 1f else (progressState?.value ?: 0f).coerceIn(0f, 1f)
 
@@ -234,20 +223,10 @@ internal class ComposerEditMotion {
         return true
     }
 
-    /** Transfers the popup's backdrop scrim and recorded chrome behind the flying bubble. */
+    /** Keep the menu backdrop color during the edit flight. */
     fun attachHandoffScrim(color: Color) {
         val active = flight ?: return
         active.scrimColor = color
-        val reactionLayer = reactionChromeLayer
-        val reactionBounds = reactionChromeBounds
-        if (reactionLayer != null && reactionBounds != null && !reactionLayer.isReleased) {
-            active.reactionChrome = EditChromeLayerSnapshot(reactionLayer, reactionBounds)
-        }
-        val menuLayer = menuChromeLayer
-        val menuBounds = menuChromeBounds
-        if (menuLayer != null && menuBounds != null && !menuLayer.isReleased) {
-            active.menuChrome = EditChromeLayerSnapshot(menuLayer, menuBounds)
-        }
     }
 
     /** Reveals the native editor immediately if the user edits the draft before the flight finishes. */
@@ -255,7 +234,7 @@ internal class ComposerEditMotion {
         if (flight != null) clear()
     }
 
-    /** Ends the flight and drops its clocks, keyboard state and chrome bounds so the native composer shows. */
+    /** Ends the flight and drops its clocks, keyboard state so the native composer shows. */
     fun clear() {
         lastRenderedGeometry = null
         progressState = null
@@ -263,8 +242,6 @@ internal class ComposerEditMotion {
         activeImeState = null
         activeSendMotion = null
         activeMetricsReader = null
-        reactionChromeBounds = null
-        menuChromeBounds = null
         flight?.preview?.release()
         flight = null
     }
@@ -274,7 +251,7 @@ internal class ComposerEditMotion {
         clear()
     }
 
-    /** Draws the active edit flight overlay: scrim, handed-off chrome, morphing bubble and text. */
+    /** Draws the active edit flight overlay: morphing bubble and text. */
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
     fun DrawFlight(
@@ -438,18 +415,27 @@ private fun DrawScope.drawEditFlightFrame(
     val (outline, path) = targetCache.buildShell(bounds, topRadius, bottomRadius)
     val destLayout = sendMotion.sourceLayout?.takeIf { it.layoutInput.text.text == source.text }
     val keepSingleLayout = targetCache.matchesWrapping(source.layout, destLayout)
-    val textClip = editFlightBounds(source.frameBoundsOnScreen, targetViewport, horizontal, vertical)
+    val textClip = editTextViewport(bounds, targetSurface, targetViewport, progress)
+    val anchorX =
+        editTextAnchorX(
+            source.frameBoundsOnScreen,
+            source.textBoundsOnScreen,
+            targetSurface,
+            targetEditor,
+            bounds,
+            source.paragraphDirection == ResolvedTextDirection.Rtl,
+            progress,
+        )
+    val textOrigin = Offset(anchorX, lerpFloat(source.textBoundsOnScreen.top, targetEditor.top, vertical))
     val textColor = fallbackDestTextColor
     translate(-canvasOrigin.x, -canvasOrigin.y) {
-        drawEditHandoffChrome(active.reactionChrome, active.menuChrome, chromeProgress, progress)
         if (shellAlpha > 0f) {
             drawPath(path, fill, alpha = shellAlpha)
             drawEditBorder(outline, targetCache.borderPath, source, sendMotion, horizontal, shellAlpha)
         }
         clipPath(path) {
             clipRect(textClip.left, textClip.top, textClip.right, textClip.bottom) {
-                val axes = Offset(horizontal, vertical)
-                drawEditText(source, destLayout, keepSingleLayout, targetEditor, axes, fill, textColor, progress)
+                drawEditText(source, destLayout, keepSingleLayout, textOrigin, fill, textColor, progress)
             }
         }
         onRendered(geometry)
@@ -473,10 +459,6 @@ internal fun ComposerMotionHost(
     content: @Composable () -> Unit,
 ) {
     val editMotion = remember { ComposerEditMotion() }
-    val reactionChromeLayer = rememberGraphicsLayer()
-    val menuChromeLayer = rememberGraphicsLayer()
-    editMotion.reactionChromeLayer = reactionChromeLayer
-    editMotion.menuChromeLayer = menuChromeLayer
     val backdrop = LocalFocusedMessageBackdrop.current ?: remember { FocusedMessageBackdrop() }
     editMotion.enabled = motionEnabled
     DisposableEffect(editMotion) { onDispose { editMotion.dispose() } }
@@ -534,26 +516,18 @@ private fun DrawScope.drawEditBorder(
     )
 }
 
-/** Draws the edited text, moving its column and baseline by [axes] and blending reflow by [progress]. */
+/** Draw one readable layout per frame, even when the editor wraps the draft at different words. */
 @Suppress("LongParameterList")
 private fun DrawScope.drawEditText(
     source: ComposerEditSource,
     destinationLayout: TextLayoutResult?,
     keepSingleLayout: Boolean,
-    destEditor: Rect,
-    axes: Offset,
+    textOrigin: Offset,
     fill: Color,
     fallbackDestTextColor: Color,
     progress: Float,
 ) {
     val rightAnchored = source.paragraphDirection == ResolvedTextDirection.Rtl
-    val anchorX =
-        if (rightAnchored) {
-            lerpFloat(source.textBoundsOnScreen.right, destEditor.right, axes.x)
-        } else {
-            lerpFloat(source.textBoundsOnScreen.left, destEditor.left, axes.x)
-        }
-    val textY = lerpFloat(source.textBoundsOnScreen.top, destEditor.top, axes.y)
     val sourceColor =
         source.layout.layoutInput.style.color
             .takeOrElse { source.contentColor }
@@ -562,22 +536,16 @@ private fun DrawScope.drawEditText(
         targetLayout.layoutInput.style.color
             .takeOrElse { fallbackDestTextColor }
     val foreground = composerMotionForeground(sourceColor, targetColor, fill)
-    val sourceOrigin = Offset(anchorX - if (rightAnchored) source.layout.size.width else 0, textY)
-    if (keepSingleLayout) {
-        drawText(source.layout, color = foreground, topLeft = sourceOrigin)
-        return
-    }
-    val targetOrigin = Offset(anchorX - if (rightAnchored) targetLayout.size.width else 0, textY)
-    val (sourceAlpha, targetAlpha) = editTextCrossfadeAlphas(progress)
-    if (sourceAlpha > 0f) drawText(source.layout, color = foreground, topLeft = sourceOrigin, alpha = sourceAlpha)
-    if (targetAlpha > 0f) drawText(targetLayout, color = foreground, topLeft = targetOrigin, alpha = targetAlpha)
+    val layout = if (useEditorWrapping(keepSingleLayout, progress)) targetLayout else source.layout
+    val left = textOrigin.x - if (rightAnchored) layout.size.width else 0
+    drawText(layout, color = foreground, topLeft = Offset(left, textOrigin.y))
 }
 
-/** Overlapping cross-dissolve prevents a dark brightness flash when bubble and composer wrap differently. */
-internal fun editTextCrossfadeAlphas(progress: Float): Pair<Float, Float> {
-    val targetAlpha = ((progress - EDIT_TEXT_FADE_START) / EDIT_TEXT_FADE_INTERVAL).coerceIn(0f, 1f)
-    return (1f - targetAlpha) to targetAlpha
-}
+/** Rewrap once, just before the editor controls start appearing. */
+internal fun useEditorWrapping(
+    sameWrap: Boolean,
+    progress: Float,
+): Boolean = !sameWrap && progress >= EDIT_TEXT_REFLOW_PROGRESS
 
 internal fun sameLineWrapping(
     source: TextLayoutResult,

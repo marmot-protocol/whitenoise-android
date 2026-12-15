@@ -10,18 +10,18 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import dev.ipf.whitenoise.android.ui.conversation.ComposerEditMotion
 import dev.ipf.whitenoise.android.ui.conversation.ComposerEditPreviewCapture
 import dev.ipf.whitenoise.android.ui.conversation.ComposerEditSource
 import dev.ipf.whitenoise.android.ui.conversation.LocalComposerEditMotion
@@ -29,6 +29,7 @@ import dev.ipf.whitenoise.android.ui.conversation.LocalComposerEditPreviewCaptur
 import dev.ipf.whitenoise.android.ui.conversation.resolveEditParagraphDirection
 import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private val FallbackBubbleCornerRadius = 16.dp
@@ -112,37 +113,6 @@ internal fun Modifier.captureFocusedEditText(layout: TextLayoutResult?): Modifie
     }
 }
 
-/** Records reaction rail or action menu into host-owned layers so popup teardown never interrupts edit motion. */
-@Composable
-internal fun Modifier.captureFocusedEditChrome(
-    isReaction: Boolean,
-    active: Boolean,
-): Modifier {
-    val editMotion = LocalComposerEditMotion.current
-    val layer = editMotion?.let { if (isReaction) it.reactionChromeLayer else it.menuChromeLayer }
-    if (editMotion == null || layer == null) return this
-    return onGloballyPositioned { coords ->
-        if (!active) return@onGloballyPositioned
-        val origin = coords.positionOnScreen()
-        val size = coords.size.toSize()
-        if (!size.isEmpty() && origin.x.isFinite() && origin.y.isFinite()) {
-            val rect = Rect(origin, size)
-            if (isReaction) editMotion.reactionChromeBounds = rect else editMotion.menuChromeBounds = rect
-        }
-    }.drawWithContent {
-        val canRecord = active && !layer.isReleased
-        if (!canRecord || size.isEmpty()) {
-            drawContent()
-        } else {
-            layer.alpha = 1f
-            layer.scaleX = 1f
-            layer.scaleY = 1f
-            layer.record { this@drawWithContent.drawContent() }
-            drawLayer(layer)
-        }
-    }
-}
-
 /**
  * Keep drawing the popup until the host has actually submitted the replacement bubble.
  * The waiting job belongs to this popup and cannot dismiss a replacement after disposal.
@@ -166,6 +136,9 @@ internal fun rememberFocusedEditHandoff(
             scope.launch {
                 flight.preview.awaitRelease()
                 lift.handoffToOverlay()
+                // Nested display lists belong to the popup. Disposing it on the first flight
+                // frame makes the rail and menu disappear before their fade can be drawn.
+                snapshotFlow { editMotion.flight !== flight || editMotion.popupChromeAlpha() <= 0f }.first { it }
                 dismiss.value()
             }
         } else {
@@ -238,6 +211,14 @@ internal fun editChromeAlpha(
     }
 
 internal const val EDIT_CHROME_EXIT_END = 0.48f
+private const val EDIT_CHROME_FADE_END = 0.64f
+
+/** The independent lead-in still clears the controls when the keyboard has not moved yet. */
+internal fun ComposerEditMotion.popupChromeAlpha(): Float =
+    minOf(
+        (1f - chromeDismissProgress / EDIT_CHROME_FADE_END).coerceIn(0f, 1f),
+        editChromeAlpha(1f, handedOff = true, handoffProgress = handoffProgress),
+    )
 
 /** Resolves optional origin-aware click handlers for message actions without inflating [MessageActionMenu]. */
 internal fun messageActionClickAt(

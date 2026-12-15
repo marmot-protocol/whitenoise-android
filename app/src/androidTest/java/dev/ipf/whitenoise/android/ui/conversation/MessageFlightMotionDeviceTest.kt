@@ -35,7 +35,8 @@ class MessageFlightMotionDeviceTest {
 
     private fun record(kind: String) {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        val fixture = MaestroPresentationFixture("surface-motion-$kind", emptyList(), "ab".repeat(32))
+        val expected = listOf("motion-started", "dismiss")
+        val fixture = MaestroPresentationFixture("surface-motion-$kind", expected, "ab".repeat(32))
         try {
             scenario.scenario.onActivity { activity ->
                 activity.setContent {
@@ -46,8 +47,10 @@ class MessageFlightMotionDeviceTest {
             }
             val start = By.text("Start $kind motion")
             checkNotNull(device.wait(Until.findObject(start), 10_000L)).click()
-            check(device.wait(Until.hasObject(By.text("Start $kind motion").enabled(false)), 5_000L))
             SystemClock.sleep(3_000L)
+            checkNotNull(device.wait(Until.findObject(By.text("Dismiss motion")), 5_000L)).click()
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.scenario.onActivity { fixture.verify() }
         } finally {
             scenario.scenario.onActivity { it.setContent {} }
             fixture.close()

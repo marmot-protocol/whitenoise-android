@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -82,10 +84,8 @@ class ConversationScrollMotionDeviceTest {
                 mount(fixture)
                 fixture.awaitInitialTail()
                 SystemClock.sleep(RECORDING_HOLD_MS)
-                val x = device.displayWidth / 2
-                val height = device.displayHeight
                 mark("drag")
-                assertTrue(device.swipe(x, height / 4, x, height * 3 / 4, 70))
+                dragHistory(device)
                 device.awaitNode(jump)
                 SystemClock.sleep(RECORDING_HOLD_MS)
                 mark("jump")
@@ -110,6 +110,44 @@ class ConversationScrollMotionDeviceTest {
             }
         } finally {
             scenario.scenario.onActivity { fixture.controller.onCleared() }
+        }
+    }
+
+    /** Pace moves by elapsed time. Waiting for the app on every move turns one drag into uneven steps. */
+    private fun dragHistory(device: UiDevice) {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val x = device.displayWidth / 2f
+        val start = device.displayHeight / 4f
+        val end = 3f * start
+        val down = SystemClock.uptimeMillis()
+
+        fun send(
+            action: Int,
+            y: Float,
+        ) {
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
+            try {
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                check(automation.injectInputEvent(event, action != MotionEvent.ACTION_MOVE)) { "Drag injection failed" }
+            } finally {
+                event.recycle()
+            }
+        }
+
+        send(MotionEvent.ACTION_DOWN, start)
+        val begin = SystemClock.uptimeMillis()
+        try {
+            for (step in 1..120) {
+                val remaining = begin + step * 8L - SystemClock.uptimeMillis()
+                if (remaining > 0) SystemClock.sleep(remaining)
+                val fraction = ((SystemClock.uptimeMillis() - begin) / 960f).coerceIn(0f, 1f)
+                send(MotionEvent.ACTION_MOVE, start + (end - start) * fraction)
+            }
+            SystemClock.sleep(100L)
+            send(MotionEvent.ACTION_UP, end)
+        } catch (failure: IllegalStateException) {
+            send(MotionEvent.ACTION_CANCEL, end)
+            throw failure
         }
     }
 

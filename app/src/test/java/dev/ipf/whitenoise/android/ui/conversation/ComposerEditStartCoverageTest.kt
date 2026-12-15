@@ -33,6 +33,7 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.FocusedMessageBackdro
 import dev.ipf.whitenoise.android.ui.conversation.messages.FocusedMessageLift
 import dev.ipf.whitenoise.android.ui.conversation.messages.focusedMessageScrim
 import dev.ipf.whitenoise.android.ui.conversation.messages.focusedStackDrawable
+import dev.ipf.whitenoise.android.ui.conversation.messages.popupChromeAlpha
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
@@ -72,9 +73,6 @@ class ComposerEditStartCoverageTest {
         sendMotion.sourceFill = Color.DarkGray
         sendMotion.sourceTopRadius = 24f
         sendMotion.sourceBottomRadius = 24f
-        // The long-press menu hands its chrome layer over at these bounds.
-        motion.menuChromeBounds = Rect(40f, 220f, 320f, 280f)
-
         composeRule.publishEditMotionState {
             editingId.value = source.messageIdHex
             assertTrue(motion.start(source))
@@ -94,8 +92,8 @@ class ComposerEditStartCoverageTest {
             abs(drawn.bounds.left - frame.left) > 1f,
         )
         assertTrue("Popup chrome starts dismissing within three frames", motion.chromeDismissProgress > 0f)
-        val menuChrome = checkNotNull(motion.menuChromeLayer)
-        assertTrue("Popup chrome draws fading within three frames, alpha ${menuChrome.alpha}", menuChrome.alpha < 1f)
+        val alpha = motion.popupChromeAlpha()
+        assertTrue("Menu still visible and fading within three frames, alpha $alpha", alpha > 0f && alpha < 1f)
         assertTrue("Scrim softens within three frames", drawn.scrimAlpha < EDIT_HANDOFF_SCRIM_ALPHA)
     }
 
@@ -241,6 +239,7 @@ class ComposerEditStartCoverageTest {
             assertTrue(motion.start(source))
         }
         composeRule.mainClock.advanceTimeBy(240)
+        assertEquals("Rail clears while the keyboard is waking", 0f, motion.popupChromeAlpha(), 0.001f)
         var width = source.frameBoundsOnScreen.width
         repeat(5) {
             composeRule.mainClock.advanceTimeBy(80)
