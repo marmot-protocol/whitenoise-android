@@ -23,6 +23,14 @@
         ]
       },
       {
+        "surface": "The first selected chat opens beyond the loaded list on either account",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/StagedShareChatOpen.kt",
+        "anchor": "resolveChatListActionRow(groupIdHex, owner)",
+        "test_ids": [
+          "SYS-005"
+        ]
+      },
+      {
         "surface": "Staged share destination is unavailable",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/StagedShareChatOpen.kt",
         "anchor": "R.string.toast_notification_conversation_unavailable",
@@ -41,7 +49,7 @@
       {
         "surface": "Superseded share cannot switch accounts",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/StagedShareChatOpen.kt",
-        "anchor": "shouldActivate = { pendingStagedShareOpen === pending }",
+        "anchor": "shouldActivate = { pendingStagedShareOpen === pending && pending.isCurrentFor(appState) }",
         "test_ids": [
           "SYS-005"
         ]

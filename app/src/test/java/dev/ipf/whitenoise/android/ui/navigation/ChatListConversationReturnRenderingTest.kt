@@ -344,6 +344,7 @@ internal class ReturnFixture(
     /** Whether an account holds a chat; by default every account holds every row's chat. */
     private val holdsChat: (accountRef: String, groupIdHex: String) -> Boolean = { _, _ -> true },
     private val searchableMessages: List<TimelineMessageRecordFfi> = emptyList(),
+    inMemoryShareDrafts: Boolean = false,
 ) {
     val unreadSnapshotReads = AtomicInteger()
     val avatarReads = AtomicInteger()
@@ -400,7 +401,11 @@ internal class ReturnFixture(
             )
         }
     val appState: WhiteNoiseAppState =
-        conversationTimelineTestAppState(liveSubscriptions, additionalAccounts = additionalAccounts).also { state ->
+        conversationTimelineTestAppState(
+            liveSubscriptions,
+            additionalAccounts = additionalAccounts,
+            inMemoryShareDrafts = inMemoryShareDrafts,
+        ).also { state ->
             WhiteNoiseAppState::class.java.getDeclaredField("marmotRuntime").apply { isAccessible = true }.set(
                 state,
                 AppMarmotRuntime(rootPath = "test", marmot = runtime()),
