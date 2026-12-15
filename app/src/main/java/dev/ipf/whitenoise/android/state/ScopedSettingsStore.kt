@@ -109,19 +109,23 @@ internal class ScopedSettingsStore(
     /**
      * Runs one serialized transaction: [prepare] reads the committed `ss1:` snapshot and the raw preferences under the
      * lock and returns the edit, or null for nothing to do. The snapshot is published only after a durable commit.
+     * The lock is taken and released off Main, so account cleanup blocking on it never waits for a busy Main thread.
      */
     suspend fun edit(prepare: ScopedSettingsPrepare): Result<Unit> =
-        commitMutex.withLock {
-            withContext(NonCancellable + ioDispatcher) {
-                val current = committed.value
-                val raw = preferences.all
-                val edit = runCatching { prepare(current, raw) }.getOrElse { return@withContext Result.failure(it) }
-                when {
-                    edit == null -> Result.success(Unit)
-                    commit(edit, raw) ->
-                        Result.success(Unit).also { publish(current - edit.removes + edit.puts, raw - edit.removes) }
-                    else -> Result.failure(IllegalStateException("scoped settings not saved"))
-                }
+        withContext(ioDispatcher) {
+            commitMutex.withLock { commitEdit(prepare) }
+        }
+
+    private suspend fun commitEdit(prepare: ScopedSettingsPrepare): Result<Unit> =
+        withContext(NonCancellable) {
+            val current = committed.value
+            val raw = preferences.all
+            val edit = runCatching { prepare(current, raw) }.getOrElse { return@withContext Result.failure(it) }
+            when {
+                edit == null -> Result.success(Unit)
+                commit(edit, raw) ->
+                    Result.success(Unit).also { publish(current - edit.removes + edit.puts, raw - edit.removes) }
+                else -> Result.failure(IllegalStateException("scoped settings not saved"))
             }
         }
 
