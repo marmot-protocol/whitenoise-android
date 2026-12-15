@@ -329,7 +329,7 @@
     <string name="profile_name_from_profile">Ad (profilden): %1$s</string>
     <string name="profile_nickname_and_notes">Takma ad ve notlar</string>
     <string name="profile_add_nickname_and_notes">Takma ad ve not ekle</string>
-    <string name="profile_contact_name_hint">Ad</string>
+    <string name="profile_contact_name_hint">Takma ad</string>
     <string name="profile_contact_notes_hint">Notlar</string>
     <string name="profile_contact_editor_private_hint">Takma adlar bu cihazda bu profil için kaydedilir. Android bildirimleri eşleştirilmiş cihazlara yansıtıldığında da takma adlar görünebilir. Notlar bu cihazda kalır ve yalnızca siz görürsünüz. Profil adını yeniden göstermek için takma adı temizleyin. Takma adlar en fazla 80 karakter olabilir.</string>
     <string name="dismiss">Kapat</string>
@@ -1139,6 +1139,7 @@
     <string name="media_tap_to_retry">Yeniden denemek için dokunun</string>
     <string name="media_too_large_to_preview">Önizleme için çok büyük</string>
     <string name="media_too_large_to_preview_hint">Başka bir uygulamada görüntülemek için bu görseli kaydedin veya paylaşın</string>
+    <string name="media_animation_preview_limit_hint">Otomatik önizleme sınırını aşıyor. Burada bir kez oynatın veya başka bir uygulamada görüntülemek için kaydedin.</string>
     <string name="media_tap_to_download">İndirmek için dokunun</string>
     <string name="media_preparing_download">İndirme hazırlanıyor</string>
     <string name="media_preparing_attachment">Ek hazırlanıyor</string>
@@ -3003,6 +3004,7 @@
         <item quantity="other">%1$d grup</item>
     </plurals>
     <string name="profile_contact_settings_title">Kişi ayarları</string>
+    <string name="profile_contact_settings_subtitle">Bildirimler, takma ad ve notlar</string>
     <string name="document_save_cancelled">Kaydetme iptal edildi</string>
     <string name="document_save_folder_unavailable">Kaydedilen klasör artık kullanılamıyor. Başka bir hedef seçin.</string>
 </resources>

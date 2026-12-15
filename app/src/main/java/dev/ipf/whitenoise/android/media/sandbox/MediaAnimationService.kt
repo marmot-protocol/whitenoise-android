@@ -26,6 +26,7 @@ class MediaAnimationService : Service() {
     private var opened = false
     private var animation: WorkerAnimation? = null
     private var idle: java.util.concurrent.ScheduledFuture<*>? = null
+    private var durationCap: java.util.concurrent.ScheduledFuture<*>? = null
 
     /** Installs the process filter before returning the only endpoint that can deliver untrusted input. */
     override fun onBind(intent: Intent): IBinder {
@@ -82,6 +83,9 @@ class MediaAnimationService : Service() {
             val bytes = input.use { requireNotNull(readDecoderInput(it)) }
             val canary = canaryErrno(data)
             val viewerOutput = readViewerAnimationOutput(data)
+            if (viewerOutput?.singlePassGifBudget == true) {
+                armSinglePassDurationCap(callback)
+            }
             animation =
                 try {
                     WorkerAnimation(bytes, data.getInt("edge"), output, codec, { sequence, width, height ->
@@ -101,26 +105,29 @@ class MediaAnimationService : Service() {
                             ),
                         )
                         armIdle()
-                    }, ::nativeWork, viewerOutput)
+                    }, ::nativeWork, viewerOutput, onCompleted = { completeSinglePass(callback) })
                 } catch (rejected: java.io.IOException) {
-                    reportCodecRejection(callback)
+                    reportStatus(callback, AnimationFrameProtocol.CODEC_REJECTED)
                     throw rejected
                 } catch (rejected: IllegalArgumentException) {
-                    reportCodecRejection(callback)
+                    reportStatus(callback, AnimationFrameProtocol.CODEC_REJECTED)
                     throw rejected
                 }
         }
         animation?.firstFrame()
     }
 
-    /** Only known decoder or source-geometry rejection has a permanent codec status. */
-    private fun reportCodecRejection(callback: Messenger) {
+    /** Reports a typed terminal status on the worker status transaction. */
+    private fun reportStatus(
+        callback: Messenger,
+        reason: Int,
+    ) {
         runCatching {
             writeAnimationStatus(
                 callback.binder,
                 AnimationStatusInfo(
                     session,
-                    AnimationFrameProtocol.CODEC_REJECTED,
+                    reason,
                     Process.isIsolated(),
                     checkSelfPermission(android.Manifest.permission.INTERNET) ==
                         android.content.pm.PackageManager.PERMISSION_GRANTED,
@@ -129,6 +136,21 @@ class MediaAnimationService : Service() {
                 ),
             )
         }
+    }
+
+    private fun armSinglePassDurationCap(callback: Messenger) {
+        durationCap?.cancel(false)
+        durationCap =
+            watchdog.schedule(
+                { completeSinglePass(callback) },
+                MediaDecodePolicy.VIEWER_SINGLE_PASS_MAX_DURATION_MS,
+                TimeUnit.MILLISECONDS,
+            )
+    }
+
+    private fun completeSinglePass(callback: Messenger) {
+        reportStatus(callback, AnimationFrameProtocol.PLAYBACK_COMPLETED)
+        Process.killProcess(Process.myPid())
     }
 
     private fun nativeWork(block: () -> Unit) {

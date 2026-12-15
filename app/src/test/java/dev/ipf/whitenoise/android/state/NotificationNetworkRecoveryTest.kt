@@ -27,7 +27,7 @@ class NotificationNetworkRecoveryTest {
                 traceFactory = { testRecoveryTrace(1L, now) },
                 traceRecorder = { _, phase, _, _, _, _, _ -> recorded += phase },
             )
-        diagnostics.recordCatchUpThroughSuccess(1L) { now += it }
+        diagnostics.recordCatchUpThroughReturn(1L) { now += it }
         now += 100L
         assertEquals(1L, diagnostics.chatListSubscriptionReceived())
         assertEquals(1L, diagnostics.timelineSubscriptionReceived())
@@ -42,10 +42,7 @@ class NotificationNetworkRecoveryTest {
                 PerformancePhase.RECOVERY_ATTEMPT,
                 PerformancePhase.NOTIFICATION_RECEIVER_READY,
                 PerformancePhase.ACCOUNT_CATCH_UP_START,
-                PerformancePhase.ACCOUNT_SUBSCRIPTION_ACTIVATED,
-                PerformancePhase.CURRENT_REPLAY_COMPLETE,
-                PerformancePhase.DURABLE_INGEST_READY,
-                PerformancePhase.ACCOUNT_CATCH_UP_READY,
+                PerformancePhase.ACCOUNT_CATCH_UP_RETURNED,
                 PerformancePhase.CHAT_LIST_SUBSCRIPTION_RECEIVED,
                 PerformancePhase.TIMELINE_SUBSCRIPTION_RECEIVED,
                 PerformancePhase.CHAT_LIST_PROJECTION_PUBLISHED,
@@ -55,6 +52,31 @@ class NotificationNetworkRecoveryTest {
             recorded,
         )
         assertEquals(900L, diagnostics.samples().last().elapsedMillis)
+    }
+
+    /** A best-effort catch-up return without independent native observations leaves native stages unknown. */
+    @Test
+    fun bestEffortCatchUpReturnLeavesUnobservedNativeMilestonesUnknown() {
+        var now = 1_000L
+        val diagnostics =
+            testRecoveryDiagnostics(
+                nowMillis = { now },
+                traceFactory = { testRecoveryTrace(1L, now) },
+            )
+        diagnostics.recordCatchUpThroughReturn(1L) { now += it }
+        now += 100L
+        assertTrue(diagnostics.firstVisibleFrame(1L))
+        val observedPhases = diagnostics.samples().map(NotificationNetworkRecoverySample::phase).toSet()
+        assertTrue(PerformancePhase.ACCOUNT_CATCH_UP_RETURNED in observedPhases)
+        assertFalse(PerformancePhase.ACCOUNT_SUBSCRIPTION_ACTIVATED in observedPhases)
+        assertFalse(PerformancePhase.CURRENT_REPLAY_COMPLETE in observedPhases)
+        assertFalse(PerformancePhase.DURABLE_INGEST_READY in observedPhases)
+        val report = offlineRecoveryLatencyReport(diagnostics.samples())
+        assertEquals(1, report.completedCycles)
+        assertEquals(null, report.phaseLatencies[PerformancePhase.ACCOUNT_SUBSCRIPTION_ACTIVATED])
+        assertEquals(null, report.phaseLatencies[PerformancePhase.CURRENT_REPLAY_COMPLETE])
+        assertEquals(null, report.phaseLatencies[PerformancePhase.DURABLE_INGEST_READY])
+        assertEquals(700L, report.phaseLatencies[PerformancePhase.ACCOUNT_CATCH_UP_RETURNED]?.maximumMillis)
     }
 
     /** Exhaustion is a typed terminal phase and releases downstream attribution. */
@@ -89,7 +111,7 @@ class NotificationNetworkRecoveryTest {
             )
         repeat(20) { cycle ->
             generation = cycle + 1L
-            diagnostics.recordCatchUpThroughSuccess(generation) { now += it }
+            diagnostics.recordCatchUpThroughReturn(generation) { now += it }
             now += 100L
             val receiptGeneration = requireNotNull(diagnostics.timelineSubscriptionReceived())
             now += 100L
@@ -101,9 +123,12 @@ class NotificationNetworkRecoveryTest {
         val report = offlineRecoveryLatencyReport(diagnostics.samples())
         assertEquals(20, report.completedCycles)
         assertTrue(
-            requireNotNull(report.phaseLatencies[PerformancePhase.ACCOUNT_SUBSCRIPTION_ACTIVATED]).maximumMillis <=
+            requireNotNull(report.phaseLatencies[PerformancePhase.ACCOUNT_CATCH_UP_RETURNED]).maximumMillis <=
                 3_000L,
         )
+        assertEquals(null, report.phaseLatencies[PerformancePhase.ACCOUNT_SUBSCRIPTION_ACTIVATED])
+        assertEquals(null, report.phaseLatencies[PerformancePhase.CURRENT_REPLAY_COMPLETE])
+        assertEquals(null, report.phaseLatencies[PerformancePhase.DURABLE_INGEST_READY])
         assertTrue(
             requireNotNull(report.phaseLatencies[PerformancePhase.RECOVERY_FIRST_VISIBLE_FRAME]).maximumMillis <=
                 5_000L,
@@ -521,7 +546,7 @@ class NotificationNetworkRecoveryTest {
         assertEquals(8_000L, notificationNetworkRecoveryRetryDelayMillis(100))
     }
 
-    private fun NotificationNetworkRecoveryDiagnostics.recordCatchUpThroughSuccess(
+    private fun NotificationNetworkRecoveryDiagnostics.recordCatchUpThroughReturn(
         generation: Long,
         advanceNow: (Long) -> Unit,
     ) {
@@ -544,6 +569,6 @@ class NotificationNetworkRecoveryTest {
             attempt = 1,
         )
         advanceNow(500L)
-        catchUpSucceeded(generation, 1)
+        catchUpReturned(generation, 1)
     }
 }

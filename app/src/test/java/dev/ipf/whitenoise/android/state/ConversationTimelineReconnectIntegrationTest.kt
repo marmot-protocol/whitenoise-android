@@ -43,7 +43,7 @@ class ConversationTimelineReconnectIntegrationTest {
                 awaitConversationCondition { fixtures.firstSubscription.closeCallCount == 1 }
                 diagnostics.networkRestored(9L)
                 diagnostics.attemptStarted(9L, 1)
-                diagnostics.catchUpSucceeded(9L, 1)
+                diagnostics.catchUpReturned(9L, 1)
                 controller.retryLoadFailure()
                 awaitConversationCondition {
                     ConversationTimelineTestIds.MESSAGE_B in timelineMessageIds(controller) &&
@@ -55,7 +55,7 @@ class ConversationTimelineReconnectIntegrationTest {
                 )
                 val phases = diagnostics.samples().filter { it.generation == 9L }.map { it.phase }
                 assertTrue(
-                    phases.indexOf(PerformancePhase.CURRENT_REPLAY_COMPLETE) <
+                    phases.indexOf(PerformancePhase.ACCOUNT_CATCH_UP_RETURNED) <
                         phases.indexOf(PerformancePhase.TIMELINE_SUBSCRIPTION_RECEIVED),
                 )
                 assertTrue(
