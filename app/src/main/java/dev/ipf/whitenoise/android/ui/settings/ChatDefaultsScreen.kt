@@ -66,6 +66,7 @@ internal fun ChatDefaultsScreen(
     }
 }
 
+/** The active account's scoped settings rows and the picker of the one being edited. */
 @Composable
 private fun ChatDefaultsGroup(appState: WhiteNoiseAppState) {
     val accountRef = appState.activeAccountRef
@@ -88,6 +89,7 @@ private fun ChatDefaultsGroup(appState: WhiteNoiseAppState) {
     }
 }
 
+/** The account row of [spec] with its customized-chat count, or null before the account loads. */
 @Composable
 private fun <T : Any> accountRowState(
     appState: WhiteNoiseAppState,

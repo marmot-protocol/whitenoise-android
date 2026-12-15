@@ -76,6 +76,7 @@ internal fun WhiteNoiseAppState.saveWideChat(
     saveWide(SettingScope.Chat(requireNotNull(settingOwner(accountRef)), groupIdHex), enabled)
 }
 
+/** Saves [enabled] at [scope], or clears it when null, and waits for the commit. */
 private fun WhiteNoiseAppState.saveWide(
     scope: SettingScope,
     enabled: Boolean?,

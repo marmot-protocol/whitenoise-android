@@ -73,6 +73,7 @@ class ScopedSettingKitScreenshotTest {
         captureDialog("scoped_setting_kit_dialog_rtl_large_font_light", dark = false, rtlLargeFont = true)
     }
 
+    /** Records the four row states as golden [name]. */
     private fun captureRows(
         name: String,
         dark: Boolean,
@@ -98,6 +99,7 @@ class ScopedSettingKitScreenshotTest {
         composeRule.onNodeWithTag(ROWS_TAG).captureRoboImage("src/test/snapshots/$name.png")
     }
 
+    /** Records the shared picker with an account parent as golden [name]. */
     private fun captureDialog(
         name: String,
         dark: Boolean,
@@ -134,6 +136,7 @@ class ScopedSettingKitScreenshotTest {
     }
 }
 
+/** The app theme, in right-to-left at double type when [rtlLargeFont] is set. */
 @Suppress("FunctionNaming")
 @Composable
 private fun KitTheme(

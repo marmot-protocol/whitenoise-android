@@ -83,6 +83,7 @@ internal fun <T : Any> ComposeContentTestRule.captureScopedSettingJourney(journe
     }
 }
 
+/** Records journey step [number], named [step], once the screen settles. */
 private fun ComposeContentTestRule.capture(
     journey: ScopedSettingJourney<*>,
     number: Int,
@@ -92,6 +93,7 @@ private fun ComposeContentTestRule.capture(
     captureScreenRoboImage("src/test/snapshots/${journey.feature}_journey_${number}_$step.png")
 }
 
+/** Saves [value] for [spec] at [at] and waits for the commit. */
 private fun <T : Any> WhiteNoiseAppState.save(
     spec: ScopedSettingSpec<T>,
     at: SettingScope,
@@ -100,6 +102,7 @@ private fun <T : Any> WhiteNoiseAppState.save(
     runBlocking { saveSetting(spec.key, at, value).getOrThrow() }
 }
 
+/** One loaded account over cleared preferences. */
 private fun journeyAppState(): WhiteNoiseAppState {
     val context = ApplicationProvider.getApplicationContext<Context>()
     context
@@ -117,6 +120,7 @@ private fun journeyAppState(): WhiteNoiseAppState {
     )
 }
 
+/** A named three-member group the journey's account belongs to. */
 private fun journeyController(appState: WhiteNoiseAppState): ConversationController =
     ConversationController(
         appState = appState,

@@ -60,6 +60,7 @@ class ScopedSettingTest {
         listOf("TRUE", "1", "", "yes").forEach { assertNull(BooleanSettingCodec.decode(it)) }
     }
 
+    /** Resolves at [at] with [stored] as the only explicit values. */
     private fun resolve(
         at: SettingScope,
         stored: Map<SettingScope, Boolean>,

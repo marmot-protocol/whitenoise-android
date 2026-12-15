@@ -31,9 +31,11 @@ internal class ScopedSettingEditRequest<T : Any>(
  * rows and beside Default; [Editor] replaces the shared picker and must offer Default as its first choice.
  */
 internal interface ScopedSettingEditor<T : Any> {
+    /** The name of [value] in rows and beside Default. */
     @Composable
     fun label(value: T): String
 
+    /** The full editor for [request], offering Default first. */
     @Suppress("FunctionNaming")
     @Composable
     fun Editor(request: ScopedSettingEditRequest<T>)

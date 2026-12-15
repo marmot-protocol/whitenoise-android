@@ -31,6 +31,7 @@ internal fun chatScopedRowStates(
     isDm: Boolean,
 ): List<ScopedSettingRowState> = chatScopedSettings(isDm).map { chatRowState(appState, controller, it) }
 
+/** The row of [spec] in this chat, resolved for the chat's own account. */
 @Composable
 private fun <T : Any> chatRowState(
     appState: WhiteNoiseAppState,
@@ -64,6 +65,7 @@ internal fun ChatScopedSettingPicker(
     ChatSettingPicker(appState, controller, spec, onDismiss)
 }
 
+/** The picker of [spec] in this chat; it saves to the chat's own account. */
 @Composable
 private fun <T : Any> ChatSettingPicker(
     appState: WhiteNoiseAppState,

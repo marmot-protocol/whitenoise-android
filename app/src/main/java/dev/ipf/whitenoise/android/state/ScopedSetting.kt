@@ -49,15 +49,19 @@ internal data class SettingOwner(
 
 /** Converts one setting's value to and from its stored string. [decode] returns null for malformed data. */
 internal interface SettingCodec<T : Any> {
+    /** The stored string of [value]. */
     fun encode(value: T): String
 
+    /** The value [stored] holds, or null when it is malformed. */
     fun decode(stored: String): T?
 }
 
 /** Stores booleans as `true`/`false`; anything else is malformed and treated as absent. */
 internal object BooleanSettingCodec : SettingCodec<Boolean> {
+    /** `true` or `false`. */
     override fun encode(value: Boolean): String = value.toString()
 
+    /** The boolean [stored] spells exactly, or null for anything else. */
     override fun decode(stored: String): Boolean? =
         when (stored) {
             "true" -> true

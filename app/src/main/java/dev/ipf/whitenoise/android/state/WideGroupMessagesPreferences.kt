@@ -36,6 +36,7 @@ internal object WideGroupMessagesPreferences {
             chatKeys = { label, groupIdHex -> legacyChatKeys(label, groupIdHex) },
         )
 
+    /** The device default as its scoped value, retiring the legacy global key. */
     private fun importDevice(raw: Map<String, *>): LegacyImport {
         val value = raw[KEY_GLOBAL_DEFAULT] as? Boolean ?: return LegacyImport()
         val key = ScopedPreferenceKey.encode(SettingScope.Device, WIDE_GROUP_MESSAGES_SETTING.id)
@@ -45,6 +46,7 @@ internal object WideGroupMessagesPreferences {
         )
     }
 
+    /** [owner]'s legacy chat choices, imported for every owner in [owners] whose trimmed label read the same keys. */
     private fun importChats(
         raw: Map<String, *>,
         owner: SettingOwner,
@@ -65,11 +67,13 @@ internal object WideGroupMessagesPreferences {
         return LegacyImport(values, retire)
     }
 
+    /** The scoped key of the chat-level value at [scope], or null when the scope cannot be stored. */
     private fun chatKey(scope: SettingScope.Chat): String? {
         val id = WIDE_GROUP_MESSAGES_SETTING.id
         return ScopedPreferenceKey.encode(scope, id)
     }
 
+    /** The legacy key that held chat [groupIdHex]'s choice under account [label]. */
     private fun legacyChatKeys(
         label: String,
         groupIdHex: String,

@@ -150,13 +150,16 @@ class ScopedSettingsStoreTest {
             assertEquals(setOf(bob), owners(store))
         }
 
+    /** A fresh store over the test preferences that commits on the calling thread. */
     private fun store() = ScopedSettingsStore(preferences, Mutex(), Dispatchers.Unconfined)
 
+    /** Every owner that still has a stored key in [store]. */
     private fun owners(store: ScopedSettingsStore): Set<SettingOwner> {
         val keys = store.snapshot.keys
         return keys.mapNotNullTo(mutableSetOf()) { ScopedPreferenceKey.parse(it)?.owner }
     }
 
+    /** A loaded, running account named [label] with account ID [id]. */
     private fun account(
         label: String,
         id: String,
@@ -167,18 +170,22 @@ class ScopedSettingsStoreTest {
 private class FailingCommits(
     private val delegate: SharedPreferences,
 ) : SharedPreferences by delegate {
+    /** An editor whose commit applies in memory and then reports failure. */
     override fun edit(): SharedPreferences.Editor = FailingEditor(delegate.edit())
 
     private class FailingEditor(
         private val editor: SharedPreferences.Editor,
     ) : SharedPreferences.Editor by editor {
+        /** Writes through to the real editor. */
         override fun putString(
             key: String?,
             value: String?,
         ) = apply { editor.putString(key, value) }
 
+        /** Removes through the real editor. */
         override fun remove(key: String?) = apply { editor.remove(key) }
 
+        /** Applies the edit, then reports a failed disk write. */
         override fun commit(): Boolean {
             editor.commit()
             return false
