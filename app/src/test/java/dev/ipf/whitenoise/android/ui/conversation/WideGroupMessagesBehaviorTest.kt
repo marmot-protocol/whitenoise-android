@@ -78,6 +78,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
 
 /** End-to-end UI, settings search, per-group override, and bubble geometry tests for Wide group messages. */
 @RunWith(RobolectricTestRunner::class)
@@ -108,9 +109,9 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
             WhiteNoiseTheme { ChatsScreen(appState, onBack = {}, onOpenDetail = {}) }
         }
         composeRule.onNodeWithTag("settings.chats.wide_group_messages").assertIsOff().performClick()
-        composeRule.waitUntil(WRITE_TIMEOUT_MS) { appState.wideGroupMessagesForDevice().value }
+        awaitWrite { appState.wideGroupMessagesForDevice().value }
         composeRule.onNodeWithTag("settings.chats.wide_group_messages").assertIsOn().performClick()
-        composeRule.waitUntil(WRITE_TIMEOUT_MS) { !appState.wideGroupMessagesForDevice().value }
+        awaitWrite { !appState.wideGroupMessagesForDevice().value }
         composeRule.onNodeWithTag("settings.chats.wide_group_messages").assertIsOff()
 
         val eligibility =
@@ -176,14 +177,14 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
             .onNode(hasText("Default · On") and hasAnyAncestor(isDialog()))
             .assert(hasContentDescription("Default · On, From device"))
         composeRule.onNode(hasText("Off") and hasAnyAncestor(isDialog())).performClick()
-        composeRule.waitUntil(WRITE_TIMEOUT_MS) {
+        awaitWrite {
             appState.wideGroupMessagesForChat("group-wide").explicitValue == false
         }
         assertFalse(appState.wideGroupMessagesInGroup("group-wide"))
         composeRule.onNodeWithTag(row).assert(hasText("Off")).assert(hasContentDescription("This chat"))
         composeRule.onNodeWithTag(row).performClick()
         composeRule.onNode(hasText("Default · On") and hasAnyAncestor(isDialog())).performClick()
-        composeRule.waitUntil(WRITE_TIMEOUT_MS) {
+        awaitWrite {
             appState.wideGroupMessagesForChat("group-wide").explicitValue == null
         }
         assertTrue(appState.wideGroupMessagesInGroup("group-wide"))
@@ -548,7 +549,7 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
         composeRule.onNodeWithTag(chatDefaultsRowTag(WIDE_GROUP_MESSAGES)).performClick()
         composeRule.onNode(hasText("Default · Off") and hasAnyAncestor(isDialog())).assertExists()
         composeRule.onNode(hasText("On") and hasAnyAncestor(isDialog())).performClick()
-        composeRule.waitUntil(WRITE_TIMEOUT_MS) {
+        awaitWrite {
             appState.wideGroupMessagesForAccount("account-a")?.explicitValue == true
         }
 
@@ -558,6 +559,17 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
         assertFalse(appState.wideGroupMessagesInGroup("group-off"))
         assertFalse(appState.wideGroupMessagesInGroup("group-new", accountRef = "account-b"))
         assertNull(appState.wideGroupMessagesForAccount("account-b")?.explicitValue)
+    }
+
+    /**
+     * Waits for a settings save to commit. A save resumes on Main between its commits, and Robolectric's paused main
+     * looper only runs while idled, so each check idles it first.
+     */
+    private fun awaitWrite(committed: () -> Boolean) {
+        composeRule.waitUntil(WRITE_TIMEOUT_MS) {
+            ShadowLooper.idleMainLooper()
+            committed()
+        }
     }
 
     private companion object {

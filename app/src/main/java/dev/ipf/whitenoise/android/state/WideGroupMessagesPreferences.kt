@@ -15,9 +15,9 @@ internal val WIDE_GROUP_MESSAGES_SETTING =
     )
 
 /**
- * The legacy wide-group-messages keys, read only to import them into [WIDE_GROUP_MESSAGES_SETTING]. The device
- * default was `wide_group_messages_global`; chat choices were `<prefix><trimmedAccount>:<lowercaseGroupId>` booleans,
- * where a stored false was an explicit Off.
+ * The legacy wide-group-messages keys in the main SharedPreferences file, read only to import them into
+ * [WIDE_GROUP_MESSAGES_SETTING]. The device default was `wide_group_messages_global`; chat choices were
+ * `<prefix><trimmedAccount>:<lowercaseGroupId>` booleans, where a stored false was an explicit Off.
  */
 internal object WideGroupMessagesPreferences {
     internal const val KEY_GLOBAL_DEFAULT = "wide_group_messages_global"

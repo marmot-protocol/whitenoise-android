@@ -30,8 +30,10 @@ import dev.ipf.whitenoise.android.state.AppReadAloud
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
+import dev.ipf.whitenoise.android.state.SettingSource
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.settings.settingSourceDescription
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Rule
 import org.junit.Test
@@ -79,14 +81,15 @@ class GroupAdvancedSettingsIconsTest {
         assertRoleCount(Role.Button, EXPECTED_BUTTON_ROWS)
     }
 
-    /** The glyphs are decorative. */
+    /** The glyphs are decorative; only a scoped setting's source icon speaks, naming where its value comes from. */
     @Test fun decorativeIconsAddNoDescription() {
         render()
+        val sourceCues = SettingSource.entries.map { context.getString(settingSourceDescription(it)) }
         val descriptions =
             composeRule
                 .onAllNodes(inAdvancedGroup(SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription)))
                 .fetchSemanticsNodes()
-                .flatMap { it.config[SemanticsProperties.ContentDescription] }
+                .flatMap { it.config[SemanticsProperties.ContentDescription] } - sourceCues.toSet()
         assert(descriptions.isEmpty()) {
             "Chat settings group icons should be decorative, found: $descriptions"
         }
