@@ -5,7 +5,10 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.SnapshotStateObserver
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.UserProfileMetadataFfi
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -29,12 +32,27 @@ class MentionDisplayNameRevisionTest {
     private val dispatcher = StandardTestDispatcher()
     private val resolverCalls = AtomicInteger(0)
     private val refreshRequests = AtomicInteger(0)
+    private var fixture: WhiteNoiseAppState? = null
 
     @Before
-    fun setUp() = kotlinx.coroutines.Dispatchers.setMain(dispatcher)
+    fun setUp() = Dispatchers.setMain(dispatcher)
 
+    /** Keep Main installed until fixture-owned profile reads and notification refreshes have stopped. */
     @After
-    fun tearDown() = kotlinx.coroutines.Dispatchers.resetMain()
+    fun tearDown() {
+        try {
+            runTest(dispatcher) {
+                val state = fixture ?: return@runTest
+                val jobs =
+                    listOf(state.profileScope, state.notificationScope, state.mutationsScope)
+                        .map { it.coroutineContext.job }
+                jobs.forEach { it.cancel() }
+                jobs.joinAll()
+            }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
 
     @Test
     fun mentionConvertsOncePerStringAndDefersTheProfileFetchOffComposition() =
@@ -220,7 +238,7 @@ class MentionDisplayNameRevisionTest {
             profileReader = profileReader,
             profileDisplayNameReader = { null },
             profileRefreshRequest = { refreshRequests.incrementAndGet() },
-        )
+        ).also { fixture = it }
     }
 
     private fun activeAccount() = stateBAccount(ACCOUNT_REF, ACCOUNT_ID)

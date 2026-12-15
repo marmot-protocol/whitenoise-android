@@ -36,6 +36,83 @@ internal class AgentRequestProgress(
         val trackedId: String? get() = (admission ?: retryOf)?.eventId
     }
 
+    private var mountedObservers = 0
+    private var settlementObservers = 0
+    private var streamFailed = false
+
+    private val recentModelTokens = mutableStateMapOf<String, String>()
+    private val confirmedModelAdmissions = mutableStateMapOf<String, String>()
+
+    /** A controller can send without a chat on screen. Only a mounted observer will open a stream. */
+    fun mountSettlementObserver(): () -> Unit {
+        mountedObservers++
+        return {
+            mountedObservers--
+            if (mountedObservers == 0) recoverMissedModelReceipts()
+        }
+    }
+
+    /** Recover on EOF or failure. Normal cancellation after a reply can overlap the next agent's admission. */
+    suspend fun watchSettlementStream(subscribe: suspend () -> Unit) {
+        streamFailed = false
+        runCatchingCancellable { subscribe() }
+        if (settlementObservers == 0) {
+            streamFailed = true
+            recoverMissedModelReceipts()
+        }
+    }
+
+    /** Only count a subscription after the native stream has returned its initial snapshot. */
+    suspend fun observeLiveSettlements(observe: suspend () -> Unit) {
+        settlementObservers++
+        try {
+            observe()
+        } finally {
+            settlementObservers--
+        }
+    }
+
+    /** A stream gap or chat exit makes older receipts eligible for recovery, including during admission. */
+    private fun recoverMissedModelReceipts() {
+        recentModelTokens.clear()
+    }
+
+    /** Only widen for requests that could have fallen out of the opening snapshot before we subscribed. */
+    fun recoverMissingRequests(ids: Set<String>) {
+        val missing = modelChanges.values.filter { it.eventId in ids && it.status == AgentModelChangeStatus.Pending }
+        // After EOF the first recovery may have finished before a reply arrived during backoff.
+        if (missing.any { !isRecentModel(it) }) recoveryRevision += 1L
+        missing.forEach { recentModelTokens.remove(it.target.agent.lowercase()) }
+    }
+
+    /** Freeze the scope before leaving the UI dispatcher for a native read. */
+    fun requestReplay(): AgentRequestReplay {
+        val models =
+            modelChanges.values
+                .filter { it.status == AgentModelChangeStatus.Pending }
+                .mapNotNull { change -> change.eventId?.let { it to change } }
+                .toMap()
+        return AgentRequestReplay(
+            admittedIds = admittedEventIds,
+            models = models,
+            recentOnly = models.filterValues(::isRecentModel).keys,
+            finishedIds = confirmedModelAdmissions.values.toSet() + retiredModelAdmissions.values,
+        )
+    }
+
+    /** Mounted prompts can wait for their own opening stream. Detached sends need a usable snapshot. */
+    fun awaitingMountedModel(change: AgentModelChange): Boolean = mountedObservers > 0 && isRecentModel(change)
+
+    private fun isRecentModel(change: AgentModelChange): Boolean =
+        change.status == AgentModelChangeStatus.Pending &&
+            change.token == recentModelTokens[change.target.agent.lowercase()]
+
+    /** Send can leave the draft in place immediately while the chat owns confirmation. */
+    fun awaitingLiveModel(change: AgentModelChange): Boolean {
+        if (settlementObservers == 0) return false
+        return change.status == AgentModelChangeStatus.Pending
+    }
+
     private val pending = mutableStateMapOf<String, Pending>()
 
     // A clock rollback can leave a replaced request ahead of its retry in native history.
@@ -64,6 +141,8 @@ internal class AgentRequestProgress(
         answersUnaddressed: Boolean = false,
     ) {
         val agent = change.target.agent.lowercase()
+        // The next admission starts a subscription when the last one has settled.
+        if (!hasAdmittedRequests || !streamFailed) recentModelTokens[agent] = change.token
         unaddressedAnswerAgents[agent] = answersUnaddressed
         modelChanges[agent] = change
     }
@@ -93,12 +172,14 @@ internal class AgentRequestProgress(
                 } ?: return@forEach
             when {
                 settlement.refused -> failModelChange(change)
-                settlement.matches(change) ->
+                settlement.matches(change) -> {
+                    confirmedModelAdmissions[change.target.rowId] = settlement.requestId
                     modelChanges[change.target.agent.lowercase()] =
                         change.copy(
                             status = AgentModelChangeStatus.Confirmed,
                             confirmedVersion = settlement.version,
                         )
+                }
             }
         }
     }
@@ -186,14 +267,19 @@ internal class AgentRequestProgress(
         removeAdmissions { _, eventId -> eventId == id }
     }
 
+    /** A reconnect can request another read without invalidating the one already in progress. */
+    var recoveryRevision by mutableLongStateOf(0L)
+        private set
+
     var historyRevision by mutableLongStateOf(0L)
         private set
 
+    val hasPendingModelReceipt: Boolean
+        get() = modelChanges.values.any { it.status == AgentModelChangeStatus.Pending && it.eventId != null }
+
     /** Poll for invalidations only while the user is waiting. Late receipts still arrive via the stream. */
     val hasPendingDeliveries: Boolean
-        get() =
-            pending.values.any { it.admission != null && !it.noResponse } ||
-                modelChanges.values.any { it.status == AgentModelChangeStatus.Pending && it.eventId != null }
+        get() = pending.values.any { it.admission != null && !it.noResponse } || hasPendingModelReceipt
 
     /** Keep listening for authenticated settlements after the timer has released the controls. */
     val hasAdmittedRequests: Boolean
@@ -301,6 +387,8 @@ internal class AgentRequestProgress(
         modelChanges.clear()
         unaddressedAnswerAgents.clear()
         retiredModelAdmissions.clear()
+        confirmedModelAdmissions.clear()
+        recentModelTokens.clear()
         historyRevision += 1L
     }
 
@@ -323,6 +411,7 @@ internal class AgentRequestProgress(
                 history
                     .outstanding(target)
                     ?.takeUnless { it.eventId in excludedAdmissionIds(target.rowId) }
+                    ?.takeUnless { it.eventId == confirmedModelAdmissions[target.rowId] }
                     ?.let { pending[target.rowId] = admitted(target.rowId, target.agent, it) }
             }
         }

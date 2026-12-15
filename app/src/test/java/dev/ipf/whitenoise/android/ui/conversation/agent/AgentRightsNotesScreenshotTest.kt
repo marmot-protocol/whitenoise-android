@@ -9,6 +9,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.LayoutDirection
@@ -20,6 +21,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -94,6 +96,64 @@ class AgentRightsNotesScreenshotTest : ShotsComposeV2Test() {
 
     /** The menu header in right-to-left at a large font. */
     @Test fun menuHeaderRtlLarge() = recordMenu(dark = false, LayoutDirection.Rtl, 1.3f, "rtl_large")
+
+    /** When nobody may prompt the agent, both single-agent and multi-agent headers say so; Everyone stays quiet. */
+    @Test fun menuPromptNobodyShowsInSingleAndMultiAgentHeadersWhileEveryoneStaysQuiet() {
+        val nobodyEntry =
+            AgentSelectorEntry(
+                pubkeyHex = "a1".repeat(32),
+                name = "Codex",
+                pictureUrl = null,
+                status = AgentStatus.Idle,
+                lab = AgentLab.OpenAi,
+                settings = emptyList(),
+                session = "session-1",
+                promptHolders = emptyList(),
+            )
+        val openEntry = nobodyEntry.copy(pubkeyHex = "b2".repeat(32), name = "Claude", promptHolders = null)
+        setThemed(dark = false, LayoutDirection.Ltr, 1f) {
+            Column(Modifier.padding(16.dp).testTag(TAG)) {
+                AgentSelectorHeader(nobodyEntry)
+                AgentSelectorBackHeader(nobodyEntry, showModelInSubtitle = false, totalRows = 1, onBack = {})
+                AgentSelectorHeader(openEntry)
+                AgentSelectorBackHeader(openEntry, showModelInSubtitle = false, totalRows = 1, onBack = {})
+            }
+        }
+        assertEquals(2, composeRule.onAllNodesWithText("No one here can prompt Codex").fetchSemanticsNodes().size)
+        composeRule.onNodeWithText("No one here can prompt Claude").assertDoesNotExist()
+        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/agent_selector_prompt_nobody_light.png")
+    }
+
+    /** The same nobody-may-prompt header in AMOLED dark and RTL large font. */
+    @Test fun menuPromptNobodyDark() = recordPromptNobody(dark = true, LayoutDirection.Ltr, 1f, "dark")
+
+    @Test fun menuPromptNobodyRtlLarge() = recordPromptNobody(dark = false, LayoutDirection.Rtl, 1.3f, "rtl_large")
+
+    private fun recordPromptNobody(
+        dark: Boolean,
+        direction: LayoutDirection,
+        fontScale: Float,
+        name: String,
+    ) {
+        val entry =
+            AgentSelectorEntry(
+                pubkeyHex = "a1".repeat(32),
+                name = "Codex",
+                pictureUrl = null,
+                status = AgentStatus.Idle,
+                lab = AgentLab.OpenAi,
+                settings = emptyList(),
+                session = "session-1",
+                promptHolders = emptyList(),
+            )
+        setThemed(dark, direction, fontScale) {
+            Box(Modifier.padding(16.dp).testTag(TAG)) {
+                AgentSelectorMenuContent(listOf(entry), { _, _ -> }, onDetails = {})
+            }
+        }
+        composeRule.onNodeWithText("No one here can prompt Codex").assertExists()
+        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/agent_selector_prompt_nobody_$name.png")
+    }
 
     private fun recordApproval(
         dark: Boolean,

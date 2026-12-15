@@ -519,9 +519,11 @@ jobs:
           printf '%s' "$ANDROID_FIXTURE_GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
           chmod 600 app/google-services.json
           unset ANDROID_FIXTURE_GOOGLE_SERVICES_JSON_BASE64
-          ./gradlew :app:assembleDevZapstoreDebug :app:assembleDevZapstoreBenchmarkRelease \
-            :benchmark:assembleDevZapstoreBenchmarkRelease \
-            -Pandroid.injected.build.abi=arm64-v8a --build-cache --no-daemon --stacktrace
+          # Keep each APK assembly in its own Gradle process, as in Android CI.
+          fixture_flags=(-Pandroid.injected.build.abi=arm64-v8a --build-cache --no-daemon --stacktrace)
+          ./gradlew :app:assembleDevZapstoreDebug "${fixture_flags[@]}"
+          ./gradlew :app:assembleDevZapstoreBenchmarkRelease "${fixture_flags[@]}"
+          ./gradlew :benchmark:assembleDevZapstoreBenchmarkRelease "${fixture_flags[@]}"
       - name: Stage fixture bytes and provenance
         shell: bash
         run: |
