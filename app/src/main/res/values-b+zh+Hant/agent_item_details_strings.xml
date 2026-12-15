@@ -10,6 +10,7 @@
     <string name="agent_error_final">失敗，不再重試</string>
     <string name="agent_copy_details">複製詳細資訊</string>
     <string name="agent_warning_title">警告</string>
+    <string name="agent_error_title">錯誤</string>
     <string name="agent_error_request">請求 %1$s</string>
     <string name="agent_refused_unknown_item">該項目已不存在</string>
     <string name="agent_refused_not_waiting">代理並未在等待此操作</string>

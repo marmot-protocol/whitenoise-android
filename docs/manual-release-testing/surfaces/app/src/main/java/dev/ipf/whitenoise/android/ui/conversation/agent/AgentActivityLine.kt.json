@@ -93,9 +93,9 @@
         ]
       },
       {
-        "surface": "agentWarningTitle",
+        "surface": "agentDiagnosticTitle",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivityLine.kt",
-        "anchor": "fun agentWarningTitle(",
+        "anchor": "fun agentDiagnosticTitle(",
         "test_ids": [
           "CON-060"
         ]
@@ -104,6 +104,14 @@
         "surface": "R.string.agent_warning_title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivityLine.kt",
         "anchor": "R.string.agent_warning_title",
+        "test_ids": [
+          "CON-060"
+        ]
+      },
+      {
+        "surface": "R.string.agent_error_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentActivityLine.kt",
+        "anchor": "R.string.agent_error_title",
         "test_ids": [
           "CON-060"
         ]

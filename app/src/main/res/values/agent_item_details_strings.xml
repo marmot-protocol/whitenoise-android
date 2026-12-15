@@ -20,6 +20,8 @@
     <string name="agent_copy_details">Copy details</string>
     <!-- Title of an opened AI agent warning that has no title of its own, so its text shows only once, below. -->
     <string name="agent_warning_title">Warning</string>
+    <!-- Title of an opened AI agent error that has no title of its own, so its text shows only once, below. -->
+    <string name="agent_error_title">Error</string>
     <!-- Names the request an AI agent's error is about. %1$s is its id. -->
     <string name="agent_error_request">Request %1$s</string>
     <!-- The AI agent did not act because the item it was sent to is gone. -->

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -89,18 +90,31 @@ class AgentDiagnosticDisclosureCoverageTest : ShotsComposeV2Test() {
         assertTrue(agentActivityExpandable(notice(AgentNoticeKind.Retry, "One\nTwo")))
     }
 
-    /** An opened error shows its code, retry state and request, and Copy details takes only the error text. */
+    /**
+     * An opened error shows its code, retry state and request once, reads its text once, and Copy details takes only
+     * the error text. An untitled one reads Error.
+     */
     @Test fun errorWithCodeAndRetryOpensAndCopiesOnlyItsText() {
         val text = "Rate limited\nTry again later"
         val error = error(text, AgentItemBody.Error(429L, "req-1", willRetry = true))
         assertTrue(agentActivityExpandable(error))
         assertEquals(text, agentDiagnosticCopyText(error))
-        show { AgentActivityLine(error) }
-        composeRule.onNode(collapsed).performClick()
+        show {
+            AgentActivityLine(error)
+            val untitled = error(LONG_LINE, AgentItemBody.Error(500L, null, willRetry = false))
+            AgentActivityLine(untitled.copy(rowId = "u", title = ""))
+        }
+        composeRule.onAllNodes(collapsed).onFirst().performClick()
+        composeRule.onAllNodes(collapsed).onFirst().performClick()
+        // Open, each error reads its text once in the merged tree TalkBack reads, without a preview above it.
+        composeRule.onAllNodesWithText("Rate limited", substring = true).assertCountEquals(1)
+        composeRule.onAllNodesWithText(LONG_LINE, substring = true).assertCountEquals(1)
+        // The untitled error's line names its kind instead.
+        composeRule.onNodeWithText("Error").assertExists()
         composeRule.onNodeWithText("429").assertExists()
         composeRule.onNodeWithText("Retrying…").assertExists()
         composeRule.onNodeWithText("Request req-1").assertExists()
-        composeRule.onNodeWithText("Copy details").performClick()
+        composeRule.onAllNodesWithText("Copy details").onFirst().performClick()
         assertEquals(text, clip())
     }
 

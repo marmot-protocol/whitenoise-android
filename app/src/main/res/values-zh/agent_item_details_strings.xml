@@ -10,6 +10,7 @@
     <string name="agent_error_final">失败，不再重试</string>
     <string name="agent_copy_details">复制详情</string>
     <string name="agent_warning_title">警告</string>
+    <string name="agent_error_title">错误</string>
     <string name="agent_error_request">请求 %1$s</string>
     <string name="agent_refused_unknown_item">该项目已不存在</string>
     <string name="agent_refused_not_waiting">代理并未在等待此操作</string>

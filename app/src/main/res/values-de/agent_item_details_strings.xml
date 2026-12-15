@@ -10,6 +10,7 @@
     <string name="agent_error_final">Fehlgeschlagen, keine weiteren Versuche</string>
     <string name="agent_copy_details">Details kopieren</string>
     <string name="agent_warning_title">Warnung</string>
+    <string name="agent_error_title">Fehler</string>
     <string name="agent_error_request">Anfrage %1$s</string>
     <string name="agent_refused_unknown_item">Dieses Element gibt es nicht mehr</string>
     <string name="agent_refused_not_waiting">Der Agent hat nicht darauf gewartet</string>

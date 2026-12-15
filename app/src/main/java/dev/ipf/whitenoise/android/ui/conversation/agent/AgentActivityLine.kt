@@ -43,7 +43,6 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
-import dev.ipf.whitenoise.android.core.agent.AgentNoticeKind
 import dev.ipf.whitenoise.android.core.agent.isOpenSubagentTask
 import dev.ipf.whitenoise.android.ui.common.APP_MOTION_CLOSE_MILLIS
 import dev.ipf.whitenoise.android.ui.common.AppMotionOpenEasing
@@ -70,9 +69,9 @@ internal fun AgentActivityLine(
     var expanded by rememberSaveable(item.rowId) { mutableStateOf(false) }
     // An open line stays closable even if its label fits again after recreation or an update.
     val expandable = agentActivityExpandable(item, labelClipped) || expanded
-    // An open warning reads in full below, so its clipped preview leaves the line, as a failed turn's does.
-    val preview = !(expanded && (item.body as? AgentItemBody.Notice)?.kind == AgentNoticeKind.Warning)
-    val title = agentActivityTitle(item).let { if (preview) it else agentWarningTitle(item, it) }
+    // An open warning or error reads in full below, so its preview leaves the line, as a failed turn's does.
+    val preview = !(expanded && agentDiagnosticCopyText(item) != null)
+    val title = agentActivityTitle(item).let { if (preview) it else agentDiagnosticTitle(item, it) }
     // An error the agent will retry is still in progress, so only a final one reads as a failure.
     val retrying = (item.body as? AgentItemBody.Error)?.willRetry == true
     val failed = !retrying && (item.state == AgentItemState.Failed || item.body is AgentItemBody.Error)
@@ -111,14 +110,22 @@ internal fun AgentActivityLine(
     }
 }
 
-/** An open warning's title. An untitled one reads "Warning", not the text's first line the details show in full. */
+/**
+ * An open warning's or error's title. An untitled one reads "Warning" or "Error", since its details show the text in
+ * full and its first line would repeat it.
+ */
 @Composable
-private fun agentWarningTitle(
+private fun agentDiagnosticTitle(
     item: AgentItem,
     title: String,
 ): String {
     val fromText = item.title.isBlank() && (title.isBlank() || title == item.text.lineSequence().firstOrNull())
-    return if (fromText) stringResource(R.string.agent_warning_title) else title
+    return when {
+        !fromText -> title
+        item.body is AgentItemBody.Error -> stringResource(R.string.agent_error_title)
+        item.body is AgentItemBody.Notice -> stringResource(R.string.agent_warning_title)
+        else -> title
+    }
 }
 
 /**
