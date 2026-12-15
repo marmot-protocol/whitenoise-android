@@ -99,8 +99,89 @@ class MessageSenderNameHeaderPerfTest {
 
         assertEquals(false, placement)
         assertEquals("dropped photo must not be measured", 0, photo.measureCalls)
-        assertEquals("dropped wrapping name must reuse its single full-width measure", 1, name.measureCalls)
+        assertEquals("dropped wrapping name must be measured once", 1, name.measureCalls)
         assertEquals(16, result.height)
+    }
+
+    @Test
+    fun wrappedNameWithSameHeightMeasuresNameOnceAndKeepsPhotoVisible() {
+        val photo = RecordingMeasurable(maxWidthPx = 16, lineHeightPx = 16, wrappedLinesAt = { 1 })
+        // Wraps to 2 lines both at full width (140px) and with photo inset (120px).
+        val name =
+            RecordingMeasurable(
+                maxWidthPx = 180,
+                lineHeightPx = 16,
+                wrappedLinesAt = { width -> if (width >= 180) 1 else 2 },
+            )
+        var placement: Boolean? = null
+        val policy =
+            senderNameWithInlinePhotoMeasurePolicy(
+                photoSize = 16.dp,
+                singleLineCandidate = true,
+                onPhotoPlacement = { placement = it },
+            )
+        val scope = FakeMeasureScope()
+        val result = with(policy) { scope.measure(listOf(photo, name), Constraints(maxWidth = 140)) }
+        result.placeChildren()
+
+        assertEquals(true, placement)
+        assertEquals("wrapped name fitting beside photo must be measured exactly once", 1, name.measureCalls)
+        assertEquals(1, photo.measureCalls)
+        assertEquals(32, result.height)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun wrappedNameWithSameHeightKeepsPhotoVisibleInRealComposeLayout() {
+        val wrappedName = "Alexandra-Montgomery III"
+        val constrainedWidth = mutableStateOf(0.dp)
+        var photoCompositions = 0
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                Column {
+                    Box(Modifier.testTag("single_line_ref")) {
+                        TestSenderHeader(displayName = wrappedName, leadingPhoto = null)
+                    }
+                    if (constrainedWidth.value > 0.dp) {
+                        Box(Modifier.width(constrainedWidth.value).testTag("wrapped_ref")) {
+                            TestSenderHeader(displayName = wrappedName, leadingPhoto = null)
+                        }
+                        Box(Modifier.width(constrainedWidth.value).testTag("wrapped_with_photo")) {
+                            TestSenderHeader(
+                                displayName = wrappedName,
+                                leadingPhoto = { size ->
+                                    photoCompositions += 1
+                                    Avatar(title = wrappedName, seed = SENDER_HEX, size = size)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        val singleBounds = composeRule.onNodeWithTag("single_line_ref").getUnclippedBoundsInRoot()
+        // At ~75% of single-line width, the long first token + short suffix wraps to 2 lines both with and without
+        // the inline photo, exercising the fallback branch in real Compose without double-measuring.
+        composeRule.runOnIdle { constrainedWidth.value = (singleBounds.width.value * 0.75f).dp }
+        composeRule.waitForIdle()
+
+        val wrappedRefHeight = nodeHeight("wrapped_ref")
+        assertTrue(
+            "reference name must wrap to multiple lines (wrapped=$wrappedRefHeight vs single=${singleBounds.height})",
+            wrappedRefHeight > singleBounds.height.value * 1.5f,
+        )
+        assertEquals(
+            "inline photo must not increase wrapped header height",
+            wrappedRefHeight,
+            nodeHeight("wrapped_with_photo"),
+            0.5f,
+        )
+        assertTrue("photo must compose beside wrapped name with equal height", photoCompositions >= 1)
+        composeRule
+            .onNode(
+                hasTestTag(SENDER_INLINE_PHOTO_TEST_TAG) and hasAnyAncestor(hasTestTag("wrapped_with_photo")),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
     }
 
     @Test
@@ -155,9 +236,12 @@ class MessageSenderNameHeaderPerfTest {
 
     @Composable
     @Suppress("FunctionNaming")
-    private fun TestSenderHeader(leadingPhoto: (@Composable (Dp) -> Unit)?) {
+    private fun TestSenderHeader(
+        leadingPhoto: (@Composable (Dp) -> Unit)?,
+        displayName: String = SENDER_NAME,
+    ) {
         MessageSenderNameHeader(
-            displayName = SENDER_NAME,
+            displayName = displayName,
             senderAccountIdHex = SENDER_HEX,
             insideBubble = true,
             bubbleContentColor = Color.Black,
@@ -201,6 +285,7 @@ class MessageSenderNameHeaderPerfTest {
         override fun maxIntrinsicHeight(width: Int): Int = minIntrinsicHeight(width)
 
         override fun measure(constraints: Constraints): Placeable {
+            check(measureCalls == 0) { "measure() may not be called multiple times on the same Measurable" }
             measureCalls += 1
             val lines = if (constraints.hasBoundedWidth) wrappedLinesAt(constraints.maxWidth) else 1
             val w =

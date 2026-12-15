@@ -144,7 +144,7 @@ private fun SenderNameWithInlinePhoto(
 /**
  * Measures [SenderNameWithInlinePhoto] with a single-line fast path: when [singleLineCandidate] fits beside the
  * photo on one line via `maxIntrinsicWidth`, no wrapped-height intrinsic probe runs. Only wrapping names compare
- * wrapped heights, reusing the full-width measurement when the photo is dropped. [onPhotoPlacement] runs only during
+ * intrinsic heights first, then measure the name once at the chosen width. [onPhotoPlacement] runs only during
  * real placement (never during intrinsic queries such as `IntrinsicSize.Max` on reply bubbles).
  */
 internal fun senderNameWithInlinePhotoMeasurePolicy(
@@ -178,10 +178,9 @@ internal fun senderNameWithInlinePhotoMeasurePolicy(
             val firstLine = name.minIntrinsicHeight(Constraints.Infinity)
             val side = minOf(maxSide, firstLine)
             val inset = side + gap
-            val fullText = name.measure(constraints)
             val fits =
                 !constraints.hasBoundedWidth ||
-                    (width > inset && name.minIntrinsicHeight(width - inset) == fullText.height)
+                    (width > inset && name.minIntrinsicHeight(width - inset) == name.minIntrinsicHeight(width))
             if (fits) {
                 val text = name.measure(constraints.offset(horizontal = -inset))
                 val image = photo.measure(Constraints.fixed(side, side))
@@ -191,6 +190,7 @@ internal fun senderNameWithInlinePhotoMeasurePolicy(
                     text.placeRelative(inset, 0)
                 }
             } else {
+                val fullText = name.measure(constraints)
                 layout(fullText.width, fullText.height) {
                     onPhotoPlacement(false)
                     fullText.placeRelative(0, 0)
