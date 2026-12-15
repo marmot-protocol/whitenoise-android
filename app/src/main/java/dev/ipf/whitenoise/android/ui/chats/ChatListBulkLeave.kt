@@ -225,6 +225,7 @@ private suspend fun executeBulkLeaveTarget(
     }
 }
 
+/** Binds bulk departure prompts to the current chat list and selection. */
 internal fun bulkLeaveCallbacks(
     controller: ChatsController,
     ui: ChatDepartureUi,
@@ -233,7 +234,7 @@ internal fun bulkLeaveCallbacks(
 ): BulkLeaveCallbacks =
     BulkLeaveCallbacks(
         prepare = controller::prepareBulkLeaveKeepHistory,
-        choose = { target, members -> chooseDepartureSuccessor(ui, target, members) },
+        choose = { target, members -> chooseDepartureSuccessor(ui, target, members, controller) },
         leave = { target, successor ->
             controller.leaveKeepHistoryFromChatList(target.groupId, successor) { stage ->
                 if (isCurrent()) ui.stages[target.groupId] = stage

@@ -8,15 +8,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
@@ -34,13 +37,14 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.GroupMemberReviewPair
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupReviewDestinationIdentity
 import dev.ipf.whitenoise.android.ui.chats.newchat.MemberReviewGroup
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEntityPickerSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerItem
+import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerRow
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.rememberChatListGroupAvatar
 import dev.ipf.whitenoise.android.ui.group.GroupAbandonmentDialog
 import dev.ipf.whitenoise.android.ui.group.GroupAbandonmentTarget
 import dev.ipf.whitenoise.android.ui.group.groupAbandonmentBatchLabel
+import dev.ipf.whitenoise.android.ui.group.showTransferAdminPicker
 import kotlinx.coroutines.CompletableDeferred
 
 /**
@@ -95,8 +99,30 @@ internal class ChatDepartureUi {
 internal class ChatDepartureDecision(
     val target: ChatDepartureTarget,
     val members: List<AppGroupMemberRecordFfi>,
+    private val controller: ChatsController? = null,
 ) {
     val answer = CompletableDeferred<AppGroupMemberRecordFfi?>()
+    private val initialGroup = controller?.groupRecordsById?.get(target.groupId)
+    private val initialRoster = controller?.memberCacheByGroup?.get(target.groupId)
+
+    /** Only later MDK projections may narrow the prepared choice. Execution still rechecks under the commit lock. */
+    fun candidates(): List<AppGroupMemberRecordFfi> {
+        val chats = controller ?: return members
+        val group = chats.groupRecordsById[target.groupId]?.takeUnless { it === initialGroup }
+        // The published revision makes the controller's existing roster snapshot observable.
+        chats.memberSnapshotsRevision
+        val roster = chats.memberCacheByGroup[target.groupId]?.takeUnless { it === initialRoster }
+        return if (group == null && roster == null) {
+            members
+        } else {
+            val actor = chats.boundAccountIdHex()
+            val current = roster?.mapTo(hashSetOf()) { it.memberIdHex.lowercase() }
+            members.filter {
+                (current == null || it.memberIdHex.lowercase() in current) &&
+                    (group == null || GroupProjector.canTransferAdminTo(group, it, actor))
+            }
+        }
+    }
 }
 
 internal class ChatDepartureActions(
@@ -289,20 +315,22 @@ internal fun departureCallbacks(
     if (request.abandon) return abandonmentDepartureCallbacks(controller, onProgress)
     return ChatDepartureCallbacks(
         controller::prepareChatListDeparture,
-        choose = { target, members -> chooseDepartureSuccessor(ui, target, members) },
+        choose = { target, members -> chooseDepartureSuccessor(ui, target, members, controller) },
         remove = { target, successor -> removeChatDepartureTarget(target, successor, controller, ui, isCurrent) },
         onProgress = onProgress,
         questionOpen = questionOpen,
     )
 }
 
+/** Waits for the choice belonging to this group and releases only its own pending decision. */
 internal suspend fun chooseDepartureSuccessor(
     ui: ChatDepartureUi,
     target: ChatDepartureTarget,
     members: List<AppGroupMemberRecordFfi>,
+    controller: ChatsController? = null,
 ): AppGroupMemberRecordFfi? {
     if (!ui.active) return null
-    val decision = ChatDepartureDecision(target, members)
+    val decision = ChatDepartureDecision(target, members, controller)
     ui.selected = members.singleOrNull()
     ui.decision = decision
     return try {
@@ -355,27 +383,37 @@ internal fun ChatDepartureSuccessor(
 ) {
     val decision = ui.decision ?: return
     val selected = ui.selected
-    if (selected == null) {
-        WhiteNoiseEntityPickerSheet(
-            title = stringResource(R.string.transfer_admin),
-            description = decision.target.title,
-            items =
-                decision.members.map {
-                    WhiteNoisePickerItem(it.memberIdHex, appState.displayName(it.memberIdHex))
-                },
-            onSelect = { id -> ui.selected = decision.members.firstOrNull { it.memberIdHex == id } },
-            onDismiss = { decision.answer.complete(null) },
-        )
+
+    /** Rejects input from a completed decision or an earlier account session. */
+    fun canChoose() = isCurrent() && ui.decision === decision && !decision.answer.isCompleted
+    if (!isCurrent() || (selected != null && selected !in decision.candidates())) {
+        LaunchedEffect(decision) { decision.answer.complete(null) }
+    } else if (selected == null) {
+        key(decision) {
+            appState.showTransferAdminPicker(
+                description = decision.target.title,
+                candidates = decision::candidates,
+                onPick = { if (canChoose()) ui.selected = it },
+                onDismiss = { decision.answer.complete(null) },
+            ) { member, index, count, pick ->
+                val hex = member.memberIdHex
+                WhiteNoisePickerRow(
+                    item = WhiteNoisePickerItem(hex, appState.displayName(hex)),
+                    index = index,
+                    count = count,
+                    checked = false,
+                    multiple = false,
+                    onSelect = { pick() },
+                    modifier = Modifier.testTag("entity.choice.$hex"),
+                )
+            }
+        }
     } else {
         val selectedName = appState.displayName(selected.memberIdHex).ifBlank { stringResource(R.string.member) }
         ConfirmDialog(
             ownerKey = decision to selected.memberIdHex,
             title = stringResource(R.string.confirm_transfer_admin_title),
-            message =
-                stringResource(
-                    R.string.confirm_sole_admin_transfer_then_leave_message,
-                    selectedName,
-                ),
+            message = stringResource(R.string.confirm_sole_admin_transfer_then_leave_message, selectedName),
             confirmLabel = stringResource(R.string.group_action_transfer_and_leave),
             destructive = true,
             confirmEnabled = isCurrent(),
@@ -393,7 +431,7 @@ internal fun ChatDepartureSuccessor(
                 )
             },
             onConfirm = {
-                if (isCurrent() && ui.decision === decision && ui.selected == selected) {
+                if (canChoose() && ui.selected == selected && selected in decision.candidates()) {
                     decision.answer.complete(selected)
                 }
             },

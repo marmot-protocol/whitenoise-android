@@ -1210,7 +1210,8 @@
     <string name="sole_admin_transfer_hint">Olet ainoa ylläpitäjä. Siirrä ylläpito, jotta voit poistua tai luopua roolista.</string>
     <string name="sole_admin_leave_blocked_title">Siirrä ylläpito ensin</string>
     <string name="sole_admin_leave_blocked_message">Olet tämän ryhmän ainoa ylläpitäjä. Siirrä ylläpito toiselle jäsenelle ennen kuin poistut.</string>
-    <string name="transfer_admin_picker_subtitle">Valitse jäsen, josta tulee ylläpitäjä. Luovut roolista heti.</string>
+    <string name="transfer_admin_picker_title">Valitse ylläpitäjä</string>
+    <string name="transfer_admin_picker_subtitle">Kun vahvistat, luovut ylläpitäjän oikeuksista.</string>
     <string name="transfer_admin_no_candidates">Ei muita jäseniä, joille ylläpidon voisi siirtää.</string>
     <string name="toast_couldnt_load_mls_state">MLS-tilaa ei voitu ladata</string>
     <string name="toast_couldnt_load_push_debug_info">Push-toimituksen tietoja ei voitu ladata</string>

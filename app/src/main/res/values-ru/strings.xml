@@ -995,7 +995,8 @@
     <string name="sole_admin_transfer_hint">Вы единственный админ. Передайте админа, чтобы выйти или сложить полномочия.</string>
     <string name="sole_admin_leave_blocked_title">Сначала передайте админа</string>
     <string name="sole_admin_leave_blocked_message">Вы единственный админ этой группы. Передайте админа другому участнику, прежде чем выйти.</string>
-    <string name="transfer_admin_picker_subtitle">Выберите участника, которого сделать админом. Вы сразу сложите полномочия.</string>
+    <string name="transfer_admin_picker_title">Выберите админа</string>
+    <string name="transfer_admin_picker_subtitle">После подтверждения вы перестанете быть админом.</string>
     <string name="transfer_admin_no_candidates">Нет других участников для передачи админа.</string>
     <string name="toast_couldnt_load_mls_state">Не удалось загрузить состояние MLS</string>
     <string name="toast_couldnt_load_push_debug_info">Не удалось загрузить сведения о доставке push</string>

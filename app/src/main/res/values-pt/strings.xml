@@ -953,7 +953,8 @@
     <string name="sole_admin_transfer_hint">Você é o único admin. Transfira o admin para sair ou renunciar.</string>
     <string name="sole_admin_leave_blocked_title">Transfira o admin primeiro</string>
     <string name="sole_admin_leave_blocked_message">Você é o único admin deste grupo. Transfira o admin para outro membro antes de sair.</string>
-    <string name="transfer_admin_picker_subtitle">Escolha um membro para tornar admin. Você renuncia imediatamente.</string>
+    <string name="transfer_admin_picker_title">Escolher admin</string>
+    <string name="transfer_admin_picker_subtitle">Ao confirmar, você deixará de ser admin.</string>
     <string name="transfer_admin_no_candidates">Nenhum outro membro para transferir o admin.</string>
     <string name="toast_couldnt_load_mls_state">Não foi possível carregar o estado MLS</string>
     <string name="toast_couldnt_load_push_debug_info">Não foi possível carregar as informações de entrega push</string>

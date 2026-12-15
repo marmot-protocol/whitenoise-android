@@ -27,6 +27,15 @@ class TransferAdminRankingTest {
         assertEquals(listOf(keyOnly), rank("DDDD", listOf(keyOnly, nyx)))
     }
 
+    /** A named member is still searchable by the entire npub or hex, including a pasted, padded key. */
+    @Test fun fullPublicKeyMatchesEvenWhenTheTitleContainsOnlyAName() {
+        val members = listOf(nora, anna, bob)
+        val npub = npubs.getValue(bob.memberIdHex)
+        assertEquals(listOf(bob), rank("  ${npub.uppercase()}  ", members))
+        assertEquals(listOf(bob), rank(bob.memberIdHex.uppercase(), members))
+        assertEquals(emptyList<AppGroupMemberRecordFfi>(), rank(npub, listOf(nora, anna)))
+    }
+
     /** An exact name beats a prefix, which beats a substring, ignoring case. */
     @Test fun exactThenPrefixThenSubstring() {
         val noraLee = member("ee", "Nora Lee", body = "r")

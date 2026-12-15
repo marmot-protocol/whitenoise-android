@@ -20,7 +20,8 @@
           "SET-009",
           "FLD-001",
           "FLD-002",
-          "FLD-010"
+          "FLD-010",
+          "CHL-027"
         ]
       },
       {
@@ -45,7 +46,9 @@
           "FLD-001",
           "FLD-002",
           "FLD-010",
-          "CHL-046"
+          "CHL-046",
+          "GRP-008",
+          "CHL-027"
         ]
       },
       {
@@ -59,6 +62,21 @@
           "FLD-002",
           "FLD-010",
           "CHL-046"
+        ]
+      },
+      {
+        "surface": "MutableState<String>.showEntityPickerSheet",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseEntityPickerSheet.kt",
+        "anchor": "fun MutableState<String>.showEntityPickerSheet(",
+        "test_ids": [
+          "FIND-008",
+          "SET-009",
+          "FLD-001",
+          "FLD-002",
+          "FLD-010",
+          "CHL-046",
+          "GRP-008",
+          "CHL-027"
         ]
       }
     ],
@@ -80,7 +98,9 @@
         "test_ids": [
           "SET-009",
           "FLD-001",
-          "FLD-002"
+          "FLD-002",
+          "GRP-008",
+          "CHL-027"
         ]
       },
       {
