@@ -180,6 +180,7 @@ private fun ProfileKeyRoutes(
     val isolated =
         remember(context) {
             object : ContextWrapper(context) {
+                /** Suppress clipboard access while exercising the copy gesture. */
                 override fun getSystemService(name: String): Any? {
                     if (name == Context.CLIPBOARD_SERVICE) return null
                     return super.getSystemService(name)
@@ -255,10 +256,12 @@ internal class SettingsRecording(
         }
     }
 
+    /** Resolve labels in the app locale used for the recording. */
     fun string(
         @StringRes id: Int,
     ): String = instrumentation.targetContext.getString(id)
 
+    /** Find a visible control by its localized text. */
     fun text(
         @StringRes id: Int,
     ): BySelector = By.text(string(id))
@@ -272,11 +275,13 @@ internal class SettingsRecording(
         return (width * if (rtl) 1f - fraction else fraction).toInt()
     }
 
+    /** Wait for the requested control across activity and dialog windows. */
     fun find(selector: BySelector) =
         checkNotNull(device.wait(Until.findObject(selector), TIMEOUT_MS)) {
             "Missing $selector"
         }
 
+    /** Resolve the current node after each layout change before clicking. */
     fun tap(selector: BySelector) = find(selector).click()
 
     /** Recheck the target after settling so a transient match cannot advance the test. */

@@ -109,6 +109,7 @@ class SpeechChoicePageTransitionTest {
         }
     }
 
+    /** A disabled transition must make the new page accessible on its first frame. */
     @Test
     fun motionDisabledExposesTheDestinationWithoutWaitingForTheFade() {
         mountDialog(mutableStateOf(false), onPreset = {}, onDismiss = {}, motion = false)

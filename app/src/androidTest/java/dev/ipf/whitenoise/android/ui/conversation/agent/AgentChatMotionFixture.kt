@@ -255,6 +255,7 @@ internal class AgentChatMotionFixture(
         return AgentOverview(sessionItem, body, AgentStatus.Idle)
     }
 
+    /** Give a tool or turn a stable ID while its content changes. */
     private fun item(
         id: String,
         body: AgentItemBody,

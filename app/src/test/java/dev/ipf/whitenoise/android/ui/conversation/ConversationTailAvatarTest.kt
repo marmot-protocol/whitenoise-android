@@ -49,6 +49,7 @@ class ConversationTailAvatarTest {
     private lateinit var entrance: ConversationTailEntrance
     private var clicked: String? = null
 
+    /** Check painted pixels and input ownership while a new message continues the same sender run. */
     @Test
     fun singleAvatarStaysPaintedAtTheTailBeforePinAndThroughoutTheEntrance() {
         setTimeline(continuesRun = true)
@@ -74,6 +75,7 @@ class ConversationTailAvatarTest {
         assertEquals("arrival", clicked)
     }
 
+    /** A different sender has no existing tail avatar to hold in place. */
     @Test
     fun firstAvatarOfANewRunEntersWithItsOwnBubble() {
         setTimeline(continuesRun = false)
@@ -86,6 +88,7 @@ class ConversationTailAvatarTest {
         assertEquals(start - distance, avatarTop(), 1f)
     }
 
+    /** An oversized arrival must release avatar compensation when the viewport switches anchors. */
     @Test
     fun tallArrivalDropsThePendingAvatarOffsetWhenReadingStartTakesOver() {
         setTimeline(continuesRun = true)
@@ -98,6 +101,7 @@ class ConversationTailAvatarTest {
         }
     }
 
+    /** Drive a reversed timeline with exactly one actionable avatar. */
     private fun setTimeline(continuesRun: Boolean) {
         composeRule.setContent {
             list = rememberLazyListState()
@@ -151,6 +155,7 @@ class ConversationTailAvatarTest {
         composeRule.waitForIdle()
     }
 
+    /** Observe the first layout after arrival, before pinning the newest row. */
     private fun append() {
         composeRule.runOnUiThread {
             rows = listOf("arrival") + rows
@@ -160,6 +165,7 @@ class ConversationTailAvatarTest {
         composeRule.waitForIdle()
     }
 
+    /** Apply the follow request in a separate frame to expose transient avatar loss. */
     private fun pinTail() {
         composeRule.runOnIdle {
             followed = rows.first()
@@ -169,12 +175,15 @@ class ConversationTailAvatarTest {
     }
 
     // Exactly one clickable avatar. Read its painted location independently of its row's bounds.
+
+    /** Measure the only clickable avatar independently of its row bounds. */
     private fun avatarTop() =
         composeRule
             .onNode(hasClickAction())
             .fetchSemanticsNode()
             .positionInRoot.y
 
+    /** Sample the avatar interior to detect a transparent frame at the expected location. */
     private fun avatarPixel(top: Float): Int {
         val node = composeRule.onNodeWithTag("timeline")
         val y = (top - node.fetchSemanticsNode().positionInRoot.y).toInt() + 15

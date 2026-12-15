@@ -251,6 +251,7 @@ class AgentChatMotionDeviceTest {
         assertTrue("The clipped chip must move into view. $before became $after", after.width() > before.width())
     }
 
+    /** Look up the node again after every page change so a stale popup cannot supply its bounds. */
     private fun node(selector: BySelector): UiObject2 {
         val result = device.wait(Until.findObject(selector), TIMEOUT_MS)
         return checkNotNull(result) { "Missing $selector" }
@@ -262,6 +263,7 @@ class AgentChatMotionDeviceTest {
         settle()
     }
 
+    /** Leave a stable endpoint in the recording before the next gesture. */
     private fun settle() = SystemClock.sleep(HOLD_MS)
 
     /** Mark the gesture beside the input event so lookup time stays outside the transition. */

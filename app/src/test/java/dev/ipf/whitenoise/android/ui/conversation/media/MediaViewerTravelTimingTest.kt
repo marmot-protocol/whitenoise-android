@@ -18,6 +18,7 @@ class MediaViewerTravelTimingTest {
     private val fitted = Rect(0f, 660f, 1080f, 1740f)
     private val travel = fitted.width - source.width
 
+    /** Replay the sample gap seen on cold open and bound the skipped distance. */
     @Test
     fun openingSpreadsTravelAcrossSixtyHertzFrames() {
         val frames = sample(closing = false, durationMillis = APP_MOTION_OPEN_MILLIS)
@@ -28,6 +29,7 @@ class MediaViewerTravelTimingTest {
         assertTrue("Two missing samples must not skip the opening", frames[4].width - frames[1].width < travel / 5)
     }
 
+    /** Check both the normal return and the missing second sample seen in the recording. */
     @Test
     fun closingSpreadsTravelAcrossSixtyHertzFrames() {
         val frames = sample(closing = true, durationMillis = APP_MOTION_CLOSE_MILLIS)
@@ -38,6 +40,7 @@ class MediaViewerTravelTimingTest {
         assertTrue("One missing sample must not skip the return", frames[1].width - frames[3].width < travel / 5)
     }
 
+    /** Evaluate the production curve and bounds at display intervals including the final frame. */
     private fun sample(
         closing: Boolean,
         durationMillis: Int,
@@ -53,6 +56,7 @@ class MediaViewerTravelTimingTest {
         }
     }
 
+    /** Bound simultaneous travel of the top edge and width relative to the measured endpoints. */
     private fun assertSmoothSteps(
         frames: List<Rect>,
         direction: Float,

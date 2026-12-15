@@ -34,10 +34,13 @@ import org.robolectric.annotation.Config
 class EmojiPickerViewportTest {
     @get:Rule val rule = createComposeRule()
 
+    /** Loading the remaining categories must preserve visible narrow-screen tab positions. */
     @Test fun delayedCatalogKeepsScrollableTabsInPlace() = checkTabs(360.dp, LayoutDirection.Ltr)
 
+    /** A wide right-to-left rail must reserve space for categories that arrive later. */
     @Test fun delayedCatalogKeepsDistributedTabsInPlaceInRtl() = checkTabs(760.dp, LayoutDirection.Rtl)
 
+    /** Compare each existing tab on both sides of the catalog update. */
     private fun checkTabs(
         width: Dp,
         direction: LayoutDirection,
@@ -69,6 +72,7 @@ class EmojiPickerViewportTest {
         assertEquals(before, initial.map { bounds(emojiPickerCategoryTestTag(it)) })
     }
 
+    /** The picker must keep its browse bounds while the keyboard releases excess height. */
     @Test fun closingSearchKeepsTheSameGridViewportAndRailEvenBeforeTheHostShrinks() {
         val height = mutableStateOf(320.dp)
         rule.setContent {
@@ -100,6 +104,7 @@ class EmojiPickerViewportTest {
         }
     }
 
+    /** Use visible root coordinates so a displaced or hidden control fails the comparison. */
     private fun bounds(tag: String) =
         rule
             .onNodeWithTag(tag)

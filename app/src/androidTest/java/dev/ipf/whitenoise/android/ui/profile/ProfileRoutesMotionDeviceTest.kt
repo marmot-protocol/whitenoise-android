@@ -230,6 +230,7 @@ private fun recordingGroups() =
         PersonSharedGroupRow("birds", "Bird sightings"),
     )
 
+/** Keep a single local identity across the profile and shared group pages. */
 private fun recordingContact() =
     PersonProfilePresentation(
         title = "Briar",

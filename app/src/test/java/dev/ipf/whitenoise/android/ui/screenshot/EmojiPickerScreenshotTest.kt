@@ -485,6 +485,7 @@ class EmojiPickerScreenshotTest : ShotsComposeTest() {
         return Rect(bounds.left.value, bounds.top.value, bounds.right.value, bounds.bottom.value)
     }
 
+    /** Scope geometry to the intended layer when search and browse are both composed. */
     private fun boundsOfTag(
         tag: String,
         useUnmergedTree: Boolean = true,

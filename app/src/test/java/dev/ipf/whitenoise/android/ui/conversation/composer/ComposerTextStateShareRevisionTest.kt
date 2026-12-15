@@ -22,6 +22,7 @@ class ComposerTextStateShareRevisionTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    /** Reentering the edit must preserve both immediate keystrokes and the original draft selection. */
     @Test
     fun tapPrefillsBeforeCompositionAndFallbackPreservesTypingAndOriginalDraft() {
         val original = TextFieldValue("old draft", TextRange(1, 4))

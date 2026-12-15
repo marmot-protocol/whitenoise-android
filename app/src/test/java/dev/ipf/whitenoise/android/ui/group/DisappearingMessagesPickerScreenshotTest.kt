@@ -120,6 +120,7 @@ class DisappearingMessagesPickerScreenshotTest : ShotsRobolectricTest() {
         assertTrue(!dismissed)
     }
 
+    /** Each direction must hide actions while the other timer page is still visible. */
     @Test fun customAndPresetActionsStayHiddenUntilTheirPageAppears() {
         composeRule.setContent {
             Themed(dark = true, amoled = false) {

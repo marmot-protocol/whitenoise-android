@@ -102,6 +102,7 @@ class AgentSelectorPopupExitTest {
         rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG, useUnmergedTree = true).assertDoesNotExist()
     }
 
+    /** A second tap during page entry must not activate a still invisible setting. */
     @Test fun incomingOptionIgnoresTapsUntilItsFadeRevealsIt() {
         val expanded = mutableStateOf(true)
         var chosen: String? = null

@@ -288,6 +288,37 @@ class ComposerEditStartCoverageTest {
         assertEquals(0f, state.effectiveLiftPx(back, 600f), 0f)
     }
 
+    /** A withdrawn target during settlement must not cause the editor to fall away from the held dock. */
+    @Test
+    fun backDuringSettleKeepsThePinnedDockUntilTheLiveInsetCatchesUp() {
+        val rising = EditImeMetrics(44, 220, 0, null)
+        val ime = mutableStateOf(rising)
+        val progress = Animatable(0f)
+        val state = EditFlightImeState(imeCoupled = true)
+        var finished = false
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LaunchedEffect(Unit) {
+                runUnifiedEditFlight(progress, state) { ime.value }
+                finished = true
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(240)
+        assertEquals(1f, progress.value, 0f)
+        composeRule.publishEditMotionState { ime.value = rising.copy(imeTargetBottomPx = 0) }
+        composeRule.mainClock.advanceTimeBy(80)
+        composeRule.runOnIdle {
+            assertFalse(finished)
+            assertEquals(176f, state.effectiveLiftPx(ime.value, 600f), 0f)
+        }
+        composeRule.publishEditMotionState { ime.value = rising.copy(imeBottomPx = 220) }
+        composeRule.mainClock.advanceTimeBy(48)
+        composeRule.runOnIdle {
+            assertTrue(finished)
+            assertEquals(0f, state.effectiveLiftPx(ime.value, 600f), 0f)
+        }
+    }
+
     /** A single inset update can replace the whole rising animation during the flight. */
     @Test
     fun coldKeyboardSnappingToDockKeepsTheBubbleAboveTheLiveEdge() {

@@ -189,6 +189,7 @@ class ConversationGestureMotionDeviceTest {
         }
     }
 
+    /** Wait for a live accessibility node before measuring a gesture origin. */
     private fun node(selector: BySelector): UiObject2 {
         val result = device.wait(Until.findObject(selector), GESTURE_WAIT_MS)
         return checkNotNull(result) { "Missing $selector" }
@@ -373,8 +374,10 @@ private class GestureTranscript(
         viewport.value = snapshot
     }
 
+    /** Only measured viewports count as evidence that a scroll has landed. */
     override fun onWrite(write: ConversationScrollWriteEvidence) = Unit
 
+    /** Require an observed viewport before comparing row offsets. */
     fun latest(): ConversationViewportEvidence = checkNotNull(viewport.value)
 
     /** Wait for the last message to reach the pinned edge before measuring the next gesture. */

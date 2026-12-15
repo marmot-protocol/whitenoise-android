@@ -285,6 +285,7 @@ internal class GroupActions(
     private val scene: SettingsRecording,
     val mark: (String) -> Unit,
 ) {
+    /** Match the translated picker label in the target application. */
     fun text(
         @StringRes id: Int,
     ): BySelector = scene.text(id)
@@ -311,6 +312,7 @@ internal class GroupActions(
         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
     }
 
+    /** Start the recording interval on the tap that launches the timer sheet. */
     fun openTimer() = tap("open", By.res(LAUNCHER))
 
     /** Bring the custom option into view on short screens before opening it. */
