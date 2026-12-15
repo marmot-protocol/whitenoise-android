@@ -3,6 +3,8 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,7 +36,6 @@ import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
 import dev.ipf.whitenoise.android.ui.common.APP_MOTION_CLOSE_MILLIS
 import dev.ipf.whitenoise.android.ui.common.APP_MOTION_OPEN_MILLIS
-import dev.ipf.whitenoise.android.ui.common.AppMotionOpenEasing
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMessageMetrics
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationMotionEnabled
 import kotlinx.coroutines.coroutineScope
@@ -45,6 +46,18 @@ import kotlin.math.roundToInt
 private const val MAX_REGISTERED_MEDIA_THUMBNAILS = 128
 private const val MEDIA_OPEN_MILLIS = APP_MOTION_OPEN_MILLIS
 internal const val MEDIA_CLOSE_MILLIS = APP_MOTION_CLOSE_MILLIS
+
+// Spread the large change in photo size across the flight. Both directions start and land at rest.
+private val MediaViewerTravelEasing = CubicBezierEasing(0.25f, 0f, 0.6f, 1f)
+
+/** Reversing an opening still covers only the distance already travelled. */
+internal fun mediaViewerTravelTween(
+    closing: Boolean,
+    remaining: Float,
+): TweenSpec<Float> {
+    val baseMillis = if (closing) MEDIA_CLOSE_MILLIS else MEDIA_OPEN_MILLIS
+    return tween((baseMillis * remaining).roundToInt(), easing = MediaViewerTravelEasing)
+}
 
 /** Visible, already drawn pixels only. No media reads, decodes or saved state. */
 internal class MediaViewerThumbnailRegistry {
@@ -415,13 +428,7 @@ internal suspend fun animateMediaViewerMotion(
                 if (sourceAvailable()) {
                     val target = if (closing) 0f else 1f
                     val remaining = abs(target - progress.value).coerceIn(0f, 1f)
-                    val baseMillis = if (closing) MEDIA_CLOSE_MILLIS else MEDIA_OPEN_MILLIS
-                    val durationMillis = (baseMillis * remaining).roundToInt()
-                    // The return lands in its thumbnail, so it settles like an opening instead of arriving at speed.
-                    progress.animateTo(
-                        target,
-                        tween(durationMillis, easing = AppMotionOpenEasing),
-                    )
+                    progress.animateTo(target, mediaViewerTravelTween(closing, remaining))
                 } else {
                     sourceLost = true
                 }
