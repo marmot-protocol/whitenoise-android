@@ -292,7 +292,7 @@ class ComposerEditStartCoverageTest {
             text = "Edit me without waiting",
             layout = layout,
             frameBoundsOnScreen = frame,
-            textBoundsOnScreen = Rect(132f, 128f, 328f, 182f),
+            textBoundsOnScreen = Rect(frame.left + 12f, frame.top + 8f, frame.right - 12f, frame.bottom - 8f),
             fill = Color(0xFF2B6CB0),
             contentColor = Color.White,
             borderColor = Color.Transparent,
