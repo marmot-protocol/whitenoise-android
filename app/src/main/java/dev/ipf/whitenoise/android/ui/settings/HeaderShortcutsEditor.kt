@@ -35,6 +35,8 @@ import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 /**
  * The account and chat editor of the header shortcut list: Default follows the parent list, and checking or
  * unchecking a shortcut starts this level's own list from the one shown. The choice is saved once, when it closes.
+ * Without a usable speech engine Read aloud is offered only while the shown list has it, as on the device page, and
+ * a hidden Read aloud stays in the list.
  */
 internal object HeaderShortcutsEditor : ScopedSettingEditor<List<HeaderShortcut>> {
     @Composable
@@ -77,7 +79,7 @@ private fun HeaderShortcutsDialog(request: ScopedSettingEditRequest<List<HeaderS
                     accessibilityLabel = defaultSpoken,
                     trailing = { ScopedSourceIcon(parent.source, muted, Modifier.clearAndSetSemantics {}) },
                 )
-                HeaderShortcut.entries.forEach { shortcut ->
+                offeredHeaderShortcuts(shown, request.appState?.ttsCanOfferPlayback ?: true).forEach { shortcut ->
                     val row = headerShortcutRow(shortcut)
                     WhiteNoiseDialogToggleRow(
                         title = stringResource(row.titleRes),

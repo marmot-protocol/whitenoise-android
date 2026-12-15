@@ -102,6 +102,18 @@ class ChatHeaderSettingsScreenTest {
         assertEquals(listOf(HeaderShortcut.ReadAloud), toggled)
     }
 
+    /** The account and chat editors offer the same list: Read aloud needs a speech engine unless already checked. */
+    @Test fun editorsOfferReadAloudLikeTheDevicePage() {
+        val withoutReadAloud = HeaderShortcut.entries - HeaderShortcut.ReadAloud
+        assertEquals(HeaderShortcut.entries, offeredHeaderShortcuts(emptyList(), readAloudAvailable = true))
+        val searchOnly = listOf(HeaderShortcut.Search)
+        assertEquals(withoutReadAloud, offeredHeaderShortcuts(searchOnly, readAloudAvailable = false))
+        assertEquals(
+            HeaderShortcut.entries,
+            offeredHeaderShortcuts(listOf(HeaderShortcut.ReadAloud), readAloudAvailable = false),
+        )
+    }
+
     /** Mounts the stateless screen under controlled theme, direction, text scale and chosen shortcuts. */
     private fun screen(
         name: String,

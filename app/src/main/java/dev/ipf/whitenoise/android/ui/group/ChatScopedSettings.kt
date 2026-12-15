@@ -82,6 +82,7 @@ private fun <T : Any> ChatSettingPicker(
             parent = appState.settingChatParent(spec.key, accountRef),
             onDismiss = onDismiss,
             onSelect = { appState.updateSettingInChat(spec.key, groupIdHex, it, accountRef) },
+            appState = appState,
         ),
     )
 }

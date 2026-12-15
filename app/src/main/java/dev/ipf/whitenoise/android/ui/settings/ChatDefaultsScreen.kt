@@ -117,6 +117,7 @@ private fun <T : Any> AccountSettingPicker(
             parent = appState.settingForDevice(spec.key),
             onDismiss = onDismiss,
             onSelect = { appState.updateSettingForAccount(spec.key, it, accountRef) },
+            appState = appState,
         ),
     )
 }

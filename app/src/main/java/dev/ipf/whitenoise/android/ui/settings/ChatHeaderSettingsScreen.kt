@@ -53,10 +53,7 @@ internal fun ChatHeaderSettingsContent(
     onBack: () -> Unit,
     readAloudAvailable: Boolean = true,
 ) {
-    val offered =
-        HeaderShortcut.entries.filter {
-            it != HeaderShortcut.ReadAloud || readAloudAvailable || it in shortcuts
-        }
+    val offered = offeredHeaderShortcuts(shortcuts, readAloudAvailable)
     val orderingHint = stringResource(R.string.header_shortcuts_hint)
     SettingsScaffold(title = stringResource(R.string.header_shortcuts_title), onBack = onBack) {
         SettingsList {
@@ -137,3 +134,12 @@ internal fun headerShortcutRow(shortcut: HeaderShortcut): HeaderShortcutRow =
                 R.drawable.ic_ai_agents,
             )
     }
+
+/** The shortcuts a list editor offers: without a usable speech engine, Read aloud only while [shown] has it. */
+internal fun offeredHeaderShortcuts(
+    shown: List<HeaderShortcut>,
+    readAloudAvailable: Boolean,
+): List<HeaderShortcut> {
+    val readAloudOffered = readAloudAvailable || HeaderShortcut.ReadAloud in shown
+    return HeaderShortcut.entries.filter { it != HeaderShortcut.ReadAloud || readAloudOffered }
+}
