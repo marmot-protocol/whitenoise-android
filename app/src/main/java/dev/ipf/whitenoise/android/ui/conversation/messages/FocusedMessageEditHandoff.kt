@@ -183,9 +183,14 @@ internal fun rememberMessageEditHandoff(
                     fallbackHorizontalPx = fallbackHorizontalPx,
                     fallbackVerticalPx = fallbackVerticalPx,
                 )
-            if (editMotion == null || source == null || messageActions.isEditingThisMessage) {
+            if (editMotion == null || messageActions.isEditingThisMessage) {
                 false
-            } else if (editMotion.start(source) && messageActions.beginEdit(closeMenu = false)) {
+            } else if (!editMotion.enabled && editMotion.onEditStarted != null) {
+                // Commit the selected draft and Edit controls together, before the popup uncovers them.
+                messageActions.beginEdit(closeMenu = false).also { accepted ->
+                    if (accepted) editMotion.onEditStarted?.invoke()
+                }
+            } else if (source != null && editMotion.start(source) && messageActions.beginEdit(closeMenu = false)) {
                 editMotion.onEditStarted?.invoke()
                 true
             } else {

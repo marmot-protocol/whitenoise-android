@@ -24,10 +24,10 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -37,6 +37,7 @@ import dev.ipf.whitenoise.android.ui.common.LocalWindowFolds
 import dev.ipf.whitenoise.android.ui.common.LocalWindowLayout
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerEmojiPickerFallbackHeight
 import dev.ipf.whitenoise.android.ui.conversation.composer.composerImePaneHeightMemory
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -48,8 +49,9 @@ import kotlin.math.roundToInt
 
 internal const val EDIT_SURFACE_ALIGN_TOLERANCE_PX = 2f
 internal const val EDIT_IME_SETTLE_TAIL_MILLIS = 350L
+private const val EDIT_IME_START_BUDGET_MILLIS = 112L
 private const val EDIT_DOCK_ADJUST_MILLIS = 96
-private const val EDIT_ESTIMATE_LIMIT = 0.45f
+private const val EDIT_ESTIMATE_LIMIT = 0.58f
 private const val EDIT_PROJECTION_RELEASE_MILLIS = 110
 private const val EDIT_MAX_SCALED_FLIGHT_MILLIS = 10_000L
 private val EditGlide = CubicBezierEasing(0.25f, 0f, 0.35f, 1f)
@@ -279,6 +281,27 @@ internal fun editShellAlpha(progress: Float): Float {
 internal fun editBackdropPresence(p: Float): Float = (1f - p / EDIT_COMPOSER_REVEAL_START).coerceIn(0f, 1f)
 
 /**
+ * While the activity submits its first picture, let Android announce the keyboard target.
+ * One bounded window covers both a warm and cold show request. A physical keyboard or an
+ * already visible IME needs only the picture. Never suspend the animation once it moves.
+ */
+internal suspend fun BubbleFrameHandoff.awaitEditStart(
+    state: EditFlightImeState,
+    readMetrics: () -> EditImeMetrics,
+) = coroutineScope {
+    val keyboard =
+        launch(start = CoroutineStart.UNDISPATCHED) {
+            if (state.imeCoupled) {
+                withTimeoutOrNull(EDIT_IME_START_BUDGET_MILLIS) {
+                    snapshotFlow(readMetrics).first { it.imeVisible || it.imeTargetBottomPx > it.navBottomPx }
+                }
+            }
+        }
+    awaitRelease()
+    keyboard.join()
+}
+
+/**
  * The popup and both axes share one short flight. Keyboard delivery can change the landing point,
  * but it cannot delay the start or trigger another flight. The editor takes input throughout settlement.
  */
@@ -350,13 +373,9 @@ internal data class ResolvedEditTargets(
  * composer surface so targets stay stable while the composer layer itself is transformed.
  */
 internal class EditDestinationCache {
-    var surface: Rect? = null
-    var editor: Rect? = null
-    var viewport: Rect? = null
-    private var editorOffset: Offset? = null
-    private var editorSize: Size? = null
-    private var viewportOffset: Offset? = null
-    private var viewportSize: Size? = null
+    private var surface: Rect? = null
+    private var editorLocal: Rect? = null
+    private var viewportLocal: Rect? = null
     val shellPath = Path()
     val borderPath = Path()
     private var cachedDestLayout: TextLayoutResult? = null
@@ -382,59 +401,29 @@ internal class EditDestinationCache {
         sendMotion: ComposerSendMotion,
         editorViewport: LayoutCoordinates?,
         source: ComposerEditSource,
-        surfaceTransformed: Boolean,
     ): ResolvedEditTargets {
-        val anchorBounds = surfaceAnchor?.screenBounds()
-        val transformed = anchorBounds != null && surfaceTransformed
-        val destSurface =
-            anchorBounds ?: sendMotion.sourceSurface?.screenBounds() ?: surface ?: source.frameBoundsOnScreen
-        val destEditor = resolveEditor(destSurface, sendMotion.sourceEditor?.screenBounds(), transformed)
-        val destViewport = resolveViewport(destSurface, editorViewport?.screenBounds(), destEditor, transformed)
+        val pill = sendMotion.sourceSurface
+        val destSurface = surfaceAnchor?.screenBounds() ?: pill?.screenBounds() ?: surface ?: source.frameBoundsOnScreen
         surface = destSurface
-        editor = destEditor
-        viewport = destViewport
-        return ResolvedEditTargets(destSurface, destEditor, destViewport)
+        // Both children share the pill layer. Its translation and scale cancel in local coordinates.
+        // Read through the last frame since wrapping, scroll and pill height can change after reveal.
+        val viewport = pill.childBounds(editorViewport) ?: viewportLocal
+        val editor = pill.childBounds(sendMotion.sourceEditor) ?: editorLocal
+        viewportLocal = viewport
+        editorLocal = editor
+        val visible = viewport?.translate(destSurface.topLeft)
+        val text = editor?.translate(destSurface.topLeft) ?: visible ?: destSurface
+        return ResolvedEditTargets(destSurface, text, visible ?: text)
     }
 
-    /** Uses the live editor bounds when the surface is untransformed, else the remembered offset from the surface. */
-    private fun resolveEditor(
-        destSurface: Rect,
-        rawEditor: Rect?,
-        surfaceTransformed: Boolean,
-    ): Rect {
-        if (!surfaceTransformed && rawEditor != null) {
-            editorOffset = rawEditor.topLeft - destSurface.topLeft
-            editorSize = rawEditor.size
-            return rawEditor
+    /** Ignore a child being detached or moved to another window during a composer replacement. */
+    private fun LayoutCoordinates?.childBounds(child: LayoutCoordinates?): Rect? {
+        val valid = child?.takeIf { it.isAttached && it.size.width > 0 && it.size.height > 0 }
+        if (this?.isAttached != true || valid == null || findRootCoordinates() !== valid.findRootCoordinates()) {
+            return null
         }
-        val offset = editorOffset
-        val size = editorSize
-        return if (offset != null && size != null) {
-            Rect(destSurface.topLeft + offset, size)
-        } else {
-            rawEditor ?: editor ?: destSurface
-        }
-    }
-
-    /** Uses the live viewport bounds when the surface is untransformed, else the remembered offset from the surface. */
-    private fun resolveViewport(
-        destSurface: Rect,
-        rawViewport: Rect?,
-        fallbackEditor: Rect,
-        surfaceTransformed: Boolean,
-    ): Rect {
-        if (!surfaceTransformed && rawViewport != null) {
-            viewportOffset = rawViewport.topLeft - destSurface.topLeft
-            viewportSize = rawViewport.size
-            return rawViewport
-        }
-        val offset = viewportOffset
-        val size = viewportSize
-        return if (offset != null && size != null) {
-            Rect(destSurface.topLeft + offset, size)
-        } else {
-            rawViewport ?: viewport ?: fallbackEditor
-        }
+        val origin = localPositionOf(valid, Offset.Zero)
+        return if (origin.x.isFinite() && origin.y.isFinite()) Rect(origin, valid.size.toSize()) else null
     }
 
     /** Caches whether source and destination layouts wrap identically, so one layout can be drawn throughout. */

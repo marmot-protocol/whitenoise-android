@@ -298,6 +298,8 @@ class ComposerEditMotionTest {
         composeRule.mainClock.advanceTimeBy(COMPOSER_EDIT_MOTION_MILLIS + 32L)
         composeRule.waitForIdle()
         composeRule.onRoot().captureToImage()
+        assertTrue("Keyboard projection is still needed", editMotion.flight != null)
+        assertFalse("The native editor must already own the text", editMotion.hidesEditorText)
         val releaseStartIndex = observed.size - 1
         // Step frame-by-frame across the 350 ms tail wait + 110 ms smooth release until clear.
         stepUntilFlightClears(editMotion, maxSteps = 50)
@@ -371,12 +373,12 @@ class ComposerEditMotionTest {
     ) {
         repeat(maxSteps) {
             composeRule.waitForIdle()
-            if (!editMotion.hidesEditorText) return
+            if (editMotion.flight == null) return
             composeRule.onRoot().captureToImage()
             composeRule.mainClock.advanceTimeBy(16)
         }
         composeRule.waitForIdle()
-        assertFalse("Flight must clear within stepped budget", editMotion.hidesEditorText)
+        assertTrue("Flight must clear within stepped budget", editMotion.flight == null)
     }
 
     /** Lands the keyboard and asserts the last drawn frame matches the raised composer within alignment tolerance. */

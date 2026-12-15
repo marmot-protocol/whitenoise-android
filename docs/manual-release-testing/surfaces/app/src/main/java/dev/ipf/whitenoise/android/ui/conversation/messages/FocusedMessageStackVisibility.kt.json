@@ -11,6 +11,15 @@
           "MSG-004",
           "MSG-007"
         ]
+      },
+      {
+        "surface": "Modifier.focusedChromeMotion",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageStackVisibility.kt",
+        "anchor": "fun Modifier.focusedChromeMotion(",
+        "test_ids": [
+          "MSG-004",
+          "MSG-007"
+        ]
       }
     ]
   },

@@ -151,8 +151,10 @@ private class ComposerEditSurfaceHandoffNode(
 }
 
 private data object ComposerEditTextHandoffElement : ModifierNodeElement<ComposerEditTextHandoffNode>() {
+    /** Install a draw-only filter without replacing the input session. */
     override fun create(): ComposerEditTextHandoffNode = ComposerEditTextHandoffNode()
 
+    /** All state comes from the current host at draw time. */
     override fun update(node: ComposerEditTextHandoffNode) = Unit
 
     override fun InspectorInfo.inspectableProperties() {

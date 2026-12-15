@@ -1624,7 +1624,7 @@ internal fun ComposerBar(
                                     preserveComposerEditingLayout,
                             sendAccessoryContent =
                                 if (editingMessageId != null) {
-                                    { ComposerEditPill(onCancelEdit = onCancelEdit) }
+                                    { ComposerEditPill({ textState.cancelEdit(editingMessageId, onCancelEdit) }) }
                                 } else {
                                     null
                                 },

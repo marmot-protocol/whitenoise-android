@@ -65,7 +65,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
-import dev.ipf.whitenoise.android.ui.conversation.LocalComposerEditMotion
 import dev.ipf.whitenoise.android.ui.design.KeyboardSafePopup
 import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
 import dev.ipf.whitenoise.android.ui.design.rememberPopupSurfaceMotion
@@ -354,7 +353,6 @@ private fun FocusedActionMenuSlot(
     onShowingAllChange: (Boolean) -> Unit,
     scrollState: androidx.compose.foundation.ScrollState,
 ) {
-    val editMotion = LocalComposerEditMotion.current
     Box(
         modifier =
             modifier
@@ -363,8 +361,6 @@ private fun FocusedActionMenuSlot(
                     presence = presence,
                     mine = mine,
                     aboveBubble = false,
-                    layoutDirection = LocalLayoutDirection.current,
-                    editHandoffAlpha = { editMotion?.popupChromeAlpha() ?: 0f },
                 ).testTag(FOCUSED_ACTION_MENU_SCROLL_TEST_TAG),
     ) {
         FocusedActionMenu(
@@ -392,7 +388,6 @@ private fun FocusedMenuReactions(
     onReactionOrigin: ((String, androidx.compose.ui.geometry.Rect) -> Unit)?,
     onMoreReactions: () -> Unit,
 ) {
-    val editMotion = LocalComposerEditMotion.current
     Box(
         modifier
             .focusedChromeMotion(
@@ -400,8 +395,6 @@ private fun FocusedMenuReactions(
                 presence = motion.presence,
                 mine = mine,
                 aboveBubble = true,
-                layoutDirection = LocalLayoutDirection.current,
-                editHandoffAlpha = { editMotion?.popupChromeAlpha() ?: 0f },
             ),
     ) {
         FocusedReactionRail(

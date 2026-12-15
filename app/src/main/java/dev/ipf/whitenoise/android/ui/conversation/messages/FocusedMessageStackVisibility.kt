@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Density
@@ -21,6 +22,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.diagnostics.PerformanceInteraction
 import dev.ipf.whitenoise.android.ui.common.interactionUsefulDraw
+import dev.ipf.whitenoise.android.ui.conversation.LocalComposerEditMotion
 import kotlinx.coroutines.delay
 
 private const val MENU_KEYBOARD_HIDE_TIMEOUT_MILLIS = 1_500L
@@ -124,25 +126,61 @@ internal fun focusedChromeEdgeOffset(
     return Offset(dx, dy)
 }
 
-/** Emerges the reaction rail and action panel locked to the travelling bubble on one unified motion. */
+/**
+ * The popup can still show its previous frame when the activity advances. Ease the
+ * departing controls toward the landing edges over their shorter fade, leaving the
+ * bubble room to move in that interval without adding another animation clock.
+ */
+internal fun editChromeVerticalProgress(alpha: Float): Float = 1f - alpha * alpha
+
+/**
+ * Keep the fading controls outside both this popup preview and the projected edit bubble.
+ * The approaching edge pushes its control away. The other control stays on its own side
+ * of the preview so it cannot cross a bubble still drawing in the previous position.
+ */
+internal fun Rect.editChromeEdgeOffset(
+    flight: Rect,
+    mine: Boolean,
+    aboveBubble: Boolean,
+    layoutDirection: LayoutDirection,
+    partingPx: Float,
+): Offset {
+    val alignRight = mine == (layoutDirection == LayoutDirection.Ltr)
+    val dx = if (alignRight) flight.right - right else flight.left - left
+    val dy =
+        if (aboveBubble) {
+            minOf(0f, flight.top - top) - partingPx
+        } else {
+            maxOf(0f, flight.bottom - bottom) + partingPx
+        }
+    return Offset(dx, dy)
+}
+
+/** Place the rail and action panel against the bubble in the window currently drawing it. */
+@Composable
 internal fun Modifier.focusedChromeMotion(
     lift: FocusedMessageLift,
     presence: State<Float>,
     mine: Boolean,
     aboveBubble: Boolean,
-    layoutDirection: LayoutDirection,
-    editHandoffAlpha: () -> Float = { 0f },
-): Modifier =
-    graphicsLayer {
-        val p = presence.value.coerceIn(0f, 1f)
+): Modifier {
+    val direction = LocalLayoutDirection.current
+    val editMotion = LocalComposerEditMotion.current
+    return graphicsLayer {
         val handedOff = lift.handedOff
-        val chromePresence = if (handedOff) editHandoffAlpha() else p
+        val chromePresence = if (handedOff) editMotion?.popupChromeAlpha() ?: 0f else presence.value.coerceIn(0f, 1f)
         val delta =
             if (handedOff) {
+                val preview = lift.target
+                val flight = editMotion?.popupFlightBounds(editChromeVerticalProgress(chromePresence))
+                if (preview == null || flight == null) {
+                    alpha = 0f
+                    return@graphicsLayer
+                }
                 val parting = (1f - chromePresence) * EditChromePartingDistance.toPx()
-                Offset(0f, if (aboveBubble) -parting else parting)
+                preview.editChromeEdgeOffset(flight, mine, aboveBubble, direction, parting)
             } else {
-                focusedChromeEdgeOffset(lift, lift.target, p, mine, aboveBubble, layoutDirection)
+                focusedChromeEdgeOffset(lift, lift.target, chromePresence, mine, aboveBubble, direction)
             }
         alpha = chromePresence
         val scale = FOCUSED_CHROME_INITIAL_SCALE + (1f - FOCUSED_CHROME_INITIAL_SCALE) * chromePresence
@@ -151,7 +189,7 @@ internal fun Modifier.focusedChromeMotion(
         translationX = delta.x
         translationY = delta.y
         val pivotX =
-            if (mine == (layoutDirection == LayoutDirection.Ltr)) {
+            if (mine == (direction == LayoutDirection.Ltr)) {
                 FOCUSED_CHROME_PIVOT_END
             } else {
                 FOCUSED_CHROME_PIVOT_START
@@ -159,3 +197,4 @@ internal fun Modifier.focusedChromeMotion(
         val pivotY = if (aboveBubble) 1f else 0f
         transformOrigin = TransformOrigin(pivotX, pivotY)
     }
+}

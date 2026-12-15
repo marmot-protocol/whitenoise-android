@@ -32,7 +32,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Covers the change from an empty inline editor to a one-line edit above the action row. */
+/** Covers the change from an empty inline editor to an edit above the action row. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -48,7 +48,18 @@ class ComposerEditLandingTest {
     /** A cached compact inset would move the text sideways as soon as the real editor starts drawing. */
     @Test
     fun lastOverlayTextAndClipMatchFirstLiveFrameAfterEmptyComposerExpands() {
-        val source = mountEmptyComposer("Short edit")
+        verifyLanding("Short edit")
+    }
+
+    /** The first focused frame may scroll to the last line before the inline field expands. */
+    @Test
+    fun multilineEditKeepsEveryLineAboveTheToolbarThroughHandoff() {
+        verifyLanding("Keep the top line\nand the middle line\nand the last line.")
+    }
+
+    /** Check the last moving frames as well as the first native frame and the settled editor. */
+    private fun verifyLanding(text: String) {
+        val source = mountEmptyComposer(text)
         val compact = rule.runOnIdle { checkNotNull(motion.editorViewport?.screenBounds()) }
         rule.mainClock.autoAdvance = false
         rule.publishEditMotionState {
@@ -62,6 +73,12 @@ class ComposerEditLandingTest {
         drawThroughHandoff()
         val sampled = frames.any { it.progress > 0f && it.progress < EDIT_COMPOSER_REVEAL_START }
         assertTrue("Sample the hidden composer before it reveals", sampled)
+        val revealed = frames.filter { it.progress >= EDIT_COMPOSER_REVEAL_START && it.progress < 1f }
+        assertTrue("Sample the visible moving editor", revealed.isNotEmpty())
+        revealed.forEach {
+            val inset = it.textTarget.top - it.bounds.top
+            assertTrue("Text scrolled out of its pill by ${-inset}px at ${it.progress}", inset >= 0f)
+        }
         val landing = frames.last()
         assertEquals("The overlay must draw its destination", 1f, landing.progress, 0.001f)
         rule.runOnIdle {
@@ -80,7 +97,7 @@ class ComposerEditLandingTest {
         repeat(24) {
             rule.mainClock.advanceTimeByFrame()
             rule.onRoot().captureToImage()
-            if (rule.runOnIdle { !motion.hidesEditorText }) return
+            if (rule.runOnIdle { motion.flight == null }) return
         }
         error("The overlay still owns the text after 24 frames")
     }
@@ -92,9 +109,12 @@ class ComposerEditLandingTest {
     ) {
         val layout = checkNotNull(send.sourceLayout)
         assertEquals(text, layout.layoutInput.text.text)
-        assertEquals(1, layout.lineCount)
+        assertEquals(text.lines().size, layout.lineCount)
         val editor = checkNotNull(send.sourceEditor?.screenBounds())
         val viewport = checkNotNull(motion.editorViewport?.screenBounds())
+        assertEquals("Text Y", editor.top, landing.textTarget.top, 1f)
+        assertTrue("First line visible", editor.top >= viewport.top - 1f)
+        assertTrue("Last line visible", editor.top + layout.size.height <= viewport.bottom + 1f)
         assertEquals("Text X", editor.left, landing.textTarget.left, 1f)
         assertEquals("Clip left", viewport.left, landing.textClip.left, 1f)
         assertEquals("Clip right", viewport.right, landing.textClip.right, 1f)
