@@ -345,7 +345,7 @@ class ComposerEditStartCoverageTest {
         composeRule.mainClock.advanceTimeBy(500)
     }
 
-    /** Both axes start before the cold keyboard reports its target, then arrive in one short sweep. */
+    /** The popup and cold keyboard start one sweep as soon as Android reports its target. */
     @Test
     fun coldKeyboardDoesNotDelayOrSplitTheFlight() {
         val send = ComposerSendMotion()
@@ -354,16 +354,23 @@ class ComposerEditStartCoverageTest {
         val (motion, layout) = mountEditHost(send, editing, frames)
         val source = editSource(Rect(120f, 120f, 340f, 190f), layout)
         val dock = mutableIntStateOf(0)
-        motion.imeMetricsProvider = { EditImeMetrics(0, dock.intValue, 0, null, expectedPanePx = 220) }
+        motion.imeMetricsProvider = { EditImeMetrics(0, dock.intValue, 0, null) }
         composeRule.publishEditMotionState {
             editing.value = source.messageIdHex
             assertTrue(motion.start(source))
+            checkNotNull(motion.flight).apply {
+                fromPopup = true
+                preview.release()
+            }
         }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeBy(64)
+        assertEquals(0f, motion.handoffProgress, 0f)
+        composeRule.publishEditMotionState { dock.intValue = 220 }
         composeRule.mainClock.advanceTimeByFrame()
         val target = checkNotNull(send.sourceSurface?.screenBounds()).translate(0f, -220f)
         var previous = 0f
-        repeat(5) { step ->
-            if (step == 2) composeRule.publishEditMotionState { dock.intValue = 220 }
+        repeat(5) {
             composeRule.mainClock.advanceTimeBy(32)
             composeRule.onRoot().captureToImage()
             val frame = frames.last()
@@ -380,15 +387,16 @@ class ComposerEditStartCoverageTest {
         assertFalse(motion.hidesEditorText)
     }
 
-    /** Check the drawn position through handoff when no dock ever replaces the initial estimate. */
+    /** A low bubble must never move up and back down while a floating keyboard opens. */
     @Test
     fun hiddenKeyboardThatOpensFloatingLandsOnTheActualEditorWithoutATail() {
         val send = ComposerSendMotion()
         val editing = mutableStateOf<String?>(null)
         val frames = mutableListOf<ComposerEditFlightGeometry>()
         val (motion, layout) = mountEditHost(send, editing, frames)
-        val source = editSource(Rect(120f, 120f, 340f, 190f), layout)
-        val ime = mutableStateOf(EditImeMetrics(0, 0, 0, null, expectedPanePx = 220))
+        val restingTop = checkNotNull(send.sourceSurface?.screenBounds()).top
+        val source = editSource(Rect(120f, restingTop - 78f, 340f, restingTop - 8f), layout)
+        val ime = mutableStateOf(EditImeMetrics(0, 0, 0, null))
         motion.imeMetricsProvider = { ime.value }
         composeRule.publishEditMotionState {
             editing.value = source.messageIdHex
@@ -408,19 +416,24 @@ class ComposerEditStartCoverageTest {
         assertEquals(destination.top, frames.last().textTarget.top, 1f)
     }
 
-    /** A keyboard that never opens also returns its full estimate before the last flight frame. */
+    /** A low bubble has a single destination even if a floating IME appears on the first or a later tick. */
     @Test
-    fun unavailableKeyboardDiscardsOnlyTheUnconfirmedHeight() {
-        val state = EditFlightImeState(imeCoupled = true)
-        val metrics = EditImeMetrics(0, 0, 24, null, expectedPanePx = 220)
-        state.prepare(metrics)
-        state.advanceEstimate(metrics, 0.25f)
-        assertEquals(220f, state.effectiveLiftPx(metrics, 600f), 0f)
-        state.advanceEstimate(metrics, 0.75f)
-        assertTrue(state.effectiveLiftPx(metrics, 600f) in 1f..219f)
-        state.advanceEstimate(metrics, 1f)
-        assertTrue(state.isProjectionAligned(metrics))
-        assertEquals(0f, state.effectiveLiftPx(metrics, 600f), 0f)
+    fun unavailableKeyboardNeverProjectsThroughTheSource() {
+        val bubble = Rect(36f, 560f, 340f, 630f)
+        val editor = Rect(8f, 638f, 352f, 738f)
+        for (visibleAt in listOf(0, 7, 100)) {
+            val state = EditFlightImeState(imeCoupled = true)
+            val metrics = EditImeMetrics(0, 0, 24, null, imeVisible = visibleAt == 0)
+            state.prepare(metrics)
+            for (step in 0..12) {
+                val current = metrics.copy(imeVisible = step >= visibleAt)
+                val p = step / 12f
+                val target = editor.translate(0f, -state.effectiveLiftPx(current, editor.top))
+                val vertical = state.verticalProgress(bubble, target, editor, p)
+                assertEquals(560f + 78f * p, editFlightBounds(bubble, target, p, vertical).top, 0.001f)
+                assertTrue(state.isProjectionAligned(current))
+            }
+        }
     }
 
     /** The held dock is a measured destination even while the menu's keyboard is still hidden. */
@@ -486,11 +499,11 @@ class ComposerEditStartCoverageTest {
         )
     }
 
-    /** The menu's real inset takes priority over a cached or estimated height. */
+    /** A hidden IME adds no lift until the menu or Android supplies a dock. */
     @Test
     fun initialDockRespectsTheMeasuredWindow() {
-        val cold = EditImeMetrics(0, 0, 24, null, expectedPanePx = 300)
-        assertEquals(324, cold.initialDockPx)
+        val cold = EditImeMetrics(0, 0, 24, null)
+        assertEquals(24, cold.initialDockPx)
         assertEquals(220, cold.copy(heldImeBottomPx = 220).initialDockPx)
         assertEquals(280, cold.copy(imeTargetBottomPx = 280, heldImeBottomPx = 220).initialDockPx)
         assertEquals(24, cold.copy(usesImeProjection = false).initialDockPx)

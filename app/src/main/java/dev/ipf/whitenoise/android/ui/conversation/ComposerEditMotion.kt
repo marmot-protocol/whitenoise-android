@@ -411,8 +411,9 @@ private fun DrawScope.drawEditFlightFrame(
 
     val (outline, path) = targetCache.buildShell(bounds, topRadius, bottomRadius)
     val destLayout = sendMotion.sourceLayout?.takeIf { it.layoutInput.text.text == source.text }
-    val keepSingleLayout = targetCache.matchesWrapping(source.layout, destLayout)
-    val textClip = editTextViewport(bounds, targetSurface, targetViewport, progress, keepSingleLayout)
+    val reflow = targetCache.reflowStart(source, destLayout, targetEditor, targetViewport)
+    val textClip = editTextViewport(bounds, targetSurface, targetViewport, progress, reflow == null, reflow ?: 1f)
+    val rewrapped = useEditorWrapping(reflow == null, progress, reflow ?: 1f)
     val geometry =
         ComposerEditFlightGeometry(progress, bounds, targetEditor, fill, shellAlpha, drawnScrimAlpha, textClip)
     val anchorX =
@@ -436,7 +437,7 @@ private fun DrawScope.drawEditFlightFrame(
         if (progress < 1f) {
             clipPath(path) {
                 clipRect(textClip.left, textClip.top, textClip.right, textClip.bottom) {
-                    drawEditText(source, destLayout, keepSingleLayout, textOrigin, fill, textColor, progress)
+                    drawEditText(source, destLayout, rewrapped, textOrigin, fill, textColor)
                 }
             }
         }
@@ -523,11 +524,10 @@ private fun DrawScope.drawEditBorder(
 private fun DrawScope.drawEditText(
     source: ComposerEditSource,
     destinationLayout: TextLayoutResult?,
-    keepSingleLayout: Boolean,
+    rewrapped: Boolean,
     textOrigin: Offset,
     fill: Color,
     fallbackDestTextColor: Color,
-    progress: Float,
 ) {
     val rightAnchored = source.paragraphDirection == ResolvedTextDirection.Rtl
     val sourceColor =
@@ -538,16 +538,17 @@ private fun DrawScope.drawEditText(
         targetLayout.layoutInput.style.color
             .takeOrElse { fallbackDestTextColor }
     val foreground = composerMotionForeground(sourceColor, targetColor, fill)
-    val layout = if (useEditorWrapping(keepSingleLayout, progress)) targetLayout else source.layout
+    val layout = if (rewrapped) targetLayout else source.layout
     val left = textOrigin.x - if (rightAnchored) layout.size.width else 0
     drawText(layout, color = foreground, topLeft = Offset(left, textOrigin.y))
 }
 
-/** Rewrap once, just before the editor controls start appearing. */
+/** Rewrap once, when the moving viewport can fit the editor lines. */
 internal fun useEditorWrapping(
     sameWrap: Boolean,
     progress: Float,
-): Boolean = !sameWrap && progress >= EDIT_TEXT_REFLOW_PROGRESS
+    reflowStart: Float = EDIT_TEXT_REFLOW_PROGRESS,
+): Boolean = !sameWrap && progress >= reflowStart
 
 internal fun sameLineWrapping(
     source: TextLayoutResult,

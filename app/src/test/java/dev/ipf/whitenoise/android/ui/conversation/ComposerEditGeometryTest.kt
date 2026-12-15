@@ -25,6 +25,39 @@ class ComposerEditGeometryTest {
         }
     }
 
+    /** Replay a near-width line in both directions. The original 55% switch clipped 18 pixels. */
+    @Test
+    fun editorLineFitsAtEveryFrameAfterRewrap() {
+        verifyLineFit(rtl = false)
+        verifyLineFit(rtl = true)
+    }
+
+    /** Follow each frame through ordinary, near-width and edge-to-edge editor lines. */
+    private fun verifyLineFit(rtl: Boolean) {
+        val pill = Rect(42f, 900f, 1038f, 1200f)
+        val editor = Rect(79f, 937f, 1001f, 1080f)
+        val bubble = if (rtl) Rect(44f, 600f, 932f, 760f) else Rect(148f, 600f, 1036f, 760f)
+        val text = bubble.deflate(32f)
+        for (extent in listOf(850f, 910f, 922f)) {
+            val start = editReflowStart(856f, editor.width, extent)
+            assertTrue(start >= EDIT_TEXT_REFLOW_PROGRESS)
+            if (extent == 910f) assertEquals(54f / 66f, start, 0.001f)
+            for (frame in 0..100) {
+                val p = frame / 100f
+                val bounds = editFlightBounds(bubble, pill, p, p)
+                val clip = editTextViewport(bounds, pill, editor, p, false, start)
+                val anchor = editTextAnchorX(bubble, text, pill, editor, bounds, rtl, p)
+                if (useEditorWrapping(false, p, start)) {
+                    val space = if (rtl) anchor - clip.left else clip.right - anchor
+                    assertTrue(space >= extent - 0.001f)
+                } else {
+                    assertEquals(bounds.bottom, clip.bottom, 0f)
+                }
+                if (frame == 100) assertEquals(editor, clip)
+            }
+        }
+    }
+
     /** The sibling Send button must stay at the same relative point on either side of the pill. */
     @Test
     fun trailingActionFollowsThePillPivotInBothDirections() {

@@ -53,6 +53,21 @@ internal fun editTextAnchorX(
     return edge(bounds) + padding
 }
 
+/**
+ * A line can be longer in the editor even when the editor uses fewer lines. The text anchor
+ * and the far clip move linearly, so solve for the first frame that has room for every line.
+ */
+internal fun editReflowStart(
+    bubbleSpace: Float,
+    editorSpace: Float,
+    lineExtent: Float,
+): Float =
+    if (lineExtent <= bubbleSpace || editorSpace <= bubbleSpace) {
+        EDIT_TEXT_REFLOW_PROGRESS
+    } else {
+        ((lineExtent - bubbleSpace) / (editorSpace - bubbleSpace)).coerceIn(EDIT_TEXT_REFLOW_PROGRESS, 1f)
+    }
+
 /** Animate the clipping insets inside the moving shell, never toward a stationary editor across the screen. */
 internal fun editTextViewport(
     bounds: Rect,
@@ -60,14 +75,15 @@ internal fun editTextViewport(
     viewport: Rect,
     progress: Float,
     sameWrap: Boolean = true,
+    reflowStart: Float = EDIT_TEXT_REFLOW_PROGRESS,
 ): Rect {
     // When the editor needs fewer lines, its toolbar would cut through the old last line.
     // Keep the full shell until reflow, then close the clip to the measured viewport.
     val bottomProgress =
-        if (sameWrap) {
-            progress
-        } else {
-            ((progress - EDIT_TEXT_REFLOW_PROGRESS) / (1f - EDIT_TEXT_REFLOW_PROGRESS)).coerceAtLeast(0f)
+        when {
+            sameWrap || progress >= 1f -> progress
+            progress <= reflowStart -> 0f
+            else -> (progress - reflowStart) / (1f - reflowStart)
         }
     return Rect(
         left = bounds.left + (viewport.left - surface.left) * progress,

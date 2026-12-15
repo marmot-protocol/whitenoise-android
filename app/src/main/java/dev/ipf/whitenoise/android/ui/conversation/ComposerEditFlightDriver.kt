@@ -30,13 +30,10 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.toSize
 import dev.ipf.whitenoise.android.ui.common.LocalWindowFolds
-import dev.ipf.whitenoise.android.ui.common.LocalWindowLayout
-import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerEmojiPickerFallbackHeight
-import dev.ipf.whitenoise.android.ui.conversation.composer.composerImePaneHeightMemory
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
@@ -45,13 +42,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.coroutineContext
 import kotlin.math.abs
 import kotlin.math.ceil
-import kotlin.math.roundToInt
 
 internal const val EDIT_SURFACE_ALIGN_TOLERANCE_PX = 2f
 internal const val EDIT_IME_SETTLE_TAIL_MILLIS = 350L
 private const val EDIT_IME_START_BUDGET_MILLIS = 112L
 private const val EDIT_DOCK_ADJUST_MILLIS = 96
-private const val EDIT_ESTIMATE_LIMIT = 0.58f
 private const val EDIT_PROJECTION_RELEASE_MILLIS = 110
 private const val EDIT_MAX_SCALED_FLIGHT_MILLIS = 10_000L
 private val EditGlide = CubicBezierEasing(0.25f, 0f, 0.35f, 1f)
@@ -69,8 +64,6 @@ internal fun rememberEditImeMetrics(
     val imeTargetInsets = WindowInsets.imeAnimationTarget
     val navInsets = WindowInsets.navigationBars
     val usesImeProjection = LocalWindowFolds.current.tabletop == null
-    val layout = LocalWindowLayout.current
-    val window = LocalWindowInfo.current
     val currentReadMetrics by rememberUpdatedState {
         readTestMetrics()
             ?: EditImeMetrics(
@@ -80,11 +73,6 @@ internal fun rememberEditImeMetrics(
                 heldImeBottomPx = heldImeBottom?.invoke(),
                 usesImeProjection = usesImeProjection,
                 imeVisible = imeVisible,
-                expectedPanePx =
-                    with(density) {
-                        composerImePaneHeightMemory[layout]?.roundToPx()
-                            ?: minOf(ComposerEmojiPickerFallbackHeight.roundToPx(), window.containerSize.height / 2)
-                    },
             )
     }
     // Both the animation and graphics layer retain this reader as the menu hands padding back.
@@ -98,7 +86,6 @@ internal data class EditImeMetrics(
     val navBottomPx: Int,
     val heldImeBottomPx: Int?,
     val usesImeProjection: Boolean = true,
-    val expectedPanePx: Int = 0,
     val imeVisible: Boolean = false,
 ) {
     private val hasDockedTarget: Boolean
@@ -122,7 +109,7 @@ internal data class EditImeMetrics(
     val imeStartedRising: Boolean
         get() = imeBottomPx > navBottomPx && (heldImeBottomPx == null || hasDockedTarget)
 
-    /** Use the height already reserved by the menu before consulting a previous keyboard measurement. */
+    /** Only project toward a dock reported by this window. A floating keyboard reserves no space. */
     val initialDockPx: Int
         get() =
             when {
@@ -130,7 +117,7 @@ internal data class EditImeMetrics(
                 hasDockedTarget -> imeTargetBottomPx
                 heldImeBottomPx != null -> heldImeBottomPx
                 imeBottomPx > navBottomPx -> imeBottomPx
-                else -> navBottomPx + expectedPanePx
+                else -> navBottomPx
             }
 
     /** Whether the live composer is within a few pixels of the current keyboard target. */
@@ -168,31 +155,11 @@ internal class EditFlightImeState(
 
     private var initialDockPx by mutableStateOf<Int?>(null)
     private val toMeasuredDock = Animatable(0f)
-    private var estimatedPanePx = 0
-    private var estimateEnd = EDIT_ESTIMATE_LIMIT
 
-    /** Start at the held or remembered dock while the system prepares the input window. */
+    /** Start at the held or measured dock while the system prepares the input window. */
     fun prepare(metrics: EditImeMetrics) {
         initialDockPx = metrics.initialDockPx
-        if (!metrics.wakeDetected && !metrics.expectsDockedIme && metrics.usesImeProjection) {
-            estimatedPanePx = metrics.expectedPanePx
-        }
         followLiveEdge = metrics.usesImeProjection && metrics.heldImeBottomPx == null
-    }
-
-    /**
-     * A floating or unavailable keyboard never announces a dock. Retire only a guess, on the
-     * flight clock, so the live editor owns the last frame without a pause and return trip.
-     * An actual dock announcement takes over from the last drawn estimate.
-     */
-    fun advanceEstimate(
-        metrics: EditImeMetrics,
-        progress: Float,
-    ) {
-        if (estimatedPanePx == 0 || dockTargetPx != null || metrics.expectsDockedIme) return
-        if (metrics.imeVisible || metrics.imeStartedRising) estimateEnd = minOf(estimateEnd, progress)
-        val weight = ((1f - progress) / (1f - estimateEnd)).coerceIn(0f, 1f)
-        initialDockPx = metrics.navBottomPx + (estimatedPanePx * weight).roundToInt()
     }
 
     /** Morph only the residual difference when the actual keyboard reports a different height. */
@@ -325,9 +292,7 @@ internal suspend fun runUnifiedEditFlight(
             }
         try {
             withTimeoutOrNull(deadline) {
-                progress.animateTo(1f, tween(COMPOSER_EDIT_MOTION_MILLIS, easing = EditGlide)) {
-                    if (imeState.imeCoupled) imeState.advanceEstimate(readMetrics(), value)
-                }
+                progress.animateTo(1f, tween(COMPOSER_EDIT_MOTION_MILLIS, easing = EditGlide))
             }
             if (imeState.imeCoupled && !imeState.isProjectionAligned(readMetrics())) {
                 withTimeoutOrNull(scaledMillis(EDIT_IME_SETTLE_TAIL_MILLIS, scale)) {
@@ -380,6 +345,7 @@ internal class EditDestinationCache {
     val borderPath = Path()
     private var cachedDestLayout: TextLayoutResult? = null
     private var cachedSameWrap = true
+    private var lineExtent = 0f
 
     /** Rebuilds the reusable shell path for [bounds] and returns its outline and path. */
     fun buildShell(
@@ -426,15 +392,38 @@ internal class EditDestinationCache {
         return if (origin.x.isFinite() && origin.y.isFinite()) Rect(origin, valid.size.toSize()) else null
     }
 
-    /** Caches whether source and destination layouts wrap identically, so one layout can be drawn throughout. */
-    fun matchesWrapping(
-        source: TextLayoutResult,
+    /** Measure the editor's longest line once per layout, relative to the moving text anchor. */
+    fun reflowStart(
+        source: ComposerEditSource,
         destination: TextLayoutResult?,
-    ): Boolean {
-        if (destination === cachedDestLayout) return cachedSameWrap
-        cachedDestLayout = destination
-        cachedSameWrap = sameLineWrapping(source, destination)
-        return cachedSameWrap
+        editor: Rect,
+        viewport: Rect,
+    ): Float? {
+        val rtl = source.paragraphDirection == ResolvedTextDirection.Rtl
+        if (destination != null && destination !== cachedDestLayout) {
+            cachedDestLayout = destination
+            cachedSameWrap = sameLineWrapping(source.layout, destination)
+            lineExtent = 0f
+            if (!cachedSameWrap) {
+                for (line in 0 until destination.lineCount) {
+                    val extent =
+                        if (rtl) {
+                            destination.size.width - destination.getLineLeft(line)
+                        } else {
+                            destination.getLineRight(line)
+                        }
+                    lineExtent = maxOf(lineExtent, extent)
+                }
+            }
+        }
+        if (destination == null || cachedSameWrap) return null
+        val bubble = source.frameBoundsOnScreen
+        val text = source.textBoundsOnScreen
+        return editReflowStart(
+            if (rtl) text.right - bubble.left else bubble.right - text.left,
+            if (rtl) editor.right - viewport.left else viewport.right - editor.left,
+            lineExtent,
+        )
     }
 }
 

@@ -219,7 +219,7 @@ class ComposerEditMotionTest {
         val sendMotion = ComposerSendMotion()
         val editingId = mutableStateOf<String?>(null)
         val imeBottom = mutableIntStateOf(0)
-        val imeTarget = mutableIntStateOf(0)
+        val imeTarget = mutableIntStateOf(220)
         val observed = mutableListOf<ComposerEditFlightGeometry>()
         var sharedBackdrop: FocusedMessageBackdrop? = null
         val (editMotion, layout) =
@@ -228,7 +228,7 @@ class ComposerEditMotionTest {
             }
         val backdrop = checkNotNull(sharedBackdrop)
         editMotion.imeMetricsProvider = {
-            EditImeMetrics(imeBottom.intValue, imeTarget.intValue, 0, null, expectedPanePx = 220)
+            EditImeMetrics(imeBottom.intValue, imeTarget.intValue, 0, null)
         }
         configureComposerDestination(sendMotion)
         val restingBottomTop = checkNotNull(sendMotion.sourceSurface?.boundsInWindow()).top
@@ -278,7 +278,7 @@ class ComposerEditMotionTest {
         val observed = mutableListOf<ComposerEditFlightGeometry>()
         val (editMotion, layout) = mountEditMotionHost(sendMotion, editingId, mutableStateOf(true), observed, imeBottom)
         editMotion.imeMetricsProvider = {
-            EditImeMetrics(imeBottom.intValue, imeTarget.intValue, 0, null, expectedPanePx = 220)
+            EditImeMetrics(imeBottom.intValue, imeTarget.intValue, 0, null)
         }
         configureComposerDestination(sendMotion)
         val restingTop = checkNotNull(sendMotion.sourceSurface?.boundsInWindow()).top
