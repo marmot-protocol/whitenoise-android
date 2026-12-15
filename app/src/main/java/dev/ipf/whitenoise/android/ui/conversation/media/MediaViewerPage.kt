@@ -4,7 +4,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -78,6 +77,7 @@ internal fun ViewerPage(
     var viewerFailed by remember(pageKey) { mutableStateOf(false) }
     // A verified image above the preview budget is not a failure: Retry cannot shrink it, Save and Share still work.
     var viewerTooLarge by remember(pageKey) { mutableStateOf(false) }
+    val gifPlayback = remember(pageKey) { ViewerGifPlaybackState() }
     val animationRecovery = remember(pageKey) { ViewerAnimationRecovery() }
     var animationFailure by remember(pageKey) {
         mutableStateOf<dev.ipf.whitenoise.android.media.AnimationTermination?>(null)
@@ -101,102 +101,99 @@ internal fun ViewerPage(
         active = animateCurrent,
     ) { terminated, reason ->
         if ((presentation as? DecodedAttachmentPresentation.Animated)?.drawable === terminated) {
-            animationFailure = reason
-            if (animationRecovery.claim(reason)) {
-                animationRestartRequested = true
+            if (gifPlayback.activeSinglePass ||
+                reason == dev.ipf.whitenoise.android.media.AnimationTermination.PlaybackCompleted
+            ) {
+                gifPlayback.clearOnLeaveOrComplete()
+                presentation = null
                 sourcePrepared = false
-                viewerReloadToken++
+                viewerTooLarge = true
+                gifPlayback.playableGif = true
+                animationFailure = null
+            } else {
+                animationFailure = reason
+                if (animationRecovery.claim(reason)) {
+                    animationRestartRequested = true
+                    sourcePrepared = false
+                    viewerReloadToken++
+                }
             }
         }
     }
     val (imageWidth, imageHeight) = viewerImageDimensions(originalInspection, presentation)
-    LaunchedEffect(pageKey, viewerReloadToken, detailCurrent, animateCurrent) {
-        // Mirror the video page's gating: neighbour pages composed during a
-        // swipe must not each run a viewer-resolution decode (with its ~4×
-        // transient) concurrently with the current page's. A page decodes
-        // once it becomes current; an already-decoded bitmap is kept.
+    LaunchedEffect(pageKey, viewerReloadToken, detailCurrent, animateCurrent, gifPlayback.playAttempt) {
         val promoteAnimation =
             animateCurrent && (presentation as? DecodedAttachmentPresentation.Static)?.animationDeferred == true
-        if (!detailCurrent) {
+        if (!detailCurrent || (!animateCurrent && gifPlayback.isActiveOrPending())) {
             original = null
             sourcePrepared = false
+            if (gifPlayback.clearOnLeaveOrComplete()) {
+                presentation = null
+                viewerTooLarge = true
+            }
             return@LaunchedEffect
         }
         val replaceTerminatedAnimation = animationRestartRequested
-        if (
-            reusableViewerPresentation(presentation, promoteAnimation, replaceTerminatedAnimation, sourcePrepared)
-        ) {
+        if (reusableViewerPresentation(presentation, promoteAnimation, replaceTerminatedAnimation, sourcePrepared)) {
             return@LaunchedEffect
         }
         viewerFailed = false
         viewerTooLarge = false
+        gifPlayback.playLoading = gifPlayback.hasPendingPlay()
         try {
-            withContext(
-                dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
-                    .element(controller.mediaTrustDomain),
-            ) {
-                withViewerImageWork {
-                    val data =
-                        latestImageBytes?.invoke()
-                            ?: attachmentBytes(controller, messageIdHex, attachmentIndex, reference, mine)
-                    if (data.size > dev.ipf.whitenoise.android.media.sandbox.MediaDecodePolicy.MAX_INPUT_BYTES) {
-                        throw AttachmentTooLargeToPresentException(
-                            dev.ipf.whitenoise.android.media.sandbox.MediaDecodePolicy.MAX_INPUT_BYTES
-                                .toLong(),
-                            data.size.toLong(),
+            val outcome =
+                withContext(
+                    dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
+                        .element(controller.mediaTrustDomain),
+                ) {
+                    withViewerImageWork {
+                        val data =
+                            latestImageBytes?.invoke()
+                                ?: attachmentBytes(controller, messageIdHex, attachmentIndex, reference, mine)
+                        loadViewerPageOutcome(
+                            data = data,
+                            reference = reference,
+                            domain = controller.mediaTrustDomain,
+                            hasExistingPresentation = presentation != null,
+                            promoteAnimation = promoteAnimation,
+                            replaceTerminatedAnimation = replaceTerminatedAnimation,
+                            animateCurrent = animateCurrent,
+                            explicitGifPlayRequested = gifPlayback.hasPendingPlay(),
                         )
                     }
-                    val inspectedSource = inspectViewerSource(data)
-                    val inspected = inspectedSource?.image
-                    val isVector = inspected?.mime == "image/svg+xml"
-                    val staticSource = inspectedSource?.staticSource == true
-                    val source =
-                        inspected?.takeIf { staticSource }?.let {
-                            ViewerOriginalImage(data, it, controller.mediaTrustDomain)
-                        }
-                    if (presentation != null && !promoteAnimation && !replaceTerminatedAnimation) {
-                        originalInspection = inspected
-                        original = source
-                        sourcePrepared = true
-                        return@withViewerImageWork
-                    }
-                    val decoded =
-                        if (isVector && source != null) {
-                            decodeViewerVectorPresentation(data, source)
-                        } else {
-                            decodeMessageAttachmentImage(
-                                bytes = data,
-                                animationAllowed = animateCurrent,
-                                mediaType = reference.mediaType,
-                                staticMaxEdgePx = MediaPipeline.VIEWER_MAX_EDGE_PX,
-                                viewerOriginalAnimation = true,
-                                domain = controller.mediaTrustDomain,
-                            )
-                        }
-                    if (replaceTerminatedAnimation) animationRestartRequested = false
-                    if (decoded != null) animationFailure = null
-                    originalInspection = inspected
-                    original = source.takeIf { decoded != null }
-                    sourcePrepared = decoded != null
-                    if (decoded != null) {
-                        if (decoded is DecodedAttachmentPresentation.Static) {
-                            // Queue the asynchronous texture upload before the next draw needs these pixels.
-                            decoded.bitmap.prepareToDraw()
-                        }
-                        presentation = decoded
-                    } else if (!promoteAnimation) {
-                        viewerFailed = true
-                    }
                 }
+            if (replaceTerminatedAnimation) animationRestartRequested = false
+            when (outcome) {
+                is ViewerPageLoadOutcome.ReuseOriginal -> {
+                    originalInspection = outcome.inspection
+                    original = outcome.original
+                    sourcePrepared = true
+                }
+                is ViewerPageLoadOutcome.Ready -> {
+                    animationFailure = null
+                    originalInspection = outcome.inspection
+                    original = outcome.original
+                    sourcePrepared = true
+                    gifPlayback.activeSinglePass = outcome.singlePassGif
+                    presentation = outcome.presentation
+                }
+                is ViewerPageLoadOutcome.TooLarge -> {
+                    gifPlayback.playableGif = outcome.playableGif
+                    viewerTooLarge = !promoteAnimation
+                }
+                ViewerPageLoadOutcome.Failed -> if (!promoteAnimation) viewerFailed = true
             }
-        } catch (cancel: kotlinx.coroutines.CancellationException) {
+        } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: AttachmentTooLargeToPresentException) {
             animationRestartRequested = false
+            gifPlayback.playableGif = false
             viewerTooLarge = !promoteAnimation
         } catch (_: Throwable) {
             animationRestartRequested = false
             viewerFailed = !promoteAnimation
+        } finally {
+            gifPlayback.consumePlayAttempt()
         }
     }
     DisposableEffect(pageKey, presentation) {
@@ -219,52 +216,91 @@ internal fun ViewerPage(
             ViewerImageDetailLayer(original, geometry, detailCurrent, preview = preview)
         },
     ) { imageModifier ->
-        when (val current = presentation) {
-            is DecodedAttachmentPresentation.Static ->
-                Image(
-                    bitmap = current.toImageBitmap(),
+        ViewerPagePresentationContent(
+            presentation = presentation,
+            reference = reference,
+            imageModifier = imageModifier,
+            animateCurrent = animateCurrent,
+            animationFailure = animationFailure,
+            animationRestartRequested = animationRestartRequested,
+            cachedThumbnail = cachedThumbnail,
+            thumbhashImage = thumbhashImage,
+            viewerFailed = viewerFailed,
+            viewerTooLarge = viewerTooLarge,
+            onPlayAnimation = if (gifPlayback.playableGif && animationsEnabled) gifPlayback::requestPlay else null,
+            animationPlayLoading = gifPlayback.playLoading,
+            transfer = transfer.takeIf { latestImageBytes == null },
+            onRestartAnimation = {
+                if (!animationRestartRequested) {
+                    animationRestartRequested = true
+                    sourcePrepared = false
+                    viewerReloadToken++
+                }
+            },
+            onRetryTransfer = {
+                controller.retryAttachmentTransfer(
+                    messageIdHex,
+                    attachmentIndex,
+                    onAccepted = { viewerReloadToken += 1 },
+                    onFailure = { viewerFailed = true },
+                )
+            },
+        )
+    }
+}
+
+@Composable
+@Suppress("FunctionNaming", "LongParameterList")
+private fun androidx.compose.foundation.layout.BoxScope.ViewerPagePresentationContent(
+    presentation: DecodedAttachmentPresentation?,
+    reference: MediaAttachmentReferenceFfi,
+    imageModifier: Modifier,
+    animateCurrent: Boolean,
+    animationFailure: dev.ipf.whitenoise.android.media.AnimationTermination?,
+    animationRestartRequested: Boolean,
+    cachedThumbnail: androidx.compose.ui.graphics.ImageBitmap?,
+    thumbhashImage: androidx.compose.ui.graphics.ImageBitmap?,
+    viewerFailed: Boolean,
+    viewerTooLarge: Boolean,
+    onPlayAnimation: (() -> Unit)?,
+    animationPlayLoading: Boolean,
+    transfer: TileTransfer?,
+    onRestartAnimation: () -> Unit,
+    onRetryTransfer: () -> Unit,
+) {
+    when (presentation) {
+        is DecodedAttachmentPresentation.Static ->
+            Image(
+                bitmap = presentation.toImageBitmap(),
+                contentDescription = MediaPipeline.safeDisplayName(reference.fileName),
+                contentScale = ContentScale.FillBounds,
+                modifier = imageModifier,
+            )
+        is DecodedAttachmentPresentation.Animated ->
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                AnimatedDrawableAttachmentImage(
+                    drawable = presentation.drawable,
+                    active = animateCurrent && animationFailure == null,
                     contentDescription = MediaPipeline.safeDisplayName(reference.fileName),
                     contentScale = ContentScale.FillBounds,
                     modifier = imageModifier,
                 )
-            is DecodedAttachmentPresentation.Animated -> {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    AnimatedDrawableAttachmentImage(
-                        drawable = current.drawable,
-                        active = animateCurrent && animationFailure == null,
-                        contentDescription = MediaPipeline.safeDisplayName(reference.fileName),
-                        contentScale = ContentScale.FillBounds,
-                        modifier = imageModifier,
-                    )
-                    if (animationFailure != null && !animationRestartRequested) {
-                        MediaViewerLoadFailed(onRetry = {
-                            if (!animationRestartRequested) {
-                                animationRestartRequested = true
-                                sourcePrepared = false
-                                viewerReloadToken++
-                            }
-                        })
-                    }
+                if (animationFailure != null && !animationRestartRequested) {
+                    MediaViewerLoadFailed(onRetry = onRestartAnimation)
                 }
             }
-            null ->
-                MediaViewerPendingFrame(
-                    cachedThumbnail = cachedThumbnail,
-                    thumbhashImage = thumbhashImage,
-                    displayName = MediaPipeline.safeDisplayName(reference.fileName),
-                    failed = viewerFailed,
-                    tooLarge = viewerTooLarge,
-                    transfer = transfer.takeIf { latestImageBytes == null },
-                    onRetry = {
-                        controller.retryAttachmentTransfer(
-                            messageIdHex,
-                            attachmentIndex,
-                            onAccepted = { viewerReloadToken += 1 },
-                            onFailure = { viewerFailed = true },
-                        )
-                    },
-                )
-        }
+        null ->
+            MediaViewerPendingFrame(
+                cachedThumbnail = cachedThumbnail,
+                thumbhashImage = thumbhashImage,
+                displayName = MediaPipeline.safeDisplayName(reference.fileName),
+                failed = viewerFailed,
+                tooLarge = viewerTooLarge,
+                onPlayAnimation = onPlayAnimation,
+                animationPlayLoading = animationPlayLoading,
+                transfer = transfer,
+                onRetry = onRetryTransfer,
+            )
     }
 }
 
@@ -288,24 +324,3 @@ private fun viewerImageDimensions(
             }
     return width to height
 }
-
-private suspend fun decodeViewerVectorPresentation(
-    data: ByteArray,
-    source: ViewerOriginalImage,
-): DecodedAttachmentPresentation? =
-    dev.ipf.whitenoise.android.media.decodeOwnedMedia(
-        decode = {
-            dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
-                .svgRegion(
-                    data,
-                    dev.ipf.whitenoise.android.media.sandbox.ViewerSvgRegion(
-                        0.0,
-                        0.0,
-                        source.inspection.width.toDouble(),
-                        source.inspection.height.toDouble(),
-                    ),
-                    VIEWER_DETAIL_EDGE,
-                )?.let { DecodedAttachmentPresentation.Static(it) }
-        },
-        discard = { it.releaseOwnedPresentation() },
-    )

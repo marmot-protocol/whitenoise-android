@@ -33,3 +33,12 @@ internal fun <T : Any> decodeAdmittedNativeAnimation(
     bytes: ByteArray,
     decode: () -> T?,
 ): T? = if (admitAnimationSource(bytes) is AnimationSourceAdmission.Admitted) decode() else null
+
+/**
+ * Native animated-decoder chokepoint for explicit fullscreen playback of a received GIF attachment
+ * within [MAX_VIEWER_GIF_WORK_PIXELS]. Refused and non-GIF inputs never reach [decode].
+ */
+internal fun <T : Any> decodeAdmittedViewerGifAnimation(
+    bytes: ByteArray,
+    decode: () -> T?,
+): T? = if (admitViewerGifAnimationSource(bytes) is AnimationSourceAdmission.Admitted) decode() else null

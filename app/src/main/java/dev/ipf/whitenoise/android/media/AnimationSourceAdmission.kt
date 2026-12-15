@@ -22,6 +22,12 @@ internal const val MAX_ANIMATION_SOURCE_FRAMES: Int = 1000
  */
 internal const val MAX_ANIMATION_SOURCE_WORK_PIXELS: Long = 32L * 1024L * 1024L
 
+/**
+ * Separate aggregate compositing budget (36 Mi pixels) for explicit single-pass fullscreen
+ * playback of a received GIF attachment that exceeded [MAX_ANIMATION_SOURCE_WORK_PIXELS] (#5365).
+ */
+internal const val MAX_VIEWER_GIF_WORK_PIXELS: Long = 36L * 1024L * 1024L
+
 /** Container families that may reach the native animated decoder. */
 internal enum class AnimationSourceKind {
     Gif,
@@ -75,6 +81,52 @@ internal fun admitAnimationSource(bytes: ByteArray): AnimationSourceAdmission =
         else -> AnimationSourceAdmission.NotAnimation
     }
 
+/**
+ * Explicit fullscreen playback admission for received GIF attachments under [MAX_VIEWER_GIF_WORK_PIXELS].
+ * Walks the complete GIF through its trailer with all existing edge, canvas and frame-count limits;
+ * non-GIF containers are never widened.
+ */
+internal fun admitViewerGifAnimationSource(bytes: ByteArray): AnimationSourceAdmission =
+    if (isGif(bytes)) {
+        admitGifAnimationSource(bytes, maxWorkPixels = MAX_VIEWER_GIF_WORK_PIXELS)
+    } else {
+        AnimationSourceAdmission.NotAnimation
+    }
+
+/** Pure classification for a received GIF that exceeded only the automatic preview work budget (#5365). */
+internal sealed interface ViewerGifBudgetClassification {
+    /** Not a GIF over the automatic work budget, or refused for a non-work-limit reason. */
+    data object None : ViewerGifBudgetClassification
+
+    /** Valid complete GIF between [MAX_ANIMATION_SOURCE_WORK_PIXELS] and [MAX_VIEWER_GIF_WORK_PIXELS]. */
+    data class PlayableInViewer(
+        val admission: AnimationSourceAdmission.Admitted,
+    ) : ViewerGifBudgetClassification
+
+    /** GIF that exceeds even [MAX_VIEWER_GIF_WORK_PIXELS]; viewer keeps Save available without Play. */
+    data object ExceedsViewerBudget : ViewerGifBudgetClassification
+}
+
+/** Classifies whether [bytes] is a received GIF over the automatic preview budget. */
+internal fun classifyViewerGifBudget(
+    bytes: ByteArray,
+    automaticAdmission: AnimationSourceAdmission = admitAnimationSource(bytes),
+): ViewerGifBudgetClassification {
+    if (automaticAdmission != AnimationSourceAdmission.Refused(AnimationSourceRefusal.WorkLimit) || !isGif(bytes)) {
+        return ViewerGifBudgetClassification.None
+    }
+    return when (val viewerAdmission = admitViewerGifAnimationSource(bytes)) {
+        is AnimationSourceAdmission.Admitted -> ViewerGifBudgetClassification.PlayableInViewer(viewerAdmission)
+        is AnimationSourceAdmission.Refused ->
+            if (viewerAdmission.reason == AnimationSourceRefusal.WorkLimit) {
+                ViewerGifBudgetClassification.ExceedsViewerBudget
+            } else {
+                ViewerGifBudgetClassification.None
+            }
+        AnimationSourceAdmission.NotAnimation -> ViewerGifBudgetClassification.None
+    }
+}
+
 /** Shared refusal for structurally invalid recognized containers. */
 internal val malformedAnimationSource: AnimationSourceAdmission =
     AnimationSourceAdmission.Refused(AnimationSourceRefusal.Malformed)
@@ -90,6 +142,7 @@ internal fun hasAnimationSourceRange(
 internal class AnimationSourceBudget(
     val canvasWidth: Int,
     val canvasHeight: Int,
+    private val maxWorkPixels: Long = MAX_ANIMATION_SOURCE_WORK_PIXELS,
 ) {
     private val canvasPixels = canvasWidth.toLong() * canvasHeight.toLong()
 
@@ -113,7 +166,7 @@ internal class AnimationSourceBudget(
         // canvasPixels <= 2^48 and frames <= MAX + 1, so the product cannot overflow a Long.
         return when {
             frames > MAX_ANIMATION_SOURCE_FRAMES -> AnimationSourceRefusal.FrameLimit
-            canvasPixels * frames > MAX_ANIMATION_SOURCE_WORK_PIXELS -> AnimationSourceRefusal.WorkLimit
+            canvasPixels * frames > maxWorkPixels -> AnimationSourceRefusal.WorkLimit
             else -> null
         }
     }

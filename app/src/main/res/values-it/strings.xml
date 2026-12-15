@@ -1141,6 +1141,7 @@
     <string name="media_tap_to_retry">Tocca per riprovare</string>
     <string name="media_too_large_to_preview">Troppo grande per l\'anteprima</string>
     <string name="media_too_large_to_preview_hint">Salva o condividi questa immagine per vederla in un\'altra app</string>
+    <string name="media_animation_preview_limit_hint">Supera il limite per l\'anteprima automatica. Riproducila una volta qui oppure salvala per vederla in un\'altra app.</string>
     <string name="media_tap_to_download">Tocca per scaricare</string>
     <string name="media_preparing_download">Preparazione del download</string>
     <string name="media_preparing_attachment">Preparazione dell\'allegato</string>

@@ -324,6 +324,19 @@ internal object IsolatedMediaDecoder {
             }
         }
 
+    /** Explicit single-pass fullscreen playback for a received GIF exceeding only the automatic preview budget. */
+    @Suppress("MissingUseCall") // Returned Closeable drawable ownership transfers to the viewer caller.
+    fun viewerGifPlaybackAnimation(bytes: ByteArray): android.graphics.drawable.Drawable? =
+        safely { transport ->
+            if (transport is IsolatedMediaTransport || transport is ReusableMediaTransport) {
+                installedContext?.let { context ->
+                    IsolatedAnimationSession.createViewer(context, bytes, singlePassGifBudget = true)
+                }
+            } else {
+                transport.animation(bytes, dev.ipf.whitenoise.android.media.MAX_ANIMATION_SOURCE_EDGE_PX)
+            }
+        }
+
     /** Only the existing group playback owner opts into finite typed fault recovery. */
     fun groupAnimation(
         bytes: ByteArray,

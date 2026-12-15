@@ -40,5 +40,22 @@ class InlineAnimationCoverageTest {
         assertFalse("SafeHttpsGet" in source)
     }
 
+    /** Over-budget GIFs stay idle until explicit Play and run single-pass in the isolated worker (#5365). */
+    @Test
+    fun overBudgetGifPlaybackKeepsBubbleAndViewerIdleUntilExplicitSinglePass() {
+        val bubble = source("MediaImageBubbles.kt").functionBody("rememberImageLoadState")
+        val viewer = source("MediaViewerPage.kt").functionBody("ViewerPage")
+        val budget = source("ViewerGifPreviewBudget.kt")
+        val worker = mainSource("media/sandbox/WorkerAnimation.kt")
+        val service = mainSource("media/sandbox/MediaAnimationService.kt")
+        assertTrue("decodeBubbleAttachmentImage(" in bubble)
+        assertTrue("loadViewerPageOutcome(" in viewer)
+        assertTrue("classifyViewerGifBudget(" in budget)
+        assertTrue("decodeViewerGifPlaybackDrawable(" in budget)
+        assertTrue("admitViewerGifAnimationSource(bytes)" in worker)
+        assertTrue("drawable.repeatCount = if (singlePass) 0" in worker)
+        assertTrue("VIEWER_SINGLE_PASS_MAX_DURATION_MS" in service)
+    }
+
     private fun source(name: String): String = mainSource("ui/conversation/media/$name")
 }

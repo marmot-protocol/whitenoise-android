@@ -44,6 +44,14 @@ class MediaTooLargeToPreviewScreenshotTest : ShotsComposeV2Test() {
     /** The same large right-to-left states remain readable in dark mode. */
     @Test fun tooLargeToPreviewDarkLargeRtl() = capture("dark_large_rtl", dark = true, rtl = true, fontScale = 1.6f)
 
+    /** Playable preview-limit GIF state pins its explanation and Play action in light, dark and large RTL. */
+    @Test fun playableAnimationPreviewLimitLight() = capturePlayable("playable_light")
+
+    @Test fun playableAnimationPreviewLimitDark() = capturePlayable("playable_dark", dark = true)
+
+    @Test
+    fun playableAnimationPreviewLimitLargeRtl() = capturePlayable("playable_large_rtl", rtl = true, fontScale = 1.6f)
+
     /** Renders the gallery, checks what a reader hears and that no Retry is offered, then records the baseline. */
     private fun capture(
         name: String,
@@ -58,6 +66,34 @@ class MediaTooLargeToPreviewScreenshotTest : ShotsComposeV2Test() {
             }
         }
         composeRule.onAllNodesWithContentDescription("Too large to preview").assertCountEquals(2)
+        composeRule.onAllNodesWithText("Tap to retry").assertCountEquals(0)
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/media_too_large_to_preview_$name.png")
+    }
+
+    private fun capturePlayable(
+        name: String,
+        dark: Boolean = false,
+        rtl: Boolean = false,
+        fontScale: Float = 1f,
+    ) {
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = dark, fontScale = fontScale) {
+                val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+                CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .height(PLAYABLE_VIEWER_HEIGHT)
+                                .background(MaterialTheme.colorScheme.background),
+                    ) {
+                        MediaViewerTooLargeToPreview(onPlay = {})
+                    }
+                }
+            }
+        }
+        composeRule.onAllNodesWithText("Play").assertCountEquals(1)
         composeRule.onAllNodesWithText("Tap to retry").assertCountEquals(0)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/media_too_large_to_preview_$name.png")
     }
@@ -98,5 +134,6 @@ class MediaTooLargeToPreviewScreenshotTest : ShotsComposeV2Test() {
     private companion object {
         val PLACEHOLDER = Color(0xFF8A8F98)
         val VIEWER_HEIGHT = 260.dp
+        val PLAYABLE_VIEWER_HEIGHT = 360.dp
     }
 }

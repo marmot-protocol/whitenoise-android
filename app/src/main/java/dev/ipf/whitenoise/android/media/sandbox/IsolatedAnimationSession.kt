@@ -117,20 +117,25 @@ internal class IsolatedAnimationSession private constructor(
             } catch (_: Exception) {
                 return false
             }
+        val termination = animationStatusTermination(status.reason, viewerOutput?.singlePassGifBudget == true)
         val accepted =
-            synchronized(lock) {
-                val owner = !closed && status.session == id
-                val kernelWorker = uid != Process.myUid() && (workerUid == null || workerUid == uid)
-                val isolated = status.isolated && !status.internetGranted && !status.runtimeInitialized
-                if (!owner || !kernelWorker || !isolated) {
-                    false
-                } else {
-                    workerUid = uid
-                    if (terminalReason.value == null) terminalReason.value = AnimationTermination.CodecRejected
-                    true
+            if (termination == null) {
+                false
+            } else {
+                synchronized(lock) {
+                    val owner = !closed && status.session == id
+                    val kernelWorker = uid != Process.myUid() && (workerUid == null || workerUid == uid)
+                    val isolated = status.isolated && !status.internetGranted && !status.runtimeInitialized
+                    if (!owner || !kernelWorker || !isolated) {
+                        false
+                    } else {
+                        workerUid = uid
+                        if (terminalReason.value == null) terminalReason.value = termination
+                        true
+                    }
                 }
             }
-        if (accepted) closeWithReason(AnimationTermination.CodecRejected)
+        if (accepted && termination != null) closeWithReason(termination)
         return accepted
     }
 
@@ -329,11 +334,7 @@ internal class IsolatedAnimationSession private constructor(
                     data =
                         android.os.Bundle().apply {
                             putInt("edge", edge)
-                            viewerOutput?.let {
-                                putBoolean("viewerOriginal", true)
-                                putInt("viewerWidth", it.width)
-                                putInt("viewerHeight", it.height)
-                            }
+                            writeViewerAnimationOutput(this, viewerOutput)
                             putParcelable("input", input)
                             putParcelable("output", output)
                             if (dev.ipf.whitenoise.android.BuildConfig.DEBUG) {
@@ -483,18 +484,12 @@ internal class IsolatedAnimationSession private constructor(
         fun createViewer(
             context: Context,
             bytes: ByteArray,
+            singlePassGifBudget: Boolean = false,
         ): IsolatedAnimationDrawable? {
-            if (Looper.myLooper() == Looper.getMainLooper() ||
-                bytes.size !in 1..MediaDecodePolicy.MAX_INPUT_BYTES
-            ) {
+            if (Looper.myLooper() == Looper.getMainLooper() || bytes.size !in 1..MediaDecodePolicy.MAX_INPUT_BYTES) {
                 return null
             }
-            val output =
-                ViewerAnimationOutput.fromAdmission(
-                    dev.ipf.whitenoise.android.media
-                        .admitAnimationSource(bytes),
-                )
-            return output?.let {
+            return admitViewerAnimationOutput(bytes, singlePassGifBudget)?.let {
                 createAdmitted(context, bytes, maxOf(it.width, it.height), false, null, it)
             }
         }

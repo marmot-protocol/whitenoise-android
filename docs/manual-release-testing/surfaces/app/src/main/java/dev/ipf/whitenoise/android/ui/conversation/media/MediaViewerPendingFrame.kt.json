@@ -1,0 +1,29 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewerPendingFrame.kt",
+  "legacy_sha256": "578f5730a00bd82f554ee9de0fe08821a22bb01329d97262f5129e42a00b4fd6",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "BoxScope.MediaViewerPendingFrame",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewerPendingFrame.kt",
+        "anchor": "fun BoxScope.MediaViewerPendingFrame(",
+        "test_ids": [
+          "MED-015",
+          "MED-017",
+          "MED-026"
+        ]
+      },
+      {
+        "surface": "MediaViewerUnderlayImage",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewerPendingFrame.kt",
+        "anchor": "fun MediaViewerUnderlayImage(",
+        "test_ids": [
+          "MED-015",
+          "MED-017",
+          "MED-026"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

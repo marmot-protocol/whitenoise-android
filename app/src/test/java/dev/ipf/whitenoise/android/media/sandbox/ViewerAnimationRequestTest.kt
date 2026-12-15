@@ -34,5 +34,16 @@ class ViewerAnimationRequestTest {
                 readViewerAnimationOutput(Bundle().apply { putInt(name, 1) })
             }
         }
+        assertThrows(IllegalArgumentException::class.java) {
+            readViewerAnimationOutput(Bundle().apply { putBoolean("viewerSinglePassGif", true) })
+        }
+        val singlePass = Bundle(valid).apply { putBoolean("viewerSinglePassGif", true) }
+        val parsedSinglePass = requireNotNull(readViewerAnimationOutput(singlePass))
+        assertEquals(true, parsedSinglePass.singlePassGifBudget)
+        assertNull(animationStatusTermination(AnimationFrameProtocol.PLAYBACK_COMPLETED, singlePassGifBudget = false))
+        assertEquals(
+            dev.ipf.whitenoise.android.media.AnimationTermination.PlaybackCompleted,
+            animationStatusTermination(AnimationFrameProtocol.PLAYBACK_COMPLETED, singlePassGifBudget = true),
+        )
     }
 }

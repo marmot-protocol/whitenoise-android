@@ -8,6 +8,7 @@ internal object AnimationFrameProtocol {
     const val STATUS_TRANSACTION = IBinder.FIRST_CALL_TRANSACTION + 1
     const val STATUS_PRIMITIVE_BYTES = 20
     const val CODEC_REJECTED = 1
+    const val PLAYBACK_COMPLETED = 2
     const val OPEN = 100
     const val PLAY = 101
     const val PAUSE = 102
@@ -91,7 +92,10 @@ internal fun writeAnimationStatus(
     status: AnimationStatusInfo,
 ) {
     // A one-way callback cannot return the host's rejection of an unsupported status reason.
-    require(status.reason == AnimationFrameProtocol.CODEC_REJECTED)
+    require(
+        status.reason == AnimationFrameProtocol.CODEC_REJECTED ||
+            status.reason == AnimationFrameProtocol.PLAYBACK_COMPLETED,
+    )
     val parcel = Parcel.obtain()
     try {
         parcel.writeInterfaceToken(AnimationFrameProtocol.DESCRIPTOR)
@@ -116,7 +120,10 @@ internal fun readAnimationStatus(parcel: Parcel): AnimationStatusInfo {
     require(parcel.dataAvail() == AnimationFrameProtocol.STATUS_PRIMITIVE_BYTES)
     val session = parcel.readInt()
     val reason = parcel.readInt()
-    require(reason == AnimationFrameProtocol.CODEC_REJECTED)
+    require(
+        reason == AnimationFrameProtocol.CODEC_REJECTED ||
+            reason == AnimationFrameProtocol.PLAYBACK_COMPLETED,
+    )
     val flags = IntArray(3) { parcel.readInt().also { require(it in 0..1) } }
     require(parcel.dataAvail() == 0)
     return AnimationStatusInfo(session, reason, flags[0] == 1, flags[1] == 1, flags[2] == 1)

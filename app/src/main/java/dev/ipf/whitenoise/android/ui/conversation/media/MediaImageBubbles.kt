@@ -805,7 +805,7 @@ internal fun rememberImageLoadState(
             }
             val decoded =
                 appState.measureHostPerformance(HostPerformanceOperationFfi.MEDIA_DECODE) {
-                    decodeMessageAttachmentImage(
+                    decodeBubbleAttachmentImage(
                         bytes = data,
                         mediaType = reference.mediaType,
                         staticMaxEdgePx = requestedMaxEdgePx,

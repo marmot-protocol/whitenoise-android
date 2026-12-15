@@ -1195,6 +1195,7 @@
     <string name="media_tap_to_retry">Нажмите, чтобы повторить</string>
     <string name="media_too_large_to_preview">Слишком большое для предпросмотра</string>
     <string name="media_too_large_to_preview_hint">Сохраните это изображение или поделитесь им, чтобы открыть его в другом приложении</string>
+    <string name="media_animation_preview_limit_hint">Превышает лимит автопредпросмотра. Воспроизведите один раз здесь или сохраните, чтобы открыть в другом приложении.</string>
     <string name="media_tap_to_download">Нажмите, чтобы скачать</string>
     <string name="media_preparing_download">Подготовка к скачиванию</string>
     <string name="media_preparing_attachment">Подготовка вложения</string>
