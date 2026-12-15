@@ -118,6 +118,14 @@ internal class AppContactDetails(
         // called from remember{} blocks that otherwise wouldn't observe local
         // nickname edits.
         contactNicknameRevision
+        return contactNicknameWithoutRevision(accountRef, accountIdHex)
+    }
+
+    /** Reads a private nickname without observing global [contactNicknameRevision]; caller owns invalidation. */
+    internal fun contactNicknameWithoutRevision(
+        accountRef: String?,
+        accountIdHex: String,
+    ): String? {
         val account = contactNicknameAccountRefForAccess(accountRef, host.accounts, accountIdHex) ?: return null
         return contactPictureStore.records.nickname(account, accountIdHex)
     }

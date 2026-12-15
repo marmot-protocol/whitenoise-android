@@ -114,7 +114,99 @@ class MentionDisplayNameRevisionTest {
             }
         }
 
-    private fun appState(): WhiteNoiseAppState {
+    @Test
+    fun mentionPrefersPrivateNicknameWithoutKind0ProfileAndUpdatesOnRenameAndClear() =
+        runTest(dispatcher) {
+            val appState = appState(profileReader = { null })
+            val invalidations = AtomicInteger(0)
+            val observer = SnapshotStateObserver { it() }
+            observer.start()
+            try {
+                observer.observeReads(Unit, { invalidations.incrementAndGet() }) {
+                    assertNull(appState.mentionDisplayName(MENTION))
+                }
+                assertEquals(appState.unknownMentionSpeech, appState.mentionSpeechName(MENTION))
+
+                appState.setContactNickname(OTHER_ID, "Unrelated")
+                Snapshot.sendApplyNotifications()
+                assertEquals("unrelated contact nickname must not invalidate this mention", 0, invalidations.get())
+
+                appState.setContactNickname(PEER_ID, "Build agent")
+                Snapshot.sendApplyNotifications()
+                assertTrue("saving the contact nickname must invalidate the mention", invalidations.get() >= 1)
+                assertEquals("Build agent", appState.mentionDisplayName(MENTION))
+                assertEquals("Build agent", appState.mentionSpeechName(MENTION))
+
+                val beforeRename = invalidations.get()
+                observer.observeReads(Unit, { invalidations.incrementAndGet() }) {
+                    assertEquals("Build agent", appState.mentionDisplayName(MENTION))
+                }
+                appState.setContactNickname(PEER_ID, "CI bot")
+                Snapshot.sendApplyNotifications()
+                assertTrue(
+                    "renaming the contact nickname must invalidate the mention",
+                    invalidations.get() > beforeRename,
+                )
+                assertEquals("CI bot", appState.mentionDisplayName(MENTION))
+
+                appState.setContactNickname(PEER_ID, "")
+                Snapshot.sendApplyNotifications()
+                assertNull(appState.mentionDisplayName(MENTION))
+                assertEquals(appState.unknownMentionSpeech, appState.mentionSpeechName(MENTION))
+            } finally {
+                observer.stop()
+                appState.setContactNickname(PEER_ID, "")
+                appState.setContactNickname(OTHER_ID, "")
+            }
+        }
+
+    @Test
+    fun mentionKeepsPrivateNicknameOverLatePublicMetadataUntilCleared() =
+        runTest(dispatcher) {
+            val appState = appState()
+            try {
+                appState.setContactNickname(PEER_ID, "Build agent")
+                assertEquals("Build agent", appState.mentionDisplayName(MENTION))
+                appState.warmProfilePresentationsBlocking(listOf(PEER_ID))
+                Snapshot.sendApplyNotifications()
+                assertEquals(
+                    "private nickname must stay ahead of late public metadata",
+                    "Build agent",
+                    appState.mentionDisplayName(MENTION),
+                )
+                appState.setContactNickname(PEER_ID, "")
+                Snapshot.sendApplyNotifications()
+                assertEquals(
+                    "clearing the nickname must reveal the public profile name",
+                    PEER_NAME,
+                    appState.mentionDisplayName(MENTION),
+                )
+            } finally {
+                appState.setContactNickname(PEER_ID, "")
+            }
+        }
+
+    @Test
+    fun mentionPrivateNicknameIsScopedToViewingAccount() =
+        runTest(dispatcher) {
+            val appState = appState(accounts = listOf(activeAccount(), secondAccount()))
+            try {
+                appState.setContactNickname(PEER_ID, "Build agent")
+                assertEquals("Build agent", appState.mentionDisplayNameFor(ACCOUNT_REF, MENTION))
+                assertNull(appState.mentionDisplayNameFor(SECOND_ACCOUNT_REF, MENTION))
+                appState.warmProfilePresentationsBlocking(listOf(PEER_ID))
+                Snapshot.sendApplyNotifications()
+                assertEquals("Build agent", appState.mentionDisplayNameFor(ACCOUNT_REF, MENTION))
+                assertEquals(PEER_NAME, appState.mentionDisplayNameFor(SECOND_ACCOUNT_REF, MENTION))
+            } finally {
+                appState.setContactNickname(PEER_ID, "")
+            }
+        }
+
+    private fun appState(
+        accounts: List<dev.ipf.marmotkit.AccountSummaryFfi> = listOf(activeAccount()),
+        profileReader: suspend (String) -> UserProfileMetadataFfi? = { id -> peerProfile().takeIf { id == PEER_ID } },
+    ): WhiteNoiseAppState {
         val context = ApplicationProvider.getApplicationContext<Context>()
         return WhiteNoiseAppState(
             context = context,
@@ -123,15 +215,17 @@ class MentionDisplayNameRevisionTest {
                 resolverCalls.incrementAndGet()
                 PEER_ID.takeIf { bech32 == MENTION }
             },
-            accounts = listOf(activeAccount()),
+            accounts = accounts,
             activeAccountRef = ACCOUNT_REF,
-            profileReader = { id -> peerProfile().takeIf { id == PEER_ID } },
+            profileReader = profileReader,
             profileDisplayNameReader = { null },
             profileRefreshRequest = { refreshRequests.incrementAndGet() },
         )
     }
 
     private fun activeAccount() = stateBAccount(ACCOUNT_REF, ACCOUNT_ID)
+
+    private fun secondAccount() = stateBAccount(SECOND_ACCOUNT_REF, SECOND_ACCOUNT_ID)
 
     private fun peerProfile() =
         UserProfileMetadataFfi(
@@ -145,7 +239,9 @@ class MentionDisplayNameRevisionTest {
 
     private companion object {
         const val ACCOUNT_REF = "primary"
+        const val SECOND_ACCOUNT_REF = "secondary"
         val ACCOUNT_ID = "11".repeat(32)
+        val SECOND_ACCOUNT_ID = "44".repeat(32)
         val PEER_ID = "22".repeat(32)
         val OTHER_ID = "33".repeat(32)
         const val MENTION = "npub1alicealicealice"
