@@ -137,6 +137,7 @@ private fun GroupDetailsTopBar(
                             picture = encryptedGroupAvatar,
                             groupAnimation = groupAvatar.groupAnimation,
                             pictureDomain = groupAvatar.pictureDomain,
+                            publicUrl = groupAvatar.legacyPublicUrl,
                             followedAccount = controller.avatarAccount?.takeIf { isDm },
                         )
                     }
@@ -193,6 +194,7 @@ private fun GroupDetailsHeroSection(inputs: GroupDetailsOverviewInputs) {
             readLocalBytes = groupAvatar.readOriginalBytes,
             followedAccount = controller.avatarAccount?.takeIf { isDm },
             pictureDomain = groupAvatar.pictureDomain,
+            legacyPublicUrl = groupAvatar.legacyPublicUrl,
             onEdit = if (inputs.canShowEditAction) ({ showEditGroup = true }) else null,
             editEnabled = activeMutation == null && !controller.mutationInFlight,
             onAddDescription =

@@ -157,6 +157,7 @@ private fun rememberCompatibilityGroupAvatar(
         image = image,
         pictureUrl = legacyUrl ?: ownedFallback?.takeIf { encryptedImage == null },
         pictureDomain = legacyGroupPictureDomain(legacyUrl, accountRef),
+        legacyPublicUrl = legacyUrl != null,
         readOriginalBytes = originalReader,
         groupAnimation =
             originalReader?.takeIf { groupOwnsPicture }?.let {
@@ -458,6 +459,7 @@ internal fun GroupAvatar(
         animationKey = presentation.animationKey,
         groupAnimation = presentation.groupAnimation,
         pictureDomain = presentation.pictureDomain,
+        publicUrl = presentation.legacyPublicUrl,
         initialUrlImage = publicUrl?.let { compatibility?.imageFor(group.groupIdHex, urlSource, it) },
         onUrlImageDisplayed =
             compatibility?.takeIf { presentation.image == null }?.let { retained ->

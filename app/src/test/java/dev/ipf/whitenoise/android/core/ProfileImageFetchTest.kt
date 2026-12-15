@@ -11,6 +11,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -28,6 +29,17 @@ class ProfileImageFetchTest {
     private companion object {
         const val ONE_PIXEL_PNG_BASE64 =
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+    }
+
+    /** A legacy thumbnail can join its availability probe without collapsing attributed profile lookups. */
+    @Test
+    fun onlyPublicGroupUrlsIgnoreTheDisplaySeed() {
+        val probe = avatarRequest("https://images.example/avatar.jpg", MediaTrustDomain.Unique).copy(publicUrl = true)
+        assertEquals(probe.flight, probe.copy(owner = "group").flight)
+        val profile = probe.copy(domain = MediaTrustDomain.publicProfiles("account"), owner = "peer")
+        assertTrue(!profile.usePublicUrl)
+        assertTrue(profile.flight != profile.copy(owner = "someone-else").flight)
+        assertTrue(profile.flight != probe.flight)
     }
 
     /** Two viewers can load one URL concurrently even when MDK refuses the first viewer. */

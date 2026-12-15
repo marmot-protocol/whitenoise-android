@@ -31,6 +31,8 @@ internal data class GroupAvatarPresentation(
     val readOriginalBytes: (suspend () -> ByteArray?)? = null,
     val animationKey: String? = null,
     val groupAnimation: GroupAvatarAnimation? = null,
+    /** Only a group's explicitly selected legacy URL can bypass profile attribution. */
+    val legacyPublicUrl: Boolean = false,
     /**
      * The worker domain for loading [pictureUrl]: single-use for a group's URL picture, whose host chooses its bytes,
      * and the public profiles for a person's published picture. A private contact handle decodes in its own domain.

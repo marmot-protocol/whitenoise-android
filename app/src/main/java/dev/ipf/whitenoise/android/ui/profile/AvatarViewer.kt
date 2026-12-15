@@ -91,27 +91,6 @@ import kotlinx.coroutines.withContext
 
 private const val AVATAR_VIEWER_MAX_BYTES = 8 * 1024 * 1024
 
-/**
- * Whether [pictureUrl] has a viewable image, loading it on a cache miss. That decode runs in [domain]'s worker:
- * the public profiles for a person's published picture, single-use for a group's URL picture.
- */
-@Composable
-internal fun rememberAvatarImageAvailable(
-    pictureUrl: String?,
-    domain: MediaTrustDomain,
-    owner: String? = null,
-): Boolean {
-    val available by produceState(
-        initialValue = pictureUrl?.let { AvatarImageLoader.peek(it) != null } == true,
-        key1 = pictureUrl,
-        key2 = domain,
-        key3 = owner,
-    ) {
-        value = pictureUrl?.let { url -> AvatarImageLoader.load(url, domain, owner) != null } == true
-    }
-    return available
-}
-
 /** Displays warm pixels immediately, then decodes original bytes at viewer resolution with guarded Save. */
 @Composable
 // Viewer chrome and optional export remain one lifecycle-owned surface.
@@ -126,6 +105,7 @@ internal fun AvatarFullScreenViewer(
     onEditPicture: (() -> Unit)? = null,
     securePolicy: SecureFlagPolicy = SecureFlagPolicy.Inherit,
     readLocalBytes: (suspend () -> ByteArray?)? = null,
+    publicUrl: Boolean = false,
 ) {
     val privateSource =
         dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
@@ -173,7 +153,7 @@ internal fun AvatarFullScreenViewer(
                 AvatarViewerImageState.Failed
             }
         } else {
-            rememberAvatarViewerImageState(safePictureUrl, displayPicture, readLocalBytes, seed)
+            rememberAvatarViewerImageState(safePictureUrl, displayPicture, readLocalBytes, seed, publicUrl)
         }
 
     val ready = imageState as? AvatarViewerImageState.Ready
@@ -254,8 +234,9 @@ internal fun rememberAvatarViewerImageState(
     picture: ImageBitmap?,
     readLocalBytes: (suspend () -> ByteArray?)? = null,
     owner: String? = null,
+    publicUrl: Boolean = false,
 ): AvatarViewerImageState =
-    key(safePictureUrl, picture, readLocalBytes, owner) {
+    key(safePictureUrl, picture, readLocalBytes, owner, publicUrl) {
         val state =
             produceState<AvatarViewerImageState>(
                 initialValue = picture?.let(AvatarViewerImageState::Local) ?: AvatarViewerImageState.Loading,
@@ -277,6 +258,7 @@ internal fun rememberAvatarViewerImageState(
                                         checkNotNull(safePictureUrl),
                                         AVATAR_VIEWER_MAX_BYTES,
                                         owner = owner,
+                                        publicUrl = publicUrl,
                                     )
                                 (result as? AvatarByteFetchResult.Success)?.bytes
                             }

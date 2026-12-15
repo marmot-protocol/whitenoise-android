@@ -73,6 +73,7 @@ internal fun GroupDetailsHeader(
         dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique,
     // A direct chat's peer, as public-key hex, for the followed-person badge; null for a group.
     followedAccount: String? = null,
+    legacyPublicUrl: Boolean = false,
 ) {
     val (editOrigin, editClick) =
         dev.ipf.whitenoise.android.ui.settings
@@ -82,7 +83,13 @@ internal fun GroupDetailsHeader(
             .rememberSettingsRouteClick { onAddDescription?.invoke() }
     val copier = rememberClipboardCopier()
     val safePictureUrl = ProfileSanitizer.protocolImageUrl(pictureUrl)
-    val remote = rememberAvatarImageAvailable(safePictureUrl.takeIf { picture == null }, pictureDomain, followedAccount)
+    val remote =
+        rememberAvatarImageAvailable(
+            safePictureUrl.takeIf { picture == null },
+            pictureDomain,
+            owner = followedAccount,
+            publicUrl = legacyPublicUrl,
+        )
     val avatarImageAvailable = picture != null || remote
     var viewerOpen by remember(safePictureUrl, picture) { mutableStateOf(false) }
     var copied by remember(descriptionCopyValue) { mutableStateOf(false) }
@@ -116,6 +123,7 @@ internal fun GroupDetailsHeader(
                         picture = picture,
                         groupAnimation = groupAnimation,
                         pictureDomain = pictureDomain,
+                        publicUrl = legacyPublicUrl,
                     )
                 }
             }
@@ -185,26 +193,7 @@ internal fun GroupDetailsHeader(
                 )
             }
         }
-        if (subtitle.isNotBlank()) {
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
-            verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
-        ) {
-            if (archived) {
-                AssistChip(
-                    onClick = {},
-                    enabled = false,
-                    label = { Text(stringResource(R.string.archived)) },
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_archive), contentDescription = null) },
-                )
-            }
-        }
+        GroupHeaderMetadata(subtitle, archived)
     }
     if (viewerOpen && avatarImageAvailable) {
         AvatarFullScreenViewer(
@@ -214,7 +203,37 @@ internal fun GroupDetailsHeader(
             picture = picture,
             onDismiss = { viewerOpen = false },
             readLocalBytes = readLocalBytes,
+            publicUrl = legacyPublicUrl,
         )
+    }
+}
+
+/** Displays the group size and archived state below the description. */
+@Composable
+@Suppress("FunctionNaming")
+private fun GroupHeaderMetadata(
+    subtitle: String,
+    archived: Boolean,
+) {
+    if (subtitle.isNotBlank()) {
+        Text(
+            subtitle,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
+        verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
+    ) {
+        if (archived) {
+            AssistChip(
+                onClick = {},
+                enabled = false,
+                label = { Text(stringResource(R.string.archived)) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_archive), contentDescription = null) },
+            )
+        }
     }
 }
 

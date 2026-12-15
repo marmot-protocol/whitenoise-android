@@ -32,9 +32,15 @@ internal data class ProfileImageRequest(
 ) {
     val cacheKey: String get() = profileImageCacheKey(url, variant, maxDimension)
 
-    /** Network requests may coalesce only when the same viewer and supplier authorize the same fetch. */
+    /** A profile never takes the public URL route, even if its caller mistakenly requested it. */
+    val usePublicUrl: Boolean get() = publicUrl && domain == MediaTrustDomain.Unique
+
+    /** Public probes share one fetch with the group thumbnail. Profile requests retain both account keys. */
     val flight: ProfileFetchKey
-        get() = ProfileFetchKey(cacheKey, (domain as? MediaTrustDomain.PublicProfiles)?.account, owner, publicUrl)
+        get() {
+            val viewer = (domain as? MediaTrustDomain.PublicProfiles)?.account
+            return ProfileFetchKey(cacheKey, viewer, owner.takeUnless { usePublicUrl }, usePublicUrl)
+        }
 }
 
 /** An account-specific hold must not prevent a different viewer from starting an eligible download. */

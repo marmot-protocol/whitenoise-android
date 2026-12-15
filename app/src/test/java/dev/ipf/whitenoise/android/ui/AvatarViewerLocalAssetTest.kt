@@ -13,11 +13,13 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.ui.group.GroupDetailsHeader
 import dev.ipf.whitenoise.android.ui.profile.AvatarFullScreenViewer
 import dev.ipf.whitenoise.android.ui.profile.AvatarViewerImageState
 import dev.ipf.whitenoise.android.ui.profile.decodeAvatarViewerBitmap
@@ -53,6 +55,40 @@ import java.util.concurrent.atomic.AtomicInteger
 @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
 class AvatarViewerLocalAssetTest {
     @get:Rule val composeRule = createComposeRule()
+
+    /** A cold group URL must load both the header thumbnail and the original without a profile owner. */
+    @Test fun coldLegacyUrlOpensGroupPictureWithoutProfileAttribution() {
+        val bytes = largePng()
+        val reads = AtomicInteger()
+        val unexpected = AtomicBoolean()
+        AvatarImageLoader.attachScopedFetcher { _, _, url, _, publicUrl ->
+            if (!publicUrl || url != URL) {
+                unexpected.set(true)
+                null
+            } else {
+                reads.incrementAndGet()
+                bytes
+            }
+        }
+        composeRule.setUiOtherContent(darkTheme = false) {
+            GroupDetailsHeader(
+                title = "Group",
+                subtitle = "3 members",
+                description = "",
+                seed = "group",
+                pictureUrl = URL,
+                archived = false,
+                legacyPublicUrl = true,
+            )
+        }
+        val avatar = composeRule.onNodeWithTag("chat_info.avatar")
+        composeRule.waitUntil(5_000) { !avatar.fetchSemanticsNode().config.contains(SemanticsProperties.Disabled) }
+        val firstReads = reads.get()
+        avatar.assertIsEnabled().performClick()
+        composeRule.waitUntil(5_000) { reads.get() > firstReads }
+        assertEquals(1, firstReads)
+        assertTrue(!unexpected.get())
+    }
 
     @Before
     @After
