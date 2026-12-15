@@ -1,21 +1,21 @@
 package dev.ipf.whitenoise.android.state
 
 import android.app.Application
+import android.content.Context
+import android.content.SharedPreferences
 import androidx.work.testing.WorkManagerTestInitHelper
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 
 /**
@@ -49,34 +49,34 @@ class AccountResidueScopedSettingsTest {
     /**
      * Another host preference writer can hold the commit lock while it waits for Main. Retention that waited for that
      * lock inside the account-list monitor blocked Main's next account-list publication until the writer finished,
-     * which it never could. Now the list advances at once, and the stale retention removes nothing when it resumes.
+     * which it never could. Here Main publishes a new list from inside retention's commit, which only completes when
+     * retention holds no monitor there, and the stale retention then removes nothing.
      */
     @Test
     fun retentionWaitingForTheCommitLockNeverBlocksTheAccountList() =
         runBlocking {
-            val state = appState()
+            lateinit var state: WhiteNoiseAppState
+            val published = AtomicReference<Boolean?>()
+            val preferences =
+                CommitReadHook(context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)) {
+                    if (published.get() == null) {
+                        val publisher = thread { state.accountListLifetime.advance() }
+                        publisher.join(2_000)
+                        published.set(!publisher.isAlive)
+                    }
+                }
+            state = appState(preferences)
             seed(state)
-            state.preferences
-                .edit()
-                .putString(MAIN_KEY, "1")
-                .commit()
-            val held = CountDownLatch(1)
-            val release = CountDownLatch(1)
-            val writer = thread { runBlocking { state.scopedSettings.edit { _, _ -> holdLock(held, release) } } }
-            assertTrue(held.await(5, TimeUnit.SECONDS))
+            // Completed imports keep the migration that retention schedules from committing during the test.
+            state.migrateScopedSettings().getOrThrow()
+            preferences.armed = true
 
             val stale = state.accountListLifetime.advance()
             state.scheduleAccountResidueReconciliation(listOf(account(STAYING)), stale)
-            withTimeout(5_000) { while (state.preferences.contains(MAIN_KEY)) delay(10) }
-            delay(200)
-            val publisher = thread { state.accountListLifetime.advance() }
-            publisher.join(2_000)
-            val published = !publisher.isAlive
-            release.countDown()
-            writer.join(5_000)
+            withTimeout(5_000) { while (published.get() == null) delay(10) }
             state.scopedSettings.edit { _, _ -> null }.getOrThrow()
 
-            assertTrue("account list publication waited for the commit lock", published)
+            assertEquals("account list publication waited for retention's commit", true, published.get())
             assertEquals(true, explicit(state, LEAVING))
 
             val current = state.accountListLifetime.advance()
@@ -85,14 +85,21 @@ class AccountResidueScopedSettingsTest {
             assertEquals(true, explicit(state, STAYING))
         }
 
-    /** Holds the commit lock from inside an edit until [release], committing nothing. */
-    private fun holdLock(
-        held: CountDownLatch,
-        release: CountDownLatch,
-    ): ScopedSettingsEdit? {
-        held.countDown()
-        release.await(10, TimeUnit.SECONDS)
-        return null
+    /**
+     * Preferences that run [onCommitRead] once [armed] whenever a scoped settings commit reads them, which it does
+     * while holding the commit lock.
+     */
+    private class CommitReadHook(
+        private val base: SharedPreferences,
+        private val onCommitRead: () -> Unit,
+    ) : SharedPreferences by base {
+        @Volatile var armed = false
+
+        override fun getAll(): MutableMap<String, *> =
+            base.all.also {
+                val committing = Thread.currentThread().stackTrace.any { frame -> frame.className.startsWith(STORE) }
+                if (armed && committing) onCommitRead()
+            }
     }
 
     /** Gives each account an account-level value. */
@@ -111,14 +118,15 @@ class AccountResidueScopedSettingsTest {
     /** The account scope of [label]. */
     private fun scope(label: String) = SettingScope.Account(SettingOwner(label, accountId(label)))
 
-    /** Two loaded accounts over the test preferences. */
-    private fun appState() =
+    /** Two loaded accounts over [preferences], or the app's own preferences when null. */
+    private fun appState(preferences: SharedPreferences? = null) =
         WhiteNoiseAppState(
             context = context,
             draftStore = DraftStore.forContext(context),
             accountIdHexResolver = { null },
             accounts = listOf(account(LEAVING), account(STAYING)),
             activeAccountRef = LEAVING,
+            preferences = preferences,
         )
 
     /** A loaded, running account named [label]. */
@@ -130,6 +138,7 @@ class AccountResidueScopedSettingsTest {
     private companion object {
         const val LEAVING = "account-a"
         const val STAYING = "account-b"
-        val MAIN_KEY = "${LongMessageCollapsePreferences.KEY_PREFIX}$LEAVING:${"ab".repeat(32)}"
+        const val PREFERENCES = "whitenoise"
+        val STORE: String = ScopedSettingsStore::class.java.name
     }
 }
