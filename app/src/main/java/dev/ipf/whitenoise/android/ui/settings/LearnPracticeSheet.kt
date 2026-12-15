@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.ui.Modifier
@@ -24,6 +25,7 @@ private const val PRACTICE_STATE_KEY = "practice"
  * The practice chat, opened from the Reply, react and more rows. [state] keeps the reader's edits, deletions and
  * reply between openings and across recreation for as long as the tour is open.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Suppress("FunctionNaming")
 @Composable
 internal fun LearnPracticeSheet(
