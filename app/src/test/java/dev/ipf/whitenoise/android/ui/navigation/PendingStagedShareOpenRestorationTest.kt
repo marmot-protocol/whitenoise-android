@@ -5,8 +5,10 @@ import android.os.Bundle
 import android.os.SystemClock
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.share.SharePayload
 import dev.ipf.whitenoise.android.share.ShareRequest
+import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import kotlinx.coroutines.CompletableDeferred
@@ -115,11 +117,21 @@ class PendingStagedShareOpenRestorationTest {
         assertEquals(false, token.isFresh(999L))
     }
 
+    /** A destination removed after staging reports the missing account without trying to switch. */
+    @Test fun missingAccountReportsUnavailableAfterStaging() {
+        val holder = holder(SavedStateHandle())
+        holder.openAfterStagedShare(app, "share-request", "removed", listOf("share-group"))
+        assertNull(holder.pendingStagedShareOpen)
+        assertEquals(AppText.Resource(R.string.toast_notification_account_unavailable), app.toast?.title)
+    }
+
     /** Production activation must recheck the handoff after loading the destination's local rows. */
     @Test fun delayedShareSwitchActivatesTheDestination() = verifyShareSwitch(replace = false)
 
+    /** A replacement intent retires an activation still loading local rows. */
     @Test fun newerSharePreventsADelayedAccountSwitch() = verifyShareSwitch(replace = true)
 
+    /** Pauses the destination read before activation so the test can replace the pending intent. */
     private fun verifyShareSwitch(replace: Boolean) =
         runTest {
             val source = UiOtherFixtures.account("source", "b2".repeat(32))

@@ -84,6 +84,7 @@ class MainShellShareRoutingCoverageTest {
         assertTrue(acknowledgeIndex > matchIndex)
     }
 
+    /** The picker account owns the draft and the subsequent chat open. */
     @Test fun pickerAccountFlowsExplicitlyIntoStagingAndCrossAccountNavigation() {
         val shell = mainShellSource()
         val source = shell.readText()

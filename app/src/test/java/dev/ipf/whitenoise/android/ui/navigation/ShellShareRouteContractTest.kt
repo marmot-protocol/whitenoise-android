@@ -36,6 +36,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.stageInboundShareForFirstFrame
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -272,10 +273,7 @@ class ShellShareRouteContractTest {
             shell.awaitCondition { holder.pendingShareRequest.value?.requestId == REQUEST_ID }
             shell.settle()
             composeRule.runOnIdle {
-                WhiteNoiseAppState::class.java
-                    .getDeclaredMethod("setActiveAccountRef", String::class.java)
-                    .apply { isAccessible = true }
-                    .invoke(fixture.appState, OTHER_ACCOUNT_REF)
+                fixture.appState.selectAccountForTest(OTHER_ACCOUNT_REF)
             }
             shell.awaitCondition { holder.pendingShareRequest.value == null }
             shell.settle()
@@ -335,10 +333,7 @@ class ShellShareRouteContractTest {
             shell.settle()
             assertNull(holder.selectedChat.value)
             composeRule.runOnIdle {
-                WhiteNoiseAppState::class.java
-                    .getDeclaredMethod("setActiveAccountRef", String::class.java)
-                    .apply { isAccessible = true }
-                    .invoke(app, other.label)
+                app.selectAccountForTest(other.label)
             }
             shell.awaitCondition { holder.selectedChat.value?.id == OFF_WINDOW_GROUP_ID }
             shell.settle()
@@ -347,6 +342,87 @@ class ShellShareRouteContractTest {
             assertEquals(SHARED_TEXT, app.draftStore.get(other.label, OFF_WINDOW_GROUP_ID))
             assertNull(app.draftStore.get(ConversationTimelineTestIds.ACCOUNT_REF, OFF_WINDOW_GROUP_ID))
         }
+    }
+
+    /** A lookup that never answers must leave one draft and show feedback within the navigation deadline. */
+    @Test fun stalledDestinationDoesNotHoldTheShareOpen() {
+        val reading = CompletableDeferred<Unit>()
+        withOffWindowPicker(
+            lookup = { _, _ ->
+                reading.complete(Unit)
+                awaitCancellation()
+            },
+        ) { fixture, holder ->
+            confirmSelection(1)
+            shell.awaitCondition { reading.isCompleted }
+            composeRule.mainClock.advanceTimeBy(6_000)
+            awaitUnavailable(fixture)
+            assertNull(holder.pendingStagedShareOpen)
+            assertNull(holder.selectedChat.value)
+            val account = ConversationTimelineTestIds.ACCOUNT_REF
+            assertEquals(SHARED_TEXT, fixture.appState.draftStore.get(account, OFF_WINDOW_GROUP_ID))
+            assertEquals(listOf(REQUEST_ID), acknowledged.toList())
+        }
+    }
+
+    /** Settings owns navigation as soon as the user opens it, even during a delayed lookup. */
+    @Test fun settingsRetiresThePendingOpen() {
+        withDelayedOpen { _, holder, release ->
+            composeRule.runOnIdle {
+                holder.dispatchShellNav(ShellNavEvent.OpenSettings(null))
+                assertNull(holder.pendingStagedShareOpen)
+                release.complete(Unit)
+            }
+            shell.settle()
+            assertNull(holder.selectedChat.value)
+        }
+    }
+
+    /** Leaving a still-loading account must not replay its destination on a later return. */
+    @Test fun switchingAwayWhileLoadingRetiresThePendingOpen() {
+        val other = UiOtherFixtures.account(OTHER_ACCOUNT_REF, "a1".repeat(32))
+        withShareRoutedShell(fixture = ReturnFixture(additionalAccounts = listOf(other))) { fixture, holder ->
+            val app = fixture.appState
+            val account = requireNotNull(app.activeAccountRef)
+            val group = fixture.target.groupIdHex
+            composeRule.runOnIdle {
+                requireNotNull(holder.retainedChatsController(account, app.runtimeGeneration)).isLoading = true
+                holder.openAfterStagedShare(app, REQUEST_ID, account, listOf(group))
+            }
+            shell.settle()
+            assertEquals(group, holder.pendingStagedShareOpen?.groupIdHex)
+            composeRule.runOnIdle { app.selectAccountForTest(other.label) }
+            shell.awaitCondition { holder.pendingStagedShareOpen == null }
+            composeRule.runOnIdle { app.selectAccountForTest(account) }
+            shell.awaitCondition { holder.retainedChatsController(account, app.runtimeGeneration) != null }
+            shell.settle()
+            assertNull(holder.selectedChat.value)
+        }
+    }
+
+    /** A runtime replacement invalidates the destination even if its account label has not changed. */
+    @Test fun runtimeReplacementDuringLookupDropsTheOldResult() {
+        withDelayedOpen { fixture, holder, release ->
+            composeRule.runOnIdle {
+                val app = fixture.appState
+                WhiteNoiseAppState::class.java
+                    .getDeclaredMethod("setRuntimeGeneration", Int::class.javaPrimitiveType!!)
+                    .apply { isAccessible = true }
+                    .invoke(app, app.runtimeGeneration + 1)
+            }
+            shell.awaitCondition { holder.pendingStagedShareOpen == null }
+            release.complete(Unit)
+            shell.settle()
+            assertNull(holder.selectedChat.value)
+        }
+    }
+
+    /** Publishes an active account change to the mounted shell independently of the real switch tests. */
+    private fun WhiteNoiseAppState.selectAccountForTest(account: String) {
+        WhiteNoiseAppState::class.java
+            .getDeclaredMethod("setActiveAccountRef", String::class.java)
+            .apply { isAccessible = true }
+            .invoke(this, account)
     }
 
     /** A changed window invalidates the first read, even when the selected chat is still eligible. */
@@ -388,6 +464,7 @@ class ShellShareRouteContractTest {
         }
     }
 
+    /** Holds the keyed read after staging and checks that navigation never repeats the draft. */
     private fun withDelayedOpen(exercise: (ReturnFixture, MainShellStateHolder, CompletableDeferred<Unit>) -> Unit) {
         val release = CompletableDeferred<Unit>()
         val reading = CompletableDeferred<Unit>()
@@ -438,6 +515,7 @@ class ShellShareRouteContractTest {
         }
     }
 
+    /** Waits for the unavailable conversation message before checking the saved state. */
     private fun awaitUnavailable(fixture: ReturnFixture) {
         shell.awaitCondition {
             fixture.appState.toast?.title == AppText.Resource(R.string.toast_notification_conversation_unavailable)
@@ -445,12 +523,14 @@ class ShellShareRouteContractTest {
         shell.settle()
     }
 
+    /** Confirms the requested number of destinations through the visible picker button. */
     private fun confirmSelection(count: Int) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val button = context.resources.getQuantityString(R.plurals.share_to_chats_count, count, count)
         composeRule.onNodeWithText(button).performClick()
     }
 
+    /** Selects a chat that only the account-wide picker can see. */
     private fun withOffWindowPicker(
         removed: () -> Boolean = { false },
         lookup: suspend (String, ChatListRowFfi) -> ChatListRowFfi = { _, row -> row },
@@ -466,6 +546,7 @@ class ShellShareRouteContractTest {
         }
     }
 
+    /** Keeps the selected row out of the loaded window and scripts the later keyed read. */
     private fun ReturnFixture.installOffWindowRow(
         removed: () -> Boolean = { false },
         lookup: suspend (String, ChatListRowFfi) -> ChatListRowFfi,

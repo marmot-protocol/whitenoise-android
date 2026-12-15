@@ -18,10 +18,11 @@ import dev.ipf.whitenoise.android.state.loadAccountWideForwardTargets
 import dev.ipf.whitenoise.android.state.projectPresentedRow
 import dev.ipf.whitenoise.android.state.resolveChatListActionRow
 import dev.ipf.whitenoise.android.state.resolveForwardTargetMembers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
-private const val BLOCK_LIST_WAIT_MILLIS = 5_000L
+private const val STAGED_SHARE_LOOKUP_MILLIS = 5_000L
 
 /** Resolves a visible Direct Share only from the active account's eligible forward targets. */
 internal fun MainShellStateHolder.resolveVisibleShareDirectGroupId(
@@ -69,7 +70,11 @@ internal fun MainShellStateHolder.openAfterStagedShare(
     accountRef: String,
     groupIds: List<String>,
 ) {
-    val account = appState.accounts.firstOrNull { it.label == accountRef } ?: return
+    val account = appState.accounts.firstOrNull { it.label == accountRef }
+    if (account == null) {
+        appState.present(R.string.toast_notification_account_unavailable)
+        return
+    }
     val pending =
         PendingStagedShareOpen(
             requestId = id,
@@ -178,15 +183,17 @@ private class StagedShareLookup(
 ) {
     private val blocks = chats.appState.runtimeMirrors.blocks
 
+    /** The matching account has returned a block list or reported that it is unavailable. */
     private fun listSettled() = blocks.accountRef == owner.accountRef && (blocks.revision != null || !blocks.available)
 
+    /** Rechecks the destination after the first block snapshot and rejects stale or blocked targets. */
     suspend fun resolve(): ChatListItem? {
         val target = readCurrentTarget()
         // A preloaded list can beat the new account's first block snapshot. Check a fresh row after waiting.
         val current =
             if (target?.isDm() == true && !listSettled()) {
-                withTimeoutOrNull(BLOCK_LIST_WAIT_MILLIS) { snapshotFlow { listSettled() }.first { it } }
-                if (listSettled() && chats.chatListActionIsCurrent(owner)) readCurrentTarget() else null
+                snapshotFlow { listSettled() }.first { it }
+                if (chats.chatListActionIsCurrent(owner)) readCurrentTarget() else null
             } else {
                 target
             }
@@ -196,7 +203,7 @@ private class StagedShareLookup(
         }
     }
 
-    // A window change can invalidate an otherwise eligible keyed read. Retry it once.
+    /** Retries one keyed read if the loaded window changed while the same request owned navigation. */
     private suspend fun readCurrentTarget(): ChatListItem? {
         val revision = chats.materializedGroupsRevision
         val first = readTarget()
@@ -204,6 +211,7 @@ private class StagedShareLookup(
         return if (windowChanged && chats.chatListActionIsCurrent(owner)) readTarget() else first
     }
 
+    /** Prefers the live row if it enters the window during a lookup or a roster read. */
     private suspend fun readTarget(): ChatListItem? =
         with(chats) {
             val revision = materializedGroupsRevision
@@ -250,12 +258,18 @@ internal fun StagedShareOpenEffect(
         }
         if (appState.activeAccountRef != pending.accountRef) return@LaunchedEffect
         if (chatsController.boundAccountRef != pending.accountRef || chatsController.isLoading) return@LaunchedEffect
-        val item =
-            try {
+        // A slow native read may finish after cancellation. Bound the wait for its result on the UI.
+        val lookup =
+            async {
                 chatsController.stagedShareTarget(pending.groupIdHex) {
                     pendingStagedShareOpen === pending && pending.isCurrentFor(appState)
                 }
+            }
+        val item =
+            try {
+                withTimeoutOrNull(STAGED_SHARE_LOOKUP_MILLIS) { lookup.await() }
             } finally {
+                lookup.cancel()
                 // Leaving this account while the read suspends must not replay the open on a later switch back.
                 if (appState.activeAccountRef != pending.accountRef && pendingStagedShareOpen === pending) {
                     pendingStagedShareOpen = null

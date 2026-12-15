@@ -71,9 +71,11 @@ class InboundShareTaskReuseDeviceTest {
     @Test
     fun stagedPickerOpensAnOlderChatOutsideTheLoadedWindow() = verifyStagedDm(blocked = false)
 
+    /** A pending share cannot open a peer blocked by the destination account. */
     @Test
     fun stagedPickerRejectsAPeerBlockedByTheFirstSnapshot() = verifyStagedDm(blocked = true)
 
+    /** Delays the first block snapshot until the target DM has resolved its peer. */
     private fun verifyStagedDm(blocked: Boolean) {
         val account = ConversationTimelineTestIds.ACCOUNT_REF
         val target = presentedShareTarget()
@@ -134,6 +136,7 @@ class InboundShareTaskReuseDeviceTest {
         }
     }
 
+    /** Exposes one chat through the keyed lookup while keeping the loaded window empty. */
     private fun stagedDmApp(
         target: PresentedChatRowFfi,
         account: String,
@@ -153,6 +156,7 @@ class InboundShareTaskReuseDeviceTest {
         return app
     }
 
+    /** Leaves the peer unset so the lookup must resolve it from membership. */
     private fun presentedShareTarget(): PresentedChatRowFfi {
         val row = notificationChatListRow().copy(groupName = "", conversationKind = ChatConversationKindFfi.DIRECT)
         val fallback = PresentationSourceFfi.GROUP_FALLBACK
