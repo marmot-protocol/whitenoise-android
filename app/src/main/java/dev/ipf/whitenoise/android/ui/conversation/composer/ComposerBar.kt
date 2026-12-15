@@ -695,7 +695,7 @@ internal fun ComposerBar(
     val finishControlMorph = LocalFinishControlMorph.current
     val modelCheck = composerModelSendCheck(agentModelAllowsSend, textState, translation)
     val submitMessage: () -> Unit = submit@{
-        if (dictationMustFinish()) return@submit
+        if (textState.agentAnswerPending || dictationMustFinish()) return@submit
         finishControlMorph()
         // An IME can commit text and request Send before the next composition.
         // Eligibility and submission must use the same live editor content.
@@ -1353,7 +1353,7 @@ internal fun ComposerBar(
                         hidden = dictationActiveInComposer,
                         twoSlots = (showMicButton && voiceRecordingController.locked) || stopBesideVoice,
                     )
-                val ordinarySendAlpha = if (dictationMustFinish()) 0.38f else 1f
+                val sendPaused = textState.agentAnswerPending || dictationMustFinish()
                 // Translate mode shows Send only once the translation of this draft is ready; the gate in
                 // submitMessage stays as the safety net for Enter and the keyboard's Send action.
                 val translationReady by remember(textState, translation) {
@@ -1364,7 +1364,7 @@ internal fun ComposerBar(
                 val translationSendHidden = translation?.active == true && !draftBlank && !translationReady
                 val primaryActionEnabled =
                     modelCheck?.allowed != false &&
-                        !dictationMustFinish() &&
+                        !sendPaused &&
                         (!showMicButton || !draftBlank || hasPendingAttachments) &&
                         (!hasPendingAttachments || editingMessageId != null || attachmentSendEnabled) &&
                         translationReady
@@ -1377,7 +1377,7 @@ internal fun ComposerBar(
                         enabled = primaryActionEnabled,
                         width = actionTargetWidth,
                         actionColors = actionColors,
-                        alpha = ordinarySendAlpha,
+                        alpha = if (sendPaused) 0.38f else 1f,
                         onSend = { submitMessage() },
                     )
                 }
