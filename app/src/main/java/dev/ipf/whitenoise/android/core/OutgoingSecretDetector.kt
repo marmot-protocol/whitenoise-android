@@ -52,9 +52,22 @@ internal object OutgoingSecretDetector {
      * collapsing whitespace only at the removal seams so unrelated lines and indentation stay intact.
      */
     fun stripSecrets(text: String): String {
-        val ranges = if (mayContainSecret(text)) secretRanges(text) else emptyList()
+        val ranges = secretRanges(text)
         if (ranges.isEmpty()) return text
         return spliceOutRanges(text, ranges)
+    }
+
+    /** Collects all merged, non-overlapping secret token ranges in [text] sorted by start offset. */
+    fun secretRanges(text: String): List<IntRange> {
+        if (!mayContainSecret(text)) return emptyList()
+        val matches = mutableListOf<IntRange>()
+        for (match in NSEC_TOKEN.overlappingMatches(text)) {
+            resolveNsecRange(text, match)?.let(matches::add)
+        }
+        for (match in NCRYPTSEC_TOKEN.overlappingMatches(text)) {
+            resolveNcryptsecRange(text, match)?.let(matches::add)
+        }
+        return mergeSecretRanges(matches)
     }
 
     /** Fast-path substring precheck avoiding regex allocations on ordinary drafts. */
@@ -115,18 +128,6 @@ internal object OutgoingSecretDetector {
                 pad = false,
             )
         return bytes != null && (expectedBytes == null || bytes.size == expectedBytes)
-    }
-
-    /** Collects all non-overlapping secret token ranges in [text] sorted by start offset. */
-    private fun secretRanges(text: String): List<IntRange> {
-        val matches = mutableListOf<IntRange>()
-        for (match in NSEC_TOKEN.overlappingMatches(text)) {
-            resolveNsecRange(text, match)?.let(matches::add)
-        }
-        for (match in NCRYPTSEC_TOKEN.overlappingMatches(text)) {
-            resolveNcryptsecRange(text, match)?.let(matches::add)
-        }
-        return matches.sortedBy { it.first }
     }
 
     /** Removes [ranges] from [text] and collapses only adjacent horizontal spaces at removal seams. */
@@ -206,3 +207,22 @@ private fun Regex.overlappingMatches(text: String): Sequence<MatchResult> =
         val nextStart = previous.range.first + 1
         if (nextStart < text.length) find(text, nextStart) else null
     }
+
+/** Merges overlapping secret ranges in ascending start order. */
+private fun mergeSecretRanges(matches: List<IntRange>): List<IntRange> {
+    if (matches.size <= 1) return matches
+    val sorted = matches.sortedWith(compareBy<IntRange> { it.first }.thenBy { it.last })
+    val merged = ArrayList<IntRange>(sorted.size)
+    var current = sorted[0]
+    for (index in 1 until sorted.size) {
+        val next = sorted[index]
+        if (next.first <= current.last) {
+            if (next.last > current.last) current = current.first..next.last
+        } else {
+            merged += current
+            current = next
+        }
+    }
+    merged += current
+    return merged
+}
