@@ -77,6 +77,7 @@
     <string name="agent_selector_description_waiting_for_you">%1$s, wartet auf dich. Agent-Optionen</string>
     <string name="agent_selector_description_waiting">%1$s, wartet auf eine Antwort. Agent-Optionen</string>
     <string name="agent_selector_details">Agent-Details</string>
+    <string name="agent_selector_more_settings">Weitere Einstellungen</string>
     <string name="agent_selector_loading">Wird geladen…</string>
     <string name="agent_selector_description_unknown">%1$s. Agent-Optionen</string>
     <string name="composer_agent_commands">Agent-Befehle</string>

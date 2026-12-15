@@ -125,9 +125,9 @@ class AgentSelectorModelTest {
         assertTrue(agentSelectorSettings(overview(rights = listed), null, false, true).none { it.enabled })
     }
 
-    /** Quick composer controls include only changeable settings, in the session's order. */
+    /** Quick composer controls are a changeable Model and Reasoning effort in the session's order, without Mode. */
     @Test
-    fun quickSettingsKeepAllActionableControlsInOrder() {
+    fun quickSettingsKeepOnlyChangeableModelAndEffortInOrder() {
         val entry =
             AgentSelectorEntry(
                 pubkeyHex = AGENT,
@@ -159,7 +159,30 @@ class AgentSelectorModelTest {
                         ),
                     ),
             )
-        assertEquals(listOf("effort", "model", "mode"), entry.quickSettings.map { it.setting.id })
+        assertEquals(listOf("effort", "model"), entry.quickSettings.map { it.setting.id })
+        assertEquals("gpt-5.1", entry.modelValue)
+    }
+
+    /** A read-only Model leaves the quick rows and is still the entry's model value, which the menu summary shows. */
+    @Test
+    fun readOnlyModelLeavesTheQuickRowsButKeepsItsValue() {
+        val entry =
+            AgentSelectorEntry(
+                pubkeyHex = AGENT,
+                name = "Codex",
+                pictureUrl = null,
+                status = AgentStatus.Idle,
+                lab = AgentLab.OpenAi,
+                settings =
+                    listOf(
+                        AgentSelectorSetting(AgentSessionSetting("model", "Model", "gpt-5.1"), enabled = false),
+                        AgentSelectorSetting(
+                            AgentSessionSetting("effort", "Reasoning effort", "medium", listOf("low", "medium")),
+                            enabled = true,
+                        ),
+                    ),
+            )
+        assertEquals(listOf("effort"), entry.quickSettings.map { it.setting.id })
         assertEquals("gpt-5.1", entry.modelValue)
     }
 

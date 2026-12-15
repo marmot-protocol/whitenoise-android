@@ -32,6 +32,7 @@ name: presentation-extra-composer-agent-selector
     id: composer.agent.options
 - tapOn:
     id: composer.agent
-- tapOn: Agent details
+- tapOn: Codex
+- tapOn: More settings
 - assertVisible:
     id: presentation.complete

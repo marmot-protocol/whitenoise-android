@@ -34,12 +34,15 @@ internal data class AgentSelectorEntry(
         get() = settings.firstOrNull { it.setting.id == AGENT_MODEL_SETTING_ID }?.setting?.value
 
     /**
-     * Actionable quick settings for the composer popup: only changeable controls (never disabled or read-only rows),
-     * in the session's order, which puts model and reasoning effort first.
+     * The composer popup's quick settings: Model and Reasoning effort when the viewer may change them, in the session's
+     * order. Every other setting, and a read-only Model or effort, stays in the agent's overview under More settings.
      */
     val quickSettings: List<AgentSelectorSetting>
-        get() = settings.filter { it.opensOptions }
+        get() = settings.filter { it.opensOptions && it.setting.id in AGENT_QUICK_SETTING_IDS }
 }
+
+/** The settings the composer's agent menu offers directly: the model and its reasoning effort. */
+private val AGENT_QUICK_SETTING_IDS = setOf(AGENT_MODEL_SETTING_ID, "effort")
 
 /** A session setting in the menu; [enabled] says whether the viewer may change it now. */
 @Immutable
