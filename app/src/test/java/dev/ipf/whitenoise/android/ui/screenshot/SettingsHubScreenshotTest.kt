@@ -13,7 +13,6 @@ import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -29,7 +28,6 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.nativePushCapabilityForContext
 import dev.ipf.whitenoise.android.ui.chats.WelcomeChats
-import dev.ipf.whitenoise.android.ui.conversation.messages.FOCUSED_OVERLAY_FRAME_TEST_TAG
 import dev.ipf.whitenoise.android.ui.settings.AccountScreen
 import dev.ipf.whitenoise.android.ui.settings.ChatsScreen
 import dev.ipf.whitenoise.android.ui.settings.HelpSupportScreen
@@ -134,9 +132,7 @@ class SettingsHubScreenshotTest : ShotsRobolectricTest() {
                 example.performScrollTo().performTouchInput { longClick() }
                 composeRule.onNodeWithText("Reply").assertExists()
                 composeRule.mainClock.advanceTimeBy(600)
-                composeRule
-                    .onNodeWithTag(FOCUSED_OVERLAY_FRAME_TEST_TAG)
-                    .captureRoboImage("src/test/snapshots/learn_white_noise_demo_actions_amoled.png")
+                composeRule.capturePracticeMenu("src/test/snapshots/learn_white_noise_demo_actions_amoled.png")
                 composeRule.onNodeWithText("Reply").performClick()
                 composeRule.mainClock.advanceTimeBy(600)
                 composeRule.onNodeWithText("Demo contact").assertExists()

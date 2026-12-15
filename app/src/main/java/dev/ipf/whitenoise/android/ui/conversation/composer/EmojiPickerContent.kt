@@ -183,7 +183,8 @@ internal fun EmojiPickerContent(
     onOpenSettings: (() -> Unit)? = null,
 ) {
     val search = rememberEmojiSearchState(composerBrowseHeight != null)
-    val model = rememberEmojiPickerModel(search.query, recentEmojis, purpose)
+    val query = search.query
+    val model = rememberEmojiPickerModel(query, recentEmojis, purpose)
     val gridState = rememberLazyGridState()
     val rowState = rememberLazyListState()
     val categoryState = rememberLazyListState()
@@ -215,7 +216,7 @@ internal fun EmojiPickerContent(
             onEmojiPicked(emoji)
         }
     }
-    val noResults = model.searching && model.searchedQuery == search.query && model.sections.isEmpty()
+    val noResults = model.searching && model.searchedQuery == query && model.sections.isEmpty()
     val onCategory: (EmojiPickerTab) -> Unit = { category ->
         model.firstItemIndex(category)?.let { scope.launch { gridState.animateScrollToItem(it) } }
     }

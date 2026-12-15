@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -158,7 +159,7 @@ internal fun conversationMenuImeBackdrop(
     }
     return remember(displayedBottom, openActionMenuIdState, imeInsets, density) {
         displayedBottom?.let { held ->
-            menuInsetReader(held, { openActionMenuIdState.value != null }, { imeInsets.getBottom(density) })
+            menuInsetReader(held, openActionMenuIdState) { imeInsets.getBottom(density) }
         }
     }
 }
@@ -166,9 +167,9 @@ internal fun conversationMenuImeBackdrop(
 /** After dismissal the keyboard can overtake a partial hold before the return spring even starts. */
 internal fun menuInsetReader(
     held: () -> Int,
-    menuOpen: () -> Boolean,
+    openActionMenuIdState: State<String?>,
     live: () -> Int,
-): () -> Int = { if (menuOpen()) held() else maxOf(held(), live()) }
+): () -> Int = { if (openActionMenuIdState.value != null) held() else maxOf(held(), live()) }
 
 /**
  * The restore and hand-back effects keyed on the open menu. They read the menu state in their own restart

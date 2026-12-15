@@ -144,20 +144,20 @@ class MenuImeBackdropTest {
 
     /** A fast return cannot cover the editor, including during a timeout spring and immediate reopen. */
     @Test fun keyboardOvertakingTheHoldIsAppliedBeforeSettlement() {
-        var open = true
+        val menu = mutableStateOf<String?>("first")
         var hold = 120
         var keyboard = 300
-        val displayed = menuInsetReader({ hold }, { open }, { keyboard })
+        val displayed = menuInsetReader({ hold }, menu) { keyboard }
         assertEquals(120, displayed())
-        open = false
+        menu.value = null
         assertEquals(300, displayed())
         hold = 60
         assertEquals(300, displayed())
         hold = checkNotNull(captureMenuImeBackdrop(displayed, keyboard))
-        open = true
+        menu.value = "second"
         keyboard = 0
         assertEquals(300, displayed())
-        open = false
+        menu.value = null
         assertEquals(300, displayed())
     }
 
