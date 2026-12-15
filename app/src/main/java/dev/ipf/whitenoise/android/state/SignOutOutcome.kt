@@ -35,11 +35,18 @@ internal fun signOutOutcome(
     return SignOutOutcome(next, if (next == null) AppPhase.Onboarding else AppPhase.Ready)
 }
 
-/**
- * The signed-in profile to show after [wipedRef] was wiped, preferring [inView] if it can stay open.
- * [canActivate] settles any pending wipe cleanup before a remaining profile becomes active.
- */
-internal suspend fun nextActiveAfterWipe(
+/** Settles earlier wipe receipts before choosing which remaining profile can open. */
+internal suspend fun WhiteNoiseAppState.nextActiveAfterWipe(
+    accounts: List<AccountSummaryFfi>,
+    wipedRef: String,
+    inView: String?,
+): String? =
+    selectSuccessorAfterWipe(accounts, wipedRef, inView) { candidate ->
+        clearWipedDrafts(candidate, reportFailure = false)
+    }
+
+/** The signed-in profile to show after [wipedRef] was wiped, preferring [inView] if it can stay open. */
+internal suspend fun selectSuccessorAfterWipe(
     accounts: List<AccountSummaryFfi>,
     wipedRef: String,
     inView: String?,

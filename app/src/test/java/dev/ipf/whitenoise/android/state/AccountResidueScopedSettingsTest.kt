@@ -101,9 +101,9 @@ class AccountResidueScopedSettingsTest {
             val reloaded = appState(scopedPreferences, loaded)
             assertFalse(reloaded.clearWipedDrafts(LEAVING))
             assertTrue(reloaded.clearWipedDrafts(alias))
-            assertEquals(alias, reloaded.successorAfterWipe())
+            assertEquals(alias, reloaded.nextActiveAfterWipe(loaded, wipedRef = STAYING, inView = STAYING))
             refusing.set(false)
-            assertEquals(LEAVING, reloaded.successorAfterWipe())
+            assertEquals(LEAVING, reloaded.nextActiveAfterWipe(loaded, wipedRef = STAYING, inView = STAYING))
             assertNull(reloaded.readAccountWipeCleanup { pendingFor(LEAVING) })
             assertNull(explicit(reloaded, LEAVING))
             assertFalse(preferences.contains(legacyKey))
@@ -194,12 +194,6 @@ class AccountResidueScopedSettingsTest {
             PrivateShareFiles(context),
         )
     }
-
-    /** A different active account was then wiped, so both loaded profiles are possible successors. */
-    private suspend fun WhiteNoiseAppState.successorAfterWipe(): String? =
-        nextActiveAfterWipe(accounts, wipedRef = STAYING, inView = STAYING) { candidate ->
-            clearWipedDrafts(candidate, reportFailure = false)
-        }
 
     /** Two loaded accounts over [preferences], or the app's own preferences when null. */
     private fun appState(

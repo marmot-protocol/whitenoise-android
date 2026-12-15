@@ -30,8 +30,8 @@ class SignOutOutcomeTest {
     fun removingAnotherProfileKeepsTheOneInView() =
         runBlocking {
             val left = listOf(account("alice"), account("bob"), account("carol"))
-            assertEquals("carol", nextActiveAfterWipe(left, wipedRef = "old", inView = "carol") { true })
-            assertEquals("bob", nextActiveAfterWipe(left, wipedRef = "old", inView = "bob") { true })
+            assertEquals("carol", selectSuccessorAfterWipe(left, wipedRef = "old", inView = "carol") { true })
+            assertEquals("bob", selectSuccessorAfterWipe(left, wipedRef = "old", inView = "bob") { true })
         }
 
     /** Wiping the profile in view, or one whose profile in view is gone or signed out, follows the sign-out rule. */
@@ -39,10 +39,10 @@ class SignOutOutcomeTest {
     fun wipingTheProfileInViewMovesToARemainingOne() =
         runBlocking {
             val left = listOf(account("alice"), account("bob", signedOut = true))
-            assertEquals("alice", nextActiveAfterWipe(left, wipedRef = "old", inView = "old") { true })
-            assertEquals("alice", nextActiveAfterWipe(left, wipedRef = "old", inView = "bob") { true })
-            assertEquals("alice", nextActiveAfterWipe(left, wipedRef = "old", inView = null) { true })
-            assertNull(nextActiveAfterWipe(emptyList(), wipedRef = "old", inView = "old") { true })
+            assertEquals("alice", selectSuccessorAfterWipe(left, wipedRef = "old", inView = "old") { true })
+            assertEquals("alice", selectSuccessorAfterWipe(left, wipedRef = "old", inView = "bob") { true })
+            assertEquals("alice", selectSuccessorAfterWipe(left, wipedRef = "old", inView = null) { true })
+            assertNull(selectSuccessorAfterWipe(emptyList(), wipedRef = "old", inView = "old") { true })
         }
 
     @Test

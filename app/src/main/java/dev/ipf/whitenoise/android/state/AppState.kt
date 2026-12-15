@@ -3891,10 +3891,7 @@ class WhiteNoiseAppState private constructor(
             refreshAccountUnreadCounts(refreshedAccounts)
             val completion = AccountWipeCompletion(outcome, wipeReport(outcome, mediaFailure, editorFailure))
             if (!retireSession) return completion
-            val next =
-                nextActiveAfterWipe(refreshedAccounts, wipedRef, inView) { candidate ->
-                    clearWipedDrafts(candidate, reportFailure = false)
-                }
+            val next = nextActiveAfterWipe(refreshedAccounts, wipedRef, inView)
             activeAccountRef = next
             preferences
                 .edit()

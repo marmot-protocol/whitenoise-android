@@ -392,8 +392,8 @@ class AccountResidueCoverageTest {
         val activation = appState.substringAfter("inner class AccountSessionActivation").functionBody("prepare")
         val gate = activation.indexOf("if (!clearWipedDrafts(request.label) || ")
         assertTrue(gate in 0 until activation.indexOf("restoreSignedOutAccountForActivation("))
-        val successorGate = wipe.indexOf("clearWipedDrafts(candidate, reportFailure = false)")
-        assertTrue(successorGate in 0 until wipe.indexOf("activeAccountRef = next"))
+        val successor = wipe.indexOf("nextActiveAfterWipe(refreshedAccounts, wipedRef, inView)")
+        assertTrue(successor in 0 until wipe.indexOf("activeAccountRef = next"))
         val delete = sources.getValue("share/PrivateShareFiles.kt").functionBody("delete")
         assertTrue("val id = shareId(uri) ?: return true" in delete && "resolve(" !in delete)
     }
