@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.collectionInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.window.DialogProperties
 import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
+import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
@@ -50,6 +51,8 @@ internal data class WhiteNoisePageChoice<T>(
  * page closes back to its opener and [onDismiss] follows, so the owner always learns the page has gone. Back or the
  * toolbar arrow before a tap keeps the current value. With [searchPlaceholder] set, a search field filters the rows
  * with [matches] (by default a case-insensitive title match). The page scrolls to the current choice when it opens.
+ * A [pinned] row, such as a setting's Default, stays above the search field: it never scrolls away or filters out,
+ * and its tag uses [PINNED_CHOICE_INDEX].
  */
 @Suppress("FunctionNaming", "LongParameterList", "LongMethod")
 @Composable
@@ -67,6 +70,7 @@ internal fun <T> WhiteNoiseChoicePage(
     rowTag: (Int, T) -> String = { index, _ -> "choice_page.row.$index" },
     searchTag: String = WHITE_NOISE_CHOICE_PAGE_SEARCH_TAG,
     emptyText: String? = null,
+    pinned: WhiteNoisePageChoice<T>? = null,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     // Each row keeps its index in [choices], so keys and tags stay stable while the search filters.
@@ -91,7 +95,14 @@ internal fun <T> WhiteNoiseChoicePage(
             contentWindowInsets = WindowInsets.safeDrawing,
             topBar = { WhiteNoiseTopBar(title = title, onBack = dismiss) },
         ) { padding ->
+            val choiceRow: @Composable (Int, WhiteNoisePageChoice<T>, Modifier) -> Unit = { index, choice, extra ->
+                ChoicePageRow(choice, choice.value == selected, extra.testTag(rowTag(index, choice.value))) {
+                    onSelect(choice.value)
+                    onDismiss()
+                }
+            }
             Column(Modifier.fillMaxSize().padding(padding)) {
+                pinned?.let { choiceRow(PINNED_CHOICE_INDEX, it, Modifier.padding(PinnedRowPadding)) }
                 if (searchPlaceholder != null) {
                     WhiteNoiseCompactSearchField(
                         value = query,
@@ -128,36 +139,46 @@ internal fun <T> WhiteNoiseChoicePage(
                             )
                         }
                     }
-                    items(visible, key = { it.index }) { (index, choice) ->
-                        WhiteNoiseChoiceRow(
-                            title = choice.title,
-                            selected = choice.value == selected,
-                            onClick = {
-                                if (acceptsInput) {
-                                    close {
-                                        onSelect(choice.value)
-                                        onDismiss()
-                                    }
-                                }
-                            },
-                            enabled = choice.enabled && acceptsInput,
-                            modifier = Modifier.testTag(rowTag(index, choice.value)),
-                            subtitle = choice.subtitle,
-                            accessibilityLabel = choice.accessibilityLabel,
-                            leading = choice.leading,
-                        )
-                    }
+                    items(visible, key = { it.index }) { (index, choice) -> choiceRow(index, choice, Modifier) }
                 }
             }
         }
     }
 }
 
+/** One radio row of a [WhiteNoiseChoicePage]: a tap closes the page, then runs [onChosen]. */
+@Suppress("FunctionNaming")
+@Composable
+private fun <T> PopupSurfaceMotion.ChoicePageRow(
+    choice: WhiteNoisePageChoice<T>,
+    selected: Boolean,
+    modifier: Modifier,
+    onChosen: () -> Unit,
+) {
+    WhiteNoiseChoiceRow(
+        title = choice.title,
+        selected = selected,
+        onClick = { if (acceptsInput) close(onChosen) },
+        enabled = choice.enabled && acceptsInput,
+        modifier = modifier,
+        subtitle = choice.subtitle,
+        accessibilityLabel = choice.accessibilityLabel,
+        leading = choice.leading,
+    )
+}
+
+/** Keeps the pinned row on the list rows' inset, above the search field. */
+private val PinnedRowPadding =
+    PaddingValues(start = WhiteNoiseSpacing.Related, end = WhiteNoiseSpacing.Related, top = WhiteNoiseSpacing.Related)
+
 /** Test tag on the page's scaffold. */
 internal const val WHITE_NOISE_CHOICE_PAGE_TAG = "choice_page"
 
 /** Test tag on the page's search field. */
 internal const val WHITE_NOISE_CHOICE_PAGE_SEARCH_TAG = "choice_page.search"
+
+/** The index [WhiteNoiseChoicePage] passes to its row tag for the pinned row, which is not in its choices. */
+internal const val PINNED_CHOICE_INDEX = -1
 
 /** Rows kept above the current choice when the page opens scrolled to it. */
 private const val ROWS_ABOVE_SELECTED = 2

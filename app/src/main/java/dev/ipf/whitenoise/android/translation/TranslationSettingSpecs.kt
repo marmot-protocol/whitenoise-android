@@ -40,9 +40,10 @@ internal val TRANSLATION_TARGET =
     )
 
 /**
- * The searchable language page for one account or chat: Default first, naming the inherited language beside its
- * source icon, then each catalog target with its flag. A saved code outside the catalog selects no row and reads as
- * "Choose a language", so it is replaced rather than kept silently.
+ * The searchable language page for one account or chat: Default pinned above the search, naming the inherited
+ * language beside its source icon and selected while the level has no language of its own, then each catalog target
+ * with its flag. A saved code outside the catalog selects no row and reads as "Choose a language", so it is replaced
+ * rather than kept silently.
  */
 internal object TranslationTargetEditor : ScopedSettingEditor<String> {
     @Composable
@@ -62,18 +63,14 @@ internal object TranslationTargetEditor : ScopedSettingEditor<String> {
             }
         WhiteNoiseChoicePage(
             title = stringResource(R.string.translation_target_language),
-            choices = listOf(defaultChoice(request, choices)) + languages,
+            choices = languages,
+            pinned = defaultChoice(request, choices),
             selected = request.explicit,
             onSelect = request.onSelect,
             onDismiss = request.onDismiss,
             searchPlaceholder = stringResource(R.string.translation_search_languages),
             matches = { choice, query ->
-                val code = choice.value
-                if (code == null) {
-                    foldForLanguageSearch(choice.title).contains(foldForLanguageSearch(query))
-                } else {
-                    filterLanguageCodes(listOf(code), choices.label, query).isNotEmpty()
-                }
+                choice.value?.let { filterLanguageCodes(listOf(it), choices.label, query).isNotEmpty() } == true
             },
             rowTag = { _, code -> "translation.language.${code ?: DEFAULT_ROW}" },
             searchTag = "translation.language.search",

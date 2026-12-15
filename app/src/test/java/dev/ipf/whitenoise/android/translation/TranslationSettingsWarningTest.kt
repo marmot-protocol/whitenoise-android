@@ -18,7 +18,6 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -26,12 +25,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.ScopedPreferenceKey
 import dev.ipf.whitenoise.android.state.ScopedSettingEditRequest
@@ -122,7 +121,7 @@ class TranslationSettingsWarningTest {
         assertTrue(state.translationChoiceForChat(ACCOUNT, GROUP).enabled)
     }
 
-    /** The chat's language page offers Default first, naming the account's language, and marks the chat's own. */
+    /** The chat's language page pins Default above search, naming the account's language, and marks the chat's own. */
     @Test
     fun chatTargetEditorOffersTheInheritedLanguageFirst() {
         val state = appState()
@@ -130,15 +129,41 @@ class TranslationSettingsWarningTest {
         state.save(chat, target = "fr")
         composeRule.setContent { WhiteNoiseTheme { ChatPicker(state, TRANSLATION_TARGET) } }
         composeRule.onNodeWithTag("translation.language.fr").assertIsSelected()
-        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
         composeRule
             .onNodeWithTag("translation.language.default")
+            .assertIsDisplayed()
             .assert(hasText(context.getString(R.string.setting_default_value, "German")))
             .assertIsNotSelected()
             .performClick()
         composeRule.waitForIdle()
         awaitSaved { state.translationSettings(chat).target.explicitValue == null }
         assertEquals("de", state.translationChoiceForChat(ACCOUNT, GROUP).target)
+    }
+
+    /** With no language of its own, the chat's page selects the pinned Default, which stays while search filters. */
+    @Test
+    fun chatTargetEditorSelectsThePinnedDefaultWhenTheChatHasNoLanguage() {
+        val state = appState()
+        state.save(SettingScope.Account(chat.owner), target = "de")
+        composeRule.setContent { WhiteNoiseTheme { ChatPicker(state, TRANSLATION_TARGET) } }
+        composeRule.onNodeWithTag("translation.language.default").assertIsSelected()
+        searchLanguages("Slovak")
+        composeRule.onNodeWithTag("translation.language.de").assertDoesNotExist()
+        composeRule.onNodeWithTag("translation.language.default").assertIsDisplayed().assertIsSelected()
+    }
+
+    /** A chat whose language left the catalog shows the device screen's recovery beside the engine action. */
+    @Test
+    fun chatSettingsFooterShowsRecoveryAndTheEngineAction() {
+        storeRaw(chat, "zh-Hant")
+        val state = appState()
+        val controller = ConversationController(state, initialGroup = UiOtherFixtures.groupRecord(GROUP, "n-$GROUP"))
+        composeRule.setContent { WhiteNoiseTheme { TranslationChatSettingsFooter(state, controller) } }
+        composeRule.onNodeWithTag("translation.target_recovery").assertIsDisplayed()
+        composeRule.onNodeWithTag("translation.engine").assertIsDisplayed()
+        state.save(chat, target = "fr")
+        composeRule.onNodeWithTag("translation.target_recovery").assertDoesNotExist()
+        composeRule.onNodeWithTag("translation.engine").assertIsDisplayed()
     }
 
     /** A chat's unsupported saved target selects no language, and choosing Slovak saves `sk` for that chat only. */
