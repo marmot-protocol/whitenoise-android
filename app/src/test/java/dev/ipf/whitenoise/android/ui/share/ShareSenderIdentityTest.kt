@@ -1,0 +1,94 @@
+package dev.ipf.whitenoise.android.ui.share
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+class ShareSenderIdentityTest {
+    @get:Rule val composeRule = createComposeRule()
+
+    /** The full sender row has one copyable fallback key. */
+    @Test fun unnamedFull() = assertSender(named = false, compact = false)
+
+    /** The compact sender still exposes the fallback key for copying. */
+    @Test fun unnamedCompact() = assertSender(named = false, compact = true)
+
+    /** The full sender row keeps a named account’s key available for copying. */
+    @Test fun namedFull() = assertSender(named = true, compact = false)
+
+    /** The compact sender shows only the account name when present. */
+    @Test fun namedCompact() = assertSender(named = true, compact = true)
+
+    /** Checks the visible sender identity and the full key copied by tapping its short form. */
+    private fun assertSender(
+        named: Boolean,
+        compact: Boolean,
+    ) {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        clipboard.setPrimaryClip(ClipData.newPlainText("", ""))
+        val key = "npub1424242424242424242424242424242424242424242424242424qamrcaj"
+        val account = testAccount(if (named) "Mira" else key, "a".repeat(64))
+        val state = emptyAppState(accounts = listOf(account), activeAccountRef = account.label)
+        state.profiles.npubs.put(account.accountIdHex, key)
+        val short = state.shortNpub(account.accountIdHex)
+        val title = if (named) "Mira" else short
+        var opened = 0
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                ChatPickerSendingAccountRow(
+                    state,
+                    account,
+                    multipleAccounts = true,
+                    onOpenSelector = { opened++ },
+                    compact = compact,
+                )
+            }
+        }
+        composeRule.onNodeWithText(title, useUnmergedTree = true).assertIsDisplayed()
+        if (compact) {
+            val label = context.getString(R.string.share_sending_as_value, title)
+            composeRule.onNodeWithContentDescription(label, useUnmergedTree = true).assertExists()
+        }
+        if (compact && named) {
+            composeRule.onNodeWithText(short, useUnmergedTree = true).assertDoesNotExist()
+        } else {
+            composeRule.onAllNodesWithText(short, useUnmergedTree = true).assertCountEquals(1)
+            composeRule.onNodeWithText(short, useUnmergedTree = true).performTouchInput { click(center) }
+            composeRule.runOnIdle {
+                val copied =
+                    clipboard.primaryClip
+                        ?.getItemAt(0)
+                        ?.text
+                        ?.toString()
+                assertEquals(key, copied)
+                assertEquals(0, opened)
+            }
+        }
+        // A center tap can hit the copyable key. Tap the account chevron itself to open the selector.
+        val selector = context.getString(R.string.share_choose_sending_account)
+        composeRule.onNodeWithContentDescription(selector, useUnmergedTree = true).performTouchInput { click(center) }
+        composeRule.runOnIdle { assertEquals(1, opened) }
+    }
+}

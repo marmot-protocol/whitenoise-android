@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,7 +30,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.ui.account.StartingAccount
 import dev.ipf.whitenoise.android.ui.account.StartingAccountIndicator
@@ -223,7 +221,6 @@ private fun NewMessageActionGroup(
 }
 
 /** Native interactive row with prototype segmented surfaces and the existing followed state. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 @Suppress("FunctionNaming", "LongParameterList", "LongMethod")
 internal fun NewMessagePersonRow(
@@ -238,26 +235,18 @@ internal fun NewMessagePersonRow(
     val (personModifier, personClick) = rememberMeasuredControlClick(onClick)
     val (profileModifier, profileClick) = rememberMeasuredControlClick(onLongClick)
     val candidate = person.candidate
-    val key = personKeyPlacement(candidate.displayName, person.subtitle, candidate.npub)
-    PersonRow(
-        title = candidate.displayName,
-        subtitle = key.subtitle,
-        avatarSeed = candidate.accountIdHex,
-        avatarUrl = person.avatarUrl,
+    RecipientPersonRow(
+        person = person,
         modifier =
             personModifier
                 .then(profileModifier)
                 .testTag("creation.person.${candidate.accountIdHex}"),
         index = index,
         count = count,
-        isFollowed = candidate.isFollowing,
         readyAccount = candidate.accountIdHex,
-        officialAccount = candidate.accountIdHex,
         enabled = enabled,
         onClick = personClick,
         onLongClick = profileClick,
-        publicKey = key.publicKey,
-        publicKeyInTitle = key.inTitle,
         trailing =
             if (creating) {
                 {
@@ -269,7 +258,6 @@ internal fun NewMessagePersonRow(
             } else {
                 null
             },
-        avatarDomain = AvatarImageLoader.publicProfiles(),
     )
 }
 

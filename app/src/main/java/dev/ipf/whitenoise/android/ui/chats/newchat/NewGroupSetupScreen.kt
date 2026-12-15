@@ -530,17 +530,7 @@ private fun NewGroupSetupAccountScreen(
         draft = draft,
         state =
             NewGroupSetupPresentation(
-                members =
-                    members.map { member ->
-                        GroupCreationPerson(
-                            member.copy(
-                                displayName = selectedMemberDisplayName(member, appState),
-                                npub = appState.npubForDisplay(member.accountIdHex).ifBlank { member.npub },
-                            ),
-                            appState.shortNpub(member.accountIdHex).takeIf { it.isNotBlank() },
-                            selectedMemberAvatarUrl(member, appState.contactAvatarSource(member.accountIdHex)),
-                        )
-                    },
+                members = members.map { groupPickerPerson(appState, it) },
                 imagePreview = imagePreview,
                 imagePreparing = imagePreparing,
                 imageError = imageError,

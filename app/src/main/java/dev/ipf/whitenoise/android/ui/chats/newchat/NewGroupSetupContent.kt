@@ -69,7 +69,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /** Current group form rendering; native work and draft ownership remain in NewGroupSetupScreen. */
 internal data class NewGroupSetupPresentation(
-    val members: List<GroupCreationPerson>,
+    val members: List<NewMessagePerson>,
     val imagePreview: ImageBitmap?,
     val imagePreparing: Boolean,
     val imageError: Boolean,

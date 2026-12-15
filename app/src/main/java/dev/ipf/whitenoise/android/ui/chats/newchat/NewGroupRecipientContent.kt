@@ -52,8 +52,8 @@ internal data class NewGroupRecipientActions(
 @Suppress("FunctionNaming", "LongMethod") // Compose naming follows the framework convention.
 internal fun NewGroupRecipientContent(
     query: TextFieldState,
-    people: List<GroupCreationPerson>,
-    selected: List<GroupCreationPerson>,
+    people: List<NewMessagePerson>,
+    selected: List<NewMessagePerson>,
     searching: Boolean,
     failed: Boolean,
     incomplete: Boolean,
@@ -167,7 +167,7 @@ private fun LazyListScope.newGroupSearchFeedback(
 
 /** One checked-or-unchecked row per person; a tap toggles them and a long press opens their profile. */
 private fun LazyListScope.newGroupPersonRows(
-    people: List<GroupCreationPerson>,
+    people: List<NewMessagePerson>,
     selectedIds: Set<String>,
     actions: NewGroupRecipientActions,
 ) {
