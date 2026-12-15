@@ -157,13 +157,13 @@ class OfflineRecoveryLatencyDeviceTest {
                 fixture.sendControlledMessage(setup.sender, setup.targetGroupIdHex, offlineTarget)
                 fixture.sendControlledMessage(setup.sender, setup.controlGroupIdHex, offlineControl)
 
-                val settledAt = SystemClock.elapsedRealtime()
                 setup.receiver = fixture.reopenOnline(setup.receiver, start = false)
                 val nativeBefore = setup.receiver.native.appPerformanceSnapshot()
                 val surface = fixture.mountReceiverSurface(composeRule, setup.receiver, setup.targetGroupIdHex)
                 val baseline = latestGeneration(surface.appState.recoveryDiagnostics)
-                val cycle = fixture.triggerNetworkRestoreAndAwaitHonestCatchUp(surface, baseline)
-                val provenance = ReconnectCycleProvenance.RecoveryGeneration(cycle, baseline)
+                val restored = fixture.triggerNetworkRestoreAndAwaitHonestCatchUp(surface, baseline)
+                val settledAt = restored.settledAtMillis
+                val provenance = ReconnectCycleProvenance.RecoveryGeneration(restored.generation, baseline)
 
                 val relayReconnectedAt = fixture.awaitRelayReconnect(connectionsBefore)
                 fixture.observeAndAssertTarget(
@@ -221,12 +221,12 @@ class OfflineRecoveryLatencyDeviceTest {
                 val offlineTarget = "offline-held-${SystemClock.elapsedRealtime()}"
                 fixture.sendControlledMessage(setup.sender, setup.targetGroupIdHex, offlineTarget)
 
-                val settledAt = SystemClock.elapsedRealtime()
                 setup.receiver = fixture.reopenOnline(setup.receiver, start = false)
                 val surface = fixture.mountReceiverSurface(composeRule, setup.receiver, setup.targetGroupIdHex)
                 fixture.awaitBannerPhase(surface, PerformancePhase.CONNECTION_BANNER_OFFLINE)
                 val baseline = latestGeneration(surface.appState.recoveryDiagnostics)
-                val cycle = fixture.triggerNetworkRestoreAndAwaitHonestCatchUp(surface, baseline)
+                val restored = fixture.triggerNetworkRestoreAndAwaitHonestCatchUp(surface, baseline)
+                val settledAt = restored.settledAtMillis
                 assertTrue(fixture.awaitRelayReconnect(connectionsBefore) >= settledAt)
 
                 val bannerTiming = fixture.awaitProductionBannerCycle(surface, settledAt)
@@ -255,7 +255,7 @@ class OfflineRecoveryLatencyDeviceTest {
                                 fixtureSentAtMillis = postBannerSentAt,
                                 fixtureReleasedAtMillis = releasedAt,
                             ),
-                        provenance = ReconnectCycleProvenance.RecoveryGeneration(cycle, baseline),
+                        provenance = ReconnectCycleProvenance.RecoveryGeneration(restored.generation, baseline),
                         receiver = setup.receiver,
                         surface = surface,
                         targetGroupIdHex = setup.targetGroupIdHex,

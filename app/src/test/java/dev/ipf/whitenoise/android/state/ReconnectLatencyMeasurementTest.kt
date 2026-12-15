@@ -73,6 +73,22 @@ class ReconnectLatencyMeasurementTest {
     }
 
     @Test
+    fun evaluateBannerRecoveryTimingRejectsInterruptedConnectedFlash() {
+        val samples =
+            listOf(
+                ConnectivityBannerTimingSample(PerformancePhase.CONNECTION_BANNER_CONNECTED, 1_400L),
+                ConnectivityBannerTimingSample(PerformancePhase.CONNECTION_BANNER_OFFLINE, 1_600L),
+                ConnectivityBannerTimingSample(PerformancePhase.CONNECTION_BANNER_CONNECTED, 2_000L),
+                ConnectivityBannerTimingSample(PerformancePhase.CONNECTION_BANNER_HIDDEN, 2_800L),
+            )
+        val outcome = evaluateBannerRecoveryTiming(settledRouteAtMillis = 1_000L, samples = samples)
+        assertTrue(
+            "Interrupted Connected flash must fail, got $outcome",
+            outcome is BannerRecoveryTimingOutcome.Invalid,
+        )
+    }
+
+    @Test
     fun nativeReconnectStageDeltasLeaveUnobservedAndRegressedStagesUnknown() {
         val zero = operation(attempts = 0L, successes = 0L, failures = 0L, durationMs = 0L)
         val before =
@@ -209,18 +225,22 @@ class ReconnectLatencyMeasurementTest {
             )
         assertTrue(controlOnly is ReconnectTargetOutcome.Failed)
 
-        val invertedRender =
+        val duplicateAfterMatch =
             evaluateReconnectTarget(
                 ReconnectTargetMeasurement(
                     origin = origin,
                     provenance = ReconnectCycleProvenance.RecoveryGeneration(8L, 7L),
-                    durableObservations = listOf(TargetObservation(10_900L, matchesTarget = true, count = 1)),
-                    chatListObservations = listOf(TargetObservation(10_700L, matchesTarget = true, count = 1)),
-                    conversationObservations = listOf(TargetObservation(11_000L, matchesTarget = true, count = 1)),
+                    durableObservations =
+                        listOf(
+                            TargetObservation(10_400L, matchesTarget = true, count = 1),
+                            TargetObservation(10_450L, matchesTarget = true, count = 2),
+                        ),
+                    chatListObservations = listOf(TargetObservation(10_460L, matchesTarget = true, count = 1)),
+                    conversationObservations = listOf(TargetObservation(10_470L, matchesTarget = true, count = 1)),
                     ceilingMillis = 5_000L,
                 ),
             )
-        assertTrue(invertedRender is ReconnectTargetOutcome.Failed)
+        assertTrue("Duplicate count after exact match must fail", duplicateAfterMatch is ReconnectTargetOutcome.Failed)
 
         val staleCycle =
             evaluateReconnectTarget(
@@ -234,6 +254,40 @@ class ReconnectLatencyMeasurementTest {
                 ),
             )
         assertTrue(staleCycle is ReconnectTargetOutcome.Failed)
+    }
+
+    @Test
+    fun evaluateReconnectTargetLeavesPollInterleavedIngestToRenderUnknown() {
+        val origin =
+            ReconnectTargetOrigin.PostReconnectHealthy(
+                settledRouteAtMillis = 10_000L,
+                relayReconnectedAtMillis = 10_200L,
+                fixtureSentAtMillis = 10_300L,
+            )
+        val pollInterleavedUiBeforeDurable =
+            evaluateReconnectTarget(
+                ReconnectTargetMeasurement(
+                    origin = origin,
+                    provenance = ReconnectCycleProvenance.RecoveryGeneration(8L, 7L),
+                    durableObservations = listOf(TargetObservation(10_900L, matchesTarget = true, count = 1)),
+                    chatListObservations = listOf(TargetObservation(10_700L, matchesTarget = true, count = 1)),
+                    conversationObservations = listOf(TargetObservation(11_000L, matchesTarget = true, count = 1)),
+                    ceilingMillis = 5_000L,
+                ),
+            )
+        assertEquals(
+            ReconnectTargetOutcome.Completed(
+                ReconnectTargetLatency(
+                    relayHoldMillis = null,
+                    durableLatencyMillis = 600L,
+                    chatListLatencyMillis = 400L,
+                    conversationLatencyMillis = 700L,
+                    ingestToChatListMillis = null,
+                    ingestToConversationMillis = 100L,
+                ),
+            ),
+            pollInterleavedUiBeforeDurable,
+        )
     }
 
     @Test

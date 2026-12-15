@@ -87,14 +87,13 @@ internal fun evaluateBannerRecoveryTiming(
     val relevant = samples.filter { it.recordedAtMillis >= settledRouteAtMillis }
     val connectedIndex = relevant.indexOfFirst { it.phase == PerformancePhase.CONNECTION_BANNER_CONNECTED }
     val connected = relevant.getOrNull(connectedIndex)
-    val hidden =
-        if (connectedIndex >= 0) {
-            relevant
-                .drop(connectedIndex + 1)
-                .firstOrNull { it.phase == PerformancePhase.CONNECTION_BANNER_HIDDEN }
-        } else {
-            null
-        }
+    val nextAfterConnected = if (connectedIndex >= 0) relevant.getOrNull(connectedIndex + 1) else null
+    if (nextAfterConnected != null && nextAfterConnected.phase != PerformancePhase.CONNECTION_BANNER_HIDDEN) {
+        return BannerRecoveryTimingOutcome.Invalid(
+            "Invalid interval: banner connected was interrupted by ${nextAfterConnected.phase.wireName}",
+        )
+    }
+    val hidden = nextAfterConnected
     val connectedDelay = connected?.let { it.recordedAtMillis - settledRouteAtMillis }
     val displayDuration =
         if (connected != null && hidden != null) {
@@ -397,8 +396,8 @@ internal data class ReconnectTargetLatency(
     val durableLatencyMillis: Long,
     val chatListLatencyMillis: Long,
     val conversationLatencyMillis: Long,
-    val ingestToChatListMillis: Long,
-    val ingestToConversationMillis: Long,
+    val ingestToChatListMillis: Long?,
+    val ingestToConversationMillis: Long?,
 )
 
 /** Evaluation result for one exact reconnect or handoff target. */
@@ -436,13 +435,13 @@ internal fun evaluateReconnectTarget(measurement: ReconnectTargetMeasurement): R
     val durableLatency = durableAt - budgetOrigin
     val chatListLatency = chatListAt - budgetOrigin
     val conversationLatency = conversationAt - budgetOrigin
-    val ingestToChatList = chatListAt - durableAt
-    val ingestToConversation = conversationAt - durableAt
+    val ingestToChatList = (chatListAt - durableAt).takeIf { it >= 0L }
+    val ingestToConversation = (conversationAt - durableAt).takeIf { it >= 0L }
     val invalid =
         when {
             durableLatency < 0L -> "Invalid interval: durable arrival preceded target origin"
-            ingestToChatList < 0L -> "Invalid interval: chat-list preview preceded durable arrival"
-            ingestToConversation < 0L -> "Invalid interval: open conversation preceded durable arrival"
+            chatListLatency < 0L -> "Invalid interval: chat-list preview preceded target origin"
+            conversationLatency < 0L -> "Invalid interval: open conversation preceded target origin"
             chatListLatency > measurement.ceilingMillis ->
                 "Chat-list preview took $chatListLatency ms, over ${measurement.ceilingMillis} ms"
             conversationLatency > measurement.ceilingMillis ->

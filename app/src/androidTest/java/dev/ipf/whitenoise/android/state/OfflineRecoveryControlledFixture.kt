@@ -196,17 +196,24 @@ internal class OfflineRecoveryControlledFixture(
         )
     }
 
+    /** Real recovery generation and monotonic edge timestamp captured immediately before network restore. */
+    data class RestoredRecoveryCycle(
+        val generation: Long,
+        val settledAtMillis: Long,
+    )
+
     /**
      * Drives a real usable-internet restore through [surface]'s [AppNetworkConnectivity], waits for the
      * production [NotificationNetworkRecoveryCoordinator] to emit [PerformancePhase.ACCOUNT_CATCH_UP_RETURNED],
-     * asserts honest phases, and returns the real observed recovery generation.
+     * asserts honest phases, and returns the real observed recovery generation plus settled-route timestamp.
      */
     suspend fun triggerNetworkRestoreAndAwaitHonestCatchUp(
         surface: ReceiverSurface,
         baselineGeneration: Long,
         routeHandle: Long = DEFAULT_ROUTE_HANDLE,
-    ): Long {
+    ): RestoredRecoveryCycle {
         val connectivity = surface.appState.network
+        val settledAtMillis = SystemClock.elapsedRealtime()
         connectivity.validatedInternetNetworks.update(routeHandle, available = true)
         connectivity.noteActiveNetworkSnapshot(isOnline = true, identityChanged = true)
         val observedGeneration =
@@ -229,7 +236,7 @@ internal class OfflineRecoveryControlledFixture(
                     "signals=${surface.appState.connectivitySignals.value}",
             )
         assertHonestRecoveryPhases(surface.appState.recoveryDiagnostics, observedGeneration)
-        return observedGeneration
+        return RestoredRecoveryCycle(observedGeneration, settledAtMillis)
     }
 
     /** Waits for the production Compose banner to show Connected and return to Hidden after [settledAt]. */
@@ -324,14 +331,15 @@ internal class OfflineRecoveryControlledFixture(
                         .onAllNodes(hasTestTag(CHAT_LIST_PREVIEW_TAG) and hasText(expectedText))
                         .fetchSemanticsNodes()
                         .size
+                val chatListNow = SystemClock.elapsedRealtime()
                 val openCount =
                     surface.composeRule
                         .onAllNodes(hasTestTag(OPEN_CONVERSATION_ROW_TAG) and hasText(expectedText))
                         .fetchSemanticsNodes()
                         .size
-                val uiNow = SystemClock.elapsedRealtime()
-                chatList += TargetObservation(uiNow, matchesTarget = true, count = previewCount)
-                conversation += TargetObservation(uiNow, matchesTarget = true, count = openCount)
+                val conversationNow = SystemClock.elapsedRealtime()
+                chatList += TargetObservation(chatListNow, matchesTarget = true, count = previewCount)
+                conversation += TargetObservation(conversationNow, matchesTarget = true, count = openCount)
                 if (previewCount == 1) chatListSeen = true
                 if (openCount == 1) conversationSeen = true
                 if (!durableSeen || !chatListSeen || !conversationSeen) delay(FAST_POLL_MILLIS)
