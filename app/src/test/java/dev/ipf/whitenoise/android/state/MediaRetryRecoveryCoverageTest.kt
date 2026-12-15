@@ -73,9 +73,9 @@ class MediaRetryRecoveryCoverageTest {
         assertTrue("a failed paused seek keeps its own recovery", "!is RawPausedSeekFailure" in failed)
     }
 
-    /** Voice and contact replies stay out of composer drafts and admit directly through prepared reply admission. */
+    /** Every media reply admits through prepared reply admission and never blocks Retry on draft drift (#4902). */
     @Test
-    fun voiceAndContactRepliesAdmitDirectlyWithoutStagingIntoComposerDraft() {
+    fun mediaRepliesAdmitThroughPreparedReplyAndFileCardsGateNativeFeed() {
         val sender = appModuleSource("$CONVERSATION/ConversationMediaSender.kt")
         assertTrue(
             "shared contact replies must disable draft reply staging",
@@ -86,17 +86,39 @@ class MediaRetryRecoveryCoverageTest {
             "stageReplyInDraft = false" in sender.functionBody("sendVoiceAttachment"),
         )
         val publish = appModuleSource("$STATE/DraftFilesUpload.kt").functionBody("publishRetainedMedia")
-        assertTrue("draftless replies must take their own admission arm", "retained.admitsDraftlessReply ->" in publish)
+        assertTrue("all replies must take the prepared reply arm", "retained.admitsPreparedReply ->" in publish)
         assertTrue(
-            "draftless replies must use prepared reply admission",
+            "replies must use prepared reply admission",
             "sendPreparedMediaReplyWithClientToken(" in publish,
         )
-        assertTrue("draftless replies must consume no draft", "consumingDraft = null" in publish)
+        assertTrue(
+            "replies must pass captured replyRevision as optional consumingDraft",
+            "consumingDraft = retained.replyRevision" in publish,
+        )
         val fileUpload =
             appModuleSource("$STATE/ConversationControllerSend.kt").functionBody("uploadFileBackedRetained")
         assertTrue(
-            "file-backed draftless replies must skip composer draft reads",
+            "file-backed replies must skip composer draft reads",
             "preparedAdmission = retained.uploadsBeforeAdmission" in fileUpload,
+        )
+        val fileBubble = appModuleSource("$MEDIA/MediaFileBubble.kt").functionBody("MediaFileBubble")
+        assertTrue("file cards must gate their native feed", "fileCardObservesNativeProgress(" in fileBubble)
+        assertTrue(
+            "file cards must collect native progress through the gated helper",
+            "rememberFileCardNativeProgress(" in fileBubble,
+        )
+        val gate = appModuleSource("$MEDIA/FileCardNativeProgress.kt")
+        assertTrue("Available file cards must not hold a native feed", "AttachmentTransferState.Available" in gate)
+        val staged = appModuleSource("$CONVERSATION/ConversationStagedAttachments.kt").functionBody("sendWithCaption")
+        assertTrue(
+            "staged send settlement must guard late reply cleanup with draft generation and reply selection",
+            "captureDraftAndReplySettlement(" in staged && "if (lateSettlement)" in staged,
+        )
+        val mediaDraft =
+            appModuleSource("$CONVERSATION/ConversationMediaDraft.kt").functionBody("captureSendSettlement")
+        assertTrue(
+            "media draft settlement must guard late reply cleanup with draft generation and reply selection",
+            "captureDraftAndReplySettlement(" in mediaDraft && "StagedSendSettlement(" in mediaDraft,
         )
     }
 
