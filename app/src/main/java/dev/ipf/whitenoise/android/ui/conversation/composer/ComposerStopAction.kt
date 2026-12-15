@@ -10,6 +10,7 @@ import androidx.compose.runtime.Immutable
 internal data class ComposerStopAction(
     val agentName: String,
     val stopping: Boolean,
+    val noResponse: Boolean = false,
     val onStop: () -> Unit,
 )
 
@@ -18,12 +19,12 @@ internal data class ComposerStopAction(
  * and no voice take being recorded or reviewed.
  */
 internal fun composerShowsStop(
-    text: String,
+    draftBlank: Boolean,
     hasPendingAttachments: Boolean,
     editingMessageId: String?,
     voicePhase: VoiceComposerPhase,
 ): Boolean =
-    text.isBlank() &&
+    draftBlank &&
         !hasPendingAttachments &&
         editingMessageId == null &&
         voicePhase == VoiceComposerPhase.Idle

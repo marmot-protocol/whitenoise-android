@@ -21,9 +21,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val TAG = "DMAttachmentJob"
@@ -165,20 +169,27 @@ internal fun ensureAttachmentDownloadChannel(context: Context): String {
 /**
  * The notification for one transfer, which contains no conversation, attachment, account, or file metadata.
  *
- * It is quiet by construction. A progress update never alerts again, an indeterminate bar shows an active
- * transfer is alive without claiming a byte count neither scheduler reports, and Android may hold back a
- * transfer that finishes within its foreground-service grace period, so a cached or tiny file never flashes
- * a card that vanishes at once.
+ * It is quiet by construction. A progress update never alerts again; when [progressPercent] is provided (0..100) it
+ * renders a determinate bar from MDK's real body progress, falling back to an indeterminate bar otherwise, and Android
+ * may hold back a transfer that finishes within its foreground-service grace period.
  */
-internal fun attachmentDownloadNotification(context: Context): Notification =
+internal fun attachmentDownloadNotification(
+    context: Context,
+    progressPercent: Int? = null,
+): Notification =
     Notification
         .Builder(context, ensureAttachmentDownloadChannel(context))
         .setSmallIcon(R.drawable.ic_stat_whitenoise)
         .setContentTitle(context.getString(R.string.media_downloading))
         .setContentText(context.getString(R.string.media_attachment))
         .setCategory(Notification.CATEGORY_PROGRESS)
-        .setProgress(0, 0, true)
-        .setGroup(ATTACHMENT_TRANSFER_GROUP)
+        .apply {
+            if (progressPercent != null) {
+                setProgress(PROGRESS_MAX_PERCENT, progressPercent.coerceIn(0, PROGRESS_MAX_PERCENT), false)
+            } else {
+                setProgress(0, 0, true)
+            }
+        }.setGroup(ATTACHMENT_TRANSFER_GROUP)
         .setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
         .setOngoing(true)
         .setOnlyAlertOnce(true)
@@ -232,7 +243,7 @@ class AttachmentUserInitiatedDownloadService : JobService() {
         )
         runs.start(
             jobId = params.jobId,
-            download = { runDownload(request) },
+            download = { runDownload(request, params) },
             onFinished = {
                 attachmentIntentStore(applicationContext).setInteractive(request, interactive = false)
                 transfers.finished(params.jobId)
@@ -243,8 +254,11 @@ class AttachmentUserInitiatedDownloadService : JobService() {
         return true
     }
 
-    /** Downloads the request while the reader still wants it, through the same durable path as the worker. */
-    private suspend fun runDownload(request: AttachmentTransferRequest) {
+    /** Downloads the request while the reader still wants it, updating the quiet notification with real progress. */
+    private suspend fun runDownload(
+        request: AttachmentTransferRequest,
+        params: JobParameters,
+    ) {
         val store = attachmentIntentStore(applicationContext)
         runUserInitiatedAttachmentDownload {
             if (store.isInteractive(request)) {
@@ -252,12 +266,39 @@ class AttachmentUserInitiatedDownloadService : JobService() {
                 withContext(Dispatchers.Main.immediate) {
                     app.appState.ensureNotificationRuntimeStarted()
                 }
-                val retained =
-                    app.appState.downloadAttachmentForDurableWork(
-                        request,
-                        AttachmentDownloadPriority.Interactive,
-                    )
-                if (!retained) Log.w(TAG, "attachment_user_job_not_retained")
+                coroutineScope {
+                    val progressJob =
+                        launch {
+                            app.appState
+                                .nativeProgress(request)
+                                .map { progress ->
+                                    progress?.fraction?.let { fraction ->
+                                        (fraction * PROGRESS_MAX_PERCENT).toInt().coerceIn(0, PROGRESS_MAX_PERCENT)
+                                    }
+                                }.distinctUntilChanged()
+                                .collect { percent ->
+                                    setNotification(
+                                        params,
+                                        params.jobId,
+                                        attachmentDownloadNotification(
+                                            this@AttachmentUserInitiatedDownloadService,
+                                            percent,
+                                        ),
+                                        JOB_END_NOTIFICATION_POLICY_REMOVE,
+                                    )
+                                }
+                        }
+                    try {
+                        val retained =
+                            app.appState.downloadAttachmentForDurableWork(
+                                request,
+                                AttachmentDownloadPriority.Interactive,
+                            )
+                        if (!retained) Log.w(TAG, "attachment_user_job_not_retained")
+                    } finally {
+                        progressJob.cancel()
+                    }
+                }
             }
         }
     }
@@ -283,3 +324,4 @@ class AttachmentUserInitiatedDownloadService : JobService() {
 
 private const val DIGEST_PREFIX_HEX_LENGTH = 8
 private const val RADIX_HEX = 16
+private const val PROGRESS_MAX_PERCENT = 100

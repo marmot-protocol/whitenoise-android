@@ -56,7 +56,7 @@ class ComposerEditOverlayTailTouchTest {
         var underlyingClicks = 0
         val (motion, layout) = mountTranscriptHost(sendMotion, editingId, imeBottom) { underlyingClicks++ }
         motion.imeMetricsProvider = {
-            EditImeMetrics(imeBottom.intValue, imeTarget.intValue, navBottomPx = 0, presentedImeBottomPx = 0)
+            EditImeMetrics(imeBottom.intValue, imeTarget.intValue, navBottomPx = 0, heldImeBottomPx = null)
         }
         sendMotion.sourceFill = Color.DarkGray
         sendMotion.sourceBorder = Color.Gray

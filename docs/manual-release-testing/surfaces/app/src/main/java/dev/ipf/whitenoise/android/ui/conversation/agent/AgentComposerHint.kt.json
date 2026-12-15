@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentComposerHint.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "R.string.composer_hint_mention_agent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentComposerHint.kt",
+        "anchor": "R.string.composer_hint_mention_agent",
+        "test_ids": [
+          "CON-107"
+        ]
+      },
+      {
+        "surface": "R.string.composer_hint_mention_agents",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentComposerHint.kt",
+        "anchor": "R.string.composer_hint_mention_agents",
+        "test_ids": [
+          "CON-107"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

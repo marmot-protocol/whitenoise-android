@@ -37,6 +37,7 @@ import dev.ipf.whitenoise.android.state.NotificationDeliveryMode
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.notificationProfiles
 import dev.ipf.whitenoise.android.ui.group.notificationChannelIcon
+import dev.ipf.whitenoise.android.ui.group.notificationChannelTitle
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
@@ -462,25 +463,6 @@ internal fun GlobalNotificationCategories(
         }
     }
 }
-
-/** Title of a notification channel. */
-@Composable
-private fun notificationChannelTitle(channel: NotificationChannelSpec): String =
-    stringResource(
-        when (channel) {
-            NotificationChannelSpec.DIRECT_MESSAGES -> R.string.notification_channel_direct_messages
-            NotificationChannelSpec.GROUP_MESSAGES -> R.string.notification_channel_group_messages
-            NotificationChannelSpec.MENTIONS -> R.string.notification_channel_mentions
-            NotificationChannelSpec.REACTIONS -> R.string.notification_channel_reactions
-            NotificationChannelSpec.AGENT_REPLIES -> R.string.notification_channel_agent_replies
-            NotificationChannelSpec.INVITES -> R.string.notification_channel_invites
-            NotificationChannelSpec.GROUP_MEMBERSHIP -> R.string.notification_channel_group_membership
-            NotificationChannelSpec.APP_UPDATES -> R.string.notification_channel_app_updates
-            NotificationChannelSpec.SIGN_IN_REVIEW -> R.string.sign_in_alert_badge_review
-            NotificationChannelSpec.ACCOUNT_SECURITY -> R.string.notification_channel_account_security
-            NotificationChannelSpec.USER_EVENT_SUMMARY -> R.string.notification_channel_summary
-        },
-    )
 
 /**
  * Opens Android's notification settings page for this app, falling back to the app's details page and then to the

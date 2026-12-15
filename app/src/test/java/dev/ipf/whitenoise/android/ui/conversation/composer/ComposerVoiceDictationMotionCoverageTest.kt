@@ -98,57 +98,6 @@ class ComposerVoiceDictationMotionCoverageTest {
         )
     }
 
-    /** Pending `/` keyboard reservation predicts bounded IME height on Frame 1 and yields once IME target arrives. */
-    @Test fun pendingCommandsImeInsetReservesBoundedKeyboardHeightUntilTargetArrives() {
-        val pending =
-            composerPendingCommandsImeInset(
-                commandsImePending = true,
-                targetImePaneHeight = 0.dp,
-                expectedKeyboardHeight = 300.dp,
-                boundedHeight = 780.dp,
-            )
-        assertEquals(300.dp, pending)
-
-        val shortWindow =
-            composerPendingCommandsImeInset(
-                commandsImePending = true,
-                targetImePaneHeight = 0.dp,
-                expectedKeyboardHeight = 320.dp,
-                boundedHeight = 520.dp,
-            )
-        assertEquals(40.dp, shortWindow)
-
-        val compactWindow =
-            composerPendingCommandsImeInset(
-                commandsImePending = true,
-                targetImePaneHeight = 0.dp,
-                expectedKeyboardHeight = 280.dp,
-                boundedHeight = 480.dp,
-            )
-        assertEquals(0.dp, compactWindow)
-
-        val arrived =
-            composerPendingCommandsImeInset(
-                commandsImePending = true,
-                targetImePaneHeight = 290.dp,
-                expectedKeyboardHeight = 300.dp,
-                boundedHeight = 780.dp,
-            )
-        assertEquals(0.dp, arrived)
-
-        val insetWithoutImePadding =
-            composerBottomInsetWithPendingCommandsIme(
-                appliesImePadding = false,
-                imeTargetBottom = 0.dp,
-                navigationBottom = 24.dp,
-                commandsImePending = true,
-                targetImePaneHeight = 0.dp,
-                expectedKeyboardHeight = 300.dp,
-                boundedHeight = 780.dp,
-            )
-        assertEquals(24.dp, insetWithoutImePadding)
-    }
-
     /** Tapping `/` returns true when opening the palette and false when toggling closed over text. */
     @Test fun commandsShortcutDistinguishesOpeningFromTogglingClosed() {
         val state = ComposerAgentCommandState()
@@ -320,41 +269,28 @@ class ComposerVoiceDictationMotionCoverageTest {
         )
     }
 
-    /** Deferred `/` open cancels cleanly on Back, dismiss(), close(), and draft edits so `/` is never inserted. */
-    @Test fun deferredCommandsOpenCancelsOnBackDismissCloseAndDraftChange() {
-        val empty = TextFieldValue("")
+    /** Back takes out the `/` the shortcut typed, keeps a typed `/`, and then dismisses the composer. */
+    @Test fun backAfterCommandsShortcutRemovesItsSlashAndThenDismissesComposer() {
         val state = ComposerAgentCommandState()
-
-        val dismissToken = state.beginPendingOpen(empty)
-        assertTrue(state.pendingOpen)
-        assertTrue("dismiss() must cancel a pending deferred open", state.dismiss(empty))
-        assertFalse(state.pendingOpen)
-        assertNull(state.consumePendingOpen(dismissToken, empty))
-
-        val closeToken = state.beginPendingOpen(empty)
-        state.close()
-        assertFalse(state.pendingOpen)
-        assertNull(state.consumePendingOpen(closeToken, empty))
-
-        val editToken = state.beginPendingOpen(empty)
-        state.syncDraft("a")
-        assertFalse(state.pendingOpen)
-        assertNull(state.consumePendingOpen(editToken, TextFieldValue("a", TextRange(1))))
-
-        val backToken = state.beginPendingOpen(empty)
-        var clearedImePending = false
+        var draft = TextFieldValue("")
+        val apply: (TextFieldValue) -> Unit = { draft = it }
+        assertTrue(state.onShortcut(draft, apply))
+        assertEquals("/", draft.text)
+        state.listOpen = true
         var dismissedComposer = false
-        handleComposerPreImeBack(
-            closePopup = null,
-            agentCommandState = state,
-            draft = empty,
-            clearCommandsImePending = { clearedImePending = true },
-            dismissComposer = { dismissedComposer = true },
-        )
-        assertFalse(state.pendingOpen)
-        assertTrue(clearedImePending)
+        handleComposerPreImeBack(null, state, draft, apply) { dismissedComposer = true }
+        assertEquals("", draft.text)
+        assertFalse(state.listOpen)
+        assertFalse(dismissedComposer)
+        handleComposerPreImeBack(null, state, draft, apply) { dismissedComposer = true }
         assertTrue(dismissedComposer)
-        assertNull(state.consumePendingOpen(backToken, empty))
+
+        val typed = TextFieldValue("/", TextRange(1))
+        state.syncDraft(typed.text)
+        state.listOpen = true
+        draft = typed
+        assertTrue(state.dismiss(draft, apply))
+        assertEquals("a typed `/` stays in the draft", "/", draft.text)
         assertTrue(
             composerCommandsSuppressed(
                 editing = false,

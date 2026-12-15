@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentDraftInsert
 import dev.ipf.whitenoise.android.ui.conversation.agent.LocalAgentDraftInsert
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentDraftInsert
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
@@ -47,4 +48,4 @@ internal fun rememberComposerDraftWriter(
 internal fun provideAgentDraftInsert(
     state: ComposerTextState,
     saveDraft: (TextFieldValue, Boolean) -> Unit,
-): ProvidedValue<((String) -> Unit)?> = LocalAgentDraftInsert provides rememberAgentDraftInsert(state, saveDraft)
+): ProvidedValue<AgentDraftInsert?> = LocalAgentDraftInsert provides rememberAgentDraftInsert(state, saveDraft)

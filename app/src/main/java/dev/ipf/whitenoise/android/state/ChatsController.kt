@@ -597,9 +597,6 @@ class ChatsController private constructor(
     internal fun revalidateConnectionReadinessOnRelaySample() =
         connectionOwner.refresh(presentAttempt = false, source = PerformancePhase.CONNECTION_RELAY_SAMPLE)
 
-    /** Records a closed rendered banner state in the active opt-in readiness episode. */
-    internal fun noteConnectionPresentation(phase: PerformancePhase) = connectionOwner.notePresentation(phase)
-
     /** Invalidates an account-owned attempt without attributing teardown to transport failure. */
     fun invalidateConnectionReadiness() = connectionOwner.invalidate()
 

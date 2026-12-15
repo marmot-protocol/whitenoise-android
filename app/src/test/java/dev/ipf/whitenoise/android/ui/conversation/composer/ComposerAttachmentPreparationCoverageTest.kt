@@ -18,8 +18,12 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MessageTextCopy
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentAnswerRecipient
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentDraftInsert
+import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentDraftInsert
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaPreviewSendBar
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -35,6 +39,49 @@ import org.robolectric.annotation.GraphicsMode
 class ComposerAttachmentPreparationCoverageTest {
     @get:Rule val composeRule = createComposeRule()
     private val context: Context = ApplicationProvider.getApplicationContext()
+
+    /** Neither a tap nor IME Send may capture a caption before the agent answer finishes addressing it. */
+    @Test
+    fun pendingAgentAnswerBlocksCaptionSendUntilTheMentionIsReady() {
+        val caption = "Example `@npub1agent`"
+        val editor = ComposerTextState(TextFieldValue(caption))
+        val lookup = CompletableDeferred<Boolean>()
+        val recipient = AgentAnswerRecipient("npub1agent") { lookup.await() }
+        val sent = mutableListOf<String>()
+        lateinit var insert: AgentDraftInsert
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                insert = rememberAgentDraftInsert(editor) { _, _ -> }
+                ComposerBar(
+                    replyingTo = null,
+                    messageTextCopy = MessageTextCopy.Default,
+                    onCancelReply = {},
+                    onSend = { _, _ -> error("Expected an attachment") },
+                    textState = editor,
+                    hasPendingAttachments = true,
+                    onSendAttachments = { text, accepted ->
+                        sent += text
+                        accepted(true)
+                    },
+                )
+            }
+        }
+        val send = composeRule.onNodeWithContentDescription(context.getString(R.string.send))
+        send.assertIsEnabled()
+        composeRule.runOnIdle { insert("Yes", recipient) }
+        send.assertIsNotEnabled().performTouchInput { click() }
+        composeRule.onNode(hasSetTextAction()).performImeAction()
+        composeRule.runOnIdle {
+            assertEquals(emptyList<String>(), sent)
+            assertEquals(caption, editor.valueState.value.text)
+            lookup.complete(false)
+        }
+        send.assertIsEnabled().performClick()
+        composeRule.runOnIdle {
+            assertEquals(listOf("@npub1agent $caption\nYes"), sent)
+            assertEquals("", editor.valueState.value.text)
+        }
+    }
 
     /** Processing prevents pointer and keyboard send, preserves the caption, and restores exactly one send. */
     @Test

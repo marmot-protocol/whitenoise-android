@@ -84,6 +84,15 @@
         "test_ids": [
           "CON-094"
         ]
+      },
+      {
+        "surface": "R.string.agent_request_unanswered",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentApprovalCard.kt",
+        "anchor": "R.string.agent_request_unanswered",
+        "test_ids": [
+          "CON-058",
+          "CON-072"
+        ]
       }
     ]
   },
