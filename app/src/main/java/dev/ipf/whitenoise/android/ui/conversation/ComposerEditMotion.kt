@@ -2,15 +2,14 @@
 
 package dev.ipf.whitenoise.android.ui.conversation
 
+import android.content.res.Configuration
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imeAnimationTarget
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -40,7 +39,7 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
@@ -205,7 +204,7 @@ internal class ComposerEditMotion {
                 activeImeState?.let { state ->
                     activeMetricsReader?.invoke()?.let { metrics -> state.effectiveLiftPx(metrics, liveSurface.top) }
                 } ?: 0f
-            val targetSurface = if (liftPx > 0f) liveSurface.translate(0f, -liftPx) else liveSurface
+            val targetSurface = if (liftPx != 0f) liveSurface.translate(0f, -liftPx) else liveSurface
             val horizontal = editHorizontalProgress(p, chromeDismissProgress)
             val bounds = editFlightBounds(active.source.frameBoundsOnScreen, targetSurface, horizontal, p)
             ComposerEditSurfaceTransform(
@@ -322,23 +321,14 @@ internal class ComposerEditMotion {
         active: ComposerEditFlight,
         presentedImeBottom: (() -> Int)?,
     ): Pair<() -> EditImeMetrics, EditFlightImeState> {
-        val density = LocalDensity.current
-        val imeInsets = WindowInsets.ime
-        val imeTargetInsets = WindowInsets.imeAnimationTarget
-        val navInsets = WindowInsets.navigationBars
-        val readMetrics: () -> EditImeMetrics = {
-            imeMetricsProvider?.invoke()
-                ?: EditImeMetrics(
-                    imeBottomPx = imeInsets.getBottom(density),
-                    imeTargetBottomPx = imeTargetInsets.getBottom(density),
-                    navBottomPx = navInsets.getBottom(density),
-                    presentedImeBottomPx = presentedImeBottom?.invoke() ?: 0,
-                )
-        }
-        val keyboardWontRise = keyboardRiseNotExpected()
+        val readMetrics = rememberEditImeMetrics(presentedImeBottom) { imeMetricsProvider?.invoke() }
+        val hardwareKeyboard = LocalConfiguration.current.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
+        val imeVisible = WindowInsets.isImeVisible
         val imeState =
             remember(active) {
-                val shouldCouple = waitForImeRise && !keyboardWontRise && !readMetrics().alreadyOpen
+                val metrics = readMetrics()
+                val floatingKeyboard = imeVisible && !metrics.expectsDockedIme && !metrics.imeStartedRising
+                val shouldCouple = waitForImeRise && !hardwareKeyboard && !floatingKeyboard && !metrics.alreadyDocked
                 EditFlightImeState(imeCoupled = shouldCouple)
             }
         return readMetrics to imeState
@@ -425,9 +415,9 @@ private fun DrawScope.drawEditFlightFrame(
     val surfaceTransformed = imeState.composerSurfaceAlpha(progress) > 0f
     val resolved = targetCache.resolve(surfaceAnchor, sendMotion, editorViewport, source, surfaceTransformed)
     val liftPx = imeState.effectiveLiftPx(metrics, maxSafeLiftPx = resolved.surface.top)
-    val targetSurface = if (liftPx > 0f) resolved.surface.translate(0f, -liftPx) else resolved.surface
-    val targetEditor = if (liftPx > 0f) resolved.editor.translate(0f, -liftPx) else resolved.editor
-    val targetViewport = if (liftPx > 0f) resolved.viewport.translate(0f, -liftPx) else resolved.viewport
+    val targetSurface = if (liftPx != 0f) resolved.surface.translate(0f, -liftPx) else resolved.surface
+    val targetEditor = if (liftPx != 0f) resolved.editor.translate(0f, -liftPx) else resolved.editor
+    val targetViewport = if (liftPx != 0f) resolved.viewport.translate(0f, -liftPx) else resolved.viewport
     val horizontal = editHorizontalProgress(progress, chromeProgress)
     val bounds = editFlightBounds(source.frameBoundsOnScreen, targetSurface, horizontal, progress)
     val topRadius = lerpFloat(source.cornerRadiusPx, sendMotion.sourceTopRadius, horizontal)
