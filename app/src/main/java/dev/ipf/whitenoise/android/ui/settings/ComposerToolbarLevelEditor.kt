@@ -21,7 +21,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.COMPOSER_TOOLBAR
-import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ResolvedSetting
@@ -43,10 +42,9 @@ private val DefaultRowInset = 12.dp
  * opens in its own window, so it exposes its test tags itself.
  */
 internal object ComposerToolbarLevelEditor : ScopedSettingEditor<ComposerToolbarSettings> {
-    /** Counts the pinned shortcuts; More is always there, so it is left out. */
     @Composable
     override fun label(value: ComposerToolbarSettings): String {
-        val count = value.displayedShortcuts.count { it != ComposerShortcut.More }
+        val count = composerToolbarButtonCount(value)
         return pluralStringResource(R.plurals.composer_toolbar_buttons_count, count, count)
     }
 
@@ -128,3 +126,7 @@ private fun ComposerToolbarDefaultRow(
         trailing = { ScopedSourceIcon(parent.source, muted, Modifier.clearAndSetSemantics {}) },
     )
 }
+
+/** The buttons the toolbar preview shows: every displayed shortcut, More included, plus voice in Send's slot. */
+internal fun composerToolbarButtonCount(value: ComposerToolbarSettings): Int =
+    value.displayedShortcuts.size + if (value.voiceOnSend) 1 else 0

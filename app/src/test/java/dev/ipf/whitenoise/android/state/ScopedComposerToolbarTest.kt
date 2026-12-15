@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.settings.composerToolbarButtonCount
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -76,6 +77,14 @@ class ScopedComposerToolbarTest {
         assertEquals(noAgent, reloaded.composerToolbarForChat(null, "account-a").value)
         assertFalse(reloaded.agentShortcutPinned("account-a", GROUP_1))
         assertTrue(reloaded.agentShortcutPinned("account-a", GROUP_2))
+    }
+
+    /** Rows count what the preview shows: More, each shortcut and the voice button once, wherever it sits. */
+    @Test
+    fun buttonCountMatchesThePreview() {
+        assertEquals(3, composerToolbarButtonCount(noAgent))
+        assertEquals(3, composerToolbarButtonCount(noAgent.withVoicePlacement(ComposerVoicePlacement.Left)))
+        assertEquals(2, composerToolbarButtonCount(noAgent.copy(voiceEnabled = false)))
     }
 
     /** Removing Agent at any level drops the saved targets of exactly the chats that stop showing it. */
