@@ -107,23 +107,22 @@ class BubbleColorSettingTest {
     @Test
     fun legacyChatSideFallsBackToTheDevice() {
         val device = ScopedPreferenceKey.encode(SettingScope.Device, ID)!!
-        val raw =
-            mapOf(
-                device to "dark:-:ffaa0000",
-                chatKey("account-a", "mine") to GREEN,
-            )
+        val deviceChoices = listOf(device to "dark:-:ffaa0000", "${LegacyBubbleColors.GLOBAL_PREFIX}dark:other" to RED)
         val padded = SettingOwner(" account-a ", "a2")
-
-        val imported = LegacyBubbleColors.migration.owner(raw, padded, listOf(OWNER_A, padded))
-
-        assertEquals(setOf(chatKey("account-a", "mine")), imported.retire)
         val expected =
             BubbleTheme.entries.fold(BubbleColors.THEME) { colors, theme ->
                 colors.with(theme, BubbleColorPair(GREEN, if (theme == BubbleTheme.Dark) RED else null))
             }
-        listOf(OWNER_A, padded).forEach { owner ->
-            val key = ScopedPreferenceKey.encode(SettingScope.Chat(owner, GROUP), ID)
-            assertEquals(BubbleColorsCodec.encode(expected), imported.values[key])
+        val claimants = listOf(OWNER_A, padded)
+
+        for (deviceChoice in deviceChoices) {
+            val chat = chatKey("account-a", "mine")
+            val imported = LegacyBubbleColors.migration.owner(mapOf(deviceChoice, chat to GREEN), padded, claimants)
+            assertEquals(setOf(chat), imported.retire)
+            claimants.forEach { owner ->
+                val key = ScopedPreferenceKey.encode(SettingScope.Chat(owner, GROUP), ID)
+                assertEquals(BubbleColorsCodec.encode(expected), imported.values[key])
+            }
         }
     }
 
