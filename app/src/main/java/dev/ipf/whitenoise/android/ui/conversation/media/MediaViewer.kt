@@ -4,15 +4,12 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.onConsumedWindowInsetsChanged
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -30,6 +27,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +57,8 @@ import androidx.compose.ui.unit.offset
 import androidx.compose.ui.window.DialogProperties
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.ForwardBlockedReason
+import dev.ipf.whitenoise.android.core.ForwardEligibility
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.media.IDENTITY_IMAGE_SOURCE_MAX_BYTES
 import dev.ipf.whitenoise.android.media.IdentityImageCropShape
@@ -229,14 +229,7 @@ internal fun FullScreenMediaViewer(
     val pagerSelection = rememberMediaViewerPagerSelection(pages, startIndex)
     val currentPageIndex = pagerSelection.currentPageIndex
     val currentPage = pagerSelection.currentPage
-    val actionOwner =
-        remember(controller) {
-            ConversationMediaViewerOwner(
-                controller.boundAccountRef,
-                controller.group.groupIdHex,
-                appState.runtimeGeneration,
-            )
-        }
+    val actionOwner = rememberMediaViewerActionOwner(controller, appState)
     val actionGate = remember(actionOwner) { MediaViewerActionGate(actionOwner) }
     var closingMotion by remember(actionOwner) { mutableStateOf(false) }
     var afterSourceExit by remember(actionOwner) { mutableStateOf<(() -> Unit)?>(null) }
@@ -502,6 +495,7 @@ internal fun FullScreenMediaViewer(
                 ),
             hasVideoSurface = currentPageIsVideo,
         ) { motionBodyModifier ->
+            val forward = forwardActions?.eligibility?.invoke(currentPage)
             MediaViewerFrame(
                 senderLabel = appState.displayName(currentPage.sender),
                 recordedAtLabel = currentRecordedAtLabel,
@@ -512,8 +506,9 @@ internal fun FullScreenMediaViewer(
                     onGoToMessage?.let {
                         { actionGate.dispatch(currentPage, currentActionOwner()) { latestGoToMessage?.invoke(it) } }
                     },
+                forwardBlockedReason = (forward as? ForwardEligibility.Blocked)?.reason,
                 onForwardMessage =
-                    forwardActions?.takeIf { it.canForward(currentPage) }?.let {
+                    (forward as? ForwardEligibility.Eligible)?.let {
                         {
                             actionGate.dispatch(currentPage, currentActionOwner()) { page ->
                                 if (latestForwardActions?.forward(page) == true) onDismiss()
@@ -788,6 +783,7 @@ internal fun MediaViewerFrame(
     actionOwner: Any? = null,
     onGoToMessage: (() -> Unit)? = null,
     onForwardMessage: (() -> Unit)? = null,
+    forwardBlockedReason: ForwardBlockedReason? = null,
     chromeVisible: Boolean = true,
     onSetGroupPicture: (() -> Unit)? = null,
     groupPictureBusy: Boolean = false,
@@ -804,7 +800,7 @@ internal fun MediaViewerFrame(
     // The viewer's own snackbars sit below its top chrome, like every temporary banner (#3312).
     val snackbarTopInset =
         rememberMediaViewerSnackbarTopInset(chromeShown, { topChromeHeight }, contentWindowInsets) { consumedInsets }
-    val hasBottomActions = hasViewerBottomActions(onShare, onForwardMessage)
+    val hasBottomActions = onShare != null || onForwardMessage != null || forwardBlockedReason != null
     val scrim = AttachmentViewerChromeDefaults.overlayColor()
     val travelProgress = LocalMediaViewerTravelProgress.current
     val topChrome: @Composable BoxScope.() -> Unit = {
@@ -883,38 +879,21 @@ internal fun MediaViewerFrame(
                 color = scrim,
                 contentColor = MaterialTheme.colorScheme.onBackground,
             ) {
-                Row(
-                    modifier =
-                        Modifier
-                            .windowInsetsPadding(
-                                contentWindowInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
-                            ).fillMaxWidth()
-                            .height(MEDIA_VIEWER_BOTTOM_ACTIONS_HEIGHT)
-                            .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (onShare != null) {
-                        IconButton(
-                            onClick = onShare,
-                            enabled = actionsEnabled,
-                            modifier = Modifier.size(48.dp).testTag("conversation.media.viewer.share"),
-                        ) {
-                            Icon(icons.share, contentDescription = stringResource(R.string.share))
-                        }
-                    }
-                    if (onForwardMessage != null) {
-                        IconButton(
-                            onClick = onForwardMessage,
-                            enabled = actionsEnabled,
-                            modifier = Modifier.size(48.dp).testTag("conversation.media.viewer.forward"),
-                        ) {
-                            Icon(
-                                icons.forward,
-                                contentDescription = stringResource(R.string.media_viewer_forward_message),
-                            )
-                        }
-                    }
+                // Retire the previous page's in-flight presses and accessibility actions together.
+                key(actionOwner) {
+                    MediaViewerBottomActions(
+                        onShare = onShare,
+                        onForwardMessage = onForwardMessage,
+                        forwardBlockedReason = forwardBlockedReason,
+                        snackbarHostState = snackbarHostState,
+                        actionsEnabled = actionsEnabled,
+                        icons = icons,
+                        modifier =
+                            Modifier
+                                .windowInsetsPadding(
+                                    contentWindowInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
+                                ),
+                    )
                 }
             }
         }

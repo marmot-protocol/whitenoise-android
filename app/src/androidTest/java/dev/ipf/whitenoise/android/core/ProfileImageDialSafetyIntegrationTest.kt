@@ -2,14 +2,18 @@ package dev.ipf.whitenoise.android.core
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.MarmotAndroid
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.MarmotOptions
 import dev.ipf.marmotkit.MediaAttachmentRejectionKindFfi
 import dev.ipf.marmotkit.MessageTagFfi
+import dev.ipf.marmotkit.RelayPolicyFfi
 import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.marmotkit.parseMediaImetaTag
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
+import dev.ipf.whitenoise.android.state.LoopbackNostrRelay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -25,25 +29,18 @@ import java.util.UUID
 class ProfileImageDialSafetyIntegrationTest {
     @Test
     fun packagedMdkRejectsLoopbackProfileImageBeforeDial() =
-        runBlocking {
-            val context = InstrumentationRegistry.getInstrumentation().targetContext
-            MarmotAndroid.initialize(context)
-            val root = File(context.cacheDir, "profile-image-safety-${UUID.randomUUID()}").apply { mkdirs() }
-            val marmot = Marmot(root.absolutePath, emptyList(), marmotDeploymentWhiteNoise())
-
+        withMarmot { marmot, account ->
             val failure =
-                try {
+                runCatching {
                     withTimeout(5_000L) {
-                        marmot.downloadProfileImage("https://127.0.0.1/avatar.png", 1_024uL)
+                        marmot.downloadProfileImage(
+                            account.label,
+                            account.accountIdHex,
+                            "https://127.0.0.1/avatar.png",
+                            1_024uL,
+                        )
                     }
-                    null
-                } catch (error: Throwable) {
-                    error
-                } finally {
-                    marmot.close()
-                    root.deleteRecursively()
-                }
-
+                }.exceptionOrNull()
             assertTrue(
                 "Expected packaged MDK to reject a loopback profile image as an invalid media reference; got $failure",
                 failure is MarmotKitException.InvalidMediaReference,
@@ -52,7 +49,7 @@ class ProfileImageDialSafetyIntegrationTest {
 
     @Test
     fun packagedMdkRejectsOtherUnsafeProfileImageAuthoritiesBeforeDial() =
-        withMarmot { marmot ->
+        withMarmot { marmot, account ->
             listOf(
                 "http://profiles.example/avatar.png",
                 "https://user@profiles.example/avatar.png",
@@ -61,7 +58,9 @@ class ProfileImageDialSafetyIntegrationTest {
             ).forEach { url ->
                 val failure =
                     try {
-                        withTimeout(5_000L) { marmot.downloadProfileImage(url, 1_024uL) }
+                        withTimeout(5_000L) {
+                            marmot.downloadProfileImage(account.label, account.accountIdHex, url, 1_024uL)
+                        }
                         null
                     } catch (error: Throwable) {
                         error
@@ -113,13 +112,38 @@ class ProfileImageDialSafetyIntegrationTest {
         )
     }
 
-    private fun withMarmot(block: suspend (Marmot) -> Unit) =
+    /** A blocked picture owner must be refused before even attempting to resolve the URL. */
+    @Test
+    fun blockedOwnerIsHeldBeforeAnImageRequest() =
+        withMarmot { marmot, account ->
+            val blocked = "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+            marmot.blockUser(account.label, blocked)
+            val failure =
+                runCatching {
+                    marmot.downloadProfileImage(account.label, blocked, "https://example.invalid/avatar.png", 1_024uL)
+                }.exceptionOrNull()
+            assertTrue("Block list must win before dialing", failure is MarmotKitException.HeldForBlockedAccount)
+        }
+
+    /** Only the local identity relay is exempted. Public image downloads still use production dial rules. */
+    private fun withMarmot(block: suspend (Marmot, AccountSummaryFfi) -> Unit) =
         runBlocking {
             val context = InstrumentationRegistry.getInstrumentation().targetContext
             MarmotAndroid.initialize(context)
             val root = File(context.cacheDir, "profile-image-safety-${UUID.randomUUID()}").apply { mkdirs() }
             try {
-                Marmot(root.absolutePath, emptyList(), marmotDeploymentWhiteNoise()).use { marmot -> block(marmot) }
+                LoopbackNostrRelay().use { relay ->
+                    val relays = listOf(relay.url)
+                    val options =
+                        MarmotOptions(
+                            deployment = marmotDeploymentWhiteNoise(),
+                            relayPolicy = RelayPolicyFfi.ALLOW_LOOPBACK,
+                        )
+                    Marmot.newWithConfiguration(root.absolutePath, relays, options).use { marmot ->
+                        marmot.start()
+                        block(marmot, marmot.createIdentity(relays, relays))
+                    }
+                }
             } finally {
                 root.deleteRecursively()
             }

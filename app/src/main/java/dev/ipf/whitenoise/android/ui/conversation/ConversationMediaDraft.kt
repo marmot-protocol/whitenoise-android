@@ -325,14 +325,14 @@ internal class ConversationMediaDraftState(
      * Captures picker occurrences and explicit edits for a later durable send completion. Background
      * preparation may populate bytes without replacing that owner; user edits and replacements invalidate it.
      */
-    fun captureSendSettlement(): () -> Boolean {
+    fun captureSendSettlement(): StagedSendSettlement {
         val revision = inputsRevision
         val account = currentAccountRef
         val edits = editsRevision
-        return {
-            val sameOwner =
-                revision == inputsRevision && account == currentAccountRef && account == appState.activeAccountRef
-            sameOwner && edits == editsRevision
+        val sameDraftAndReply = captureDraftAndReplySettlement(appState, controller)
+        return StagedSendSettlement(sameDraftAndReply) {
+            val sameOwner = revision == inputsRevision && account == currentAccountRef
+            sameOwner && account == appState.activeAccountRef && edits == editsRevision
         }
     }
 
@@ -838,8 +838,8 @@ internal fun ConversationMediaDraftContent(
                             caption,
                             preparedImageAttachments = state.preparedAttachments(),
                             preparedDocumentAttachments = state.preparedDocumentAttachments(),
-                            onSettled = {
-                                if (canSettle()) {
+                            onSettled = { lateSettlement ->
+                                if (canSettle(lateSettlement)) {
                                     state.forgetAcceptedAttachments(
                                         mediaSlots.mapTo(linkedSetOf()) { it.id },
                                         documentUris.toSet(),

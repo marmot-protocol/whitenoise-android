@@ -406,7 +406,8 @@ internal fun ChatsScreen(
             appState.recoveryDiagnostics.recordFirstVisibleFrame(generation)
         }
     }
-    val loadFailurePlacement = loadFailurePlacement(controller.error != null, sourceList.isNotEmpty())
+    val loadError = controller.error
+    val loadFailurePlacement = loadFailurePlacement(loadError != null, sourceList.isNotEmpty())
     // Prototype search filters. Folders and chat types scope the chat list before
     // the query runs, named chats narrow it further, and senders / date / content
     // constrain the per-chat message search while hiding plain chat rows.
@@ -714,8 +715,7 @@ internal fun ChatsScreen(
         }
     val historyNotices = rememberAccountHistoryNotices(appState)
     val showChatListNotices = !searchActive && !browsingAttachments
-    val leadingChatListItemCount =
-        if (controller.error != null && loadFailurePlacement == LoadFailurePlacement.Inline) 1 else 0
+    val leadingChatListItemCount = if (loadFailurePlacement == LoadFailurePlacement.Inline) 1 else 0
     val visiblePinnedOrder =
         remember(visibleItems, searchActive) {
             if (searchActive) emptyList() else visibleItems.filter { it.pinned() }.map { it.id }
@@ -1567,7 +1567,7 @@ internal fun ChatsScreen(
                                             .onGloballyPositioned(chatDragSelection::updateListBounds),
                                     state = chatListState,
                                 ) {
-                                    controller.error
+                                    loadError
                                         ?.takeIf {
                                             loadFailurePlacement == LoadFailurePlacement.Inline &&
                                                 visibleItems.isNotEmpty()
@@ -1641,7 +1641,7 @@ internal fun ChatsScreen(
                             blockingLoad ->
                                 ErrorContent(
                                     stringResource(R.string.couldnt_load_chats),
-                                    requireNotNull(controller.error),
+                                    requireNotNull(loadError),
                                     onRetry = controller::retryLoad,
                                 )
                             // A failed recheck after Back keeps the deep anchor's guard and offers Retry, which
@@ -1669,7 +1669,7 @@ internal fun ChatsScreen(
                                     canShareInvite = canRunWelcome,
                                 ) { newChatFlowLaunch = it }
                             visibleItems.isEmpty() && identifierResolution != IdentifierResolution.None ->
-                                controller.error
+                                loadError
                                     ?.takeIf { loadFailurePlacement == LoadFailurePlacement.Inline }
                                     ?.let { failure ->
                                         InlineErrorBanner(
@@ -1680,7 +1680,7 @@ internal fun ChatsScreen(
                                     }
                             visibleItems.isEmpty() ->
                                 Column(Modifier.fillMaxSize()) {
-                                    controller.error
+                                    loadError
                                         ?.takeIf { loadFailurePlacement == LoadFailurePlacement.Inline }
                                         ?.let { failure ->
                                             InlineErrorBanner(

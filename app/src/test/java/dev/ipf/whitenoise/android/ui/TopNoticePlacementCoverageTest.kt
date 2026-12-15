@@ -201,15 +201,10 @@ class TopNoticePlacementCoverageTest {
             "ConfirmationBubble must define TransientNotice.rendersAsAnchoredOverlay",
             "fun TransientNotice.rendersAsAnchoredOverlay(" in bubbleSource,
         )
-        val overlayPredicate =
-            bubbleSource
-                .substringAfter("fun TransientNotice.rendersAsAnchoredOverlay(")
-                .substringBefore("\n\n")
         assertTrue(
-            "Information notices opt into the overlay only when overlayInformation is enabled and text is compact",
-            "!overlayInformation || kind != TransientNoticeKind.Information || detail != null -> false" in
-                overlayPredicate &&
-                "COMPACT_INFORMATION_OVERLAY_MAX_CHARS" in overlayPredicate,
+            "screen and media hosts must share the same compact notice rule",
+            "kind.canShowBubble(overlayInformation," in bubbleSource &&
+                "kind.canShowBubble(overlayInformation = true," in mainSource("ui/common/Snackbar.kt"),
         )
         val noticeSource = mainSource("ui/common/TopNotice.kt")
         val region = noticeSource.functionBody("TopNoticeRegion")

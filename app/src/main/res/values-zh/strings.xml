@@ -471,7 +471,7 @@
     <string name="forward_blocked_failed">请重试上传附件后再转发</string>
     <string name="forward_blocked_malformed">无法转发此附件</string>
     <string name="forward_blocked_expired">此附件已过期</string>
-    <string name="forward_blocked_unavailable">请先下载此附件再转发</string>
+    <string name="forward_blocked_unavailable">请先下载附件</string>
     <string name="forward_blocked_restricted">不允许转发此附件</string>
     <string name="forward_blocked_unsupported">无法转发此消息</string>
     <string name="forward_blocked_too_long">此消息过长，无法转发</string>

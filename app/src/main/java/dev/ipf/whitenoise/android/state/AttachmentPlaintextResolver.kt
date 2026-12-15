@@ -2,6 +2,7 @@
 
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.AttachmentVerificationFfi
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.diagnostics.PerformanceLayer
@@ -97,10 +98,10 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
         if (allowAutomaticNetwork()) null else AutomaticAttachmentHold.PendingInvite
     },
     onCacheMiss: suspend () -> Unit = {},
+    requireVerification: Boolean = false,
 ): AttachmentPlaintext {
     val diagnostics = AttachmentFetchDiagnostics.begin(priority)
-    val openNative: suspend (AttachmentTransferRequest) -> AttachmentPlaintext? =
-        { qualified -> openNativeAttachment(qualified, nativeReadBudget) }
+    val openNative = nativeAttachmentOpener(nativeReadBudget)
     val cacheKey = request.run { mediaCacheKey(accountRef, groupIdHex, messageIdHex, attachmentIndex) }
     val ticket = attachmentUserActions.ticket()
     promoteQueuedAttachmentAcquisition(cacheKey, priority, demandIntent, ticket)
@@ -138,6 +139,7 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
                 clearInteractiveAttachmentIntentAfterSuccess(request, priority, persistInteractiveIntent)
             },
             loadNative = { openNative(request) },
+            loadVerification = verificationLoader(request, requireVerification),
             preferNative = outgoingAttachmentCachePublications.isPending(cacheKey),
             loadMiss = {
                 loadAttachmentPlaintextMiss(
@@ -161,6 +163,21 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
         }
     }
 }
+
+@Suppress("MissingUseCall") // Caller owns and closes the returned plaintext lease.
+private fun WhiteNoiseAppState.nativeAttachmentOpener(
+    budget: Long?,
+): suspend (AttachmentTransferRequest) -> AttachmentPlaintext? = { openNativeAttachment(it, budget) }
+
+private fun WhiteNoiseAppState.verificationLoader(
+    request: AttachmentTransferRequest,
+    requireVerification: Boolean,
+): (suspend () -> AttachmentVerificationFfi?)? =
+    if (requireVerification) {
+        { retainedAsset(request)?.verification }
+    } else {
+        null
+    }
 
 /** Handles a cache miss after all local tiers miss, gating automatic network fetches before acquisition starts. */
 @Suppress(
@@ -406,6 +423,7 @@ internal suspend fun resolveAttachmentPlaintext(
     clearInteractiveIntent: suspend () -> Unit,
     loadMiss: suspend () -> AttachmentPlaintext,
     loadNative: suspend () -> AttachmentPlaintext? = { null },
+    loadVerification: (suspend () -> AttachmentVerificationFfi?)? = null,
     preferNative: Boolean = false,
 ): AttachmentPlaintext {
     val memory = loadMemory()
@@ -422,6 +440,7 @@ internal suspend fun resolveAttachmentPlaintext(
                 )
                 ?: (if (preferNative) null else loadNative())
         pendingSource = null
+        source = attachVerificationOrClose(source, loadVerification)
         source?.let { resolved ->
             if (resolved is AttachmentPlaintext.Bytes && memory == null) {
                 cacheMemory(resolved.bytes)
@@ -438,3 +457,21 @@ internal suspend fun resolveAttachmentPlaintext(
     }
     return loadMiss()
 }
+
+/** Attaches MDK's retained verdict to an unverified host-cache hit, or closes it so callers fall through to MDK. */
+@Suppress("MissingUseCall") // Caller owns and closes the returned plaintext lease.
+private suspend fun attachVerificationOrClose(
+    source: AttachmentPlaintext?,
+    loadVerification: (suspend () -> AttachmentVerificationFfi?)?,
+): AttachmentPlaintext? =
+    if (source == null || source.verification != null || loadVerification == null) {
+        source
+    } else {
+        val verdict = loadVerification()
+        if (verdict != null) {
+            source.withVerification(verdict)
+        } else {
+            source.close()
+            null
+        }
+    }

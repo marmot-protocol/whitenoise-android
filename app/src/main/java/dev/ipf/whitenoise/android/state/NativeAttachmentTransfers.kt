@@ -59,8 +59,9 @@ internal fun AttachmentTransferStatusFfi.toPresentationState(): AttachmentTransf
         AttachmentTransferStateFfi.DECRYPTING,
         AttachmentTransferStateFfi.VERIFYING_PLAINTEXT,
         AttachmentTransferStateFfi.RETRY_SCHEDULED,
-        AttachmentTransferStateFfi.PAUSED,
         -> AttachmentTransferState.Downloading
+        AttachmentTransferStateFfi.PAUSED ->
+            if (policyBlockReason != null) AttachmentTransferState.Remote else AttachmentTransferState.Downloading
         AttachmentTransferStateFfi.READY -> AttachmentTransferState.Available
         AttachmentTransferStateFfi.FAILED,
         AttachmentTransferStateFfi.RETRY_EXHAUSTED,

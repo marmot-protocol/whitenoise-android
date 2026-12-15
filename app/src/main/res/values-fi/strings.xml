@@ -590,7 +590,7 @@
     <string name="forward_blocked_failed">Yritä liitteen lähetystä uudelleen ennen välittämistä</string>
     <string name="forward_blocked_malformed">Tätä liitettä ei voi välittää</string>
     <string name="forward_blocked_expired">Tämä liite on vanhentunut</string>
-    <string name="forward_blocked_unavailable">Lataa tämä liite ennen välittämistä</string>
+    <string name="forward_blocked_unavailable">Lataa ensin</string>
     <string name="forward_blocked_restricted">Tämän liitteen välittäminen ei ole sallittua</string>
     <string name="forward_blocked_unsupported">Tätä viestiä ei voi välittää</string>
     <string name="forward_blocked_too_long">Tämä viesti on liian pitkä välitettäväksi</string>
