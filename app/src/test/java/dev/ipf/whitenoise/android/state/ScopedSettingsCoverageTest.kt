@@ -75,6 +75,20 @@ class ScopedSettingsCoverageTest {
         assertTrue("removeChatSettings(account, groupIdHex)" in cleanup)
     }
 
+    /**
+     * Account cleanup never blocks a thread on the scoped settings commit lock. Retention runs inside the account-list
+     * monitor, and another writer holds that lock while it waits for Main, which can be waiting on the monitor.
+     */
+    @Test
+    fun accountCleanupNeverBlocksOnTheCommitLock() {
+        val blocking =
+            listOf("state/AccountResidueCleanup.kt", "state/AccountResidueStores.kt").filter {
+                "runBlocking" in mainSource(it)
+            }
+
+        assertEquals(emptyList<String>(), blocking)
+    }
+
     private fun isComment(line: String): Boolean = line.trimStart().let { it.startsWith("*") || it.startsWith("//") }
 
     private companion object {

@@ -16,9 +16,17 @@ internal fun ScopedSettingsStore.overrideCount(
         }.size
 }
 
-/** Removes every value of each owner [remove] accepts; device values and unrecognized keys stay. */
-internal suspend fun ScopedSettingsStore.removeOwners(remove: (SettingOwner) -> Boolean): Result<Unit> =
+/**
+ * Removes every value of each owner [remove] accepts; device values and unrecognized keys stay. Nothing is removed
+ * when [current] is false under the commit lock, so a stale caller can check its token there instead of holding a
+ * monitor across this suspending edit.
+ */
+internal suspend fun ScopedSettingsStore.removeOwners(
+    current: () -> Boolean = { true },
+    remove: (SettingOwner) -> Boolean,
+): Result<Unit> =
     edit { snapshot, _ ->
+        if (!current()) return@edit null
         val removed =
             snapshot.keys.filterTo(mutableSetOf()) { ScopedPreferenceKey.parse(it)?.owner?.let(remove) == true }
         ScopedSettingsEdit(removes = removed).takeIf { removed.isNotEmpty() }

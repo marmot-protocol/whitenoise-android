@@ -12,7 +12,6 @@ import dev.ipf.whitenoise.android.translation.TRANSLATION_PREFERENCES_NAME
 import dev.ipf.whitenoise.android.ui.conversation.WAVE_DISMISSAL_PREFERENCES_NAME
 import dev.ipf.whitenoise.android.widget.ConversationWidgetConfiguration
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 
 /**
  * Which stored account keys belong to accounts that left the device. Every comparison is exact: a label never
@@ -144,11 +143,18 @@ internal fun WhiteNoiseAppState.accountResidueStores(): List<AccountResidueStore
             )
         },
         AccountResidueStore { match -> preferences.removeKeys { key -> mainPreferenceAccountKey(key, match) } },
-        // Callers run off Main; the store serializes this with every other scoped settings commit.
-        AccountResidueStore { match ->
-            runBlocking { scopedSettings.removeOwners { match.owner(it.label, it.accountIdHex) } }.getOrThrow()
-        },
+        // Scoped settings suspend on the shared commit lock, so they run after these stores; see removeScopedSettings.
     )
+
+/**
+ * Removes the scoped settings of every owner [match] accepts. This suspends on the host preference commit lock, which
+ * other writers hold across a hop back to Main, so it must never run inside [StalenessGuard.runIfCurrent] or any other
+ * monitor that Main can wait on. Retention passes its account-list check as [current], which runs under that lock.
+ */
+internal suspend fun WhiteNoiseAppState.removeScopedSettings(
+    match: AccountResidueMatch,
+    current: () -> Boolean = { true },
+): Result<Unit> = scopedSettings.removeOwners(current) { match.owner(it.label, it.accountIdHex) }
 
 /**
  * Main-preference key prefixes followed by an account and then a fixed number of `:` segments. Every other key in

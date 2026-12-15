@@ -56,6 +56,7 @@ internal suspend fun WhiteNoiseAppState.clearWipedAccountResidue(
         accountResidueStores().forEach { store ->
             attemptResidueCleanup("account choice") { store.removeAccounts(departing) }
         }
+        attemptResidueCleanup("scoped settings") { removeScopedSettings(departing).getOrThrow() }
         attemptResidueCleanup("diagnostic export") { clearPreparedAuditLogShares(appContext.cacheDir) }
         // Nothing reads a finished row back, and cancelled rows hold the account label and chat ids in plaintext.
         attemptResidueCleanup("finished work") {
@@ -83,6 +84,10 @@ internal fun WhiteNoiseAppState.scheduleAccountResidueReconciliation(
             attemptResidueCleanup("account choice retention") {
                 accountListLifetime.runIfCurrent(accountListToken) { store.removeAccounts(absent) }
             }
+        }
+        // Outside runIfCurrent: holding its monitor while waiting for the commit lock could deadlock Main.
+        attemptResidueCleanup("scoped settings retention") {
+            removeScopedSettings(absent) { accountListLifetime.isCurrent(accountListToken) }.getOrThrow()
         }
         // Routing keys are one-way digests of account and chat, so only an empty device can clear them wholesale.
         if (accounts.isEmpty()) {
