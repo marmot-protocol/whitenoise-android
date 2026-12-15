@@ -80,6 +80,7 @@ internal fun Avatar(
     followedAccount: String? = null,
     publicUrl: Boolean = false,
     allowRemoteFetch: Boolean = true,
+    profileOwner: String? = followedAccount ?: seed,
 ) {
     val color = AvatarPalette.colors[avatarPaletteIndex(seed.hashCode(), AvatarPalette.colors.size)]
     val effectivePictureUrl = allowedAvatarSource(pictureUrl, allowRemoteFetch)
@@ -95,14 +96,14 @@ internal fun Avatar(
     val lifetime = AvatarImageLoader.currentCacheLifetime()
     val seedImage = initialUrlImage.takeIf { allowRemoteFetch }
     val loadedUrlImage by
-        key(seed, effectivePictureUrl, picture, lifetime, followedAccount, pictureDomain, publicUrl) {
+        key(seed, effectivePictureUrl, picture, lifetime, profileOwner, pictureDomain, publicUrl) {
             rememberRecoverableAvatar(
                 initialImage = AvatarImageLoader.peek(effectivePictureUrl) ?: seedImage,
                 enabled = effectivePictureUrl != null && (picture == null || privateSource),
                 awaitCached = { AvatarImageLoader.awaitCached(checkNotNull(effectivePictureUrl), lifetime) },
             ) {
                 val url = checkNotNull(effectivePictureUrl)
-                AvatarImageLoader.load(url, pictureDomain, followedAccount ?: seed, publicUrl)
+                AvatarImageLoader.load(url, pictureDomain, profileOwner, publicUrl)
             }
         }
     val privateOwnerCurrent =

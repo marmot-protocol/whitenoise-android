@@ -106,11 +106,13 @@ internal fun AvatarFullScreenViewer(
     securePolicy: SecureFlagPolicy = SecureFlagPolicy.Inherit,
     readLocalBytes: (suspend () -> ByteArray?)? = null,
     publicUrl: Boolean = false,
+    profileOwner: String? = seed,
+    domain: MediaTrustDomain = AvatarImageLoader.publicProfiles(),
 ) {
     val privateSource =
         dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
             .isPrivate(pictureUrl)
-    val privateState by key(pictureUrl, AvatarImageLoader.currentCacheLifetime()) {
+    val privateState by key(pictureUrl, profileOwner, AvatarImageLoader.currentCacheLifetime()) {
         produceState<AvatarViewerImageState>(
             initialValue =
                 pictureUrl
@@ -121,14 +123,14 @@ internal fun AvatarFullScreenViewer(
             if (privateSource) {
                 // A private contact handle decodes in its account's local domain inside the private loader.
                 value = AvatarImageLoader
-                    .load(checkNotNull(pictureUrl), MediaTrustDomain.Unique, seed)
+                    .load(checkNotNull(pictureUrl), MediaTrustDomain.Unique, profileOwner)
                     ?.let(AvatarViewerImageState::Local) ?: AvatarViewerImageState.Failed
             }
         }
     }
-    val displayPicture = if (privateSource) null else picture
+    val pixels = if (privateSource) null else picture
     val safePictureUrl = remember(pictureUrl) { ProfileSanitizer.protocolImageUrl(pictureUrl) }
-    if (safePictureUrl == null && displayPicture == null && !privateSource) {
+    if (safePictureUrl == null && pixels == null && !privateSource) {
         LaunchedEffect(Unit) { onDismiss() }
         return
     }
@@ -153,7 +155,7 @@ internal fun AvatarFullScreenViewer(
                 AvatarViewerImageState.Failed
             }
         } else {
-            rememberAvatarViewerImageState(safePictureUrl, displayPicture, readLocalBytes, seed, publicUrl)
+            rememberAvatarViewerImageState(safePictureUrl, pixels, readLocalBytes, profileOwner, publicUrl, domain)
         }
 
     val ready = imageState as? AvatarViewerImageState.Ready
@@ -235,8 +237,9 @@ internal fun rememberAvatarViewerImageState(
     readLocalBytes: (suspend () -> ByteArray?)? = null,
     owner: String? = null,
     publicUrl: Boolean = false,
+    domain: MediaTrustDomain = AvatarImageLoader.publicProfiles(),
 ): AvatarViewerImageState =
-    key(safePictureUrl, picture, readLocalBytes, owner, publicUrl) {
+    key(safePictureUrl, picture, readLocalBytes, owner, publicUrl, domain) {
         val state =
             produceState<AvatarViewerImageState>(
                 initialValue = picture?.let(AvatarViewerImageState::Local) ?: AvatarViewerImageState.Loading,
@@ -257,6 +260,7 @@ internal fun rememberAvatarViewerImageState(
                                     AvatarImageLoader.fetchBytes(
                                         checkNotNull(safePictureUrl),
                                         AVATAR_VIEWER_MAX_BYTES,
+                                        viewer = (domain as? MediaTrustDomain.PublicProfiles)?.account,
                                         owner = owner,
                                         publicUrl = publicUrl,
                                     )

@@ -591,6 +591,7 @@ internal fun GroupEditScreen(
                                 groupAnimation = groupAvatar.groupAnimation,
                                 pictureDomain = groupAvatar.pictureDomain,
                                 publicUrl = groupAvatar.legacyPublicUrl,
+                                profileOwner = groupAvatar.profileOwner,
                             )
                         }
                     },
@@ -656,6 +657,8 @@ internal fun GroupEditScreen(
                 onDismiss = { avatarViewerOpen = false },
                 readLocalBytes = groupAvatar.readOriginalBytes,
                 publicUrl = groupAvatar.legacyPublicUrl,
+                profileOwner = groupAvatar.profileOwner,
+                domain = groupAvatar.pictureDomain,
                 editActionLabel = if (canEdit) stringResource(R.string.group_image_search_edit) else null,
                 onEditPicture =
                     if (canEdit) {

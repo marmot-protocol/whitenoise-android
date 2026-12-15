@@ -74,6 +74,7 @@ internal fun GroupDetailsHeader(
     // A direct chat's peer, as public-key hex, for the followed-person badge; null for a group.
     followedAccount: String? = null,
     legacyPublicUrl: Boolean = false,
+    profileOwner: String? = followedAccount,
 ) {
     val (editOrigin, editClick) =
         dev.ipf.whitenoise.android.ui.settings
@@ -87,7 +88,7 @@ internal fun GroupDetailsHeader(
         rememberAvatarImageAvailable(
             safePictureUrl.takeIf { picture == null },
             pictureDomain,
-            owner = followedAccount,
+            owner = profileOwner,
             publicUrl = legacyPublicUrl,
         )
     val avatarImageAvailable = picture != null || remote
@@ -124,6 +125,7 @@ internal fun GroupDetailsHeader(
                         groupAnimation = groupAnimation,
                         pictureDomain = pictureDomain,
                         publicUrl = legacyPublicUrl,
+                        profileOwner = profileOwner,
                     )
                 }
             }
@@ -204,6 +206,8 @@ internal fun GroupDetailsHeader(
             onDismiss = { viewerOpen = false },
             readLocalBytes = readLocalBytes,
             publicUrl = legacyPublicUrl,
+            profileOwner = profileOwner,
+            domain = pictureDomain,
         )
     }
 }

@@ -10,7 +10,8 @@ import dev.ipf.whitenoise.android.ui.common.GroupAvatarPresentation
 /** Keep the editor's availability probe on the same source as the group image and its viewer. */
 @Composable
 internal fun GroupAvatarPresentation.rememberImageAvailable(): Boolean =
-    image != null || rememberAvatarImageAvailable(pictureUrl, pictureDomain, publicUrl = legacyPublicUrl)
+    image != null ||
+        rememberAvatarImageAvailable(pictureUrl, pictureDomain, owner = profileOwner, publicUrl = legacyPublicUrl)
 
 /**
  * Whether [pictureUrl] has a viewable image, loading it on a cache miss. That decode runs in [domain]'s worker:

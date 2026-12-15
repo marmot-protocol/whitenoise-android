@@ -296,7 +296,8 @@ internal fun rememberConversationGroupAvatar(
         dev.ipf.whitenoise.android.core.GroupProjector
             .lendsPeerAvatar(controller.group, controller.memberCount)
     val peer = (selected?.peerId?.takeIf { peerPicture } ?: controller.avatarAccount).takeIf { lendsPeer }
-    val privatePicture = peer?.let { appState.privateContactAvatarSource(it, controller.boundAccountRef) }
+    val peerPictureUrl = peer?.let { appState.contactAvatarSource(it, controller.boundAccountRef) }
+    val privatePicture = peerPictureUrl?.takeIf(PrivateContactAvatarLoader::isPrivate)
     val lifetime = AvatarImageLoader.currentCacheLifetime()
     val originalBytes =
         remember(appState, controller, asset, controller.boundAccountRef, appState.runtimeGeneration, lifetime) {
@@ -318,13 +319,14 @@ internal fun rememberConversationGroupAvatar(
             controller.group,
             asset,
             controller.boundAccountRef,
-            privatePicture ?: controller.avatarUrl,
+            privatePicture ?: controller.group.avatarUrl ?: peerPictureUrl,
             matchingItem?.firstFrameAvatar,
             durableAvatarIsPersonPicture = peerPicture,
             profileOwner = peer,
             allowRemoteFetch = !controller.headerRemoteAvatarFetchBlocked(peer),
         )
     return presentation.copy(
+        profileOwner = peer?.takeIf { presentation.pictureUrl != null && !presentation.legacyPublicUrl },
         readOriginalBytes =
             (originalBytes ?: presentation.readOriginalBytes).takeUnless {
                 dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader

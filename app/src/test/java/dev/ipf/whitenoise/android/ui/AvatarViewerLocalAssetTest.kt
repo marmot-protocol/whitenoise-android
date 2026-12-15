@@ -19,11 +19,14 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.media.MediaTrustDomain
+import dev.ipf.whitenoise.android.ui.common.GroupAvatarPresentation
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsHeader
 import dev.ipf.whitenoise.android.ui.profile.AvatarFullScreenViewer
 import dev.ipf.whitenoise.android.ui.profile.AvatarViewerImageState
 import dev.ipf.whitenoise.android.ui.profile.decodeAvatarViewerBitmap
 import dev.ipf.whitenoise.android.ui.profile.rememberAvatarViewerImageState
+import dev.ipf.whitenoise.android.ui.profile.rememberImageAvailable
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
@@ -55,6 +58,49 @@ import java.util.concurrent.atomic.AtomicInteger
 @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
 class AvatarViewerLocalAssetTest {
     @get:Rule val composeRule = createComposeRule()
+
+    /** The group editor must check a peer's uncached picture under the peer, never as a group URL. */
+    @Test fun coldPeerFallbackKeepsOwnerWhenCheckingEditorAvailability() {
+        val available = AtomicBoolean()
+        val bytes = largePng()
+        AvatarImageLoader.attachScopedFetcher { viewer, owner, url, _, publicUrl ->
+            bytes.takeIf { viewer == "viewer" && owner == "peer" && url == URL && !publicUrl }
+        }
+        val avatar =
+            GroupAvatarPresentation(
+                image = null,
+                pictureUrl = URL,
+                pictureDomain = MediaTrustDomain.publicProfiles("viewer"),
+                profileOwner = "peer",
+            )
+        composeRule.setUiOtherContent(darkTheme = false) {
+            val canOpen = avatar.rememberImageAvailable()
+            SideEffect { available.set(canOpen) }
+        }
+        composeRule.waitUntil(5_000) { available.get() }
+    }
+
+    /** The viewer must use the captured account even when the ambient account has changed or gone away. */
+    @Test fun fullGroupFallbackUsesBoundViewerAndPeerInsteadOfTheGroupSeed() {
+        val loaded = AtomicBoolean()
+        val bytes = largePng()
+        AvatarImageLoader.attachScopedFetcher { viewer, owner, url, _, publicUrl ->
+            bytes.takeIf { viewer == "viewer" && owner == "peer" && url == URL && !publicUrl }?.also {
+                loaded.set(true)
+            }
+        }
+        composeRule.setUiOtherContent(darkTheme = false) {
+            AvatarFullScreenViewer(
+                title = "Group",
+                seed = "group",
+                pictureUrl = URL,
+                onDismiss = {},
+                profileOwner = "peer",
+                domain = MediaTrustDomain.publicProfiles("viewer"),
+            )
+        }
+        composeRule.waitUntil(5_000) { loaded.get() }
+    }
 
     /** A cold group URL must load both the header thumbnail and the original without a profile owner. */
     @Test fun coldLegacyUrlOpensGroupPictureWithoutProfileAttribution() {
