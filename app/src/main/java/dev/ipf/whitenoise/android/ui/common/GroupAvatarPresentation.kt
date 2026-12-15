@@ -164,6 +164,13 @@ internal fun durableGroupPictureDomain(
         group.groupIdHex,
     )
 
+/** Only use the peer's profile when neither the group URL nor a decrypted group picture takes priority. */
+internal fun fallbackProfileUrl(
+    fallback: String?,
+    legacyUrl: String?,
+    encryptedImage: ImageBitmap?,
+): String? = fallback?.takeIf { legacyUrl == null && encryptedImage == null }
+
 /**
  * The worker domain of a legacy presentation's URL: a group's URL picture has host-chosen bytes, so it decodes
  * single-use, and otherwise the URL is a person's published fallback.

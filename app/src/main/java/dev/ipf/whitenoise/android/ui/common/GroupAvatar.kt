@@ -155,12 +155,13 @@ private fun rememberCompatibilityGroupAvatar(
         SideEffect { compatibility.record(group.groupIdHex, source, key, image) }
     }
     val originalReader = rememberLegacyGroupAvatarBytes(appState, group, accountRef, legacyUrl, encryptedKey)
+    val profileUrl = fallbackProfileUrl(ownedFallback, legacyUrl, encryptedImage)
     return GroupAvatarPresentation(
         image = image,
-        pictureUrl = legacyUrl ?: ownedFallback?.takeIf { encryptedImage == null },
+        pictureUrl = legacyUrl ?: profileUrl,
         pictureDomain = legacyGroupPictureDomain(legacyUrl, accountRef),
         legacyPublicUrl = legacyUrl != null,
-        profileOwner = profileOwner?.takeIf { legacyUrl == null && encryptedImage == null && ownedFallback != null },
+        profileOwner = profileOwner.takeIf { profileUrl != null },
         readOriginalBytes = originalReader,
         groupAnimation =
             originalReader?.takeIf { groupOwnsPicture }?.let {
