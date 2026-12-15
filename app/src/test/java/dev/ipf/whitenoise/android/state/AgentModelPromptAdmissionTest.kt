@@ -4,6 +4,7 @@ import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.fileBackedController
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -40,6 +41,25 @@ class AgentModelPromptAdmissionTest {
             }
             assertNull(app.admitAgentModelPrompt(progress, "alice", "group", listOf(change), false))
             assertEquals(listOf("messages", "timelineMessages"), reads)
+        }
+
+    /** A controller without a composed chat must recover pending replies even for a newly admitted choice. */
+    @Test
+    fun sendWithoutAChatObserverReadsPendingReplies() =
+        runTest {
+            val reads = mutableListOf<String>()
+            val app = scriptedMediaSendAppState(StandardTestDispatcher(testScheduler), countingNative(reads))
+            val controller = fileBackedController(app) { _, _ -> error("unused") }
+            try {
+                val progress = AgentRequestProgress()
+                val target = AgentRequestTarget("row", "agent", isSession = true)
+                val change = AgentModelChange(target, "session", "model", "token", "request", Long.MAX_VALUE)
+                progress.beginModelChange(change, answersUnaddressed = true)
+                assertNull(app.prepareMountedAgentModelPrompt(controller, progress, "prompt", false))
+                assertEquals(listOf("messages", "timelineMessages"), reads)
+            } finally {
+                controller.onCleared()
+            }
         }
 
     /** Simulate a detached chat without a matching receipt or an open session. */

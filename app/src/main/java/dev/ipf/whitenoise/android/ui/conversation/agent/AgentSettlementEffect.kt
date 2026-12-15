@@ -77,7 +77,7 @@ internal fun ObserveAgentSettlementEvents(
     val group = controller.group.groupIdHex
     // A person may leave before the native admission callback starts the subscription.
     DisposableEffect(controller, progress, account, group) {
-        onDispose { progress.recoverMissedModelReceipts() }
+        onDispose(progress.mountSettlementObserver())
     }
     // Delays pause in deep sleep. Recalculate even a partially elapsed wait whenever the chat resumes.
     val lifecycle = LocalLifecycleOwner.current.lifecycle

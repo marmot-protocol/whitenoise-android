@@ -36,11 +36,21 @@ internal class AgentRequestProgress(
         val trackedId: String? get() = (admission ?: retryOf)?.eventId
     }
 
+    private var mountedObservers = 0
     private var settlementObservers = 0
     private var streamFailed = false
 
     private val recentModelTokens = mutableStateMapOf<String, String>()
     private val confirmedModelAdmissions = mutableStateMapOf<String, String>()
+
+    /** A controller can send without a chat on screen. Only a mounted observer will open a stream. */
+    fun mountSettlementObserver(): () -> Unit {
+        mountedObservers++
+        return {
+            mountedObservers--
+            if (mountedObservers == 0) recoverMissedModelReceipts()
+        }
+    }
 
     /** Recover on EOF or failure. Normal cancellation after a reply can overlap the next agent's admission. */
     suspend fun watchSettlementStream(subscribe: suspend () -> Unit) {
@@ -63,7 +73,7 @@ internal class AgentRequestProgress(
     }
 
     /** A stream gap or chat exit makes older receipts eligible for recovery, including during admission. */
-    fun recoverMissedModelReceipts() {
+    private fun recoverMissedModelReceipts() {
         recentModelTokens.clear()
     }
 
@@ -71,7 +81,7 @@ internal class AgentRequestProgress(
     fun recoverMissingRequests(ids: Set<String>) {
         val missing = modelChanges.values.filter { it.eventId in ids && it.status == AgentModelChangeStatus.Pending }
         // After EOF the first recovery may have finished before a reply arrived during backoff.
-        if (missing.any { !awaitingMountedModel(it) }) recoveryRevision += 1L
+        if (missing.any { !isRecentModel(it) }) recoveryRevision += 1L
         missing.forEach { recentModelTokens.remove(it.target.agent.lowercase()) }
     }
 
@@ -85,13 +95,15 @@ internal class AgentRequestProgress(
         return AgentRequestReplay(
             admittedIds = admittedEventIds,
             models = models,
-            recentOnly = models.filterValues(::awaitingMountedModel).keys,
+            recentOnly = models.filterValues(::isRecentModel).keys,
             finishedIds = confirmedModelAdmissions.values.toSet() + retiredModelAdmissions.values,
         )
     }
 
     /** Mounted prompts can wait for their own opening stream. Detached sends need a usable snapshot. */
-    fun awaitingMountedModel(change: AgentModelChange): Boolean =
+    fun awaitingMountedModel(change: AgentModelChange): Boolean = mountedObservers > 0 && isRecentModel(change)
+
+    private fun isRecentModel(change: AgentModelChange): Boolean =
         change.status == AgentModelChangeStatus.Pending &&
             change.token == recentModelTokens[change.target.agent.lowercase()]
 
