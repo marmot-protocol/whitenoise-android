@@ -94,7 +94,7 @@ class ChatListUnreadFirstFrameCoverageTest {
     @Test fun aChatAddedAfterPreparationOpensWithoutLoading() {
         val model = prepared()
         rule.runOnIdle { model.controller.applyChatListRow(chatRow(ARRIVED_CHAT).copy(manuallyMarkedUnread = true)) }
-        rule.waitUntil(timeoutMillis = 5_000) {
+        rule.waitUntil(CHATS_PROGRESS_WAIT_MILLIS) {
             scope.testScheduler.runCurrent()
             ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
             model.controller.items.any { it.id == ARRIVED_CHAT } && model.snapshotReads >= 2

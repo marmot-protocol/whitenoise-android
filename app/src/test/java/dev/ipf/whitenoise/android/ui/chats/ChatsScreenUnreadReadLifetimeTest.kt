@@ -600,6 +600,7 @@ class ChatsScreenUnreadReadLifetimeTest {
         rule.waitForIdle()
     }
 
+    /** Pumps the fixture's test scheduler and main looper until [ready] holds. */
     private fun awaitProgress(ready: () -> Boolean) = rule.awaitChatsProgress(scope, ready)
 
     /** Runs pending work; before [mount] there is no compose root, so waiting for Compose would only time out. */

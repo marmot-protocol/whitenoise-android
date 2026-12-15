@@ -196,6 +196,7 @@ class ChatListUnreadStatesScreenshotTest : ShotsRobolectricTest() {
         rule.onRoot().captureRoboImage("src/test/snapshots/chat_list_pull_unread_$name.png")
     }
 
+    /** Pumps the fixture's test scheduler and main looper until [ready] holds. */
     private fun awaitProgress(ready: () -> Boolean) = rule.awaitChatsProgress(scope, ready)
 
     private enum class State { Pending, Failed, Empty, Matching, Inactive, HeldPull }

@@ -169,6 +169,7 @@ class ChatsScreenFolderSelectionRecompositionTest {
         controller.onCleared()
     }
 
+    /** A folder-rule edit keeps Unread loading while its reconciling read is held. */
     @Test fun editingFolderRuleReloadsUnreadBeforeClaimingCompleteness() {
         val appState = testAppState()
         val reread = CompletableDeferred<List<dev.ipf.marmotkit.PresentedChatRowFfi>>()
@@ -266,6 +267,7 @@ class ChatsScreenFolderSelectionRecompositionTest {
         }
     }
 
+    /** A locally removed chat stays hidden while the unread refresh is pending and after it fails. */
     @Test fun localRemovalNeverReappearsDuringDelayedOrFailedUnreadRefresh() {
         val appState = testAppState()
         val replacement = CompletableDeferred<List<dev.ipf.marmotkit.PresentedChatRowFfi>>()
