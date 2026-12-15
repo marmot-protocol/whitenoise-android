@@ -44,6 +44,22 @@ class AgentRightsNotesTest {
     }
 
     @Test
+    fun promptHolderNamesSeparatesNobodyFromUnrestricted() {
+        val names = mapOf(alice to "Alice", bob to "Bob")
+        val nameOf: (String) -> String = { names.getValue(it) }
+        val nobody = AgentSessionRights(AgentRightHolders.Members(emptyList()), AgentRightHolders.Everyone)
+        assertEquals(emptyList<String>(), nobody.promptHolderNames(viewer, nameOf))
+        val others = AgentSessionRights(AgentRightHolders.Members(listOf(alice, bob)), AgentRightHolders.Everyone)
+        assertEquals(listOf("Alice", "Bob"), others.promptHolderNames(viewer, nameOf))
+        val everyone = AgentSessionRights(AgentRightHolders.Everyone, AgentRightHolders.Everyone)
+        assertNull(everyone.promptHolderNames(viewer, nameOf))
+        val includesViewer =
+            AgentSessionRights(AgentRightHolders.Members(listOf(alice, viewer)), AgentRightHolders.Everyone)
+        assertNull(includesViewer.promptHolderNames(viewer, nameOf))
+        assertNull((null as AgentSessionRights?).promptHolderNames(viewer, nameOf))
+    }
+
+    @Test
     fun parserReadsTheOwnerLabel() {
         fun session(extra: String) =
             AgentItemBodyParser.parse(

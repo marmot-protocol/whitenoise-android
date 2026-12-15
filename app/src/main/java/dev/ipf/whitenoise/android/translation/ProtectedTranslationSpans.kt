@@ -1,9 +1,11 @@
 package dev.ipf.whitenoise.android.translation
 
+import dev.ipf.whitenoise.android.core.OutgoingSecretDetector
+
 /**
- * Text a translation engine must hand back untouched: profile mentions, Nostr references, links, code and
- * emoji shortcodes. Engines mangle or "translate" these (an `@npub1…` comes back with altered characters),
- * which breaks the mention, link or shortcode the message was written with.
+ * Text a translation engine must never see or alter: profile mentions, Nostr references, private key material
+ * (`nsec1`/`ncryptsec1`), links, code and emoji shortcodes. Engines mangle or "translate" syntax tokens and must
+ * never receive Nostr private keys across the AIDL boundary.
  */
 private val PROTECTED_SPAN =
     Regex(
@@ -53,43 +55,81 @@ internal class ProtectedTranslationText(
         get() = PLACEHOLDER.replace(masked, "").isBlank()
 }
 
-internal fun protectTranslationSpans(text: String): ProtectedTranslationText {
-    val spans = mutableListOf<String>()
+internal fun protectTranslationSpans(
+    text: String,
+    ranges: List<IntRange> = protectedSpanRanges(text),
+): ProtectedTranslationText {
+    if (ranges.isEmpty()) return ProtectedTranslationText(text, emptyList())
+    val spans = ArrayList<String>(ranges.size)
     val masked =
-        PROTECTED_SPAN.replace(text) { match ->
-            spans += match.value
-            "$PLACEHOLDER_PREFIX${spans.lastIndex}$PLACEHOLDER_SUFFIX"
+        buildString(text.length) {
+            var cursor = 0
+            for (range in ranges) {
+                append(text, cursor, range.first)
+                spans += text.substring(range.first, range.last + 1)
+                append(PLACEHOLDER_PREFIX)
+                append(spans.lastIndex)
+                append(PLACEHOLDER_SUFFIX)
+                cursor = range.last + 1
+            }
+            append(text, cursor, text.length)
         }
     return ProtectedTranslationText(masked, spans)
 }
 
 /**
- * Translates [text] so protected spans come back byte for byte. The whole text is translated with placeholders
- * so word order can adapt around them; if the engine does not return every placeholder exactly once, the
- * prose between spans is translated piece by piece instead.
+ * Translates [text] so protected spans come back byte for byte and never reach the translation engine. The whole
+ * text is translated with placeholders so word order can adapt around them; if the engine does not return every
+ * placeholder exactly once, the prose between spans is translated piece by piece instead.
  */
 internal suspend fun translateKeepingProtectedSpans(
     text: String,
     translate: suspend (String) -> String,
 ): String {
-    val protected = protectTranslationSpans(text)
+    val ranges = protectedSpanRanges(text)
+    val protected = protectTranslationSpans(text, ranges)
     return when {
         protected.spans.isEmpty() -> translate(text)
         protected.hasNoTranslatableText -> text
-        else -> protected.restore(translate(protected.masked)) ?: translateAroundSpans(text, translate)
+        else -> protected.restore(translate(protected.masked)) ?: translateAroundSpans(text, ranges, translate)
     }
+}
+
+/** Collects and merges syntax spans and detected Nostr secret ranges in ascending start order. */
+private fun protectedSpanRanges(text: String): List<IntRange> {
+    val ranges = mutableListOf<IntRange>()
+    for (match in PROTECTED_SPAN.findAll(text)) {
+        ranges += match.range
+    }
+    ranges += OutgoingSecretDetector.secretRanges(text)
+    if (ranges.size <= 1) return ranges
+    ranges.sortWith(compareBy<IntRange> { it.first }.thenBy { it.last })
+    val merged = ArrayList<IntRange>(ranges.size)
+    var current = ranges[0]
+    for (index in 1 until ranges.size) {
+        val next = ranges[index]
+        if (next.first <= current.last) {
+            if (next.last > current.last) current = current.first..next.last
+        } else {
+            merged += current
+            current = next
+        }
+    }
+    merged += current
+    return merged
 }
 
 private suspend fun translateAroundSpans(
     text: String,
+    ranges: List<IntRange>,
     translate: suspend (String) -> String,
 ): String =
     buildString {
         var cursor = 0
-        for (match in PROTECTED_SPAN.findAll(text)) {
-            append(translatePiece(text.substring(cursor, match.range.first), translate))
-            append(match.value)
-            cursor = match.range.last + 1
+        for (range in ranges) {
+            append(translatePiece(text.substring(cursor, range.first), translate))
+            append(text, range.first, range.last + 1)
+            cursor = range.last + 1
         }
         append(translatePiece(text.substring(cursor), translate))
     }

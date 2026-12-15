@@ -287,7 +287,7 @@ internal class PushWakeRecoveryController(
             trace = trace,
             phase =
                 if (succeeded) {
-                    PerformancePhase.ACCOUNT_CATCH_UP_READY
+                    PerformancePhase.ACCOUNT_CATCH_UP_RETURNED
                 } else {
                     PerformancePhase.ACCOUNT_CATCH_UP_RETRY
                 },

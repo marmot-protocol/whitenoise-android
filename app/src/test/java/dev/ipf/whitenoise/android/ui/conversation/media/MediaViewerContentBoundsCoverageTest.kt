@@ -47,7 +47,12 @@ class MediaViewerContentBoundsCoverageTest {
     @Test
     fun everyViewerSurfaceFitsTheWholeFrame() {
         val viewer = source("MediaViewer.kt")
-        val pageScales = scales(viewer.functionBody("ViewerPage"))
+        val viewerPage = viewer.functionBody("ViewerPage")
+        assertTrue(
+            "viewer page must delegate image rendering to its shared presentation helper",
+            "ViewerPagePresentationContent(" in viewerPage,
+        )
+        val pageScales = scales(viewer.functionBody("ViewerPagePresentationContent"))
         assertEquals(
             "decoded still and animated images fill only their authoritative fitted source rectangle",
             listOf("FillBounds", "FillBounds"),
