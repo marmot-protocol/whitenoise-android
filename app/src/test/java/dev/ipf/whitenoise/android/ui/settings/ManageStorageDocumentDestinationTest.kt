@@ -2,19 +2,17 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import android.content.Context
 import android.net.Uri
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.activity.ComponentActivity
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.LifecycleRegistry
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ManageStorageUiState
@@ -24,6 +22,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveDestinationP
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveDestinationPreferences
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentTreeAccess
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
+import dev.ipf.whitenoise.android.ui.waitUntilIdleLooper
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,13 +36,14 @@ import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36])
 class ManageStorageDocumentDestinationTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
@@ -145,6 +145,7 @@ class ManageStorageDocumentDestinationTest {
         assertEquals(listOf(DocumentSaveDestinationMode.CHOSEN_FOLDER), selected)
     }
 
+    /** A lifecycle resume re-checks the chosen folder and publishes lost access. */
     @Test
     fun destinationStateRefreshesFolderAvailabilityOnLifecycleResume() {
         val treeAccess = MutableTreeAccess(accessible = true)
@@ -152,43 +153,31 @@ class ManageStorageDocumentDestinationTest {
         assertTrue(DocumentSaveDestinationPreferences.setChosenFolder(context, folderUri, treeAccess))
         treeAccess.accessibilityChecks = 0
 
-        val lifecycleOwner =
-            object : LifecycleOwner {
-                val registry = LifecycleRegistry.createUnsafe(this)
-                override val lifecycle: Lifecycle = registry
-            }
-        lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
-
-        val initialCheck = CountDownLatch(1)
-        treeAccess.onChecked = { initialCheck.countDown() }
-        var latestState: StorageDocumentDestinationState? = null
+        val latestState = AtomicReference<StorageDocumentDestinationState>()
         composeRule.setUiOtherContent {
-            CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
-                val current = rememberStorageDocumentDestinationState(treeAccess)
-                SideEffect { latestState = current }
-            }
+            val current = rememberStorageDocumentDestinationState(treeAccess)
+            SideEffect { latestState.set(current) }
         }
-        composeRule.waitForIdle()
-        assertTrue(initialCheck.await(5, TimeUnit.SECONDS))
-        composeRule.waitForIdle()
-        val initialState = checkNotNull(latestState)
-        assertEquals(DocumentSaveDestinationMode.CHOSEN_FOLDER, initialState.preference.mode)
-        assertFalse(initialState.folderAccessLost)
+        composeRule.waitUntilIdleLooper {
+            val current = latestState.get() ?: return@waitUntilIdleLooper false
+            current.preference.mode == DocumentSaveDestinationMode.CHOSEN_FOLDER && !current.folderAccessLost
+        }
         val checksBeforePause = treeAccess.accessibilityChecks
 
-        composeRule.runOnIdle { lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE) }
-        val resumeCheck = CountDownLatch(1)
+        val scenario = composeRule.activityRule.scenario
+        scenario.moveToState(Lifecycle.State.STARTED)
         treeAccess.accessible = false
-        treeAccess.onChecked = { resumeCheck.countDown() }
-        composeRule.runOnIdle { lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME) }
-        composeRule.waitForIdle()
-        assertTrue(resumeCheck.await(5, TimeUnit.SECONDS))
-        composeRule.waitForIdle()
+        scenario.moveToState(Lifecycle.State.RESUMED)
+        composeRule.waitUntilIdleLooper {
+            // Flush the lifecycle invalidation and the asynchronously published IO result.
+            Snapshot.sendApplyNotifications()
+            latestState.get()?.folderAccessLost == true
+        }
 
         assertTrue(treeAccess.accessibilityChecks > checksBeforePause)
-        assertTrue(checkNotNull(latestState).folderAccessLost)
     }
 
+    /** Slow validation holding the preference lock leaves composition unblocked, then the chosen folder publishes. */
     @Test
     fun reopeningDestinationStateWhileSlowValidationHoldsLockDoesNotBlockMainThread() {
         val validationEntered = CountDownLatch(1)
@@ -232,7 +221,7 @@ class ManageStorageDocumentDestinationTest {
             allowValidationFinish.countDown()
             assertTrue(setterFuture.get(5, TimeUnit.SECONDS))
             assertTrue(postValidationCheck.await(5, TimeUnit.SECONDS))
-            composeRule.waitForIdle()
+            composeRule.waitUntil(timeoutMillis = STATE_TIMEOUT_MILLIS) { stateUpdated.count == 0L }
             assertTrue(stateUpdated.await(5, TimeUnit.SECONDS))
             assertEquals(DocumentSaveDestinationMode.CHOSEN_FOLDER, checkNotNull(latestState).preference.mode)
             assertFalse(checkNotNull(latestState).folderAccessLost)
@@ -240,6 +229,10 @@ class ManageStorageDocumentDestinationTest {
             allowValidationFinish.countDown()
             executor.shutdownNow()
         }
+    }
+
+    private companion object {
+        const val STATE_TIMEOUT_MILLIS = 5_000L
     }
 
     private class MutableTreeAccess(

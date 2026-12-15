@@ -43,10 +43,14 @@ internal data class AgentButtonFace(
     val target: AgentSelectorEntry?,
     val behind: AgentSelectorEntry? = alsoWorking.firstOrNull(),
     val sharedLabs: Set<AgentLab> = emptySet(),
+    val fallbackMarks: Map<String, AgentFallbackMark> = emptyMap(),
 )
 
 /** Whether [entry] can carry its lab's mark: an agent sharing its lab would look identical, so each gets its own. */
 internal fun AgentButtonFace.showsLabMark(entry: AgentSelectorEntry): Boolean = entry.lab !in sharedLabs
+
+/** Fallback monogram/palette overrides when same-lab agents without pictures would otherwise draw identical marks. */
+internal fun AgentButtonFace.fallbackMark(entry: AgentSelectorEntry): AgentFallbackMark? = fallbackMarks[entry.pubkeyHex]
 
 /**
  * Picks the button's face from [entries]. [held] keeps the agent already in front while it works and for a moment
@@ -81,7 +85,8 @@ internal fun agentButtonFace(
             .eachCount()
             .filterValues { it > 1 }
             .keys
-    return AgentButtonFace(shown, alsoWorking, target, behind, sharedLabs)
+    val fallbackMarks = sharedLabFallbackMarks(entries, sharedLabs)
+    return AgentButtonFace(shown, alsoWorking, target, behind, sharedLabs, fallbackMarks)
 }
 
 /** [agentButtonFace] for [entries], holding each shown mark until its agent stops working and a short moment passes. */
@@ -153,7 +158,7 @@ internal fun AgentFaceMarks(
                     val inset = Modifier.padding(start = StackedBackInset, top = StackedBackInset)
                     val breathing = Modifier.graphicsLayer { alpha = pulse.value }
                     val place = Modifier.align(Alignment.TopStart).then(inset).then(breathing)
-                    AgentLabAvatar(other, StackedBackSize, place, face.showsLabMark(other))
+                    AgentLabAvatar(other, StackedBackSize, place, face.showsLabMark(other), face.fallbackMark(other))
                 }
             }
         }
@@ -164,7 +169,7 @@ internal fun AgentFaceMarks(
         } else {
             Box(align.size(frontSize + ring * 2), contentAlignment = Alignment.Center) {
                 val breathing = Modifier.graphicsLayer { alpha = pulse.value }
-                AgentLabAvatar(shown, frontSize, breathing, face.showsLabMark(shown))
+                AgentLabAvatar(shown, frontSize, breathing, face.showsLabMark(shown), face.fallbackMark(shown))
             }
         }
     }
@@ -189,7 +194,13 @@ private fun RingedMark(
             .testTag(AGENT_SELECTOR_SELECTED_TAG),
         contentAlignment = Alignment.Center,
     ) {
-        AgentLabAvatar(entry, size, Modifier.graphicsLayer { this.alpha = alpha() }, face.showsLabMark(entry))
+        AgentLabAvatar(
+            entry,
+            size,
+            Modifier.graphicsLayer { this.alpha = alpha() },
+            face.showsLabMark(entry),
+            face.fallbackMark(entry),
+        )
     }
 }
 

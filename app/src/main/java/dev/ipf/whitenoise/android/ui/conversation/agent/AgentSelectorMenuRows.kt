@@ -93,14 +93,15 @@ internal fun AgentPromptRestrictionNote(
     entry: AgentSelectorEntry,
     modifier: Modifier = Modifier,
 ) {
-    if (entry.promptHolders.isEmpty()) return
+    val holders = entry.promptHolders ?: return
+    val text =
+        if (holders.isEmpty()) {
+            stringResource(R.string.agent_prompt_nobody, entry.name)
+        } else {
+            pluralStringResource(R.plurals.agent_prompt_restricted, holders.size, listNames(holders), entry.name)
+        }
     Text(
-        pluralStringResource(
-            R.plurals.agent_prompt_restricted,
-            entry.promptHolders.size,
-            listNames(entry.promptHolders),
-            entry.name,
-        ),
+        text,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier,

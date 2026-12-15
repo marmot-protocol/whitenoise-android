@@ -1,7 +1,11 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
+import dev.ipf.whitenoise.android.ui.common.avatarPaletteIndex
+import dev.ipf.whitenoise.android.ui.theme.AvatarPalette
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -141,16 +145,154 @@ class AgentButtonFaceTest {
         assertTrue(face.showsLabMark(claudeWorking))
     }
 
-    /** An idle agent named [name] from [lab], keyed by its padded name. */
+    /**
+     * Two same-lab agents without pictures whose names share a first initial and whose keys pick the same palette
+     * color get distinct two-word monograms in front, behind, and with the target ring.
+     */
+    @Test
+    fun sameLabSameInitialSameColorPairGetsDistinctMarksInFrontBehindAndTargetRing() {
+        val code = entry("Claude Code", AgentLab.Anthropic, key = SAME_COLOR_KEY_A).copy(status = AgentStatus.Working)
+        val reviewer =
+            entry("Claude Reviewer", AgentLab.Anthropic, key = SAME_COLOR_KEY_B).copy(status = AgentStatus.Working)
+        val paletteSize = AvatarPalette.colors.size
+        assertEquals(
+            avatarPaletteIndex(code.pubkeyHex.hashCode(), paletteSize),
+            avatarPaletteIndex(reviewer.pubkeyHex.hashCode(), paletteSize),
+        )
+
+        val codeInFront = agentButtonFace(listOf(code, reviewer), held = code.pubkeyHex)
+        val reviewerInFront = agentButtonFace(listOf(code, reviewer), held = reviewer.pubkeyHex)
+        val targetInFront =
+            agentButtonFace(
+                listOf(
+                    code.copy(status = AgentStatus.Idle, targeted = true),
+                    reviewer.copy(status = AgentStatus.Idle),
+                ),
+            )
+        val targetBehind = agentButtonFace(listOf(reviewer, code.copy(targeted = true)), held = reviewer.pubkeyHex)
+
+        listOf(codeInFront, reviewerInFront, targetInFront, targetBehind).forEach { face ->
+            assertFalse(face.showsLabMark(code))
+            assertFalse(face.showsLabMark(reviewer))
+            assertEquals("CC", face.fallbackMark(code)?.monogram)
+            assertEquals("CR", face.fallbackMark(reviewer)?.monogram)
+            assertNotEquals(face.fallbackMark(code)?.monogram, face.fallbackMark(reviewer)?.monogram)
+        }
+        assertEquals(code, codeInFront.shown)
+        assertEquals(reviewer, codeInFront.behind)
+        assertEquals(reviewer, reviewerInFront.shown)
+        assertEquals(code, reviewerInFront.behind)
+        assertEquals(code.pubkeyHex, targetInFront.target?.pubkeyHex)
+        assertEquals(code.pubkeyHex, targetBehind.behind?.pubkeyHex)
+    }
+
+    /** When two-word monograms also match on a same-color pair, each agent gets a distinct palette color. */
+    @Test
+    fun sameLabMatchingTwoWordMonogramsAndSameColorGetDistinctPaletteColors() {
+        val code = entry("Claude Code", AgentLab.Anthropic, key = SAME_COLOR_KEY_A).copy(status = AgentStatus.Working)
+        val coder = entry("Claude Coder", AgentLab.Anthropic, key = SAME_COLOR_KEY_B).copy(status = AgentStatus.Working)
+        val paletteSize = AvatarPalette.colors.size
+        assertEquals(
+            avatarPaletteIndex(code.pubkeyHex.hashCode(), paletteSize),
+            avatarPaletteIndex(coder.pubkeyHex.hashCode(), paletteSize),
+        )
+
+        val forward = agentButtonFace(listOf(code, coder), held = code.pubkeyHex)
+        val reversed = agentButtonFace(listOf(coder, code), held = coder.pubkeyHex)
+
+        val codeColor = forward.fallbackMark(code)?.paletteIndex
+        val coderColor = forward.fallbackMark(coder)?.paletteIndex
+        assertNotEquals(codeColor, coderColor)
+        assertEquals(codeColor, reversed.fallbackMark(code)?.paletteIndex)
+        assertEquals(coderColor, reversed.fallbackMark(coder)?.paletteIndex)
+    }
+
+    /** Same-lab agents that have a profile picture do not trigger fallback monogram collisions. */
+    @Test
+    fun sameLabAgentWithPictureDoesNotTriggerFallbackCollision() {
+        val codeWithPic =
+            entry("Claude Code", AgentLab.Anthropic, key = SAME_COLOR_KEY_A)
+                .copy(pictureUrl = "https://example.test/claude.png")
+        val reviewer = entry("Claude Reviewer", AgentLab.Anthropic, key = SAME_COLOR_KEY_B)
+        val face = agentButtonFace(listOf(codeWithPic, reviewer))
+        assertNull(face.fallbackMark(codeWithPic))
+        assertNull(face.fallbackMark(reviewer))
+    }
+
+    /**
+     * Six pictureless same-lab agents with identical two-word initials ("CC") exhaust the five-color palette.
+     * Even when default indices are 0, 0, 0, 0, 0, 1 and only the second and sixth agents work, every agent keeps a
+     * stable, pairwise-distinct (monogram, color) mark in front, behind, and inside the target ring.
+     */
+    @Test
+    fun sixSameLabSameInitialAgentsRemainDistinctWhenPaletteOverflows() {
+        val paletteSize = AvatarPalette.colors.size
+        val keysWithZero = keysForPaletteIndex(0, paletteSize, count = 5)
+        val sixthKey = keysForPaletteIndex(1, paletteSize, count = 1, after = keysWithZero.last()).single()
+        val orderedKeys = keysWithZero + sixthKey
+        assertEquals(orderedKeys.sorted(), orderedKeys)
+        assertEquals(listOf(0, 0, 0, 0, 0, 1), orderedKeys.map { avatarPaletteIndex(it.hashCode(), paletteSize) })
+
+        val agents =
+            orderedKeys.mapIndexed { index, key ->
+                entry("Claude Code", AgentLab.Anthropic, key = key).copy(
+                    status = if (index == 1 || index == 5) AgentStatus.Working else AgentStatus.Idle,
+                    targeted = index == 5,
+                )
+            }
+        val forward = agentButtonFace(agents, held = agents[1].pubkeyHex)
+        val reversed = agentButtonFace(agents.reversed(), held = agents[1].pubkeyHex)
+
+        val resolvedPairs =
+            agents.map { agent ->
+                val mark = checkNotNull(forward.fallbackMark(agent))
+                assertEquals(mark, reversed.fallbackMark(agent))
+                checkNotNull(mark.monogram) to checkNotNull(mark.paletteIndex)
+            }
+        assertEquals(agents.size, resolvedPairs.toSet().size)
+        val secondMark = checkNotNull(forward.fallbackMark(agents[1]))
+        val sixthMark = checkNotNull(forward.fallbackMark(agents[5]))
+        assertNotEquals(secondMark.monogram to secondMark.paletteIndex, sixthMark.monogram to sixthMark.paletteIndex)
+        assertEquals("CC", secondMark.monogram)
+        assertEquals("C2", sixthMark.monogram)
+        assertEquals(agents[1], forward.shown)
+        assertEquals(agents[5], forward.behind)
+    }
+
+    private fun keysForPaletteIndex(
+        targetIndex: Int,
+        paletteSize: Int,
+        count: Int,
+        after: String = "",
+    ): List<String> {
+        val matches = mutableListOf<String>()
+        var n = 1
+        while (matches.size < count) {
+            val candidate = "%064x".format(n)
+            if (candidate > after && avatarPaletteIndex(candidate.hashCode(), paletteSize) == targetIndex) {
+                matches.add(candidate)
+            }
+            n += 1
+        }
+        return matches
+    }
+
+    /** An idle agent named [name] from [lab], keyed by [key] or its padded name. */
     private fun entry(
         name: String,
         lab: AgentLab,
+        key: String = name.padEnd(64, '0'),
     ) = AgentSelectorEntry(
-        pubkeyHex = name.padEnd(64, '0'),
+        pubkeyHex = key,
         name = name,
         pictureUrl = null,
         status = AgentStatus.Idle,
         lab = lab,
         settings = emptyList(),
     )
+
+    private companion object {
+        val SAME_COLOR_KEY_A = "b2".repeat(32)
+        val SAME_COLOR_KEY_B = "22".repeat(32)
+    }
 }
