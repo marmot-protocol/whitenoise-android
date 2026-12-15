@@ -9,10 +9,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.ForwardEligibility
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.core.MessageProjector
-import dev.ipf.whitenoise.android.core.usesPersistedFailurePresentation
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.PendingForwardRequest
@@ -23,6 +23,20 @@ import dev.ipf.whitenoise.android.state.mediaReferencesFor
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessageSheet
 import dev.ipf.whitenoise.android.ui.conversation.rememberForwardEligibilityNowSeconds
 import java.util.UUID
+
+/** Capture the opening account and runtime once for each retained controller. */
+@Composable
+internal fun rememberMediaViewerActionOwner(
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+): ConversationMediaViewerOwner =
+    remember(controller) {
+        ConversationMediaViewerOwner(
+            controller.boundAccountRef,
+            controller.group.groupIdHex,
+            appState.runtimeGeneration,
+        )
+    }
 
 /** Rejects detached or replaced-page callbacks, including changes to epoch, reference, and mine. */
 internal class MediaViewerActionGate(
@@ -73,7 +87,7 @@ internal fun ConversationMediaViewerOwner.matchesPageSource(
 
 /** The viewer forwards a complete native source message, never a renumbered subset of its album. */
 @Suppress("LongParameterList")
-internal fun mediaViewerForwardPayload(
+internal fun mediaViewerForwardEligibility(
     page: MediaViewerPage,
     item: TimelineMessage,
     references: List<MediaAttachmentReferenceFfi>,
@@ -81,7 +95,7 @@ internal fun mediaViewerForwardPayload(
     cachedAttachmentIndices: Set<Int>,
     nowSeconds: ULong,
     editedText: String? = null,
-): ForwardMessagePayload? {
+): ForwardEligibility? {
     val sourceMatches =
         item.record.messageIdHex == page.messageIdHex &&
             references.getOrNull(page.attachmentIndex) == page.reference
@@ -89,25 +103,26 @@ internal fun mediaViewerForwardPayload(
     val epochMatches = recordEpoch == null || recordEpoch == page.reference.sourceEpoch
     val committed = item.status == MessageStatus.Sent || item.status == MessageStatus.Received
     val invalid =
-        item.projected?.deleted == true ||
-            item.projected?.invalidationStatus != null ||
-            item.projected?.let(::usesPersistedFailurePresentation) == true
+        item.record.invalidated || item.projected?.deleted == true || item.projected?.invalidationStatus != null
     val sourceIntact = sourceMatches && epochMatches && committed && !invalid
     if (!available || !sourceIntact) return null
-    return (
+    val eligibility =
         MessageProjector.forwardEligibility(
             message = item.record,
             mediaReferences = references,
             editedText = editedText,
             cachedAttachmentIndices = cachedAttachmentIndices,
             nowSeconds = nowSeconds,
-        ) as? ForwardEligibility.Eligible
-    )?.payload
+        )
+    // Only missing local bytes offer a recovery step in the viewer.
+    return eligibility.takeUnless {
+        it is ForwardEligibility.Blocked && it.reason != ForwardBlockedReason.UnavailableAttachment
+    }
 }
 
 /** A parent-owned picker admission boundary; true means the native picker accepted this exact source. */
 internal class MediaViewerForwardActions(
-    val canForward: (MediaViewerPage) -> Boolean,
+    val eligibility: (MediaViewerPage) -> ForwardEligibility?,
     val forward: (MediaViewerPage) -> Boolean,
 )
 
@@ -122,14 +137,7 @@ internal fun rememberMediaViewerForwardActions(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
 ): MediaViewerForwardActions {
-    val owner =
-        remember(controller) {
-            ConversationMediaViewerOwner(
-                controller.boundAccountRef,
-                controller.group.groupIdHex,
-                appState.runtimeGeneration,
-            )
-        }
+    val owner = rememberMediaViewerActionOwner(controller, appState)
     var attached by remember(controller) { mutableStateOf(true) }
     var request by remember(controller) { mutableStateOf<PendingForwardRequest?>(null) }
     var requestedPage by remember(controller) { mutableStateOf<MediaViewerPage?>(null) }
@@ -153,29 +161,29 @@ internal fun rememberMediaViewerForwardActions(
         return controller.hasCachedAttachment(messageIdHex, attachmentIndex)
     }
 
-    /** True while the viewer's account and conversation are still the active ones. */
-    fun ownerIsCurrent(): Boolean =
-        attached &&
-            owner.accountRef != null &&
-            appState.activeAccountRef == owner.accountRef &&
-            appState.runtimeGeneration == owner.runtimeGeneration &&
-            controller.boundAccountRef == owner.accountRef &&
-            controller.group.groupIdHex == owner.conversationId
-
-    /** Forward payload for the page, or null when its message is gone or expired. */
-    fun payloadFor(
+    /** The same live source and cache checks apply to rendering, tapping and keeping a picker open. */
+    fun eligibilityFor(
         page: MediaViewerPage,
         atSeconds: ULong,
-    ): ForwardMessagePayload? {
-        val item = controller.timeline.firstOrNull { it.record.messageIdHex == page.messageIdHex }
-        if (!ownerIsCurrent() || controller.group.pendingConfirmation || item == null) return null
+    ): ForwardEligibility? {
+        val current =
+            attached &&
+                owner.matchesPageSource(page, controller) &&
+                appState.activeAccountRef == owner.accountRef &&
+                appState.runtimeGeneration == owner.runtimeGeneration &&
+                controller.group.groupIdHex == owner.conversationId
+        val item =
+            controller
+                .takeIf { current && !it.group.pendingConfirmation }
+                ?.timeline
+                ?.firstOrNull { it.record.messageIdHex == page.messageIdHex } ?: return null
         val references = controller.mediaReferencesFor(item)
         val available =
             item.record.groupIdHex == owner.conversationId &&
                 controller.isMessageMine(item.record) == page.mine &&
                 page.messageIdHex !in controller.deletedMessageIds &&
                 page.messageIdHex !in controller.pendingTimelineRemovedMessageIds
-        return mediaViewerForwardPayload(
+        return mediaViewerForwardEligibility(
             page,
             item,
             references,
@@ -188,6 +196,12 @@ internal fun rememberMediaViewerForwardActions(
             controller.editsByTarget[page.messageIdHex]?.latestText,
         )
     }
+
+    /** Returns the whole message only while this page still belongs to the viewer and forwarding is allowed. */
+    fun payloadFor(
+        page: MediaViewerPage,
+        atSeconds: ULong,
+    ): ForwardMessagePayload? = (eligibilityFor(page, atSeconds) as? ForwardEligibility.Eligible)?.payload
 
     DisposableEffect(controller) {
         onDispose {
@@ -225,7 +239,7 @@ internal fun rememberMediaViewerForwardActions(
         )
     }
     return MediaViewerForwardActions(
-        canForward = { request == null && payloadFor(it, nowSeconds) != null },
+        eligibility = { if (request == null) eligibilityFor(it, nowSeconds) else null },
         forward = { page ->
             val payload = payloadFor(page, (System.currentTimeMillis().coerceAtLeast(0L) / 1_000L).toULong())
             if (request != null || payload == null) {
