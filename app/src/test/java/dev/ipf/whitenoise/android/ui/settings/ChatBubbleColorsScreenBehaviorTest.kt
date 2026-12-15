@@ -165,6 +165,7 @@ class ChatBubbleColorsScreenBehaviorTest {
         }
         composeRule.onNode(swatch("#B91C1C", "mine")).performScrollTo().performClick()
         restoration.emulateSavedInstanceStateRestore()
+        composeRule.onNode(swatch("#B91C1C", "mine")).assertIsSelected()
         composeRule.onNodeWithTag(SAVE).assertIsEnabled()
 
         composeRule.runOnIdle { darkTheme = true }
