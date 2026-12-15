@@ -36,6 +36,7 @@ import dev.ipf.whitenoise.android.ui.settings.AccountScreen
 import dev.ipf.whitenoise.android.ui.settings.ChatsScreen
 import dev.ipf.whitenoise.android.ui.settings.HelpSupportScreen
 import dev.ipf.whitenoise.android.ui.settings.LEARN_NEXT_BUTTON_TAG
+import dev.ipf.whitenoise.android.ui.settings.LEARN_PRACTICE_REACT_TAG
 import dev.ipf.whitenoise.android.ui.settings.LEARN_TOPICS_LIST_TAG
 import dev.ipf.whitenoise.android.ui.settings.LearnScreen
 import dev.ipf.whitenoise.android.ui.settings.LearnWhiteNoiseScreen
@@ -124,6 +125,8 @@ class SettingsHubScreenshotTest : ShotsRobolectricTest() {
                 advanceWalkthrough("Find your people")
                 advanceWalkthrough("Talk in groups")
                 advanceWalkthrough("Reply, react and more")
+                composeRule.onNodeWithTag(LEARN_PRACTICE_REACT_TAG).performClick()
+                composeRule.mainClock.advanceTimeBy(600)
                 composeRule.onNodeWithText("I’ll save us a table.").assertExists()
                 composeRule.onNodeWithText("10:24", useUnmergedTree = true).assertExists()
                 composeRule.onNodeWithText("10:25", useUnmergedTree = true).assertExists()
@@ -150,6 +153,8 @@ class SettingsHubScreenshotTest : ShotsRobolectricTest() {
                 composeRule.onNodeWithText("Demo contact").assertDoesNotExist()
                 example.performTouchInput { swipeRight() }
                 composeRule.onNodeWithText("Demo contact").assertExists()
+                composeRule.onNodeWithContentDescription("Close").performClick()
+                composeRule.mainClock.advanceTimeBy(600)
                 advanceWalkthrough("Send more than text")
                 composeRule.onNodeWithText("All topics").performClick()
                 composeRule.mainClock.advanceTimeBy(600)

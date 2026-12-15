@@ -7709,12 +7709,32 @@
           "selector": {
             "text": "Private messaging, made simple"
           },
-          "scope": "Help hub opens the tour at its welcome screen, then Next walks to the practice chat and Keep exploring.",
+          "scope": "Help hub opens the tour at its welcome screen, then Next walks to Reply, react and more and Keep exploring.",
           "opened_by": {
             "text": "Learn White Noise"
           }
         }
       ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnPracticeSheet.kt",
+      "symbol": "LearnPracticeSheet",
+      "bindings": [
+        {
+          "case": "settings-help-support",
+          "selector": {
+            "text": "Practice chat · nothing is sent"
+          },
+          "scope": "The touch-and-hold row on Reply, react and more opens the practice chat in a sheet, and Back returns to the tour.",
+          "entry_assertion": {
+            "text": "Practice chat · nothing is sent"
+          },
+          "opened_by": {
+            "id": "learn.practice.react"
+          }
+        }
+      ],
+      "remaining": "The swipe row, Close, recreation, large text and RTL are covered by LearnTourScreenshotTest, LearnMessageDemoTest and SET-071."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnTopicsSheet.kt",

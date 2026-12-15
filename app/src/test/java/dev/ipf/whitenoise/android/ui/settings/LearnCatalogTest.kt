@@ -5,10 +5,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The tour's order is its table of contents: twelve screens from the welcome to Keep exploring. */
+/** The tour's order is its table of contents: fourteen screens from the welcome to Keep exploring. */
 class LearnCatalogTest {
     @Test
-    fun theTourHasTwelveScreensInReadingOrder() {
+    fun theTourHasFourteenScreensInReadingOrder() {
         assertEquals(
             listOf(
                 LearnScreen.Welcome,
@@ -16,11 +16,13 @@ class LearnCatalogTest {
                 LearnScreen.Groups,
                 LearnScreen.Reply,
                 LearnScreen.Send,
-                LearnScreen.Voice,
+                LearnScreen.Listen,
+                LearnScreen.Language,
                 LearnScreen.Organized,
                 LearnScreen.Privacy,
                 LearnScreen.Account,
                 LearnScreen.Yours,
+                LearnScreen.Agents,
                 LearnScreen.BuiltOnMarmot,
                 LearnScreen.Explore,
             ),
@@ -39,17 +41,33 @@ class LearnCatalogTest {
     }
 
     @Test
-    fun onlyThePracticeScreenHasNoArtworkAndOwnsTheSwipeRow() {
-        assertEquals(listOf(LearnScreen.Reply), LearnScreen.entries.filter { it.artwork == null })
+    fun onlyTheReplyScreenOpensThePracticeChatFromItsSwipeAndHoldRows() {
+        val practiceRows = LearnScreen.entries.flatMap { screen -> screen.rows.filter { it.practice } }
+        assertEquals(
+            listOf(R.string.learn_screen_reply_swipe, R.string.learn_screen_reply_react),
+            practiceRows.map { it.text },
+        )
+        assertEquals(practiceRows, LearnScreen.Reply.rows.filter { it.practice })
         val swipeRows = LearnScreen.entries.flatMap { screen -> screen.rows.filter { it.swipeToReply } }
         assertEquals(listOf(R.string.learn_screen_reply_swipe), swipeRows.map { it.text })
+        assertTrue(swipeRows.all { it.practice })
     }
 
     @Test
     fun everyRowOpensAtMostOneDestination() {
         LearnScreen.entries.flatMap { it.rows }.forEach { row ->
-            assertTrue(row.setting == null || row.url == null)
+            assertTrue(listOfNotNull(row.setting, row.url, row.takeIf { it.practice }).size <= 1)
         }
+    }
+
+    @Test
+    fun everyScreenHasItsOwnListIconAndOnlyTheEndsUseTheMark() {
+        val icons = LearnScreen.entries.map { it.icon }
+        assertEquals(icons, icons.distinct())
+        assertEquals(
+            listOf(LearnScreen.Welcome, LearnScreen.Explore),
+            LearnScreen.entries.filter { it.mark },
+        )
     }
 
     @Test

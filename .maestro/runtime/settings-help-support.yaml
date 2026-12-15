@@ -24,14 +24,15 @@ name: settings-help-support
 - tapOn:
     id: "learn.next"
 - assertVisible: "Reply, react and more"
-- scrollUntilVisible:
-    element:
-      text: "See you tomorrow!"
-    direction: DOWN
+- tapOn:
+    id: "learn.practice.react"
 - assertVisible: "Practice chat · nothing is sent"
 - longPressOn: "See you tomorrow!"
 - tapOn: "Reply"
 - assertVisible: "Demo contact"
+- back
+- assertNotVisible: "Practice chat · nothing is sent"
+- assertVisible: "Reply, react and more"
 - tapOn:
     id: "learn.topics"
 - assertVisible:
@@ -42,7 +43,7 @@ name: settings-help-support
     id: "learn.topic.Send"
 - assertVisible: "Send more than text"
 - repeat:
-    times: 7
+    times: 9
     commands:
       - tapOn:
           id: "learn.next"

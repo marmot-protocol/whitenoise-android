@@ -9,27 +9,27 @@ import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 
 /**
  * One line on a tour screen: a feature icon and a sentence whose key words are marked with `<b>`. A row with a
- * [setting] opens it where that page is available, and a row with a [url] opens the page in a browser. A
- * [swipeToReply] sentence starts with its `%1$s` placeholder, filled with the swipe that replies in the current
- * layout direction.
+ * [setting] opens it where that page is available, a row with a [url] opens the page in a browser, and a [practice]
+ * row opens the practice chat. A [swipeToReply] sentence starts with its `%1$s` placeholder, filled with the swipe
+ * that replies in the current layout direction.
  */
 internal data class LearnRow(
     @param:DrawableRes val icon: Int,
     @param:StringRes val text: Int,
     val setting: SettingsDetail? = null,
     val url: String? = null,
+    val practice: Boolean = false,
     val swipeToReply: Boolean = false,
 )
 
 /**
  * One screen of the tour, in reading order: a hero, a title, an optional [lead] sentence and a few [rows]. The
- * hero is [artwork], tinted like text when it is the White Noise [mark], or the practice chat when [artwork] is
- * null. [icon] marks the screen in the screen list.
+ * hero is [artwork], tinted like text when it is the White Noise [mark]. [icon] marks the screen in the screen list.
  */
 internal enum class LearnScreen(
     @param:StringRes val title: Int,
     @param:DrawableRes val icon: Int,
-    @param:DrawableRes val artwork: Int?,
+    @param:DrawableRes val artwork: Int,
     val rows: List<LearnRow> = emptyList(),
     @param:StringRes val lead: Int? = null,
     val mark: Boolean = false,
@@ -66,16 +66,11 @@ internal enum class LearnScreen(
     Reply(
         R.string.learn_screen_reply_title,
         R.drawable.ic_reply,
-        artwork = null,
+        R.drawable.learn_reply,
         listOf(
-            LearnRow(
-                R.drawable.ic_reply,
-                R.string.learn_screen_reply_swipe,
-                SettingsDetail.Gestures,
-                swipeToReply = true,
-            ),
-            LearnRow(R.drawable.ic_edit, R.string.learn_screen_reply_edit),
-            LearnRow(R.drawable.ic_forward, R.string.learn_screen_reply_forward),
+            LearnRow(R.drawable.ic_reply, R.string.learn_screen_reply_swipe, practice = true, swipeToReply = true),
+            LearnRow(R.drawable.ic_add_reaction, R.string.learn_screen_reply_react, practice = true),
+            LearnRow(R.drawable.ic_edit, R.string.learn_screen_reply_more),
         ),
     ),
     Send(
@@ -89,20 +84,27 @@ internal enum class LearnScreen(
             LearnRow(R.drawable.ic_imagesmode, R.string.learn_screen_send_shared),
         ),
     ),
-    Voice(
-        R.string.learn_screen_voice_title,
+    Listen(
+        R.string.learn_screen_listen_title,
+        R.drawable.ic_record_voice_over,
+        R.drawable.learn_listen,
+        listOf(
+            LearnRow(R.drawable.ic_text_fields, R.string.learn_screen_listen_transcribe, url = OSTT_ZAPSTORE_URL),
+            LearnRow(R.drawable.ic_mic, R.string.learn_screen_listen_dictate, SettingsDetail.Composer),
+            LearnRow(R.drawable.ic_text_to_speech, R.string.learn_screen_listen_read, SettingsDetail.TextToSpeech),
+        ),
+    ),
+    Language(
+        R.string.learn_screen_language_title,
         R.drawable.ic_translate,
         R.drawable.learn_translate,
         listOf(
-            LearnRow(R.drawable.ic_text_fields, R.string.learn_screen_voice_transcribe, url = OSTT_ZAPSTORE_URL),
-            LearnRow(R.drawable.ic_mic, R.string.learn_screen_voice_dictate, SettingsDetail.Composer),
-            LearnRow(R.drawable.ic_text_to_speech, R.string.learn_screen_voice_read, SettingsDetail.TextToSpeech),
             LearnRow(
                 R.drawable.ic_translate,
-                R.string.learn_screen_voice_translate,
+                R.string.learn_screen_language_translate,
                 url = OFFLINE_TRANSLATOR_ZAPSTORE_URL,
             ),
-            LearnRow(R.drawable.ic_keyboard, R.string.learn_screen_voice_write, SettingsDetail.Translation),
+            LearnRow(R.drawable.ic_keyboard, R.string.learn_screen_language_write, SettingsDetail.Translation),
         ),
     ),
     Organized(
@@ -167,6 +169,16 @@ internal enum class LearnScreen(
             ),
         ),
     ),
+    Agents(
+        R.string.learn_screen_agents_title,
+        R.drawable.ic_ai_agents,
+        R.drawable.learn_agents,
+        listOf(
+            LearnRow(R.drawable.ic_ai_agents, R.string.learn_screen_agents_connect, SettingsDetail.AiAgents),
+            LearnRow(R.drawable.ic_chat, R.string.learn_screen_agents_message),
+            LearnRow(R.drawable.ic_pending, R.string.learn_screen_agents_follow),
+        ),
+    ),
     BuiltOnMarmot(
         R.string.learn_screen_marmot_title,
         R.drawable.ic_forum,
@@ -184,7 +196,6 @@ internal enum class LearnScreen(
         R.drawable.ic_white_noise_mark,
         listOf(
             LearnRow(R.drawable.ic_help, R.string.learn_screen_explore_hold),
-            LearnRow(R.drawable.ic_ai_agents, R.string.learn_screen_explore_agents, SettingsDetail.AiAgents),
             LearnRow(R.drawable.ic_support_agent, R.string.learn_screen_explore_help, SettingsDetail.HelpSupport),
         ),
         mark = true,

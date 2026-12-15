@@ -60,12 +60,13 @@ internal fun LearnWhiteNoiseScreen(
     openSetting: (SettingsDetail) -> (() -> Unit)? = { null },
 ) {
     val screens = LearnScreen.entries
-    // A lazy pager drops offscreen pages from the activity snapshot. Keep practice changes for this tour.
+    // The practice sheet leaves composition when it closes. Keep its changes for this tour.
     val practiceState = rememberSaveableStateHolder()
     val pager = rememberPagerState { screens.size }
     val scope = rememberCoroutineScope()
     var seen by rememberSaveable(stateSaver = SeenScreensSaver) { mutableStateOf(emptySet<LearnScreen>()) }
     var showScreens by rememberSaveable { mutableStateOf(false) }
+    var showPractice by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(pager.settledPage) { seen = seen + screens[pager.settledPage] }
     val goBack: () -> Unit = {
         if (pager.currentPage == 0) onBack() else scope.launch { pager.animateScrollToPage(pager.currentPage - 1) }
@@ -88,15 +89,8 @@ internal fun LearnWhiteNoiseScreen(
                 state = pager,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 verticalAlignment = Alignment.Top,
-                // Swipes on the practice chat reply to its messages, so that page only moves with the buttons.
-                userScrollEnabled = screens[pager.settledPage] != LearnScreen.Reply,
             ) { index ->
-                val screen = screens[index]
-                if (screen == LearnScreen.Reply) {
-                    practiceState.SaveableStateProvider(screen.name) { LearnScreenPage(screen, openSetting) }
-                } else {
-                    LearnScreenPage(screen, openSetting)
-                }
+                LearnScreenPage(screens[index], openSetting, onPractice = { showPractice = true })
             }
             val index = pager.currentPage
             LearnScreenFooter(
@@ -113,6 +107,9 @@ internal fun LearnWhiteNoiseScreen(
                 },
             )
         }
+    }
+    if (showPractice) {
+        LearnPracticeSheet(practiceState, onDismiss = { showPractice = false })
     }
     if (showScreens) {
         LearnTopicsSheet(

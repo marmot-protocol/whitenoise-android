@@ -12,9 +12,26 @@
         ]
       },
       {
+        "surface": "LearnHeroLayout",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+        "anchor": "fun LearnHeroLayout(",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
         "surface": "LearnRowLine",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
         "anchor": "fun LearnRowLine(",
+        "test_ids": [
+          "SET-071",
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "LearnScreenBody",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+        "anchor": "fun LearnScreenBody(",
         "test_ids": [
           "SET-071",
           "SET-101"
@@ -108,6 +125,15 @@
         "test_ids": [
           "SET-101",
           "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.learn_try_it",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+        "anchor": "R.string.learn_try_it",
+        "test_ids": [
+          "SET-071",
+          "SET-101"
         ]
       }
     ]

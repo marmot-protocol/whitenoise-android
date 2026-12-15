@@ -37,6 +37,8 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.FOCUSED_OVERLAY_FRAME
 import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_ACTION_REACTION_TEST_TAG
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.settings.LEARN_NEXT_BUTTON_TAG
+import dev.ipf.whitenoise.android.ui.settings.LEARN_PRACTICE_REACT_TAG
+import dev.ipf.whitenoise.android.ui.settings.LEARN_PRACTICE_REPLY_TAG
 import dev.ipf.whitenoise.android.ui.settings.LEARN_TOPICS_LIST_TAG
 import dev.ipf.whitenoise.android.ui.settings.LearnScreen
 import dev.ipf.whitenoise.android.ui.settings.LearnWhiteNoiseScreen
@@ -108,7 +110,11 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
         nextScreen()
         composeRule.onNodeWithText("Tap the pencil, then New group", substring = true).assertIsDisplayed()
         nextScreen()
-        composeRule.onNodeWithText("Swipe right to reply", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Swipe right on a message", substring = true).assertIsDisplayed()
+        // The practice chat opens from its rows, which work before an account exists.
+        composeRule.onNodeWithText("See you tomorrow!").assertDoesNotExist()
+        composeRule.onNodeWithTag(LEARN_PRACTICE_REACT_TAG).performClick()
+        composeRule.mainClock.advanceTimeBy(600)
         composeRule.onNodeWithText("See you tomorrow!").performTouchInput { longClick() }
         composeRule.mainClock.advanceTimeBy(600)
         composeRule.onNodeWithText("Reply").assertIsDisplayed()
@@ -135,6 +141,8 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
         composeRule.mainClock.advanceTimeBy(900)
         composeRule.onNodeWithText("Demo contact").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Cancel reply").performClick()
+        composeRule.onNodeWithContentDescription("Close").performClick()
+        composeRule.mainClock.advanceTimeBy(600)
         continueToTheLastScreen()
     }
 
@@ -149,7 +157,7 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
         composeRule.mainClock.advanceTimeBy(600)
         composeRule.onNodeWithText("Send more than text").assertIsDisplayed()
         // Before an account exists the tour offers no Settings shortcut.
-        composeRule.onNodeWithText("Hold the mic", substring = true).assertHasNoClickAction()
+        composeRule.onNodeWithText("Touch and hold the mic", substring = true).assertHasNoClickAction()
         composeRule.onNodeWithText("All topics").performClick()
         composeRule.mainClock.advanceTimeBy(600)
         composeRule
@@ -175,7 +183,9 @@ class FirstRunChatsScreenshotTest : ShotsComposeTest() {
             }
         }
         repeat(3) { nextScreen() }
-        composeRule.onNodeWithText("Swipe left to reply", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Swipe left on a message", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag(LEARN_PRACTICE_REPLY_TAG).performClick()
+        composeRule.mainClock.advanceTimeBy(600)
         composeRule.onNodeWithText("See you tomorrow!").performScrollTo().performTouchInput { swipeLeft() }
         composeRule.mainClock.advanceTimeBy(900)
         composeRule.onNodeWithText("Demo contact").assertIsDisplayed()

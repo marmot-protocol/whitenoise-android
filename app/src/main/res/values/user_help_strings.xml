@@ -12,7 +12,9 @@
     <string name="learn_open_setting">Open in Settings</string>
     <!-- Accessibility action on a tour row that opens a web page. -->
     <string name="learn_open_link">Open link</string>
-    <!-- Tour position: the screen's number and the number of screens. Example: "3 of 12". -->
+    <!-- Accessibility action on a tour row that opens the practice chat. -->
+    <string name="learn_try_it">Try it</string>
+    <!-- Tour position: the screen's number and the number of screens. Example: "3 of 14". -->
     <string name="learn_screen_position">%1$d of %2$d</string>
     <!-- Accessibility state of a topic the reader already opened in this tour. -->
     <string name="learn_topic_seen">Seen</string>
@@ -32,20 +34,21 @@
     <string name="learn_screen_groups_poll">Tap + and choose Create poll to &lt;b&gt;ask the group&lt;/b&gt; a question.</string>
     <string name="learn_screen_reply_title">Reply, react and more</string>
     <!-- %1$s is the localized Swipe right or Swipe left instruction, matching the layout direction. -->
-    <string name="learn_screen_reply_swipe">%1$s to &lt;b&gt;reply&lt;/b&gt;, or touch and hold to &lt;b&gt;react&lt;/b&gt;.</string>
-    <string name="learn_screen_reply_edit">Touch and hold your message to &lt;b&gt;edit or delete&lt;/b&gt; it.</string>
-    <string name="learn_screen_reply_forward">Touch and hold a message to &lt;b&gt;forward&lt;/b&gt; it or &lt;b&gt;select several&lt;/b&gt; at once.</string>
+    <string name="learn_screen_reply_swipe">%1$s on a message to &lt;b&gt;reply&lt;/b&gt; to it.</string>
+    <string name="learn_screen_reply_react">Touch and hold a message to &lt;b&gt;react&lt;/b&gt; and see what else you can do with it.</string>
+    <string name="learn_screen_reply_more">From there, &lt;b&gt;edit or delete&lt;/b&gt; your own messages, &lt;b&gt;forward&lt;/b&gt; them or &lt;b&gt;select several&lt;/b&gt; at once.</string>
     <string name="learn_screen_send_title">Send more than text</string>
     <string name="learn_screen_send_attach">Tap + to &lt;b&gt;send photos, videos, files, your location, a contact, stickers or GIFs&lt;/b&gt;.</string>
-    <string name="learn_screen_send_voice">Hold the mic to &lt;b&gt;record a voice message&lt;/b&gt;, and slide up to keep recording hands-free.</string>
+    <string name="learn_screen_send_voice">Touch and hold the mic to &lt;b&gt;record a voice message&lt;/b&gt;, and slide up to keep recording hands-free.</string>
     <string name="learn_screen_send_edit">After adding a photo, tap Edit photo to &lt;b&gt;crop, rotate or draw&lt;/b&gt; on it.</string>
     <string name="learn_screen_send_shared">Tap a chat’s name, then Shared in chat, to &lt;b&gt;find everything that was shared&lt;/b&gt;.</string>
-    <string name="learn_screen_voice_title">Speak, listen, translate</string>
-    <string name="learn_screen_voice_transcribe">Touch and hold a voice message to &lt;b&gt;read it as text&lt;/b&gt; with the Offline Speech to Text app.</string>
-    <string name="learn_screen_voice_dictate">Tap + and choose Dictate text to &lt;b&gt;speak instead of typing&lt;/b&gt;, or add it to your composer shortcuts.</string>
-    <string name="learn_screen_voice_read">Touch and hold a message to &lt;b&gt;hear it read aloud&lt;/b&gt;, along with the ones after it.</string>
-    <string name="learn_screen_voice_translate">Touch and hold a message to &lt;b&gt;translate it on your device&lt;/b&gt; with the Offline Translator app.</string>
-    <string name="learn_screen_voice_write">Tap + and turn on Translate to &lt;b&gt;write in your language&lt;/b&gt; and check the translation before it’s sent.</string>
+    <string name="learn_screen_listen_title">Speak and listen</string>
+    <string name="learn_screen_listen_transcribe">Turn &lt;b&gt;voice messages into text&lt;/b&gt; with the Offline Speech to Text app.</string>
+    <string name="learn_screen_listen_dictate">Tap + and choose Dictate text to &lt;b&gt;speak instead of typing&lt;/b&gt;.</string>
+    <string name="learn_screen_listen_read">&lt;b&gt;Hear messages read aloud&lt;/b&gt;, one after another, from a message’s menu.</string>
+    <string name="learn_screen_language_title">Chat in any language</string>
+    <string name="learn_screen_language_translate">&lt;b&gt;Translate messages on your device&lt;/b&gt; from a message’s menu, with the Offline Translator app.</string>
+    <string name="learn_screen_language_write">Tap + and turn on Translate to &lt;b&gt;write in your own language&lt;/b&gt; and check the translation before it’s sent.</string>
     <string name="learn_screen_organized_title">Stay organized</string>
     <string name="learn_screen_organized_search">Tap search above your chats to &lt;b&gt;search all your chats at once&lt;/b&gt;, or a chat’s name to search just that one.</string>
     <string name="learn_screen_organized_folders">&lt;b&gt;Sort chats into folders&lt;/b&gt; by hand or with rules.</string>
@@ -56,25 +59,28 @@
     <string name="learn_screen_privacy_screenshots">Turn on Screen security to &lt;b&gt;block screenshots&lt;/b&gt; of your chats.</string>
     <string name="learn_screen_privacy_disappearing">Tap a chat’s name, then Disappearing, to &lt;b&gt;delete new messages after a set time&lt;/b&gt;.</string>
     <string name="learn_screen_privacy_notifications">&lt;b&gt;Choose what notifications show&lt;/b&gt; on your lock screen.</string>
-    <string name="learn_screen_privacy_block">&lt;b&gt;Block someone&lt;/b&gt; from their profile, or touch and hold a message to &lt;b&gt;report&lt;/b&gt; it.</string>
+    <string name="learn_screen_privacy_block">&lt;b&gt;Block someone&lt;/b&gt; from their profile, or &lt;b&gt;report a message&lt;/b&gt; from its menu.</string>
     <string name="learn_screen_account_title">Your account</string>
     <string name="learn_screen_account_key">Your key is your account and nobody can recover it, so &lt;b&gt;save an encrypted copy&lt;/b&gt; and never share it.</string>
     <string name="learn_screen_account_history">&lt;b&gt;Back up your chat history&lt;/b&gt; and restore it later with 12 recovery words.</string>
-    <string name="learn_screen_account_device">To &lt;b&gt;use another phone&lt;/b&gt;, sign in on it, choose Link this device and confirm the emoji here.</string>
-    <string name="learn_screen_account_profiles">&lt;b&gt;Add another profile&lt;/b&gt; to keep work and personal apart, then tap your photo to switch.</string>
+    <string name="learn_screen_account_device">To &lt;b&gt;use another phone&lt;/b&gt;, sign in on it, choose Link this device and check that the emojis match on both phones.</string>
+    <string name="learn_screen_account_profiles">&lt;b&gt;Add another profile&lt;/b&gt; to keep work and personal chats apart, each with its own name and photo.</string>
     <string name="learn_screen_yours_title">Make it yours</string>
-    <string name="learn_screen_yours_search">Tap search at the top of Settings to &lt;b&gt;find any setting by name&lt;/b&gt;, like font size or swipes.</string>
-    <string name="learn_screen_yours_look">&lt;b&gt;Change the theme, colors, font and size&lt;/b&gt;.</string>
-    <string name="learn_screen_yours_language">&lt;b&gt;Pick the app language&lt;/b&gt;.</string>
-    <string name="learn_screen_yours_chats">&lt;b&gt;Choose what swipes do and which composer buttons show&lt;/b&gt;.</string>
-    <string name="learn_screen_yours_notifications">&lt;b&gt;Set sounds and notification profiles&lt;/b&gt; like Sleep.</string>
+    <string name="learn_screen_yours_search">Search at the top of Settings to &lt;b&gt;find any setting by name&lt;/b&gt;.</string>
+    <string name="learn_screen_yours_look">&lt;b&gt;Change the theme&lt;/b&gt;, colors, font and text size.</string>
+    <string name="learn_screen_yours_language">&lt;b&gt;Pick the app language&lt;/b&gt;, even if your phone uses another.</string>
+    <string name="learn_screen_yours_chats">&lt;b&gt;Choose what swipes do&lt;/b&gt; and which buttons show where you type.</string>
+    <string name="learn_screen_yours_notifications">&lt;b&gt;Set sounds&lt;/b&gt; and notification profiles like Sleep.</string>
+    <string name="learn_screen_agents_title">Chat with AI agents</string>
+    <string name="learn_screen_agents_connect">&lt;b&gt;Connect your AI agent&lt;/b&gt; by pasting one setup prompt into it on your computer.</string>
+    <string name="learn_screen_agents_message">&lt;b&gt;Message it like a contact&lt;/b&gt;, or mention it in a group to bring it in.</string>
+    <string name="learn_screen_agents_follow">&lt;b&gt;Follow its work&lt;/b&gt; step by step, answer its questions and stop it at any time.</string>
     <string name="learn_screen_marmot_title">Built on Marmot</string>
     <string name="learn_screen_marmot_protocol">White Noise runs on &lt;b&gt;Marmot&lt;/b&gt;, an open protocol for private group chat that anyone can build on.</string>
     <string name="learn_screen_marmot_apps">Friends can &lt;b&gt;chat with you from any Marmot app&lt;/b&gt;, not just White Noise.</string>
     <string name="learn_screen_marmot_relays">Your messages travel through &lt;b&gt;relays&lt;/b&gt;, servers anyone can run, so no single company controls them.</string>
-    <string name="learn_screen_marmot_build">Developers can &lt;b&gt;add their own app&lt;/b&gt; to the Awesome Marmot list on GitHub.</string>
+    <string name="learn_screen_marmot_build">Developers can &lt;b&gt;build their own Marmot app&lt;/b&gt; with the tools and examples in Awesome Marmot.</string>
     <string name="learn_screen_explore_title">Keep exploring</string>
     <string name="learn_screen_explore_hold">&lt;b&gt;Touch and hold any button&lt;/b&gt; to see what it does.</string>
-    <string name="learn_screen_explore_agents">&lt;b&gt;Set up an AI agent&lt;/b&gt; and message it like a contact.</string>
-    <string name="learn_screen_explore_help">&lt;b&gt;Get help, report a bug or chat with the team&lt;/b&gt;.</string>
+    <string name="learn_screen_explore_help">&lt;b&gt;Get help&lt;/b&gt;, report a bug or chat with the team.</string>
 </resources>

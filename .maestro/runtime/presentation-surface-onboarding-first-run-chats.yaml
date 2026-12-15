@@ -35,10 +35,9 @@ name: presentation-surface-onboarding-first-run-chats
 - tapOn:
     id: learn.next
 - assertVisible: "Reply, react and more"
-- scrollUntilVisible:
-    element:
-      text: "See you tomorrow!"
-    direction: DOWN
+- tapOn:
+    id: learn.practice.react
+- assertVisible: "Practice chat · nothing is sent"
 - longPressOn: "See you tomorrow!"
 - assertVisible: Reply
 - assertVisible: Copy
@@ -46,7 +45,7 @@ name: presentation-surface-onboarding-first-run-chats
 - tapOn: Forward
 - assertVisible: Forward to
 - assertVisible: No other chats to forward to.
-- tapOn: Close
+- back
 - longPressOn: "See you tomorrow!"
 - tapOn: More actions
 - tapOn: Select
@@ -56,5 +55,7 @@ name: presentation-surface-onboarding-first-run-chats
 - tapOn: Edit
 - assertVisible: Edit message
 - tapOn: Cancel
+- back
+- assertVisible: "Reply, react and more"
 - back
 - assertVisible: Hello, Apricot Heron
