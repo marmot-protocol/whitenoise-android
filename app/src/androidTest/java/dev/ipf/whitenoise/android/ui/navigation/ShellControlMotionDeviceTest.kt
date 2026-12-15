@@ -49,6 +49,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import dev.ipf.whitenoise.android.audio.ConversationDictationRecognitionSession as RecognitionSession
 
 /** Production shell motion and measured obstacles, with an in-memory draft and scripted speech events. */
 @ManualDeviceFixture
