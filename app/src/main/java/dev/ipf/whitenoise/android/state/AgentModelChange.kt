@@ -68,7 +68,7 @@ internal data class AgentModelSession(
     fun reports(change: AgentModelChange): Boolean =
         rowId == change.target.rowId &&
             session == change.session &&
-            model == change.value &&
+            agentModelMatches(change.value, model) &&
             change.confirmedVersion?.let { it <= version } != false
 }
 
@@ -86,9 +86,35 @@ internal data class AgentModelSettlement(
     fun matches(change: AgentModelChange): Boolean =
         rowId == change.target.rowId &&
             session == change.session &&
-            model == change.value &&
+            agentModelMatches(change.value, model) &&
             version != null
 }
+
+/**
+ * True when the model an agent reports is the one a person chose. An agent can confirm a short name such as "sonnet"
+ * and report the full id it resolved, such as "claude-sonnet-4-5" or "claude-3-5-sonnet-20241022", once the next turn
+ * starts. A chosen name without a separator therefore also matches a reported id that holds it as a whole part
+ * followed only by version numbers, so "o3" does not match "o3-mini". "default" names no model and only matches
+ * itself.
+ */
+internal fun agentModelMatches(
+    chosen: String,
+    reported: String?,
+): Boolean =
+    when {
+        reported == null -> false
+        reported == chosen -> true
+        chosen.isEmpty() || chosen.equals(AGENT_DEFAULT_MODEL, ignoreCase = true) -> false
+        chosen.any { it in MODEL_ID_SEPARATORS } -> false
+        else -> {
+            val parts = reported.split(*MODEL_ID_SEPARATORS)
+            val at = parts.indexOfFirst { it.equals(chosen, ignoreCase = true) }
+            at >= 0 && parts.drop(at + 1).all { part -> part.isNotEmpty() && part.all(Char::isDigit) }
+        }
+    }
+
+private const val AGENT_DEFAULT_MODEL = "default"
+private val MODEL_ID_SEPARATORS = charArrayOf('-', '.', '_', ':', '/', '@', ' ')
 
 /** Reads model receipts from valid native history records. */
 internal fun AppMessageRecordFfi.agentModelSettlements(): Sequence<AgentModelSettlement> =

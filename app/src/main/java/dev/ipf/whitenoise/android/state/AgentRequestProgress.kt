@@ -196,8 +196,9 @@ internal class AgentRequestProgress(
         val sessionChanged =
             current == null || current.session != change.session || current.rowId != change.target.rowId
         val newEnough = current != null && change.confirmedVersion?.let { current.version >= it } != false
+        val reported = current?.model
         val modelChanged =
-            change.status == AgentModelChangeStatus.Confirmed && newEnough && current?.model != change.value
+            change.status == AgentModelChangeStatus.Confirmed && newEnough && !agentModelMatches(change.value, reported)
         if (change.timedOut(now) || sessionChanged || modelChanged) {
             failModelChange(change)
         } else if (change.followUpTurnRowId != null && current?.activeTurnRowId != change.followUpTurnRowId) {
@@ -212,6 +213,9 @@ internal class AgentRequestProgress(
     ) {
         if (change.timedOut(now)) failModelChange(change)
     }
+
+    /** The draft a model change held after the person pressed Send. */
+    val heldSend = AgentModelHeldSend()
 
     /** Accepts the model the agent currently reports in place of an unconfirmed choice. */
     fun useCurrentModel(
@@ -246,6 +250,7 @@ internal class AgentRequestProgress(
         if (modelChanges[agent] == change) {
             modelChanges.remove(agent)
             unaddressedAnswerAgents.remove(agent)
+            heldSend.clear()
         }
     }
 

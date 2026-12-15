@@ -29,6 +29,7 @@ import dev.ipf.whitenoise.android.state.AgentModelChangeStatus
 import dev.ipf.whitenoise.android.state.AgentModelSession
 import dev.ipf.whitenoise.android.state.AgentRequestProgress
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.agentModelMatches
 import dev.ipf.whitenoise.android.state.answersUnaddressed
 import dev.ipf.whitenoise.android.state.mayMentionAgent
 import dev.ipf.whitenoise.android.state.modelChangesForPrompt
@@ -161,7 +162,12 @@ internal fun ComposerAgentModelStatus(
             },
         currentModel = current?.model?.takeIf { mayPrompt },
         onUseCurrent =
-            current?.takeIf { mayPrompt }?.let { session -> { progress.useCurrentModel(selected, session) } },
+            current?.takeIf { mayPrompt }?.let { session ->
+                {
+                    progress.useCurrentModel(selected, session)
+                    progress.heldSend.release()
+                }
+            },
         onRetry = retry,
         onDismiss =
             if (selected.status == AgentModelChangeStatus.Unconfirmed) {
@@ -187,7 +193,7 @@ private fun rememberModelRetry(
         body.settings.firstOrNull {
             it.id == AGENT_MODEL_SETTING_ID &&
                 change.value in it.options &&
-                it.value != change.value &&
+                !agentModelMatches(change.value, it.value) &&
                 body.rights.allowsChange(it, controller.conversationAccountIdHex)
         } ?: return null
     if (!controller.canSendMessages || controller.group.pendingConfirmation) return null

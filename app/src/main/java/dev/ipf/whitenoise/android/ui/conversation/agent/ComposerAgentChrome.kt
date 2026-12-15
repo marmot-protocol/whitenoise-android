@@ -3,13 +3,14 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 import androidx.compose.runtime.Composable
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.modelChangesForPrompt
+import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerModelGate
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerStopAction
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
 
 internal class ComposerAgentChrome(
     val status: @Composable () -> Unit,
     val stop: ComposerStopAction?,
-    val allowsPrompt: (@Composable (String) -> Boolean)?,
+    val modelGate: ComposerModelGate?,
 )
 
 /** Supplies the agent status and send actions for one visible conversation composer. */
@@ -37,9 +38,9 @@ internal fun rememberComposerAgentChrome(
             ComposerAgentModelStatus(controller, draftMentions.orEmpty(), sessions, canFollowUp)
         },
         stop = rememberComposerStopAction(working, controller, appState),
-        allowsPrompt =
+        modelGate =
             if (tracksModelChange) {
-                { outgoing ->
+                ComposerModelGate(progress.heldSend) { outgoing ->
                     val mentions =
                         if (outgoing == draft) {
                             draftMentions

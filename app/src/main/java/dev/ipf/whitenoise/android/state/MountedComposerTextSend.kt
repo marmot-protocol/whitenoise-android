@@ -14,7 +14,9 @@ internal suspend fun WhiteNoiseAppState.sendConversationText(
     val group = controller.group.groupIdHex
     val pendingClear = captureDraftForSend(account, group)
     val progress = controller.retainedAgentRequestProgress()
-    val prompt = prepareAgentAddressedComposerPrompt(controller, progress, text, allowAgentFollowUp) ?: return false
+    val prompt =
+        prepareAgentAddressedComposerPrompt(controller, progress, text, allowAgentFollowUp)
+            ?: return false.also { progress.heldSend.hold(text) }
     var accepted = false
     var durablyAccepted = false
     controller.send(
