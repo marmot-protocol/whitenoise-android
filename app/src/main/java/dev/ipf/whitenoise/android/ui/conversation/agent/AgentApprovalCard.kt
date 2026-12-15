@@ -166,7 +166,10 @@ internal fun AgentChoiceButton(
 internal fun AgentRequestStatusLabel(actions: AgentItemActions) {
     val text =
         when (actions.status) {
-            AgentRequestStatus.Idle -> return
+            AgentRequestStatus.Idle -> {
+                if (!actions.canRetry) return
+                stringResource(R.string.agent_request_unanswered)
+            }
             AgentRequestStatus.Sending -> stringResource(R.string.sending)
             AgentRequestStatus.AwaitingAgent -> stringResource(R.string.agent_request_sent, actions.agentName)
         }

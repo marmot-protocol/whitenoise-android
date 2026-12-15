@@ -449,7 +449,7 @@ jobs:
           bash .github/scripts/test-prefetch-robolectric-android-all.sh
 
       - name: Test Android CI aggregate gate
-        run: python3 -m unittest scripts/test_android_ci_gate.py scripts/test_ci_reuse.py scripts/test_unit_test_diagnostics.py scripts/test_verify_compose_release_apk.py scripts/test_kover_class_outputs.py scripts/test_update_unit_test_shard_weights.py
+        run: python3 -m unittest scripts/test_android_ci_gate.py scripts/test_ci_reuse.py scripts/test_unit_test_diagnostics.py scripts/test_verify_compose_release_apk.py scripts/test_kover_class_outputs.py scripts/test_update_unit_test_shard_weights.py scripts/test_report_android_ci_stability.py
 
       - name: Check committed screenshot golden owners
         run: |
@@ -1015,7 +1015,7 @@ jobs:
     if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.reuse == 'none'
     name: Compile test sources (${{ matrix.flavor }})
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: ${{ github.base_ref == 'develop' && needs.changes.outputs.full_matrix != 'true' && 48 || 35 }}
     strategy:
       # Isolate each distribution's compiler lifetime and keep both diagnostics.
       fail-fast: false
@@ -1025,6 +1025,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          fetch-depth: 2
           persist-credentials: false
           ref: ${{ github.sha }}
 
@@ -1105,6 +1106,14 @@ jobs:
           # A re-run of this job replaces the previous attempt's artifact.
           overwrite: true
           retention-days: 1
+
+      - name: Verify changed JVM test classes
+        if: github.event_name == 'pull_request' && github.base_ref == 'develop' && needs.changes.outputs.full_matrix != 'true'
+        timeout-minutes: 18
+        env:
+          PR_BASE_SHA: ${{ needs.changes.outputs.pr_base }}
+          TEST_FLAVOR: ${{ matrix.flavor }}
+        run: python3 -m scripts.run_changed_jvm_tests --base "$PR_BASE_SHA" --flavor "$TEST_FLAVOR"
 
       # Preserve failure diagnostics with a unique artifact name per job.
       - name: Upload reports

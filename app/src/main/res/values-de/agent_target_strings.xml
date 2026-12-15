@@ -2,4 +2,5 @@
 <resources>
     <string name="agent_selector_target">In meinen Nachrichten erwähnen</string>
     <string name="agent_selector_description_with_target">%1$s. Deine Nachrichten erwähnen %2$s</string>
+    <string name="agent_selector_target_named">%1$s in meinen Nachrichten erwähnen</string>
 </resources>

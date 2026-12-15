@@ -120,7 +120,14 @@ internal fun AgentOverviews(
                     val people =
                         AgentOverviewPeople(viewer, agentName, pictureOf(hex), allowRemoteAvatarOf(hex), nameOf)
                     val canSend = !readOnly && overview.sessionCanSend
-                    val actions = AgentItemActions(agentName, canSend, requests.status, requests::send)
+                    val actions =
+                        AgentItemActions(
+                            agentName = agentName,
+                            enabled = canSend,
+                            status = requests.status,
+                            onSend = requests::send,
+                            noResponse = requests.noResponse,
+                        )
                     val rename = groupRenameFor(overview, controller, appState, canRename, readOnly)
                     AgentOverviewSection(overview, people, actions, rename)
                 }

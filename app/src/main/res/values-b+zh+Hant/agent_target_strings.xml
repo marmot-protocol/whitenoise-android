@@ -2,4 +2,5 @@
 <resources>
     <string name="agent_selector_target">在我的訊息中提及</string>
     <string name="agent_selector_description_with_target">%1$s。你的訊息會提及 %2$s</string>
+    <string name="agent_selector_target_named">在我的訊息中提及 %1$s</string>
 </resources>

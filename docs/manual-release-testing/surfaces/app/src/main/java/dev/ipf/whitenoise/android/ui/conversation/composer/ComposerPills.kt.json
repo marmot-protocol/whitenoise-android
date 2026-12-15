@@ -164,13 +164,14 @@
         ]
       },
       {
-        "surface": "R.string.message",
+        "surface": "composerPlaceholder()",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerPills.kt",
-        "anchor": "R.string.message",
+        "anchor": "composerPlaceholder()",
         "test_ids": [
           "CON-013",
           "CON-017",
-          "CON-030"
+          "CON-030",
+          "CON-107"
         ]
       },
       {

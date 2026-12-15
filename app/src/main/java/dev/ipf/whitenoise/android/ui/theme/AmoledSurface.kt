@@ -103,3 +103,6 @@ internal fun outlineButtonColors(): ButtonColors =
     } else {
         ButtonDefaults.buttonColors()
     }
+
+/** Dark neutral pill fill for the borderless profile footer on pure black AMOLED (#5351). */
+internal val AmoledProfileActionContainerColor = Color(0xFF262626)

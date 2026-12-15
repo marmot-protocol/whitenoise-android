@@ -26,6 +26,14 @@
         "test_ids": [
           "CON-090"
         ]
+      },
+      {
+        "surface": "AgentSubagentHeading",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSubagentThread.kt",
+        "anchor": "fun AgentSubagentHeading(",
+        "test_ids": [
+          "CON-090"
+        ]
       }
     ]
   },
