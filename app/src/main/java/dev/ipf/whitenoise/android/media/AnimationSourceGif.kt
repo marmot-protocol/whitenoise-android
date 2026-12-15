@@ -12,11 +12,14 @@ package dev.ipf.whitenoise.android.media
  * bounded metadata.
  */
 @Suppress("ReturnCount") // The block state machine fails closed at each exact block boundary.
-internal fun admitGifAnimationSource(bytes: ByteArray): AnimationSourceAdmission {
+internal fun admitGifAnimationSource(
+    bytes: ByteArray,
+    maxWorkPixels: Long = MAX_ANIMATION_SOURCE_WORK_PIXELS,
+): AnimationSourceAdmission {
     if (!hasAnimationSourceRange(bytes, 0L, GIF_SCREEN_HEADER_BYTES.toLong())) return malformedAnimationSource
     val width = u16le(bytes, GIF_SCREEN_WIDTH_OFFSET)
     val height = u16le(bytes, GIF_SCREEN_HEIGHT_OFFSET)
-    val budget = AnimationSourceBudget(width, height)
+    val budget = AnimationSourceBudget(width, height, maxWorkPixels)
     budget.canvasRefusal?.let { return AnimationSourceAdmission.Refused(it) }
     var cursor = GIF_SCREEN_HEADER_BYTES.toLong() + gifColorTableBytes(u8(bytes, GIF_SCREEN_PACKED_OFFSET))
     while (cursor < bytes.size.toLong()) {

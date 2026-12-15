@@ -9,6 +9,7 @@ internal object MediaDecodePolicy {
     const val MAX_SOURCE_PIXELS = 200_000_000L
     const val DEADLINE_MS = 8000L
     const val WATCHDOG_MS = 6000L
+    const val VIEWER_SINGLE_PASS_MAX_DURATION_MS = 60_000L
 
     /** What a retry keeps of its budget while it waits for the worker ahead: a worker's start, one decode, its exit. */
     const val RETRY_RESERVE_MS = 2000L

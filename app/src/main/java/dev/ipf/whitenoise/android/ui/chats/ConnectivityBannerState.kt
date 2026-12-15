@@ -304,6 +304,9 @@ internal fun rememberChatListConnectivityState(
             connection = controller.connectionOwner,
             foregroundEpoch = foregroundEpoch,
         )
+    SideEffect {
+        appState.recoveryDiagnostics.recordBannerState(renderedPresentation.displayed.diagnosticPhase())
+    }
     // Built once per appState rather than invoking map{} directly in the composable body, which
     // would construct a new Flow on every recomposition (FlowOperatorInvokedInComposition).
     val relaysConnectedFlow = remember(appState) { appState.connectivitySignals.map { it.relaysConnected } }
@@ -321,13 +324,7 @@ internal fun rememberChatListConnectivityState(
         activeAccountRef = activeAccountRef,
         runtimeGeneration = appState.runtimeGeneration,
         connectivitySignals = appState.connectivitySignals,
-        onAvailabilityChanged = { online ->
-            if (online) {
-                controller.refreshConnectionReadiness()
-            } else {
-                controller.invalidateConnectionReadinessOnNetworkLoss()
-            }
-        },
+        onAvailabilityChanged = { online -> onChatListNetworkAvailabilityChanged(controller, online) },
     )
     ConnectivityEdgeRefreshEffects(
         effectOwner = controller,

@@ -17,6 +17,7 @@ class ViewerAnimationRecoveryBudgetTest {
             AnimationTermination.ProtocolRejected,
             AnimationTermination.TransportUnavailable,
             AnimationTermination.CodecRejected,
+            AnimationTermination.PlaybackCompleted,
             AnimationTermination.OwnerClosed,
             AnimationTermination.Preempted,
         ).forEach { assertFalse(budget.claim(it)) }
