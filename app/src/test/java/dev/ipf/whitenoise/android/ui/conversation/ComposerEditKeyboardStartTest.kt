@@ -69,13 +69,16 @@ class ComposerEditKeyboardStartTest {
         assertTrue(started)
     }
 
-    /** The menu captured the keyboard before hiding it. Its measured dock is sufficient. */
+    /** A height held behind the menu must not start a flight ahead of the returning keyboard. */
     @Test
-    fun heldDockStartsAtTheCommit() {
+    fun heldDockWaitsForANewTargetAfterCommit() {
         metrics.value = metrics.value.copy(heldImeBottomPx = 838)
         start()
         assertFalse(started)
         picture.release()
+        rule.mainClock.advanceTimeBy(96)
+        assertFalse(started)
+        rule.publishEditMotionState { metrics.value = metrics.value.copy(imeTargetBottomPx = 901) }
         rule.mainClock.advanceTimeByFrame()
         assertTrue(started)
     }

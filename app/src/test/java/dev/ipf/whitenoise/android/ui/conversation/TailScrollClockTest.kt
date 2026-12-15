@@ -1,7 +1,10 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.runtime.MonotonicFrameClock
+import dev.ipf.whitenoise.android.ui.common.BoundedMotionClock
+import dev.ipf.whitenoise.android.ui.common.withTransitionClock
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -13,7 +16,7 @@ class TailScrollClockTest {
             object : MonotonicFrameClock {
                 override suspend fun <R> withFrameNanos(onFrame: (Long) -> R): R = onFrame(time)
             }
-        val clock = TailScrollClock(display)
+        val clock = BoundedMotionClock(display)
         return deltas.map { delta ->
             time += delta * 1_000_000L
             clock.withFrameNanos { it / 1_000_000L }
@@ -31,7 +34,7 @@ class TailScrollClockTest {
     @Test
     fun delayedMeasuresSpreadInitialSpringTravel() =
         runTest {
-            assertEquals(listOf(0L, 16L, 38L, 60L, 76L), replay(0, 16, 50, 83, 16))
+            assertEquals(listOf(0L, 16L, 33L, 53L, 69L), replay(0, 16, 50, 83, 16))
         }
 
     /** The spring can still finish as soon as the activity returns from a long suspension. */
@@ -39,5 +42,30 @@ class TailScrollClockTest {
     fun longGapCannotExtendTheScrollIndefinitely() =
         runTest {
             assertEquals(listOf(0L, 904L, 954L, 970L), replay(0, 1000, 50, 16))
+        }
+
+    /** Both the delayed first Edit tick and a second missed draw share one 64 ms budget. */
+    @Test
+    fun editAndRouteCatchUpOnlyWithinTheirSharedBudget() =
+        runTest {
+            var now = 0L
+            val display =
+                object : MonotonicFrameClock {
+                    override suspend fun <R> withFrameNanos(onFrame: (Long) -> R): R = onFrame(now)
+                }
+            val ticks = mutableListOf<Long>()
+            withContext(display) {
+                withTransitionClock {
+                    withTransitionClock {
+                        val clock = checkNotNull(kotlin.coroutines.coroutineContext[MonotonicFrameClock])
+                        for (millis in listOf(0L, 67L, 117L, 133L, 141L, 1_000L)) {
+                            now = millis * 1_000_000L
+                            ticks += clock.withFrameNanos { it / 1_000_000L }
+                        }
+                    }
+                }
+                assertEquals(display, coroutineContext[MonotonicFrameClock])
+            }
+            assertEquals(listOf(0L, 22L, 53L, 69L, 77L, 936L), ticks)
         }
 }

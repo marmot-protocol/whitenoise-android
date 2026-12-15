@@ -22,6 +22,7 @@ internal fun <A : Activity> ActivityScenario<A>.traceMotionFrames(
     val instrumentation = InstrumentationRegistry.getInstrumentation()
     val thread = HandlerThread("motion-frame-trace").apply { start() }
     val samples = StringBuilder()
+    val phases = StringBuilder()
     val actions = StringBuilder()
     val listener =
         Window.OnFrameMetricsAvailableListener { _, metrics, lost ->
@@ -30,6 +31,7 @@ internal fun <A : Activity> ActivityScenario<A>.traceMotionFrames(
             val deadline =
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) metrics.getMetric(FrameMetrics.DEADLINE) else -1L
             samples.append("$start:$duration:$deadline:$lost,")
+            phases.appendFramePhases(metrics)
         }
     lateinit var window: Window
     try {
@@ -51,6 +53,21 @@ internal fun <A : Activity> ActivityScenario<A>.traceMotionFrames(
         Bundle().apply {
             putString("motion_actions_$name", actions.toString())
             putString("motion_frames_$name", samples.toString())
+            putString("motion_phases_$name", phases.toString())
         },
     )
+}
+
+/** Record phases in callback order. Two distinct draws can report the same intended vsync. */
+private fun StringBuilder.appendFramePhases(metrics: FrameMetrics) {
+    append(metrics.getMetric(FrameMetrics.UNKNOWN_DELAY_DURATION)).append(':')
+    append(metrics.getMetric(FrameMetrics.INPUT_HANDLING_DURATION)).append(':')
+    append(metrics.getMetric(FrameMetrics.ANIMATION_DURATION)).append(':')
+    append(metrics.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION)).append(':')
+    append(metrics.getMetric(FrameMetrics.DRAW_DURATION)).append(':')
+    append(metrics.getMetric(FrameMetrics.SYNC_DURATION)).append(':')
+    append(metrics.getMetric(FrameMetrics.COMMAND_ISSUE_DURATION)).append(':')
+    append(metrics.getMetric(FrameMetrics.SWAP_BUFFERS_DURATION)).append(':')
+    append(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) metrics.getMetric(FrameMetrics.GPU_DURATION) else -1L)
+    append(',')
 }

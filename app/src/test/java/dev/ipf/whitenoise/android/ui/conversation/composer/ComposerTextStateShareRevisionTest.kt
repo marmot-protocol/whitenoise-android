@@ -82,7 +82,7 @@ class ComposerTextStateShareRevisionTest {
             val appliedShareRevision =
                 rememberComposerShareRevision(
                     externalRevision = externalShareRevision,
-                    editingMessageId = editingMessageId,
+                    editingMessageId = { editingMessageId },
                 )
             composerState =
                 rememberComposerTextState(

@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.MonotonicFrameClock
+import dev.ipf.whitenoise.android.ui.common.BoundedMotionClock
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
 import kotlin.math.abs
@@ -76,8 +77,9 @@ internal class LazyListConversationScrollWriter(
         )
         val display = coroutineContext[MonotonicFrameClock]
         val distance = abs(index - firstVisibleItemIndex)
-        if (display != null && distance > MAX_ANIMATED_SCROLL_ITEMS && distance <= nearbyWindowRows) {
-            val clock = TailScrollClock(display, WINDOW_STEP_NANOS, WINDOW_EXTENSION_NANOS)
+        val withinWindow = distance in (MAX_ANIMATED_SCROLL_ITEMS + 1)..nearbyWindowRows
+        if (display != null && display !is BoundedMotionClock && withinWindow) {
+            val clock = BoundedMotionClock(display, WINDOW_STEP_NANOS, WINDOW_EXTENSION_NANOS)
             withContext(clock) { listState.animateScrollToItem(index, scrollOffset) }
         } else {
             listState.animateScrollToItem(index, scrollOffset)
@@ -114,7 +116,7 @@ internal class LazyListConversationScrollWriter(
         if (clock == null) {
             animateScrollToItem(index, 0)
         } else {
-            withContext(TailScrollClock(clock)) { animateScrollToItem(index, 0) }
+            withContext(BoundedMotionClock(clock)) { animateScrollToItem(index, 0) }
         }
     }
 
@@ -124,35 +126,5 @@ internal class LazyListConversationScrollWriter(
         // Longer travel exposes more new messages in each spring step. Leave short jumps at display speed.
         const val WINDOW_STEP_NANOS = 17_000_000L
         const val WINDOW_EXTENSION_NANOS = 120_000_000L
-    }
-}
-
-/**
- * The first measurement of a newly exposed message can consume several display frames.
- * Limit the distance the spring catches up in a single draw during its steep initial travel.
- * Only the current reply or newest command sees the adjusted play time. Drags, flings, far snaps
- * and the rest of the window still use their original clock.
- */
-internal class TailScrollClock(
-    private val display: MonotonicFrameClock,
-    private val stepNanos: Long = STEP_NANOS,
-    private val maxExtensionNanos: Long = MAX_EXTENSION_NANOS,
-) : MonotonicFrameClock {
-    private var previous: Long? = null
-    private var skipped = 0L
-
-    override suspend fun <R> withFrameNanos(onFrame: (Long) -> R): R =
-        display.withFrameNanos { time ->
-            val gap = time - (previous ?: time)
-            previous = time
-            // Bound the total extension even on a chronically slow device. A resume must still settle.
-            val excess = (gap - stepNanos).coerceAtLeast(0L)
-            skipped = (skipped + excess).coerceAtMost(maxExtensionNanos)
-            onFrame(time - skipped)
-        }
-
-    private companion object {
-        const val STEP_NANOS = 22_000_000L
-        const val MAX_EXTENSION_NANOS = 96_000_000L
     }
 }

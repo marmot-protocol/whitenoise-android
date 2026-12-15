@@ -12,6 +12,14 @@
         ]
       },
       {
+        "surface": "ConversationMotionHost",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ComposerEditMotion.kt",
+        "anchor": "fun ConversationMotionHost(",
+        "test_ids": [
+          "MSG-007"
+        ]
+      },
+      {
         "surface": "DrawFlight",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ComposerEditMotion.kt",
         "anchor": "fun DrawFlight(",
@@ -44,9 +52,9 @@
         ]
       },
       {
-        "surface": "Continuous bubble motion while the keyboard wakes",
+        "surface": "Edit flight starts from the original message when the destination is ready",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ComposerEditMotion.kt",
-        "anchor": "imeState.editWakeSource(active.source, metrics)",
+        "anchor": "active.preview.awaitEditStart(imeState, readMetrics)",
         "test_ids": [
           "MSG-007"
         ]

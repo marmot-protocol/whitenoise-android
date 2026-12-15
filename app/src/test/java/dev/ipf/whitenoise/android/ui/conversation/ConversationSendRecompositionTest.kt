@@ -16,6 +16,7 @@ import androidx.compose.runtime.tooling.ObservableComposition
 import androidx.compose.runtime.tooling.setObserver
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -228,6 +229,27 @@ class ConversationSendRecompositionTest {
         assertEquals("screen re-run: $counts", 0, counts.exactly(CONVERSATION_SCREEN))
         assertEquals("rows re-run: $counts", 0, counts.of("TimelineRow"))
         assertEquals("bubbles re-run: $counts", 0, counts.of("messages.MessageBubble"))
+    }
+
+    /** Edit and cancel switch the field between the message and draft without rebuilding the conversation. */
+    @Test
+    fun editingAndCancellingRecomposeTheComposerWithoutRecomposingTheScreen() {
+        mountAtLiveTail()
+        val conversation = checkNotNull(controller)
+        val message = conversation.timeline.last().record
+        val editor = composeRule.onNode(hasSetTextAction())
+        editor.assertTextContains("First send")
+        val counts =
+            countCompositions {
+                composeRule.runOnIdle { conversation.beginMessageEdit(message.messageIdHex) }
+                settle(12)
+                editor.assertTextContains(message.plaintext)
+                composeRule.runOnIdle { conversation.cancelMessageEdit() }
+                settle(12)
+                editor.assertTextContains("First send")
+            }
+        assertTrue("composer did not run: $counts", counts.of("composer.ComposerBar") > 0)
+        assertEquals("screen re-run: $counts", 0, counts.exactly(CONVERSATION_SCREEN))
     }
 
     /** Starting a reply rebuilds row callbacks that compare equal, so no unchanged bubble recomposes (#4626). */

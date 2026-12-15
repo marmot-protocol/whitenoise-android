@@ -51,7 +51,7 @@ import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 
 /**
- * Tapping Edit starts both axes together even while a cold keyboard prepares its first inset.
+ * Tapping Edit starts both axes and the menu fade together as the keyboard starts returning.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h640dp-mdpi")
@@ -154,7 +154,7 @@ class ComposerEditStartCoverageTest {
         }
     }
 
-    /** A delayed keyboard must not leave the menu on top or start a flight toward the empty bottom edge. */
+    /** Keep the commands visible but inert until the bubble starts moving toward its real dock. */
     @Test
     fun editPopupWaitsForTheReplacementDrawBeforeGivingUpItsPicture() {
         val ime = mutableStateOf(EditImeMetrics(0, 0, 24, null))
@@ -162,10 +162,11 @@ class ComposerEditStartCoverageTest {
         val commit = popup.tapEditAndHoldCommit()
         composeRule.mainClock.advanceTimeBy(64)
         popup.assertWaitingForCommit()
-        assertEquals(0f, popup.motion.popupChromeAlpha(), 0f)
+        assertEquals(1f, popup.motion.popupChromeAlpha(), 0f)
         composeRule.publishEditMotionState { commit.run() }
         composeRule.mainClock.advanceTimeBy(48)
         popup.assertPreviewRetired()
+        assertEquals(1f, popup.motion.popupChromeAlpha(), 0f)
         assertEquals(0f, popup.motion.handoffProgress, 0f)
         composeRule.publishEditMotionState { ime.value = ime.value.copy(imeTargetBottomPx = 220) }
         var previous = 0f
@@ -322,9 +323,9 @@ class ComposerEditStartCoverageTest {
         composeRule.mainClock.advanceTimeBy(500)
     }
 
-    /** After the chrome fades, a cold keyboard must not leave the bubble parked until the wake timeout. */
+    /** Never start a separate vertical drift or fade while the keyboard destination is unknown. */
     @Test
-    fun coldEditKeepsMovingThroughTheWakeWindowAndFallsBackWhenTheKeyboardNeverAppears() {
+    fun missingKeyboardKeepsTheWholeMenuTogetherThenStartsOneBoundedFallback() {
         val send = ComposerSendMotion()
         val editing = mutableStateOf<String?>(null)
         val frames = mutableListOf<ComposerEditFlightGeometry>()
@@ -341,13 +342,12 @@ class ComposerEditStartCoverageTest {
         }
         composeRule.mainClock.advanceTimeBy(80)
         composeRule.onRoot().captureToImage()
-        var previous = frames.last().bounds.top
+        assertEquals(source.frameBoundsOnScreen, frames.last().bounds)
         repeat(3) {
             composeRule.mainClock.advanceTimeBy(96)
             composeRule.onRoot().captureToImage()
-            val top = frames.last().bounds.top
-            assertTrue("No vertical motion between samples $previous and $top", abs(top - previous) >= 1f)
-            previous = top
+            assertEquals(source.frameBoundsOnScreen, frames.last().bounds)
+            assertEquals("No isolated fade", 1f, motion.popupChromeAlpha(), 0f)
         }
         assertEquals("Still awaiting the keyboard at 368 ms", 0f, motion.handoffProgress, 0f)
         composeRule.mainClock.advanceTimeBy(112)
@@ -379,7 +379,7 @@ class ComposerEditStartCoverageTest {
         assertEquals(0f, motion.handoffProgress, 0f)
         composeRule.onRoot().captureToImage()
         val departure = frames.last().bounds
-        assertTrue("The bubble must keep moving during wake", departure.top > source.frameBoundsOnScreen.top)
+        assertEquals("No vertical lead", source.frameBoundsOnScreen, departure)
         composeRule.publishEditMotionState { dock.intValue = 220 }
         composeRule.mainClock.advanceTimeByFrame()
         val target = checkNotNull(send.sourceSurface?.screenBounds()).translate(0f, -220f)
@@ -430,9 +430,9 @@ class ComposerEditStartCoverageTest {
         assertEquals(destination.top, frames.last().textTarget.top, 1f)
     }
 
-    /** The held dock is a measured destination even while the menu's keyboard is still hidden. */
+    /** A held dock fixes the background, but the new target sets the endpoint before motion starts. */
     @Test
-    fun heldDockStartsAtOnceAndTracksATallerReturningKeyboard() {
+    fun heldDockStartsWithTheReturningKeyboardAndTracksItsTallerTarget() {
         val send = ComposerSendMotion()
         val editing = mutableStateOf<String?>(null)
         val target = mutableIntStateOf(0)
@@ -451,13 +451,18 @@ class ComposerEditStartCoverageTest {
         }
         composeRule.mainClock.advanceTimeBy(48)
         composeRule.onRoot().captureToImage()
-        motion.assertDescentInProgress()
+        assertEquals(source.frameBoundsOnScreen, frames.last().bounds)
+        assertEquals(1f, motion.popupChromeAlpha(), 0f)
         val held = checkNotNull(send.sourceEditor?.screenBounds()).top
         assertEquals(held, frames.last().textTarget.top, 0.5f)
         composeRule.publishEditMotionState { target.intValue = 340 }
         composeRule.mainClock.advanceTimeBy(48)
         composeRule.onRoot().captureToImage()
-        assertTrue("Adapt without snapping", frames.last().textTarget.top in (held - 119f)..(held - 1f))
+        motion.assertDescentInProgress()
+        assertEquals(held - 120f, frames.last().textTarget.top, 0.5f)
+        val targetSurface = checkNotNull(send.sourceSurface?.screenBounds()).translate(0f, -120f)
+        val p = frames.last().progress
+        assertEquals(editFlightBounds(source.frameBoundsOnScreen, targetSurface, p, p), frames.last().bounds)
         composeRule.mainClock.advanceTimeBy(96)
         composeRule.onRoot().captureToImage()
         assertEquals(held - 120f, frames.last().textTarget.top, 0.5f)

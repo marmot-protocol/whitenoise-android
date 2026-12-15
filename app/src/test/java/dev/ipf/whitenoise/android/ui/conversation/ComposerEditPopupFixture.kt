@@ -112,12 +112,14 @@ internal class ComposerEditPopupFixture(
         }
     }
 
-    /** A slow commit may outlive the control fade. Retire both windows on the commit itself. */
+    /** After commit, the host owns the only message while the commands wait for the keyboard. */
     fun assertPreviewRetired() {
-        rule.onAllNodes(isPopup()).assertCountEquals(0)
+        rule.onNodeWithText("Edit").assertDoesNotExist()
+        assertPopupPicture(expectPreview = false)
         rule.runOnIdle {
             assertTrue(flight.preview.isReleased)
-            assertEquals(1, dismissals)
+            assertEquals(0, dismissals)
+            assertEquals(1, activations)
             assertTrue(motion.hidesEditorText)
             assertHostBrightness(1f - EDIT_HANDOFF_SCRIM_ALPHA, expectBubble = true)
         }
@@ -232,7 +234,7 @@ internal class ComposerEditPopupFixture(
     }
 
     /** Count preview ink in the actual popup roots and reject a second scrim in either window. */
-    private fun assertPopupPicture() {
+    private fun assertPopupPicture(expectPreview: Boolean = true) {
         val popups = rule.onAllNodes(isPopup(), useUnmergedTree = true).fetchSemanticsNodes()
         assertEquals(2, popups.size)
         rule.runOnIdle {
@@ -243,7 +245,11 @@ internal class ComposerEditPopupFixture(
                     ink += bitmap.bubblePixels()
                 }
             }
-            assertTrue("The menu lost its preview before commit", ink > 1_000)
+            if (expectPreview) {
+                assertTrue("The menu lost its preview before commit", ink > 1_000)
+            } else {
+                assertEquals("The popup kept a duplicate after commit", 0, ink)
+            }
         }
     }
 

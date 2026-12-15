@@ -510,7 +510,7 @@ internal fun ComposerBar(
             composerImePaneHeightMemory[windowLayout] = rememberedImePaneHeight
         }
     }
-    val composerKeyboardHeight by remember(targetImePaneHeight, rememberedImePaneHeight, currentImePaneHeight) {
+    val composerKeyboardHeight by remember(targetImePaneHeight, windowLayout, currentImePaneHeight) {
         derivedStateOf {
             composerEmojiPaneTargetHeight(currentImePaneHeight(), targetImePaneHeight, rememberedImePaneHeight)
         }

@@ -49,6 +49,18 @@ Verify the keyboard state at the gesture itself. Use a patterned image for zoom
 and pan so a stationary or displaced frame is visible. A paused Compose clock
 can test exact positions but cannot demonstrate real-time smoothness.
 
+Time the interval from touch release to the first visible change. A stationary
+menu while the keyboard wakes counts toward latency. Reject a dimmer or a
+one-axis drift that starts ahead of the message. Check the last line of a long
+message at native size for doubled letters during compaction and Back.
+
+Open both a read chat at the newest message and one with a saved position.
+Compare the first heading and body pixels, then follow the same row through
+settling. Repeat after returning from another task with a focused draft.
+For sends and reactions, follow a real editor or picker to its live destination.
+A fixture with both endpoints always mounted only tests the path between them.
+Match phase durations by callback order. Two callbacks can share a vsync time.
+
 For a requested design review, read the affected code and inspect the relevant
 baseline or capture. For each finding give the screen, state, user consequence,
 and evidence. Separate an observed defect from an open design decision.

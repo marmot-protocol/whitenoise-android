@@ -37,6 +37,9 @@ internal val LocalFocusedMessageBackdrop = compositionLocalOf<FocusedMessageBack
 @Stable
 internal class FocusedMessageBackdrop {
     var owner by mutableStateOf<State<Float>?>(null)
+
+    /** A static popup owns its dim layer while the activity supplies the blur. */
+    var popupScrimOwner by mutableStateOf<State<Float>?>(null)
     val presence: Float get() = owner?.value ?: 0f
 }
 
@@ -86,7 +89,11 @@ internal fun FocusedMessageBackdropLease(
         }
     DisposableEffect(backdrop, presence) {
         backdrop.owner = presence
-        onDispose { if (backdrop.owner === presence) backdrop.owner = null }
+        if (!lift.motionEnabled) backdrop.popupScrimOwner = presence
+        onDispose {
+            if (backdrop.owner === presence) backdrop.owner = null
+            if (backdrop.popupScrimOwner === presence) backdrop.popupScrimOwner = null
+        }
     }
 }
 
@@ -96,7 +103,7 @@ internal fun ConversationScrim(
     backdrop: FocusedMessageBackdrop,
     editMotion: ComposerEditMotion,
 ) {
-    if (backdrop.owner == null) return
+    if (backdrop.owner == null || backdrop.owner === backdrop.popupScrimOwner) return
     val fallback = MaterialTheme.colorScheme.surfaceContainerLowest
     Canvas(Modifier.fillMaxSize()) {
         val color = editMotion.flight?.scrimColor?.takeIf { it.alpha > 0f } ?: fallback
@@ -104,13 +111,26 @@ internal fun ConversationScrim(
     }
 }
 
-/** A popup mounted outside the composer host needs its own dim layer. */
+/** An animated popup outside a composer host uses the separate dim layer. */
 @Composable
 internal fun focusedMessageScrim(lift: FocusedMessageLift): Modifier {
-    // A conversation draws one shared scrim in its own window, including while both windows overlap.
-    if (LocalComposerEditMotion.current != null) return Modifier
+    if (!lift.motionEnabled || LocalComposerEditMotion.current != null) return Modifier
     val color = MaterialTheme.colorScheme.surfaceContainerLowest
     return Modifier.drawBehind {
         if (lift.backdropReady && !lift.handedOff) drawRect(color, alpha = EDIT_HANDOFF_SCRIM_ALPHA)
+    }
+}
+
+/** Draw the static dim layer in the controls' window so the two appear and disappear in the same frame. */
+@Composable
+internal fun focusedMessageFrame(
+    lift: FocusedMessageLift,
+    presence: State<Float>,
+): Modifier {
+    val frame = Modifier.fillMaxSize()
+    if (lift.motionEnabled || !lift.ready) return frame
+    val color = MaterialTheme.colorScheme.surfaceContainerLowest
+    return frame.drawBehind {
+        if (!lift.handedOff && presence.value > 0f) drawRect(color, alpha = EDIT_HANDOFF_SCRIM_ALPHA)
     }
 }

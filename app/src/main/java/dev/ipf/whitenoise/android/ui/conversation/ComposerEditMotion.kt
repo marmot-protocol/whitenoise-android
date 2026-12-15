@@ -35,19 +35,19 @@ import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.style.ResolvedTextDirection
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationScrim
 import dev.ipf.whitenoise.android.ui.conversation.messages.FocusedMessageBackdrop
 import dev.ipf.whitenoise.android.ui.conversation.messages.LocalFocusedMessageBackdrop
 import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.util.lerp as lerpFloat
 
-internal const val COMPOSER_EDIT_MOTION_MILLIS = 180
+internal const val COMPOSER_EDIT_MOTION_MILLIS = 160
 internal const val COMPOSER_EDIT_OVERLAY_TAG = "composer-edit-motion-overlay"
 internal const val EDIT_HANDOFF_SCRIM_ALPHA = 0.88f
 internal const val EDIT_COMPOSER_REVEAL_START = 0.56f
@@ -101,7 +101,6 @@ internal class ComposerEditFlight(
     initialScrimColor: Color = Color.Transparent,
 ) {
     val preview = BubbleFrameHandoff()
-    val menuAlpha = Animatable(1f)
     var fromPopup = false
     var scrimColor by mutableStateOf(initialScrimColor)
 }
@@ -184,8 +183,7 @@ internal class ComposerEditMotion {
         val live = surface
         val state = activeImeState
         val metrics = activeMetricsReader?.invoke()
-        val shifted = if (metrics != null && state != null) state.editWakeSource(original, metrics) else original
-        val source = shifted.frameBoundsOnScreen
+        val source = original.frameBoundsOnScreen
         val lift = if (metrics != null && state != null) state.effectiveLiftPx(metrics, live.top) else 0f
         val target = live.translate(0f, -lift)
         val vertical = state?.verticalProgress(source, target, live, verticalProgress) ?: verticalProgress
@@ -312,13 +310,12 @@ internal class ComposerEditMotion {
     ): Pair<() -> EditImeMetrics, EditFlightImeState> {
         val readMetrics = rememberEditImeMetrics(presentedImeBottom) { imeMetricsProvider?.invoke() }
         val hardwareKeyboard = LocalConfiguration.current.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
-        val travel = with(LocalDensity.current) { EditWakeTravel.toPx() }
         val imeState =
             remember(active) {
                 val metrics = readMetrics()
                 val floatingKeyboard = metrics.imeVisible && !metrics.expectsDockedIme && !metrics.imeStartedRising
                 val shouldCouple = waitForImeRise && !hardwareKeyboard && !floatingKeyboard && !metrics.alreadyDocked
-                EditFlightImeState(imeCoupled = shouldCouple, wakeTravelPx = travel)
+                EditFlightImeState(imeCoupled = shouldCouple)
             }
         return readMetrics to imeState
     }
@@ -393,7 +390,7 @@ private fun DrawScope.drawEditFlightFrame(
     geometryObserver: ((ComposerEditFlightGeometry) -> Unit)?,
 ) {
     val canvasOrigin = imeState.canvasCoordinates?.canvasScreenOrigin() ?: return
-    val source = imeState.editWakeSource(active.source, metrics)
+    val source = active.source
     val resolved = targetCache.resolve(surfaceAnchor, sendMotion, editorViewport, source)
     val liftPx = imeState.effectiveLiftPx(metrics, maxSafeLiftPx = resolved.surface.top)
     val targetSurface = if (liftPx != 0f) resolved.surface.translate(0f, -liftPx) else resolved.surface
@@ -569,3 +566,17 @@ internal fun sameLineWrapping(
                         destination.getLineEnd(line, visibleEnd = true) == source.getLineEnd(line, visibleEnd = true)
                 }
         )
+
+/** Read the edit id here so switching drafts does not rebuild the whole conversation. */
+@Composable
+@Suppress("LongParameterList")
+internal fun ConversationMotionHost(
+    motion: ComposerSendMotion,
+    controller: ConversationController,
+    motionEnabled: Boolean,
+    settingsMotion: ConversationSettingsMotion,
+    chrome: ConversationBarChrome,
+    content: @Composable () -> Unit,
+) {
+    ComposerMotionHost(motion, controller.editingMessageId, motionEnabled, settingsMotion, chrome, content = content)
+}

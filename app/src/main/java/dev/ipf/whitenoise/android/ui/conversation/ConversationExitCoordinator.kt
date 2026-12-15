@@ -81,7 +81,7 @@ internal class ConversationExitCoordinator {
 @Composable
 internal fun rememberConversationExitHandler(
     identity: Any? = Unit,
-    imeIsOpen: Boolean,
+    imeIsOpen: () -> Boolean,
     routeToChatList: () -> Unit,
 ): () -> Unit {
     val focusManager = LocalFocusManager.current
@@ -95,21 +95,27 @@ internal fun rememberConversationExitHandler(
     val currentRouteToChatList = rememberUpdatedState(routeToChatList)
     val coordinator = remember(identity) { ConversationExitCoordinator() }
 
-    LaunchedEffect(coordinator, imeIsOpen, focusManager) {
-        if (!imeIsOpen && coordinator.awaitingImeDismiss) {
-            coordinator.onImeVisibilityChanged(
-                imeIsOpen = false,
-                clearComposerFocus = { focusManager.clearFocus(force = true) },
-                navigate = { currentRouteToChatList.value() },
-            )
+    /** Observe keyboard visibility without subscribing the whole conversation to its edges. */
+    @Composable
+    fun observeImeDismissal() {
+        val open = imeIsOpen()
+        LaunchedEffect(coordinator, open, focusManager) {
+            if (!open && coordinator.awaitingImeDismiss) {
+                coordinator.onImeVisibilityChanged(
+                    imeIsOpen = false,
+                    clearComposerFocus = { focusManager.clearFocus(force = true) },
+                    navigate = { currentRouteToChatList.value() },
+                )
+            }
         }
     }
+    observeImeDismissal()
 
     return remember(coordinator, focusManager) {
         {
             InteractionPerformance.begin(PerformanceInteraction.BACK_TO_LIST)
             coordinator.requestExit(
-                imeIsOpen = currentImeIsOpen.value,
+                imeIsOpen = currentImeIsOpen.value(),
                 hideIme = { imeController.hide(WindowInsetsCompat.Type.ime()) },
                 clearComposerFocus = { focusManager.clearFocus(force = true) },
                 navigate = { currentRouteToChatList.value() },

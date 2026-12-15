@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 
 /** Interpolates horizontal edges by [horizontal] and vertical edges by [vertical] to allow for keyboard clearance. */
@@ -105,36 +104,4 @@ internal fun ComposerEditSurfaceTransform.aroundPill(
         translationX = translationX + offset.x * (scaleX - 1f),
         translationY = translationY + offset.y * (scaleY - 1f),
     )
-}
-
-internal val EditWakeTravel = 16.dp
-
-/**
- * Move the original shell, text and clip as one while the IME wakes. Interpolation removes this offset
- * progressively on the way to the live editor. Keep both endpoints clear of a rising docked keyboard.
- */
-internal fun EditFlightImeState.editWakeSource(
-    source: ComposerEditSource,
-    metrics: EditImeMetrics,
-): ComposerEditSource {
-    val canvas = if (imeCoupled) canvasCoordinates?.screenBounds() else null
-    if (canvas == null) return source
-    val frame = source.frameBoundsOnScreen
-    // Move inward from the nearest edge. The held and measured paths skip this lead entirely.
-    val direction = if (frame.center.y >= canvas.center.y) -1f else 1f
-    val lead = direction * wakeTravelPx * wakeLead.value
-    val offset =
-        if (metrics.usesImeProjection && metrics.imeBottomPx > metrics.navBottomPx) {
-            minOf(lead, canvas.bottom - metrics.imeBottomPx - frame.bottom)
-        } else {
-            lead
-        }
-    return if (offset == 0f) {
-        source
-    } else {
-        source.copy(
-            frameBoundsOnScreen = frame.translate(0f, offset),
-            textBoundsOnScreen = source.textBoundsOnScreen.translate(0f, offset),
-        )
-    }
 }

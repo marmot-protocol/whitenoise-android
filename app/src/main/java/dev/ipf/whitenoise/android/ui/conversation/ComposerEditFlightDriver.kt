@@ -4,7 +4,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
@@ -35,6 +34,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.toSize
 import dev.ipf.whitenoise.android.ui.common.LocalWindowFolds
+import dev.ipf.whitenoise.android.ui.common.withTransitionClock
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
@@ -52,7 +52,7 @@ internal const val EDIT_IME_START_BUDGET_MILLIS = 400L
 private const val EDIT_DOCK_ADJUST_MILLIS = 96
 private const val EDIT_PROJECTION_RELEASE_MILLIS = 110
 private const val EDIT_MAX_SCALED_FLIGHT_MILLIS = 10_000L
-private val EditGlide = CubicBezierEasing(0.25f, 0f, 0.35f, 1f)
+private val EditGlide = CubicBezierEasing(0.28f, 0.14f, 0.56f, 1f)
 
 /** Reads current window geometry across the menu's hand-back of the held inset. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -105,6 +105,10 @@ internal data class EditImeMetrics(
     val expectsDockedIme: Boolean
         get() = hasDockedTarget || (heldImeBottomPx ?: 0) > navBottomPx
 
+    /** The menu may reserve the old keyboard height long before the keyboard starts returning. */
+    val destinationReady: Boolean
+        get() = !usesImeProjection || hasDockedTarget || (heldImeBottomPx == null && (imeVisible || imeStartedRising))
+
     val wakeDetected: Boolean
         get() = hasDockedTarget || imeBottomPx > navBottomPx
 
@@ -148,10 +152,8 @@ internal data class EditImeMetrics(
  */
 internal class EditFlightImeState(
     internal val imeCoupled: Boolean,
-    internal val wakeTravelPx: Float = 0f,
 ) {
     var canvasCoordinates by mutableStateOf<LayoutCoordinates?>(null)
-    val wakeLead = Animatable(0f)
 
     private var aligned by mutableStateOf(!imeCoupled)
 
@@ -271,30 +273,15 @@ internal suspend fun BubbleFrameHandoff.awaitEditStart(
         launch(start = CoroutineStart.UNDISPATCHED) {
             if (state.imeCoupled) {
                 withTimeoutOrNull(EDIT_IME_START_BUDGET_MILLIS) {
-                    snapshotFlow(readMetrics).first { it.expectsDockedIme || it.imeVisible || !it.usesImeProjection }
+                    snapshotFlow(readMetrics).first { it.destinationReady }
                 }
             }
         }
     awaitRelease()
-    if (keyboard.isActive) {
-        // The popup has handed us its picture. Move only while Android has yet to announce
-        // a dock. Cancelling leaves the last drawn offset as the start of the same sweep.
-        val lead =
-            launch {
-                state.wakeLead.animateTo(1f, tween(EDIT_IME_START_BUDGET_MILLIS.toInt(), easing = LinearEasing))
-            }
-        try {
-            keyboard.join()
-        } finally {
-            lead.cancel()
-        }
-    }
+    keyboard.join()
 }
 
-/**
- * The popup and both axes share one short flight. Keyboard delivery can change the landing point,
- * but it cannot delay the start or trigger another flight. The editor takes input throughout settlement.
- */
+/** The popup, text and shell share one short flight. The editor takes input throughout settlement. */
 internal suspend fun runUnifiedEditFlight(
     progress: Animatable<Float, AnimationVector1D>,
     imeState: EditFlightImeState,
@@ -315,7 +302,9 @@ internal suspend fun runUnifiedEditFlight(
             }
         try {
             withTimeoutOrNull(deadline) {
-                progress.animateTo(1f, tween(COMPOSER_EDIT_MOTION_MILLIS, easing = EditGlide))
+                withTransitionClock {
+                    progress.animateTo(1f, tween(COMPOSER_EDIT_MOTION_MILLIS, easing = EditGlide))
+                }
             }
             if (imeState.imeCoupled && !imeState.isProjectionAligned(readMetrics())) {
                 withTimeoutOrNull(scaledMillis(EDIT_IME_SETTLE_TAIL_MILLIS, scale)) {

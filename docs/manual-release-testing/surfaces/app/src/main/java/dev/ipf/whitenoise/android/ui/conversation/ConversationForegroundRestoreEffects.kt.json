@@ -12,6 +12,14 @@
         ]
       },
       {
+        "surface": "CancelRestoreOnInputChange",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationForegroundRestoreEffects.kt",
+        "anchor": "fun CancelRestoreOnInputChange(",
+        "test_ids": [
+          "CON-001"
+        ]
+      },
+      {
         "surface": "ConversationImeReanchorEffect",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationForegroundRestoreEffects.kt",
         "anchor": "fun ConversationImeReanchorEffect(",

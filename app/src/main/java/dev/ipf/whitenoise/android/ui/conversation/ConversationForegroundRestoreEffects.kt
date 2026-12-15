@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
+import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
@@ -419,5 +420,19 @@ private fun restoreConversationComposerFocus(
             focusManager.clearFocus(force = true)
             keyboardController?.hide()
         }
+    }
+}
+
+/** The transcript observes replies, but an edit needs only to cancel pending foreground restoration. */
+@Composable
+@Suppress("FunctionNaming")
+internal fun CancelRestoreOnInputChange(
+    controller: ConversationController,
+    replyTarget: AppMessageRecordFfi?,
+    searchOpen: Boolean,
+    scrollCoordinator: ConversationScrollCoordinator,
+) {
+    LaunchedEffect(controller, controller.editingMessageId, replyTarget, searchOpen) {
+        scrollCoordinator.cancelForegroundRestoreForUserIntent()
     }
 }

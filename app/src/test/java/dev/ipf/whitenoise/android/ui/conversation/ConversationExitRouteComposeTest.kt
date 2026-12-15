@@ -129,7 +129,7 @@ class ConversationExitRouteComposeTest {
                             val exit =
                                 rememberConversationExitHandler(
                                     identity = CHAT_ID,
-                                    imeIsOpen = imeIsOpen(),
+                                    imeIsOpen = imeIsOpen,
                                     routeToChatList = onRouteToChatList,
                                 )
                             Box {

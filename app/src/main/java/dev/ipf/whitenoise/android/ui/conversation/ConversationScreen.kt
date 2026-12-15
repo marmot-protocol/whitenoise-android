@@ -1025,7 +1025,7 @@ internal fun ConversationScreen(
     val exitConversationRoute =
         rememberConversationExitHandler(
             identity = chat.id,
-            imeIsOpen = imeIsOpen,
+            imeIsOpen = { imeIsOpen },
             routeToChatList = onBack,
         )
 
@@ -2075,7 +2075,7 @@ internal fun ConversationScreen(
     val composerShareRevision =
         rememberComposerShareRevision(
             externalRevision = appState.inboundShareRevision,
-            editingMessageId = controller.editingMessageId,
+            editingMessageId = { controller.editingMessageId },
         )
     val composerDictationRevision =
         draftAccountRef?.let {
@@ -2201,9 +2201,7 @@ internal fun ConversationScreen(
             }
         }
     }
-    LaunchedEffect(controller, controller.editingMessageId, controller.replyingTo, navigationState.searchOpen) {
-        scrollCoordinator.cancelForegroundRestoreForUserIntent()
-    }
+    CancelRestoreOnInputChange(controller, controller.replyingTo, navigationState.searchOpen, scrollCoordinator)
 
     // Hoisted from ComposerBar so a tap on the transcript can dismiss the
     // attachment sheet — the composer itself stays interactive while it's open.
@@ -2523,7 +2521,8 @@ internal fun ConversationScreen(
                 ),
         )
     ComposerSendMotionMediaGate(composerSendMotion, mediaViewerSessionState, sendMotionEnabled)
-    ComposerMotionHost(composerSendMotion, controller.editingMessageId, surfaceMotionEnabled, settingsMotion, chrome) {
+
+    ConversationMotionHost(composerSendMotion, controller, surfaceMotionEnabled, settingsMotion, chrome) {
         FocusedMessageScaffold(
             modifier =
                 Modifier

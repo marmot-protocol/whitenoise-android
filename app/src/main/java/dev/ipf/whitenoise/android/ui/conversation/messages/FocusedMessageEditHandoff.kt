@@ -2,7 +2,6 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -133,15 +132,11 @@ internal fun rememberFocusedEditHandoff(
         if (editMotion != null && flight != null) {
             flight.fromPopup = true
             lift.handoffPending = true
-            // Retire controls on the tap while the keyboard and host picture are being prepared.
-            // The selected message keeps its own draw-commit guarantee throughout.
-            scope.launch { flight.menuAlpha.animateTo(0f, tween(EDIT_MENU_FADE_MILLIS)) }
             editMotion.attachHandoffScrim(scrimColor)
             scope.launch {
                 flight.preview.awaitRelease()
                 lift.handoffToOverlay()
-                // The fade and first draw can finish in either order. Retire this window
-                // only once the replacement owns the message and both controls are clear.
+                // Keep the inert controls beside the replacement until its travel clears them.
                 snapshotFlow { editMotion.flight !== flight || editMotion.popupChromeAlpha() <= 0f }.first { it }
                 dismiss.value()
             }
@@ -220,15 +215,10 @@ internal fun editChromeAlpha(
         presence
     }
 
-private const val EDIT_MENU_FADE_MILLIS = 72
 internal const val EDIT_CHROME_EXIT_END = 0.48f
 
-/** Fade the menu in the first half of the same travel, including during keyboard startup. */
-internal fun ComposerEditMotion.popupChromeAlpha(): Float =
-    minOf(
-        flight?.menuAlpha?.value ?: 0f,
-        editChromeAlpha(1f, true, handoffProgress),
-    )
+/** The commands leave with the message, even when the keyboard takes longer to start. */
+internal fun ComposerEditMotion.popupChromeAlpha(): Float = editChromeAlpha(1f, true, handoffProgress)
 
 /** Resolves optional origin-aware click handlers for message actions without inflating [MessageActionMenu]. */
 internal fun messageActionClickAt(
