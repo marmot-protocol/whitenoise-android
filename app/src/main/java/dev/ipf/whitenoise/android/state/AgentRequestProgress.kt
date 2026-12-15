@@ -60,9 +60,10 @@ internal class AgentRequestProgress {
 
     /** Only widen for requests that could have fallen out of the opening snapshot before we subscribed. */
     fun recoverMissingRequests(ids: Set<String>) {
-        modelChanges.values.filter { it.eventId in ids && awaitingMountedModel(it) }.forEach {
-            recentModelTokens.remove(it.target.agent.lowercase())
-        }
+        val missing = modelChanges.values.filter { it.eventId in ids && it.status == AgentModelChangeStatus.Pending }
+        // After EOF the first recovery may have finished before a reply arrived during backoff.
+        if (missing.any { !awaitingMountedModel(it) }) historyRevision += 1L
+        missing.forEach { recentModelTokens.remove(it.target.agent.lowercase()) }
     }
 
     /** Freeze the scope before leaving the UI dispatcher for a native read. */

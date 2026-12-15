@@ -7,6 +7,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import dev.ipf.marmotkit.AgentItemStateFfi
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MessageUpdateFfi
@@ -27,6 +28,7 @@ import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -74,12 +76,13 @@ internal fun ObserveAgentSettlementEvents(
         launch { observeAgentDeliveryFailures(controller, progress, account, group) }
         // A receipt can arrive after the recovery read. Reconnect only while a model is waiting.
         var retry = STREAM_RETRY_MS
-        do {
+        while (true) {
             progress.watchSettlementStream { readSettlementStream(controller, progress, account, group) }
-            if (!progress.hasPendingModelReceipt) break
             delay(retry)
+            // An unrelated request can keep this effect mounted until a later model selection.
+            snapshotFlow { progress.hasPendingModelReceipt }.first { it }
             retry = (retry * 2).coerceAtMost(MAX_STREAM_RETRY_MS)
-        } while (progress.hasPendingModelReceipt)
+        }
     }
 }
 
@@ -90,9 +93,9 @@ private suspend fun readSettlementStream(
     account: String,
     group: String,
 ) {
-    val opening = progress.requestReplay().recentOnly
+    val opening = progress.requestReplay().models.keys
     val kinds = if (opening.isEmpty()) AGENT_SETTLEMENT_KINDS else AGENT_SETTLEMENT_KINDS + AgentItemReader.REQUEST_KIND
-    val limit = if (progress.hasPendingModelReceipt) AGENT_RECENT_SETTLEMENTS else 1u
+    val limit = if (opening.isNotEmpty()) AGENT_RECENT_SETTLEMENTS else 1u
     val stream =
         withContext(NonCancellable) {
             controller.appState.marmotIo {

@@ -68,6 +68,15 @@ class AgentSettlementEffectTest {
         assertEquals(listOf(32u), native.subscriptions)
     }
 
+    /** A burst during backoff can bury the reply after the first recovery already returned empty. */
+    @Test
+    fun reconnectRecoversReceiptBuriedDuringBackoff() {
+        val native = Receipts(disconnect = true, buried = true)
+        observe(native)
+        assertEquals(2, native.reads.count { it == 400u })
+        assertEquals(listOf(32u, 32u), native.subscriptions)
+    }
+
     /** Hold the snapshot until both independent effects have started. */
     private fun observe(
         native: Receipts,
@@ -124,8 +133,8 @@ class AgentSettlementEffectTest {
 
         private fun history(limit: UInt?): List<AppMessageRecordFfi> {
             if (limit == null) return listOf(chat.request)
+            val older = if (buried && release.count == 0L && limit > 32u) listOf(chat.receipt) else emptyList()
             reads.add(limit)
-            val older = if (buried && limit > 32u) listOf(chat.receipt) else emptyList()
             return older + List(32) { chat.row.record }
         }
 
@@ -133,7 +142,7 @@ class AgentSettlementEffectTest {
             limit: UInt,
             kinds: List<*>,
         ): MessagesSubscription {
-            if (subscriptions.isEmpty()) check(chat.request.kind in kinds)
+            check(chat.request.kind in kinds)
             subscriptions.add(limit)
             val eof = disconnect && subscriptions.size == 1
             return ScriptedStream.create(eof) {
