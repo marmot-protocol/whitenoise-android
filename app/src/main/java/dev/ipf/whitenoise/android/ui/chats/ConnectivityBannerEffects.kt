@@ -246,7 +246,10 @@ internal fun ConnectivityEdgeRefreshEffects(
     revalidateOnRelaySample: () -> Unit = revalidateConnectionReadiness,
 ) {
     val host = rememberHostForegroundEpoch()
-    LaunchedEffect(effectOwner, activeAccountRef, runtimeGeneration, foregroundEpoch) {
+    // Keyed on the route too: a foreground that starts offline claims its revalidation when the route
+    // returns while the list is shown. That claim joins the network edge's attempt; left unclaimed, the
+    // next return from Settings or a conversation would start a new attempt and restart catching up.
+    LaunchedEffect(effectOwner, activeAccountRef, runtimeGeneration, foregroundEpoch, hasValidatedInternet) {
         // Returning from a conversation re-enters composition within the same foreground, which this
         // owner, account and runtime already revalidated.
         if (
