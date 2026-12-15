@@ -7,10 +7,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -19,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.offset
 import dev.ipf.whitenoise.android.R
@@ -101,7 +105,7 @@ internal fun MessageSenderNameHeader(
 /**
  * The name with a decorative photo on its first line. The photo shows only when its width leaves the name's wrapped
  * height unchanged, so the header is always exactly as tall as the name alone; otherwise the name lays out as if the
- * photo were absent.
+ * photo were absent and the photo content stays uncomposed so no avatar fetch or URL load starts for a dropped slot.
  */
 @Composable
 @Suppress("FunctionNaming")
@@ -112,9 +116,19 @@ private fun SenderNameWithInlinePhoto(
     modifier: Modifier,
 ) {
     val photoSize = senderNameLineHeight()
+    val photoPlaced = remember { mutableStateOf(false) }
+    val singleLineCandidate = displayName.none { it == '\n' || it == '\r' }
+    val measurePolicy =
+        remember(photoSize, singleLineCandidate) {
+            senderNameWithInlinePhotoMeasurePolicy(
+                photoSize = photoSize,
+                singleLineCandidate = singleLineCandidate,
+                onPhotoPlacement = { placed -> if (photoPlaced.value != placed) photoPlaced.value = placed },
+            )
+        }
     Layout(
         content = {
-            InlinePhotoSlot(leadingPhoto, photoSize)
+            InlinePhotoSlot(leadingPhoto, photoSize, composeContent = { photoPlaced.value })
             EmojiLabel(
                 displayName,
                 style = MaterialTheme.typography.labelMedium,
@@ -123,28 +137,67 @@ private fun SenderNameWithInlinePhoto(
             )
         },
         modifier = modifier,
-    ) { measurables, constraints ->
+        measurePolicy = measurePolicy,
+    )
+}
+
+/**
+ * Measures [SenderNameWithInlinePhoto] with a single-line fast path: when [singleLineCandidate] fits beside the
+ * photo on one line via `maxIntrinsicWidth`, no wrapped-height intrinsic probe runs. Only wrapping names compare
+ * wrapped heights, reusing the full-width measurement when the photo is dropped. [onPhotoPlacement] runs only during
+ * real placement (never during intrinsic queries such as `IntrinsicSize.Max` on reply bubbles).
+ */
+internal fun senderNameWithInlinePhotoMeasurePolicy(
+    photoSize: Dp,
+    singleLineCandidate: Boolean,
+    onPhotoPlacement: (Boolean) -> Unit,
+): MeasurePolicy =
+    MeasurePolicy { measurables, constraints ->
         val (photo, name) = measurables
-        val firstLine = name.minIntrinsicHeight(Constraints.Infinity)
-        val side = minOf(photoSize.roundToPx(), firstLine)
-        val inset = side + Dimens.spaceXs.roundToPx()
+        val maxSide = photoSize.roundToPx()
+        val gap = Dimens.spaceXs.roundToPx()
+        val maxInset = maxSide + gap
         val width = constraints.maxWidth
-        val fits =
-            !constraints.hasBoundedWidth ||
-                (width > inset && name.minIntrinsicHeight(width - inset) == name.minIntrinsicHeight(width))
-        if (fits) {
-            val text = name.measure(constraints.offset(horizontal = -inset))
+        val singleLineFits =
+            singleLineCandidate &&
+                (
+                    !constraints.hasBoundedWidth ||
+                        (width > maxInset && name.maxIntrinsicWidth(Constraints.Infinity) <= width - maxInset)
+                )
+        if (singleLineFits) {
+            val text = name.measure(constraints.offset(horizontal = -maxInset))
+            val side = minOf(maxSide, text.height)
+            val inset = side + gap
             val image = photo.measure(Constraints.fixed(side, side))
-            layout(inset + text.width, text.height) {
-                image.placeRelative(0, (firstLine - side) / 2)
+            layout(constraints.constrainWidth(inset + text.width), text.height) {
+                onPhotoPlacement(true)
+                image.placeRelative(0, (text.height - side) / 2)
                 text.placeRelative(inset, 0)
             }
         } else {
-            val text = name.measure(constraints)
-            layout(text.width, text.height) { text.placeRelative(0, 0) }
+            val firstLine = name.minIntrinsicHeight(Constraints.Infinity)
+            val side = minOf(maxSide, firstLine)
+            val inset = side + gap
+            val fullText = name.measure(constraints)
+            val fits =
+                !constraints.hasBoundedWidth ||
+                    (width > inset && name.minIntrinsicHeight(width - inset) == fullText.height)
+            if (fits) {
+                val text = name.measure(constraints.offset(horizontal = -inset))
+                val image = photo.measure(Constraints.fixed(side, side))
+                layout(constraints.constrainWidth(inset + text.width), text.height) {
+                    onPhotoPlacement(true)
+                    image.placeRelative(0, (firstLine - side) / 2)
+                    text.placeRelative(inset, 0)
+                }
+            } else {
+                layout(fullText.width, fullText.height) {
+                    onPhotoPlacement(false)
+                    fullText.placeRelative(0, 0)
+                }
+            }
         }
     }
-}
 
 /** The photo without semantics of its own: the name already labels the header, so its initial is not read again. */
 @Composable
@@ -152,8 +205,11 @@ private fun SenderNameWithInlinePhoto(
 private fun InlinePhotoSlot(
     leadingPhoto: @Composable (size: Dp) -> Unit,
     size: Dp,
+    composeContent: () -> Boolean = { true },
 ) {
-    Box(Modifier.testTag(SENDER_INLINE_PHOTO_TEST_TAG).clearAndSetSemantics {}) { leadingPhoto(size) }
+    Box(Modifier.testTag(SENDER_INLINE_PHOTO_TEST_TAG).clearAndSetSemantics {}) {
+        if (composeContent()) leadingPhoto(size)
+    }
 }
 
 /** Line height of the sender-name label, so the inline photo is no taller than the name it precedes. */
