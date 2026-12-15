@@ -39,6 +39,7 @@ import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
  * a hidden Read aloud stays in the list.
  */
 internal object HeaderShortcutsEditor : ScopedSettingEditor<List<HeaderShortcut>> {
+    /** Names a shortcut list by its size, including a separate label for an empty list. */
     @Composable
     override fun label(value: List<HeaderShortcut>): String =
         if (value.isEmpty()) {
@@ -47,25 +48,28 @@ internal object HeaderShortcutsEditor : ScopedSettingEditor<List<HeaderShortcut>
             pluralStringResource(R.plurals.header_shortcuts_count, value.size, value.size)
         }
 
+    /** Opens the editor of the selected account or chat. */
     @Composable
     override fun Editor(request: ScopedSettingEditRequest<List<HeaderShortcut>>) {
         HeaderShortcutsDialog(request)
     }
 }
 
+/** Tracks the user's edits and saves a changed choice when the dialog closes. */
 @Composable
 private fun HeaderShortcutsDialog(request: ScopedSettingEditRequest<List<HeaderShortcut>>) {
-    var draft by remember { mutableStateOf(request.explicit) }
+    var draft by remember { mutableStateOf<List<HeaderShortcut>?>(null) }
+    var edited by remember { mutableStateOf(false) }
     val parent = request.parent
-    val shown = draft ?: parent.value
+    val selected = if (edited) draft else request.explicit
+    val shown = selected ?: parent.value
     val defaultLabel = stringResource(R.string.setting_default_value, HEADER_SHORTCUTS.valueLabel(parent.value))
     val defaultSpoken = defaultLabel + ", " + stringResource(settingSourceDescription(parent.source))
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     WhiteNoiseAlertDialog(
         onDismissRequest = {
-            val chosen = draft
             request.onDismiss()
-            if (chosen != request.explicit) request.onSelect(chosen)
+            if (edited && draft != request.explicit) request.onSelect(draft)
         },
         modifier = Modifier.testTag("scoped_setting.${HEADER_SHORTCUTS.key.id}"),
         title = { Text(stringResource(HEADER_SHORTCUTS.title)) },
@@ -73,8 +77,11 @@ private fun HeaderShortcutsDialog(request: ScopedSettingEditRequest<List<HeaderS
             Column(Modifier.fillMaxWidth().fadingVerticalScroll(rememberScrollState())) {
                 WhiteNoiseDialogChoiceRow(
                     title = defaultLabel,
-                    selected = draft == null,
-                    onClick = { draft = null },
+                    selected = selected == null,
+                    onClick = {
+                        draft = null
+                        edited = true
+                    },
                     enabled = acceptsInput,
                     accessibilityLabel = defaultSpoken,
                     trailing = { ScopedSourceIcon(parent.source, muted, Modifier.clearAndSetSemantics {}) },
@@ -84,7 +91,11 @@ private fun HeaderShortcutsDialog(request: ScopedSettingEditRequest<List<HeaderS
                     WhiteNoiseDialogToggleRow(
                         title = stringResource(row.titleRes),
                         checked = shortcut in shown,
-                        onCheckedChange = { draft = (draft ?: parent.value).toggled(shortcut) },
+                        onCheckedChange = {
+                            val current = if (edited) draft else request.explicit
+                            draft = (current ?: parent.value).toggled(shortcut)
+                            edited = true
+                        },
                         modifier = Modifier.testTag("chatHeader.${row.key}"),
                         control = DialogToggleControl.Checkbox,
                         enabled = acceptsInput,
