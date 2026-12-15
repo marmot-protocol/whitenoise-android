@@ -37,6 +37,9 @@ internal class AgentRequestProgress(
     }
 
     private val pending = mutableStateMapOf<String, Pending>()
+
+    // A clock rollback can leave a replaced request ahead of its retry in native history.
+    private val replaced = mutableMapOf<String, Set<String>>()
     private val modelChanges = mutableStateMapOf<String, AgentModelChange>()
 
     // Retry may replace a timed-out model control, but must never reuse it or revive its old row.
@@ -233,8 +236,15 @@ internal class AgentRequestProgress(
     ) {
         val request = pending[rowId] ?: return
         when {
-            admission != null -> pending[rowId] = admitted(rowId, request.agent, admission)
-            request.retryOf != null -> pending[rowId] = Pending(request.agent, request.retryOf, noResponse = true)
+            admission != null -> {
+                request.retryOf?.let { replaced[rowId] = replaced[rowId].orEmpty() + it.eventId }
+                pending[rowId] = admitted(rowId, request.agent, admission)
+            }
+            request.retryOf != null -> {
+                pending[rowId] = Pending(request.agent, request.retryOf, noResponse = true)
+                // The observed id did not change. Recheck for a rejection while the retry was sending.
+                historyRevision += 1L
+            }
             else -> pending.remove(rowId)
         }
     }
@@ -242,8 +252,13 @@ internal class AgentRequestProgress(
     /** Keep the event for late replies even after the user can try again. */
     fun noResponse(rowId: String): Boolean = pending[rowId]?.noResponse == true
 
-    /** A retry must not reuse the previous event, even if the wall clock changed. */
-    fun expiredId(rowId: String): String? = pending[rowId]?.expired?.eventId
+    /** Share one snapshot of obsolete event ids between native admission and history restoration. */
+    fun excludedAdmissionIds(rowId: String): Set<String> =
+        buildSet {
+            addAll(replaced[rowId].orEmpty())
+            retiredModelAdmission(rowId)?.let(::add)
+            pending[rowId]?.expired?.eventId?.let(::add)
+        }
 
     /** The model picker owns its own timeout and requires explicit recovery. */
     private fun admitted(
@@ -282,6 +297,7 @@ internal class AgentRequestProgress(
     /** Forgets every request and bumps [historyRevision] so history reads started before the clear are discarded. */
     fun clear() {
         pending.clear()
+        replaced.clear()
         modelChanges.clear()
         unaddressedAnswerAgents.clear()
         retiredModelAdmissions.clear()
@@ -306,7 +322,7 @@ internal class AgentRequestProgress(
             if (target.rowId !in pending) {
                 history
                     .outstanding(target)
-                    ?.takeUnless { it.eventId == retiredModelAdmission(target.rowId) }
+                    ?.takeUnless { it.eventId in excludedAdmissionIds(target.rowId) }
                     ?.let { pending[target.rowId] = admitted(target.rowId, target.agent, it) }
             }
         }

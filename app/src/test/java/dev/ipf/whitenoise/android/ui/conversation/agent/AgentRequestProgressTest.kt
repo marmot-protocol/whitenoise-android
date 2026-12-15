@@ -151,7 +151,7 @@ class AgentRequestProgressTest {
         assertFalse(progress.hasPendingDeliveries)
         assertTrue(progress.hasAdmittedRequests)
         val history = AgentNativeRequestHistory(listOf(request))
-        assertNull(history.reusableRequest(target, retired = null, expired = null))
+        assertNull(history.reusableRequest(target, emptySet()))
         progress.confirm(target.agent, sequenceOf(request.messageIdHex))
         assertFalse(progress.noResponse(target.rowId))
     }
@@ -247,11 +247,11 @@ class AgentRequestProgressTest {
         progress.reconcileHistory(history, listOf(target), progress.historyRevision)
         now = AGENT_REPLY_TIMEOUT_MILLIS
         progress.expireRequests()
-        assertEquals(request.messageIdHex, history.reusableRequest(target, null, null)?.eventId)
+        assertEquals(request.messageIdHex, history.reusableRequest(target, emptySet())?.eventId)
         repeat(2) {
             progress.begin(row, target.agent)
             assertEquals(AgentRequestStatus.Sending, progress.status(row))
-            assertNull(history.reusableRequest(target, null, progress.expiredId(row)))
+            assertNull(history.reusableRequest(target, progress.excludedAdmissionIds(row)))
             progress.completeAdmission(row, null)
             assertTrue(progress.noResponse(row))
             progress.reconcileHistory(history, listOf(target), progress.historyRevision)
@@ -279,8 +279,46 @@ class AgentRequestProgressTest {
         progress.completeAdmission("turn", null)
         assertEquals(AgentRequestStatus.Idle, progress.status("turn"))
         assertFalse(progress.noResponse("turn"))
-        assertNull(progress.expiredId("turn"))
+        assertTrue(progress.excludedAdmissionIds("turn").isEmpty())
         assertFalse(progress.hasAdmittedRequests)
+    }
+
+    /** A retry can be rejected after admission with an earlier wall-clock timestamp than its predecessor. */
+    @Test
+    fun rejectedReplacementDoesNotReviveTheOlderRequest() {
+        val (target, request) = approvalRequest(recordedAt = (System.currentTimeMillis() / 1000L).toULong())
+        val row = target.rowId
+        val rejected = request.copy(messageIdHex = "second", recordedAt = request.recordedAt - 1uL, invalidated = true)
+        val history = AgentNativeRequestHistory(listOf(request, rejected))
+        var now = 0L
+        val progress = AgentRequestProgress { now }
+        progress.begin(row, target.agent)
+        progress.completeAdmission(row, AgentRequestAdmission(request.messageIdHex))
+        now = AGENT_REPLY_TIMEOUT_MILLIS
+        progress.expireRequests()
+        progress.begin(row, target.agent)
+        progress.completeAdmission(row, AgentRequestAdmission(rejected.messageIdHex))
+        assertTrue(progress.reconcileHistory(history, listOf(target), progress.historyRevision))
+        assertEquals(AgentRequestStatus.Idle, progress.status(row))
+        assertNull(history.reusableRequest(target, progress.excludedAdmissionIds(row)))
+        progress.clear()
+        assertTrue(progress.excludedAdmissionIds(row).isEmpty())
+    }
+
+    /** A failed send must reread native history even if its fallback has the same id as before the tap. */
+    @Test
+    fun failedRetryRefreshesTheOriginalDeliveryStatus() {
+        val (target, request) = approvalRequest(recordedAt = 1uL)
+        val progress = AgentRequestProgress { 0L }
+        val targets = listOf(target)
+        progress.reconcileHistory(AgentNativeRequestHistory(listOf(request)), targets, progress.historyRevision)
+        val before = progress.historyRevision
+        progress.begin(target.rowId, target.agent)
+        progress.completeAdmission(target.rowId, null)
+        assertTrue(progress.historyRevision > before)
+        val history = AgentNativeRequestHistory(listOf(request.copy(invalidated = true)))
+        assertTrue(progress.reconcileHistory(history, targets, progress.historyRevision))
+        assertFalse(progress.noResponse(target.rowId))
     }
 
     /** One early wake must still release Stop without waiting for a resume or any other state change. */
@@ -328,8 +366,8 @@ class AgentRequestProgressTest {
         )
         assertEquals(AgentRequestStatus.AwaitingAgent, progress.status(target.rowId))
         val history = AgentNativeRequestHistory(listOf(request))
-        assertEquals(request.messageIdHex, history.reusableRequest(target, null, null)?.eventId)
-        assertNull(history.reusableRequest(target, null, request.messageIdHex))
+        assertEquals(request.messageIdHex, history.reusableRequest(target, emptySet())?.eventId)
+        assertNull(history.reusableRequest(target, setOf(request.messageIdHex)))
         val oldReadRevision = progress.historyRevision
         val settledHistory = AgentNativeRequestHistory(listOf(request, settlement))
         progress.reconcileHistory(settledHistory, listOf(target), oldReadRevision)

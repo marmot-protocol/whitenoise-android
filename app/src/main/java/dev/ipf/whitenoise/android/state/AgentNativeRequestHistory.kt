@@ -63,12 +63,8 @@ internal class AgentNativeRequestHistory(
     /** Deduplicate a tap against an active wait only. A retry must get a new event and token. */
     fun reusableRequest(
         target: AgentRequestTarget,
-        retired: String?,
-        expired: String?,
-    ): AgentRequestAdmission? =
-        outstanding(target)?.takeUnless {
-            it.eventId == retired || it.eventId == expired || it.remainingMillis() == 0L
-        }
+        excluded: Set<String>,
+    ): AgentRequestAdmission? = outstanding(target)?.takeUnless { it.eventId in excluded || it.remainingMillis() == 0L }
 
     /** The newest unsettled, valid request this device sent for [target], or null when none is waiting. */
     fun outstanding(target: AgentRequestTarget): AgentRequestAdmission? =
