@@ -157,9 +157,10 @@ class ScopedSettingsMigrationTest {
                 )
             val store = store()
 
-            store.migrate(refreshedDuringDecode, listOf(alice)) {
-                if (listCurrent) listOf(alice) else emptyList()
-            }.getOrThrow()
+            store
+                .migrate(refreshedDuringDecode, listOf(alice)) {
+                    if (listCurrent) listOf(alice) else emptyList()
+                }.getOrThrow()
 
             assertFalse(store.migrated(migration, SettingScope.Account(alice)))
             assertTrue(preferences.contains(legacyKey))
@@ -184,12 +185,15 @@ class ScopedSettingsMigrationTest {
             legacy(legacyKey to true)
             var listCurrent = true
 
-            store.migrate(migration, owners) {
-                if (listCurrent) owners.also { listCurrent = false } else emptyList()
-            }.getOrThrow()
+            store
+                .migrate(migration, owners) {
+                    if (listCurrent) owners.also { listCurrent = false } else emptyList()
+                }.getOrThrow()
 
             assertFalse(preferences.contains(legacyKey))
-            owners.forEach { assertEquals(true, store.explicit(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Chat(it, "g1"))) }
+            owners.forEach { owner ->
+                assertEquals(true, store.explicit(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Chat(owner, "g1")))
+            }
             assertFalse(store.migrated(migration, SettingScope.Account(twin)))
 
             store.migrate(migration, owners).getOrThrow()

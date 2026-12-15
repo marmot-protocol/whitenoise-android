@@ -146,15 +146,14 @@ class AccountResidueScopedSettingsTest {
     private fun appState(
         preferences: SharedPreferences? = null,
         accounts: List<AccountSummaryFfi> = listOf(account(LEAVING), account(STAYING)),
-    ) =
-        WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore.forContext(context),
-            accountIdHexResolver = { null },
-            accounts = accounts,
-            activeAccountRef = LEAVING,
-            preferences = preferences,
-        )
+    ) = WhiteNoiseAppState(
+        context = context,
+        draftStore = DraftStore.forContext(context),
+        accountIdHexResolver = { null },
+        accounts = accounts,
+        activeAccountRef = LEAVING,
+        preferences = preferences,
+    )
 
     /** A loaded, running account named [label]. */
     private fun account(label: String) = StateRecords.accountSummary(label, accountId(label))

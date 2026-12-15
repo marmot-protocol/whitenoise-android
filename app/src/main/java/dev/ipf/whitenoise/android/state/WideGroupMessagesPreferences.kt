@@ -81,8 +81,10 @@ internal object WideGroupMessagesPreferences {
     ): Set<String> = normalizedLowerHex(groupIdHex)?.let { setOf("$CHAT_KEY_PREFIX${label.trim()}:$it") }.orEmpty()
 
     /** The group of a legacy chat key written for trimmed label [account], or null for any other key. */
-    private fun legacyChatGroup(legacy: String, account: String): String? =
-        legacy.takeIf { legacyChatAccount(it) == account }?.substringAfterLast(':')
+    private fun legacyChatGroup(
+        legacy: String,
+        account: String,
+    ): String? = legacy.takeIf { legacyChatAccount(it) == account }?.substringAfterLast(':')
 
     /** Extracts the historical trimmed label from a legacy chat key. */
     private fun legacyChatAccount(legacy: String): String? =

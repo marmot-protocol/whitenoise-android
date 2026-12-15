@@ -6,20 +6,12 @@ import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 
-/** Legacy preference families each registered scoped setting imports once, keyed by setting ID. */
-private val SCOPED_SETTINGS_MIGRATIONS: Map<String, ScopedSettingsMigration> =
-    SCOPED_SETTINGS.mapNotNull { spec -> spec.migration?.let { spec.key.id to it } }.toMap()
-
-/** Whether [key] needs the scoped store's atomic legacy cleanup. */
-internal fun isScopedLegacyAccountKey(key: String): Boolean =
-    SCOPED_SETTINGS_MIGRATIONS.values.any { it.legacyAccountLabel(key) != null }
-
 /** The scoped settings owner of loaded account [accountRef], or null before the account list holds it. */
 internal fun WhiteNoiseAppState.settingOwner(accountRef: String? = activeAccountRef): SettingOwner? =
     accountRef?.let { label -> accounts.firstOrNull { it.label == label } }?.let(::settingOwnerOf)
 
 /** The scoped settings owners of every loaded account, in one stable order so memoized imports key on the set. */
-private fun WhiteNoiseAppState.owners(): List<SettingOwner> =
+internal fun WhiteNoiseAppState.scopedSettingOwners(): List<SettingOwner> =
     accounts.mapNotNull(::settingOwnerOf).distinct().sortedWith(compareBy({ it.label }, { it.accountIdHex }))
 
 /** Whether [owner] is still a loaded account; Sign Out & Wipe and list retention drop it before their cleanup. */
@@ -57,7 +49,7 @@ private fun <T : Any> WhiteNoiseAppState.legacyValue(
     if (scope is SettingScope.Account || view.migrated(migration, importedAt)) return null
     val import =
         when (scope) {
-            is SettingScope.Chat -> view.ownerImport(migration, scope.owner, owners())
+            is SettingScope.Chat -> view.ownerImport(migration, scope.owner, scopedSettingOwners())
             else -> migration.device(view.legacy)
         }
     return import.values[ScopedPreferenceKey.encode(scope, key.id)]?.let(key.codec::decode)
@@ -68,8 +60,8 @@ private fun <T : Any> WhiteNoiseAppState.legacyValue(
  * so a removed account gets nothing written back and aliases are checked against the same account list.
  */
 internal suspend fun WhiteNoiseAppState.migrateScopedSettings(
-    owners: List<SettingOwner> = owners(),
-    currentOwners: () -> List<SettingOwner> = this::owners,
+    owners: List<SettingOwner> = scopedSettingOwners(),
+    currentOwners: () -> List<SettingOwner> = this::scopedSettingOwners,
 ): Result<Unit> =
     SCOPED_SETTINGS_MIGRATIONS.values
         .map { scopedSettings.migrate(it, owners, currentOwners) }
@@ -86,19 +78,10 @@ internal fun WhiteNoiseAppState.scheduleScopedSettingsMigration(
     mutationsScope.launch {
         if (!accountListLifetime.isCurrent(accountListToken)) return@launch
         migrateScopedSettings(accounts.mapNotNull(::settingOwnerOf)) {
-            owners().takeIf { accountListLifetime.isCurrent(accountListToken) }.orEmpty()
+            scopedSettingOwners().takeIf { accountListLifetime.isCurrent(accountListToken) }.orEmpty()
         }
     }
 }
-
-/**
- * Removes the scoped values and the raw legacy keys of every owner [match] accepts. This suspends on the host
- * preference lock, so retention passes its account-list check as [current] instead of holding a monitor.
- */
-internal suspend fun WhiteNoiseAppState.removeScopedSettings(
-    match: AccountResidueMatch,
-    current: () -> Boolean = { true },
-): Result<Unit> = scopedSettings.removeOwners(match, SCOPED_SETTINGS_MIGRATIONS.values, current, this::owners)
 
 /**
  * Stores [value] for [key] at [at], or clears it to inherit again when null. Pending legacy imports run first, so a

@@ -113,10 +113,15 @@ class WideGroupMessagesPreferencesTest {
             val saves =
                 listOf(true, false).map { value ->
                     async(start = CoroutineStart.UNDISPATCHED) {
-                        order.withLock { state.saveSetting(WIDE_GROUP_MESSAGES_SETTING, chat, value).getOrThrow() }
+                        order.withLock {
+                            state.saveSetting(WIDE_GROUP_MESSAGES_SETTING, chat, value).getOrThrow()
+                        }
                     }
                 }
-            val removal = async(start = CoroutineStart.UNDISPATCHED) { state.removeChatSettings("account-a", "group-1") }
+            val removal =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    state.removeChatSettings("account-a", "group-1")
+                }
             try {
                 assertNull(withTimeoutOrNull(1_000) { removal.await() })
             } finally {
