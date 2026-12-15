@@ -49,7 +49,7 @@
       {
         "surface": "Cancel restores the draft and selection as the Edit chip disappears",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerTextState.kt",
-        "anchor": "fun cancelEdit(",
+        "anchor": "fun ComposerTextState.cancelEdit(",
         "test_ids": [
           "MSG-007"
         ]
