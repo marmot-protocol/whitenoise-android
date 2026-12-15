@@ -7,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -587,6 +588,75 @@ class ChatListConnectivityLifecycleTest {
         assertNull(fixture.owner.pendingRecovery)
     }
 
+    /**
+     * A foreground that starts offline claims its revalidation when the route returns while the list is shown. That
+     * claim joins the network edge's attempt, so a later return from Settings starts no new attempt and the reconnect
+     * keeps catching up until its first cap deadline.
+     */
+    @Test fun routeReturningWhileTheListIsShownClaimsTheForegroundRevalidation() {
+        val fixture = RecoveryFixture(edgeEffects = true)
+        fixture.startOffline()
+        composeRule.runOnUiThread { fixture.setNetwork(true) }
+        composeRule.waitForIdle()
+        val attempt = fixture.owner.state.evidenceEpoch
+        assertEquals("the network edge and the foreground claim share one attempt", 1, fixture.catchUpRequests)
+        assertEquals(1, fixture.foregroundRevalidations)
+        assertEquals(ChatListConnectionPhase.Attempting, fixture.owner.state.phase)
+
+        // The cap starts while the list first renders catching up, somewhere inside this window.
+        val earliestStart = SystemClock.uptimeMillis()
+        composeRule.runOnUiThread {
+            fixture.pendingCatchUps.removeFirst().complete(AccountCatchUpResult(AccountCatchUpOutcome.Succeeded))
+        }
+        composeRule.waitForIdle()
+        val latestStart = SystemClock.uptimeMillis()
+        composeRule.runOnUiThread { fixture.takeRead().complete(recoveryStatus(catchingUp = false)) }
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread { fixture.takeRead().complete(recoveryStatus(catchingUp = true)) }
+        composeRule.waitForIdle()
+        fixture.assertCatchingUp()
+
+        repeat(2) {
+            composeRule.runOnUiThread { fixture.listShown = false }
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread { fixture.listShown = true }
+            composeRule.waitForIdle()
+            fixture.assertCatchingUp()
+        }
+        assertEquals("returning to the list is not a resume", 1, fixture.foregroundRevalidations)
+        assertEquals("returning to the list keeps the attempt", attempt, fixture.owner.state.evidenceEpoch)
+        assertEquals(1, fixture.catchUpRequests)
+
+        idleMainLooperUntil(earliestStart + CHAT_LIST_CATCHING_UP_CAP_MS - 1L)
+        assertNull(fixture.owner.catchingUpCapReached)
+        idleMainLooperUntil(latestStart + CHAT_LIST_CATCHING_UP_CAP_MS)
+        assertEquals("the cap fires at its original deadline", attempt, fixture.owner.catchingUpCapReached)
+    }
+
+    /**
+     * When the route returns while the list is away, no edge reaches the list, so returning to it is the
+     * foreground's only revalidation: it runs once, and a second return does not repeat it.
+     */
+    @Test fun routeReturningWhileTheListIsAwayRevalidatesOnceOnReturn() {
+        val fixture = RecoveryFixture(edgeEffects = true)
+        fixture.startOffline()
+        composeRule.runOnUiThread { fixture.listShown = false }
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread { fixture.setNetwork(true) }
+        composeRule.waitForIdle()
+        assertEquals(0, fixture.catchUpRequests)
+
+        repeat(2) {
+            composeRule.runOnUiThread { fixture.listShown = true }
+            composeRule.waitForIdle()
+            assertEquals(1, fixture.foregroundRevalidations)
+            assertEquals(1, fixture.catchUpRequests)
+            assertEquals(ChatListConnectionPhase.Validating, fixture.owner.state.phase)
+            composeRule.runOnUiThread { fixture.listShown = false }
+            composeRule.waitForIdle()
+        }
+    }
+
     /** Runs main-thread work, such as the connection owner's timers, that is due by [uptimeMillis]. */
     private fun idleMainLooperUntil(uptimeMillis: Long) {
         val remaining = uptimeMillis - SystemClock.uptimeMillis()
@@ -594,8 +664,16 @@ class ChatListConnectivityLifecycleTest {
     }
 
     /** A real readiness owner and recovery status reader behind the production banner presentation. */
-    private inner class RecoveryFixture {
+    private inner class RecoveryFixture(
+        private val edgeEffects: Boolean = false,
+    ) {
         var online by mutableStateOf(true)
+        private val signals = MutableStateFlow(signalsFor(true))
+        var foregroundRevalidations = 0
+            private set
+
+        /** With [edgeEffects], each catch-up runs until the test completes it, oldest first. */
+        val pendingCatchUps = ArrayDeque<CompletableDeferred<AccountCatchUpResult>>()
         var accountRef by mutableStateOf(ACCOUNT)
         var listShown by mutableStateOf(true)
         var catchUpRequests = 0
@@ -612,7 +690,11 @@ class ChatListConnectivityLifecycleTest {
                 hasValidatedInternet = { online },
                 launchCatchUpRequest = {
                     catchUpRequests += 1
-                    CompletableDeferred(AccountCatchUpResult(AccountCatchUpOutcome.Succeeded))
+                    if (edgeEffects) {
+                        CompletableDeferred<AccountCatchUpResult>().also(pendingCatchUps::addLast)
+                    } else {
+                        CompletableDeferred(AccountCatchUpResult(AccountCatchUpOutcome.Succeeded))
+                    }
                 },
                 hasCurrentSubscriptions = { true },
             )
@@ -636,6 +718,7 @@ class ChatListConnectivityLifecycleTest {
         @Composable
         @Suppress("FunctionNaming")
         private fun Banner(account: String) {
+            if (edgeEffects) EdgeEffects(account)
             val target =
                 connectivityBannerTarget(
                     hasValidatedInternet = online,
@@ -658,6 +741,53 @@ class ChatListConnectivityLifecycleTest {
                 ).displayed
             SideEffect { renderedStates.add(displayed) }
             WhiteNoiseTheme { ChatListInlineConnectivityIndicator(displayed) }
+        }
+
+        /** The production network and foreground edges, wired to [owner] as the chat list wires them. */
+        @Composable
+        @Suppress("FunctionNaming")
+        private fun EdgeEffects(account: String) {
+            val signal by signals.collectAsState()
+            ActiveNetworkRefreshEffect(owner, account, RUNTIME_GENERATION, signals) { available ->
+                if (available) {
+                    owner.refresh(presentAttempt = true)
+                } else {
+                    owner.invalidate(PerformancePhase.CONNECTION_NETWORK_LOST)
+                }
+            }
+            ConnectivityEdgeRefreshEffects(
+                effectOwner = owner,
+                activeAccountRef = account,
+                runtimeGeneration = RUNTIME_GENERATION,
+                hasValidatedInternet = signal.hasAppNetwork,
+                relaysConnected = signal.relaysConnected,
+                foregroundEpoch = rememberConnectivityForegroundEpoch(),
+                revalidateConnectionReadiness = { error("explicit sources must be used") },
+                revalidateOnForeground = {
+                    foregroundRevalidations += 1
+                    owner.refresh(presentAttempt = false, source = PerformancePhase.CONNECTION_FOREGROUND)
+                },
+                revalidateOnRelaySample = { error("relays read connected whenever the route is up") },
+            )
+        }
+
+        /** Moves the route and the signal the edges read together, as the connectivity owner publishes them. */
+        fun setNetwork(available: Boolean) {
+            online = available
+            signals.value = signalsFor(available)
+        }
+
+        /** Mounts the list in a foreground that starts offline, with a session the network loss invalidated. */
+        fun startOffline() {
+            setNetwork(false)
+            composeRule.setContent { Content() }
+            composeRule.runOnUiThread {
+                owner.beginSessionAttempt(ACCOUNT, bindEpoch = 1L)
+                owner.invalidate(PerformancePhase.CONNECTION_NETWORK_LOST)
+            }
+            composeRule.waitForIdle()
+            assertEquals(ConnectivityBannerState.Offline, renderedStates.last())
+            assertEquals("an offline foreground cannot revalidate", 0, foregroundRevalidations)
         }
 
         /** Starts a session attempt, lets the list show Connecting, then proves the connection with a live update. */
@@ -719,6 +849,9 @@ class ChatListConnectivityLifecycleTest {
             assertEquals(ConnectivityBannerState.Hidden, renderedStates.last())
         }
     }
+
+    private fun signalsFor(available: Boolean) =
+        ConnectivitySignals(hasValidatedInternet = available, relaysConnected = available, hasActiveNetwork = available)
 
     private fun recoveryStatus(catchingUp: Boolean): AccountRecoveryStatusFfi {
         val groups = if (catchingUp) listOf("abcdef01") else emptyList()
