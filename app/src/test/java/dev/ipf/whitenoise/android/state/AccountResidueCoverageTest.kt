@@ -132,6 +132,7 @@ class AccountResidueCoverageTest {
             "state/AttachmentInstallerHandoffRecordStore.kt|fileName" to
                 "callers' constant names or the declared default",
             "state/KeystoreSecureStore.kt|fileName" to "the encrypted store's backing file, named by each caller",
+            "state/ScopedSettingsMigration.kt|it" to "a migration's legacy file, named by its own constant",
         )
 
     /**

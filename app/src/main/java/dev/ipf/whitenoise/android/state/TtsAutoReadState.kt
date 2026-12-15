@@ -1,6 +1,9 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.R
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -50,11 +53,12 @@ internal fun WhiteNoiseAppState.toggleTtsAutoReadInChat(
 
 /**
  * After every committed auto-read change, from any screen or import, revokes pending auto-read and stops owned
- * auto-read speech in a chat that no longer reads aloud.
+ * auto-read speech in a chat that no longer reads aloud. The watcher lives as long as the app state in its own scope,
+ * so waiting for [WhiteNoiseAppState.mutationsScope]'s work to finish never waits for it.
  */
 internal fun WhiteNoiseAppState.watchTtsAutoReadChanges() {
     val suffix = ":${TTS_AUTO_READ_SETTING.id}"
-    mutationsScope.launch {
+    CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).launch {
         scopedSettings.values
             .map { values -> values.filterKeys { it.endsWith(suffix) } }
             .distinctUntilChanged()
