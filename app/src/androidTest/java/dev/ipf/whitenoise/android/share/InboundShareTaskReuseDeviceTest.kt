@@ -17,6 +17,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
+import dev.ipf.marmotkit.BlockListSnapshotFfi
+import dev.ipf.marmotkit.BlockedUserFfi
+import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListRowActionsFfi
 import dev.ipf.marmotkit.ConversationPresentationFfi
 import dev.ipf.marmotkit.PresentationResolutionFfi
@@ -36,8 +39,10 @@ import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.WarmResumeRenderedSurface
 import dev.ipf.whitenoise.android.state.WarmResumeTrace
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.memberRecordsFromIds
 import dev.ipf.whitenoise.android.state.notificationChatListRow
 import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
 import dev.ipf.whitenoise.android.ui.navigation.StagedShareOpenEffect
@@ -62,42 +67,60 @@ class InboundShareTaskReuseDeviceTest {
     @get:Rule
     val composeRule = createEmptyComposeRule()
 
-    /** The staged picker handoff opens its first chat exactly once without adding it to the retained list. */
+    /** The staged picker handoff resolves its first DM peer and opens once without adding it to the retained list. */
     @Test
-    fun stagedPickerOpensAnOlderChatOutsideTheLoadedWindow() {
+    fun stagedPickerOpensAnOlderChatOutsideTheLoadedWindow() = verifyStagedDm(blocked = false)
+
+    @Test
+    fun stagedPickerRejectsAPeerBlockedByTheFirstSnapshot() = verifyStagedDm(blocked = true)
+
+    private fun verifyStagedDm(blocked: Boolean) {
         val account = ConversationTimelineTestIds.ACCOUNT_REF
         val target = presentedShareTarget()
         val group = target.row.groupIdHex
-        val opened = CopyOnWriteArrayList<String>()
-        val app =
-            conversationTimelineTestAppState(
-                ScriptedConversationLiveSubscriptions(emptyList(), conversationTimelineTestGroup()).subscriptions,
-            )
-        app.liveSubscriptionOverrides.chatList =
-            ChatListLiveSubscriptions(
-                openChatListWindow = { _, _ -> error("The retained window is already loaded") },
-                openChats = { _, _ -> error("The retained window is already loaded") },
-                presentedRowByGroup = { owner, id -> target.takeIf { owner == account && id == group } },
-            )
+        val peer = "bc".repeat(32)
+        val opened = CopyOnWriteArrayList<Pair<String, String?>>()
+        val app = stagedDmApp(target, account)
         val holder = composeRule.runOnUiThread { MainShellStateHolder(app, SavedStateHandle()) }
         val controller =
             composeRule.runOnUiThread {
-                ChatsController(app, account) { _, _ -> emptyList() }.apply { isLoading = false }
+                ChatsController(app, account) { _, _ ->
+                    val self = ConversationTimelineTestIds.ACCOUNT_ID
+                    memberRecordsFromIds(listOf(self, peer), self)
+                }.apply { isLoading = false }
             }
         try {
             ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
                 scenario.onActivity { activity ->
                     activity.setContent {
-                        StagedShareOpenEffect(app, controller, holder) { opened += it.group.groupIdHex }
+                        StagedShareOpenEffect(app, controller, holder) {
+                            opened += it.group.groupIdHex to it.otherMemberAccount
+                        }
                         LaunchedEffect(Unit) {
                             holder.openAfterStagedShare(app, "device-share", account, listOf(group))
                         }
                     }
                 }
+                composeRule.waitUntil(timeoutMillis = TIMEOUT_MILLIS) {
+                    composeRule.runOnUiThread { controller.hasMemberSnapshot(group) }
+                }
+                composeRule.runOnIdle {
+                    assertTrue(opened.isEmpty())
+                    assertNull(app.toast)
+                    assertEquals(group, holder.pendingStagedShareOpen?.groupIdHex)
+                    val block = BlockedUserFfi(peer, isPrivate = false, createdAtMs = 1L)
+                    val users = if (blocked) listOf(block) else emptyList()
+                    app.runtimeMirrors.blocks.install(BlockListSnapshotFfi(0uL, users), accountRef = account)
+                }
                 composeRule.waitUntil(timeoutMillis = TIMEOUT_MILLIS) { opened.isNotEmpty() || app.toast != null }
                 composeRule.runOnIdle {
-                    assertEquals(listOf(group), opened.toList())
-                    assertNull(app.toast)
+                    if (blocked) {
+                        assertTrue(opened.isEmpty())
+                        assertTrue(app.toast != null)
+                    } else {
+                        assertEquals(listOf(group to peer), opened.toList())
+                        assertNull(app.toast)
+                    }
                     assertNull(holder.pendingStagedShareOpen)
                     assertTrue(controller.forwardTargets().isEmpty())
                 }
@@ -111,8 +134,27 @@ class InboundShareTaskReuseDeviceTest {
         }
     }
 
+    private fun stagedDmApp(
+        target: PresentedChatRowFfi,
+        account: String,
+    ): WhiteNoiseAppState {
+        val app =
+            conversationTimelineTestAppState(
+                ScriptedConversationLiveSubscriptions(emptyList(), conversationTimelineTestGroup()).subscriptions,
+            )
+        app.liveSubscriptionOverrides.chatList =
+            ChatListLiveSubscriptions(
+                openChatListWindow = { _, _ -> error("The retained window is already loaded") },
+                openChats = { _, _ -> error("The retained window is already loaded") },
+                presentedRowByGroup = { owner, id ->
+                    target.takeIf { owner == account && id == target.row.groupIdHex }
+                },
+            )
+        return app
+    }
+
     private fun presentedShareTarget(): PresentedChatRowFfi {
-        val row = notificationChatListRow()
+        val row = notificationChatListRow().copy(groupName = "", conversationKind = ChatConversationKindFfi.DIRECT)
         val fallback = PresentationSourceFfi.GROUP_FALLBACK
         return PresentedChatRowFfi(
             row = row,

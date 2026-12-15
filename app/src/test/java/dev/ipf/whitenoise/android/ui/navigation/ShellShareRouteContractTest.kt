@@ -349,6 +349,21 @@ class ShellShareRouteContractTest {
         }
     }
 
+    /** A changed window invalidates the first read, even when the selected chat is still eligible. */
+    @Test fun unrelatedWindowChangeRetriesOnlyThePendingOpen() {
+        withDelayedOpen { fixture, holder, release ->
+            composeRule.runOnIdle {
+                val app = fixture.appState
+                val chats = requireNotNull(holder.retainedChatsController(app.activeAccountRef, app.runtimeGeneration))
+                chats.applyChatListRow(fixture.target.copy(groupIdHex = "fd".repeat(16)))
+                release.complete(Unit)
+            }
+            shell.awaitCondition { holder.selectedChat.value?.id == OFF_WINDOW_GROUP_ID }
+            shell.settle()
+            assertEquals(listOf(REQUEST_ID), acknowledged.toList())
+        }
+    }
+
     /** A later intent owns navigation even if the previous share already wrote its draft. */
     @Test fun replacementDuringOffWindowLookupRetiresOnlyTheOldOpen() {
         withDelayedOpen { _, holder, release ->

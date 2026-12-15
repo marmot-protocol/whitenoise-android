@@ -7,8 +7,12 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.share.SharePayload
 import dev.ipf.whitenoise.android.share.ShareRequest
+import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.job
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -17,6 +21,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * A staged share's cross-account chat open survives lock disposal and process recreation only while it
@@ -108,6 +114,58 @@ class PendingStagedShareOpenRestorationTest {
         assertEquals(false, token.isFresh(1_000L + STAGED_SHARE_OPEN_MAX_AGE_MILLIS + 1L))
         assertEquals(false, token.isFresh(999L))
     }
+
+    /** Production activation must recheck the handoff after loading the destination's local rows. */
+    @Test fun delayedShareSwitchActivatesTheDestination() = verifyShareSwitch(replace = false)
+
+    @Test fun newerSharePreventsADelayedAccountSwitch() = verifyShareSwitch(replace = true)
+
+    private fun verifyShareSwitch(replace: Boolean) =
+        runTest {
+            val source = UiOtherFixtures.account("source", "b2".repeat(32))
+            val target = UiOtherFixtures.account("target", "a1".repeat(32))
+            val reading = CompletableDeferred<Unit>()
+            val release = CountDownLatch(1)
+            val fixture =
+                NotificationBootstrapTestFixture(
+                    context = context,
+                    accounts = listOf(source, target),
+                    emitStartupNotification = false,
+                    onPresentedChatList = { account ->
+                        if (account == target.label) {
+                            reading.complete(Unit)
+                            check(release.await(15, TimeUnit.SECONDS))
+                        }
+                        emptyList()
+                    },
+                )
+            val session = fixture.appState
+            val holder = MainShellStateHolder(session, SavedStateHandle())
+            try {
+                fixture.bootstrap()
+                assertEquals(source.label, session.activeAccountRef)
+                val activation =
+                    fixture.runOnMainLooperPumping {
+                        val scope = session.mutationsScope.coroutineContext.job
+                        val prior = scope.children.toSet()
+                        holder.openAfterStagedShare(session, "share-request", target.label, listOf("de".repeat(16)))
+                        scope.children.first { it !in prior }
+                    }
+                fixture.runOnMainLooperPumping {
+                    reading.await()
+                    assertEquals(source.label, session.activeAccountRef)
+                    if (replace) holder.acceptInboundShareRequest(request("newer"))
+                }
+                release.countDown()
+                fixture.runOnMainLooperPumping { activation.join() }
+                assertEquals(if (replace) source.label else target.label, session.activeAccountRef)
+                assertEquals(if (replace) null else "de".repeat(16), holder.pendingStagedShareOpen?.groupIdHex)
+            } finally {
+                release.countDown()
+                holder.release()
+                fixture.close()
+            }
+        }
 
     /** Builds a holder over [saved], as the Activity's ViewModel factory does after recreation. */
     private fun holder(saved: SavedStateHandle) = MainShellStateHolder(app, saved).also(holders::add)

@@ -2,10 +2,12 @@ package dev.ipf.whitenoise.android.ui.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.share.resolveShareDirectGroupId
 import dev.ipf.whitenoise.android.state.AccountWideForwardTargets
 import dev.ipf.whitenoise.android.state.AppText
+import dev.ipf.whitenoise.android.state.ChatListActionOwner
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -16,6 +18,10 @@ import dev.ipf.whitenoise.android.state.loadAccountWideForwardTargets
 import dev.ipf.whitenoise.android.state.projectPresentedRow
 import dev.ipf.whitenoise.android.state.resolveChatListActionRow
 import dev.ipf.whitenoise.android.state.resolveForwardTargetMembers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+
+private const val BLOCK_LIST_WAIT_MILLIS = 5_000L
 
 /** Resolves a visible Direct Share only from the active account's eligible forward targets. */
 internal fun MainShellStateHolder.resolveVisibleShareDirectGroupId(
@@ -160,20 +166,58 @@ private suspend fun ChatsController.stagedShareTarget(
     isCurrent: () -> Boolean,
 ): ChatListItem? {
     val owner = captureChatListActionOwner(isCurrent) ?: return null
-    val revision = materializedGroupsRevision
-    val presented = if (containsGroup(groupIdHex)) null else resolveChatListActionRow(groupIdHex, owner)
-    if (presented != null && projectPresentedRow(presented).isDm()) {
-        resolveForwardTargetMembers(listOf(presented), awaitInFlight = true)
-    }
-    return when {
-        !chatListActionIsCurrent(owner) -> null
-        containsGroup(groupIdHex) -> retainedShareTarget(groupIdHex)
-        presented == null || revision != materializedGroupsRevision -> null
-        else ->
-            projectPresentedRow(presented).takeIf { item ->
-                isEligibleForwardTarget(item, boundAccountIdHex(), isForwardTargetDmPeerBlocked(item))
+
+    return StagedShareLookup(this, owner, groupIdHex).resolve()
+}
+
+/** One owner across the keyed row read, the first block snapshot and any retry. */
+private class StagedShareLookup(
+    private val chats: ChatsController,
+    private val owner: ChatListActionOwner,
+    private val groupIdHex: String,
+) {
+    private val blocks = chats.appState.runtimeMirrors.blocks
+
+    private fun listSettled() = blocks.accountRef == owner.accountRef && (blocks.revision != null || !blocks.available)
+
+    suspend fun resolve(): ChatListItem? {
+        val target = readCurrentTarget()
+        // A preloaded list can beat the new account's first block snapshot. Check a fresh row after waiting.
+        val current =
+            if (target?.isDm() == true && !listSettled()) {
+                withTimeoutOrNull(BLOCK_LIST_WAIT_MILLIS) { snapshotFlow { listSettled() }.first { it } }
+                if (listSettled() && chats.chatListActionIsCurrent(owner)) readCurrentTarget() else null
+            } else {
+                target
             }
+        return current?.takeIf { item ->
+            chats.chatListActionIsCurrent(owner) &&
+                isEligibleForwardTarget(item, chats.boundAccountIdHex(), chats.isForwardTargetDmPeerBlocked(item))
+        }
     }
+
+    // A window change can invalidate an otherwise eligible keyed read. Retry it once.
+    private suspend fun readCurrentTarget(): ChatListItem? {
+        val revision = chats.materializedGroupsRevision
+        val first = readTarget()
+        val windowChanged = first == null && revision != chats.materializedGroupsRevision
+        return if (windowChanged && chats.chatListActionIsCurrent(owner)) readTarget() else first
+    }
+
+    private suspend fun readTarget(): ChatListItem? =
+        with(chats) {
+            val revision = materializedGroupsRevision
+            val presented = if (containsGroup(groupIdHex)) null else resolveChatListActionRow(groupIdHex, owner)
+            if (presented != null && projectPresentedRow(presented).isDm()) {
+                resolveForwardTargetMembers(listOf(presented), awaitInFlight = true)
+            }
+            when {
+                !chatListActionIsCurrent(owner) -> null
+                containsGroup(groupIdHex) -> chatItemForGroup(groupIdHex)
+                presented == null || revision != materializedGroupsRevision -> null
+                else -> projectPresentedRow(presented)
+            }
+        }
 }
 
 /** Consumes the matching handoff once its account's chat list is ready. */
