@@ -4,6 +4,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -19,6 +21,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -86,6 +89,69 @@ class FocusedMessageActionDisclosureTest {
         val steps = samples.zipWithNext { a, b -> b - a }
         assertTrue(steps.all { it in 0f..0.12f })
         assertTrue(steps.takeLast(2).sum() < 0.05f)
+    }
+
+    /** The measured panel must keep showing rows during collapse, even when interrupted by another tap. */
+    @Test
+    fun collapsingRowsStayAboveTheDisclosureAndCanReopenMidFlight() {
+        renderGrid(animated = true)
+        val compact = disclosureBounds()
+        rule.onNodeWithText("More actions").performClick()
+        rule.waitForIdle()
+        val full = disclosureBounds()
+        assertTrue(full.left < compact.left)
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithText("Fewer actions").performClick()
+        rule.mainClock.advanceTimeBy(128)
+        val closing = disclosureBounds()
+        assertTrue(closing.top > compact.top && closing.top < full.top)
+        val row = rule.onNodeWithText("Select", useUnmergedTree = true).assertIsDisplayed()
+        assertTrue(row.fetchSemanticsNode().boundsInRoot.bottom <= closing.top)
+        rule.onNodeWithText("Select").assertDoesNotExist()
+        rule.onNodeWithText("More actions").performClick()
+        rule.mainClock.advanceTimeBy(80)
+        val reopening = disclosureBounds()
+        assertTrue(reopening.top > closing.top && reopening.top < full.top)
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals(full, disclosureBounds())
+        rule.onNodeWithText("Delete").assertIsDisplayed()
+    }
+
+    @Test
+    fun disabledAnimationsChangeSlotsWithoutIntermediateFrames() {
+        renderGrid(animated = false)
+        val compact = disclosureBounds()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithText("More actions").performClick()
+        rule.mainClock.advanceTimeByFrame()
+        val full = disclosureBounds()
+        rule.onNodeWithText("Delete").assertIsDisplayed()
+        assertTrue(full.top > compact.top)
+        rule.onNodeWithText("Fewer actions").performClick()
+        rule.mainClock.advanceTimeByFrame()
+        assertEquals(compact, disclosureBounds())
+        rule.onNodeWithText("Delete").assertDoesNotExist()
+    }
+
+    private fun disclosureBounds() =
+        rule
+            .onNodeWithTag(FOCUSED_ACTION_DISCLOSURE_TEST_TAG)
+            .fetchSemanticsNode()
+            .boundsInRoot
+
+    /** Match a shared first-level slot followed by an unpaired final row, without the outer popup motion. */
+    private fun renderGrid(animated: Boolean) {
+        val first = listOf("Reply", "Copy", "Save")
+        val more = listOf("Keep", "Select", "Share", "Read", "Translate", "Forward", "Info", "Report", "Delete")
+        val actions = first.map { action(it, firstLevel = true) } + more.map { action(it, firstLevel = false) }
+        val open = mutableStateOf(false)
+        rule.setThemed {
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides animated) {
+                FocusedActionMenu(actions, showingAll = open.value, onShowingAllChange = { open.value = it })
+            }
+        }
+        rule.waitForIdle()
     }
 
     @Test

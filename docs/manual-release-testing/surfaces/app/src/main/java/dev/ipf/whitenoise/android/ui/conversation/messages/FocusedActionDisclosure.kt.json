@@ -88,9 +88,9 @@
     ],
     "source_coverage": [
       {
-        "surface": "Opening More actions unfolds the hidden rows and grows the panel on the app's open and close curves",
+        "surface": "The disclosure travels with the panel edge while rows enter and leave the available space",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedActionDisclosure.kt",
-        "anchor": "class FocusedActionReveal(",
+        "anchor": "class FocusedActionRows(",
         "test_ids": [
           "MSG-050"
         ]

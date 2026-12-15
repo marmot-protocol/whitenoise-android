@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -61,7 +60,7 @@ private val FocusedActionCellVerticalPadding = 8.dp
  * Actions that are not [FocusedMessageAction.firstLevel] wait behind a More actions cell, always the
  * grid's last, until [showingAll]; [onShowingAllChange] toggles it (#4077). Columns are sized for both
  * states, so opening the full set keeps every first-level action in place: the panel grows, the hidden
- * actions fade into the slots after the first level and the disclosure glides to the end of the grid as
+ * actions fill each slot as the disclosure clears it and the disclosure reaches the end of the grid as
  * Fewer actions. The disclosure keeps one identity throughout, so a screen reader keeps its focus on it.
  *
  * With a [scrollState] the rows scroll inside the rounded surface, so a short frame still shows the
@@ -78,10 +77,11 @@ internal fun FocusedActionMenu(
     val hasMore = hasMoreMessageActions(actions, FocusedMessageAction::firstLevel)
     val laidOut = if (hasMore) actions.sortedBy { !it.firstLevel } else actions
     val firstLevelCount = if (hasMore) laidOut.count(FocusedMessageAction::firstLevel) else laidOut.size
-    val disclosure = if (hasMore) focusedActionDisclosure(showingAll) { onShowingAllChange(!showingAll) } else null
+    val reveal = rememberFocusedActionReveal(showingAll)
+    val disclosure =
+        if (hasMore) focusedActionDisclosure(reveal, showingAll) { onShowingAllChange(!showingAll) } else null
     val cellWidths = rememberOneLineActionCellWidths(laidOut + focusedActionDisclosureLabels(disclosure))
     val actionCellHeight = rememberActionCellHeight(laidOut)
-    val reveal = rememberFocusedActionReveal()
     DropdownMenuGroup(
         shapes = MenuDefaults.groupShapes(),
         border = amoledOutlineBorder(),
@@ -91,39 +91,23 @@ internal fun FocusedActionMenu(
             val actionWidths = cellWidths.take(laidOut.size)
             val disclosureWidth = cellWidths.drop(laidOut.size).maxOrNull()
             val grid = focusedActionGridColumns(actionWidths, disclosureWidth, firstLevelCount, maxWidth)
-            val columnWidths = grid.widths
-            val columns = columnWidths.size
-            val disclosurePairs = grid.disclosurePairs
-            reveal.Grid(columnWidths, lastMayPair = disclosure == null || disclosurePairs, showingAll = showingAll) {
+            reveal.Grid(grid, firstLevelCount, disclosureWidth) {
                 laidOut.forEachIndexed { index, action ->
                     key(action.label) {
                         val cell: @Composable () -> Unit = {
-                            FocusedActionCell(
-                                action = action,
-                                minimumHeight = actionCellHeight,
-                                modifier = Modifier.width(columnWidths[index % columns]),
-                            )
+                            FocusedActionCell(action = action, minimumHeight = actionCellHeight)
                         }
-                        val hiddenRow = index / columns - firstLevelCount / columns
-                        if (index >= firstLevelCount) reveal.Cell(showingAll, hiddenRow, cell) else cell()
+                        if (index >= firstLevelCount) reveal.Cell(cell) else cell()
                     }
                 }
                 if (disclosure != null && disclosureWidth != null) {
-                    val slot = if (showingAll) laidOut.size else firstLevelCount
                     key(FOCUSED_ACTION_DISCLOSURE_TEST_TAG) {
                         FocusedActionCell(
                             action = disclosure,
                             minimumHeight = actionCellHeight,
                             modifier =
-                                reveal
-                                    .glide(this, showingAll)
-                                    .width(
-                                        if (slot % columns == 1 && disclosurePairs) {
-                                            columnWidths[1]
-                                        } else {
-                                            maxOf(columnWidths[0], disclosureWidth)
-                                        },
-                                    ).focusedActionDisclosureState(showingAll)
+                                Modifier
+                                    .focusedActionDisclosureState(showingAll)
                                     .testTag(FOCUSED_ACTION_DISCLOSURE_TEST_TAG),
                         )
                     }
