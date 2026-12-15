@@ -1,4 +1,8 @@
-"""Require passing full Android CI on an exact staging or release commit."""
+"""Require passing full Android CI on an exact staging or release commit.
+
+Scheduled staging builds may instead select the newest first-parent ancestor
+of the develop head whose full Android CI passed (see --fallback-ancestors).
+"""
 
 import argparse
 import json
@@ -30,6 +34,10 @@ FULL_UNIT_SHARDS = {
 
 class PendingAndroidCi(ValueError):
     """Exact-commit CI evidence is temporarily unavailable."""
+
+
+class RedAndroidCi(ValueError):
+    """The latest decisive full CI result for the exact commit is not green."""
 
 
 def api(path, *, paginate=False):
@@ -182,27 +190,88 @@ def require_green(branch, source):
         raise PendingAndroidCi(f'No completed full Android CI result for {branch} at {source}')
     run, conclusion, jobs = max(evidence, key=lambda result: (result[0]['updated_at'], result[0]['id']))
     if conclusion == 'failed before cancellation':
-        raise ValueError(f'Full Android CI run {run["id"]} attempt {run["run_attempt"]} {conclusion} for {source}')
+        raise RedAndroidCi(f'Full Android CI run {run["id"]} attempt {run["run_attempt"]} {conclusion} for {source}')
     if conclusion != 'success':
-        raise ValueError(f'Full Android CI run {run["id"]} is {conclusion} for {source} (attempt {run["run_attempt"]})')
+        raise RedAndroidCi(f'Full Android CI run {run["id"]} is {conclusion} for {source} (attempt {run["run_attempt"]})')
     required = [job for job in (run_jobs(run) if jobs is None else jobs) if job.get('name') == REQUIRED_JOB]
     if (len(required) != 1 or required[0].get('status') != 'completed'
             or required[0].get('conclusion') != 'success'):
-        raise ValueError(f'Android CI run {run["id"]} has no passing required aggregate for {source}')
+        raise RedAndroidCi(f'Android CI run {run["id"]} has no passing required aggregate for {source}')
     return run['id']
 
 
-def wait_for_green(branch, source, wait_seconds):
-    """Poll only while evidence is pending and fail immediately on a decisive red result."""
+def wait_for_green(branch, source, wait_seconds, *, while_active=False):
+    """Poll only while evidence is pending and fail immediately on a decisive red result.
+
+    With while_active, stop waiting as soon as no full CI run for the source is
+    still queued or running, so a cancelled or absent run does not hold the
+    caller for the whole wait.
+    """
     deadline = time.monotonic() + wait_seconds
     while True:
         try:
             return require_green(branch, source)
         except PendingAndroidCi:
             remaining = deadline - time.monotonic()
-            if remaining <= 0:
+            if remaining <= 0 or (while_active and not ci_active(branch, source)):
                 raise
             time.sleep(min(30, remaining))
+
+
+def ci_active(branch, source):
+    """True while a full Android CI run for the exact source is queued or running.
+
+    A transient lookup failure counts as active so the caller keeps waiting.
+    """
+    try:
+        runs = collection(f'actions/workflows/android-ci.yml/runs?head_sha={source}&per_page=100', 'workflow_runs')
+    except PendingAndroidCi:
+        return True
+    return any(run.get('status') != 'completed' for run in runs if full_run_for_source(run, branch, source))
+
+
+def first_parent_history(head, limit):
+    """List head and up to limit first-parent ancestors from the local checkout, newest first."""
+    output = subprocess.check_output(
+        ['git', 'rev-list', '--first-parent', f'--max-count={limit + 1}', head], text=True, timeout=30,
+    )
+    history = output.split()
+    if not history or history[0] != head or not all(re.fullmatch(r'[0-9a-f]{40}', sha) for sha in history):
+        raise ValueError(f'Local first-parent history does not start at {head}')
+    return history
+
+
+def recent_green_sources(branch):
+    """Commits with one of the newest 100 successful full runs; a cheap filter before require_green."""
+    runs = api(f'actions/workflows/android-ci.yml/runs?branch={branch}&status=success&per_page=100')['workflow_runs']
+    return {run['head_sha'] for run in runs if full_run_for_source(run, branch, run.get('head_sha'))}
+
+
+def select_green(branch, head, wait_seconds, fallback_ancestors):
+    """Return the head if its full CI is green, else its newest green first-parent ancestor.
+
+    The head's CI is awaited only while a run is still active. A red, cancelled
+    or absent result moves on to the ancestors, which are checked without
+    waiting. Only ancestors with a recent successful run get the full check,
+    which still rejects a newer red result for the same commit. Errors other
+    than red or pending evidence stop the selection.
+    """
+    try:
+        return head, wait_for_green(branch, head, wait_seconds, while_active=True)
+    except (RedAndroidCi, PendingAndroidCi) as error:
+        print(f'::warning title=Develop head is not green::{error}; checking earlier {branch} commits')
+    history = first_parent_history(head, fallback_ancestors)
+    candidates = recent_green_sources(branch)
+    for source in history[1:]:
+        if source not in candidates:
+            continue
+        try:
+            return source, require_green(branch, source)
+        except (RedAndroidCi, PendingAndroidCi) as error:
+            print(f'Skipping {source}: {error}')
+    raise ValueError(
+        f'No full Android CI success for {head} or its {len(history) - 1} checked first-parent ancestors'
+    )
 
 
 def main():
@@ -211,15 +280,28 @@ def main():
     parser.add_argument('branch', choices=('develop', 'master'))
     parser.add_argument('source')
     parser.add_argument('--wait-seconds', type=int, default=0, help='Maximum time to wait for a CI result')
+    parser.add_argument('--fallback-ancestors', type=int, default=0,
+                        help='Accept the newest green of this many first-parent ancestors when the source is not green')
+    parser.add_argument('--output', help='Append sha=<qualified commit> to this file, such as $GITHUB_OUTPUT')
     args = parser.parse_args()
     if args.wait_seconds < 0:
         parser.error('--wait-seconds must be nonnegative')
+    if not 0 <= args.fallback_ancestors <= 100:
+        parser.error('--fallback-ancestors must be between 0 and 100')
     try:
-        run_id = wait_for_green(args.branch, args.source, args.wait_seconds)
+        if args.fallback_ancestors:
+            source, run_id = select_green(args.branch, args.source, args.wait_seconds, args.fallback_ancestors)
+        else:
+            source, run_id = args.source, wait_for_green(args.branch, args.source, args.wait_seconds)
+        if args.output:
+            with open(args.output, 'a', encoding='utf-8') as output:
+                output.write(f'sha={source}\n')
     except (ValueError, OSError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as error:
         print(f'Android CI qualification failed: {error}', file=sys.stderr)
         return 1
-    print(f'Full Android CI passed for {args.source} in run {run_id}')
+    if source != args.source:
+        print(f'::notice title=Staging source fell back::Building {source} instead of develop head {args.source}')
+    print(f'Full Android CI passed for {source} in run {run_id}')
     return 0
 
 

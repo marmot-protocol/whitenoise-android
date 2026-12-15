@@ -36,6 +36,8 @@ EXPECTED_KEYS = {
 class GenerateAuditAttestationTest(unittest.TestCase):
     def run_generator(self, overrides: dict[str, str] | None = None) -> tuple[subprocess.CompletedProcess[str], str]:
         env = os.environ.copy()
+        # The signed staging job exports the qualified commit to every step.
+        env.pop("STAGING_SOURCE_SHA", None)
         env.update(BASE_ENV)
         env.update(overrides or {})
         with tempfile.TemporaryDirectory() as directory:
@@ -64,6 +66,16 @@ class GenerateAuditAttestationTest(unittest.TestCase):
         self.assertEqual("obfuscated_sensitive_data", value["data_mode"])
         self.assertNotIn(BASE_ENV["WHITENOISE_AUDIT_OTLP_ENDPOINT"], payload)
         self.assertNotIn(BASE_ENV["WHITENOISE_AUDIT_OTLP_AUTH_TOKEN"], payload)
+
+    def test_attests_the_qualified_staging_source(self) -> None:
+        """A scheduled fallback build attests the commit it built, not the run's develop head."""
+        result, payload = self.run_generator({"STAGING_SOURCE_SHA": "2" * 40})
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual("2" * 40, json.loads(payload)["source_revision"])
+        result, payload = self.run_generator({"STAGING_SOURCE_SHA": "short"})
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("STAGING_SOURCE_SHA", result.stderr)
+        self.assertEqual("", payload)
 
     def test_rejects_missing_endpoint(self) -> None:
         result, payload = self.run_generator({"WHITENOISE_AUDIT_OTLP_ENDPOINT": ""})

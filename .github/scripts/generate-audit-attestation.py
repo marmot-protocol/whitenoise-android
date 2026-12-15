@@ -54,9 +54,11 @@ def build_attestation() -> dict[str, object]:
     if ref != STAGING_REF:
         raise ValueError("staging attestation must be generated from develop")
 
-    source_revision = require("GITHUB_SHA")
+    # A scheduled staging run may build a green ancestor of its GITHUB_SHA.
+    source_name = "STAGING_SOURCE_SHA" if os.environ.get("STAGING_SOURCE_SHA") else "GITHUB_SHA"
+    source_revision = require(source_name)
     if not HEX40.fullmatch(source_revision):
-        raise ValueError("GITHUB_SHA must be a lowercase 40-character revision")
+        raise ValueError(f"{source_name} must be a lowercase 40-character revision")
 
     endpoint = require("WHITENOISE_AUDIT_OTLP_ENDPOINT").strip()
     if not android_usable_audit_otlp_endpoint(endpoint):

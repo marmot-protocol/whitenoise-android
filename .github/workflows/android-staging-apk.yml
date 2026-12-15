@@ -2,20 +2,25 @@ name: Android Staging APK
 
 # Builds a signed staging APK for internal installation. This intentionally
 # stays separate from android-ci.yml: PR validation remains credential-free,
-# while a nightly schedule on develop (and manual dispatch on develop) produces
-# a downloadable staging artifact.
+# while a twice-daily schedule on develop (and manual dispatch on develop)
+# produces a downloadable staging artifact.
+#
+# A scheduled run builds the develop head when its full Android CI passes.
+# When the head's CI is red or cancelled, it builds the newest first-parent
+# develop ancestor whose full Android CI passed. Manual dispatch always builds
+# the exact dispatched head.
 #
 # Staging bookmark tags follow the iOS and Mac staging nightlies: a successful
 # develop build is tagged staging/YYYY.MM.DD (UTC), or
 # staging/YYYY.MM.DD-<run_number> when that day's tag already exists. A commit
 # that already has a staging/* tag is not tagged again. Unlike TestFlight, the
-# APK artifact expires, so the nightly still builds an already tagged commit.
+# APK artifact expires, so the schedule still builds an already tagged commit.
 
 on:
   schedule:
-    # Nightly staging build on develop (default branch) at 03:07 UTC so a full
-    # day's work on top of the latest MDK RC produces one signed staging APK.
-    - cron: '7 3 * * *'
+    # Staging builds on develop (default branch) at 03:07 and 15:07 UTC, so a
+    # red develop head delays a signed staging APK by at most half a day.
+    - cron: '7 3,15 * * *'
   workflow_dispatch:
     inputs:
       tag_staging:
@@ -61,19 +66,30 @@ jobs:
       (github.event_name == 'workflow_dispatch' && !inputs.background_fixture && inputs.responsiveness_before_sha == ''))
     name: Wait for full Android CI on the staging commit
     runs-on: ubuntu-latest
-    timeout-minutes: 65
+    timeout-minutes: 70
     permissions:
       actions: read
       contents: read
+    outputs:
+      sha: ${{ steps.green.outputs.sha }}
     steps:
       - name: Checkout exact staging source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          # The develop head plus the 50 first-parent ancestors a scheduled run may fall back to.
+          fetch-depth: 51
+      # Scheduled runs wait for the head's CI only while it is still running,
+      # then fall back to the newest green first-parent ancestor. Manual
+      # dispatch keeps exact-head qualification.
       - name: Wait for green Android CI
+        id: green
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/require_green_android_ci.py develop "$GITHUB_SHA" --wait-seconds 3600
+          FALLBACK_ANCESTORS: ${{ github.event_name == 'schedule' && '50' || '0' }}
+        run: >-
+          python3 scripts/require_green_android_ci.py develop "$GITHUB_SHA" --wait-seconds 3600
+          --fallback-ancestors "$FALLBACK_ANCESTORS" --output "$GITHUB_OUTPUT"
 
   # The protected android-staging-signing environment admits develop alone.
   # Branch builds use PR previews or the credential-free fixture jobs instead.
@@ -87,6 +103,12 @@ jobs:
       actions: read
       contents: read
       pull-requests: read
+    outputs:
+      sha: ${{ needs.qualify.outputs.sha }}
+    # The qualified develop commit. Gradle, release.sh and the audit attestation
+    # read it instead of GITHUB_SHA, which GitHub does not let a workflow override.
+    env:
+      STAGING_SOURCE_SHA: ${{ needs.qualify.outputs.sha }}
 
     steps:
       # Expression equality ignores case, so `refs/heads/Develop` passes the
@@ -97,15 +119,35 @@ jobs:
           set -euo pipefail
           [[ "$GITHUB_REF" == refs/heads/develop ]]
 
-      - name: Checkout
+      - name: Checkout qualified staging source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: ${{ env.STAGING_SOURCE_SHA }}
           persist-credentials: false
+
+      # The signer only builds develop history: the qualified commit must be
+      # this run's develop head or one of its ancestors.
+      - name: Require develop history for the staging source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$STAGING_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$(git rev-parse HEAD)" == "$STAGING_SOURCE_SHA" ]]
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$STAGING_SOURCE_SHA...$GITHUB_SHA" --jq .status)
+          if [[ "$status" != identical && "$status" != ahead ]]; then
+            echo "::error::$STAGING_SOURCE_SHA is not an ancestor of develop head $GITHUB_SHA ($status)" >&2
+            exit 1
+          fi
+          if [[ "$STAGING_SOURCE_SHA" != "$GITHUB_SHA" ]]; then
+            echo "Building $STAGING_SOURCE_SHA, the newest green ancestor of develop head $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Require green Android CI for this staging commit
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/require_green_android_ci.py develop "$GITHUB_SHA"
+        run: python3 scripts/require_green_android_ci.py develop "$STAGING_SOURCE_SHA"
 
       - name: Configure MarmotKit cache directory
         shell: bash
@@ -258,8 +300,8 @@ jobs:
         shell: bash
         run: |
           source_pr=""
-          if pulls=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls"); then
-            source_pr=$(jq -r --arg sha "$GITHUB_SHA" '
+          if pulls=$(gh api "repos/$GITHUB_REPOSITORY/commits/$STAGING_SOURCE_SHA/pulls"); then
+            source_pr=$(jq -r --arg sha "$STAGING_SOURCE_SHA" '
               [.[] | select(.merged_at != null and .merge_commit_sha == $sha)] |
               if length == 1 then .[0].number else empty end' <<< "$pulls") || source_pr=""
           fi
@@ -316,7 +358,7 @@ jobs:
           apk=$(find app/build/outputs/apk/stagingZapstore/release -maxdepth 1 -type f \
             -name 'whitenoise-staging-v8a-release-*.apk' -print -quit)
           mkdir -p build/reports/apk-size
-          python3 .github/scripts/apk-size-report.py "$apk" --flavor staging --commit "$GITHUB_SHA" \
+          python3 .github/scripts/apk-size-report.py "$apk" --flavor staging --commit "$STAGING_SOURCE_SHA" \
             --marmot-version app/src/main/marmotkit/MARMOT_VERSION \
             --json build/reports/apk-size/staging.json --markdown build/reports/apk-size/staging.md
           cat build/reports/apk-size/staging.md >> "$GITHUB_STEP_SUMMARY"
@@ -326,7 +368,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: apk-size-staging-${{ github.run_number }}-${{ github.sha }}
+          name: apk-size-staging-${{ github.run_number }}-${{ env.STAGING_SOURCE_SHA }}
           path: build/reports/apk-size/
           if-no-files-found: error
           retention-days: 90
@@ -334,12 +376,12 @@ jobs:
       - name: Compute short SHA
         id: sha
         shell: bash
-        run: printf 'short=%s\n' "${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+        run: printf 'short=%s\n' "${STAGING_SOURCE_SHA::7}" >> "$GITHUB_OUTPUT"
 
       - name: Recheck green Android CI before publishing the staging APK
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/require_green_android_ci.py develop "$GITHUB_SHA"
+        run: python3 scripts/require_green_android_ci.py develop "$STAGING_SOURCE_SHA"
 
       - name: Upload staging APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -357,7 +399,7 @@ jobs:
 
   # Only this secret-free job may write contents, and only to create the tag.
   # The APK is already uploaded, so a tagging failure must not fail the run:
-  # nightly delivery only picks successful runs.
+  # scheduled delivery only picks successful runs.
   tag-staging:
     needs: build
     if: >-
@@ -376,13 +418,15 @@ jobs:
       - name: Create staging bookmark tag
         env:
           GH_TOKEN: ${{ github.token }}
+          STAGING_SOURCE_SHA: ${{ needs.build.outputs.sha }}
         shell: bash
         run: |
           set -euo pipefail
-          trap 'echo "::error title=Staging bookmark tag not created::Tagging ${GITHUB_SHA} failed; the staging APK upload is unaffected."' ERR
+          trap 'echo "::error title=Staging bookmark tag not created::Tagging ${STAGING_SOURCE_SHA:-the staging source} failed; the staging APK upload is unaffected."' ERR
+          [[ "$STAGING_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
           tags=$(git ls-remote --tags "https://github.com/${GITHUB_REPOSITORY}.git" 'refs/tags/staging/*')
-          if awk -v sha="$GITHUB_SHA" '$1 == sha { found = 1 } END { exit !found }' <<< "$tags"; then
-            echo "${GITHUB_SHA} already has a staging/* tag; not tagging again."
+          if awk -v sha="$STAGING_SOURCE_SHA" '$1 == sha { found = 1 } END { exit !found }' <<< "$tags"; then
+            echo "${STAGING_SOURCE_SHA} already has a staging/* tag; not tagging again."
             exit 0
           fi
           BASE_TAG="staging/$(date -u +%Y.%m.%d)"
@@ -393,9 +437,9 @@ jobs:
           fi
           gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" \
             -f ref="refs/tags/${TAG}" \
-            -f sha="${GITHUB_SHA}" >/dev/null
-          echo "Created bookmark tag: ${TAG} -> ${GITHUB_SHA}"
-          echo "Staging bookmark tag: \`${TAG}\` → \`${GITHUB_SHA}\`" >> "$GITHUB_STEP_SUMMARY"
+            -f sha="${STAGING_SOURCE_SHA}" >/dev/null
+          echo "Created bookmark tag: ${TAG} -> ${STAGING_SOURCE_SHA}"
+          echo "Staging bookmark tag: \`${TAG}\` → \`${STAGING_SOURCE_SHA}\`" >> "$GITHUB_STEP_SUMMARY"
 
   background-fixture:
     name: Build disposable-profile background fixture

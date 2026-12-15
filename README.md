@@ -197,9 +197,11 @@ in every merge group and full-matrix pull request, `build-contracts` builds
 both shipping R8 variants and fails on an over-budget method (see
 [DEX method-size budgets](docs/performance.md#dex-method-size-budgets)).
 
-A nightly schedule on `develop` (03:07 UTC, plus manual dispatch) runs
+A twice-daily schedule on `develop` (03:07 and 15:07 UTC, plus manual dispatch) runs
 `.github/workflows/android-staging-apk.yml`, which builds and uploads a signed
-`arm64-v8a` staging release APK for internal installation. Download the
+`arm64-v8a` staging release APK for internal installation. When full Android CI
+on the `develop` head is red or cancelled, a scheduled run builds the newest
+first-parent ancestor whose full Android CI passed. Download the
 `whitenoise-staging-v8a-release-*` artifact from the
 [latest successful `develop` run](https://github.com/marmot-protocol/whitenoise-android/actions/workflows/android-staging-apk.yml?query=branch%3Adevelop+is%3Asuccess)
 to update an existing Staging install. Maintainers can also dispatch it on

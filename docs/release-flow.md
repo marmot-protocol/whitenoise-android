@@ -17,17 +17,20 @@ publication recovery, see [android-release-pipeline.md](android-release-pipeline
 - Branch features and fixes from `origin/develop` and open PRs targeting `develop`.
 - Ordinary PRs run [compilation and static Android CI checks](ci-request-policy.md#queue-gated-pr-feedback-and-full-integration).
   After merge, full Android CI verifies the latest pushed `develop` commit.
-  The nightly staging APK is built by a separate workflow.
+  The twice-daily staging APK is built by a separate workflow.
 - Daily MDK Release Candidates land on `develop` via `.github/workflows/marmotkit-rc-bump.yml`
   (or `just sync-rc`).
-- A nightly build on `develop` (03:07 UTC, plus manual dispatch on `develop` when needed) builds
+- A scheduled build on `develop` (03:07 and 15:07 UTC, plus manual dispatch on `develop` when needed) builds
   a signed `White Noise Staging` APK (`.github/workflows/android-staging-apk.yml`)
   with `-staging-<shortsha>` appended after full Android CI passes on that exact
-  commit. When qualifying CI is still running, rerun staging after it passes.
+  commit. A scheduled run waits for the head's CI while it is running. If that CI is red
+  or cancelled, the run builds the newest of the head's 50 first-parent ancestors with
+  green full Android CI; the APK name, version and tag then use that commit. Manual
+  dispatch builds only the exact head: when its CI is still running, rerun staging after it passes.
 - Every successful `develop` staging build is tagged on GitHub, matching the iOS and Mac
   staging nightlies: a lightweight `staging/YYYY.MM.DD` tag (UTC), or
   `staging/YYYY.MM.DD-<run_number>` when that day's tag already exists. A commit that
-  already has a `staging/*` tag is not tagged again, but the nightly still builds it
+  already has a `staging/*` tag is not tagged again, but the schedule still builds it
   because the APK artifact expires. Manual dispatch on `develop` tags by default
   (untick `tag_staging` to skip). The signed build runs only on `develop`, because the
   `android-staging-signing` environment that holds the staging signer admits no other ref.
@@ -51,7 +54,7 @@ When Staging looks healthy and full Android CI has passed on the exact
    just promote-stable --create-staging-tag   # preview diff first
    just promote-stable --create-staging-tag --apply
    ```
-   The nightly normally tags the soaked commit already; `--create-staging-tag` is only
+   The scheduled staging build normally tags the soaked commit already; `--create-staging-tag` is only
    needed for an untagged commit. Push the `staging/*` bookmark tag if one was created
    (`git push origin staging/...`).
 4. **Bump version, changelog, and Settings baselines once:**

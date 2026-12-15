@@ -351,18 +351,14 @@ val previewProviderMatrixBuild =
 val prPreviewVersionCode = 2_000_000_000
 val startupDiagnosticsRequested = providers.gradleProperty("startupDiagnostics").orNull == "true"
 
-val buildFullSha =
-    (System.getenv("PREVIEW_HEAD_SHA") ?: System.getenv("GITHUB_SHA") ?: System.getenv("GIT_COMMIT"))
-        ?.takeIf { it.matches(Regex("[0-9a-fA-F]{40}")) }
-        .orEmpty()
+// Signed staging may build an ancestor of the run's GITHUB_SHA; STAGING_SOURCE_SHA names it.
+val buildSourceSha =
+    listOf("STAGING_SOURCE_SHA", "PREVIEW_HEAD_SHA", "GITHUB_SHA", "GIT_COMMIT").firstNotNullOfOrNull { System.getenv(it) }
+val buildFullSha = buildSourceSha?.takeIf { it.matches(Regex("[0-9a-fA-F]{40}")) }.orEmpty()
 val appSourcePr =
     (System.getenv("APP_SOURCE_PR") ?: prNumber)?.takeIf { it.matches(Regex("[1-9][0-9]*")) }.orEmpty()
 
-val buildShortSha =
-    System.getenv("PREVIEW_HEAD_SHA")?.take(7)
-        ?: System.getenv("GITHUB_SHA")?.take(7)
-        ?: System.getenv("GIT_COMMIT")?.take(7)
-        ?: "local"
+val buildShortSha = buildSourceSha?.take(7) ?: "local"
 
 android {
     namespace = "dev.ipf.whitenoise.android"

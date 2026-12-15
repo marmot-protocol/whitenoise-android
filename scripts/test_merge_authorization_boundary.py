@@ -318,9 +318,12 @@ class AuthorizationBoundaryTest(unittest.TestCase):
     def test_staging_tag_job_tags_each_commit_once_and_never_on_lookup_failure(self):
         """Run the live tag script with stub git/gh/date: one bookmark per commit, exact-name collisions only."""
         staging_path = Path(__file__).resolve().parents[1] / '.github/workflows/android-staging-apk.yml'
-        script = yaml.safe_load(staging_path.read_text())['jobs']['tag-staging']['steps'][0]['run']
+        step = yaml.safe_load(staging_path.read_text())['jobs']['tag-staging']['steps'][0]
+        self.assertEqual(step['env']['STAGING_SOURCE_SHA'], '${{ needs.build.outputs.sha }}')
+        script = step['run']
         sha = 'a' * 40
         cases = {
+            'missing built commit': (0, '', 'nonzero', None, ''),
             # An annotated tag lists its tag object, then the peeled commit with ^{}.
             'already tagged': (0, f'{"b" * 40}\trefs/tags/staging/2026.11.30-2001\n'
                                   f'{sha}\trefs/tags/staging/2026.11.30-2001^{{}}\n', 0, None),
@@ -330,7 +333,8 @@ class AuthorizationBoundaryTest(unittest.TestCase):
             'only a longer same-day name': (0, f'{"c" * 40}\trefs/tags/staging/2026.12.04-c00a640\n', 0,
                                             'ref=refs/tags/staging/2026.12.04'),
         }
-        for case, (git_exit, listing, expected_exit, expected_ref) in cases.items():
+        for case, (git_exit, listing, expected_exit, expected_ref, *source) in cases.items():
+            source_sha = source[0] if source else sha
             with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
                 bin_dir = Path(tmp)
                 (bin_dir / 'listing').write_text(listing)
@@ -342,7 +346,9 @@ class AuthorizationBoundaryTest(unittest.TestCase):
                 for name, body in stubs.items():
                     (bin_dir / name).write_text(f'#!/bin/sh\n{body}\n')
                     (bin_dir / name).chmod(0o755)
-                env = {**os.environ, 'PATH': f'{bin_dir}:{os.environ["PATH"]}', 'GITHUB_SHA': sha,
+                # A scheduled fallback tags the built commit, not the run's develop head.
+                env = {**os.environ, 'PATH': f'{bin_dir}:{os.environ["PATH"]}', 'GITHUB_SHA': 'd' * 40,
+                       'STAGING_SOURCE_SHA': source_sha,
                        'GITHUB_REPOSITORY': 'example/repo', 'GITHUB_RUN_NUMBER': '77',
                        'GITHUB_STEP_SUMMARY': str(bin_dir / 'summary')}
                 result = subprocess.run(['bash', '-c', script], env=env, capture_output=True, text=True)
