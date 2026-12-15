@@ -148,7 +148,7 @@ internal class ConversationStagedAttachments(
     fun sendWithCaption(
         caption: String,
         onResult: (Boolean) -> Unit,
-        onCaptionSettled: () -> Unit = {},
+        onCaptionSettled: () -> Boolean = { true },
         keepPdfMetadata: Set<Uri>,
     ) {
         states.sendClaim.send(
@@ -160,6 +160,7 @@ internal class ConversationStagedAttachments(
             val sendingMedia = pendingMediaSlots
             val sendingDocuments = pendingDocumentUris
             val canSettle = mediaDraftState.captureSendSettlement()
+            val sameDraftAndReply = captureDraftAndReplySettlement(owner.appState, owner.controller)
             owner.mediaSender.sendStagedAttachments(
                 sendingMedia,
                 sendingDocuments,
@@ -168,9 +169,13 @@ internal class ConversationStagedAttachments(
                 preparedDocumentAttachments = mediaDraftState.preparedDocumentAttachments(),
                 keepPdfMetadata = keepPdfMetadata,
                 onSettled = {
-                    onCaptionSettled()
-                    if (canSettle() && pendingMediaSlots == sendingMedia && pendingDocumentUris == sendingDocuments) {
-                        forgetSent(sendingMedia, sendingDocuments)
+                    if (sameDraftAndReply()) {
+                        val captionOwned = onCaptionSettled()
+                        val sameShelf =
+                            pendingMediaSlots == sendingMedia && pendingDocumentUris == sendingDocuments
+                        if (captionOwned && canSettle() && sameShelf) {
+                            forgetSent(sendingMedia, sendingDocuments)
+                        }
                     }
                 },
                 onAccepted = onAccepted,
@@ -220,7 +225,7 @@ internal class ConversationStagedAttachments(
     fun confirmAndSend(
         caption: String,
         onResult: (Boolean) -> Unit,
-        onCaptionSettled: () -> Unit = {},
+        onCaptionSettled: () -> Boolean = { true },
     ) {
         val media = pendingMediaSlots
         val documents = pendingDocumentUris
@@ -236,6 +241,34 @@ internal class ConversationStagedAttachments(
                 }
             }
         }
+    }
+}
+
+/**
+ * Captures the composer's draft text generation and reply selection when a staged send starts, so a later
+ * durable completion (such as bubble Retry) only clears composer state that still belongs to this send.
+ */
+internal fun captureDraftAndReplySettlement(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+): () -> Boolean {
+    val account = controller.boundAccountRef
+    val group = controller.group.groupIdHex
+    val draftGeneration = account?.let { appState.messageDraftRepository.coordinated.generation(it, group) }
+    val replyVersion = controller.replySelectionVersion
+    val replyTarget = controller.replyingTo?.messageIdHex
+    return {
+        val draftCurrent =
+            account == null ||
+                draftGeneration == null ||
+                (
+                    account == controller.boundAccountRef &&
+                        appState.messageDraftRepository.coordinated.isTextCurrent(account, group, draftGeneration)
+                )
+        val replyCurrent =
+            controller.replySelectionVersion == replyVersion &&
+                controller.replyingTo?.messageIdHex == replyTarget
+        draftCurrent && replyCurrent
     }
 }
 

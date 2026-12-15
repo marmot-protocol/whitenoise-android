@@ -329,10 +329,10 @@ internal class ConversationMediaDraftState(
         val revision = inputsRevision
         val account = currentAccountRef
         val edits = editsRevision
+        val sameDraftAndReply = captureDraftAndReplySettlement(appState, controller)
         return {
-            val sameOwner =
-                revision == inputsRevision && account == currentAccountRef && account == appState.activeAccountRef
-            sameOwner && edits == editsRevision
+            val sameOwner = revision == inputsRevision && account == currentAccountRef
+            sameOwner && account == appState.activeAccountRef && edits == editsRevision && sameDraftAndReply()
         }
     }
 

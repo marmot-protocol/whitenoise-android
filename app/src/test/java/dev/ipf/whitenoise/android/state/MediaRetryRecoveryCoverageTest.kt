@@ -109,6 +109,17 @@ class MediaRetryRecoveryCoverageTest {
         )
         val gate = appModuleSource("$MEDIA/FileCardNativeProgress.kt")
         assertTrue("Available file cards must not hold a native feed", "AttachmentTransferState.Available" in gate)
+        val staged = appModuleSource("$CONVERSATION/ConversationStagedAttachments.kt").functionBody("sendWithCaption")
+        assertTrue(
+            "staged send settlement must guard composer cleanup with draft generation and reply selection",
+            "captureDraftAndReplySettlement(" in staged,
+        )
+        val mediaDraft =
+            appModuleSource("$CONVERSATION/ConversationMediaDraft.kt").functionBody("captureSendSettlement")
+        assertTrue(
+            "media draft settlement must guard composer cleanup with draft generation and reply selection",
+            "captureDraftAndReplySettlement(" in mediaDraft,
+        )
     }
 
     /** Main source files, by name, with a line that calls [call] rather than declaring it. */

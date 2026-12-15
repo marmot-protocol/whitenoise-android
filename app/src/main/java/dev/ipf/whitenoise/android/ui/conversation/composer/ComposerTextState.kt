@@ -78,6 +78,12 @@ internal class ComposerTextState(
         return { clearAccepted(token) }
     }
 
+    /** Same as [captureCaptionSettlement], returning whether this send still owned and cleared the caption. */
+    fun captureCaptionSettlementOwnership(): () -> Boolean {
+        val token = acceptanceToken()
+        return { clearAccepted(token) }
+    }
+
     /** Applies field state while advancing acceptance ownership only for content edits. */
     fun updateValue(value: TextFieldValue) {
         if (value.text != valueState.value.text) {
