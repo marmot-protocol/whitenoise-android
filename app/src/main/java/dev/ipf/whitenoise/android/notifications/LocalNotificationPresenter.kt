@@ -20,7 +20,6 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.ReplyMediaKind
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
-import dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -29,7 +28,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 private const val CONVERSATION_DISMISSAL_RETRY_DELAY_MS = 25L
 
@@ -54,7 +52,7 @@ class LocalNotificationPresenter(
     private val cachedAvatarBitmap: (String?) -> Bitmap? = { url ->
         url?.let(AvatarImageLoader::peekBitmap)
     },
-    internal val avatarBitmapResolver: suspend (String?) -> Bitmap? = ::resolveNotificationAvatarBitmap,
+    internal val avatarBitmapResolver: (suspend (String?) -> Bitmap?)? = null,
     private val enrichmentLauncher: (suspend () -> Unit) -> Unit = { block ->
         notificationEnrichmentScope.launch { block() }
     },
@@ -1004,7 +1002,7 @@ class LocalNotificationPresenter(
                 }
             val arrived =
                 card?.let {
-                    (arrivedPictures(sources) ?: unrecordedContactPictures(update, content, sources))
+                    (arrivedPictures(sources, update) ?: unrecordedContactPictures(update, content, sources))
                         ?.takeIf { refreshable() }
                 }
             if (arrived == null) {
@@ -1225,8 +1223,6 @@ internal data class LateIdentityRefresh(
     val identityContact: String?,
 )
 
-private const val AVATAR_NOTIFICATION_FETCH_TIMEOUT_MS = 2_500L
-
 /** Bound for a late-refresh picture loader; it delays no other card, only this silent rewrite. */
 internal const val GROUP_IDENTITY_LOAD_TIMEOUT_MS = 15_000L
 internal const val EXTRA_CONTENT_REDACTED = "dev.ipf.whitenoise.android.notify.content_redacted"
@@ -1254,20 +1250,4 @@ internal fun notificationConversationDomain(update: NotificationUpdateFfi): Medi
 internal fun notificationSenderDomain(update: NotificationUpdateFfi): MediaTrustDomain {
     val receiver = update.accountRef
     return MediaTrustDomain.publicProfiles(receiver)
-}
-
-/**
- * Resolves a picture URL to notification pixels, bounding the optional rich-card fetch. It decodes in the domain the
- * caller's scope declares for this slot, single-use when none is declared.
- */
-private suspend fun resolveNotificationAvatarBitmap(url: String?): Bitmap? {
-    val normalizedUrl = url?.takeUnless(String::isBlank)
-    return normalizedUrl?.let { avatarUrl ->
-        AvatarImageLoader.peekBitmap(avatarUrl)
-            ?: withTimeoutOrNull(AVATAR_NOTIFICATION_FETCH_TIMEOUT_MS) {
-                // Enrichment is detached from the first alert. This bound now
-                // limits only the optional rich-card update.
-                AvatarImageLoader.loadBitmap(avatarUrl, MediaTrustScope.declared() ?: MediaTrustDomain.Unique)
-            }
-    }
 }

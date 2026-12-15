@@ -91,6 +91,7 @@ internal object PrivateContactAvatarLoader {
     suspend fun load(
         source: String,
         accountRef: String? = null,
+        profileOwner: String? = null,
         onStoredMissing: () -> Unit = {},
     ): ImageBitmap? {
         val selection =
@@ -113,7 +114,7 @@ internal object PrivateContactAvatarLoader {
         val published =
             dev.ipf.whitenoise.android.media.MediaTrustDomain
                 .publicProfiles(accountRef ?: activeAccount?.invoke())
-        return selection.second?.let { AvatarImageLoader.load(it, published) }
+        return selection.second?.let { AvatarImageLoader.load(it, published, profileOwner) }
     }
 
     /**

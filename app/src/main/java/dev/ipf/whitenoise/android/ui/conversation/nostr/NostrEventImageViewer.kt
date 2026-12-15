@@ -42,7 +42,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.ImageViewerViewport
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerFrame
 import kotlinx.coroutines.CancellationException
 
-/** Uses the existing bounded MDK public-image fetch path, only after an explicit tap. */
+/** Uses the bounded public-image fetch path, only after an explicit tap. */
 @Composable
 internal fun NostrEventImagePane(
     url: String,

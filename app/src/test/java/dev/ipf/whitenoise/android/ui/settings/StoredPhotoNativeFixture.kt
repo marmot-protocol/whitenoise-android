@@ -49,7 +49,7 @@ internal class StoredPhotoNative(
         WhiteNoiseAppState::class.java
             .getDeclaredField("marmotRuntime")
             .apply { isAccessible = true }
-            .set(state, AppMarmotRuntime("stored-photo-test", nativeBoundary(::answer)))
+            .set(state, AppMarmotRuntime("stored-photo-test", nativeBoundary(handler = ::answer)))
         return state
     }
 

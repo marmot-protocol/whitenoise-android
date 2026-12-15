@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.ProductRecordResultFfi
+import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.AvatarLoadRecovery
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
 import dev.ipf.whitenoise.android.core.encryptedGroupAvatarCacheKey
@@ -43,6 +44,7 @@ import org.robolectric.shadows.ShadowLooper
 import java.lang.reflect.Proxy
 import java.util.Base64
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 import kotlin.coroutines.startCoroutine
@@ -132,6 +134,36 @@ class GroupAvatarRecoveryTest {
     /** Retires detached requests without changing persisted application data. */
     @After
     fun retireRequests() = clearCache()
+
+    /** A peer fallback uses its own profile for policy checks even when the group supplies the seed. */
+    @Test fun peerPictureWithoutFollowBadgeUsesThePeerAsOwner() {
+        val state = appState { error("no encrypted image") }
+        val requested = AtomicReference<Triple<String?, String?, Boolean>>()
+        AvatarImageLoader.clear()
+        AvatarImageLoader.attachScopedFetcher { viewer, owner, _, _, publicUrl ->
+            requested.set(Triple(viewer, owner, publicUrl))
+            null
+        }
+        try {
+            composeRule.setContent {
+                GroupAvatar(
+                    appState = state,
+                    group = UiOtherFixtures.groupRecord("group", "nostr-group"),
+                    title = "Peer",
+                    seed = "group",
+                    size = 64.dp,
+                    fallbackPictureUrl = "https://example.com/peer.png",
+                    profileOwner = ACCOUNT_B,
+                )
+            }
+            composeRule.waitUntil(5_000) { requested.get() != null }
+            org.junit.Assert.assertEquals(Triple(ACCOUNT_A, ACCOUNT_B, false), requested.get())
+        } finally {
+            AvatarImageLoader.resetProfileImageFetcherForTests()
+            AvatarImageLoader.clear()
+            state.ttsController.detachEngine()
+        }
+    }
 
     /** A failed encrypted group avatar retries in its existing composition on validated recovery. */
     @Test fun groupAvatarRecoversWithoutNavigation() {
