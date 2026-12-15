@@ -20,6 +20,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationCategorySetting
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationScope
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
+import dev.ipf.whitenoise.android.notifications.NotificationChannels.baseNameRes
 import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
@@ -129,20 +130,6 @@ internal fun notificationChannelIcon(channel: NotificationChannelSpec): Int =
         NotificationChannelSpec.USER_EVENT_SUMMARY -> R.drawable.ic_summarize
     }
 
+/** Reads the shared category label in the current settings screen’s locale. */
 @Composable
-internal fun notificationChannelTitle(parent: NotificationChannelSpec): String =
-    stringResource(
-        when (parent) {
-            NotificationChannelSpec.DIRECT_MESSAGES -> R.string.notification_channel_direct_messages
-            NotificationChannelSpec.GROUP_MESSAGES -> R.string.notification_channel_group_messages
-            NotificationChannelSpec.MENTIONS -> R.string.notification_channel_mentions
-            NotificationChannelSpec.REACTIONS -> R.string.notification_channel_reactions
-            NotificationChannelSpec.AGENT_REPLIES -> R.string.notification_channel_agent_replies
-            NotificationChannelSpec.INVITES -> R.string.notification_channel_invites
-            NotificationChannelSpec.GROUP_MEMBERSHIP -> R.string.notification_channel_group_membership
-            NotificationChannelSpec.APP_UPDATES -> R.string.notification_channel_app_updates
-            NotificationChannelSpec.SIGN_IN_REVIEW -> R.string.sign_in_alert_badge_review
-            NotificationChannelSpec.ACCOUNT_SECURITY -> R.string.notification_channel_account_security
-            NotificationChannelSpec.USER_EVENT_SUMMARY -> R.string.notification_channel_summary
-        },
-    )
+internal fun notificationChannelTitle(channel: NotificationChannelSpec): String = stringResource(baseNameRes(channel))
