@@ -78,7 +78,7 @@ internal fun ConversationMessageList(
     var seededTailAlignmentRetryGeneration by list.seededTailState.retryGeneration
     val stickyDayLabelState = list.stickyDayLabelState
     val rows = list.rows
-    val timelineContentTypes = rememberConversationTimelineContentTypes(list.renderedTimelineNewestFirst, controller)
+    val timelineContentTypes = rememberTimelineContentTypes(controller)
     val textSelectionMessageId by rows.textSelectionMessageIdState
     val openActionMenuId by rows.openActionMenuIdState
     val overlayPadding by overlayPaddingState
@@ -223,7 +223,7 @@ internal fun ConversationMessageList(
             itemsIndexed(
                 list.renderedTimelineNewestFirst,
                 key = { _, item -> item.presentationId },
-                contentType = { _, item -> timelineContentTypes.getValue(item.presentationId) },
+                contentType = { _, item -> timelineContentTypes.typeOf(item) },
             ) { index, item ->
                 ConversationTimelineListRow(index, item, transcript, collectionDetails)
             }

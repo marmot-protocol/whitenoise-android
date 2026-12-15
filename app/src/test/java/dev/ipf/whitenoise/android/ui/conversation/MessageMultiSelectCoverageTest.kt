@@ -185,6 +185,7 @@ class MessageMultiSelectCoverageTest {
     fun selectionModeBlocksEveryMessageActionMenuEntryPoint() {
         val actionMenu = source("messages/MessageBubbleActionMenu.kt").replace(Regex("\\s+"), " ")
         val source = source("messages/MessageBubble.kt").replace(Regex("\\s+"), " ")
+        val pressState = source("messages/MessageBubbleState.kt").replace(Regex("\\s+"), " ")
 
         assertTrue(actionMenu.contains("expanded = isActionMenuOpen && !selectionMode && !textSelectionMode"))
         assertTrue(
@@ -196,17 +197,21 @@ class MessageMultiSelectCoverageTest {
         assertTrue(
             source.contains(
                 "if (!selectionMode && !textSelectionMode) { " +
-                    "pressState.longPressWindowPosition = null pressState.selectionSeedVisibleOffset = null " +
-                    "pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow() " +
+                    "pressState.anchorMenuToMessage() " +
                     "onActionMenuOpenChange(true)",
             ),
         )
         assertTrue(
             source.contains(
                 "if (!deleted && !selectionMode && !textSelectionMode) { " +
-                    "pressState.longPressWindowPosition = null pressState.selectionSeedVisibleOffset = null " +
-                    "pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow() " +
+                    "pressState.anchorMenuToMessage() " +
                     "onActionMenuOpenChange(true)",
+            ),
+        )
+        assertTrue(
+            pressState.contains(
+                "fun anchorMenuToMessage() { longPressWindowPosition = null selectionSeedVisibleOffset = null " +
+                    "actionMenuAnchorBounds = messageBoundsInWindow() }",
             ),
         )
     }

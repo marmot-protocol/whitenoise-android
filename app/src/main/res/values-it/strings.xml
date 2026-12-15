@@ -1903,6 +1903,7 @@
     <string name="tts_rate_apply">Applica</string>
     <string name="connectivity_offline">Non in linea</string>
     <string name="connectivity_connecting">Connessione…</string>
+    <string name="connectivity_catching_up">Recupero dei messaggi…</string>
     <string name="connectivity_connected">Connesso</string>
     <string name="amber_signin_waiting_request">Approva la richiesta di identità nel tuo signer (passaggio 1 di 2)…</string>
     <string name="amber_signin_waiting_proof">Firma la prova di identità nel tuo signer (passaggio 2 di 2)…</string>

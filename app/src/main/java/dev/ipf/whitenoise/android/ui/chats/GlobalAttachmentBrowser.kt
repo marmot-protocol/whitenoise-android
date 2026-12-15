@@ -102,6 +102,7 @@ internal data class GlobalAttachmentCardActions(
     val onViewInChat: (GlobalAttachmentItem) -> Unit = {},
     /** Fixed time labels for previews and tests; null uses the live relative time. */
     val timeLabel: ((GlobalAttachmentItem) -> String)? = null,
+    val isLoading: (GlobalAttachmentItem) -> Boolean = { false },
 )
 
 /**

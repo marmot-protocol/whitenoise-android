@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -33,7 +32,7 @@ internal suspend fun WhiteNoiseAppState.startBootstrapWithNotificationSetup(run:
 }
 
 /**
- * Starts the notification runtime and prioritizes pending push-wake message catch-up ahead of
+ * Starts the notification runtime and drains pending push-wake message catch-up before
  * non-urgent push-token sync and settings refreshes, while still completing both before returning.
  */
 internal suspend fun WhiteNoiseAppState.ensureNotificationRuntimeStartedImpl(): Boolean {
@@ -41,33 +40,23 @@ internal suspend fun WhiteNoiseAppState.ensureNotificationRuntimeStartedImpl(): 
         bootstrap()
         val receiverReady = bootstrapCompleted && notificationReceiverActive.value
         if (!receiverReady) throw receiverUnavailable()
-        return drainPushWakeCatchUpAlongsideSync()
+        return drainPushWakeCatchUpBeforeSync()
     }
     refreshLocalNotificationPermission()
     if (!awaitNotificationReceiverForStartupWithin(notificationReceiverTimeoutMillis())) throw receiverUnavailable()
     if (accounts.isEmpty()) refreshAccounts()
-    return coroutineScope {
-        val catchUp =
-            async(start = CoroutineStart.UNDISPATCHED) { pushWakeRecovery.drainPendingPushWakeCatchUpIfNeeded() }
-        val settingsAndSync =
-            async {
-                refreshLocalNotificationSettings()
-                pushWakeRecovery.drainPendingNativePushRegistrationSyncIfNeeded()
-            }
-        settingsAndSync.await()
-        catchUp.await()
-    }
+    val catchUpSucceeded = pushWakeRecovery.drainPendingPushWakeCatchUpIfNeeded()
+    refreshLocalNotificationSettings()
+    pushWakeRecovery.drainPendingNativePushRegistrationSyncIfNeeded()
+    return catchUpSucceeded
 }
 
-/** Drains pending push-wake catch-up alongside native push registration sync and returns the catch-up result. */
-private suspend fun WhiteNoiseAppState.drainPushWakeCatchUpAlongsideSync(): Boolean =
-    coroutineScope {
-        val catchUp =
-            async(start = CoroutineStart.UNDISPATCHED) { pushWakeRecovery.drainPendingPushWakeCatchUpIfNeeded() }
-        val sync = async { pushWakeRecovery.drainPendingNativePushRegistrationSyncIfNeeded() }
-        sync.await()
-        catchUp.await()
-    }
+/** Drains pending push-wake catch-up before native push registration sync and returns the catch-up result. */
+private suspend fun WhiteNoiseAppState.drainPushWakeCatchUpBeforeSync(): Boolean {
+    val catchUpSucceeded = pushWakeRecovery.drainPendingPushWakeCatchUpIfNeeded()
+    pushWakeRecovery.drainPendingNativePushRegistrationSyncIfNeeded()
+    return catchUpSucceeded
+}
 
 /**
  * Runs local migrations, voice-draft eviction resume, draft editor reconciliation, and external

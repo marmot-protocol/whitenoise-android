@@ -344,6 +344,45 @@ class DisappearingMessageSweepWorkerTest {
             assertEquals(Result.success(), worker.doWork())
         }
 
+    /** An ineligible account with an overdue expiry backs off to the retry gap instead of spinning every minute. */
+    @Test
+    fun earliestRetentionDeadlineBacksOffOverdueIneligibleAccountsAndSkipsAbsentOnes() =
+        runTest {
+            val overdue = nowMillis - TimeUnit.MINUTES.toMillis(5)
+            val expectedBackoff = nowMillis + TimeUnit.MINUTES.toMillis(15)
+            val backedOff =
+                earliestRetentionDeadline(
+                    accounts = listOf(account("pending")),
+                    now = nowMillis,
+                    eligible = { false },
+                ) { overdue }
+            assertEquals(expectedBackoff, backedOff)
+
+            val absent =
+                earliestRetentionDeadline(
+                    accounts = listOf(account("pending")),
+                    now = nowMillis,
+                    eligible = { false },
+                ) { null }
+            assertNull(absent)
+
+            val unreadable =
+                earliestRetentionDeadline(
+                    accounts = listOf(account("pending")),
+                    now = nowMillis,
+                    eligible = { false },
+                ) { throw IOException("not ready") }
+            assertEquals(expectedBackoff, unreadable)
+
+            val mixed =
+                earliestRetentionDeadline(
+                    accounts = listOf(account("pending"), account("ready")),
+                    now = nowMillis,
+                    eligible = { it.label == "ready" },
+                ) { overdue }
+            assertEquals(overdue, mixed)
+        }
+
     /** Builds the real account owner with an unread inventory, as a background process holds before its first read. */
     private fun unreadInventoryAppState(): WhiteNoiseAppState =
         WhiteNoiseAppState(

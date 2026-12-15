@@ -45,6 +45,8 @@ class ErrorPresentationTest {
         assertEquals(AppText.Resource(R.string.toast_group_changing), failureDetail(transitioning, retry))
         val unconfirmed = MarmotKitException.PeerPqKeyUnconfirmed()
         assertEquals(AppText.Resource(R.string.peer_key_invite_blocked), failureDetail(unconfirmed, retry))
+        val contactBlocked = AppText.Resource(R.string.peer_key_contact_blocked)
+        assertEquals(contactBlocked, failureDetail(unconfirmed, contactBlocked))
     }
 
     /** An unrelated signer failure keeps the generic visible retry detail. */

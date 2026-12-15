@@ -42,6 +42,10 @@ internal fun rememberShareChatPickerActions(
     }
     return ShareChatPickerScaffoldActions(
         dismiss = dismissPicker,
+        clearSearchFocus = {
+            focusManager.clearFocus()
+            keyboardController?.hide()
+        },
         stage = {
             if (!finishing) {
                 finishing = true
@@ -79,5 +83,6 @@ private fun showShareStageRejection(
 
 internal data class ShareChatPickerScaffoldActions(
     val dismiss: () -> Unit,
+    val clearSearchFocus: () -> Unit,
     val stage: () -> Unit,
 )

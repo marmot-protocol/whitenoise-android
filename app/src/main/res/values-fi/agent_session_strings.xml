@@ -36,6 +36,7 @@
     <string name="agent_approval_declined">Hylätty</string>
     <string name="agent_approval_expired">Ei enää tarpeen</string>
     <string name="agent_request_sent">Odotetaan agenttia %1$s.</string>
+    <string name="agent_request_unanswered">Ei vielä vastausta. Yritä uudelleen.</string>
     <string name="agent_question_send">Lähetä vastaus</string>
     <string name="agent_question_single_choice">Valitse yksi</string>
     <string name="agent_question_multiple_choice">Valitse yksi tai useampi</string>

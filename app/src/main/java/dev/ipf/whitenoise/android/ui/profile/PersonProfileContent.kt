@@ -26,7 +26,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProgressIndicatorDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -73,8 +75,10 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsBottomAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsContour
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
+import dev.ipf.whitenoise.android.ui.theme.AmoledProfileActionContainerColor
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
+import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 
 /**
  * Person Profile surface consuming real identity/relationship state and leaving every mutation to its owner.
@@ -408,6 +412,8 @@ internal fun PersonProfileBottomAction(
     val (originModifier, routeClick) =
         dev.ipf.whitenoise.android.ui.settings
             .rememberSettingsRouteClick(onClick)
+    val amoled = isAmoledSurfaceTheme()
+    val buttonColors = personProfileBottomActionColors(busy = busy)
     Column(modifier) {
         if (scrolled) AppDivider()
         SettingsBottomAction(Modifier.drawBehind { drawRect(color.value) }, Color.Transparent, elevated = false) {
@@ -421,12 +427,16 @@ internal fun PersonProfileBottomAction(
                         .align(Alignment.CenterHorizontally)
                         .then(originModifier),
                 enabled = enabled,
-                colors = ButtonDefaults.buttonColors(),
+                colors = buttonColors,
                 border = null,
                 contentPadding = WhiteNoiseButtonDefaults.TaskContentPadding,
             ) {
                 if (busy) {
-                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    CircularProgressIndicator(
+                        Modifier.size(20.dp),
+                        color = if (amoled) LocalContentColor.current else ProgressIndicatorDefaults.circularColor,
+                        strokeWidth = 2.dp,
+                    )
                 } else {
                     Icon(
                         painterResource(
@@ -446,3 +456,32 @@ internal fun PersonProfileBottomAction(
         }
     }
 }
+
+private const val AMOLED_PROFILE_ACTION_DISABLED_CONTAINER_ALPHA = 0.6f
+private const val AMOLED_PROFILE_ACTION_DISABLED_CONTENT_ALPHA = 0.38f
+
+/**
+ * Resolves colors for [PersonProfileBottomAction]. Light and Dark keep Material's default filled primary
+ * button; AMOLED uses a dark neutral borderless fill so the action stays distinct from pure black without
+ * glare, keeping label, icon, and busy progress indicator readable in white.
+ */
+@Composable
+internal fun personProfileBottomActionColors(busy: Boolean) =
+    if (isAmoledSurfaceTheme()) {
+        ButtonDefaults.buttonColors(
+            containerColor = AmoledProfileActionContainerColor,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            disabledContainerColor =
+                if (busy) {
+                    AmoledProfileActionContainerColor
+                } else {
+                    AmoledProfileActionContainerColor.copy(alpha = AMOLED_PROFILE_ACTION_DISABLED_CONTAINER_ALPHA)
+                },
+            disabledContentColor =
+                MaterialTheme.colorScheme.onSurface.copy(
+                    alpha = if (busy) 1f else AMOLED_PROFILE_ACTION_DISABLED_CONTENT_ALPHA,
+                ),
+        )
+    } else {
+        ButtonDefaults.buttonColors()
+    }

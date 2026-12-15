@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -356,6 +357,46 @@ class ChatListConnectionStateTest {
                 owner.refresh(presentAttempt = true)
                 owner.noteLiveUpdate(attempt)
                 assertEquals(ChatListConnectionPhase.Idle, owner.state.phase)
+            } finally {
+                owner.clear()
+                Dispatchers.resetMain()
+            }
+        }
+
+    /** A rebind starts a new attempt identity, so the previous bind's catching-up cap cannot settle the next one. */
+    @Test
+    fun rebindDoesNotInheritThePreviousCatchingUpCap() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            val owner =
+                ChatListConnectionOwner(
+                    runtimeGeneration = { 4 },
+                    hasValidatedInternet = { true },
+                    launchCatchUpRequest = {
+                        CompletableDeferred(AccountCatchUpResult(AccountCatchUpOutcome.Succeeded))
+                    },
+                    hasCurrentSubscriptions = { true },
+                )
+            try {
+                owner.reset(accountRef = "personal", bindEpoch = 7)
+                owner.beginSessionAttempt(accountRef = "personal", bindEpoch = 7)
+                owner.noteLiveUpdate(owner.state)
+                val capped = owner.state.evidenceEpoch
+                owner.startCatchingUpCap()
+                advanceTimeBy(CHAT_LIST_CATCHING_UP_CAP_MS + 1L)
+                assertEquals(capped, owner.catchingUpCapReached)
+
+                owner.reset(accountRef = "personal", bindEpoch = 8)
+                owner.beginSessionAttempt(accountRef = "personal", bindEpoch = 8)
+                owner.noteLiveUpdate(owner.state)
+                assertTrue(owner.state.evidenceEpoch > capped)
+                assertEquals(null, owner.catchingUpCapReached)
+
+                owner.startCatchingUpCap()
+                advanceTimeBy(CHAT_LIST_CATCHING_UP_CAP_MS - 1L)
+                assertEquals(null, owner.catchingUpCapReached)
+                advanceTimeBy(2L)
+                assertEquals(owner.state.evidenceEpoch, owner.catchingUpCapReached)
             } finally {
                 owner.clear()
                 Dispatchers.resetMain()

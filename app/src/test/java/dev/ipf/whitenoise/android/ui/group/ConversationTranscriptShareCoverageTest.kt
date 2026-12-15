@@ -88,8 +88,15 @@ class ConversationTranscriptShareCoverageTest {
         assertTrue(cache.listFiles().orEmpty().isEmpty())
     }
 
-    /** Opens Developer tools and waits for its share action to enter the semantics tree. */
+    /**
+     * Opens Developer tools and waits for its share action to enter the semantics tree. The fixture's attachment
+     * history loads asynchronously and inserts the shared-content row above Developer tools, so the tap waits for that
+     * row; otherwise it can land where the row was before the list moved.
+     */
     private fun shareTranscript() {
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("chat_info.shared_media").fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithTag("chat_info.developer_tools").performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithTag("chat_info.share_transcript").fetchSemanticsNodes().size == 1
@@ -104,6 +111,10 @@ class ConversationTranscriptShareCoverageTest {
         composeRule.runOnUiThread { fixture.appState.updateDeveloperMode(true) }
         composeRule.setUiOtherContent {
             GroupDetailsScreen(fixture.appState, fixture.controller, onBack = {}, onLeft = {})
+        }
+        // Let documentHistoryRuntime()'s async shared-content lookup settle before scrolling to Developer tools.
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("chat_info.shared_media").fetchSemanticsNodes().size == 1
         }
         return fixture
     }
