@@ -163,7 +163,7 @@ internal fun ComposerBar(
     onCancelReply: () -> Unit,
     onSend: (text: String, onAccepted: () -> Unit) -> Unit,
     onSendWithPresentation: ((String, (String?) -> Unit) -> Unit)? = null,
-    agentModelAllowsSend: (@Composable (String) -> Boolean)? = null,
+    agentModelGate: ComposerModelGate? = null,
     modifier: Modifier = Modifier,
     initialDraft: TextFieldValue = TextFieldValue(""),
     onDraftChange: (TextFieldValue, Boolean) -> Unit = { _, _ -> },
@@ -685,15 +685,13 @@ internal fun ComposerBar(
     fun dictationMustFinish() = dictationController.requiresComposerCompletion(dictationAccountRef, dictationGroupIdHex)
 
     // Translate mode belongs to one draft; edits keep the original text, so the mode closes for them.
-    LaunchedEffect(composerTranslation, editingMessageId) {
-        if (editingMessageId != null) composerTranslation?.close()
-    }
+    LaunchedEffect(composerTranslation, editingMessageId) { if (editingMessageId != null) composerTranslation?.close() }
     // Keep the selected language while dictation owns the editor, and preview only the finished draft.
     val dictationInComposer = dictationOwnedByComposer && dictationController?.completionControlsRequired == true
     val translation = composerTranslation?.takeIf { editingMessageId == null }
     val activeTranslation = translation?.takeIf { it.active }
     val finishControlMorph = LocalFinishControlMorph.current
-    val modelCheck = composerModelSendCheck(agentModelAllowsSend, textState, translation)
+    val modelCheck = composerModelSendCheck(agentModelGate, textState, translation)
     val submitMessage: () -> Unit = submit@{
         if (textState.agentAnswerPending || dictationMustFinish()) return@submit
         finishControlMorph()
@@ -752,6 +750,7 @@ internal fun ComposerBar(
             }
         }
     }
+    modelCheck?.SendReleasedDraft(submitMessage)
 
     val agentCommandState = remember(draftKey, draftAccountRef, draftGroupIdHex) { ComposerAgentCommandState() }
 

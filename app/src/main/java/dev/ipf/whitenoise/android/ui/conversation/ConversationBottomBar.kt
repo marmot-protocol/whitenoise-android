@@ -274,7 +274,7 @@ internal fun ConversationBottomBar(
                                             secretGuard.wrapSend { text, onAccepted ->
                                                 appState.sendTypedTextWithPresentation(controller, text, onAccepted)
                                             },
-                                        agentModelAllowsSend = agentChrome.allowsPrompt,
+                                        agentModelGate = agentChrome.modelGate,
                                         initialDraft = initialDraft,
                                         onDraftChange = onDraftChange,
                                         draftKey = draftKey,
