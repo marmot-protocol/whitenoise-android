@@ -93,9 +93,7 @@ internal fun ComposerEmojiKeyboard(
         Column(
             browseModifier
                 .heightIn(max = browseHeight)
-                .fillMaxSize()
-                .focusProperties { if (search.isOpen) canFocus = false }
-                .emojiInputGate { !search.isOpen },
+                .fillMaxSize(),
         ) {
             EmojiSectionGrid(
                 sections = browsing,
@@ -142,8 +140,16 @@ internal fun ComposerSearchOverlay(
             rememberUpdatedState(target)
         }
     val hasSearchPixels by remember(position) { derivedStateOf { position.value > 0f } }
+    val browseVisible by remember(position) { derivedStateOf { position.value <= -0.5f } }
+    val canBrowse = !searchOpen && browseVisible
     Box(modifier) {
-        browse(Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = (-position.value).coerceAtLeast(0f) })
+        browse(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .graphicsLayer { alpha = (-position.value).coerceAtLeast(0f) }
+                .focusProperties { if (!canBrowse) canFocus = false }
+                .emojiInputGate { canBrowse },
+        )
         if (searchOpen || hasSearchPixels) {
             Box(Modifier.graphicsLayer { alpha = position.value.coerceAtLeast(0f) }) {
                 EmojiSearchFrame(active = searchOpen, motionEnabled = motionEnabled, content = search)

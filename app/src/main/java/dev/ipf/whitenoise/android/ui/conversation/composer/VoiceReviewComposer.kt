@@ -295,7 +295,7 @@ internal fun voiceReviewLabelAlpha(
 /** Remaining time as LTR digits, or "Sending" in the reading direction while Send prepares, on one line. */
 @Composable
 @Suppress("FunctionNaming")
-private fun VoiceReviewTime(
+internal fun VoiceReviewTime(
     remainingMs: Int,
     sending: Boolean,
 ) {

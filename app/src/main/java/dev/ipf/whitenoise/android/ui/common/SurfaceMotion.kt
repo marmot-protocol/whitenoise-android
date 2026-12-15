@@ -19,6 +19,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
@@ -70,21 +71,20 @@ internal fun AnimatedContentScope.surfacePageAcceptsInput(
 }
 
 /** Block pointer, key and accessibility actions without changing the controls' appearance or trapping Back. */
-internal fun Modifier.pageInputGuard(active: Boolean): Modifier =
-    if (active) {
-        this
-    } else {
-        this
-            .clearAndSetSemantics {}
-            .onPreviewKeyEvent { event -> event.key != Key.Back && event.key != Key.Escape }
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
-                    }
-                }
+@Composable
+internal fun Modifier.pageInputGuard(active: Boolean): Modifier {
+    // A pointer stays on its original hit path until Up. Keep the guard installed across page changes.
+    val enabled = rememberUpdatedState(active)
+    return pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (!enabled.value) event.changes.forEach { it.consume() }
             }
-    }
+        }
+    }.onPreviewKeyEvent { event -> !enabled.value && event.key != Key.Back && event.key != Key.Escape }
+        .then(if (active) Modifier else Modifier.clearAndSetSemantics {})
+}
 
 /** Keep the outgoing heading readable until it fades, then bring in the new page without stacking text. */
 internal fun surfacePageTransition(

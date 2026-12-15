@@ -207,9 +207,10 @@ internal fun DisappearingMessagesPickerSheet(
                             confirmOpen = confirmOpen,
                             confirmIdentity = confirmIdentity,
                             confirmEnabled = confirmEnabled && !closing,
-                            onChoose = ::choose,
-                            onCustom = { if (!closing) page = DisappearingSheetPage.Custom },
+                            onChoose = { if (page == shown) choose(it) },
+                            onCustom = { if (!closing && page == shown) page = DisappearingSheetPage.Custom },
                             onConfirm = { secs ->
+                                if (page != shown || !confirmOpen || closing) return@DisappearingPresetsPage
                                 selected = secs
                                 close(secs)
                             },
@@ -219,7 +220,7 @@ internal fun DisappearingMessagesPickerSheet(
                         DisappearingCustomPage(
                             initialSecs = selected.takeIf { it > 0L } ?: 60L,
                             onBack = { page = DisappearingSheetPage.Presets },
-                            onSet = ::choose,
+                            onSet = { if (page == shown) choose(it) },
                         )
                 }
             }

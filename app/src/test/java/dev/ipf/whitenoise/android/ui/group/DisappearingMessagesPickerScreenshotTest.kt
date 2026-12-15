@@ -148,10 +148,14 @@ class DisappearingMessagesPickerScreenshotTest : ShotsRobolectricTest() {
             composeRule.onNodeWithTag(disappearingUnitTag(unitIndex(60L))).assertIsSelected()
             assertNull(picked)
 
+            // Keep the original hit path across Back. Releasing Set must not commit a stale duration.
+            val heldSet = composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_SET_TAG, useUnmergedTree = true)
+            heldSet.performTouchInput { down(center) }
             composeRule
                 .onNodeWithContentDescription(context.getString(R.string.back))
                 .performSemanticsAction(SemanticsActions.OnClick)
             assertTimerPagesInert()
+            heldSet.performTouchInput { up() }
             composeRule.onNodeWithTag(disappearingPresetTag(300L), useUnmergedTree = true).performTouchInput { click() }
             composeRule.mainClock.advanceTimeBy(320)
             composeRule.onNodeWithTag(disappearingPresetTag(300L)).assertIsDisplayed()

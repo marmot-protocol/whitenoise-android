@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -208,10 +209,12 @@ class ComposerMotionHandoffTest {
     private fun checkVoiceHandoff(motion: Boolean) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val controller = syntheticRecorder(scope)
+        val animations = mutableStateOf(motion)
+        var shielded = false
         rule.mainClock.autoAdvance = false
         try {
             rule.setContent {
-                CompositionLocalProvider(LocalSystemAnimationsEnabled provides motion) {
+                CompositionLocalProvider(LocalSystemAnimationsEnabled provides animations.value) {
                     val slot =
                         rememberVoiceRecordingSlot(
                             controller,
@@ -220,6 +223,7 @@ class ComposerMotionHandoffTest {
                             ComposerActionRowAlignment(Alignment.End) { 0f },
                             expandedControlLayout = false,
                         )
+                    shielded = slot != null
                     Box(Modifier.size(320.dp, 48.dp).background(Color.Black).testTag("voice")) {
                         slot?.content?.invoke(this)
                         Box(
@@ -253,9 +257,25 @@ class ComposerMotionHandoffTest {
                 Snapshot.sendApplyNotifications()
             }
             checkVoiceFrames(motion, entering = false)
+            assertRetiredStrip(animations) { shielded }
         } finally {
             controller.release()
             scope.cancel()
+        }
+    }
+
+    /** Changing the system preference must never reinstall the strip over the live toolbar. */
+    private fun assertRetiredStrip(
+        animations: MutableState<Boolean>,
+        shielded: () -> Boolean,
+    ) {
+        for (enabled in listOf(false, true)) {
+            rule.runOnIdle {
+                animations.value = enabled
+                Snapshot.sendApplyNotifications()
+            }
+            rule.mainClock.advanceTimeByFrame()
+            rule.runOnIdle { assertTrue("retired strip shield returned", !shielded()) }
         }
     }
 
@@ -424,6 +444,29 @@ class ComposerMotionHandoffTest {
         }
         rule.mainClock.advanceTimeByFrame()
         return open
+    }
+
+    /** A tap on the category bar cannot delete a draft while the previous results are still visible. */
+    @Test fun browseInputWaitsForVisibleControlsAfterSearch() {
+        var deletions = 0
+        val open = mutableStateOf(true)
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            ComposerSearchOverlay(open.value, true, Modifier.size(64.dp).testTag("gridArea"), search = {}) { modifier ->
+                Box(modifier.size(64.dp).clickable { deletions++ }.testTag("backspace"))
+            }
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle {
+            open.value = false
+            Snapshot.sendApplyNotifications()
+        }
+        rule.mainClock.advanceTimeBy(48L)
+        rule.onNodeWithTag("gridArea").performTouchInput { click() }
+        rule.runOnIdle { assertEquals(0, deletions) }
+        rule.mainClock.advanceTimeBy(COMPOSER_EMOJI_PANE_MOTION_MILLIS + 100L)
+        rule.onNodeWithTag("backspace").performTouchInput { click() }
+        rule.runOnIdle { assertEquals(1, deletions) }
     }
 
     /** Uses distinct colors to catch a redraw of the search results after their controls disappear. */

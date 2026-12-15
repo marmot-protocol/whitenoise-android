@@ -66,7 +66,10 @@ private class VoiceSlotMemory(
 /** One strip exit's identity and whether it slides toward cancel or crossfades in place into review. */
 private class RecordingSlotExitToken(
     val slide: Boolean,
-)
+) {
+    // Toggling animations may replace the clocks, but it cannot revive a retired pointer shield.
+    var retired by mutableStateOf(false)
+}
 
 /**
  * Play the discard handoff backwards on entry. If the take ends early, freeze the entry and start
@@ -84,7 +87,6 @@ internal class VoiceStripMotion(
             val remaining = initialInput * voiceCancelInputAlpha(1f - enter.value)
             remaining + (1f - remaining) * voiceCancelInputAlpha(exit.value)
         }
-    var done by mutableStateOf(false)
 }
 
 /** A lock, pause or stop retains the entry clock. Only a new take can replace it during discard. */
@@ -112,11 +114,11 @@ private fun rememberVoiceStripMotion(
         if (exit == null) {
             motion.enter.animateTo(1f, spec)
         } else {
-            if (animate) motion.exit.animateTo(1f, spec)
-            motion.done = true
+            if (animate && !exit.retired) motion.exit.animateTo(1f, spec)
+            exit.retired = true
         }
     }
-    return motion.takeIf { exit == null || (animate && !it.done) }
+    return motion.takeIf { exit == null || (animate && !exit.retired) }
 }
 
 /** One discarded voice review clip's exit animation session; once retired, it can never replay. */
