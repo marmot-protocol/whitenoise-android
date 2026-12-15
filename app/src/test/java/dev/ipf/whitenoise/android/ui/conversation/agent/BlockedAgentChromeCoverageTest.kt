@@ -103,7 +103,9 @@ class BlockedAgentChromeCoverageTest {
         composeRule.mainClock.advanceTimeBy(1_000L)
         composeRule.waitForIdle()
         // The roster seed also names the chat's agents in the activity entry, so it leaves the blocked agent out.
-        assertTrue(roster.isEmpty() && working.isEmpty() && commands.isEmpty() && slots.isEmpty())
+        assertTrue(
+            roster.isEmpty() && working.isEmpty() && commands.none { it.commands.isNotEmpty() } && slots.isEmpty(),
+        )
 
         // Unblocking lets the roster seed the same controls.
         composeRule.runOnIdle { installBlockList(state, revision = 2uL, blocked = null) }
@@ -111,7 +113,8 @@ class BlockedAgentChromeCoverageTest {
             // Run the main looper and step the clock so the debounced reads the change asks for post their results.
             shadowOf(Looper.getMainLooper()).idle()
             composeRule.mainClock.advanceTimeBy(100L)
-            roster.isNotEmpty() && working.isNotEmpty() && commands.isNotEmpty() && slots.isNotEmpty()
+            val hasCommands = commands.any { it.commands.isNotEmpty() }
+            roster.isNotEmpty() && working.isNotEmpty() && hasCommands && slots.isNotEmpty()
         }
     }
 

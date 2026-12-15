@@ -69,7 +69,9 @@ class AgentChromeRosterReadTest {
         assertTrue(working.isEmpty() && commands.isEmpty() && slots.isEmpty())
 
         composeRule.runOnIdle { known.value = KnownAgentAccounts.of(listOf(AGENT_ID)) }
-        awaitReads { working.isNotEmpty() && commands.isNotEmpty() && slots.singleOrNull()?.agent != null }
+        awaitReads {
+            working.isNotEmpty() && commands.any { it.commands.isNotEmpty() } && slots.singleOrNull()?.agent != null
+        }
         assertEquals(listOf(AGENT_ID), working.map { it.agentPubkeyHex })
         assertEquals(listOf(AGENT_ID), commands.map { it.agentPubkeyHex })
         assertEquals(AGENT_ID, slots.single().pubkeyHex)
