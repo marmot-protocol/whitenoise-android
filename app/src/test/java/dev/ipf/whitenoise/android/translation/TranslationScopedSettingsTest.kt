@@ -1,7 +1,9 @@
 package dev.ipf.whitenoise.android.translation
 
 import android.content.Context
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.state.AccountResidueMatch
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.ResolvedSetting
 import dev.ipf.whitenoise.android.state.ScopedPreferenceKey
@@ -12,6 +14,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.migrateScopedSettings
 import dev.ipf.whitenoise.android.state.overrideCount
 import dev.ipf.whitenoise.android.state.removeChatSettings
+import dev.ipf.whitenoise.android.state.removeScopedSettings
 import dev.ipf.whitenoise.android.state.saveSetting
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import kotlinx.coroutines.runBlocking
@@ -112,6 +115,49 @@ class TranslationScopedSettingsTest {
             assertEquals(setOf("privacy_notice_version", chatKey("account-a") + ":outgoing"), legacy.all.keys)
             assertEquals(before, appState().translationSettings(SettingScope.Chat(ownerA, GROUP)))
             assertEquals(TranslationChoice(true, "de"), state.translationChoiceForChat("account-b", GROUP))
+        }
+
+    /** A reader that began before import still sees the chat's Off after the legacy file retires its key. */
+    @Test
+    fun preImportSnapshotKeepsChatOptOutAfterRetirement() =
+        runBlocking {
+            legacy
+                .edit()
+                .putInt("privacy_notice_version", 1)
+                .putString(chatKey("account-a"), "OFF")
+                .commit()
+            val deviceKey = checkNotNull(ScopedPreferenceKey.encode(SettingScope.Device, TRANSLATION_ENABLED_SETTING.id))
+            main.edit().putString(deviceKey, TRANSLATION_ENABLED_SETTING.codec.encode(true)).commit()
+            val state = appState()
+            val beforeImport = Snapshot.takeSnapshot()
+            try {
+                state.migrateScopedSettings().getOrThrow()
+
+                assertFalse(legacy.contains(chatKey("account-a")))
+                assertTrue(state.translationChoiceForChat("account-a", OTHER_GROUP).enabled)
+                assertFalse(beforeImport.enter { state.translationChoiceForChat("account-a", GROUP).enabled })
+                assertFalse(state.translationChoiceForChat("account-a", GROUP).enabled)
+            } finally {
+                beforeImport.dispose()
+            }
+        }
+
+    /** Account cleanup refreshes an unimported fallback when only the separate file had data for that label. */
+    @Test
+    fun accountCleanupRefreshesUnimportedTranslationChoices() =
+        runBlocking {
+            legacy
+                .edit()
+                .putInt("privacy_notice_version", 1)
+                .putString(chatKey("account-a"), "ON")
+                .commit()
+            val state = appState()
+            assertTrue(state.translationChoiceForChat("account-a", GROUP).enabled)
+
+            legacy.edit().remove(chatKey("account-a")).commit()
+            state.removeScopedSettings(AccountResidueMatch.departing(ownerA.label, ownerA.accountIdHex)).getOrThrow()
+
+            assertFalse(state.translationChoiceForChat("account-a", GROUP).enabled)
         }
 
     /** Opt-ins saved before the provider notice import as Off; their languages survive. */

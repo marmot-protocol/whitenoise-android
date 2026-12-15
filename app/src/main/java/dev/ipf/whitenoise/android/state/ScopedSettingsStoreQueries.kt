@@ -90,7 +90,8 @@ private fun chatMoveEdit(
 
 /**
  * Removes settings belonging to accounts accepted by [match]. An explicit wipe preserves an unimported choice
- * for any loaded owner who shared its old key. Retention's [current] check runs under the commit lock.
+ * for any loaded owner who shared its old key. Retention's [current] check runs under the commit lock. A separate
+ * legacy file may have been cleaned by the account store before this edit, so refresh its published view as well.
  */
 internal suspend fun ScopedSettingsStore.removeOwners(
     match: AccountResidueMatch,
@@ -108,7 +109,7 @@ internal suspend fun ScopedSettingsStore.removeOwners(
             if (match.departed) currentOwners().filterNot { match.owner(it.label, it.accountIdHex) } else emptyList()
         val legacy = migrations.map { it.accountRemovalEdit(snapshot, raw, match, survivors) }
         val keys = (removed + legacy.flatMap { it.removes }).toSet()
-        if (keys.isEmpty() || !current()) return@edit null
+        if ((keys.isEmpty() && migrations.none { it.legacyFile != null }) || !current()) return@edit null
         ScopedSettingsEdit(puts = legacy.flatMap { it.puts.entries }.associate { it.toPair() }, removes = keys)
     }
 

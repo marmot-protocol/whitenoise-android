@@ -226,8 +226,10 @@ internal suspend fun ScopedSettingsStore.removeLegacyChat(
 ): Result<Unit> {
     val legacy = migration.legacyPreferences(context) ?: return Result.success(Unit)
     return edit { _, _ ->
-        legacy.removeCommitted(migration.chatKeys(label, groupIdHex))
-        null
+        val keys = migration.chatKeys(label, groupIdHex)
+        if (keys.none(legacy::contains)) return@edit null
+        legacy.removeCommitted(keys)
+        ScopedSettingsEdit()
     }
 }
 

@@ -24,6 +24,7 @@ internal const val SCOPED_SETTINGS_KEY_PREFIX = "ss1:"
 /**
  * One atomic change: [puts] are `ss1:` values, [removes] may also retire legacy keys in the same commit, and
  * [legacyPuts] rewrites pending legacy values with their stored type, such as when a chat moves to its successor.
+ * An empty edit only refreshes the view, after a separate legacy file has changed.
  */
 internal data class ScopedSettingsEdit(
     val puts: Map<String, String> = emptyMap(),
@@ -46,8 +47,9 @@ internal class ScopedSettingsStore(
     private val preferences: SharedPreferences,
     private val commitMutex: Mutex,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val legacyFiles: Map<String, SharedPreferences> = emptyMap(),
 ) {
-    private var composeView by mutableStateOf(viewOf(loadPreferences()))
+    private var composeView by mutableStateOf(preferenceView())
     private val committed = MutableStateFlow(composeView.scoped)
 
     /**
@@ -156,6 +158,7 @@ internal class ScopedSettingsStore(
         edit: ScopedSettingsEdit,
         raw: Map<String, *>,
     ): Boolean {
+        if (edit.puts.isEmpty() && edit.removes.isEmpty() && edit.legacyPuts.isEmpty()) return true
         val saved =
             runCatching {
                 preferences
@@ -184,7 +187,11 @@ internal class ScopedSettingsStore(
         raw: Map<String, *>,
     ) {
         val scoped = next.filterKeys { it.startsWith(SCOPED_SETTINGS_KEY_PREFIX) }
-        val published = ScopedSettingsView(scoped, legacyValues(raw))
+        val legacy = legacyValues(raw)
+        val separate = readLegacyFiles()
+        val current = composeView
+        if (current.scoped == scoped && current.legacy == legacy && current.legacyFiles == separate) return
+        val published = ScopedSettingsView(scoped, legacy, separate)
         committed.value = published.scoped
         Snapshot.withMutableSnapshot { composeView = published }
     }
@@ -194,6 +201,16 @@ internal class ScopedSettingsStore(
         val loaded = runCatching { preferences.all }
         return loaded.getOrDefault(emptyMap<String, Any?>())
     }
+
+    /** The initial view of canonical and legacy values read from disk. */
+    private fun preferenceView(): ScopedSettingsView {
+        val raw = loadPreferences()
+        return ScopedSettingsView(scopedValues(raw), legacyValues(raw), readLegacyFiles())
+    }
+
+    /** Copies raw legacy preferences so an older view can still resolve values after their keys are retired. */
+    private fun readLegacyFiles(): Map<String, Map<String, *>> =
+        legacyFiles.mapValues { (_, preferences) -> runCatching { preferences.all }.getOrNull().orEmpty() }
 }
 
 /** Writes [value] with its own preference type; other types are not stored in the main preferences. */
@@ -209,9 +226,6 @@ private fun SharedPreferences.Editor.putTyped(
         is Float -> putFloat(key, value)
     }
 }
-
-/** The published view of the main preferences [raw] as loaded from disk. */
-private fun viewOf(raw: Map<String, *>) = ScopedSettingsView(scopedValues(raw), legacyValues(raw))
 
 /** The `ss1:` string values among [raw]. */
 private fun scopedValues(raw: Map<String, *>): Map<String, String> =

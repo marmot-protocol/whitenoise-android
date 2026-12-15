@@ -1,10 +1,29 @@
 package dev.ipf.whitenoise.android.state
 
+import android.content.Context
+import android.content.SharedPreferences
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+
+/** Creates the settings store with the legacy files it must publish alongside canonical values. */
+internal fun createScopedSettingsStore(
+    preferences: SharedPreferences,
+    commitMutex: Mutex,
+    context: Context,
+): ScopedSettingsStore {
+    val legacyFiles =
+        SCOPED_SETTINGS_MIGRATIONS.values
+            .distinct()
+            .mapNotNull { migration ->
+                val name = migration.legacyFile ?: return@mapNotNull null
+                migration.legacyPreferences(context)?.let { name to it }
+            }.toMap()
+    return ScopedSettingsStore(preferences, commitMutex, legacyFiles = legacyFiles)
+}
 
 /** The scoped settings owner of loaded account [accountRef], or null before the account list holds it. */
 internal fun WhiteNoiseAppState.settingOwner(accountRef: String? = activeAccountRef): SettingOwner? =
@@ -39,8 +58,7 @@ internal fun <T : Any> WhiteNoiseAppState.resolveSetting(
 }
 
 /**
- * The legacy value of [key] at [scope] while [migration] has not yet imported it, read from the same [view], or from
- * the migration's separate legacy file when it has one.
+ * The legacy value of [key] at [scope] while [migration] has not yet imported it, read from the same [view].
  */
 private fun <T : Any> WhiteNoiseAppState.legacyValue(
     migration: ScopedSettingsMigration,
@@ -50,12 +68,10 @@ private fun <T : Any> WhiteNoiseAppState.legacyValue(
 ): T? {
     val importedAt = if (scope is SettingScope.Chat) scope.parent else scope
     if (scope is SettingScope.Account || view.migrated(migration, importedAt)) return null
-    val separate = migration.legacyPreferences(appContext)?.all
     val import =
-        when {
-            separate != null -> migration.importAt(scope, separate, scopedSettingOwners())
-            scope is SettingScope.Chat -> view.ownerImport(migration, scope.owner, scopedSettingOwners())
-            else -> migration.device(view.legacy)
+        when (scope) {
+            is SettingScope.Chat -> view.ownerImport(migration, scope.owner, scopedSettingOwners())
+            else -> migration.device(view.legacyFor(migration))
         }
     return import.values[ScopedPreferenceKey.encode(scope, key.id)]?.let(key.codec::decode)
 }

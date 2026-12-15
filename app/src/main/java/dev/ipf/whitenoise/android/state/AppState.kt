@@ -1219,7 +1219,7 @@ class WhiteNoiseAppState private constructor(
     private val groupMemberSnapshots = GroupMemberSnapshotCache(accountScopedCaches)
     internal val longMessageCollapseState =
         LongMessageCollapseState(accountScopedCaches, preferences, MAX_ACCOUNT_SCOPED_UI_CACHE_ENTRIES)
-    internal val scopedSettings = ScopedSettingsStore(preferences, hostPreferenceCommitMutex)
+    internal val scopedSettings = createScopedSettingsStore(preferences, hostPreferenceCommitMutex, appContext)
     internal val hiddenMessageIdsByAccountGroup =
         ScopedCache<String, MutableState<Set<String>>>(
             registry = accountScopedCaches,
