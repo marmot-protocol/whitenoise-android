@@ -40,7 +40,11 @@ internal object LegacyBubbleColors {
         val claimants = (owners + owner).filter { it.label.trim() == account }.distinct()
         val global = globalEntries(raw, account)
         val accountColors = colors(global)
-        val parent = accountColors ?: stored(raw, SettingScope.Device) ?: colors(globalEntries(raw, "")) ?: BubbleColors.THEME
+        val parent =
+            accountColors
+                ?: stored(raw, SettingScope.Device)
+                ?: colors(globalEntries(raw, ""))
+                ?: BubbleColors.THEME
         val values = mutableMapOf<String, String>()
         val retire = global.mapTo(mutableSetOf()) { it.key }
         claimants.forEach { claimant ->
