@@ -126,6 +126,7 @@ class ConversationVisualDraftRemovalDeviceTest {
         }
     }
 
+    /** Opens the editor for an already prepared photo while the persisted draft read is still blocked. */
     @Test
     fun preparedPhotoEditorOpensWhileDraftRestorationIsWaiting() {
         IsolatedMediaDecoder.install(rule.activity)

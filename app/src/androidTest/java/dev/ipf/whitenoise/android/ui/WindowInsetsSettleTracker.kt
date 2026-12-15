@@ -12,8 +12,8 @@ private const val QUIET_FRAMES = 2L
 
 /**
  * Tells a device test when an activity window has stopped moving, so a tap lands on settled geometry. The window
- * settles once it has focus, the IME is hidden with a zero inset, no insets animation is running, and the root insets
- * and the window's on-screen bounds have not changed for [QUIET_FRAMES] frames.
+ * settles after it keeps focus and its root insets and on-screen bounds stay unchanged for [QUIET_FRAMES] frames.
+ * The IME must also be hidden with a zero inset, and no insets animation can be running.
  *
  * Animation callbacks cover transitions that start after [install]. The frame comparison covers one already running
  * then, which the platform may drive off the main thread without callbacks. Create, query and [close] it on the main
@@ -26,6 +26,7 @@ internal class WindowInsetsSettleTracker private constructor(
     private var running = 0
     private var frames = 0L
     private var lastChangeFrame = 0L
+    private var lastFocused = false
     private var lastInsets: WindowInsetsCompat? = null
     private val lastBounds = Rect()
     private val bounds = Rect()
@@ -57,14 +58,16 @@ internal class WindowInsetsSettleTracker private constructor(
             }
         }
 
-    /** Records each frame and restarts the quiet period whenever the insets or the window bounds changed. */
+    /** Restarts the quiet period when window focus, insets, or bounds change. */
     override fun doFrame(frameTimeNanos: Long) {
         if (closed) return
         frames += 1
+        val focused = activity.hasWindowFocus()
         val insets = ViewCompat.getRootWindowInsets(decor)
         decor.getLocationOnScreen(location)
         bounds.set(location[0], location[1], location[0] + decor.width, location[1] + decor.height)
-        if (insets != lastInsets || bounds != lastBounds) lastChangeFrame = frames
+        if (focused != lastFocused || insets != lastInsets || bounds != lastBounds) lastChangeFrame = frames
+        lastFocused = focused
         lastInsets = insets
         lastBounds.set(bounds)
         Choreographer.getInstance().postFrameCallback(this)
@@ -73,7 +76,8 @@ internal class WindowInsetsSettleTracker private constructor(
     /** True once the window has focus, a hidden IME and no insets movement for [QUIET_FRAMES] frames. */
     fun settled(): Boolean {
         val insets = lastInsets ?: return false
-        return activity.hasWindowFocus() &&
+        return lastFocused &&
+            activity.hasWindowFocus() &&
             !insets.isVisible(WindowInsetsCompat.Type.ime()) &&
             insets.getInsets(WindowInsetsCompat.Type.ime()).bottom == 0 &&
             running == 0 &&
