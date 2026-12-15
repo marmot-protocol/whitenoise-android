@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
@@ -45,7 +46,9 @@ import kotlin.math.ceil
 
 internal const val EDIT_SURFACE_ALIGN_TOLERANCE_PX = 2f
 internal const val EDIT_IME_SETTLE_TAIL_MILLIS = 350L
-private const val EDIT_IME_START_BUDGET_MILLIS = 112L
+
+// Fail open for an unavailable software keyboard. A real inset ends this wait immediately.
+internal const val EDIT_IME_START_BUDGET_MILLIS = 400L
 private const val EDIT_DOCK_ADJUST_MILLIS = 96
 private const val EDIT_PROJECTION_RELEASE_MILLIS = 110
 private const val EDIT_MAX_SCALED_FLIGHT_MILLIS = 10_000L
@@ -145,7 +148,11 @@ internal data class EditImeMetrics(
  */
 internal class EditFlightImeState(
     internal val imeCoupled: Boolean,
+    internal val wakeTravelPx: Float = 0f,
 ) {
+    var canvasCoordinates by mutableStateOf<LayoutCoordinates?>(null)
+    val wakeLead = Animatable(0f)
+
     private var aligned by mutableStateOf(!imeCoupled)
 
     /** Retain the announced dock until the live inset settles or the projection eases away. */
@@ -165,7 +172,7 @@ internal class EditFlightImeState(
     /** Morph only the residual difference when the actual keyboard reports a different height. */
     suspend fun measureDock(metrics: EditImeMetrics) {
         pinDockTarget(metrics)
-        if (initialDockPx != dockTargetPx) {
+        if (initialDockPx != dockTargetPx && metrics.remainingLiftPx > 0f) {
             toMeasuredDock.animateTo(1f, tween(EDIT_DOCK_ADJUST_MILLIS, easing = EditGlide))
         }
         initialDockPx = null
@@ -199,9 +206,13 @@ internal class EditFlightImeState(
     /** Projects from the current composer bounds toward the pinned or live keyboard target. */
     private fun projectedLiftPx(ime: EditImeMetrics): Float {
         val target = dockTargetPx ?: ime.imeTargetBottomPx
-        val initial = initialDockPx ?: return ime.liftTo(target)
+        // The menu still reserves the last measured keyboard. A transient shorter target
+        // (e.g. before the suggestion strip attaches) must never push the editor below it.
+        // MenuImeBackdrop already returns a genuinely shorter keyboard to its live edge.
+        val measured = ime.liftTo(target).coerceAtLeast(0f)
+        val initial = initialDockPx ?: return measured
         val fraction = toMeasuredDock.value
-        return ime.liftTo(initial) * (1f - fraction) + ime.liftTo(target) * fraction
+        return ime.liftTo(initial).coerceAtLeast(0f) * (1f - fraction) + measured * fraction
     }
 
     /** Locks projection offset to zero once live composer bounds align with the settled keyboard. */
@@ -219,7 +230,7 @@ internal class EditFlightImeState(
     }
 
     /**
-     * Signed lift applied to landing targets, weighted by any release in progress. Upward travel is
+     * Upward lift applied to landing targets, weighted by any release in progress. Upward travel is
      * capped at [maxSafeLiftPx] so the target stays on screen.
      */
     fun effectiveLiftPx(
@@ -260,12 +271,24 @@ internal suspend fun BubbleFrameHandoff.awaitEditStart(
         launch(start = CoroutineStart.UNDISPATCHED) {
             if (state.imeCoupled) {
                 withTimeoutOrNull(EDIT_IME_START_BUDGET_MILLIS) {
-                    snapshotFlow(readMetrics).first { it.imeVisible || it.imeTargetBottomPx > it.navBottomPx }
+                    snapshotFlow(readMetrics).first { it.expectsDockedIme || it.imeVisible || !it.usesImeProjection }
                 }
             }
         }
     awaitRelease()
-    keyboard.join()
+    if (keyboard.isActive) {
+        // The popup has handed us its picture. Move only while Android has yet to announce
+        // a dock. Cancelling leaves the last drawn offset as the start of the same sweep.
+        val lead =
+            launch {
+                state.wakeLead.animateTo(1f, tween(EDIT_IME_START_BUDGET_MILLIS.toInt(), easing = LinearEasing))
+            }
+        try {
+            keyboard.join()
+        } finally {
+            lead.cancel()
+        }
+    }
 }
 
 /**

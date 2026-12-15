@@ -12,10 +12,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.allViews
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -44,6 +50,7 @@ import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_EDITOR_VIEWPORT_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_COLLAPSE_LINE_LIMIT
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageReplySwipeMetrics
+import dev.ipf.whitenoise.android.ui.conversation.messages.messageReplySwipeGlyphTestTag
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -71,7 +78,6 @@ class ConversationGestureMotionDeviceTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val device = UiDevice.getInstance(instrumentation)
     private val context = instrumentation.targetContext
-    private val cue = By.desc(context.getString(R.string.reply))
     private val cancelReply = By.desc(context.getString(R.string.cancel_reply))
     private val jump = By.descContains(context.getString(R.string.jump_to_newest))
     private val first = timelineRecord("a1".repeat(32), 41uL, "Meet at the trailhead at nine?")
@@ -204,14 +210,36 @@ class ConversationGestureMotionDeviceTest {
             x = device.displayWidth * if (rtl) 0.65f else 0.35f,
             y = y,
             threshold = if (rtl) -threshold else threshold,
-            verifyCue = { node(cue) },
+            verifyCue = { assertReplyCue(row, visible = true) },
         )
+    }
+
+    /** The glyph sits behind the full-width row and can be pruned from the Android accessibility tree. */
+    private fun assertReplyCue(
+        row: TimelineMessageRecordFfi,
+        visible: Boolean,
+    ) {
+        val tag = hasTestTag(messageReplySwipeGlyphTestTag(row.messageIdHex))
+        scenario.scenario.onActivity { activity ->
+            val root =
+                activity.window.decorView.allViews
+                    .filterIsInstance<ViewRootForTest>()
+                    .single()
+            val glyphs = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false).filter(tag::matches)
+            assertEquals("Swipe glyph count for ${row.messageIdHex}", if (visible) 1 else 0, glyphs.size)
+            if (visible) {
+                val glyph = glyphs.single()
+                val reply = hasContentDescription(context.getString(R.string.reply))
+                assertTrue("Swipe exposes the reply arrow", hasAnyDescendant(reply).matches(glyph))
+                assertTrue("Reply arrow is visible", !glyph.boundsInRoot.isEmpty && glyph.computeEffectiveAlpha() > 0f)
+            }
+        }
     }
 
     /** A short, reversed or cancelled swipe must leave neither a cue nor an active reply. */
     private fun assertNoReply(fixture: GestureTranscript) {
         SystemClock.sleep(SETTLE_MS)
-        assertTrue(device.wait(Until.gone(cue), GESTURE_WAIT_MS))
+        assertReplyCue(fixture.newest, visible = false)
         assertFalse(device.hasObject(cancelReply))
         assertReply(fixture, null, keyboard = false)
     }
@@ -344,7 +372,7 @@ private class GestureTranscript(
 ) : ConversationScrollEvidenceSink {
     private val group = conversationTimelineTestGroup()
     private val members = conversationTimelineMemberSnapshot()
-    private val newest = rows.last()
+    val newest = rows.last()
     private val stream = ScriptedConversationTimelineSubscription(timelinePage(*rows.toTypedArray()))
     private val live = ScriptedConversationLiveSubscriptions(listOf(stream), group)
     val appState = conversationTimelineTestAppState(live.subscriptions)

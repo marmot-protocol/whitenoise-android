@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -197,7 +196,8 @@ internal fun DisappearingMessagesPickerSheet(
             label = "disappearing-sheet-page",
         ) { shown ->
             val active = surfacePageAcceptsInput(motion, shown == page)
-            Column(Modifier.pageInputGuard(active).fillMaxWidth().fadingVerticalScroll(rememberScrollState())) {
+            // Guard the complete subtree, including the page's own scroll semantics and pointer handler.
+            Box(Modifier.pageInputGuard(active)) {
                 when (shown) {
                     DisappearingSheetPage.Presets ->
                         DisappearingPresetsPage(
@@ -243,7 +243,7 @@ private fun DisappearingPresetsPage(
     onCancelConfirm: () -> Unit,
 ) {
     val motion = rememberSystemAnimationsEnabled()
-    Column(Modifier.fillMaxWidth().padding(bottom = WhiteNoiseSheetInset)) {
+    Column(Modifier.fillMaxWidth().fadingVerticalScroll().padding(bottom = WhiteNoiseSheetInset)) {
         WhiteNoiseSheetHeader(stringResource(R.string.disappearing_messages))
         Column(Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSheetInset)) {
             Text(
@@ -531,6 +531,7 @@ private fun DisappearingCustomPage(
     Column(
         Modifier
             .fillMaxWidth()
+            .fadingVerticalScroll()
             .padding(bottom = WhiteNoiseSpacing.Section)
             .testTag(DISAPPEARING_CUSTOM_PAGE_TAG),
         verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),

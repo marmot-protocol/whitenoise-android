@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import android.os.SystemClock
 import android.view.InputDevice
+import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -18,6 +19,11 @@ import org.junit.Assert.assertTrue
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.regex.Pattern
 
+/** Check injection separately from the visible reset. UiDevice.pressBack also requires a window content event. */
+private fun ConversationSendMotionDeviceTest.pressSelectionBack() {
+    assertTrue("Could not inject Back", device.pressKeyCode(KeyEvent.KEYCODE_BACK))
+}
+
 /** Require the native text toolbar after the action popup closes, then clear the selection with Back. */
 internal fun ConversationSendMotionDeviceTest.recordMessageSelection() {
     recordChat("selectMessageText", SendMotionTranscript()) { mark ->
@@ -33,7 +39,7 @@ internal fun ConversationSendMotionDeviceTest.recordMessageSelection() {
         val toolbar = By.text(Pattern.compile(Pattern.quote(label), Pattern.CASE_INSENSITIVE))
         node(toolbar)
         mark("clear")
-        assertTrue(device.pressBack())
+        pressSelectionBack()
         assertTrue(device.wait(Until.gone(toolbar), 5_000L))
         node(By.textContains("Trail marker 58"))
         SystemClock.sleep(SEND_SETTLE_MS)
@@ -64,12 +70,16 @@ internal fun ConversationSendMotionDeviceTest.recordReaderSelection() {
         SystemClock.sleep(SEND_SETTLE_MS)
         mark("selectWord")
         hold(body)
-        performAction(R.string.copy_text)
+        // The description belongs to the icon inside the button. Tap its center in the reader's top bar.
+        val copy = By.desc(context.getString(R.string.copy_text))
+        node(copy).click()
+        SystemClock.sleep(SEND_SETTLE_MS)
         assertTrue(copies.single().length in 1 until text.length && text.contains(copies.single()))
         mark("reset")
-        assertTrue(device.pressBack())
+        pressSelectionBack()
         SystemClock.sleep(SEND_SETTLE_MS)
-        performAction(R.string.copy_text)
+        node(copy).click()
+        SystemClock.sleep(SEND_SETTLE_MS)
         assertEquals(2, copies.size)
         assertEquals(text, copies.last())
     }
@@ -108,7 +118,7 @@ internal fun ConversationSendMotionDeviceTest.recordRangeSelection() {
         SystemClock.sleep(SEND_SETTLE_MS)
         scenario.scenario.onActivity { assertTrue(fixture.surface.hasSelectedMessages) }
         mark("exit")
-        assertTrue(device.pressBack())
+        pressSelectionBack()
         SystemClock.sleep(SEND_SETTLE_MS)
         scenario.scenario.onActivity { assertTrue(fixture.surface.selectedMessages.isEmpty()) }
     }

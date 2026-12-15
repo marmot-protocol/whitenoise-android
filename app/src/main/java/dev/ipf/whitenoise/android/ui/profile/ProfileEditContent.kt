@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -65,8 +64,11 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
+import dev.ipf.whitenoise.android.ui.common.formViewport
+import dev.ipf.whitenoise.android.ui.common.rememberFocusedFieldScroll
 import dev.ipf.whitenoise.android.ui.common.rememberRecoverableAvatar
 import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
+import dev.ipf.whitenoise.android.ui.common.trackedField
 import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.settings.SettingsBottomAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
@@ -162,10 +164,12 @@ internal fun ProfileEditContent(
             }
         },
     ) {
+        val form = rememberFocusedFieldScroll()
         Column(
             Modifier
                 .fillMaxSize()
-                .whiteNoiseVerticalScroll(rememberScrollState(), fadeEnabled = false)
+                .formViewport(form)
+                .whiteNoiseVerticalScroll(form.state, fadeEnabled = false)
                 .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin, vertical = WhiteNoiseSpacing.Section)
                 .testTag("profile.form"),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -262,7 +266,7 @@ internal fun ProfileEditContent(
             WhiteNoiseTextField(
                 state = fields.name,
                 emojiAction = true,
-                modifier = Modifier.fillMaxWidth().testTag("profile.name_field"),
+                modifier = Modifier.trackedField(form).testTag("profile.name_field"),
                 enabled = !busy,
                 readOnly = !editing,
                 label = { Text(stringResource(R.string.name)) },
@@ -297,7 +301,7 @@ internal fun ProfileEditContent(
             }
             WhiteNoiseTextField(
                 state = fields.address,
-                modifier = Modifier.fillMaxWidth().testTag("profile.address_field"),
+                modifier = Modifier.trackedField(form).testTag("profile.address_field"),
                 enabled = !busy,
                 readOnly = !editing,
                 label = { Text(stringResource(R.string.nip_05)) },
@@ -339,7 +343,7 @@ internal fun ProfileEditContent(
                 state = fields.lightning,
                 modifier =
                     Modifier
-                        .fillMaxWidth()
+                        .trackedField(form)
                         .focusRequester(lightningFocusRequester)
                         .testTag("profile.lightning_field"),
                 enabled = !busy,
@@ -363,7 +367,7 @@ internal fun ProfileEditContent(
             WhiteNoiseTextField(
                 state = fields.about,
                 emojiAction = true,
-                modifier = Modifier.fillMaxWidth().testTag("profile.about_field"),
+                modifier = Modifier.trackedField(form).testTag("profile.about_field"),
                 enabled = !busy,
                 readOnly = !editing,
                 label = { Text(stringResource(R.string.about)) },

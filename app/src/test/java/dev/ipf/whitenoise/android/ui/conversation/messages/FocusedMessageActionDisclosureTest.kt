@@ -101,18 +101,31 @@ class FocusedMessageActionDisclosureTest {
         val full = disclosureBounds()
         assertTrue(full.left < compact.left)
         rule.mainClock.autoAdvance = false
-        rule.onNodeWithText("Fewer actions").performClick()
-        rule.mainClock.advanceTimeBy(128)
-        val closing = disclosureBounds()
-        assertTrue(closing.top > compact.top && closing.top < full.top)
-        val row = rule.onNodeWithText("Select", useUnmergedTree = true).assertIsDisplayed()
-        assertTrue(row.fetchSemanticsNode().boundsInRoot.bottom <= closing.top)
-        rule.onNodeWithText("Select").assertDoesNotExist()
-        rule.onNodeWithText("More actions").performClick()
-        rule.mainClock.advanceTimeBy(80)
-        val reopening = disclosureBounds()
-        assertTrue(reopening.top > closing.top && reopening.top < full.top)
-        rule.mainClock.autoAdvance = true
+        try {
+            rule.onNodeWithText("Fewer actions").performClick()
+            rule.mainClock.advanceTimeBy(128)
+            val closing = disclosureBounds()
+            assertTrue(closing.top > compact.top && closing.top < full.top)
+            val row = rule.onNodeWithText("Select", useUnmergedTree = true).assertIsDisplayed()
+            assertTrue(row.fetchSemanticsNode().boundsInRoot.bottom <= closing.top)
+            rule.onNodeWithText("Select").assertDoesNotExist()
+            rule.onNodeWithText("More actions").performClick()
+
+            // The old curve can advance on the frame that retargets it. Follow the turn through
+            // the first half of opening, including the frame that starts the new animation at rest.
+            val tops =
+                List(9) {
+                    rule.mainClock.advanceTimeByFrame()
+                    disclosureBounds().top
+                }
+            rule.onNodeWithText("Fewer actions").assertIsDisplayed()
+            assertTrue("Reversal crossed an endpoint: $tops", tops.all { it > compact.top && it < full.top })
+            assertTrue("Did not reopen past ${closing.top}: $tops", tops.last() > closing.top)
+            val returning = tops.drop(tops.indexOf(tops.min()))
+            assertTrue("Reopening reversed again: $tops", returning.zipWithNext().all { (a, b) -> b >= a })
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
         rule.waitForIdle()
         assertEquals(full, disclosureBounds())
         rule.onNodeWithText("Delete").assertIsDisplayed()

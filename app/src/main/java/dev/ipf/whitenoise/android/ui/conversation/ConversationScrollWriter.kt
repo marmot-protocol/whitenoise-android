@@ -36,6 +36,7 @@ internal interface ConversationScrollWriter {
 internal class LazyListConversationScrollWriter(
     private val listState: LazyListState,
     private val evidenceSink: ConversationScrollEvidenceSink? = null,
+    private val cacheWindow: ConversationListCacheWindow? = null,
 ) : ConversationScrollWriter {
     override val firstVisibleItemIndex: Int
         get() = listState.firstVisibleItemIndex
@@ -86,6 +87,10 @@ internal class LazyListConversationScrollWriter(
 
     /** Animates to the physical newest edge of [index]; see [scrollToTail]. */
     override suspend fun animateScrollToTail(index: Int) {
+        cacheWindow?.retainTail { animateTail(index) } ?: animateTail(index)
+    }
+
+    private suspend fun animateTail(index: Int) {
         val clock = coroutineContext[MonotonicFrameClock]
         if (clock == null) {
             animateScrollToItem(index, 0)

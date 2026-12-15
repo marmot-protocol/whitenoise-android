@@ -182,6 +182,20 @@ class MenuImeBackdropTest {
         finishAt(180)
     }
 
+    /** A quick Back can arrive while the previous hide still reports a nonzero inset. */
+    @Test fun finishingHideCannotReleaseTheHoldBeforeTheKeyboardReturns() =
+        runTest {
+            var current = 180 to 0
+            val frames = ArrayDeque(listOf(0 to 0, 0 to 0, 0 to 0, 120 to 300, 240 to 240, 300 to 300, 300 to 300))
+            awaitMenuImeRestore(
+                readInset = { current.first },
+                readTargetInset = { current.second },
+                awaitFrame = { current = frames.removeFirst() },
+            )
+            assertEquals(0, frames.size)
+            assertEquals(300 to 300, current)
+        }
+
     /** Checks the restore wait deadline and a continuous release to a closed keyboard. */
     @Test fun failedRestorationWaitIsBoundedAndZeroEndpointReleasesContinuously() =
         runTest {

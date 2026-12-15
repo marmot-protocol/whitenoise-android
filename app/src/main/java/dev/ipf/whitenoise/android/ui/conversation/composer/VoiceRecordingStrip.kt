@@ -217,16 +217,18 @@ private fun RecordingStripStatus(controller: VoiceRecordingController) {
     val trashFadeSpec = voiceTween<Float>(open = false, easing = AppMotionOpenEasing)
     val trashSizeSpec = voiceTween<IntSize>(open = false, easing = AppMotionOpenEasing)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        // A locked take has a real trash button on the trailing row, so the decorative one collapses smoothly.
+        // Delete appears on the first locked frame. Shrink the empty space so the timer can still glide.
         AnimatedVisibility(
             visible = status.showTrash,
             enter = fadeIn(trashFadeSpec) + expandHorizontally(trashSizeSpec),
-            exit = fadeOut(trashFadeSpec) + shrinkHorizontally(trashSizeSpec),
+            exit = shrinkHorizontally(trashSizeSpec),
         ) {
-            RecordingStripTrash(
-                armed = status.canceling,
-                modifier = Modifier.padding(end = WhiteNoiseSpacing.Related),
-            )
+            val slot = Modifier.padding(end = WhiteNoiseSpacing.Related).size(24.dp)
+            if (status.showTrash) {
+                RecordingStripTrash(armed = status.canceling, modifier = slot)
+            } else {
+                Spacer(slot)
+            }
         }
         RecordingStripDot(controller)
     }
@@ -252,7 +254,7 @@ private fun RecordingStripStatus(controller: VoiceRecordingController) {
 @Suppress("FunctionNaming")
 private fun RecordingStripTrash(
     armed: Boolean,
-    modifier: Modifier = Modifier,
+    modifier: Modifier,
 ) {
     val animate = rememberSystemAnimationsEnabled()
     val tint by animateColorAsState(
@@ -271,7 +273,6 @@ private fun RecordingStripTrash(
         tint = tint,
         modifier =
             modifier
-                .size(24.dp)
                 .testTag("composer.voice.trash")
                 .graphicsLayer {
                     scaleX = scale
@@ -364,13 +365,15 @@ private fun RecordingStripTrailing(controller: VoiceRecordingController) {
     }
 }
 
-/** Hold the last drawn opacity once the gesture resets, until the outgoing hint is removed. */
+/** Freeze the drag hint on release, but clear it immediately when Pause takes its place. */
 internal class RecordingHintOpacity {
     private var last = 1f
 
-    /** Only live drag frames may change the hint during the exit. */
+    /** A quick stop after locking must not restore the hint while its exit is still running. */
     fun read(controller: VoiceRecordingController): Float {
-        if (controller.isRecording && !controller.locked) last = 1f - controller.hold.cancelProgress
+        if (controller.isRecording) {
+            last = if (controller.locked || controller.isPaused) 0f else 1f - controller.hold.cancelProgress
+        }
         return last
     }
 }

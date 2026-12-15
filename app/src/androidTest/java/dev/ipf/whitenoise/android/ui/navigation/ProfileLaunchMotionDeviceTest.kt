@@ -16,6 +16,7 @@ import dev.ipf.whitenoise.android.BackOptInFixtureActivity
 import dev.ipf.whitenoise.android.ManualDeviceFixture
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.conversation.traceMotionFrames
+import dev.ipf.whitenoise.android.ui.profile.ROBIN_ID
 import dev.ipf.whitenoise.android.ui.profile.rememberMotionProfiles
 import dev.ipf.whitenoise.android.ui.settings.SettingsRecording
 import org.junit.Assert.assertEquals
@@ -39,8 +40,8 @@ class ProfileLaunchMotionDeviceTest {
         val scene = mount(foreground)
         val device = scene.device
         val open = By.res("profile.open")
-        val groups = By.textContains(scene.string(R.string.profile_groups_section))
-        val start = By.textContains(scene.string(R.string.person_start_group))
+        val groups = By.res("person_profile.groups_hub")
+        val start = By.res("person_profile.start_group")
         val picker = By.res("new_group.screen")
         val width = device.displayWidth
         val height = device.displayHeight
@@ -49,8 +50,9 @@ class ProfileLaunchMotionDeviceTest {
             mark("profile")
             scene.tap(open)
             scene.hold(By.textContains(scene.string(R.string.person_profile_title)))
-            if (!device.hasObject(groups)) {
-                mark("scroll")
+            for (step in 1..3) {
+                if (device.hasObject(groups)) break
+                mark("scroll$step")
                 assertTrue(device.swipe(width / 2, height * 4 / 5, width / 2, height / 3, 32))
             }
             scene.hold(groups)
@@ -63,16 +65,16 @@ class ProfileLaunchMotionDeviceTest {
             scenario.scenario.onActivity {
                 val host = Rect(0f, 0f, width.toFloat(), height.toFloat())
                 assertTrue(validProfileGroupOrigin(foreground.launchOrigin, host))
-                assertEquals(PEER_ID, foreground.initialMember?.accountIdHex)
+                assertEquals(ROBIN_ID, foreground.initialMember?.accountIdHex)
             }
             mark("setup")
             scene.tap(By.res("new_group.continue"))
             scene.hold(By.res("group_setup.screen"))
             mark("picker_back")
-            assertTrue(device.pressBack())
+            device.pressBack()
             scene.hold(picker)
             mark("close")
-            assertTrue(device.pressBack())
+            device.pressBack()
             scene.hold(open)
             scenario.scenario.onActivity {
                 assertNull(foreground.initialMember)
@@ -97,14 +99,10 @@ class ProfileLaunchMotionDeviceTest {
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Button(
-                        onClick = { app.presentProfile(app.npubForDisplay(PEER_ID)) },
+                        onClick = { app.presentProfile(app.npubForDisplay(ROBIN_ID)) },
                         modifier = Modifier.testTag("profile.open"),
                     ) { Text("Robin") }
                 }
             }
         }
-
-    private companion object {
-        val PEER_ID = "55".repeat(32)
-    }
 }

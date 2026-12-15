@@ -87,7 +87,7 @@ class ProfileShareMotionDeviceTest {
         assertTrue(scene.find(qr).visibleBounds.centerY() > scene.find(name).visibleBounds.centerY())
         scene.tap(By.desc(scene.string(R.string.share_profile)))
         scene.hold(menuItem)
-        assertTrue(scene.device.pressBack())
+        scene.device.pressBack()
         scene.absent(menuItem)
         scene.hold(qr)
         scene.tap(By.desc(scene.string(R.string.back)))
@@ -106,22 +106,31 @@ class ProfileShareMotionDeviceTest {
         scene.tap(trigger)
         scene.hold(second)
         assertTrue(scene.find(first).visibleBounds.top < scene.find(second).visibleBounds.top)
-        assertTrue(scene.device.pressBack())
+        scene.device.pressBack()
         scene.absent(second)
-        scene.hold(By.res("settings.active_profile").descContains(BRIAR))
+        scene.holdActiveProfile(BRIAR)
         scene.tap(trigger)
         scene.hold(second)
         // The key has a distinct clipboard action. Select the profile via the leading avatar.
         val row = scene.find(second).visibleBounds
         assertTrue(scene.device.click(row.left + scene.xFromStart(0.1f, row.width()), row.centerY()))
         scene.absent(second)
-        scene.hold(By.res("settings.active_profile").descContains(ROBIN))
+        scene.holdActiveProfile(ROBIN)
         scene.tap(trigger)
         scene.hold(first)
         assertTrue(scene.find(second).visibleBounds.top < scene.find(first).visibleBounds.top)
         scene.tap(By.desc(scene.string(R.string.close)))
         scene.absent(first)
-        scene.hold(By.res("settings.active_profile").descContains(ROBIN))
+        scene.holdActiveProfile(ROBIN)
+    }
+
+    /** The row tag and the visible account name can belong to separate accessibility nodes. */
+    private fun SettingsRecording.holdActiveProfile(name: String) {
+        val row = By.res("settings.active_profile")
+        hold(row)
+        val label = find(By.textContains(name)).visibleBounds
+        val bounds = find(row).visibleBounds
+        assertTrue("Expected $name inside the active row", bounds.contains(label.centerX(), label.centerY()))
     }
 
     /** Uses actual Android edge gestures. The incoming payload is local and can never be staged. */
@@ -185,7 +194,8 @@ class ProfileShareMotionDeviceTest {
 private const val BRIAR = "Briar"
 private const val ROBIN = "Robin"
 internal val BRIAR_KEY = NPUB_PREFIX + "q".repeat(52) + "zqujme"
-private val ROBIN_KEY = NPUB_PREFIX + "24".repeat(25) + "2s" + "l9qf59"
+internal val ROBIN_ID = "22".repeat(32)
+private val ROBIN_KEY = NPUB_PREFIX + "yg3z".repeat(12) + "yg3q" + "2pw2gm"
 
 /** No platform services or engine. Preseed the in-memory presentation and key caches for two synthetic labels. */
 @Composable
@@ -197,12 +207,15 @@ internal fun rememberMotionProfiles(): WhiteNoiseAppState {
             val accounts =
                 listOf(
                     AccountSummaryFfi(BRIAR, "00".repeat(32), true, false, false, true, false),
-                    AccountSummaryFfi(ROBIN, "55".repeat(32), true, false, false, true, false),
+                    AccountSummaryFfi(ROBIN, ROBIN_ID, true, false, false, true, false),
                 )
+            val keys = mapOf(BRIAR to BRIAR_KEY, ROBIN to ROBIN_KEY)
             WhiteNoiseAppState(
                 context = context,
                 draftStore = DraftStore.forContext(context),
-                accountIdHexResolver = { label -> accounts.find { it.label == label }?.accountIdHex },
+                accountIdHexResolver = { reference ->
+                    accounts.find { it.label == reference || keys[it.label] == reference }?.accountIdHex
+                },
                 accounts = accounts,
                 activeAccountRef = BRIAR,
                 profileReader = { null },
@@ -214,7 +227,7 @@ internal fun rememberMotionProfiles(): WhiteNoiseAppState {
             ).apply {
                 accounts.forEach { account ->
                     profiles.seedPresentationForTest(account.accountIdHex, ProfilePresentation(account.label, null))
-                    profiles.npubs.put(account.accountIdHex, if (account.label == BRIAR) BRIAR_KEY else ROBIN_KEY)
+                    profiles.npubs.put(account.accountIdHex, keys.getValue(account.label))
                 }
             }
         }

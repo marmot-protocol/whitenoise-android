@@ -2,7 +2,9 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
@@ -21,6 +23,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -288,20 +291,40 @@ class SettingsHomeBehaviorTest {
         }
         mount(profileCount = 1, npub = npub)
 
+        val grouped = publicKeyDisplayGroups(npub).joinToString(" ")
+        val key = composeRule.onNodeWithText(grouped, useUnmergedTree = true)
+        val following = composeRule.onNodeWithTag("settings.add_profile")
+
         /** Measures the darkest key text against the light card without relying on fixed glyph positions. */
         fun darkestRed(): Float {
-            val grouped = publicKeyDisplayGroups(npub).joinToString(" ")
-            val pixels = composeRule.onNodeWithText(grouped, useUnmergedTree = true).captureToImage().toPixelMap()
+            val pixels = key.captureToImage().toPixelMap()
             return (0 until pixels.height).minOf { y -> (0 until pixels.width).minOf { x -> pixels[x, y].red } }
         }
 
         composeRule.mainClock.autoAdvance = false
+        val initialTop = following.fetchSemanticsNode().boundsInRoot.top
         composeRule.onNodeWithTag("settings.active_profile_public_key", useUnmergedTree = true).performClick()
-        composeRule.mainClock.advanceTimeByFrame()
+        // The first frame has zero height. Sample once the clip exposes ink on the first line.
+        val candidates = composeRule.onAllNodesWithText(grouped, useUnmergedTree = true)
+        val inkVisible =
+            (1..12).any {
+                composeRule.mainClock.advanceTimeByFrame()
+                val height =
+                    candidates
+                        .fetchSemanticsNodes()
+                        .singleOrNull()
+                        ?.boundsInRoot
+                        ?.height ?: 0f
+                height >= 10f
+            }
+        assertTrue("The first line must become visible", inkVisible)
         val first = darkestRed()
+        val openingTop = following.fetchSemanticsNode().boundsInRoot.top
         composeRule.mainClock.advanceTimeBy(250)
         val settled = darkestRed()
-        assertTrue("Expected a dim first frame. First $first, settled $settled", first > settled + 0.1f)
+        val settledTop = following.fetchSemanticsNode().boundsInRoot.top
+        assertTrue("The next row must move with the reveal", initialTop < openingTop && openingTop < settledTop)
+        assertTrue("Expected dim key ink. First $first, settled $settled", first < 0.8f && first > settled + 0.1f)
 
         /** Applies the visibility change before advancing one frame so the first restored frame can be sampled. */
         fun showHome(show: Boolean) {
@@ -316,7 +339,62 @@ class SettingsHomeBehaviorTest {
         showHome(false)
         composeRule.onNodeWithTag("settings.active_profile").assertDoesNotExist()
         showHome(true)
+        assertEquals(settledTop, following.fetchSemanticsNode().boundsInRoot.top, 0f)
         assertEquals(settled, darkestRed(), 0.02f)
+    }
+
+    /** The showcase toggles the same key closed. Copy actions retire while the next row glides back. */
+    @Test
+    fun profileKeyCollapseMovesFollowingRowAndRetiresCopyTarget() {
+        val npub = "npub1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqzqujme"
+        val grouped = publicKeyDisplayGroups(npub).joinToString(" ")
+        val expanded = mutableStateOf(true)
+        val motion = mutableStateOf(true)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setUiOtherContent {
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides motion.value) {
+                Column {
+                    SettingsExpandedProfileKey(npub, expanded.value)
+                    Text("Following row")
+                }
+            }
+        }
+
+        /** Read the neighboring row to include the key's bottom padding in the measured travel. */
+        fun nextTop(): Float =
+            composeRule
+                .onNodeWithText("Following row")
+                .fetchSemanticsNode()
+                .boundsInRoot.top
+
+        /** Apply before the next frame to inspect the first position with the new target. */
+        fun showKey(
+            visible: Boolean,
+            animated: Boolean,
+        ) {
+            composeRule.runOnUiThread {
+                expanded.value = visible
+                motion.value = animated
+                Snapshot.sendApplyNotifications()
+            }
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+
+        val open = nextTop()
+        composeRule.onNodeWithText(grouped).assertIsDisplayed()
+        showKey(visible = false, animated = true)
+        composeRule.onNodeWithText(grouped).assertDoesNotExist()
+        val travel = List(15) { nextTop().also { composeRule.mainClock.advanceTimeByFrame() } }
+        val closed = nextTop()
+        assertTrue("The key must release its space", open > closed)
+        assertTrue("The following row jumped", travel.count { it > closed && it < open } >= 3)
+        assertTrue("The row moved back down", travel.zipWithNext().all { (a, b) -> a >= b })
+        composeRule.onNodeWithText(grouped, useUnmergedTree = true).assertDoesNotExist()
+
+        showKey(visible = true, animated = false)
+        assertEquals(open, nextTop(), 0f)
+        showKey(visible = false, animated = false)
+        assertEquals(closed, nextTop(), 0f)
     }
 
     /** Mounts the composable under test. */

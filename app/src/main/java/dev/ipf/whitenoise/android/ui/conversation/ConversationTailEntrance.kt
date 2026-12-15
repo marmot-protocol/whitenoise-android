@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.layout.Measurable
@@ -122,7 +124,17 @@ internal class ConversationTailEntrance internal constructor(
     private var inheritedAvatar = false
     private var previousInsetPx = 0f
     private var avatarInsetPx by mutableFloatStateOf(0f)
-    private var initialShiftPx = 0f
+    private var initialShiftPx by mutableFloatStateOf(0f)
+
+    /**
+     * The reversed list can expose a bubble in its bottom padding before the tail pins and again at zero travel.
+     * Release it on the first step or the reading-start snap. A send flight owns its destination throughout.
+     */
+    internal val waitingForTravelId: String? by derivedStateOf(structuralEqualityPolicy()) {
+        enteringItemId?.takeIf {
+            it != claimedEnteringItemId && (pendingDistancePx > 0f || (shiftPx > 0f && shiftPx == initialShiftPx))
+        }
+    }
 
     /** Transfer the visible avatar position once, even if a second arrival interrupts the first entrance. */
     internal fun onTailAvatarMeasured(

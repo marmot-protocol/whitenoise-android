@@ -46,8 +46,8 @@ import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 /**
  * The composer's emoji keyboard. Browsing fills the pane with the section grid above a bottom rail:
  * search in the bottom-start corner, the category toggles spread evenly across the middle and
- * backspace at the end. Search crossfades to the field with one row of matches under it, or recents
- * before anything is typed; the keyboard covers the rest of the pane meanwhile.
+ * backspace at the end. Search replaces the grid with the field and one row of matches or recents.
+ * The keyboard covers the rest of the pane.
  */
 @Suppress("LongParameterList")
 @Composable
@@ -122,7 +122,10 @@ internal fun ComposerEmojiKeyboard(
     }
 }
 
-/** Fade both layers from the same position, including when a second tap reverses an unfinished fade. */
+/**
+ * The field and matches share pixels with the grid heading and first row. Negative positions show
+ * the grid and positive positions show search. Reversals resume at the current opacity.
+ */
 @Composable
 internal fun ComposerSearchOverlay(
     searchOpen: Boolean,
@@ -131,18 +134,18 @@ internal fun ComposerSearchOverlay(
     search: @Composable () -> Unit,
     browse: @Composable (Modifier) -> Unit,
 ) {
-    val target = if (searchOpen) 1f else 0f
-    val progress =
+    val target = if (searchOpen) 1f else -1f
+    val position =
         if (motionEnabled) {
             animateFloatAsState(target, tween(COMPOSER_EMOJI_PANE_MOTION_MILLIS), label = "composerEmojiSearch")
         } else {
             rememberUpdatedState(target)
         }
-    val hasSearchPixels by remember(progress) { derivedStateOf { progress.value > 0f } }
+    val hasSearchPixels by remember(position) { derivedStateOf { position.value > 0f } }
     Box(modifier) {
-        browse(Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = 1f - progress.value })
+        browse(Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = (-position.value).coerceAtLeast(0f) })
         if (searchOpen || hasSearchPixels) {
-            Box(Modifier.graphicsLayer { alpha = progress.value }) {
+            Box(Modifier.graphicsLayer { alpha = position.value.coerceAtLeast(0f) }) {
                 EmojiSearchFrame(active = searchOpen, motionEnabled = motionEnabled, content = search)
             }
         }

@@ -187,6 +187,7 @@ internal suspend fun awaitMenuImeRestore(
     withTimeoutOrNull(MENU_IME_RESTORE_TIMEOUT_MILLIS) {
         snapshotFlow { readInset() > 0 || readTargetInset() > 0 }.first { it }
         awaitImeInsetAtTarget(
+            requireOpen = true,
             readInset = readInset,
             readTargetInset = readTargetInset,
             awaitFrame = awaitFrame,

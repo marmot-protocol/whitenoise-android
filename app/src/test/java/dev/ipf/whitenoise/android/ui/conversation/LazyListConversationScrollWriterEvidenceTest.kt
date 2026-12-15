@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
@@ -7,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.withFrameNanos
@@ -52,6 +54,47 @@ internal class LazyListConversationScrollWriterEvidenceTest {
     /** An unmeasured animated tail needs no measuring pass before its request. */
     @Test
     fun unmeasuredAnimatedTailReportsOneOriginWrite() = assertTailWrites(animated = true, visible = false)
+
+    /** A short history drag retains the newest row until the return spring needs it again. */
+    @Test
+    fun reversingToNewestKeepsTheTailComposed() {
+        val evidence = RecordingEvidence()
+        val disposed = AtomicBoolean()
+        lateinit var fixture: WriterFixture
+        composeRule.setContent {
+            val (state, cache) = rememberConversationListState(0, 0)
+            val writer = remember(state, cache) { LazyListConversationScrollWriter(state, evidence, cache) }
+            fixture = WriterFixture(state, writer, rememberCoroutineScope(), evidence)
+            LazyColumn(
+                state = state,
+                reverseLayout = true,
+                contentPadding = PaddingValues(bottom = 64.dp),
+                modifier = Modifier.height(420.dp),
+            ) {
+                items(ITEM_COUNT, key = { it }) { index ->
+                    if (index == 0) DisposableEffect(Unit) { onDispose { disposed.set(true) } }
+                    Text("Message $index", Modifier.fillMaxWidth().height(56.dp))
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        fixture.runWriterCommand {
+            listState.scroll {
+                repeat(18) {
+                    withFrameNanos { }
+                    scrollBy(24f)
+                }
+            }
+        }
+        fixture.assertNotVisible(0)
+        assertFalse("The drag should keep the newest row composed", disposed.get())
+        fixture.runWriterCommand { writer.animateScrollToTail(0) }
+        composeRule.runOnIdle {
+            assertFalse(fixture.listState.canScrollBackward)
+            assertFalse("The direction change discarded the newest row", disposed.get())
+            assertEquals(listOf(scrollEvidence(true, 0, 0)), evidence.writes)
+        }
+    }
 
     /** The first frame after a measured tail write already shows the first line without a pending entrance. */
     @Test

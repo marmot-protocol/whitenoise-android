@@ -57,6 +57,7 @@ internal fun View.takeEditFrameCommit(): Runnable {
 /** Two production popup windows and the edit overlay share the same host and a measured message. */
 internal class ComposerEditPopupFixture(
     private val rule: ComposeContentTestRule,
+    private val readIme: (() -> EditImeMetrics)? = null,
 ) {
     private val sendMotion = ComposerSendMotion()
     private var editingId by mutableStateOf<String?>(null)
@@ -101,7 +102,7 @@ internal class ComposerEditPopupFixture(
     /** The preview is still drawn, but neither a second tap nor accessibility can activate Edit. */
     fun assertWaitingForCommit() {
         rule.onNodeWithText("Edit").assertDoesNotExist()
-        assertPopupPicture(visible = true)
+        assertPopupPicture()
         rule.runOnIdle {
             assertEquals(1, activations)
             assertEquals(0, dismissals)
@@ -111,13 +112,14 @@ internal class ComposerEditPopupFixture(
         }
     }
 
-    /** The preview disappears on commit while the controls still have a window to fade in. */
+    /** A slow commit may outlive the control fade. Retire both windows on the commit itself. */
     fun assertPreviewRetired() {
-        assertPopupPicture(visible = false)
+        rule.onAllNodes(isPopup()).assertCountEquals(0)
         rule.runOnIdle {
             assertTrue(flight.preview.isReleased)
-            assertEquals(0, dismissals)
+            assertEquals(1, dismissals)
             assertTrue(motion.hidesEditorText)
+            assertHostBrightness(1f - EDIT_HANDOFF_SCRIM_ALPHA, expectBubble = true)
         }
     }
 
@@ -141,7 +143,8 @@ internal class ComposerEditPopupFixture(
                 CompositionLocalProvider(LocalSystemAnimationsEnabled provides true, LocalView provides commitView) {
                     ComposerMotionHost(sendMotion, editingId, motionEnabled = true) {
                         motion = checkNotNull(LocalComposerEditMotion.current)
-                        motion.waitForImeRise = false
+                        motion.waitForImeRise = readIme != null
+                        motion.imeMetricsProvider = readIme
                         CompositionLocalProvider(LocalView provides activityView) {
                             Box(Modifier.fillMaxSize().background(Color.White)) {
                                 Box(
@@ -229,7 +232,7 @@ internal class ComposerEditPopupFixture(
     }
 
     /** Count preview ink in the actual popup roots and reject a second scrim in either window. */
-    private fun assertPopupPicture(visible: Boolean) {
+    private fun assertPopupPicture() {
         val popups = rule.onAllNodes(isPopup(), useUnmergedTree = true).fetchSemanticsNodes()
         assertEquals(2, popups.size)
         rule.runOnIdle {
@@ -240,7 +243,7 @@ internal class ComposerEditPopupFixture(
                     ink += bitmap.bubblePixels()
                 }
             }
-            if (visible) assertTrue("The menu lost its preview before commit", ink > 1_000) else assertEquals(0, ink)
+            assertTrue("The menu lost its preview before commit", ink > 1_000)
         }
     }
 

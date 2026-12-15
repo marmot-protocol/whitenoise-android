@@ -48,6 +48,8 @@ import java.util.concurrent.atomic.AtomicInteger
 class MediaViewerMotionRegressionTest {
     @get:Rule val composeRule = createComposeRule()
 
+    private var travelProgress: () -> Float = { 0f }
+
     /** Checking travel status for an unrelated id never evaluates the active predicate or reads progress. */
     @Test
     fun unrelatedAttachmentIdDoesNotObserveTravelProgress() {
@@ -185,7 +187,7 @@ class MediaViewerMotionRegressionTest {
         }
     }
 
-    /** Mounts a red thumbnail over a blue 16:9 fitted viewer and samples the center pixel near landing (t~192ms). */
+    /** Sample the red thumbnail over the blue viewer while a cropped source is midway through its landing blend. */
     private fun sampleLateTravelPixel(thumbnailSize: Size): Color {
         val registry = MediaViewerThumbnailRegistry()
         val id = ConversationMediaViewerAttachmentId("crop-blend", 0)
@@ -200,10 +202,10 @@ class MediaViewerMotionRegressionTest {
         }
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.onRoot().captureToImage()
-        repeat(11) {
-            composeRule.mainClock.advanceTimeBy(16)
-            composeRule.waitForIdle()
-        }
+        composeRule.mainClock.advanceTimeUntil(timeoutMillis = 500) { travelProgress() >= 0.92f }
+        composeRule.waitForIdle()
+        val progress = travelProgress()
+        assertTrue("sample must be inside the landing blend: $progress", progress in 0.92f..0.97f)
         val body = composeRule.onNodeWithTag(MEDIA_VIEWER_CONTENT_TAG).fetchSemanticsNode().boundsInRoot
         val pixels = composeRule.onRoot().captureToImage().toPixelMap()
         return pixels[body.center.x.toInt(), body.center.y.toInt()]
@@ -246,6 +248,7 @@ class MediaViewerMotionRegressionTest {
                                 attachmentAspectRatio = 16f / 9f,
                                 onClosed = { open.value = false },
                             ) { bodyModifier ->
+                                travelProgress = LocalMediaViewerTravelProgress.current
                                 Box(bodyModifier.fillMaxSize().testTag(MEDIA_VIEWER_CONTENT_TAG)) {
                                     Image(bluePainter, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                                 }

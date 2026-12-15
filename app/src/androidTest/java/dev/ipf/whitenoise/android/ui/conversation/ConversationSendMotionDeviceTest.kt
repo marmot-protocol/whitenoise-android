@@ -67,6 +67,8 @@ class ConversationSendMotionDeviceTest {
     fun dragComposerAndToggleFullScreen() {
         val draft = (1..5).joinToString("\n") { "Stop $it on the ridge" }
         recordChat("composerResize", SendMotionTranscript(draft)) { mark ->
+            mark("keyboard")
+            openKeyboard()
             val initial = node(resize).visibleBounds
             val start = PointF(initial.exactCenterX(), initial.top + 3f * density)
             mark("resizeDrag")
@@ -75,10 +77,11 @@ class ConversationSendMotionDeviceTest {
             val manualTop = node(resize).visibleBounds.top
             assertTrue("Manual height must grow", manualTop < initial.top)
             mark("fullScreen")
-            performAction(R.string.composer_resize, R.string.composer_expand_full_screen)
+            performResize(R.string.composer_expand_full_screen)
             assertTrue("Full height must exceed manual", node(resize).visibleBounds.top < manualTop)
             mark("automatic")
-            performAction(R.string.composer_resize, R.string.composer_collapse)
+            performResize(R.string.composer_collapse)
+            assertDockedIme()
             assertEquals(initial.top, node(resize).visibleBounds.top)
         }
     }
@@ -105,9 +108,7 @@ class ConversationSendMotionDeviceTest {
         recordChat(if (history) "sendHistory" else "sendKeyboard", fixture) { mark ->
             if (!history) {
                 mark("keyboard")
-                node(By.res(COMPOSER_EDITOR_VIEWPORT_TAG)).click()
-                SystemClock.sleep(SEND_SETTLE_MS)
-                assertDockedIme()
+                openKeyboard()
             }
             fixture.writes.clear()
             mark("send")
@@ -129,7 +130,14 @@ class ConversationSendMotionDeviceTest {
         }
     }
 
-    /** Confirm actual IME clearance for the multiline flight. */
+    /** Settle the keyboard before comparing composer positions or starting the send flight. */
+    private fun openKeyboard() {
+        node(By.res(COMPOSER_EDITOR_VIEWPORT_TAG)).click()
+        SystemClock.sleep(SEND_SETTLE_MS)
+        assertDockedIme()
+    }
+
+    /** Confirm actual IME clearance for the composer. */
     private fun assertDockedIme() {
         scenario.scenario.onActivity {
             val insets = checkNotNull(ViewCompat.getRootWindowInsets(it.window.decorView))
@@ -137,23 +145,25 @@ class ConversationSendMotionDeviceTest {
         }
     }
 
-    /** Target the app control directly, even when a floating toolbar is painting over the reader. */
-    internal fun performAction(
-        descriptionId: Int,
-        labelId: Int? = null,
-    ) {
-        val description = context.getString(descriptionId)
-        val label = labelId?.let { context.getString(it) }
-        val root = checkNotNull(instrumentation.uiAutomation.rootInActiveWindow)
-        val target = root.nodes().first { it.contentDescription?.toString() == description }
-        val action =
-            if (label == null) {
-                AccessibilityNodeInfo.ACTION_CLICK
-            } else {
-                target.actionList.single { it.label?.toString() == label }.id
+    /** The resize leaf keeps its description while Android updates its action label. Invoke the named action once. */
+    private fun performResize(labelId: Int) {
+        val description = context.getString(R.string.composer_resize)
+        val label = context.getString(labelId)
+        val deadline = SystemClock.uptimeMillis() + 5_000L
+        do {
+            val root = instrumentation.uiAutomation.rootInActiveWindow
+            val target = root?.nodes()?.firstOrNull { it.contentDescription?.toString() == description }
+            if (target != null && target.refresh()) {
+                val action = target.actionList.singleOrNull { it.label?.toString() == label }
+                if (action != null) {
+                    assertTrue("Could not perform $label", target.performAction(action.id))
+                    SystemClock.sleep(SEND_SETTLE_MS)
+                    return
+                }
             }
-        assertTrue(target.performAction(action))
-        SystemClock.sleep(SEND_SETTLE_MS)
+            SystemClock.sleep(50L)
+        } while (SystemClock.uptimeMillis() < deadline)
+        error("Missing resize action $label")
     }
 
     /** Walk Compose virtual children, including the node that owns the custom resize action. */

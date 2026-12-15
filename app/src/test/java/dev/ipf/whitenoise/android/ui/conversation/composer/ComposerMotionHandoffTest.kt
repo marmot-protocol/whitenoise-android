@@ -23,6 +23,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -31,6 +32,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.VoiceRecordingController
 import dev.ipf.whitenoise.android.audio.VoiceRecordingSession
+import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.ui.common.APP_MOTION_CLOSE_MILLIS
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -97,7 +99,7 @@ class ComposerMotionHandoffTest {
                     controller.lock()
                 }
                 assertEquals(0f, controller.hold.dragOffsetPx, 0f)
-                assertEquals(beforeRelease, hint.read(controller), 0f)
+                assertEquals(if (discard) beforeRelease else 0f, hint.read(controller), 0f)
                 Snapshot.sendApplyNotifications()
             }
             rule.mainClock.advanceTimeByFrame()
@@ -108,6 +110,54 @@ class ComposerMotionHandoffTest {
             }
             rule.mainClock.advanceTimeBy(APP_MOTION_CLOSE_MILLIS.toLong())
             rule.runOnIdle { assertEquals(if (discard) -4.5f else 0f, drawn, 0f) }
+        } finally {
+            controller.release()
+            scope.cancel()
+        }
+    }
+
+    /** Delete replaces the hold glyph on the first locked frame, while the timer keeps its initial position. */
+    @Test fun diagonalLockShowsOnlyTheActionableTrashWhileTheTimerSettles() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val controller = syntheticRecorder(scope)
+        rule.mainClock.autoAdvance = false
+        try {
+            assertTrue(controller.start())
+            controller.updateDrag(-90f, -70f, 120f, 80f)
+            rule.setContent {
+                WhiteNoiseTheme(darkTheme = true, amoled = true) {
+                    CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                        ComposerBar(
+                            replyingTo = null,
+                            messageTextCopy = MessageTextCopy.Default,
+                            onCancelReply = {},
+                            onSend = { _, _ -> },
+                            voiceRecordingController = controller,
+                        )
+                    }
+                }
+            }
+            rule.mainClock.advanceTimeBy(320L)
+            val decoration = rule.onNodeWithTag("composer.voice.trash", useUnmergedTree = true)
+            val delete = rule.onNodeWithContentDescription(context.getString(R.string.voice_message_cancel))
+            val timer = rule.onNodeWithText("0:", substring = true, useUnmergedTree = true)
+            decoration.assertIsDisplayed()
+            delete.assertDoesNotExist()
+            val held = timer.fetchSemanticsNode().boundsInRoot.left
+            rule.runOnIdle {
+                controller.lock()
+                Snapshot.sendApplyNotifications()
+            }
+            rule.mainClock.advanceTimeByFrame()
+            delete.assertIsDisplayed()
+            decoration.assertDoesNotExist()
+            val first = timer.fetchSemanticsNode().boundsInRoot.left
+            rule.mainClock.advanceTimeBy(64L)
+            val moving = timer.fetchSemanticsNode().boundsInRoot.left
+            rule.mainClock.advanceTimeBy(APP_MOTION_CLOSE_MILLIS.toLong())
+            val settled = timer.fetchSemanticsNode().boundsInRoot.left
+            assertEquals(held, first, 1f)
+            assertTrue("timer positions $first, $moving, $settled", first > moving && moving > settled)
         } finally {
             controller.release()
             scope.cancel()
@@ -317,6 +367,7 @@ class ComposerMotionHandoffTest {
         rule.onNodeWithTag("results").assertDoesNotExist()
         val fading = rule.onRoot().captureToImage().toPixelMap()[20, 20]
         assertTrue("render the old matches through the fade", fading.red > 0f && fading.red < 1f)
+        assertEquals("the browse heading must wait for the old results", 0f, fading.green, 0f)
         assertEquals(0f, fading.blue, 0f)
         rule.runOnIdle {
             open.value = true
@@ -327,45 +378,79 @@ class ComposerMotionHandoffTest {
         assertEquals(Color.Red, rule.onRoot().captureToImage().toPixelMap()[20, 20])
     }
 
-    /** Reverse twice before either fade finishes. Separate transitions can select different interruption curves. */
-    @Test fun reversingSearchKeepsTheGridAndSearchOpacitiesComplementary() {
+    /** Check every frame in both directions, including the first heading behind the outgoing results. */
+    @Test fun searchAndGridNeverDrawOverEachOther() {
         val open = renderSearchLayers(initiallyOpen = false)
-        for (opening in listOf(true, false, true)) {
+        for (opening in listOf(true, false)) {
             rule.runOnIdle {
                 open.value = opening
                 Snapshot.sendApplyNotifications()
             }
-            rule.mainClock.advanceTimeBy(80L)
-            val early = searchOpacity()
+            var previous = if (opening) -1f else 1f
+            var gridFaded = false
+            var resultsFaded = false
+            repeat(22) { frame ->
+                rule.mainClock.advanceTimeByFrame()
+                val position = searchPosition()
+                assertTrue(
+                    "opening=$opening frame=$frame moved from $previous to $position",
+                    if (opening) position >= previous else position <= previous,
+                )
+                assertEquals("discontinuous fade at frame $frame", previous, position, 0.30f)
+                if (position in -0.99f..-0.01f) gridFaded = true
+                if (position in 0.01f..0.99f) resultsFaded = true
+                previous = position
+            }
+            assertTrue("expected both fades when opening=$opening", gridFaded && resultsFaded)
+            assertEquals(if (opening) 1f else -1f, previous, 0f)
+        }
+    }
+
+    /** Reverse twice before either fade finishes and check that the visible layer follows each turn. */
+    @Test fun reversingSearchResumesFromTheVisibleLayer() {
+        val open = renderSearchLayers(initiallyOpen = false)
+        for (opening in listOf(true, false, true)) {
+            val before = searchPosition()
+            rule.runOnIdle {
+                open.value = opening
+                Snapshot.sendApplyNotifications()
+            }
+            rule.mainClock.advanceTimeByFrame()
+            // The previous tween can advance one more 16 ms tick before the target changes.
+            assertEquals("reversal jumped", before, searchPosition(), 0.30f)
             rule.mainClock.advanceTimeBy(64L)
-            val late = searchOpacity()
-            assertTrue("interrupted fade must still be moving", late > 0f && late < 1f)
+            val early = searchPosition()
+            rule.mainClock.advanceTimeBy(64L)
+            val late = searchPosition()
+            assertTrue("interrupted fade must still be moving", late > -1f && late < 1f)
             assertTrue("opening=$opening moved from $early to $late", if (opening) late > early else late < early)
         }
         rule.mainClock.advanceTimeBy(COMPOSER_EMOJI_PANE_MOTION_MILLIS.toLong())
-        assertEquals(1f, searchOpacity(), 0f)
+        assertEquals(1f, searchPosition(), 0f)
     }
 
-    /** Sample the red search result and an uncovered green grid pixel in the same frame. */
-    private fun searchOpacity(): Float {
+    /** The covered and exposed green grid pixels must agree. Red marks search and blue a stale redraw. */
+    private fun searchPosition(): Float {
         val pixels = rule.onRoot().captureToImage().toPixelMap()
-        val search = pixels[20, 20].red
+        val shared = pixels[20, 20]
         val browse = pixels[20, 120].green
-        assertEquals("search=$search browse=$browse", 1f, search + browse, 0.02f)
-        return search
+        assertEquals("search content redrawn after close", 0f, shared.blue, 0f)
+        assertEquals("grid obscured by search", browse, shared.green, 0.01f)
+        assertEquals("search and grid both visible", 0f, minOf(shared.red, browse), 0f)
+        return shared.red - browse
     }
 
     /** The reduced-motion path releases search immediately and shows the full grid on the next draw. */
     @Test fun reducedMotionClosesSearchInOneFrame() {
         val open = renderSearchLayers(initiallyOpen = true, motionEnabled = false)
-        assertEquals(1f, searchOpacity(), 0f)
+        assertEquals(1f, searchPosition(), 0f)
         rule.runOnIdle {
             open.value = false
             Snapshot.sendApplyNotifications()
         }
         rule.mainClock.advanceTimeByFrame()
         rule.onNodeWithTag("results").assertDoesNotExist()
-        assertEquals(0f, searchOpacity(), 0f)
+        assertEquals(-1f, searchPosition(), 0f)
     }
 
     /** Tries both a saved accessibility action and a tap at the former backspace position during dismissal. */

@@ -1675,7 +1675,7 @@ internal fun ComposerBar(
                                 }
                             },
                             scrollOwnerKey = Triple(draftKey, draftAccountRef, draftGroupIdHex),
-                            pasteTargetKey = editingMessageId,
+                            editingMessageId = editingMessageId,
                             multilineControlsSuppressed = compactControlLayout,
                             dismissInProgress = composerDismissInProgress,
                             collapsedBySend = textState.collapsedBySend,

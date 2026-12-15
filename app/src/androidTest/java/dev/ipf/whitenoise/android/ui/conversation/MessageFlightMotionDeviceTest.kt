@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import android.os.SystemClock
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
@@ -19,6 +18,8 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Records repeated production flights at measured, fixed endpoints without posting to a chat. */
 @ManualDeviceFixture
@@ -35,23 +36,28 @@ class MessageFlightMotionDeviceTest {
     @Test
     fun measuredReactionFlights() = record("reaction")
 
-    /** Runs the selected motion for three seconds and verifies the start and dismissal events. */
+    /** Record every trip and wait for the last overlay to return its contents before dismissing. */
     private fun record(kind: String) {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val settled = CountDownLatch(1)
         val expected = listOf("motion-started", "dismiss")
         val fixture = MaestroPresentationFixture("surface-motion-$kind", expected, "ab".repeat(32))
         try {
             scenario.scenario.onActivity { activity ->
                 activity.setContent {
                     WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                        Surface(Modifier.fillMaxSize()) { MaestroMotionPresentation(fixture) }
+                        Surface(Modifier.fillMaxSize()) { MaestroMotionPresentation(fixture, settled::countDown) }
                     }
                 }
             }
-            val start = By.text("Start $kind motion")
-            checkNotNull(device.wait(Until.findObject(start), 10_000L)).click()
-            SystemClock.sleep(3_000L)
-            checkNotNull(device.wait(Until.findObject(By.text("Dismiss motion")), 5_000L)).click()
+            scenario.scenario.traceMotionFrames("flight_$kind") { mark ->
+                val start = checkNotNull(device.wait(Until.findObject(By.text("Start $kind motion")), 10_000L))
+                mark("start")
+                start.click()
+                check(settled.await(15, TimeUnit.SECONDS)) { "$kind motion did not settle" }
+                mark("dismiss")
+                checkNotNull(device.wait(Until.findObject(By.text("Dismiss motion")), 5_000L)).click()
+            }
             InstrumentationRegistry.getInstrumentation().waitForIdleSync()
             scenario.scenario.onActivity { fixture.verify() }
         } finally {

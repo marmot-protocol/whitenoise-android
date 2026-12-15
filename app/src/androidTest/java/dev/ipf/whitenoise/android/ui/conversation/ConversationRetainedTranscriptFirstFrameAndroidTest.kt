@@ -5,24 +5,30 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ResponsivenessDeviceAcceptance
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
@@ -389,7 +395,11 @@ class ConversationRetainedTranscriptFirstFrameAndroidTest {
             assertSame(original, composeRule.activity)
             assertResumedTranscript(fixture, olderAnchor, resumedAt, denyIme, boundary == UpdateBoundary.Queued)
             stallWatchdog.phase("post-draw editor input")
-            composeRule.onNode(hasSetTextAction()).performTextInput(" editable")
+            val editor = composeRule.onNode(hasSetTextAction())
+            val checkKeyboard = focusComposer && !denyIme
+            if (checkKeyboard) editor.assertIsFocused().assertTextContains("retained draft")
+            editor.performTextInput(" editable")
+            if (checkKeyboard) composeRule.assertDockedComposer(fixture)
         } catch (failure: Throwable) {
             bodyFailure = failure
             throw failure
@@ -488,12 +498,7 @@ class ConversationRetainedTranscriptFirstFrameAndroidTest {
     /** Establishes actual focused IME geometry before capturing the retained foreground state. */
     private fun establishFocusedComposer(fixture: RetainedFixture) {
         composeRule.onNode(hasSetTextAction()).performClick().performTextInput("retained draft")
-        composeRule.runOnUiThread { fixture.keyboard?.show() }
-        composeRule.waitUntil(timeoutMillis = FIRST_FRAME_TIMEOUT_MS) {
-            ViewCompat
-                .getRootWindowInsets(composeRule.activity.window.decorView)
-                ?.isVisible(WindowInsetsCompat.Type.ime()) == true
-        }
+        composeRule.assertDockedComposer(fixture)
     }
 
     /** Checks the first painted bounded window, its reading coordinate and actual commit-to-draw ordering. */
@@ -560,6 +565,7 @@ class ConversationRetainedTranscriptFirstFrameAndroidTest {
         lateinit var fixture: RetainedFixture
         stallWatchdog.phase("mount fixture main hop")
         composeRule.runOnUiThread {
+            retainedActivity.configureRetainedWindow()
             fixture = RetainedFixture(replacement, olderReader, includeSecondAccount = includeSecondAccount)
             if (controlledOwner) fixture.owner = ControlledConversationOwner(retainedActivity)
         }
@@ -633,9 +639,49 @@ class ConversationRetainedTranscriptFirstFrameAndroidTest {
     private enum class UpdateBoundary { Consumed, Queued, Replacement }
 }
 
+/** Match MainActivity so the platform does not pan a composer already lifted by imePadding. */
+@Suppress("DEPRECATION")
+private fun ComponentActivity.configureRetainedWindow() {
+    enableEdgeToEdge()
+    window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+}
+
+/** The IME can report its final inset while Send is still crossing the window during entry. */
+private fun AndroidComposeTestRule<*, *>.assertDockedComposer(fixture: RetainedFixture) {
+    val host = activity
+    runOnUiThread { fixture.keyboard?.show() }
+    val send = onNodeWithContentDescription(host.getString(R.string.send))
+    var previous: Pair<Int, Float>? = null
+    var changedAt = SystemClock.uptimeMillis()
+    waitUntil(timeoutMillis = FIRST_FRAME_TIMEOUT_MS) {
+        val top = runOnUiThread { host.dockedImeTop() }
+        val position = top?.let { it to send.fetchSemanticsNode().boundsInWindow.bottom }
+        if (position != previous) {
+            previous = position
+            changedAt = SystemClock.uptimeMillis()
+        }
+        position != null && SystemClock.uptimeMillis() - changedAt >= IME_SETTLE_MS
+    }
+    onNode(hasSetTextAction()).assertIsFocused()
+    send.assertIsDisplayed()
+    val (imeTop, sendBottom) = checkNotNull(previous)
+    // Allow the toolbar's outer padding, never a second keyboard-height gap.
+    val maxGap = with(density) { 24.dp.toPx() }
+    assertTrue("Send bottom=$sendBottom, keyboard top=$imeTop", imeTop - sendBottom in -2f..maxGap)
+}
+
+/** Use the full window height so an already resized root cannot count the IME twice. */
+private fun ComponentActivity.dockedImeTop(): Int? {
+    val insets = ViewCompat.getRootWindowInsets(window.decorView) ?: return null
+    val ime = WindowInsetsCompat.Type.ime()
+    val bottom = insets.getInsets(ime).bottom
+    val docked = insets.isVisible(ime) && bottom > 0
+    return if (docked) windowManager.currentWindowMetrics.bounds.height() - bottom else null
+}
+
 /** Drives one late-admission epoch through the existing production-screen fixture. */
 private fun assertAdmissionAfterResumeFirstFrame(
-    composeRule: androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>,
+    composeRule: AndroidComposeTestRule<*, *>,
     fixture: RetainedFixture,
 ) {
     val owner = checkNotNull(fixture.owner)
@@ -693,3 +739,4 @@ private fun assertAdmissionAfterResumeFirstFrame(
 }
 
 private const val FIRST_FRAME_TIMEOUT_MS = 10_000L
+private const val IME_SETTLE_MS = 200L

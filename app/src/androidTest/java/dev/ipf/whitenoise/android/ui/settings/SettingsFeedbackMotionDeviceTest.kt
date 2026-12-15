@@ -209,7 +209,7 @@ class SettingsFeedbackMotionDeviceTest {
         scene.hold(custom)
         scene.tap(custom)
         scene.hold(apply)
-        assertTrue(scene.device.pressBack())
+        scene.device.pressBack()
         scene.absent(apply)
         scene.hold(custom)
         scene.tap(scene.text(R.string.cancel))

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -73,11 +74,21 @@ internal class FocusedMessageLift(
     var target by mutableStateOf<Rect?>(null)
     var ready by mutableStateOf(false)
         private set
+
+    /** The activity may dim the transcript once the popup has drawn its first visible preview. */
+    var backdropReady by mutableStateOf(false)
+        private set
+
     val firstFrame = BubbleFrameHandoff()
     var motionStarted by mutableStateOf(false)
         private set
     private var origin by mutableStateOf<FocusedMessageSourceBounds?>(null)
     private var exit by mutableStateOf<FocusedLiftExit?>(null)
+
+    /** Keep the chat at least as blurred and dim as the return frame still visible in the popup. */
+    var returnBackdropPresence by mutableFloatStateOf(0f)
+        private set
+
     var clearLandingPicture by mutableStateOf(false)
         private set
 
@@ -95,10 +106,11 @@ internal class FocusedMessageLift(
     }
 
     /** Latch the entry point after the destination and IME settle, while the source is still visible. */
-    fun present() {
+    fun present(hasPreview: Boolean = source != null) {
         if (ready) return
         origin = source?.takeIf { motionEnabled && it.canTravel }?.bounds()
         ready = true
+        backdropReady = !hasPreview
         if (!motionEnabled) motionStarted = true
     }
 
@@ -125,10 +137,12 @@ internal class FocusedMessageLift(
     fun dismiss(progress: Float) {
         val destination = target?.takeIf { canStartDismiss(progress) } ?: return
         val drawnSource = source?.takeIf { it.drawingWidth > 0 }
+        val landing = drawnSource?.bounds()?.takeIf { !motionEnabled || origin != null }
+        if (motionEnabled && landing != null) returnBackdropPresence = progress
         exit =
             FocusedLiftExit(
                 start = frame(destination, progress),
-                landing = drawnSource?.bounds()?.takeIf { !motionEnabled || origin != null },
+                landing = landing,
                 progress = progress,
             )
     }
@@ -149,17 +163,22 @@ internal class FocusedMessageLift(
     /** Wait for the transcript and clear the popup picture before dismissal can move the row. */
     suspend fun awaitTranscriptDraw() {
         val transcript = source?.takeIf { !handedOff && exit?.landing != null } ?: return
-        val liveBounds = transcript.bounds() ?: return
-        val landing = transcript.prepareLanding(liveBounds)
-        withTimeoutOrNull(FOCUSED_LANDING_DRAW_TIMEOUT_MILLIS) {
-            awaitAlignedTranscriptDraw(transcript, landing)
-            // Once the row has drawn, let it follow any reflow while the popup clears its last picture.
-            transcript.routeDrawingToOverlay(false)
-            clearLandingPicture = true
-            snapshotFlow { landingPictureCleared }.first { it }
-            withFrameNanos {}
+        try {
+            val liveBounds = transcript.bounds() ?: return
+            val landing = transcript.prepareLanding(liveBounds)
+            withTimeoutOrNull(FOCUSED_LANDING_DRAW_TIMEOUT_MILLIS) {
+                awaitAlignedTranscriptDraw(transcript, landing)
+                // Once the row has drawn, let it follow any reflow while the popup clears its last picture.
+                transcript.routeDrawingToOverlay(false)
+                clearLandingPicture = true
+                snapshotFlow { landingPictureCleared }.first { it }
+                withFrameNanos {}
+            }
+            if (!clearLandingPicture) transcript.routeDrawingToOverlay(false)
+        } finally {
+            // A detached source or a missed landing draw must also release the backdrop.
+            returnBackdropPresence = 0f
         }
-        if (!clearLandingPicture) transcript.routeDrawingToOverlay(false)
     }
 
     /** Wait a frame after the popup draws at the current bounds before offering the row back. */
@@ -171,6 +190,7 @@ internal class FocusedMessageLift(
             val drawn = snapshotFlow { landing.drawnBounds?.takeIf { it == landing.bounds } }.filterNotNull().first()
             withFrameNanos {}
             landing.present(drawn)
+            returnBackdropPresence = 0f
             snapshotFlow { transcript.drawnInTranscript || drawn != landing.bounds }.first { it }
             withFrameNanos {}
         } while (!landing.canReveal(transcript.bounds()) || !transcript.drawnInTranscript)
@@ -181,14 +201,25 @@ internal class FocusedMessageLift(
         landingPictureCleared = true
     }
 
-    /** Keep ownership through the aligned return, or until the bubble fades when the row is gone. */
-    fun ownsSource(
+    /**
+     * The activity can reach zero while the popup still shows the previous bubble and rail.
+     * Follow the picture just drawn, keeping the last nonzero value until the landing is presented.
+     */
+    fun onPreviewDrawn(
         frame: FocusedLiftFrame,
         presence: Float,
-    ): Boolean {
+    ) {
         val returning = exit
-        if (returning != null) return returning.landing != null || presence > 0f
-        return origin != null || !frame.showPreview || presence >= 1f
+        // Reduced motion and a fast clock can reach full presence before the popup draws.
+        if (returning == null && frame.opacity > 0f) backdropReady = true
+        if (motionEnabled && returning?.landing != null && presence > 0f) returnBackdropPresence = presence
+        val ownsSource =
+            if (returning != null) {
+                returning.landing != null || presence > 0f
+            } else {
+                origin != null || !frame.showPreview || presence >= 1f
+            }
+        source?.routeDrawingToOverlay(ownsSource)
     }
 
     /** Drawable geometry and picture for one value of the overlay's shared transition clock. */
@@ -357,9 +388,7 @@ internal fun Modifier.focusedLiftPreview(
         drawFocusedPicture(source, destination, frame, lift.containerStyle)
         if (landing != null && landingBounds != null) landing.acknowledge(landingBounds)
         // The recorded drawing has now reached the popup. Keep the layout footprint but suppress its second copy.
-        if (source != null) {
-            source.routeDrawingToOverlay(lift.ownsSource(frame, progress))
-        }
+        lift.onPreviewDrawn(frame, progress)
     }
 
 /** Draw the frame's chosen picture inside the part that was visible in the transcript. */

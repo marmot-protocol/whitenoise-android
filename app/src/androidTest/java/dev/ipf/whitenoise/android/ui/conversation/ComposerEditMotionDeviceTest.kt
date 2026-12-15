@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -22,10 +24,12 @@ import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.BackOptInFixtureActivity
 import dev.ipf.whitenoise.android.ManualDeviceFixture
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.applyPreComposeWindowBackground
+import dev.ipf.whitenoise.android.core.TimelineProjector
 import dev.ipf.whitenoise.android.state.AppThemeMode
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -35,6 +39,8 @@ import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.state.conversationTimelineMemberSnapshot
 import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.notificationChatListRow
+import dev.ipf.whitenoise.android.state.notifiedMessagePreview
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
@@ -110,17 +116,31 @@ class ComposerEditMotionDeviceTest {
                     "$time:${frame.progress}:${box.left}:${box.top}:${box.right}:${box.bottom}:${frame.scrimAlpha}"
                 }
             result.putString("motion_edit_geometry", draws)
+            val insets =
+                samples.joinToString(",") { (time, frame) ->
+                    val ime = frame.ime
+                    val held = ime.heldImeBottomPx ?: -1
+                    "$time:${ime.imeBottomPx}:${ime.imeTargetBottomPx}:${ime.navBottomPx}:$held:${frame.liftPx}"
+                }
+            result.putString("motion_edit_insets", insets)
         }
         InstrumentationRegistry.getInstrumentation().addResults(result)
     }
 
-    /** Real chat row and conversation body, once cold and once after returning to the list. */
+    /** Restore a saved anchor when the list has no authoritative read projection. */
     @Test
-    fun openAndReturnToChatTwice() {
+    fun openAndReturnToChatTwice() = exerciseChatRoute(readAtNewest = false)
+
+    /** The normal read-at-newest path has no saved position and can reveal the seeded tail immediately. */
+    @Test
+    fun openReadChatAtNewestTwice() = exerciseChatRoute(readAtNewest = true)
+
+    /** Use the same row, messages and pointer sequence for first entry and reentry in both cases. */
+    private fun exerciseChatRoute(readAtNewest: Boolean) {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        val controller = renderConversation(startOnList = true)
+        val controller = renderConversation(startOnList = true, readAtNewest = readAtNewest)
         try {
-            scenario.scenario.traceMotionFrames("chat_open") { mark ->
+            scenario.scenario.traceMotionFrames(if (readAtNewest) "chat_newest" else "chat_open") { mark ->
                 repeat(2) {
                     val row = device.awaitNode(By.res("motion-row"))
                     SystemClock.sleep(INSPECTION_PAUSE_MS)
@@ -163,15 +183,13 @@ class ComposerEditMotionDeviceTest {
                 val edit = device.openMessageMenu("Meet me at the bookshop", editLabel)
                 SystemClock.sleep(MENU_HOLD_MS)
 
-                mark("edit_closed")
-                edit.click()
+                edit.tapAtRelease("edit_closed", mark)
                 SystemClock.sleep(FLIGHT_OBSERVATION_MS)
                 device.awaitNode(By.res(COMPOSER_EDIT_CANCEL_TAG))
                 assertTrue("keyboard should open alongside edit handoff", waitForIme(visible = true))
                 SystemClock.sleep(INSPECTION_PAUSE_MS)
 
-                mark("cancel_closed")
-                device.cancelEdit()
+                device.cancelEdit("cancel_closed", mark)
                 mark("hide_ime")
                 device.pressBack()
                 assertTrue("Back should dismiss keyboard after cancel", waitForIme(visible = false))
@@ -204,16 +222,14 @@ class ComposerEditMotionDeviceTest {
         assertTrue("the message menu should hide the warm keyboard", waitForIme(visible = false))
         SystemClock.sleep(MENU_HOLD_MS)
 
-        mark("edit_open")
-        edit.click()
+        edit.tapAtRelease("edit_open", mark)
         SystemClock.sleep(FLIGHT_OBSERVATION_MS)
         device.awaitNode(By.res(COMPOSER_EDIT_CANCEL_TAG))
         assertTrue("keyboard should return on the second edit handoff", waitForIme(visible = true))
         device.awaitNode(By.res(COMPOSER_EDITOR_VIEWPORT_TAG).text("The bookshop opens at ten."))
         SystemClock.sleep(INSPECTION_PAUSE_MS)
 
-        mark("cancel_open")
-        device.cancelEdit()
+        device.cancelEdit("cancel_open", mark)
         device.awaitNode(By.res(COMPOSER_EDITOR_VIEWPORT_TAG).text("Unsent draft"))
         SystemClock.sleep(INSPECTION_PAUSE_MS)
     }
@@ -231,9 +247,40 @@ class ComposerEditMotionDeviceTest {
     private fun UiDevice.awaitNode(selector: BySelector): UiObject2 =
         checkNotNull(wait(Until.findObject(selector), TIMEOUT_MS)) { "Expected visible node matching $selector" }
 
+    /** Resolve the node before timing the tap. The action marker immediately precedes touchscreen release. */
+    private fun UiObject2.tapAtRelease(
+        label: String,
+        mark: (String) -> Unit,
+    ) {
+        val center = visibleCenter
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val x = center.x.toFloat()
+        val y = center.y.toFloat()
+        val down = SystemClock.uptimeMillis()
+
+        /** Include delivery in the measured interval, excluding accessibility lookup and finger dwell. */
+        fun send(action: Int) {
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
+            try {
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                mark(if (action == MotionEvent.ACTION_UP) label else "down_$label")
+                check(automation.injectInputEvent(event, true)) { "Touch rejected for $label" }
+            } finally {
+                event.recycle()
+            }
+        }
+
+        send(MotionEvent.ACTION_DOWN)
+        SystemClock.sleep(48L)
+        send(MotionEvent.ACTION_UP)
+    }
+
     /** Taps Cancel and waits for the edit controls to clear. */
-    private fun UiDevice.cancelEdit() {
-        awaitNode(By.res(COMPOSER_EDIT_CANCEL_TAG)).click()
+    private fun UiDevice.cancelEdit(
+        label: String,
+        mark: (String) -> Unit,
+    ) {
+        awaitNode(By.res(COMPOSER_EDIT_CANCEL_TAG)).tapAtRelease(label, mark)
         assertTrue("Cancel should dismiss edit mode", wait(Until.gone(By.res(COMPOSER_EDIT_CANCEL_TAG)), TIMEOUT_MS))
     }
 
@@ -262,11 +309,17 @@ class ComposerEditMotionDeviceTest {
     @Suppress("DEPRECATION")
     private fun renderConversation(
         startOnList: Boolean = false,
+        readAtNewest: Boolean = false,
         reducedMotion: Boolean = false,
     ): ConversationController {
         val records = fixtureRecords()
+        val latest = records.last()
+        val anchor = if (readAtNewest) null else savedAnchor(latest.messageIdHex)
+        val projection = if (readAtNewest) readProjection(latest) else null
+        val preview = if (readAtNewest) TimelineProjector.toAppMessageRecord(latest) else null
         val group = conversationTimelineTestGroup()
         val members = conversationTimelineMemberSnapshot()
+        val chat = ChatListItem(group, preview, null, 1, members, projection = projection)
         val subscription = ScriptedConversationTimelineSubscription(timelinePage(*records.toTypedArray()))
         val scripted = ScriptedConversationLiveSubscriptions(listOf(subscription), group)
         val appState = conversationTimelineTestAppState(scripted.subscriptions)
@@ -275,6 +328,7 @@ class ComposerEditMotionDeviceTest {
                 appState = appState,
                 initialGroup = group,
                 initialMemberSnapshot = members,
+                initialChatListRow = projection,
                 startOnConstruction = false,
             )
         scenario.scenario.onActivity { activity ->
@@ -296,7 +350,6 @@ class ComposerEditMotionDeviceTest {
                         LocalComposerEditGeometryObserver provides { samples.add(System.nanoTime() to it) },
                     ) {
                         Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
-                            val chat = ChatListItem(group, null, null, 1, memberSnapshot = members)
                             RecordedChatRoute(startOnList, appState, chat) { back ->
                                 ConversationScreen(
                                     appState = appState,
@@ -304,13 +357,7 @@ class ComposerEditMotionDeviceTest {
                                     controller = controller,
                                     onBack = back,
                                     surfaceState = androidx.compose.runtime.remember { ConversationSurfaceState() },
-                                    restoredScrollSnapshot =
-                                        ConversationScrollSnapshot(
-                                            firstVisibleItemIndex = 0,
-                                            firstVisibleItemScrollOffset = 0,
-                                            anchorItemId = "msg:${records.last().messageIdHex}",
-                                            anchorMessageIdHex = records.last().messageIdHex,
-                                        ),
+                                    restoredScrollSnapshot = anchor,
                                 )
                             }
                         }
@@ -320,6 +367,35 @@ class ComposerEditMotionDeviceTest {
         }
         return controller
     }
+
+    /** A chat whose last visible row and read position match the loaded transcript. */
+    private fun readProjection(latest: TimelineMessageRecordFfi) =
+        notificationChatListRow().copy(
+            lastMessage =
+                notifiedMessagePreview().copy(
+                    messageIdHex = latest.messageIdHex,
+                    sender = latest.sender,
+                    senderDisplayName = "You",
+                    plaintext = latest.plaintext,
+                    timelineAt = latest.timelineAt,
+                ),
+            unreadCount = 0uL,
+            hasUnread = false,
+            firstUnreadMessageIdHex = null,
+            lastReadMessageIdHex = latest.messageIdHex,
+            lastReadTimelineAt = latest.timelineAt,
+            activitySortAt = latest.timelineAt,
+            updatedAt = latest.timelineAt,
+        )
+
+    /** Restore the last keyed row for the explicit anchor and keyboard tests. */
+    private fun savedAnchor(messageId: String) =
+        ConversationScrollSnapshot(
+            firstVisibleItemIndex = 0,
+            firstVisibleItemScrollOffset = 0,
+            anchorItemId = "msg:$messageId",
+            anchorMessageIdHex = messageId,
+        )
 
     private fun fixtureRecords() =
         listOf(

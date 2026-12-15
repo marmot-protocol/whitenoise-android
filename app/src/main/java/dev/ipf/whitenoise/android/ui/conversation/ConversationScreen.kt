@@ -315,7 +315,7 @@ internal fun ConversationScreen(
                 notificationOpenRequestId = notificationOpenRequestId,
             )
         }
-    val listState =
+    val (listState, listCache) =
         key(controller) {
             rememberConversationListState(
                 initialFirstVisibleItemIndex =
@@ -342,7 +342,7 @@ internal fun ConversationScreen(
             scrollEvidenceSink,
         ) {
             ConversationScrollCoordinator(
-                writer = LazyListConversationScrollWriter(listState, scrollEvidenceSink),
+                writer = LazyListConversationScrollWriter(listState, scrollEvidenceSink, listCache),
                 initialMode =
                     if (scrollRestore != null) {
                         ConversationScrollMode.ReadingHistory(

@@ -80,7 +80,10 @@ internal fun FocusedMessageBackdropLease(
     progress: State<Float>,
 ) {
     val backdrop = LocalFocusedMessageBackdrop.current ?: return
-    val presence = remember(lift, progress) { derivedStateOf { if (lift.ready) progress.value else 0f } }
+    val presence =
+        remember(lift, progress) {
+            derivedStateOf { if (lift.backdropReady) maxOf(progress.value, lift.returnBackdropPresence) else 0f }
+        }
     DisposableEffect(backdrop, presence) {
         backdrop.owner = presence
         onDispose { if (backdrop.owner === presence) backdrop.owner = null }
@@ -108,6 +111,6 @@ internal fun focusedMessageScrim(lift: FocusedMessageLift): Modifier {
     if (LocalComposerEditMotion.current != null) return Modifier
     val color = MaterialTheme.colorScheme.surfaceContainerLowest
     return Modifier.drawBehind {
-        if (lift.ready && !lift.handedOff) drawRect(color, alpha = EDIT_HANDOFF_SCRIM_ALPHA)
+        if (lift.backdropReady && !lift.handedOff) drawRect(color, alpha = EDIT_HANDOFF_SCRIM_ALPHA)
     }
 }

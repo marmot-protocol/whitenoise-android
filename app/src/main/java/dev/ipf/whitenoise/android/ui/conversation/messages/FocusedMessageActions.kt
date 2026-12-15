@@ -546,7 +546,7 @@ internal fun PrepareFocusedLift(
     val view = LocalView.current
     LaunchedEffect(lift, canPresent, view) {
         if (!canPresent) return@LaunchedEffect
-        lift.present()
+        lift.present(hasPreview)
         lift.startMotionAfterFirstDraw(view.isHardwareAccelerated)
     }
 }

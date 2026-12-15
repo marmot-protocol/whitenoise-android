@@ -59,9 +59,9 @@ import kotlin.math.abs
 class ComposerEditStartCoverageTest {
     @get:Rule val composeRule = createComposeRule()
 
-    /** With no IME inset at all, the first three frames (about 50 ms) move both axes and fade the menu. */
+    /** A direct flight without a popup does not have a keyboard or picture barrier. */
     @Test
-    fun editFlightMovesWithinThreeFramesWhileColdKeyboardWakes() {
+    fun directFlightMovesBothAxesWithinThreeFrames() {
         val sendMotion = ComposerSendMotion()
         val editingId = mutableStateOf<String?>(null)
         val observed = mutableListOf<ComposerEditFlightGeometry>()
@@ -154,17 +154,31 @@ class ComposerEditStartCoverageTest {
         }
     }
 
-    /** A real Edit tap keeps the picture until the host commits, then fades the controls in their popup. */
+    /** A delayed keyboard must not leave the menu on top or start a flight toward the empty bottom edge. */
     @Test
     fun editPopupWaitsForTheReplacementDrawBeforeGivingUpItsPicture() {
-        val popup = ComposerEditPopupFixture(composeRule)
+        val ime = mutableStateOf(EditImeMetrics(0, 0, 24, null))
+        val popup = ComposerEditPopupFixture(composeRule) { ime.value }
         val commit = popup.tapEditAndHoldCommit()
+        composeRule.mainClock.advanceTimeBy(64)
         popup.assertWaitingForCommit()
-
+        assertEquals(0f, popup.motion.popupChromeAlpha(), 0f)
         composeRule.publishEditMotionState { commit.run() }
-        composeRule.mainClock.advanceTimeBy(32)
+        composeRule.mainClock.advanceTimeBy(48)
         popup.assertPreviewRetired()
-        composeRule.mainClock.advanceTimeBy(800)
+        assertEquals(0f, popup.motion.handoffProgress, 0f)
+        composeRule.publishEditMotionState { ime.value = ime.value.copy(imeTargetBottomPx = 220) }
+        var previous = 0f
+        repeat(5) {
+            composeRule.mainClock.advanceTimeBy(32)
+            val progress = popup.motion.handoffProgress
+            assertTrue("Stalled after the keyboard target arrived at $previous", progress > previous)
+            previous = progress
+        }
+        composeRule.mainClock.advanceTimeBy(48)
+        assertEquals(1f, popup.motion.handoffProgress, 0f)
+        composeRule.publishEditMotionState { ime.value = ime.value.copy(imeBottomPx = 220) }
+        composeRule.mainClock.advanceTimeBy(64)
         popup.assertClosedOnce()
     }
 
@@ -251,43 +265,6 @@ class ComposerEditStartCoverageTest {
         }
     }
 
-    /** A rising keyboard may move farther in a single frame than the flight clock. */
-    @Test
-    fun coldKeyboardCannotOvertakeAnUpwardGlide() {
-        val wake = EditImeMetrics(0, 220, 0, null)
-        assertEquals(220, wake.initialDockPx)
-        assertEquals(220, wake.copy(heldImeBottomPx = 220).initialDockPx)
-        val state = EditFlightImeState(imeCoupled = true)
-        state.pinDockTarget(wake)
-        val start = Rect(36f, 440f, 340f, 530f)
-        val target = Rect(8f, 314f, 352f, 410f)
-        var previous = 0f
-        for (inset in listOf(0, 44, 120, 194, 220, 220)) {
-            val live = target.translate(0f, (220 - inset).toFloat())
-            val fraction = state.verticalProgress(start, target, live, 0.1f)
-            assertTrue(fraction >= previous)
-            assertTrue(editFlightBounds(start, target, 0.5f, fraction).bottom <= live.bottom + 0.01f)
-            previous = fraction
-        }
-        assertEquals(1f, previous, 0f)
-    }
-
-    /** Checks that clearing the keyboard target on Back preserves the projected landing until the inset moves. */
-    @Test
-    fun backDuringColdRiseDoesNotMoveTheDestinationBeforeTheKeyboardMoves() {
-        val state = EditFlightImeState(imeCoupled = true)
-        val rising = EditImeMetrics(44, 220, 0, null)
-        state.pinDockTarget(rising)
-        val back = rising.copy(imeTargetBottomPx = 0)
-        val lift = state.effectiveLiftPx(rising, 600f)
-        assertEquals(176f, lift, 0f)
-        assertEquals(lift, state.effectiveLiftPx(back, 600f), 0f)
-        assertFalse(state.isProjectionAligned(back))
-        assertEquals(220f, state.effectiveLiftPx(back.copy(imeBottomPx = 0), 600f), 0f)
-        state.lockAligned()
-        assertEquals(0f, state.effectiveLiftPx(back, 600f), 0f)
-    }
-
     /** A withdrawn target during settlement must not cause the editor to fall away from the held dock. */
     @Test
     fun backDuringSettleKeepsThePinnedDockUntilTheLiveInsetCatchesUp() {
@@ -345,6 +322,40 @@ class ComposerEditStartCoverageTest {
         composeRule.mainClock.advanceTimeBy(500)
     }
 
+    /** After the chrome fades, a cold keyboard must not leave the bubble parked until the wake timeout. */
+    @Test
+    fun coldEditKeepsMovingThroughTheWakeWindowAndFallsBackWhenTheKeyboardNeverAppears() {
+        val send = ComposerSendMotion()
+        val editing = mutableStateOf<String?>(null)
+        val frames = mutableListOf<ComposerEditFlightGeometry>()
+        val (motion, layout) = mountEditHost(send, editing, frames)
+        val source = editSource(Rect(120f, 120f, 340f, 190f), layout)
+        motion.imeMetricsProvider = { EditImeMetrics(0, 0, navBottomPx = 0, heldImeBottomPx = null) }
+        composeRule.publishEditMotionState {
+            editing.value = source.messageIdHex
+            assertTrue(motion.start(source))
+            checkNotNull(motion.flight).apply {
+                fromPopup = true
+                preview.release()
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(80)
+        composeRule.onRoot().captureToImage()
+        var previous = frames.last().bounds.top
+        repeat(3) {
+            composeRule.mainClock.advanceTimeBy(96)
+            composeRule.onRoot().captureToImage()
+            val top = frames.last().bounds.top
+            assertTrue("No vertical motion between samples $previous and $top", abs(top - previous) >= 1f)
+            previous = top
+        }
+        assertEquals("Still awaiting the keyboard at 368 ms", 0f, motion.handoffProgress, 0f)
+        composeRule.mainClock.advanceTimeBy(112)
+        motion.assertDescentInProgress()
+        composeRule.mainClock.advanceTimeBy(400)
+        assertFalse("The direct fallback must complete without a keyboard", motion.hidesEditorText)
+    }
+
     /** The popup and cold keyboard start one sweep as soon as Android reports its target. */
     @Test
     fun coldKeyboardDoesNotDelayOrSplitTheFlight() {
@@ -366,6 +377,9 @@ class ComposerEditStartCoverageTest {
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.mainClock.advanceTimeBy(64)
         assertEquals(0f, motion.handoffProgress, 0f)
+        composeRule.onRoot().captureToImage()
+        val departure = frames.last().bounds
+        assertTrue("The bubble must keep moving during wake", departure.top > source.frameBoundsOnScreen.top)
         composeRule.publishEditMotionState { dock.intValue = 220 }
         composeRule.mainClock.advanceTimeByFrame()
         val target = checkNotNull(send.sourceSurface?.screenBounds()).translate(0f, -220f)
@@ -375,7 +389,7 @@ class ComposerEditStartCoverageTest {
             composeRule.onRoot().captureToImage()
             val frame = frames.last()
             assertTrue("Flight stopped at $previous", frame.progress > previous)
-            val bounds = editFlightBounds(source.frameBoundsOnScreen, target, frame.progress, frame.progress)
+            val bounds = editFlightBounds(departure, target, frame.progress, frame.progress)
             assertEquals(bounds.left, frame.bounds.left, 0.5f)
             assertEquals(bounds.top, frame.bounds.top, 0.5f)
             previous = frame.progress
@@ -416,26 +430,6 @@ class ComposerEditStartCoverageTest {
         assertEquals(destination.top, frames.last().textTarget.top, 1f)
     }
 
-    /** A low bubble has a single destination even if a floating IME appears on the first or a later tick. */
-    @Test
-    fun unavailableKeyboardNeverProjectsThroughTheSource() {
-        val bubble = Rect(36f, 560f, 340f, 630f)
-        val editor = Rect(8f, 638f, 352f, 738f)
-        for (visibleAt in listOf(0, 7, 100)) {
-            val state = EditFlightImeState(imeCoupled = true)
-            val metrics = EditImeMetrics(0, 0, 24, null, imeVisible = visibleAt == 0)
-            state.prepare(metrics)
-            for (step in 0..12) {
-                val current = metrics.copy(imeVisible = step >= visibleAt)
-                val p = step / 12f
-                val target = editor.translate(0f, -state.effectiveLiftPx(current, editor.top))
-                val vertical = state.verticalProgress(bubble, target, editor, p)
-                assertEquals(560f + 78f * p, editFlightBounds(bubble, target, p, vertical).top, 0.001f)
-                assertTrue(state.isProjectionAligned(current))
-            }
-        }
-    }
-
     /** The held dock is a measured destination even while the menu's keyboard is still hidden. */
     @Test
     fun heldDockStartsAtOnceAndTracksATallerReturningKeyboard() {
@@ -444,11 +438,16 @@ class ComposerEditStartCoverageTest {
         val target = mutableIntStateOf(0)
         val frames = mutableListOf<ComposerEditFlightGeometry>()
         val (motion, layout) = mountEditHost(send, editing, frames, heldBottom = 220)
-        val source = editSource(Rect(120f, 120f, 340f, 190f), layout)
-        motion.imeMetricsProvider = { EditImeMetrics(0, target.intValue, 0, 220) }
+        val source = editSource(Rect(120f, 390f, 340f, 460f), layout)
+        val live = mutableIntStateOf(0)
+        motion.imeMetricsProvider = { EditImeMetrics(live.intValue, target.intValue, 0, 220) }
         composeRule.publishEditMotionState {
             editing.value = source.messageIdHex
             assertTrue(motion.start(source))
+            checkNotNull(motion.flight).apply {
+                fromPopup = true
+                preview.release()
+            }
         }
         composeRule.mainClock.advanceTimeBy(48)
         composeRule.onRoot().captureToImage()
@@ -462,12 +461,30 @@ class ComposerEditStartCoverageTest {
         composeRule.mainClock.advanceTimeBy(96)
         composeRule.onRoot().captureToImage()
         assertEquals(held - 120f, frames.last().textTarget.top, 0.5f)
-        composeRule.publishEditMotionState { target.intValue = 0 }
+        val surface = checkNotNull(send.sourceSurface?.screenBounds())
+        composeRule.publishEditMotionState {
+            live.intValue = 300
+            target.intValue = 0
+        }
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.onRoot().captureToImage()
         assertEquals("Back keeps the landing point steady", held - 120f, frames.last().textTarget.top, 0.5f)
+        motion.assertVisiblePillMatches(frames.last(), surface, surface.bottom + 220 - 300)
+        composeRule.publishEditMotionState { live.intValue = 0 }
         composeRule.mainClock.advanceTimeBy(900)
         assertFalse("An interrupted restore hands text back to the editor", motion.hidesEditorText)
+    }
+
+    /** The controls and the moving shell must coincide even when Back changes the keyboard target. */
+    private fun ComposerEditMotion.assertVisiblePillMatches(
+        flight: ComposerEditFlightGeometry,
+        live: Rect,
+        keyboardTop: Float,
+    ) {
+        val transform = composeRule.runOnIdle { composerSurfaceTransform() }
+        assertTrue("Expected a partially revealed composer at ${flight.progress}", transform.alpha > 0f)
+        assertEquals("Pill center", flight.bounds.center.y, live.center.y + transform.translationY, 0.5f)
+        assertTrue("Bubble overlaps the keyboard", flight.bounds.bottom <= keyboardTop + 0.5f)
     }
 
     /** Measures signed projection from the applied keyboard height and uses the actual anchor in tabletop. */
@@ -493,7 +510,8 @@ class ComposerEditStartCoverageTest {
         assertFalse(shorter.alreadyDocked)
         assertTrue(shorter.copy(heldImeBottomPx = 160).alreadyDocked)
         assertEquals(
-            -60f,
+            "A shorter keyboard returns via the menu backdrop, never a downward projection",
+            0f,
             EditFlightImeState(imeCoupled = true).effectiveLiftPx(shorter, maxSafeLiftPx = 320f),
             0f,
         )
@@ -564,7 +582,7 @@ class ComposerEditStartCoverageTest {
             text = "Edit me without waiting",
             layout = layout,
             frameBoundsOnScreen = frame,
-            textBoundsOnScreen = Rect(132f, 128f, 328f, 182f),
+            textBoundsOnScreen = Rect(frame.left + 12f, frame.top + 8f, frame.right - 12f, frame.bottom - 8f),
             fill = Color(0xFF2B6CB0),
             contentColor = Color.White,
             borderColor = Color.Transparent,

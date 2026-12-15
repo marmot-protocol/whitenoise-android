@@ -183,6 +183,10 @@ class FolderDragAndroidTest {
         )
         val targetIndex = ids.indexOf(drag.targetId)
         assertTrue("release must target a later, actually visible slot", targetIndex > 1)
+        val targetId = ids[targetIndex]
+        val siblingTop = bounds(targetId).top
+        val slot = list.layoutInfo.visibleItemsInfo.first { it.key == targetId }
+        val slotTop = viewport.top + list.layoutInfo.beforeContentPadding + slot.offset
         val expected = ids.toMutableList().apply { add(targetIndex, removeAt(0)) }
         rule.onNodeWithTag("folders.viewport").performTouchInput { up() }
         rule.mainClock.advanceTimeByFrame()
@@ -196,6 +200,8 @@ class FolderDragAndroidTest {
         assertEquals(listOf("folder-0" to targetIndex), moves)
         assertEquals(expected, ids)
         assertNull(drag.folderId)
+        assertEquals("the row lands in the measured gap", slotTop, bounds("folder-0").top, 2f)
+        assertEquals("the shifted neighbor stays in place", siblingTop, bounds(targetId).top, 2f)
     }
 
     /** A rejected edge-scroll drop retains its pinned row through settlement without saving the preview order. */

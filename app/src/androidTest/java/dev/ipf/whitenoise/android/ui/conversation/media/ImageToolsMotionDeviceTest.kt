@@ -116,13 +116,28 @@ class ImageToolsMotionDeviceTest {
             }
         }
         device.settled(By.text("Review photos")).click()
-        device.settled(By.res("conversation.media.preview.image.0"))
+        val prepared = By.desc(context.getString(R.string.photo_editor_prepared))
+        device.holdPreparedFrame(frames.first(), prepared)
         for (page in listOf(3, 0)) {
-            device.settled(By.desc(context.getString(R.string.media_preview_position_badge, page + 1))).click()
-            device.settled(By.res("conversation.media.preview.image.$page"))
+            device.settled(By.descContains(context.getString(R.string.media_preview_position_badge, page + 1))).click()
+            device.holdPreparedFrame(frames[page], prepared)
         }
         device.settled(By.desc(context.getString(R.string.cancel_media_changes))).click()
         device.settled(By.text("Review photos"))
+    }
+
+    /** Check the page-specific inclusion control and a full-size image, excluding thumbnails and error cards. */
+    private fun UiDevice.holdPreparedFrame(
+        slot: PendingMediaSlot,
+        prepared: BySelector,
+    ) {
+        val label = requireNotNull(slot.uri.lastPathSegment)
+        val frame = By.desc(label)
+        settled(frame, timeoutMs = 10_000L)
+        val minWidth = minOf(displayWidth, displayHeight) / 2
+        check(hasObject(frame) && findObjects(prepared).any { it.visibleBounds.width() > minWidth }) {
+            "Expected a prepared image for $label in the pager"
+        }
     }
 
     /** The static landmark and changing page number identify restored pages and any missing intermediate images. */
@@ -144,8 +159,11 @@ class ImageToolsMotionDeviceTest {
     }
 
     /** Keep a short still interval between physical actions without advancing a test clock. */
-    private fun UiDevice.settled(selector: BySelector): UiObject2 {
-        val node = checkNotNull(wait(Until.findObject(selector), 5_000L)) { "Missing $selector" }
+    private fun UiDevice.settled(
+        selector: BySelector,
+        timeoutMs: Long = 5_000L,
+    ): UiObject2 {
+        val node = checkNotNull(wait(Until.findObject(selector), timeoutMs)) { "Missing $selector" }
         SystemClock.sleep(650)
         return node
     }

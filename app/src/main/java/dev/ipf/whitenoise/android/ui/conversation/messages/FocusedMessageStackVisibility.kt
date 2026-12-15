@@ -168,7 +168,12 @@ internal fun Modifier.focusedChromeMotion(
     val editMotion = LocalComposerEditMotion.current
     return graphicsLayer {
         val handedOff = lift.handedOff
-        val chromePresence = if (handedOff) editMotion?.popupChromeAlpha() ?: 0f else presence.value.coerceIn(0f, 1f)
+        val chromePresence =
+            if (handedOff || lift.handoffPending) {
+                editMotion?.popupChromeAlpha() ?: 0f
+            } else {
+                presence.value.coerceIn(0f, 1f)
+            }
         val delta =
             if (handedOff) {
                 val preview = lift.target
@@ -180,7 +185,9 @@ internal fun Modifier.focusedChromeMotion(
                 val parting = (1f - chromePresence) * EditChromePartingDistance.toPx()
                 preview.editChromeEdgeOffset(flight, mine, aboveBubble, direction, parting)
             } else {
-                focusedChromeEdgeOffset(lift, lift.target, chromePresence, mine, aboveBubble, direction)
+                // A pending edit fades its controls next to the retained preview. Reusing the
+                // opacity as a return fraction would pull them back through the message.
+                focusedChromeEdgeOffset(lift, lift.target, presence.value, mine, aboveBubble, direction)
             }
         alpha = chromePresence
         val scale = FOCUSED_CHROME_INITIAL_SCALE + (1f - FOCUSED_CHROME_INITIAL_SCALE) * chromePresence

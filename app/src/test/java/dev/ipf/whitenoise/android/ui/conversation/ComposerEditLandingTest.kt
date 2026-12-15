@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.input.TextFieldValue
@@ -20,10 +21,13 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.toSize
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_EDITOR_VIEWPORT_TAG
+import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_EDIT_CANCEL_TAG
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -55,6 +59,30 @@ class ComposerEditLandingTest {
     @Test
     fun multilineEditKeepsEveryLineAboveTheToolbarThroughHandoff() {
         verifyLanding("Keep the top line\nand the middle line\nand the last line.")
+    }
+
+    /** No overlay hides a stale compact row when reduced motion skips the edit flight. */
+    @Test
+    fun reducedMotionShowsTheWholePrefillAboveCancelOnTheFirstFrame() {
+        val source = mountEmptyComposer("First line\nSecond line\nLast line", motionEnabled = false)
+        rule.mainClock.autoAdvance = false
+        rule.publishEditMotionState {
+            assertFalse(motion.start(source))
+            editingId.value = source.messageIdHex
+            draft.beginEdit(source.messageIdHex, source.text)
+            draft.focusRequestedForEdit = focus.requestFocus()
+        }
+
+        rule.mainClock.advanceTimeByFrame()
+        rule.onRoot().captureToImage()
+        val editor = rule.onNodeWithTag(COMPOSER_EDITOR_VIEWPORT_TAG).fetchSemanticsNode().boundsInRoot
+        val cancel = rule.onNodeWithTag(COMPOSER_EDIT_CANCEL_TAG).fetchSemanticsNode().boundsInRoot
+        rule.runOnIdle {
+            val layout = checkNotNull(send.sourceLayout)
+            assertEquals(source.text, layout.layoutInput.text.text)
+            assertTrue("Every line fits in the editor", editor.height + 1f >= layout.size.height)
+            assertTrue("The chip must not cover the last line", editor.bottom <= cancel.top)
+        }
     }
 
     /** Check the last moving frames as well as the first native frame and the settled editor. */
@@ -123,15 +151,18 @@ class ComposerEditLandingTest {
     }
 
     /** Keep the editor mounted while the tap prefills it and the same pill moves its controls below the text. */
-    private fun mountEmptyComposer(text: String): ComposerEditSource {
+    private fun mountEmptyComposer(
+        text: String,
+        motionEnabled: Boolean = true,
+    ): ComposerEditSource {
         lateinit var layout: TextLayoutResult
         rule.setContent {
             WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 1f) {
                 CompositionLocalProvider(
-                    LocalSystemAnimationsEnabled provides true,
+                    LocalSystemAnimationsEnabled provides motionEnabled,
                     LocalComposerEditGeometryObserver provides { frames += it },
                 ) {
-                    ComposerMotionHost(send, editingId.value, motionEnabled = true) {
+                    ComposerMotionHost(send, editingId.value, motionEnabled = motionEnabled) {
                         motion = checkNotNull(LocalComposerEditMotion.current)
                         layout = rememberTextMeasurer().measure(text, style = MaterialTheme.typography.bodyLarge)
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {

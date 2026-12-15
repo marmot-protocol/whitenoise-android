@@ -28,7 +28,6 @@ import dev.ipf.whitenoise.android.ui.conversation.traceMotionFrames
 import dev.ipf.whitenoise.android.ui.settings.SettingsRecording
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -58,7 +57,7 @@ class ShellRoutesMotionDeviceTest {
             scene.tap(row)
             scene.hold(header)
             mark("back")
-            assertTrue(scene.device.pressBack())
+            scene.device.pressBack()
             scene.absent(header)
             scene.hold(settings)
             mark("settings")

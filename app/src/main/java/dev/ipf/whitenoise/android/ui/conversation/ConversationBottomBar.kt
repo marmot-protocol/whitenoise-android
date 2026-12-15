@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.net.Uri
-import android.view.WindowInsets
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -18,7 +17,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -385,14 +383,14 @@ private fun bindEditEntry(
 ): AppMessageRecordFfi? {
     val motion = LocalComposerEditMotion.current ?: return controller.composerEditingRecord()
     val keyboard = LocalSoftwareKeyboardController.current
-    val view = LocalView.current
-    DisposableEffect(motion, controller, textState, focus, keyboard, view) {
+    DisposableEffect(motion, controller, textState, focus, keyboard) {
         val enter: () -> Unit = {
             controller.composerEditingRecord()?.let { record ->
                 textState.beginEdit(record.messageIdHex, controller.displayedText(record))
                 if (runCatching { focus.requestFocus() }.getOrDefault(false)) {
-                    // Request the window alongside focus. Compose may still be starting its input session.
-                    view.windowInsetsController?.show(WindowInsets.Type.ime()) ?: keyboard?.show()
+                    // Let the focused text field start its input connection before the keyboard
+                    // chooses a layout. A direct window show can open a shorter, generic keyboard.
+                    keyboard?.show()
                     textState.focusRequestedForEdit = true
                 }
             }

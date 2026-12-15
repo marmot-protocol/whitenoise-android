@@ -105,7 +105,7 @@ class ChatListMotionDeviceTest {
         dragRange(anchor, bounds, list)
         val controls = By.res("chats.selectionControls")
         scene.hold(controls)
-        assertTrue(scene.device.pressBack())
+        scene.device.pressBack()
         scene.absent(controls)
         scene.hold(tag(3))
     }

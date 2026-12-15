@@ -30,6 +30,7 @@ import dev.ipf.whitenoise.android.audio.VoiceRecordingController
 import dev.ipf.whitenoise.android.audio.VoiceRecordingSession
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.ui.conversation.media.injectTouchPath
+import dev.ipf.whitenoise.android.ui.conversation.traceMotionFrames
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -51,44 +52,58 @@ class ComposerVoiceEmojiMotionDeviceTest {
     /** Track the timer across a diagonal lock and check that the cancel hint stays faded after release. */
     @Test fun diagonalLockAndCancel() {
         mountComposer()
-        slideMic(towardCancel = 102f, up = 90f)
-        assertTrue(device.wait(Until.hasObject(By.res("composer.voice.pause")), TIMEOUT_MS))
-        SystemClock.sleep(SETTLE_MS)
-        val delete = By.desc(context.getString(R.string.voice_message_cancel))
-        checkNotNull(device.wait(Until.findObject(delete), TIMEOUT_MS)).click()
-        slideMic(towardCancel = 145f, up = 0f)
-        SystemClock.sleep(SETTLE_MS)
-        assertTrue("Both recordings must be discarded", discarded.await(TIMEOUT_MS, TimeUnit.MILLISECONDS))
-        assertTrue(device.wait(Until.hasObject(By.res("composer.voice.launcher")), TIMEOUT_MS))
-        assertTrue(device.wait(Until.gone(By.res("composer.voice.pause")), TIMEOUT_MS))
+        scenario.scenario.traceMotionFrames("voice_lock") { mark ->
+            mark("lock")
+            slideMic(towardCancel = 102f, up = 90f)
+            assertTrue(device.wait(Until.hasObject(By.res("composer.voice.pause")), TIMEOUT_MS))
+            SystemClock.sleep(SETTLE_MS)
+            mark("delete")
+            val delete = By.desc(context.getString(R.string.voice_message_cancel))
+            checkNotNull(device.wait(Until.findObject(delete), TIMEOUT_MS)).click()
+            mark("cancel")
+            slideMic(towardCancel = 145f, up = 0f)
+            SystemClock.sleep(SETTLE_MS)
+            assertTrue("Both recordings must be discarded", discarded.await(TIMEOUT_MS, TimeUnit.MILLISECONDS))
+            assertTrue(device.wait(Until.hasObject(By.res("composer.voice.launcher")), TIMEOUT_MS))
+            assertTrue(device.wait(Until.gone(By.res("composer.voice.pause")), TIMEOUT_MS))
+        }
     }
 
     /** Track the typed query and its matches until they disappear, then check that a new search is empty. */
     @Test fun closeAndReopenSearch() {
         mountComposer()
-        val open = By.desc(context.getString(R.string.open_emoji_picker))
-        checkNotNull(device.wait(Until.findObject(open), TIMEOUT_MS)).click()
-        val search = By.res(EMOJI_PICKER_SEARCH_OPEN_TEST_TAG)
-        val field = By.res(EMOJI_PICKER_SEARCH_TEST_TAG)
-        val close = By.res(EMOJI_PICKER_SEARCH_CLOSE_TEST_TAG)
-        checkNotNull(device.wait(Until.findObject(search), TIMEOUT_MS)).click()
-        val editor = checkNotNull(device.wait(Until.findObject(field), TIMEOUT_MS))
-        SystemClock.sleep(SETTLE_MS)
-        editor.text = "happy"
-        assertTrue(device.wait(Until.hasObject(By.text("happy")), TIMEOUT_MS))
-        SystemClock.sleep(SETTLE_MS)
-        checkNotNull(device.wait(Until.findObject(close), TIMEOUT_MS)).click()
-        assertTrue(device.wait(Until.gone(field), TIMEOUT_MS))
-        SystemClock.sleep(SETTLE_MS)
-        checkNotNull(device.wait(Until.findObject(search), TIMEOUT_MS)).click()
-        assertTrue(device.wait(Until.hasObject(field), TIMEOUT_MS))
-        SystemClock.sleep(SETTLE_MS)
-        assertTrue(device.wait(Until.gone(By.text("happy")), TIMEOUT_MS))
-        checkNotNull(device.wait(Until.findObject(close), TIMEOUT_MS)).click()
-        SystemClock.sleep(SETTLE_MS)
-        device.pressBack()
-        assertTrue(device.wait(Until.gone(search), TIMEOUT_MS))
-        SystemClock.sleep(SETTLE_MS)
+        scenario.scenario.traceMotionFrames("emoji_search") { mark ->
+            mark("picker")
+            val open = By.desc(context.getString(R.string.open_emoji_picker))
+            checkNotNull(device.wait(Until.findObject(open), TIMEOUT_MS)).click()
+            val search = By.res(EMOJI_PICKER_SEARCH_OPEN_TEST_TAG)
+            val field = By.res(EMOJI_PICKER_SEARCH_TEST_TAG)
+            val close = By.res(EMOJI_PICKER_SEARCH_CLOSE_TEST_TAG)
+            mark("search")
+            checkNotNull(device.wait(Until.findObject(search), TIMEOUT_MS)).click()
+            val editor = checkNotNull(device.wait(Until.findObject(field), TIMEOUT_MS))
+            SystemClock.sleep(SETTLE_MS)
+            mark("type")
+            editor.text = "happy"
+            assertTrue(device.wait(Until.hasObject(By.text("happy")), TIMEOUT_MS))
+            SystemClock.sleep(SETTLE_MS)
+            mark("close")
+            checkNotNull(device.wait(Until.findObject(close), TIMEOUT_MS)).click()
+            assertTrue(device.wait(Until.gone(field), TIMEOUT_MS))
+            SystemClock.sleep(SETTLE_MS)
+            mark("reopen")
+            checkNotNull(device.wait(Until.findObject(search), TIMEOUT_MS)).click()
+            assertTrue(device.wait(Until.hasObject(field), TIMEOUT_MS))
+            SystemClock.sleep(SETTLE_MS)
+            assertTrue(device.wait(Until.gone(By.text("happy")), TIMEOUT_MS))
+            mark("empty_close")
+            checkNotNull(device.wait(Until.findObject(close), TIMEOUT_MS)).click()
+            SystemClock.sleep(SETTLE_MS)
+            mark("back")
+            device.pressBack()
+            assertTrue(device.wait(Until.gone(search), TIMEOUT_MS))
+            SystemClock.sleep(SETTLE_MS)
+        }
     }
 
     /** Drags the microphone by the given distances in dp, mirroring the cancel gesture for either side. */

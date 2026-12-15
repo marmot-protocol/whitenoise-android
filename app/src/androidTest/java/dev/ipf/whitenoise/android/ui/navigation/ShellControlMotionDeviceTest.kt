@@ -121,7 +121,7 @@ class ShellControlMotionDeviceTest {
         val scene = SettingsRecording(scenario) { Content() }
         val capsule = By.res(APP_DICTATION_CONTROL_TAG)
         val fab = By.desc(scene.string(R.string.new_message))
-        val field = By.clazz("android.widget.EditText")
+        val field = By.textContains(draft.text)
         scene.hold(field)
         scenario.scenario.traceMotionFrames("dictation_route") { mark ->
             mark("request")

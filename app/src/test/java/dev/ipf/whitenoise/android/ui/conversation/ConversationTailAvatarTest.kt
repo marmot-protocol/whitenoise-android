@@ -26,6 +26,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageBubbleBottomAlignmentLine
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageSenderAvatarSlot
@@ -52,6 +53,40 @@ class ConversationTailAvatarTest {
     private lateinit var list: LazyListState
     private lateinit var entrance: ConversationTailEntrance
     private var clicked: String? = null
+
+    /** The reversed list lays the next bubble into the visible gap before it follows the new tail. */
+    @Test
+    fun onlyTheInheritedAvatarPaintsUntilTheNewBubbleStartsMoving() {
+        setTimeline(continuesRun = true)
+        val top = avatarTop()
+        val avatar = avatarPixel(top)
+        append()
+        assertEquals("pending follow", android.graphics.Color.WHITE, arrivalPixel())
+        assertEquals(avatar, avatarPixel(top))
+
+        pinTail()
+        val distance = entrance.shiftPx
+        assertTrue(distance > 0f)
+        assertEquals("pinned without travel", android.graphics.Color.WHITE, arrivalPixel())
+        assertEquals(avatar, avatarPixel(top))
+
+        composeRule.mainClock.advanceTimeBy(64)
+        assertEquals("moving bubble", android.graphics.Color.RED, arrivalPixel())
+        assertTrue(entrance.shiftPx > 0f && entrance.shiftPx < distance)
+    }
+
+    /** The send flight keeps control of the destination even if its ink retires before the tail moves. */
+    @Test
+    fun aClaimedSendDestinationBypassesThePendingBubbleMask() {
+        setTimeline(continuesRun = false)
+        append()
+        composeRule.runOnIdle { entrance.claimPresentation("arrival") }
+        composeRule.mainClock.advanceTimeByFrame()
+        assertEquals(android.graphics.Color.RED, arrivalPixel())
+        composeRule.runOnIdle { entrance.claimPresentation(null) }
+        pinTail()
+        assertEquals(android.graphics.Color.RED, arrivalPixel())
+    }
 
     /** Check painted pixels and input ownership while a new message continues the same sender run. */
     @Test
@@ -107,10 +142,17 @@ class ConversationTailAvatarTest {
         val target = start + 24f
         append()
         pinTail()
+        assertEquals("first pin", start, avatarTop(), 1f)
         val distance = entrance.shiftPx
-        composeRule.mainClock.advanceTimeBy(64)
+        assertTrue("the first row is rising", distance > 0f)
+        repeat(4) { frame ->
+            composeRule.mainClock.advanceTimeByFrame()
+            val actual = avatarTop()
+            val expected = target - 24f * entrance.shiftPx / distance
+            assertEquals("first entrance on frame $frame", expected, actual, 1f)
+        }
         val middle = avatarTop()
-        assertTrue(middle > start && middle < target)
+        assertTrue("expected $middle between $start and $target", middle > start && middle < target)
 
         append("again")
         val held = avatarTop()
@@ -158,20 +200,24 @@ class ConversationTailAvatarTest {
     /** An oversized arrival must release avatar compensation when the viewport switches anchors. */
     @Test
     fun tallArrivalDropsThePendingAvatarOffsetWhenReadingStartTakesOver() {
-        setTimeline(continuesRun = true, reactionHeights = mapOf("m1" to 14))
+        setTimeline(continuesRun = true, reactionHeights = mapOf("m1" to 14), arrivalHeight = 480.dp)
         append()
+        assertEquals(android.graphics.Color.WHITE, arrivalPixel())
         composeRule.runOnIdle {
             assertTrue(entrance.senderAvatarTranslationY("arrival") < 0f)
             assertEquals(0f, entrance.senderAvatarTranslationY("m1"), 0f)
             entrance.snap()
             assertEquals(0f, entrance.senderAvatarTranslationY("arrival"), 0f)
         }
+        composeRule.mainClock.advanceTimeByFrame()
+        assertEquals("reading start", android.graphics.Color.RED, arrivalPixel())
     }
 
     /** Drive a reversed timeline with exactly one actionable avatar. */
     private fun setTimeline(
         continuesRun: Boolean,
         reactionHeights: Map<String, Int> = emptyMap(),
+        arrivalHeight: Dp = 72.dp,
     ) {
         composeRule.setContent {
             list = rememberLazyListState()
@@ -220,7 +266,7 @@ class ConversationTailAvatarTest {
                             val alignment =
                                 if (height == null) Modifier else Modifier.alignBy(MessageBubbleBottomAlignmentLine)
                             Column(alignment) {
-                                Box(Modifier.fillMaxWidth().height(72.dp))
+                                Box(Modifier.fillMaxWidth().bubbleBody(id, arrivalHeight))
                                 if (height != null) ReactionSpace(height)
                             }
                         }
@@ -232,12 +278,23 @@ class ConversationTailAvatarTest {
         composeRule.waitForIdle()
     }
 
+    /** Give the incoming bubble a distinct color so the test observes its actual paint. */
+    private fun Modifier.bubbleBody(
+        id: String,
+        arrivalHeight: Dp,
+    ): Modifier =
+        if (id == "arrival") {
+            height(arrivalHeight).background(Color.Red).testTag(id)
+        } else {
+            height(72.dp)
+        }
+
     /** Publish the reaction host's alignment line at a deterministic protrusion below the bubble. */
     @Composable
     @Suppress("FunctionNaming")
     private fun ReactionSpace(height: Int) {
         Box(
-            Modifier.fillMaxWidth().height(height.dp).layout { measurable, constraints ->
+            LocalTailReactionMeasurement.current.fillMaxWidth().height(height.dp).layout { measurable, constraints ->
                 val host = measurable.measure(constraints)
                 layout(host.width, host.height, alignmentLines = mapOf(MessageBubbleBottomAlignmentLine to 0)) {
                     host.placeRelative(0, 0)
@@ -263,6 +320,8 @@ class ConversationTailAvatarTest {
             list.requestScrollToItem(0, 0)
         }
         composeRule.mainClock.advanceTimeByFrame()
+        // The Android measure pass starts the entrance after the pin request.
+        composeRule.waitForIdle()
     }
 
     // Exactly one clickable avatar. Read its painted location independently of its row's bounds.
@@ -273,6 +332,19 @@ class ConversationTailAvatarTest {
             .onNode(hasClickAction())
             .fetchSemanticsNode()
             .positionInRoot.y
+
+    /** Sample the top of the measured bubble where its border would peek above the composer. */
+    private fun arrivalPixel(): Int {
+        val timeline = composeRule.onNodeWithTag("timeline")
+        val top =
+            composeRule
+                .onNodeWithTag("arrival")
+                .fetchSemanticsNode()
+                .positionInRoot.y
+        val y = (top - timeline.fetchSemanticsNode().positionInRoot.y).toInt() + 2
+        val image = timeline.captureToImage().asAndroidBitmap()
+        return image.getPixel(image.width / 2, y)
+    }
 
     /** Sample the avatar interior to detect a transparent frame at the expected location. */
     private fun avatarPixel(top: Float): Int {

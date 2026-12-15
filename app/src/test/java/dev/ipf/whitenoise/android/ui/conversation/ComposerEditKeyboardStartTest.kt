@@ -2,7 +2,9 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -44,15 +46,52 @@ class ComposerEditKeyboardStartTest {
         assertTrue(started)
     }
 
-    /** A slow host submission must absorb the keyboard budget instead of adding it afterwards. */
+    /** A slow software keyboard must not start a flight toward the empty bottom edge. */
+    @Test
+    fun measuredDockAfterAnEarlyCommitStillStartsOneFlight() {
+        picture.release()
+        start()
+        rule.mainClock.advanceTimeBy(208)
+        assertFalse(started)
+        rule.publishEditMotionState { metrics.value = metrics.value.copy(imeTargetBottomPx = 840) }
+        rule.mainClock.advanceTimeByFrame()
+        assertTrue(started)
+    }
+
+    /** No dock or platform commit may hold the editor indefinitely. Both deadlines run concurrently. */
     @Test
     fun missingKeyboardAndCommitShareOneDeadline() {
         start()
         rule.mainClock.advanceTimeBy(144)
         assertFalse(started)
+        rule.mainClock.advanceTimeBy(EDIT_IME_START_BUDGET_MILLIS - 144 + 16)
+        assertTrue(started)
+    }
+
+    /** The menu captured the keyboard before hiding it. Its measured dock is sufficient. */
+    @Test
+    fun heldDockStartsAtTheCommit() {
+        metrics.value = metrics.value.copy(heldImeBottomPx = 838)
+        start()
+        assertFalse(started)
         picture.release()
         rule.mainClock.advanceTimeByFrame()
         assertTrue(started)
+    }
+
+    /** A suggestion strip can reappear after Android reports the plain keyboard height. */
+    @Test
+    fun shorterTransientKeyboardNeverLowersTheHeldEditor() {
+        val state = EditFlightImeState(imeCoupled = true)
+        val held = EditImeMetrics(0, 0, 63, 838)
+        state.prepare(held)
+        val plain = held.copy(imeTargetBottomPx = 733)
+        state.pinDockTarget(plain)
+        for (inset in listOf(0, 100, 320, 733, 838)) {
+            val current = plain.copy(imeBottomPx = inset)
+            assertEquals(0f, state.effectiveLiftPx(current, 1262f), 0f)
+        }
+        assertEquals(0f, state.effectiveLiftPx(plain.copy(heldImeBottomPx = 733, imeBottomPx = 733), 1367f), 0f)
     }
 
     /** A visible floating keyboard has no docked target. */
@@ -72,5 +111,62 @@ class ComposerEditKeyboardStartTest {
         start(coupled = false)
         rule.mainClock.advanceTimeByFrame()
         assertTrue(started)
+    }
+
+    /** A rising keyboard may move farther in a single frame than the flight clock. */
+    @Test
+    fun coldKeyboardCannotOvertakeAnUpwardGlide() {
+        val wake = EditImeMetrics(0, 220, 0, null)
+        assertEquals(220, wake.initialDockPx)
+        assertEquals(220, wake.copy(heldImeBottomPx = 220).initialDockPx)
+        val state = EditFlightImeState(imeCoupled = true)
+        state.pinDockTarget(wake)
+        val start = Rect(36f, 440f, 340f, 530f)
+        val target = Rect(8f, 314f, 352f, 410f)
+        var previous = 0f
+        for (inset in listOf(0, 44, 120, 194, 220, 220)) {
+            val live = target.translate(0f, (220 - inset).toFloat())
+            val fraction = state.verticalProgress(start, target, live, 0.1f)
+            assertTrue(fraction >= previous)
+            assertTrue(editFlightBounds(start, target, 0.5f, fraction).bottom <= live.bottom + 0.01f)
+            previous = fraction
+        }
+        assertEquals(1f, previous, 0f)
+    }
+
+    /** Checks that clearing the keyboard target on Back preserves the projected landing until the inset moves. */
+    @Test
+    fun backDuringColdRiseDoesNotMoveTheDestinationBeforeTheKeyboardMoves() {
+        val state = EditFlightImeState(imeCoupled = true)
+        val rising = EditImeMetrics(44, 220, 0, null)
+        state.pinDockTarget(rising)
+        val back = rising.copy(imeTargetBottomPx = 0)
+        val lift = state.effectiveLiftPx(rising, 600f)
+        assertEquals(176f, lift, 0f)
+        assertEquals(lift, state.effectiveLiftPx(back, 600f), 0f)
+        assertFalse(state.isProjectionAligned(back))
+        assertEquals(220f, state.effectiveLiftPx(back.copy(imeBottomPx = 0), 600f), 0f)
+        state.lockAligned()
+        assertEquals(0f, state.effectiveLiftPx(back, 600f), 0f)
+    }
+
+    /** A low bubble has a single destination even if a floating IME appears on the first or a later tick. */
+    @Test
+    fun unavailableKeyboardNeverProjectsThroughTheSource() {
+        val bubble = Rect(36f, 560f, 340f, 630f)
+        val editor = Rect(8f, 638f, 352f, 738f)
+        for (visibleAt in listOf(0, 7, 100)) {
+            val state = EditFlightImeState(imeCoupled = true)
+            val metrics = EditImeMetrics(0, 0, 24, null, imeVisible = visibleAt == 0)
+            state.prepare(metrics)
+            for (step in 0..12) {
+                val current = metrics.copy(imeVisible = step >= visibleAt)
+                val p = step / 12f
+                val target = editor.translate(0f, -state.effectiveLiftPx(current, editor.top))
+                val vertical = state.verticalProgress(bubble, target, editor, p)
+                assertEquals(560f + 78f * p, editFlightBounds(bubble, target, p, vertical).top, 0.001f)
+                assertTrue(state.isProjectionAligned(current))
+            }
+        }
     }
 }

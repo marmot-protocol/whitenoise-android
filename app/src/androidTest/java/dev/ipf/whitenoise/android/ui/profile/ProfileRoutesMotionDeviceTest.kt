@@ -77,7 +77,9 @@ class ProfileRoutesMotionDeviceTest {
         scene.hold(By.res("groups_in_common.group.maps"))
         scene.tap(By.res(WHITE_NOISE_TOP_BAR_BACK_TAG))
         scene.hold(shared)
-        assertTrue(device.pressBack())
+        // Back can change Compose routes without the window event UiDevice waits for.
+        device.pressBack()
+        scene.absent(shared)
         scene.hold(groups)
         scenario.scenario.onActivity { assertEquals(position, scroll.value) }
         assertTrue(device.swipe(x, top, x, bottom, DRAG_STEPS))

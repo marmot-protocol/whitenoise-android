@@ -42,7 +42,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.conversation.agent.agentActivityDetailsRow
-import dev.ipf.whitenoise.android.ui.medialibrary.sharedCategories
+import dev.ipf.whitenoise.android.ui.medialibrary.rememberSharedContentHub
 import dev.ipf.whitenoise.android.ui.medialibrary.sharedContentHubRow
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
@@ -242,6 +242,7 @@ private fun GroupDetailsNoticesSection(
 @Composable
 private fun GroupPeopleAndContentGroup(inputs: GroupDetailsOverviewInputs) {
     val controller = inputs.sheets.controller
+    val hub = rememberSharedContentHub(controller, inputs.sharedMediaTiles, inputs.sharedAttachmentHistory)
     val pendingCount = groupPendingInvites(controller, inputs.members.inviteDeliveries).size
     var mediaLibraryCategory by inputs.mediaLibraryCategoryState
     SettingsGroup(
@@ -253,11 +254,7 @@ private fun GroupPeopleAndContentGroup(inputs: GroupDetailsOverviewInputs) {
             pendingCount = pendingCount,
             onOpen = inputs.members.openMembers,
         )
-        sharedContentHubRow(
-            tiles = inputs.sharedMediaTiles,
-            history = inputs.sharedAttachmentHistory,
-            onOpen = { mediaLibraryCategory = it },
-        )
+        sharedContentHubRow(hub) { mediaLibraryCategory = it }
         inputs.onOpenActivity?.let { onOpenActivity ->
             agentActivityDetailsRow(inputs.activityTitle, onOpenActivity)
         }
@@ -267,18 +264,19 @@ private fun GroupPeopleAndContentGroup(inputs: GroupDetailsOverviewInputs) {
 @Composable
 private fun DmContentAndGroupsHub(inputs: GroupDetailsOverviewInputs) {
     val hasPeerActions = inputs.dmPeerAccountIdHex != null && inputs.dmPeerNpub != null
-    val hasShared = inputs.sharedMediaTiles.sharedCategories(inputs.sharedAttachmentHistory).isNotEmpty()
+    val hub =
+        rememberSharedContentHub(
+            owner = inputs.sheets.controller,
+            tiles = inputs.sharedMediaTiles,
+            history = inputs.sharedAttachmentHistory,
+        )
     val hasActivity = inputs.onOpenActivity != null
-    if (!hasShared && !hasPeerActions && !hasActivity) return
+    if (hub == null && !hasPeerActions && !hasActivity) return
     var mediaLibraryCategory by inputs.mediaLibraryCategoryState
     SettingsGroup(
         modifier = Modifier.padding(top = WhiteNoiseSpacing.FormField).testTag("chat_info.dm_content"),
     ) {
-        sharedContentHubRow(
-            tiles = inputs.sharedMediaTiles,
-            history = inputs.sharedAttachmentHistory,
-            onOpen = { mediaLibraryCategory = it },
-        )
+        sharedContentHubRow(hub) { mediaLibraryCategory = it }
         if (hasPeerActions) {
             row("dm_groups") { rowContext ->
                 SettingsLink(
