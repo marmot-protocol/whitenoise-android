@@ -17,7 +17,6 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
@@ -173,10 +172,12 @@ private fun ComposeContentTestRule.assertPublicReviewIdentity(
 ) {
     onNodeWithText("to Garden club").assertIsDisplayed()
     val name = if (rtl) "Alice Public with a long profile name" else "alice"
-    onNodeWithText(name).performScrollTo().assertIsDisplayed()
+    val inReview = hasAnyAncestor(isDialog())
+    onNode(hasText(name) and inReview).performScrollTo().assertIsDisplayed()
     onNodeWithTag("group.members.review.member").assert(hasContentDescription("$name, Member, $npub"))
-    onNodeWithText(IdentityFormatter.short(npub, prefix = 10, suffix = 8)).performScrollTo().assertIsDisplayed()
-    onNode(hasText("Private Alice") and hasAnyAncestor(hasTestTag("group.members.review.member"))).assertDoesNotExist()
+    val shortKey = IdentityFormatter.short(npub, prefix = 10, suffix = 8)
+    onNode(hasText(shortKey) and inReview).performScrollTo().assertIsDisplayed()
+    onNode(hasText("Private Alice") and inReview).assertDoesNotExist()
     val group = onNodeWithTag("group.members.review.destination").fetchSemanticsNode().boundsInRoot
     val person = onNodeWithTag("group.members.review.member").fetchSemanticsNode().boundsInRoot
     assertTrue("The destination heads the member rows", group.bottom <= person.top)

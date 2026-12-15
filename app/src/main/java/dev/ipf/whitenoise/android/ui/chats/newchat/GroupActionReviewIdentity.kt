@@ -143,7 +143,7 @@ internal fun GroupActingAccountIdentity(
 
 /** The local nickname line, kept separate from the public name so it is never mistaken for one. */
 @Composable
-private fun groupReviewNicknameLabel(person: GroupReviewPerson): String? {
+internal fun groupReviewNicknameLabel(person: GroupReviewPerson): String? {
     val nickname = person.nickname ?: return null
     return stringResource(R.string.group_action_local_nickname, nickname)
 }

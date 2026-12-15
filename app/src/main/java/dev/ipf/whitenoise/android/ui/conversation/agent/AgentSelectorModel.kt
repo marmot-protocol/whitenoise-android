@@ -55,6 +55,12 @@ internal data class AgentSelectorAgent(
     val lastActivityAt: ULong,
 )
 
+/** The mark an agent's button last showed and the session it showed it for. */
+internal data class SeenAgentMark(
+    val session: String,
+    val lab: AgentLab?,
+)
+
 /** A known agent of the chat, with its read overview once a read has found its session. */
 @Immutable
 internal data class AgentSelectorSlot(

@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
@@ -32,6 +33,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import dev.ipf.whitenoise.android.R
@@ -106,13 +108,14 @@ internal fun PublicKeyCopyText(
     }
     val copyLabel = stringResource(R.string.public_key_copy_action_with_value, npub)
     val focusInteractions = remember { MutableInteractionSource() }
+    val lines = if (maxLines > 1 && !keyboardFocusable) remember { KeyLineBounds() } else null
     Text(
         label,
         modifier =
             if (enabled && isCanonicalNpub(npub)) {
                 modifier
-                    .pointerInput(npub, keyboardFocusable) {
-                        copyOnShortTap(copyAndExpand, keepTouchMargin = keyboardFocusable)
+                    .pointerInput(npub, keyboardFocusable, lines) {
+                        copyOnShortTap(copyAndExpand, keepTouchMargin = keyboardFocusable, lines = lines)
                     }.then(
                         if (keyboardFocusable) {
                             Modifier
@@ -137,7 +140,25 @@ internal fun PublicKeyCopyText(
         color = color,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
+        onTextLayout = lines?.let { it::update },
     )
+}
+
+/** Match a tap to the actual wrapped line so empty space still belongs to the surrounding row. */
+private class KeyLineBounds {
+    private var layout: TextLayoutResult? = null
+
+    /** Refresh the bounds when the text reflows, without triggering a recomposition. */
+    fun update(result: TextLayoutResult) {
+        layout = result
+    }
+
+    /** Respect the line's left and right edges in either layout direction. */
+    fun contains(position: Offset): Boolean {
+        val text = layout ?: return false
+        val line = text.getLineForVerticalPosition(position.y)
+        return position.x in text.getLineLeft(line)..text.getLineRight(line)
+    }
 }
 
 /**
@@ -169,11 +190,14 @@ private fun Modifier.copyOnKeyActivation(
 private suspend fun PointerInputScope.copyOnShortTap(
     copy: () -> Unit,
     keepTouchMargin: Boolean,
+    lines: KeyLineBounds?,
 ) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         val onTheKey =
-            down.position.x in 0f..size.width.toFloat() && down.position.y in 0f..size.height.toFloat()
+            down.position.x in 0f..size.width.toFloat() &&
+                down.position.y in 0f..size.height.toFloat() &&
+                lines?.contains(down.position) != false
         if (!onTheKey && !keepTouchMargin) return@awaitEachGesture
         val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { waitForUpOrCancellation() }
         if (up != null) {

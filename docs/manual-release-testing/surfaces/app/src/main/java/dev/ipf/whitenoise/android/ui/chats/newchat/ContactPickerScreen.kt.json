@@ -4,6 +4,14 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "Checked people stay visible after pasting a key in Share user",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
+        "anchor": "val pinSelection =",
+        "test_ids": [
+          "MED-013"
+        ]
+      },
+      {
         "surface": "ContactPickerScreen",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
         "anchor": "fun ContactPickerScreen(",
@@ -79,6 +87,14 @@
           "NCH-002",
           "ACC-017"
         ]
+      },
+      {
+        "surface": "string:unknown",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
+        "anchor": "R.string.unknown",
+        "test_ids": [
+          "GRP-005"
+        ]
       }
     ],
     "source_coverage": [
@@ -116,6 +132,22 @@
         "anchor": "navigation: WhiteNoiseTopBarNavigation",
         "test_ids": [
           "MED-013"
+        ]
+      },
+      {
+        "surface": "Heading above checked people when contacts remain below",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
+        "anchor": "R.string.selected",
+        "test_ids": [
+          "GRP-005"
+        ]
+      },
+      {
+        "surface": "Checked group invitees appear above contacts with their review identity",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
+        "anchor": "contactPickerSelectedRows(appState, selection, busy, addingMembers, ::toggle)",
+        "test_ids": [
+          "GRP-005"
         ]
       }
     ]

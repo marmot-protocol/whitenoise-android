@@ -260,6 +260,7 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
                 "deleteGroupLocal" -> {
                     calls.order.add("delete")
                     val attempt = calls.delete.incrementAndGet()
+                    calls.onDeleteAttempt()
                     if (failDelete) {
                         failNativeCall(arguments, IllegalStateException("delete rejected"))
                     } else if (attempt <= deleteTransportFailures) {
@@ -574,6 +575,7 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
     protected class LifecycleCalls {
         var selectedDraft: SelectedMessageDraftContentFfi? = null
         var onChatListRow: () -> Unit = {}
+        var onDeleteAttempt: () -> Unit = {}
         var onTokenSendAttempt: () -> Unit = {}
         var localSendStatus: (String?) -> LocalSendStatusFfi? = { null }
         val order = mutableListOf<String>()

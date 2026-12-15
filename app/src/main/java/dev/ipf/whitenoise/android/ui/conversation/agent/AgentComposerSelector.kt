@@ -103,10 +103,11 @@ private fun AgentComposerSelector(
 
 /**
  * The selector entries for this chat's agents and each loaded agent's request sender. Holds each agent's last mark and
- * session for the life of the chat, so a refresh of the same session that names no model keeps the mark.
+ * session for the life of the chat, so a refresh of the same session that names no model keeps the mark. Before an
+ * agent's first read lands, the mark comes from its session row in the loaded window when there is one.
  */
 @Composable
-private fun rememberAgentSelectorEntries(
+internal fun rememberAgentSelectorEntries(
     appState: WhiteNoiseAppState,
     controller: ConversationController,
     agents: List<AgentSelectorSlot>,
@@ -120,6 +121,8 @@ private fun rememberAgentSelectorEntries(
     // a different session starts from its own data. Written only once a composition is applied, so a discarded pass
     // cannot leave a mark that never showed.
     val seenMarks = remember(controller) { HashMap<String, SeenAgentMark>() }
+    // Until an agent has shown a mark, its latest session row in the loaded window gives one before its read lands.
+    val windowMarks = rememberWindowAgentMarks(controller, agents, seenMarks)
     val entries =
         agents.map { slot ->
             val hex = slot.pubkeyHex
@@ -134,7 +137,7 @@ private fun rememberAgentSelectorEntries(
                     name,
                     picture,
                     null,
-                    if (slot.loading) seenMarks[hex]?.lab else null,
+                    if (slot.loading) (seenMarks[hex] ?: windowMarks[hex])?.lab else null,
                     emptyList(),
                     slot.loading,
                     allowRemoteAvatarFetch = allowRemoteAvatar,
@@ -145,7 +148,7 @@ private fun rememberAgentSelectorEntries(
                     senders[hex] = sender
                     val idle = sender.status == AgentRequestStatus.Idle
                     val session = overview.session.session
-                    val seen = seenMarks[hex]
+                    val seen = seenMarks[hex] ?: windowMarks[hex]
                     val lab =
                         agentLabAfterRefresh(
                             overview.session.harness,
@@ -396,12 +399,6 @@ private val AgentStatus?.selectorDescription: Int
             AgentStatus.Idle -> R.string.agent_selector_description_ready
             null -> R.string.agent_selector_description_unknown
         }
-
-/** The mark an agent's button last showed and the session it showed it for. */
-private data class SeenAgentMark(
-    val session: String,
-    val lab: AgentLab?,
-)
 
 internal const val AGENT_SELECTOR_BUTTON_TAG = "composer.agent"
 

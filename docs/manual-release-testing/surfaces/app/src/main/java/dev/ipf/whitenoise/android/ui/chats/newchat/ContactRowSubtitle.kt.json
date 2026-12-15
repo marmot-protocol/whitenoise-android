@@ -9,7 +9,8 @@
         "anchor": "internal fun ContactRowSubtitle(",
         "test_ids": [
           "NCH-001",
-          "ACC-002"
+          "ACC-002",
+          "GRP-005"
         ]
       }
     ]
