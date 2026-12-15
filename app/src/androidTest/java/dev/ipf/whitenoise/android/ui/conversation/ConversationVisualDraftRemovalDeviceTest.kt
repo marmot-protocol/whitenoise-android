@@ -18,6 +18,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.ipf.marmotkit.MessageDraftFfi
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
@@ -49,6 +51,7 @@ import java.io.File
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 /** Clicks the actual composer removal control and reopens its shelf against a held draft write. */
@@ -60,6 +63,7 @@ class ConversationVisualDraftRemovalDeviceTest {
     private val accountRef = "visual-removal-fixture-${UUID.randomUUID()}"
     private var opening by mutableIntStateOf(0)
     private val restored = AtomicReference<Pair<Int, Long>?>()
+    private val removeClicks = AtomicInteger()
 
     @Test
     fun removedPhotoStaysOffTheReopenedShelfWhileItsDraftWriteIsPending() {
@@ -76,6 +80,8 @@ class ConversationVisualDraftRemovalDeviceTest {
             renderShelf(app, controller)
             rule.waitUntil(WAIT_MS) { restored.get()?.first == 0 }
             rule.onNodeWithTag(ATTACHMENT_TAG).assertIsDisplayed()
+            // The failing runs tapped while the new window was still in an IME insets transition; tap once it settled.
+            rule.waitUntil(WINDOW_SETTLE_MS) { rule.runOnUiThread { windowSettled() } }
             rule.runOnIdle {
                 gateway.beforeSave = {
                     entered.countDown()
@@ -83,7 +89,9 @@ class ConversationVisualDraftRemovalDeviceTest {
                 }
             }
             rule.onNodeWithTag("conversation.composer.remove.target", useUnmergedTree = true).performClick()
-            assertTrue("draft write did not start", entered.await(WAIT_MS, TimeUnit.MILLISECONDS))
+            // Polling through the rule keeps the UI clock running; a blocked latch wait would stall it.
+            rule.waitUntil(WAIT_MS) { removeClicks.get() == 1 }
+            rule.waitUntil(WRITE_START_MS) { entered.count == 0L }
 
             rule.runOnIdle { opening = 1 }
             rule.waitUntil(WAIT_MS) { restored.get()?.first == 1 }
@@ -209,6 +217,7 @@ class ConversationVisualDraftRemovalDeviceTest {
                             prepared = owner.preparedPreviews(),
                             onPreview = {},
                             onRemoveMedia = { slot ->
+                                removeClicks.incrementAndGet()
                                 owner.releasePreparedPhoto(slot)
                                 slots = slots.filterNot { it.id == slot.id }
                             },
@@ -218,6 +227,12 @@ class ConversationVisualDraftRemovalDeviceTest {
                 }
             }
         }
+    }
+
+    /** The activity window has input focus and no IME is showing over it. */
+    private fun windowSettled(): Boolean {
+        val insets = ViewCompat.getRootWindowInsets(rule.activity.window.decorView)
+        return rule.activity.hasWindowFocus() && insets?.isVisible(WindowInsetsCompat.Type.ime()) != true
     }
 
     /** Provides real Android image and FileProvider input without touching the user's photos. */
@@ -240,5 +255,9 @@ class ConversationVisualDraftRemovalDeviceTest {
         const val CLOSED = -1
         const val WAIT_MS = 5_000L
         const val PHOTO_PREPARATION_MS = 20_000L
+        const val WINDOW_SETTLE_MS = 10_000L
+
+        /** The write runs on the shared mutation scope and IO; a loaded emulator can take seconds to reach it. */
+        const val WRITE_START_MS = 20_000L
     }
 }
