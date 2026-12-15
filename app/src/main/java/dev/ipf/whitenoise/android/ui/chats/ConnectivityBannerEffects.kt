@@ -194,6 +194,17 @@ internal fun RelayConnectivityPollingEffect(
     }
 }
 
+internal fun onChatListNetworkAvailabilityChanged(
+    controller: dev.ipf.whitenoise.android.state.ChatsController,
+    online: Boolean,
+) {
+    if (online) {
+        controller.refreshConnectionReadiness()
+    } else {
+        controller.invalidateConnectionReadinessOnNetworkLoss()
+    }
+}
+
 /**
  * Re-evaluates chat-list readiness when active-default-network availability changes, independently
  * of OS validation. Retains the last foreground sample across STOP so START can reconcile a

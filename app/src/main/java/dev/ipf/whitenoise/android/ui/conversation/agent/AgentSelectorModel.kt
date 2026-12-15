@@ -19,8 +19,11 @@ internal data class AgentSelectorEntry(
     val session: String? = null,
     /** The owner's name for this install of the agent, when its session gives one. */
     val label: String? = null,
-    /** Names of the members who may prompt, when the agent lists some and the viewer is not among them. */
-    val promptHolders: List<String> = emptyList(),
+    /**
+     * Names of the members who may prompt, when the agent lists members and the viewer is not among them.
+     * Empty when the agent lists nobody; null when anyone or the viewer may prompt.
+     */
+    val promptHolders: List<String>? = null,
     /** True while the viewer's messages go to this agent, mentioning it first. */
     val targeted: Boolean = false,
     /** Whether remote profile-image fetches are allowed for this agent in the current conversation. */

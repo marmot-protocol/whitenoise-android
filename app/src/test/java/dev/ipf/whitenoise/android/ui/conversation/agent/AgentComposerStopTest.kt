@@ -152,11 +152,24 @@ class AgentComposerStopTest {
         assertEquals(listOf(outside), composerStopTurns(mergeAgentTurns(window, listOf(outside)), true))
     }
 
+    /** An agent's newer read turn replaces its older closed window turn. */
     @Test
     fun anOlderClosedWindowTurnDoesNotHideTheLatestOpenOne() {
-        val history = listOf(turn("old", CODEX, AgentItemState.Done))
-        val latest = turn("new", CODEX, AgentItemState.Running)
+        val history = listOf(turn("old", CODEX, AgentItemState.Done).copy(timelineAt = 1uL))
+        val latest = turn("new", CODEX, AgentItemState.Running).copy(timelineAt = 2uL)
         assertEquals(listOf(latest), composerStopTurns(mergeAgentTurns(history, listOf(latest)), true))
+    }
+
+    /** A turn kept from an earlier read, while the next read fails, does not hide a newer turn in the window. */
+    @Test
+    fun aKeptOlderReadDoesNotHideANewerWindowTurn() {
+        val kept = turn("a", CODEX, AgentItemState.Done).copy(timelineAt = 1uL)
+        val window = listOf(turn("b", CODEX, AgentItemState.Running).copy(timelineAt = 2uL))
+        assertEquals(window, mergeAgentTurns(window, listOf(kept)))
+        assertEquals(window, composerStopTurns(mergeAgentTurns(window, listOf(kept)), true))
+        // Only the stale agent falls back; another agent's read turn still replaces its window turns.
+        val other = turn("c", CLAUDE, AgentItemState.Running).copy(timelineAt = 3uL)
+        assertEquals(window + other, mergeAgentTurns(window, listOf(kept, other)))
     }
 
     @Test

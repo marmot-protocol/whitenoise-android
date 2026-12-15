@@ -117,6 +117,59 @@ class PersonProfileRouteTest {
         composeRule.onNodeWithText("Private contact note").assertDoesNotExist()
     }
 
+    /** Contact settings cues nickname discovery on the profile root and reflects saved nickname/notes state (#5352). */
+    @Test fun contactSettingsCueAndPrivateDetailsRowGuideNicknameFlow() {
+        val app = show()
+        val contactSettings = composeRule.onNodeWithTag("person_profile.contact_settings").performScrollTo()
+        contactSettings.assert(
+            SemanticsMatcher("Contact settings announces nickname cue") { node ->
+                val texts =
+                    node.config
+                        .getOrNull(SemanticsProperties.Text)
+                        .orEmpty()
+                        .map { it.text }
+                texts.contains(context.getString(R.string.profile_contact_settings_title)) &&
+                    texts.contains(context.getString(R.string.profile_contact_settings_subtitle))
+            },
+        )
+        contactSettings.performClick()
+        composeRule
+            .onNodeWithTag("person_profile.private_details")
+            .performScrollTo()
+            .assertTextEquals(context.getString(R.string.profile_add_nickname_and_notes))
+            .performClick()
+        composeRule
+            .onNodeWithText(context.getString(R.string.profile_contact_name_hint), useUnmergedTree = true)
+            .assertExists()
+        composeRule.onNodeWithTag("person_profile.nickname").performTextInput("Local alias")
+        composeRule.onNodeWithTag("person_profile.notes").performTextInput("Met at conference")
+        composeRule.onNodeWithTag("person_profile.private_save").performClick()
+        composeRule.waitUntil(5_000) { app.contactNickname(target) == "Local alias" }
+        composeRule
+            .onNodeWithTag("person_profile.private_details")
+            .performScrollTo()
+            .assertTextEquals(context.getString(R.string.profile_nickname_and_notes), "Local alias")
+            .performClick()
+        composeRule.onNodeWithTag("person_profile.nickname").performTextReplacement("")
+        composeRule.onNodeWithTag("person_profile.private_save").performClick()
+        composeRule.waitUntil(5_000) { app.contactNickname(target) == null }
+        val privateDetailsRow = composeRule.onNodeWithTag("person_profile.private_details").performScrollTo()
+        privateDetailsRow.assertTextEquals(
+            context.getString(R.string.profile_nickname_and_notes),
+            context.getString(R.string.profile_notes_saved),
+        )
+        privateDetailsRow.performClick()
+        composeRule.onNodeWithTag("person_profile.notes").performTextReplacement("")
+        composeRule.onNodeWithTag("person_profile.private_save").performClick()
+        composeRule.waitUntil(5_000) { app.contactNotes(target) == null }
+        composeRule
+            .onNodeWithTag("person_profile.private_details")
+            .performScrollTo()
+            .assertTextEquals(context.getString(R.string.profile_add_nickname_and_notes))
+        composeRule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
+        composeRule.onNodeWithText("Published name").assertExists()
+    }
+
     /** A named profile shows its key exactly once, as one copy button that starts short and expands (#3565). */
     @Test fun namedProfileShowsOneCompleteCopyableKey() {
         show()

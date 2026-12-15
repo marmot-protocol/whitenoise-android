@@ -381,16 +381,25 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
             .assertExists()
     }
 
-    /** A name that just fits its line keeps its one-line height, and the photo that would wrap it is not placed. */
+    /** A name that just fits its line keeps its one-line height, and the dropped photo is never placed or composed. */
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun inlineSenderPhotoIsLeftOutWhenItWouldWrapTheName() {
         val tightWidth = mutableStateOf(0.dp)
+        var droppedPhotoCompositions = 0
         setRtlLargeTextContent {
             SenderHeader(SENDER_NAME, incomingSender, null, "short")
             if (tightWidth.value > 0.dp) {
                 Box(Modifier.width(tightWidth.value)) {
-                    SenderHeader(SENDER_NAME, incomingSender, { size -> InlinePhoto(size) }, "tight-photo")
+                    SenderHeader(
+                        SENDER_NAME,
+                        incomingSender,
+                        { size ->
+                            droppedPhotoCompositions += 1
+                            InlinePhoto(size)
+                        },
+                        "tight-photo",
+                    )
                 }
             }
         }
@@ -406,6 +415,7 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
                     useUnmergedTree = true,
                 ).fetchSemanticsNodes()
         assertTrue("a photo that would wrap the name must not be placed", tightPhotos.none { it.layoutInfo.isPlaced })
+        assertEquals("a dropped inline photo must never compose or load an avatar", 0, droppedPhotoCompositions)
     }
 
     /** Height in dp of the node tagged [tag]. */

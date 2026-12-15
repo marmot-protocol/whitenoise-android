@@ -168,6 +168,7 @@ internal class AgentSelectorRead(
     val session: AgentItem?,
     val turn: AgentItem?,
     val activity: ULong,
+    val settlementRow: TimelineMessageRecordFfi?,
 )
 
 /** Reads the agent's latest usable session and turn on the Marmot I/O dispatcher; null when the read fails. */
@@ -186,12 +187,61 @@ internal suspend fun WhiteNoiseAppState.readAgentSelectorSession(
             val turn = latestAgentTurn(account, group, agent)
             AgentSelectorRead(
                 session = read(session),
+                settlementRow = session?.takeIf { !it.agentItem?.settles.isNullOrEmpty() },
                 turn = read(turn),
                 activity = maxOf(session?.timelineAt ?: 0u, turn?.timelineAt ?: 0u),
             )
         }
     }.getOrNull()
 
+/**
+ * Runs [read] until it returns a result, waiting [AGENT_SELECTOR_RETRY_MS] after the first failure and doubling up to
+ * [AGENT_SELECTOR_RETRY_MAX_MS], as the composer's agent button retries. A caller that stores only what this returns
+ * keeps its last good result while reads fail; cancelling the caller, as a newer request does, ends the retries.
+ * [onFailure] runs after each failed read, before the wait.
+ */
+internal suspend fun <T : Any> readUntilSuccess(
+    onFailure: () -> Unit = {},
+    read: suspend () -> T?,
+): T {
+    var wait = AGENT_SELECTOR_RETRY_MS
+    while (true) {
+        read()?.let { return it }
+        onFailure()
+        delay(wait)
+        wait = (wait * 2).coerceAtMost(AGENT_SELECTOR_RETRY_MAX_MS)
+    }
+}
+
 internal const val AGENT_SELECTOR_READ_THROTTLE_MS = 300L
 internal const val AGENT_SELECTOR_RETRY_MS = 2_000L
 internal const val AGENT_SELECTOR_RETRY_MAX_MS = 30_000L
+
+/**
+ * Publishes [read] at once, or after [AGENT_SESSION_REFRESH_MS] when [refresh], and again that long after each request
+ * on [changes]. A failed read publishes nothing and is retried with the selector's backoff, or sooner on a request, so
+ * the last result stays until a read succeeds.
+ */
+internal suspend fun <T : Any> agentSessionReads(
+    changes: ReceiveChannel<Unit>,
+    refresh: Boolean,
+    read: suspend () -> T?,
+    publish: (T) -> Unit,
+) {
+    if (refresh) delay(AGENT_SESSION_REFRESH_MS)
+    var retry = AGENT_SELECTOR_RETRY_MS
+    while (true) {
+        val result = read()
+        val next =
+            if (result != null) {
+                publish(result)
+                retry = AGENT_SELECTOR_RETRY_MS
+                changes.receiveCatching()
+            } else {
+                withTimeoutOrNull(retry) { changes.receiveCatching() }
+                    .also { retry = (retry * 2).coerceAtMost(AGENT_SELECTOR_RETRY_MAX_MS) }
+            }
+        if (next?.isClosed == true) return
+        if (next != null) delay(AGENT_SESSION_REFRESH_MS)
+    }
+}
