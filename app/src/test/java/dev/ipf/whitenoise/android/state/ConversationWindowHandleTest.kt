@@ -46,6 +46,42 @@ class ConversationWindowHandleTest {
         assertTrue(frame?.header?.capabilities?.canSend == true)
     }
 
+    /** Authoritative `mentionsViewer` flags follow the frame, survive retained extensions and clear on reset. */
+    @Test
+    fun windowStateRetainsMentionsViewerAcrossContiguousExtensionsAndClears() {
+        val state = ConversationWindowState()
+        assertNull(state.mentionsViewer("m1"))
+
+        val firstFrame =
+            snapshot(sequence = 1uL, messageIds = listOf("m1", "m2")).toFrame().let { frame ->
+                frame.copy(
+                    references =
+                        frame.references.mapValues { (id, ref) ->
+                            ref.copy(mentionsViewer = id == "m1")
+                        },
+                )
+            }
+        state.install(firstFrame, retainedMessageIds = setOf("m1", "m2"))
+        assertEquals(true, state.mentionsViewer("m1"))
+        assertEquals(false, state.mentionsViewer("m2"))
+
+        // Window slides newer: m1 is retained in timelineRecords, m2 is evicted, m3 enters as a mention.
+        val secondFrame =
+            snapshot(sequence = 2uL, messageIds = listOf("m3")).toFrame().let { frame ->
+                frame.copy(
+                    references = frame.references.mapValues { (_, ref) -> ref.copy(mentionsViewer = true) },
+                )
+            }
+        state.install(secondFrame, retainedMessageIds = setOf("m1", "m3"))
+        assertEquals(true, state.mentionsViewer("m1"))
+        assertNull(state.mentionsViewer("m2"))
+        assertEquals(true, state.mentionsViewer("m3"))
+
+        state.clear()
+        assertNull(state.mentionsViewer("m1"))
+        assertNull(state.mentionsViewer("m3"))
+    }
+
     /** Older or duplicate replacements are skipped by the receive loop; a newer one is delivered. */
     @Test
     fun nextWindowSkipsStaleReplacements() =
