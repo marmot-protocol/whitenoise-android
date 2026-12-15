@@ -49,9 +49,10 @@ internal fun mainKotlinFiles(relativeDir: String = ""): List<File> =
         .sortedBy { it.invariantSeparatorsPath }
         .toList()
 
+/** The body of the first function named [functionName], including generic ones such as `fun <T : Any> name(`. */
 internal fun String.functionBody(functionName: String): String {
     val start =
-        Regex("""\bfun\s+(?:\w+\.)*${Regex.escape(functionName)}\s*\(""")
+        Regex("""\bfun\s+(?:<[^>]*>\s*)?(?:\w+\.)*${Regex.escape(functionName)}\s*\(""")
             .find(this)
             ?.range
             ?.first
