@@ -8218,6 +8218,38 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HeaderShortcutsEditor.kt",
+      "symbol": "HeaderShortcutsDialog",
+      "bindings": [
+        {
+          "case": "groups-notifications-back",
+          "selector": {
+            "id": "chatHeader.search"
+          },
+          "scope": "Per-chat Chat header shortcuts editor, showing Default and the shortcut checkboxes, dismissed with Back without changing the choice.",
+          "entry_assertion": {
+            "text": "The header shows as many as fit beside the chat name, in the order you check them."
+          },
+          "opened_by": {
+            "text": "Chat header shortcuts"
+          }
+        },
+        {
+          "case": "settings-chat-defaults",
+          "selector": {
+            "id": "chatHeader.search"
+          },
+          "scope": "Account Chat header shortcuts editor, showing Default and the shortcut checkboxes, dismissed with Back without changing the choice.",
+          "entry_assertion": {
+            "text": "The header shows as many as fit beside the chat name, in the order you check them."
+          },
+          "opened_by": {
+            "text": "Chat header shortcuts"
+          }
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatDefaultsScreen.kt",
       "symbol": "ChatDefaultsScreen",
       "bindings": [

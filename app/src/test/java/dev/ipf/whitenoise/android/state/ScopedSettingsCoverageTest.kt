@@ -89,11 +89,36 @@ class ScopedSettingsCoverageTest {
         assertEquals(emptyList<String>(), blocking)
     }
 
+    /** Each feature reads its value through the chat level where it applies, so account and chat choices reach it. */
+    @Test
+    fun featuresReadTheirChatValue() {
+        FEATURE_READS.forEach { (file, read) -> assertTrue("$file: $read", read in mainSource(file)) }
+    }
+
+    /** Only the migration that imports a legacy key still names it, so no feature reads around its scoped value. */
+    @Test
+    fun legacyKeysStayInTheirMigration() {
+        val offenders =
+            appMainKotlinFiles().flatMap { file ->
+                val code = file.readText()
+                val named = LEGACY_KEYS.filter { (owner, key) -> file.name != owner && "\"$key\"" in code }
+                named.values.map { "${file.name}: $it" }
+            }
+
+        assertEquals(emptyList<String>(), offenders)
+    }
+
     private fun isComment(line: String): Boolean = line.trimStart().let { it.startsWith("*") || it.startsWith("//") }
 
     private companion object {
         const val MIGRATION_MARKER_PREFIX = "migration."
         val ALLOWED_LITERALS = setOf("ScopedSettingsStore.kt" to "\"ss1:\"")
         val PREFIX_USERS = setOf("ScopedPreferenceKey.kt", "ScopedSettingsStore.kt")
+        val FEATURE_READS =
+            mapOf(
+                "ui/conversation/ConversationScreen.kt" to "appState.headerShortcutsForChat(",
+                "state/HeaderShortcutPreferences.kt" to "settingForChat(HEADER_SHORTCUTS_SETTING, groupIdHex,",
+            )
+        val LEGACY_KEYS = mapOf("HeaderShortcutPreferences.kt" to HeaderShortcutPreferences.LEGACY_KEY)
     }
 }

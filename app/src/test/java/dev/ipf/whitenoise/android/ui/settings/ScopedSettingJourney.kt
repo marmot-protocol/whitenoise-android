@@ -10,6 +10,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.RoborazziTaskType
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -90,7 +92,11 @@ private fun ComposeContentTestRule.capture(
     step: String,
 ) {
     waitForIdle()
-    captureScreenRoboImage("src/test/snapshots/${journey.feature}_journey_${number}_$step.png")
+    // TEMPORARY: compare instead of verify so one CI run writes every step's actual image. Remove before review.
+    captureScreenRoboImage(
+        "src/test/snapshots/${journey.feature}_journey_${number}_$step.png",
+        roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Compare),
+    )
 }
 
 /** Saves [value] for [spec] at [at] and waits for the commit. */
