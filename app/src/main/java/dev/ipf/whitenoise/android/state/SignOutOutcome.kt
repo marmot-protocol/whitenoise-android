@@ -36,16 +36,19 @@ internal fun signOutOutcome(
 }
 
 /**
- * The profile in view after [wipedRef] was wiped. Removing a profile that was not in view leaves the one that was
- * ([inView]) where it is, as long as it is still signed in. Wiping the profile in view follows [signOutOutcome].
+ * The signed-in profile to show after [wipedRef] was wiped, preferring [inView] if it can stay open.
+ * [canActivate] settles any pending wipe cleanup before a remaining profile becomes active.
  */
-internal fun nextActiveAfterWipe(
+internal suspend fun nextActiveAfterWipe(
     accounts: List<AccountSummaryFfi>,
     wipedRef: String,
     inView: String?,
-): String? =
-    accounts.firstOrNull { it.label == inView && it.label != wipedRef && it.isSignedInSigningAccount() }?.label
-        ?: signOutOutcome(accounts, wipedRef).nextActiveRef
+    canActivate: suspend (String) -> Boolean,
+): String? {
+    val candidates = accounts.filter { it.label != wipedRef && it.isSignedInSigningAccount() }
+    return candidates.firstOrNull { it.label == inView && canActivate(it.label) }?.label
+        ?: candidates.firstOrNull { it.label != inView && canActivate(it.label) }?.label
+}
 
 /**
  * Persisted account entries that can sign through either local key material or

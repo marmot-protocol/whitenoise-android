@@ -366,8 +366,8 @@ class AccountResidueCoverageTest {
      * Wipe receipt steps no behavior test catches by assertion through the production call site: the cleanup record
      * is durable before native removal, a refused wipe disarms it, the media wipe finishes cleanup as a confirmed
      * removal, a recorded wipe forgets an unrecorded removal, cleanup reads its record first and checks its
-     * account-list fence under the lock, the retry confirms removal and passes that fence, activation runs the cleanup
-     * gate, and a foreign share URI counts as deleted.
+     * account-list fence under the lock, the retry confirms removal and passes that fence, activation and the wipe's
+     * successor both run the cleanup gate, and a foreign share URI counts as deleted.
      * `AccountWipePrivateCleanupTest` and `AccountWipeShareCleanupFaultTest` own the rest of the receipt by behavior.
      */
     @Test
@@ -392,6 +392,8 @@ class AccountResidueCoverageTest {
         val activation = appState.substringAfter("inner class AccountSessionActivation").functionBody("prepare")
         val gate = activation.indexOf("if (!clearWipedDrafts(request.label) || ")
         assertTrue(gate in 0 until activation.indexOf("restoreSignedOutAccountForActivation("))
+        val successorGate = wipe.indexOf("clearWipedDrafts(candidate, reportFailure = false)")
+        assertTrue(successorGate in 0 until wipe.indexOf("activeAccountRef = next"))
         val delete = sources.getValue("share/PrivateShareFiles.kt").functionBody("delete")
         assertTrue("val id = shareId(uri) ?: return true" in delete && "resolve(" !in delete)
     }

@@ -408,7 +408,10 @@ internal suspend fun WhiteNoiseAppState.finishAccountWipeCleanup(
  * drafts and shares are deleted, or the session stays closed while they cannot be, including while the label's
  * share identity cannot be recovered.
  */
-internal suspend fun WhiteNoiseAppState.clearWipedDrafts(account: String): Boolean {
+internal suspend fun WhiteNoiseAppState.clearWipedDrafts(
+    account: String,
+    reportFailure: Boolean = true,
+): Boolean {
     val (pending, unreadable) =
         readAccountWipeCleanup {
             resolveForActivation(
@@ -433,7 +436,7 @@ internal suspend fun WhiteNoiseAppState.clearWipedDrafts(account: String): Boole
         cleanup != null &&
             runCatchingCancellable { finishAccountWipeCleanup(cleanup, PrivateShareFiles(appContext)) }
                 .getOrDefault(false)
-    if (!finished) {
+    if (!finished && reportFailure) {
         presentFailure(
             R.string.toast_couldnt_sign_in_account,
             "ACCOUNT_WIPE_CLEANUP",
