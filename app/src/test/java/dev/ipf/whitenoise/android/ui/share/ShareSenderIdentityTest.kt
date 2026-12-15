@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.accountSwitchProfileSeed
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -40,10 +41,14 @@ class ShareSenderIdentityTest {
     /** The compact sender shows only the account name when present. */
     @Test fun namedCompact() = assertSender(named = true, compact = true)
 
+    /** A published name matching the sender’s own key stays copyable without a second label. */
+    @Test fun compactPublishedKeyIsCopyable() = assertSender(named = true, compact = true, publishKey = true)
+
     /** Checks the visible sender identity and the full key copied by tapping its short form. */
     private fun assertSender(
         named: Boolean,
         compact: Boolean,
+        publishKey: Boolean = false,
     ) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val clipboard = context.getSystemService(ClipboardManager::class.java)
@@ -53,7 +58,11 @@ class ShareSenderIdentityTest {
         val state = emptyAppState(accounts = listOf(account), activeAccountRef = account.label)
         state.profiles.npubs.put(account.accountIdHex, key)
         val short = state.shortNpub(account.accountIdHex)
-        val title = if (named) "Mira" else short
+        if (publishKey) {
+            state.applyAccountSwitchProfileSeed(accountSwitchProfileSeed(account.accountIdHex, profile(short), null))
+            assertEquals(short, state.networkDisplayNameOrNull(account.accountIdHex))
+        }
+        val title = if (named && !publishKey) "Mira" else short
         var opened = 0
         composeRule.setContent {
             WhiteNoiseTheme {
@@ -71,7 +80,7 @@ class ShareSenderIdentityTest {
             val label = context.getString(R.string.share_sending_as_value, title)
             composeRule.onNodeWithContentDescription(label, useUnmergedTree = true).assertExists()
         }
-        if (compact && named) {
+        if (compact && named && !publishKey) {
             composeRule.onNodeWithText(short, useUnmergedTree = true).assertDoesNotExist()
         } else {
             composeRule.onAllNodesWithText(short, useUnmergedTree = true).assertCountEquals(1)

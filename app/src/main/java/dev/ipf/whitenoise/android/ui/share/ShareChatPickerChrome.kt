@@ -117,7 +117,8 @@ internal fun ChatPickerSendingAccountRow(
     val name = appState.networkDisplayNameOrNull(account.accountIdHex)
     val shortKey = if (compact && name != null) null else appState.shortNpub(account.accountIdHex)
     val accountTitle = name ?: shortKey.orEmpty()
-    val npub = if (shortKey.isNullOrEmpty()) "" else appState.npubForDisplay(account.accountIdHex)
+    // A published title can itself be the sender’s abbreviated key, even without a subtitle.
+    val npub = appState.npubForDisplay(account.accountIdHex)
     Surface(
         onClick = { if (multipleAccounts) onOpenSelector() },
         enabled = multipleAccounts,
