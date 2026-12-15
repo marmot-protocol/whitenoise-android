@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="composer_toolbar_buttons_count">
+        <item quantity="one">%1$d кнопка</item>
+        <item quantity="few">%1$d кнопки</item>
+        <item quantity="many">%1$d кнопок</item>
+        <item quantity="other">%1$d кнопки</item>
+    </plurals>
+</resources>

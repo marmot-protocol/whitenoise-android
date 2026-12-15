@@ -38,17 +38,9 @@
     ],
     "string_resources": [
       {
-        "surface": "R.string.header_shortcuts_none",
+        "surface": "R.plurals.composer_toolbar_buttons_count",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ComposerToolbarLevelEditor.kt",
-        "anchor": "R.string.header_shortcuts_none",
-        "test_ids": [
-          "SET-111"
-        ]
-      },
-      {
-        "surface": "R.plurals.header_shortcuts_count",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ComposerToolbarLevelEditor.kt",
-        "anchor": "R.plurals.header_shortcuts_count",
+        "anchor": "R.plurals.composer_toolbar_buttons_count",
         "test_ids": [
           "SET-111"
         ]

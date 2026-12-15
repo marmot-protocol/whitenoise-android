@@ -47,11 +47,7 @@ internal object ComposerToolbarLevelEditor : ScopedSettingEditor<ComposerToolbar
     @Composable
     override fun label(value: ComposerToolbarSettings): String {
         val count = value.displayedShortcuts.count { it != ComposerShortcut.More }
-        return if (count == 0) {
-            stringResource(R.string.header_shortcuts_none)
-        } else {
-            pluralStringResource(R.plurals.header_shortcuts_count, count, count)
-        }
+        return pluralStringResource(R.plurals.composer_toolbar_buttons_count, count, count)
     }
 
     @Composable
