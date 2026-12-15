@@ -26,6 +26,14 @@
         "test_ids": [
           "GRP-001"
         ]
+      },
+      {
+        "surface": "GroupHeaderMetadata",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsHeader.kt",
+        "anchor": "fun GroupHeaderMetadata(",
+        "test_ids": [
+          "GRP-001"
+        ]
       }
     ],
     "settings_controls": [

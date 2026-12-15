@@ -116,7 +116,7 @@ class ForwardProductionBoundaryCoverageTest {
         assertTrue("lease.readWithin(maxBytes)" in retained)
         assertTrue("it.verification.requireForwardable()" in isolated)
         assertTrue("if (failure is UnverifiedForwardException) throw failure" in isolated)
-        assertTrue("downloadMedia(request.accountRef, request.groupIdHex, reference)" in isolated)
+        assertTrue("downloadMedia(request.accountRef, request.groupIdHex, request.messageIdHex, reference)" in isolated)
     }
 
     /** Session policy bounds preparation and deliberately excludes timeout from automatic retry loops. */

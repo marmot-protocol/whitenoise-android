@@ -151,14 +151,14 @@ class DocumentProviderRelayMatrixTest {
                         receivedReferences.size == fixtureCases.size
                     }
                     fixtureCases.indices.forEach { index ->
-                        val received = marmot.downloadMedia(receiver.label, group, receivedReferences[index])
+                        val received = marmot.downloadMedia(receiver.label, group, messageId, receivedReferences[index])
                         assertEquals(fixtureCases[index].name, received.fileName)
                         assertEquals(fixtureCases[index].mime, received.mediaType)
                         assertArrayEquals(result.attachments[index].plaintextBytes, received.plaintext)
                     }
 
                     val pdfIndex = fixtureCases.indexOfFirst { it.id == "pdf" }
-                    val pdf = marmot.downloadMedia(receiver.label, group, receivedReferences[pdfIndex])
+                    val pdf = marmot.downloadMedia(receiver.label, group, messageId, receivedReferences[pdfIndex])
                     val pdfFile =
                         materializeDocumentAttachment(
                             context,
@@ -186,7 +186,8 @@ class DocumentProviderRelayMatrixTest {
                     assertEquals(pdf.plaintext.size.toLong(), viewed.bytes)
 
                     val unhandledIndex = fixtureCases.indexOfFirst { it.id == "unhandled" }
-                    val unhandled = marmot.downloadMedia(receiver.label, group, receivedReferences[unhandledIndex])
+                    val unhandled =
+                        marmot.downloadMedia(receiver.label, group, messageId, receivedReferences[unhandledIndex])
                     val unhandledFile =
                         materializeDocumentAttachment(
                             context,

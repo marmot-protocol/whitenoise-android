@@ -268,6 +268,7 @@ class NativeAttachmentFeedTest {
             AttachmentTransferStatusFfi(
                 reference = null,
                 state = state,
+                policyBlockReason = null,
                 attempt = 0u,
                 received = 0u,
                 total = null,

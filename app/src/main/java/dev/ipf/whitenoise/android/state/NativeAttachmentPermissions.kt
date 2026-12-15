@@ -158,21 +158,26 @@ internal class NativeAttachmentPermissions {
         expectedOwner: Any,
         engine: MarmotInterface,
         accounts: List<String>,
-        evaluate: suspend (String) -> AttachmentAutomaticPermissionFfi,
+        evaluate: suspend (String) -> NativeFetchPlan,
     ): Set<String> =
         updates.withLock {
             val failed = mutableSetOf<String>()
             for (account in accounts.distinct()) {
-                if (!isCurrent(expectedRevision, expectedOwner)) break
+                if (!isCurrent(expectedRevision, expectedOwner)) return@withLock failed
                 try {
-                    val generation = engine.beginAttachmentPermissionUpdate(account)
-                    val permission = evaluate(account)
-                    if (isCurrent(expectedRevision, expectedOwner)) {
-                        if (engine.setAttachmentAutomaticPermission(account, generation, permission)) {
-                            markApplied(expectedRevision, account, permission)
-                        } else {
-                            failed += account
-                        }
+                    val generation = engine.beginNetworkClassUpdate(account)
+                    val plan = evaluate(account)
+                    if (!isCurrent(expectedRevision, expectedOwner)) return@withLock failed
+                    plan.prepare(engine, account)
+                    // Native policy I/O can outlive a network switch queued behind this refresh.
+                    val unchanged = isCurrent(expectedRevision, expectedOwner) && plan == evaluate(account)
+                    if (unchanged &&
+                        isCurrent(expectedRevision, expectedOwner) &&
+                        engine.setRuntimeNetworkClass(account, generation, plan.network)
+                    ) {
+                        markApplied(expectedRevision, account, plan.permission)
+                    } else {
+                        failed += account
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled

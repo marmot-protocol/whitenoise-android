@@ -57,6 +57,7 @@ internal fun ChatListItemAvatar(
             !pendingInvite && item.selectedPresentation?.avatarSource?.isPeerSourced() == true,
         retainCompatibility = true,
         followedAccount = followedAccount,
+        profileOwner = avatarAccount,
         allowRemoteFetch = !blockRemoteFetch,
     )
 }

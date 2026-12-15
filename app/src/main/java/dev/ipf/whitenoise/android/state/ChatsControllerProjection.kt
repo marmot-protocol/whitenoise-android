@@ -342,13 +342,9 @@ internal fun ChatsController.preWarmNotificationAvatars(item: ChatListItem) {
                 ?: ProfileSanitizer.protocolImageUrl(item.projection?.avatarUrl)
         // A group's own picture here is its URL, whose host chooses the bytes, so it decodes single-use, and a
         // direct chat's peer picture is a published one.
-        val domain =
-            if (GroupProjector.ownsGroupPicture(item)) {
-                dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique
-            } else {
-                profiles
-            }
-        AvatarImageLoader.preWarm(conversationAvatar, domain, allowConversationPreWarm)
+        val groupUrl = GroupProjector.ownsGroupPicture(item)
+        val domain = if (groupUrl) dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique else profiles
+        AvatarImageLoader.preWarm(conversationAvatar, domain, item.avatarAccount, groupUrl, allowConversationPreWarm)
         item.avatarAccount
             ?.takeUnless { blocks.isBlockedOrUnresolved(accountRef, it) }
             ?.let { appState.preWarmProfileAvatar(it, profiles, allowConversationPreWarm) }

@@ -166,7 +166,7 @@ internal fun ImageSearchPreview(
     presentation: ImagePreviewPresentation,
     // Web search results and typed URLs are no account's published profile: each decodes single-use.
     imageLoader: suspend (String) -> ImageBitmap? = {
-        AvatarImageLoader.load(it, dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique)
+        AvatarImageLoader.load(it, dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique, publicUrl = true)
     },
     imageCacheLookup: (String) -> ImageBitmap? = { AvatarImageLoader.peek(it) },
 ) {
@@ -181,6 +181,7 @@ internal fun ImageSearchPreview(
                     seed = seed,
                     size = 64.dp,
                     pictureUrl = previewUrl,
+                    publicUrl = true,
                     pictureDomain = dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique,
                 )
                 Column(modifier = Modifier.weight(1f)) {
@@ -190,11 +191,8 @@ internal fun ImageSearchPreview(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
-                        subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    val secondary = MaterialTheme.colorScheme.onSurfaceVariant
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = secondary)
                 }
             }
 
@@ -282,7 +280,7 @@ internal fun ImageSearchSheet(
     applyImageLabel: String? = null,
     searchClient: ImageSearchClient = remember { DuckDuckGoImageSearchClient() },
     resultImageLoader: suspend (String) -> ImageBitmap? = {
-        AvatarImageLoader.load(it, dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique)
+        AvatarImageLoader.load(it, dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique, publicUrl = true)
     },
     resultImageCacheLookup: (String) -> ImageBitmap? = { AvatarImageLoader.peek(it) },
 ) {

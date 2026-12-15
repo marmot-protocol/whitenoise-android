@@ -27,6 +27,7 @@ internal fun installVoiceRetryAdmissionFixture(state: WhiteNoiseAppState) {
                             AttachmentTransferStatusFfi(
                                 "voice-fixture",
                                 AttachmentTransferStateFfi.QUEUED,
+                                null,
                                 0u,
                                 0u,
                                 null,
