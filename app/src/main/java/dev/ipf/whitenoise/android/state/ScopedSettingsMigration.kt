@@ -26,16 +26,20 @@ private const val MIGRATION_MARKER_VALUE = "1"
 internal fun ScopedSettingsStore.migrated(
     migration: ScopedSettingsMigration,
     scope: SettingScope,
-): Boolean = ScopedPreferenceKey.encode(scope, migration.markerId)?.let { it in snapshot } == true
+): Boolean = view.migrated(migration, scope)
 
 /**
  * Imports [migration] for the device and then for each of [owners], each in one commit with its completion marker.
  * An existing canonical value wins over the legacy one, and a marked scope never imports again, so a cleared choice
  * cannot come back from legacy data an older version wrote. One scope's failure leaves it for the next attempt.
+ *
+ * Each commit checks [ownerLive] under the commit lock and writes nothing for an owner it rejects, so an account
+ * removed while the import waits between scopes gets neither its marker nor its values back.
  */
 internal suspend fun ScopedSettingsStore.migrate(
     migration: ScopedSettingsMigration,
     owners: List<SettingOwner>,
+    ownerLive: (SettingOwner) -> Boolean = { true },
 ): Result<Unit> {
     val scopes =
         listOf<SettingScope>(SettingScope.Device) +
@@ -43,28 +47,48 @@ internal suspend fun ScopedSettingsStore.migrate(
     var failure: Throwable? = null
     scopes.forEach { scope ->
         if (!migrated(migration, scope)) {
-            migrateScope(migration, scope, owners).onFailure { failure = failure ?: it }
+            migrateScope(migration, scope, owners, ownerLive).onFailure { failure = failure ?: it }
         }
     }
     return failure?.let { Result.failure(it) } ?: Result.success(Unit)
 }
 
+/** Imports [scope] in one commit with its marker, unless it is already marked or its owner is no longer live. */
 private suspend fun ScopedSettingsStore.migrateScope(
     migration: ScopedSettingsMigration,
     scope: SettingScope,
     owners: List<SettingOwner>,
+    ownerLive: (SettingOwner) -> Boolean,
 ): Result<Unit> {
     val marker = ScopedPreferenceKey.encode(scope, migration.markerId) ?: return Result.success(Unit)
     return edit { snapshot, raw ->
-        if (marker in snapshot) return@edit null
+        if (marker in snapshot || scope.owner?.let(ownerLive) == false) return@edit null
         val import =
             when (scope) {
                 is SettingScope.Account -> migration.owner(raw, scope.owner, owners)
                 else -> migration.device(raw)
             }
         ScopedSettingsEdit(
-            puts = import.values.filterKeys { it !in snapshot } + (marker to MIGRATION_MARKER_VALUE),
+            puts =
+                import.values.filterKeys { it !in snapshot && importable(it, snapshot, migration, ownerLive) } +
+                    (marker to MIGRATION_MARKER_VALUE),
             removes = import.retire,
         )
     }
+}
+
+/**
+ * Whether an imported value at [stored] may be written. A shared legacy key also imports for every other account that
+ * read it; that copy is skipped for an account that has left or already completed its own import, whose cleared
+ * choices legacy data must never restore.
+ */
+private fun importable(
+    stored: String,
+    snapshot: Map<String, String>,
+    migration: ScopedSettingsMigration,
+    ownerLive: (SettingOwner) -> Boolean,
+): Boolean {
+    val owner = ScopedPreferenceKey.parse(stored)?.owner ?: return true
+    val marker = ScopedPreferenceKey.encode(SettingScope.Account(owner), migration.markerId)
+    return ownerLive(owner) && marker?.let { it in snapshot } != true
 }

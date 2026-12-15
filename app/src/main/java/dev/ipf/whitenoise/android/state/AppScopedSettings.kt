@@ -16,6 +16,10 @@ internal fun WhiteNoiseAppState.settingOwner(accountRef: String? = activeAccount
 /** The scoped settings owners of every loaded account. */
 private fun WhiteNoiseAppState.owners(): List<SettingOwner> = accounts.mapNotNull(::settingOwnerOf)
 
+/** Whether [owner] is still a loaded account; Sign Out & Wipe and list retention drop it before their cleanup. */
+private fun WhiteNoiseAppState.ownerLive(owner: SettingOwner): Boolean = accounts.any { settingOwnerOf(it) == owner }
+
+/** [account]'s scoped settings owner with a normalized account ID, or null when its label or ID is unusable. */
 private fun settingOwnerOf(account: AccountSummaryFfi): SettingOwner? {
     val owner = SettingOwner(account.label, account.accountIdHex)
     return ScopedPreferenceKey.normalizedOwner(owner)
@@ -29,43 +33,55 @@ internal fun <T : Any> WhiteNoiseAppState.resolveSetting(
     key: SettingKey<T>,
     at: SettingScope,
 ): ResolvedSetting<T> {
-    val store = scopedSettings
+    val view = scopedSettings.view
     val migration = SCOPED_SETTINGS_MIGRATIONS[key.id]
     return resolveSetting(key, at) { scope ->
-        store.explicit(key, scope) ?: migration?.let { legacyValue(it, key, scope, store.legacy) }
+        view.explicit(key, scope) ?: migration?.let { legacyValue(it, key, scope, view) }
     }
 }
 
+/** The legacy value of [key] at [scope] while [migration] has not yet imported it, read from the same [view]. */
 private fun <T : Any> WhiteNoiseAppState.legacyValue(
     migration: ScopedSettingsMigration,
     key: SettingKey<T>,
     scope: SettingScope,
-    raw: Map<String, *>,
+    view: ScopedSettingsView,
 ): T? {
     val importedAt = if (scope is SettingScope.Chat) scope.parent else scope
-    if (scope is SettingScope.Account || scopedSettings.migrated(migration, importedAt)) return null
+    if (scope is SettingScope.Account || view.migrated(migration, importedAt)) return null
     val import =
         when (scope) {
-            is SettingScope.Chat -> migration.owner(raw, scope.owner, accounts.mapNotNull(::settingOwnerOf))
-            else -> migration.device(raw)
+            is SettingScope.Chat -> view.ownerImport(migration, scope.owner, owners())
+            else -> migration.device(view.legacy)
         }
     return import.values[ScopedPreferenceKey.encode(scope, key.id)]?.let(key.codec::decode)
 }
 
-/** Imports every pending legacy setting family for the device and [owners]. */
-internal suspend fun WhiteNoiseAppState.migrateScopedSettings(owners: List<SettingOwner> = owners()): Result<Unit> =
+/**
+ * Imports every pending legacy setting family for the device and [owners]. Each account's commit checks [live] under
+ * the commit lock, so an account that Sign Out & Wipe removed meanwhile gets nothing written back.
+ */
+internal suspend fun WhiteNoiseAppState.migrateScopedSettings(
+    owners: List<SettingOwner> = owners(),
+    live: (SettingOwner) -> Boolean = this::ownerLive,
+): Result<Unit> =
     SCOPED_SETTINGS_MIGRATIONS.values
-        .map { scopedSettings.migrate(it, owners) }
+        .map { scopedSettings.migrate(it, owners, live) }
         .firstOrNull { it.isFailure } ?: Result.success(Unit)
 
-/** Imports legacy setting values for the device and each account of a still-current accepted account list. */
+/**
+ * Imports legacy setting values for the device and each account of a still-current accepted account list. The list
+ * token and the account are checked again in each account's commit, since the import suspends between scopes.
+ */
 internal fun WhiteNoiseAppState.scheduleScopedSettingsMigration(
     accounts: List<AccountSummaryFfi>,
     accountListToken: Long,
 ) {
     mutationsScope.launch {
         if (!accountListLifetime.isCurrent(accountListToken)) return@launch
-        migrateScopedSettings(accounts.mapNotNull(::settingOwnerOf))
+        migrateScopedSettings(accounts.mapNotNull(::settingOwnerOf)) { owner ->
+            accountListLifetime.isCurrent(accountListToken) && ownerLive(owner)
+        }
     }
 }
 
@@ -83,7 +99,7 @@ internal suspend fun <T : Any> WhiteNoiseAppState.saveSetting(
     return when {
         imported.isFailure -> imported
         value == null -> scopedSettings.clear(key, at)
-        else -> scopedSettings.set(key, at, value) { owner -> accounts.any { settingOwnerOf(it) == owner } }
+        else -> scopedSettings.set(key, at, value, this::ownerLive)
     }
 }
 

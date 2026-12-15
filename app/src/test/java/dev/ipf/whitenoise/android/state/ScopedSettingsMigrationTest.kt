@@ -113,8 +113,54 @@ class ScopedSettingsMigrationTest {
             }
         }
 
+    /**
+     * An account wiped while the import waits between scopes gets neither its marker nor its values back: each commit
+     * re-checks the owner under the lock. Here the wipe lands while the device scope commits, before alice's turn.
+     */
+    @Test
+    fun accountWipedBetweenScopesImportsNothing() =
+        runBlocking {
+            legacy("wide_group_messages_global" to true)
+            legacy("wide_group_messages_chat:alice:g1" to true, "wide_group_messages_chat:bob:g1" to false)
+            var aliceLive = true
+            val wipedDuringDevice =
+                ScopedSettingsMigration(
+                    markerId = migration.markerId,
+                    device = { raw -> migration.device(raw).also { aliceLive = false } },
+                    owner = migration.owner,
+                )
+            val store = store()
+
+            store.migrate(wipedDuringDevice, listOf(alice, bob)) { it != alice || aliceLive }.getOrThrow()
+
+            assertFalse(store.snapshot.keys.any { ScopedPreferenceKey.parse(it)?.owner == alice })
+            assertTrue(store.migrated(migration, SettingScope.Account(bob)))
+            assertEquals(false, store.explicit(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Chat(bob, "g1")))
+        }
+
+    /**
+     * A shared legacy key rewritten after one account finished its import restores nothing for that account when a
+     * second account that reads the same key imports it.
+     */
+    @Test
+    fun sharedLegacyKeySkipsAnAccountThatAlreadyImported() =
+        runBlocking {
+            val twin = SettingOwner("alice ", "cc")
+            val store = store()
+            store.migrate(migration, listOf(alice)).getOrThrow()
+            legacy("wide_group_messages_chat:alice:g1" to true)
+
+            store.migrate(migration, listOf(alice, twin)).getOrThrow()
+
+            assertEquals(null, store.explicit(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Chat(alice, "g1")))
+            assertEquals(true, store.explicit(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Chat(twin, "g1")))
+            assertFalse(preferences.contains("wide_group_messages_chat:alice:g1"))
+        }
+
+    /** A fresh store over the test preferences that commits on the calling thread. */
     private fun store() = ScopedSettingsStore(preferences, Mutex(), Dispatchers.Unconfined)
 
+    /** Writes legacy preference [values] as an older version stored them. */
     private fun legacy(vararg values: Pair<String, Any>) {
         val editor = preferences.edit()
         values.forEach { (key, value) ->

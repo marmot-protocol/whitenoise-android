@@ -43,33 +43,42 @@ internal class ScopedSettingsStore(
     private val commitMutex: Mutex,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
-    private val committed = MutableStateFlow(scopedValues(loadPreferences()))
-    private var composeSnapshot by mutableStateOf(committed.value)
-    private var composeLegacy by mutableStateOf(legacyValues(loadPreferences()))
+    private var composeView by mutableStateOf(viewOf(loadPreferences()))
+    private val committed = MutableStateFlow(composeView.scoped)
 
     /** Committed `ss1:` values for flow observers. */
     val values: StateFlow<Map<String, String>> = committed.asStateFlow()
 
+    /**
+     * The committed `ss1:` values and the other main preferences of the same commit, published as one state, so a
+     * reader that takes it once never pairs a new value with a legacy key the same commit retired. Reading this in
+     * composition recomposes when an edit commits.
+     */
+    val view: ScopedSettingsView get() = composeView
+
     /** Committed `ss1:` values; reading this in composition recomposes when an edit commits. */
-    val snapshot: Map<String, String> get() = composeSnapshot
+    val snapshot: Map<String, String> get() = composeView.scoped
 
     /**
      * The other main preferences as of the same commit as [snapshot], so a legacy fallback never sees a key an import
      * is retiring before its marker publishes, or one a failed import put back.
      */
-    val legacy: Map<String, *> get() = composeLegacy
+    val legacy: Map<String, *> get() = composeView.legacy
 
     /** The value stored exactly at [at], or null when absent, malformed or not allowed there. */
     fun <T : Any> explicit(
         key: SettingKey<T>,
         at: SettingScope,
-    ): T? = explicitIn(snapshot, key, at)
+    ): T? = view.explicit(key, at)
 
-    /** The effective value of [key] at [at] from the committed snapshot. */
+    /** The effective value of [key] at [at], with every scope read from one committed view. */
     fun <T : Any> resolve(
         key: SettingKey<T>,
         at: SettingScope,
-    ): ResolvedSetting<T> = resolveSetting(key, at) { explicitIn(snapshot, key, it) }
+    ): ResolvedSetting<T> {
+        val current = view
+        return resolveSetting(key, at) { current.explicit(key, it) }
+    }
 
     /** Emits the effective value of [key] at [at] whenever a commit changes it. */
     fun <T : Any> observe(
@@ -116,6 +125,7 @@ internal class ScopedSettingsStore(
             commitMutex.withLock { commitEdit(prepare) }
         }
 
+    /** Prepares and commits one edit under the lock; cancellation never leaves a commit half-published. */
     private suspend fun commitEdit(prepare: ScopedSettingsPrepare): Result<Unit> =
         withContext(NonCancellable) {
             val current = committed.value
@@ -129,6 +139,7 @@ internal class ScopedSettingsStore(
             }
         }
 
+    /** Writes [edit] durably, restoring the previous [raw] values in memory when the disk write fails. */
     private fun commit(
         edit: ScopedSettingsEdit,
         raw: Map<String, *>,
@@ -162,40 +173,47 @@ internal class ScopedSettingsStore(
         editor.commit()
     }
 
+    /** Publishes the values of a durable commit to flow observers and, as one view, to Compose readers. */
     private fun publish(
         next: Map<String, String>,
         raw: Map<String, *>,
     ) {
         val scoped = next.filterKeys { it.startsWith(SCOPED_SETTINGS_KEY_PREFIX) }
-        committed.value = scoped
-        Snapshot.withMutableSnapshot {
-            composeSnapshot = scoped
-            composeLegacy = legacyValues(raw)
-        }
+        val published = ScopedSettingsView(scoped, legacyValues(raw))
+        committed.value = published.scoped
+        Snapshot.withMutableSnapshot { composeView = published }
     }
 
+    /** Every main preference, or none when the file cannot be read. */
     private fun loadPreferences(): Map<String, *> {
         val loaded = runCatching { preferences.all }
         return loaded.getOrDefault(emptyMap<String, Any?>())
     }
 }
 
+/** The published view of the main preferences [raw] as loaded from disk. */
+private fun viewOf(raw: Map<String, *>) = ScopedSettingsView(scopedValues(raw), legacyValues(raw))
+
+/** The `ss1:` string values among [raw]. */
 private fun scopedValues(raw: Map<String, *>): Map<String, String> =
     raw.entries
         .filter { (key, value) -> key.startsWith(SCOPED_SETTINGS_KEY_PREFIX) && value is String }
         .associate { (key, value) -> key to value as String }
 
+/** Every main preference in [raw] outside the `ss1:` namespace. */
 private fun legacyValues(raw: Map<String, *>): Map<String, *> {
     val scoped = SCOPED_SETTINGS_KEY_PREFIX
     return raw.filterKeys { !it.startsWith(scoped) }
 }
 
+/** The stored key of [key] at [at], or null when the scope is malformed or not allowed for [key]. */
 private fun storedKey(
     key: SettingKey<*>,
     at: SettingScope,
 ): String? = ScopedPreferenceKey.encode(at, key.id)?.takeIf { at.level in key.allowedScopes }
 
-private fun <T : Any> explicitIn(
+/** The decoded value of [key] stored exactly at [at] in [values]. */
+internal fun <T : Any> explicitIn(
     values: Map<String, String>,
     key: SettingKey<T>,
     at: SettingScope,
