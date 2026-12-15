@@ -131,7 +131,8 @@ class SpeechMotionDeviceTest {
             val before = node(paste).visibleBounds.centerX()
             val y = bounds.exactCenterY()
             mark("pan")
-            injectTouchPath(PointF(bounds.right - 12f, y), PointF(bounds.left + 12f, y), steps = 18)
+            // Start inside the strip so Android's right-edge Back gesture cannot claim the drag.
+            injectTouchPath(PointF(bounds.exactCenterX(), y), PointF(bounds.left.toFloat(), y), steps = 18)
             settle()
             check(node(paste).visibleBounds.centerX() < before)
             change(mark, "restore") { input.narrow = false }

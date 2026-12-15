@@ -1,15 +1,24 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import android.content.Context
+import android.graphics.Color
 import android.graphics.Rect
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
+import android.view.PixelCopy
+import android.view.View
 import android.view.ViewConfiguration
+import android.view.Window
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.graphics.createBitmap
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -31,14 +40,23 @@ import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.navigation.FloatingDictationAnchor
+import dev.ipf.whitenoise.android.ui.navigation.LocalFloatingDictationAnchor
 import dev.ipf.whitenoise.android.ui.settings.SettingsRecording
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.android.awaitFrame
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.lang.reflect.Proxy
+import kotlin.coroutines.resume
 
 /** Device-clock recordings of the production Chats list, with one account and local row updates. */
 @ManualDeviceFixture
@@ -73,7 +91,12 @@ class ChatListMotionDeviceTest {
             assertEquals(anchor, firstKey)
             assertEquals(0, list.firstVisibleItemScrollOffset)
         }
-        scene.tap(By.desc(scene.string(R.string.scroll_to_top)))
+        val jump = By.desc(scene.string(R.string.scroll_to_top))
+        val pen = scene.find(By.desc(scene.string(R.string.new_message))).visibleBounds
+        val button = scene.find(jump).visibleBounds
+        assertTrue("Scroll to top $button overlaps New message $pen", button.bottom <= pen.top)
+        scene.tap(jump)
+        scene.absent(jump)
         scene.hold(tag(DEEP_INDEX + 1))
         assertHead(DEEP_INDEX + 1)
     }
@@ -84,16 +107,23 @@ class ChatListMotionDeviceTest {
         val scene = mount()
         publish(row(BADGE_INDEX, unread = 4uL))
         scene.hold(tag(BADGE_INDEX))
-        publish(row(BADGE_INDEX, unread = 0uL))
-        val exitStarted = SystemClock.uptimeMillis()
-        SystemClock.sleep(64L)
-        publish(row(BADGE_INDEX, unread = 1uL))
-        assertTrue("The unread update missed the exit", SystemClock.uptimeMillis() - exitStarted < 120L)
+        val bounds = scene.find(tag(BADGE_INDEX)).visibleBounds
+        lateinit var badge: UnreadBadgeSample
+        scenario.scenario.onActivity { badge = UnreadBadgeSample(it.window, bounds) }
+        val cleared = row(BADGE_INDEX, unread = 0uL)
+        val restored = row(BADGE_INDEX, unread = 1uL)
+        badge.reverseDuringFade(
+            clear = { applyRow(cleared) },
+            reverse = { applyRow(restored) },
+        )
         scene.hold(tag(BADGE_INDEX))
-        publish(row(BADGE_INDEX, unread = 0uL))
+        badge.assertVisible(true)
+        publish(cleared)
         scene.hold(tag(BADGE_INDEX))
+        badge.assertVisible(false)
         publish(row(BADGE_INDEX, unread = 3uL))
         scene.hold(tag(BADGE_INDEX))
+        badge.assertVisible(true)
     }
 
     /** Keep a single pointer down through both edge holds and release into selection mode. */
@@ -148,13 +178,17 @@ class ChatListMotionDeviceTest {
                         context.deleteSharedPreferences(store)
                     }
                 }
-                ChatsScreen(
-                    appState = state,
-                    controller = controller,
-                    onOpenSettings = {},
-                    onOpenGroup = { _, _, _, _ -> error("The gesture must stay on the list") },
-                    searchViewport = viewport,
-                )
+                // MainShellNoticeLayout shares this obstacle registry between the pen and jump button.
+                val anchor = remember { FloatingDictationAnchor() }
+                CompositionLocalProvider(LocalFloatingDictationAnchor provides anchor) {
+                    ChatsScreen(
+                        appState = state,
+                        controller = controller,
+                        onOpenSettings = {},
+                        onOpenGroup = { _, _, _, _ -> error("The gesture must stay on the list") },
+                        searchViewport = viewport,
+                    )
+                }
             }
         scene.hold(tag(0))
         assertHead(0)
@@ -162,13 +196,16 @@ class ChatListMotionDeviceTest {
     }
 
     private fun publish(next: ChatListRowFfi) {
-        InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            chats.applyChatListRow(next)
-            chats.recompute(false)
-            val item = chats.items.single { it.id == next.groupIdHex }
-            assertEquals(next.unreadCount, item.effectiveUnreadCount(ACCOUNT_ID))
-            assertEquals(next.hasUnread, item.effectiveHasUnread(ACCOUNT_ID))
-        }
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { applyRow(next) }
+    }
+
+    /** Apply on the UI thread, including from the frame that observes an interrupted exit. */
+    private fun applyRow(next: ChatListRowFfi) {
+        chats.applyChatListRow(next)
+        chats.recompute(false)
+        val item = chats.items.single { it.id == next.groupIdHex }
+        assertEquals(next.unreadCount, item.effectiveUnreadCount(ACCOUNT_ID))
+        assertEquals(next.hasUnread, item.effectiveHasUnread(ACCOUNT_ID))
     }
 
     private fun positionDeep(scene: SettingsRecording) {
@@ -328,15 +365,83 @@ private fun dragRange(
     try {
         SystemClock.sleep(ViewConfiguration.getLongPressTimeout() + 250L)
         moveTo(bounds.bottom - 24f)
-        SystemClock.sleep(480L)
-        val deep = list.firstVisibleItemIndex
-        assertTrue("Held selection did not scroll toward later chats", deep > 1)
+        runBlocking {
+            withTimeout(4_000L) {
+                snapshotFlow { list.firstVisibleItemIndex }.first { it > 1 }
+            }
+        }
         moveTo(bounds.top + 24f)
-        SystemClock.sleep(950L)
-        assertTrue("The reversed selection did not scroll back", list.firstVisibleItemIndex < deep)
+        runBlocking {
+            withTimeout(4_000L) {
+                snapshotFlow { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 }.first { it }
+            }
+        }
         send(MotionEvent.ACTION_UP)
         released = true
     } finally {
         if (!released) send(MotionEvent.ACTION_CANCEL)
+    }
+}
+
+/** On this AMOLED fixture the badge is the only bright content in the row's lower trailing quarter. */
+private class UnreadBadgeSample(
+    private val window: Window,
+    row: Rect,
+) {
+    private val region =
+        Rect(row).apply {
+            top = row.centerY()
+            if (window.decorView.layoutDirection == View.LAYOUT_DIRECTION_RTL) {
+                right = left + row.width() / 4
+            } else {
+                left = right - row.width() / 4
+            }
+            val origin = IntArray(2)
+            window.decorView.getLocationOnScreen(origin)
+            offset(-origin[0], -origin[1])
+        }
+    private val sample = createBitmap(48, 16)
+    private val pixels = IntArray(sample.width * sample.height)
+    private val handler = Handler(Looper.getMainLooper())
+    private var full = 0
+
+    /** Replace the count while the actual window still paints a partially faded badge. */
+    fun reverseDuringFade(
+        clear: () -> Unit,
+        reverse: () -> Unit,
+    ) {
+        runBlocking(Dispatchers.Main.immediate) {
+            withTimeout(3_000L) {
+                full = brightness()
+                check(full > 0) { "Missing initial unread badge in $region" }
+                clear()
+                var level = full
+                while (level >= full * 0.98f) {
+                    awaitFrame()
+                    level = brightness()
+                }
+                check(level > 0) { "The unread badge disappeared before reversal" }
+                reverse()
+            }
+        }
+    }
+
+    /** Check the settled pixels separately from the controller's authoritative unread count. */
+    fun assertVisible(visible: Boolean) {
+        val level = runBlocking(Dispatchers.Main.immediate) { withTimeout(3_000L) { brightness() } }
+        assertTrue(
+            "Unread badge level $level of $full, visible=$visible",
+            if (visible) level >= full * 0.9f else level == 0,
+        )
+    }
+
+    private suspend fun brightness(): Int {
+        val status =
+            suspendCancellableCoroutine<Int> { continuation ->
+                PixelCopy.request(window, region, sample, { continuation.resume(it) }, handler)
+            }
+        check(status == PixelCopy.SUCCESS) { "Badge PixelCopy failed with status $status" }
+        sample.getPixels(pixels, 0, sample.width, 0, 0, sample.width, sample.height)
+        return pixels.maxOf { Color.red(it) }
     }
 }

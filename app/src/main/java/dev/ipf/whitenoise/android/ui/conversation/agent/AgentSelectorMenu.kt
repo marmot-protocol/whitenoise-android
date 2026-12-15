@@ -129,9 +129,11 @@ private fun AgentSelectorPopupBody(
     onTarget: ((AgentSelectorEntry) -> Unit)?,
 ) {
     val motion = rememberSystemAnimationsEnabled()
-    val retained = remember { arrayOf(shown) }
-    val effectiveShown = if (popup.acceptsInput) shown else retained[0]
-    SideEffect { if (popup.acceptsInput) retained[0] = shown }
+    // Clearing a mention changes the root rows immediately. Keep the closing menu at its last open height.
+    val page = shown to entries
+    val retained = remember { arrayOf(page) }
+    val (effectiveShown, visibleEntries) = if (popup.acceptsInput) page else retained[0]
+    SideEffect { if (popup.acceptsInput) retained[0] = page }
     val currentShownKey by rememberUpdatedState(effectiveShown.key)
     val currentPopup by rememberUpdatedState(popup)
     val pageOrder = remember { IntArray(1) }
@@ -160,7 +162,7 @@ private fun AgentSelectorPopupBody(
         val active by rememberUpdatedState(surfacePageAcceptsInput(motion, target.key == effectiveShown.key))
         Box(Modifier.pageInputGuard(active), propagateMinConstraints = true) {
             agentSelectorPageContent(
-                entries = entries,
+                entries = visibleEntries,
                 target = target,
                 pageModifier = scrollModifier,
                 currentPopup = { currentPopup },

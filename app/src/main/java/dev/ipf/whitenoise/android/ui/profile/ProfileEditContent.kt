@@ -6,6 +6,8 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -60,6 +62,7 @@ import dev.ipf.whitenoise.android.ui.common.AnimatedProfileAvatarOverlay
 import dev.ipf.whitenoise.android.ui.common.IdentityHeader
 import dev.ipf.whitenoise.android.ui.common.IdentityMonogram
 import dev.ipf.whitenoise.android.ui.common.RandomProfileNameButton
+import dev.ipf.whitenoise.android.ui.common.SurfaceMotion
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
@@ -67,6 +70,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.common.formViewport
 import dev.ipf.whitenoise.android.ui.common.rememberFocusedFieldScroll
 import dev.ipf.whitenoise.android.ui.common.rememberRecoverableAvatar
+import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
 import dev.ipf.whitenoise.android.ui.common.trackedField
 import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
@@ -180,6 +184,13 @@ internal fun ProfileEditContent(
                 return@Column
             }
             IdentityHeader(
+                // Reveal a late banner above the avatar while moving the form by the same measured distance.
+                modifier =
+                    if (!editing && rememberSystemAnimationsEnabled()) {
+                        Modifier.animateContentSize(SurfaceMotion.Open.spec(), alignment = Alignment.BottomCenter)
+                    } else {
+                        Modifier
+                    },
                 outerInset = WhiteNoiseSpacing.CompactScreenMargin,
                 top = {
                     if (bannerUrl != null) {
@@ -196,12 +207,7 @@ internal fun ProfileEditContent(
                             onEditBanner,
                             onRemoveImage,
                         )
-                        if (!bannerValid) {
-                            Text(
-                                stringResource(R.string.profile_banner_invalid),
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
+                        if (!bannerValid) ProfileEditError(R.string.profile_banner_invalid)
                     }
                 },
                 avatar = { avatarSize ->
@@ -248,12 +254,7 @@ internal fun ProfileEditContent(
                         expandOnEntry = openPictureActionsOnEntry,
                         onEntryExpanded = onPictureActionsOpened,
                     )
-                    if (!pictureValid) {
-                        Text(
-                            stringResource(R.string.profile_picture_invalid),
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
+                    if (!pictureValid) ProfileEditError(R.string.profile_picture_invalid)
                 }
             }
             if (editing) {
@@ -373,14 +374,18 @@ internal fun ProfileEditContent(
                 label = { Text(stringResource(R.string.about)) },
                 lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 3, maxHeightInLines = 6),
             )
-            if (saveFailed) {
-                Text(
-                    stringResource(R.string.profile_publish_failed),
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
+            if (saveFailed) ProfileEditError(R.string.profile_publish_failed)
         }
     }
+}
+
+/** Inline failures for the profile images and publication. */
+@Suppress("FunctionNaming")
+@Composable
+private fun ProfileEditError(
+    @StringRes message: Int,
+) {
+    Text(stringResource(message), color = MaterialTheme.colorScheme.error)
 }
 
 /**

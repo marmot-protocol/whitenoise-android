@@ -20,6 +20,10 @@ internal class ComposerToolbarEditState(
         private set
     var release by mutableStateOf<ComposerToolbarRelease?>(null)
         private set
+
+    /** Hover and rollback move neighbours. A direct drop measures the committed slots immediately. */
+    val projectedShortcut: ComposerShortcut?
+        get() = dragging ?: release?.takeIf { it.returning }?.shortcut
     private var grabOffset = Offset.Zero
     val dragCenter: Offset
         get() = pointer - grabOffset
@@ -132,14 +136,20 @@ internal class ComposerToolbarEditState(
         return true
     }
 
-    /** Commits a valid drop only while its captured draft is still current. */
-    fun drop() {
-        val id = dragging
+    /** A pointer cancellation returns the glyph like an outside drop and never saves the projection. */
+    fun drop(commit: Boolean = true) {
+        val id = dragging ?: return
         val from = dragCenter
         val index = insertion
-        if (id != null && index != null && dragSource == draft) change(draft.insertOnSide(id, insertionSide, index))
+        val next =
+            if (commit && index != null && dragSource == draft) {
+                draft.insertOnSide(id, insertionSide, index)
+            } else {
+                null
+            }
+        if (next != null) change(next)
         cancelDrag()
-        if (id != null) release = ComposerToolbarRelease(id, from)
+        release = ComposerToolbarRelease(id, from, returning = next == null)
     }
 
     /** Marks an actual placement for the current release before accepting its root geometry. */
@@ -170,6 +180,7 @@ internal class ComposerToolbarEditState(
 internal class ComposerToolbarRelease(
     val shortcut: ComposerShortcut,
     val from: Offset,
+    val returning: Boolean = false,
 ) {
     var placed = false
     var target by mutableStateOf<Offset?>(null)

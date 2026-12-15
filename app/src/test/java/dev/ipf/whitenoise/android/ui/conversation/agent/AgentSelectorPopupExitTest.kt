@@ -220,6 +220,41 @@ class AgentSelectorPopupExitTest {
         }
     }
 
+    /** Clearing the mention updates the composer immediately and keeps the outgoing menu rows in place. */
+    @Test fun clearingMentionKeepsTheCheckedRowThroughExitOnly() {
+        val expanded = mutableStateOf(true)
+        val targeted = mutableStateOf(true)
+        renderMultiAgentPopup(
+            expanded = expanded,
+            onTarget = { targeted.value = false },
+            onDetails = {},
+            onChoose = {},
+            targeted = targeted,
+        )
+        val target = rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG, useUnmergedTree = true)
+        val menu = rule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG, useUnmergedTree = true)
+        val height = menu.fetchSemanticsNode().size.height
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).performClick()
+            rule.mainClock.advanceTimeBy(80)
+            assertEquals(false, targeted.value)
+            assertEquals(false, expanded.value)
+            target.assertExists()
+            assertEquals(height, menu.fetchSemanticsNode().size.height)
+            rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertDoesNotExist()
+            rule.mainClock.advanceTimeBy(360)
+            target.assertDoesNotExist()
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+        rule.runOnIdle { expanded.value = true }
+        rule.waitForIdle()
+        menu.assertIsDisplayed()
+        target.assertDoesNotExist()
+        assertTrue(menu.fetchSemanticsNode().size.height < height)
+    }
+
     /** Multi-agent drill-in guards the intermediate agent page's mention row and clears departing options on Back. */
     @Test fun outgoingIntermediateAgentPageMentionRowAndOptionsBackAreGuarded() {
         val expanded = mutableStateOf(true)
@@ -356,6 +391,7 @@ class AgentSelectorPopupExitTest {
         onTarget: (AgentSelectorEntry) -> Unit,
         onDetails: (String?) -> Unit,
         onChoose: (String) -> Unit,
+        targeted: MutableState<Boolean>? = null,
     ) {
         rule.setContent {
             val atlasSettings =
@@ -393,6 +429,7 @@ class AgentSelectorPopupExitTest {
                         lab = null,
                         settings = emptyList(),
                         session = "sess-2",
+                        targeted = targeted?.value == true,
                     ),
                 )
             WhiteNoiseTheme(darkTheme = true, amoled = true) {

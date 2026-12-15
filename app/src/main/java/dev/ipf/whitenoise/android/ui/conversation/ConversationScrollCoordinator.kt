@@ -16,7 +16,7 @@ import kotlinx.coroutines.supervisorScope
 import java.util.concurrent.CancellationException
 import kotlin.math.abs
 
-private const val MAX_ANIMATED_SCROLL_ITEMS = 10
+internal const val MAX_ANIMATED_SCROLL_ITEMS = 10
 private const val MAX_TARGET_REPOSITION_ATTEMPTS = 3
 private const val DEFAULT_TAIL_LAYOUT_SETTLE_FRAMES = 8
 private const val MIN_TAIL_LAYOUT_SETTLE_FRAMES = 4
@@ -622,15 +622,11 @@ internal class ConversationScrollCoordinator(
         }
 
         /**
-         * Reaches the newest row: animated when it is already within a few rows, in one snap when it
-         * is not.
-         *
-         * A far tail is the jump out of deep history, usually just after the bounded window was
-         * replaced with its newest rows. Snapping near and animating the last ten rows — what
-         * [animateScrollToItem] does for a reply target — composed and measured every row the
-         * animation passed at several rows per frame, which was the only paging journey a reader could
-         * feel (three consecutive 100 ms frames). The reader asked for the newest message, not a tour
-         * of the rows above it, so a far jump lands in a single write.
+         * Keep the near-tail spring. A dense list may be only a screen away even beyond ten
+         * rows, so allow its writer to animate that distance without one full cold remeasure.
+         * Deep history still lands in a single snap. Animating the last ten rows after that snap
+         * would compose each intervening row again and delay the landing. The tail index may move
+         * when a new page lands while the list is scrolling.
          */
         suspend fun animateScrollToTail(
             index: Int,
@@ -639,10 +635,13 @@ internal class ConversationScrollCoordinator(
             ensureCurrent()
             val targetIndex = resolveIndex()?.coerceAtLeast(0) ?: return false
             if (isFar(targetIndex)) {
-                writer.scrollToTail(targetIndex)
-                // The snap suspends, and a page landing meanwhile can add or drop the structural rows
-                // below the newest message, moving its index. Re-read it once and correct with a
-                // second snap; still no animation.
+                if (abs(targetIndex - writer.firstVisibleItemIndex) <= writer.nearbyWindowRows) {
+                    writer.animateScrollToItem(targetIndex, 0)
+                } else {
+                    writer.scrollToTail(targetIndex)
+                }
+                // A page can change the structural rows below newest during either suspended write.
+                // Re-read the destination once and correct a shifted tail with a non-animated write.
                 ensureCurrent()
                 val settledIndex = resolveIndex()?.coerceAtLeast(0)
                 if (settledIndex != null && settledIndex != targetIndex) writer.scrollToTail(settledIndex)
@@ -681,7 +680,8 @@ internal class ConversationScrollCoordinator(
 
         private fun isFar(targetIndex: Int): Boolean {
             val indexDistance = abs(targetIndex - writer.firstVisibleItemIndex)
-            return indexDistance > MAX_ANIMATED_SCROLL_ITEMS
+            val reply = (mode as? ConversationScrollMode.ProgrammaticJump)?.reason == ConversationScrollReason.Reply
+            return indexDistance > MAX_ANIMATED_SCROLL_ITEMS && (!reply || indexDistance > writer.nearbyWindowRows)
         }
 
         /** Rejects writer work after another command has claimed ownership. */

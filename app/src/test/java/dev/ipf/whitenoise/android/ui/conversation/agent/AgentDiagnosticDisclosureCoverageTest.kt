@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -21,6 +22,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemCut
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.core.agent.AgentNoticeKind
+import dev.ipf.whitenoise.android.ui.conversation.LocalConversationMotionEnabled
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import org.junit.Assert.assertEquals
@@ -138,6 +140,46 @@ class AgentDiagnosticDisclosureCoverageTest : ShotsComposeV2Test() {
         composeRule.onAllNodesWithText("shortened", substring = true).assertCountEquals(1)
         composeRule.onNodeWithText("Copy details").performClick()
         assertEquals(text, clip())
+    }
+
+    /** A failed turn restores its preview only after the full text leaves, even on a quick reversal. */
+    @Test fun failedTurnDoesNotRepeatItsFirstLineWhileClosing() {
+        checkClosingDiagnostic { AgentTurnLine(turn(it), actions()) }
+    }
+
+    /** Activity errors use the same preview timing as failed turns. */
+    @Test fun errorDoesNotRepeatItsFirstLineWhileClosing() {
+        checkClosingDiagnostic { AgentActivityLine(error(it, AgentItemBody.Error(500L, null, false))) }
+    }
+
+    /** The unmerged tree includes the departing text even after its actions are hidden from accessibility. */
+    private fun checkClosingDiagnostic(content: @Composable (String) -> Unit) {
+        val firstLine = "Trail map unavailable"
+        show {
+            CompositionLocalProvider(LocalConversationMotionEnabled provides true) {
+                content("$firstLine\nTry another route.")
+            }
+        }
+        val occurrences = composeRule.onAllNodesWithText(firstLine, substring = true, useUnmergedTree = true)
+        val copy = composeRule.onNodeWithText("Copy details", useUnmergedTree = true)
+        composeRule.onNode(collapsed).performClick()
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.onNode(expanded).performClick()
+            composeRule.mainClock.advanceTimeBy(64)
+            copy.assertExists()
+            occurrences.assertCountEquals(1)
+            composeRule.onNode(collapsed).performClick()
+            composeRule.mainClock.advanceTimeBy(64)
+            occurrences.assertCountEquals(1)
+            composeRule.onNode(expanded).performClick()
+            composeRule.mainClock.advanceTimeBy(640)
+            copy.assertDoesNotExist()
+            occurrences.assertCountEquals(1)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
     }
 
     /** A rendered failure with no diagnostic has no click action and no Copy details. */

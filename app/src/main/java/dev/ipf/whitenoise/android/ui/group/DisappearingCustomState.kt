@@ -5,10 +5,7 @@ package dev.ipf.whitenoise.android.ui.group
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -68,31 +65,16 @@ internal fun rememberDisappearingCustomState(secs: Long) = remember(secs) { Disa
  * readout, a slider with fine steps and plus/minus buttons, and the unit choices.
  */
 @Composable
-@Suppress("LongMethod")
 internal fun DisappearingCustomControls(state: DisappearingCustomState) {
     val units = disappearingCustomUnits
     val unitIndex = state.unitIndex
     val value = state.value
     val maxValue = units[unitIndex].max
     val columns = disappearingChipColumns()
-    val secs = state.secs
     val motion = rememberSystemAnimationsEnabled()
     var scrubbing by remember(state) { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
-        AnimatedContent(
-            targetState = secs,
-            transitionSpec = { disappearingReadoutTransition(motion && !scrubbing, targetState > initialState) },
-            modifier = Modifier.fillMaxWidth(),
-            label = "disappearing-custom-readout",
-        ) { shownSecs ->
-            Text(
-                disappearingMessagesLabel(shownSecs),
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(vertical = WhiteNoiseSpacing.Related),
-            )
-        }
+        DisappearingCustomReadout(state.secs, animate = motion && !scrubbing)
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(
                 onClick = {
@@ -170,19 +152,45 @@ internal fun roundDisappearingSliderValue(
     maxValue: Int,
 ): Int = raw.roundToInt().coerceIn(1, maxValue)
 
-private fun AnimatedContentTransitionScope<*>.disappearingReadoutTransition(
+/** Show only the current value while dragging. A fresh transition after release starts at the final value. */
+@Composable
+private fun DisappearingCustomReadout(
+    secs: Long,
     animate: Boolean,
-    up: Boolean,
-): ContentTransform =
+) {
     if (!animate) {
-        (EnterTransition.None togetherWith ExitTransition.None)
-            .using(SizeTransform(clip = true) { _, _ -> snap() })
-    } else {
-        val enter =
-            slideInVertically(SurfaceMotion.Open.spec()) { h -> if (up) h / 2 else -h / 2 } +
-                fadeIn(PageEntryFade)
-        val exit =
-            slideOutVertically(SurfaceMotion.Close.spec()) { h -> if (up) -h / 2 else h / 2 } +
-                fadeOut(PageExitFade)
-        (enter togetherWith exit).using(SizeTransform(clip = true) { _, _ -> SurfaceMotion.Open.spec() })
+        DisappearingReadoutLabel(secs)
+        return
     }
+    AnimatedContent(
+        targetState = secs,
+        transitionSpec = { disappearingReadoutTransition(up = targetState > initialState) },
+        modifier = Modifier.fillMaxWidth(),
+        label = "disappearing-custom-readout",
+    ) { shownSecs ->
+        DisappearingReadoutLabel(shownSecs)
+    }
+}
+
+/** Share typography, spacing and the localized duration between a step and a drag. */
+@Composable
+private fun DisappearingReadoutLabel(secs: Long) {
+    Text(
+        disappearingMessagesLabel(secs),
+        style = MaterialTheme.typography.headlineMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(vertical = WhiteNoiseSpacing.Related),
+    )
+}
+
+/** Roll the old and new labels in the direction of a discrete step or unit change. */
+private fun AnimatedContentTransitionScope<*>.disappearingReadoutTransition(up: Boolean): ContentTransform {
+    val enter =
+        slideInVertically(SurfaceMotion.Open.spec()) { h -> if (up) h / 2 else -h / 2 } +
+            fadeIn(PageEntryFade)
+    val exit =
+        slideOutVertically(SurfaceMotion.Close.spec()) { h -> if (up) -h / 2 else h / 2 } +
+            fadeOut(PageExitFade)
+    return (enter togetherWith exit).using(SizeTransform(clip = true) { _, _ -> SurfaceMotion.Open.spec() })
+}

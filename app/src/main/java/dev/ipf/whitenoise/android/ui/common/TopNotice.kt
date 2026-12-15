@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.ui.common
 
 import android.content.Context
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -185,6 +187,17 @@ internal fun rememberTopNoticeSlot(overlayInformation: Boolean = false): TopNoti
     }
 }
 
+private const val SNACKBAR_RESIZE_MILLIS = 160
+
+/** Move the screen with a lone snackbar. Keep inline notices and retained errors at their full height. */
+@Composable
+private fun Modifier.animateSnackbarHeight(enabled: Boolean): Modifier =
+    if (enabled && rememberSystemAnimationsEnabled()) {
+        animateContentSize(tween(SNACKBAR_RESIZE_MILLIS))
+    } else {
+        this
+    }
+
 /** Measures actionable/status notices and layers a compact confirmation above the destination. */
 @Composable
 @Suppress("FunctionNaming")
@@ -202,29 +215,37 @@ internal fun TopNoticeRegion(
     val inlineNotice = shown?.takeUnless { it.rendersAsAnchoredOverlay(slot.overlayInformation, context) }
     val overlayNotice = shown?.takeIf { it.rendersAsAnchoredOverlay(slot.overlayInformation, context) }
     val partialNotice = slot.partialNotice(scope)
-    val hasMeasuredNotice = inlineNotice != null || partialNotice != null || snackbarHostState != null
+    val hasInlineNotice = inlineNotice != null || partialNotice != null
+    val hasMeasuredNotice = hasInlineNotice || snackbarHostState != null
     val bubbleNeedsInset = confirmationNeedsStatusInset && !hasMeasuredNotice
     Column(modifier.fillMaxWidth().zIndex(1f)) {
-        if (hasMeasuredNotice) {
-            Column(
+        val content =
+            if (hasMeasuredNotice) {
                 Modifier
-                    .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                     .heightIn(max = topNoticeMaxHeight())
                     .fadingVerticalScroll(rememberScrollState())
-                    .testTag(TOP_NOTICE_REGION_TAG),
-            ) {
-                listOfNotNull(partialNotice, inlineNotice).forEach {
-                    val tag =
-                        if (it.conversation == null) GLOBAL_TRANSIENT_NOTICE_TAG else CONVERSATION_TRANSIENT_NOTICE_TAG
-                    InlineConfirmationNotice(
-                        notice = it,
-                        onDismiss = if (it.kind == TransientNoticeKind.Partial) ({ slot.dismiss(it) }) else null,
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag(tag),
-                    )
-                }
-                snackbarHostState?.let { WhiteNoiseSnackbarHost(it) }
+                    .testTag(TOP_NOTICE_REGION_TAG)
+            } else {
+                Modifier
             }
+        // Keep the empty column to animate the space back without retaining dismissed actions.
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .animateSnackbarHeight(enabled = !hasInlineNotice && slot.snackbarHostState != null)
+                .then(content),
+        ) {
+            listOfNotNull(partialNotice, inlineNotice).forEach {
+                val tag =
+                    if (it.conversation == null) GLOBAL_TRANSIENT_NOTICE_TAG else CONVERSATION_TRANSIENT_NOTICE_TAG
+                InlineConfirmationNotice(
+                    notice = it,
+                    onDismiss = if (it.kind == TransientNoticeKind.Partial) ({ slot.dismiss(it) }) else null,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag(tag),
+                )
+            }
+            snackbarHostState?.let { WhiteNoiseSnackbarHost(it) }
         }
         // Anchor below measured feedback so the bubble never covers its actions.
         key(scope) {

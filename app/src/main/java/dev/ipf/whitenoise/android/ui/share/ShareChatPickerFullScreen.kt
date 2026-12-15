@@ -179,7 +179,7 @@ private fun ShareChatPickerScaffold(
                     folders = folders,
                     filter = filter,
                     listState = listState,
-                    modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
+                    padding = padding,
                 )
             }
         }
@@ -260,7 +260,7 @@ private fun ShareChatPickerContent(
     folders: List<Pair<ChatFolder, List<String>>>,
     filter: DestinationFolderFilterState,
     listState: LazyListState,
-    modifier: Modifier = Modifier,
+    padding: PaddingValues,
 ) {
     val folderComplete =
         pickerState.targetsComplete &&
@@ -271,7 +271,8 @@ private fun ShareChatPickerContent(
                 filter.folderId,
                 folders,
             )
-    BoxWithConstraints(modifier) {
+    // Choose the header layout before the footer's IME padding reduces the scrollable viewport.
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         val compactHeight = maxHeight < 480.dp
         val horizontalFilters = compactHeight && maxWidth >= 600.dp
         val selectedAccount = pickerState.selectedAccount
@@ -280,10 +281,9 @@ private fun ShareChatPickerContent(
             filteredTargets = filteredTargets,
             browsingFiltered = filter.folderId != null || filter.reviewingSelected,
             targetsComplete = folderComplete,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
             listState = listState,
         ) {
-            // Keep focused search in the same scrolling header as IME height changes.
             Column(
                 modifier = Modifier.padding(bottom = if (compactHeight) 8.dp else 12.dp),
                 verticalArrangement = Arrangement.spacedBy(if (compactHeight) 8.dp else 12.dp),

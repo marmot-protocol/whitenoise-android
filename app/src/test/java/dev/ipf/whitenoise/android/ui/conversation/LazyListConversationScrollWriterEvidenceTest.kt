@@ -9,8 +9,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -93,6 +95,75 @@ internal class LazyListConversationScrollWriterEvidenceTest {
             assertFalse(fixture.listState.canScrollBackward)
             assertFalse("The direction change discarded the newest row", disposed.get())
             assertEquals(listOf(scrollEvidence(true, 0, 0)), evidence.writes)
+        }
+    }
+
+    /** A quote and return about a screen apart must show intermediate rows in both directions. */
+    @Test
+    fun shortTextWindowsAnimateToTheOriginalAndBackWithoutPrepositioning() {
+        val evidence = RecordingEvidence()
+        val seen = CopyOnWriteArrayList<Int>()
+        lateinit var fixture: WriterFixture
+        composeRule.setContent {
+            val (state, cache) = rememberConversationListState(0, 0)
+            val writer = remember(state, cache) { LazyListConversationScrollWriter(state, evidence, cache) }
+            fixture = WriterFixture(state, writer, rememberCoroutineScope(), evidence)
+            LaunchedEffect(state) {
+                snapshotFlow { state.firstVisibleItemIndex }.collect { seen += it }
+            }
+            LazyColumn(state = state, reverseLayout = true, modifier = Modifier.height(360.dp)) {
+                items(48, key = { it }) { index ->
+                    Text("Message $index", Modifier.fillMaxWidth().height(24.dp))
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        fixture.assertNotVisible(27)
+        val coordinator = ConversationScrollCoordinator(fixture.writer)
+        fixture.runWriterCommand {
+            coordinator.programmaticJump("quote", ConversationScrollReason.Reply) {
+                animateScrollToItem(27, -168)
+            }
+        }
+        composeRule.runOnIdle {
+            assertEquals(
+                168,
+                fixture.listState.layoutInfo.visibleItemsInfo
+                    .single { it.index == 27 }
+                    .offset,
+            )
+            assertTrue("Quote replaced a full viewport in one draw: $seen", seen.any { it in 1..14 })
+            seen.clear()
+        }
+        fixture.runWriterCommand { coordinator.jumpToNewest(0) }
+        composeRule.runOnIdle {
+            assertFalse(fixture.listState.canScrollBackward)
+            assertTrue("Return replaced a full viewport in one draw: $seen", seen.any { it in 6..18 })
+            assertEquals(listOf(scrollEvidence(true, 27, -168), scrollEvidence(true, 0, 0)), evidence.writes)
+        }
+    }
+
+    /** Deep history keeps the existing single snap to newest, even with many visible rows. */
+    @Test
+    fun returningAcrossManyWindowsStillSnaps() {
+        val evidence = RecordingEvidence()
+        lateinit var fixture: WriterFixture
+        composeRule.setContent {
+            val state = rememberLazyListState(initialFirstVisibleItemIndex = 64)
+            val writer = remember(state) { LazyListConversationScrollWriter(state, evidence) }
+            fixture = WriterFixture(state, writer, rememberCoroutineScope(), evidence)
+            LazyColumn(state = state, reverseLayout = true, modifier = Modifier.height(360.dp)) {
+                items(100, key = { it }) { index ->
+                    Text("Message $index", Modifier.fillMaxWidth().height(24.dp))
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        fixture.assertNotVisible(0)
+        fixture.runWriterCommand { ConversationScrollCoordinator(writer).jumpToNewest(0) }
+        composeRule.runOnIdle {
+            assertFalse(fixture.listState.canScrollBackward)
+            assertEquals(listOf(scrollEvidence(false, 0, 0)), evidence.writes)
         }
     }
 

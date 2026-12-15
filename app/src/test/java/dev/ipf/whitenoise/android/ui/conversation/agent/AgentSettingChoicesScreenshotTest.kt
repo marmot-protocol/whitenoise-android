@@ -5,8 +5,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -14,11 +16,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
+import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
 import dev.ipf.whitenoise.android.core.agent.parseAgentSetting
+import dev.ipf.whitenoise.android.ui.conversation.LocalConversationMotionEnabled
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -92,6 +97,69 @@ class AgentSettingChoicesScreenshotTest : ShotsComposeV2Test() {
         capture("details_permissions")
         composeRule.onNodeWithText("plan").performClick()
         assertEquals(listOf(AgentRequest.Set("permission_mode", "plan", "Permission mode · plan")), sent)
+    }
+
+    /** The sheet grows and shrinks over several frames and a closing option cannot send a second request. */
+    @Test fun modelChoicesChangeHeightGraduallyAndStopAcceptingInputOnClose() {
+        val sent = mutableListOf<AgentRequest>()
+        renderModel(motion = true, sent = sent)
+        val setting = composeRule.onNodeWithTag("model-setting")
+        val closed = setting.fetchSemanticsNode().size.height
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.onNodeWithText("Model").performClick()
+            composeRule.mainClock.advanceTimeBy(80)
+            val entering = setting.fetchSemanticsNode().size.height
+            composeRule.mainClock.advanceTimeBy(320)
+            val open = setting.fetchSemanticsNode().size.height
+            assertTrue("$closed < $entering < $open", entering > closed && entering < open)
+            val deep = composeRule.onNodeWithText("Deep")
+            val retry = checkNotNull(deep.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            deep.performClick()
+            composeRule.mainClock.advanceTimeBy(80)
+            val leaving = setting.fetchSemanticsNode().size.height
+            assertTrue("$closed < $leaving < $open", leaving > closed && leaving < open)
+            composeRule.onNodeWithText("Deep").assertDoesNotExist()
+            composeRule.onNodeWithText("Deep", useUnmergedTree = true).assertExists()
+            composeRule.runOnIdle { retry() }
+            composeRule.mainClock.advanceTimeBy(320)
+            assertEquals(closed, setting.fetchSemanticsNode().size.height)
+            assertEquals(listOf(AgentRequest.Set("model", "Deep", "Model · Deep")), sent)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    /** Disabling motion removes the outgoing choices on the first frame. */
+    @Test fun modelChoicesLeaveImmediatelyWithMotionDisabled() {
+        renderModel(motion = false, sent = mutableListOf())
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.onNodeWithText("Model").performClick()
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.onNodeWithText("Deep").assertExists()
+            composeRule.onNodeWithText("Model").performClick()
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.onNodeWithText("Deep", useUnmergedTree = true).assertDoesNotExist()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    /** Render the setting used by both the session in Activity and the Agent details sheet. */
+    private fun renderModel(
+        motion: Boolean,
+        sent: MutableList<AgentRequest>,
+    ) {
+        val model = AgentSessionSetting("model", "Model", "Fast", options = listOf("Fast", "Deep"))
+        render {
+            CompositionLocalProvider(LocalConversationMotionEnabled provides motion) {
+                Column(Modifier.testTag("model-setting")) {
+                    AgentSessionSettingControl(model, AgentItemActions("Atlas", true, onSend = { sent += it }))
+                }
+            }
+        }
+        composeRule.waitForIdle()
     }
 
     /** Captures an agent's page of the composer menu with every changeable setting. */

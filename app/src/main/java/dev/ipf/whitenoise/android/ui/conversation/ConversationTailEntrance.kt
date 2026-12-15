@@ -18,6 +18,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
@@ -378,10 +379,16 @@ private class ConversationTailEntranceNode(
     }
 }
 
+/** Older headers follow the messages but cannot start an entrance or be claimed as a send destination. */
+internal fun Modifier.conversationTailHeaderMotion(
+    entrance: ConversationTailEntrance,
+    claimedPresentationId: () -> String?,
+): Modifier = graphicsLayer(block = shiftLayer(entrance, itemId = null, claimedPresentationId = claimedPresentationId))
+
 /** Draws one row at the entrance shift, or in its own slot while its send flight claims or has just released it. */
 private fun shiftLayer(
     entrance: ConversationTailEntrance,
-    itemId: String,
+    itemId: String?,
     claimedPresentationId: () -> String?,
 ): GraphicsLayerScope.() -> Unit =
     {

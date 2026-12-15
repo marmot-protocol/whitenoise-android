@@ -4,6 +4,7 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -48,6 +49,7 @@ import dev.ipf.whitenoise.android.core.agent.isOpenSubagentTask
 import dev.ipf.whitenoise.android.ui.common.APP_MOTION_CLOSE_MILLIS
 import dev.ipf.whitenoise.android.ui.common.AppMotionOpenEasing
 import dev.ipf.whitenoise.android.ui.common.DisclosureChevron
+import dev.ipf.whitenoise.android.ui.common.pageInputGuard
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationMotionEnabled
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -72,12 +74,12 @@ internal fun AgentActivityLine(
     // An open line stays closable even if its label fits again after recreation or an update.
     val expandable = agentActivityExpandable(item, labelClipped) || expanded
     // An open warning or error reads in full below, so its preview leaves the line, as a failed turn's does.
-    val preview = !(expanded && agentDiagnosticCopyText(item) != null)
+    val details = rememberAgentDisclosure(item.rowId, expanded)
+    val preview = item.showPreview(expanded, details)
     val title = agentActivityTitle(item).let { if (preview) it else agentDiagnosticTitle(item, it) }
     // An error the agent will retry is still in progress, so only a final one reads as a failure.
     val retrying = (item.body as? AgentItemBody.Error)?.willRetry == true
     val failed = !retrying && (item.state == AgentItemState.Failed || item.body is AgentItemBody.Error)
-    val motionEnabled = rememberConversationMotionEnabled()
     Column(modifier.fillMaxWidth()) {
         Row(
             modifier =
@@ -111,7 +113,7 @@ internal fun AgentActivityLine(
         if (stop?.noResponse == true) {
             Box(Modifier.padding(start = AgentLineTextInset)) { AgentRequestStatusLabel(stop) }
         }
-        AgentActivityDetailsReveal(item, expanded, motionEnabled)
+        AgentActivityDetailsReveal(expanded, details) { AgentActivityDetails(item, it.then(AgentDetailsPadding)) }
     }
 }
 
@@ -152,23 +154,33 @@ internal fun Modifier.agentDisclosure(
         .semantics { stateDescription = state }
 }
 
-/** Expands and collapses activity details in sync with [DisclosureChevron], with a reduced-motion fallback. */
+/** Keep a collapsed diagnostic out of the header until its full text has faded. */
+private fun AgentItem.showPreview(
+    expanded: Boolean,
+    details: MutableTransitionState<Boolean>?,
+): Boolean = (!expanded && details?.isIdle != false) || agentDiagnosticCopyText(this) == null
+
+/** The header can restore its preview once the last visible details have left, including on a reversal. */
+@Composable
+internal fun rememberAgentDisclosure(
+    id: String,
+    expanded: Boolean,
+): MutableTransitionState<Boolean>? {
+    if (!rememberConversationMotionEnabled()) return null
+    return remember(id) { MutableTransitionState(expanded) }.apply { targetState = expanded }
+}
+
+/** Reveal one body in sync with [DisclosureChevron]. The outgoing controls become inert immediately. */
 @Composable
 internal fun AgentActivityDetailsReveal(
-    item: AgentItem,
     expanded: Boolean,
-    motionEnabled: Boolean,
+    visibility: MutableTransitionState<Boolean>?,
+    content: @Composable (Modifier) -> Unit,
 ) {
-    // Details start under the title: the line inset, its icon and the gap after it.
-    val detailsModifier =
-        Modifier.padding(
-            start = AgentLineTextInset,
-            top = Dimens.spaceXxs,
-            bottom = WhiteNoiseSpacing.Related,
-        )
-    if (motionEnabled) {
+    if (visibility != null) {
         AnimatedVisibility(
-            visible = expanded,
+            visibleState = visibility,
+            modifier = Modifier.pageInputGuard(expanded),
             enter =
                 expandVertically(
                     animationSpec = tween(APP_MOTION_CLOSE_MILLIS, easing = AppMotionOpenEasing),
@@ -180,15 +192,10 @@ internal fun AgentActivityDetailsReveal(
                     shrinkTowards = Alignment.Top,
                 ) + fadeOut(tween(APP_MOTION_CLOSE_MILLIS, easing = AppMotionOpenEasing)),
         ) {
-            AgentActivityDetails(
-                item,
-                Modifier
-                    .animateContentSize(tween(APP_MOTION_CLOSE_MILLIS, easing = AppMotionOpenEasing))
-                    .then(detailsModifier),
-            )
+            content(Modifier.animateContentSize(tween(APP_MOTION_CLOSE_MILLIS, easing = AppMotionOpenEasing)))
         }
     } else if (expanded) {
-        AgentActivityDetails(item, detailsModifier)
+        content(Modifier)
     }
 }
 
@@ -273,3 +280,7 @@ private val AgentLineMinHeight = 32.dp
 private val AgentLineIconSize = 16.dp
 private val AgentLineTextInset = Dimens.spaceXs + AgentLineIconSize + WhiteNoiseSpacing.Related
 private val AgentTappableLineMinHeight = 48.dp
+
+/** Align expanded prose with the title in both activity and turn headers. */
+internal val AgentDetailsPadding =
+    Modifier.padding(start = AgentLineTextInset, top = Dimens.spaceXxs, bottom = WhiteNoiseSpacing.Related)

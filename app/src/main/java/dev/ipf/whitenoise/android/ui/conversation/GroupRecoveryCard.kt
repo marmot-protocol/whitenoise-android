@@ -59,6 +59,7 @@ internal fun EmptyConversationRecoveryContent(
 internal fun ConversationGroupRecoveryCard(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
+    modifier: Modifier = Modifier,
 ) {
     GroupRecoveryCard(
         status = controller.groupRecoveryStatus,
@@ -89,6 +90,7 @@ internal fun ConversationGroupRecoveryCard(
                 dismissFailure = controller.groupCommitRefusal.dismissFailure,
             ),
         onDismissCommitRefusal = { appState.launchMutation { controller.dismissGroupCommitRefusal() } },
+        modifier = modifier,
     )
 }
 

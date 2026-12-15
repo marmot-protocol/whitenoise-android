@@ -255,6 +255,7 @@ class ConversationTailEntranceTest {
     private fun setTailContent(
         harness: TailHarness,
         composerPadding: Dp = 0.dp,
+        showHeader: Boolean = false,
     ) {
         composeRule.setContent {
             harness.listState = rememberLazyListState()
@@ -293,6 +294,17 @@ class ConversationTailEntranceTest {
                         Text(id, color = Color.White)
                     }
                 }
+                if (showHeader) {
+                    item(key = HEADER_TAG) {
+                        Box(
+                            Modifier
+                                .conversationTailHeaderMotion(harness.entrance, claim)
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .testTag(HEADER_TAG),
+                        )
+                    }
+                }
             }
         }
     }
@@ -300,19 +312,22 @@ class ConversationTailEntranceTest {
     @Test
     fun retiredSendClaimSettlesItsNeighboursWithoutPaintOverlap() {
         val harness = TailHarness()
-        setTailContent(harness)
+        setTailContent(harness, showHeader = true)
         composeRule.mainClock.autoAdvance = false
         composeRule.waitForIdle()
+        val headerGap = seenTop("m1") - seenTop(HEADER_TAG)
         appendTailRow(harness, "m4", claimed = true)
         val claimedTop = seenTop("m4")
         repeat(2) { composeRule.mainClock.advanceTimeByFrame() }
         assertTrue("claim release must happen during the real tail shift", harness.entrance.shiftPx > 0f)
+        assertEquals("the header follows during a claim", headerGap, seenTop("m1") - seenTop(HEADER_TAG), 1f)
         val aboveBeforeRelease = seenTop("m3")
         composeRule.runOnIdle { harness.claimedId = null }
         composeRule.mainClock.advanceTimeByFrame()
         assertTrue("the retirement precedes the natural tail curve end", harness.entrance.shiftPx > 0f)
         assertEquals("the previously claimed row stays in its canonical slot", claimedTop, seenTop("m4"), 1f)
         assertTrue("the row above advances to its final slot", seenTop("m3") < aboveBeforeRelease)
+        assertEquals("the header settles with its row", headerGap, seenTop("m1") - seenTop(HEADER_TAG), 1f)
         assertTrue(
             "visible whole rows cannot overlap after the claimed ink retires",
             seenTop("m3") + rowHeightPx <= seenTop("m4") + 1f,
@@ -514,6 +529,7 @@ class ConversationTailEntranceTest {
 
     private companion object {
         const val LIST_TAG = "tail-entrance-list"
+        const val HEADER_TAG = "tail-entrance-header"
         val ENTERING = Color(0xFF2E7D32)
         val RESTING = Color(0xFF37474F)
         const val CAPTURED_FRAME = 4
