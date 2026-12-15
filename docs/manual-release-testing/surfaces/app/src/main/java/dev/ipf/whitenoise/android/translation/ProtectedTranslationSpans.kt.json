@@ -4,7 +4,7 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Mentions, links, code and emoji shortcodes survive translation unchanged",
+        "surface": "Mentions, links, code, emoji shortcodes, and nsec1/ncryptsec1 secrets stay masked before translation IPC",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ProtectedTranslationSpans.kt",
         "anchor": "internal suspend fun translateKeepingProtectedSpans(",
         "test_ids": [

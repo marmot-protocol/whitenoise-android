@@ -396,7 +396,7 @@
     <string name="profile_name_from_profile">Nimi (profiilista): %1$s</string>
     <string name="profile_nickname_and_notes">Lempinimi ja muistiinpanot</string>
     <string name="profile_add_nickname_and_notes">Lisää lempinimi ja muistiinpanot</string>
-    <string name="profile_contact_name_hint">Nimi</string>
+    <string name="profile_contact_name_hint">Lempinimi</string>
     <string name="profile_contact_notes_hint">Muistiinpanot</string>
     <string name="profile_contact_editor_private_hint">Lempinimet tallennetaan tälle profiilille tällä laitteella. Ne voivat näkyä Androidin ilmoituksissa myös silloin, kun ilmoitukset peilataan pariksi liitetyille laitteille. Muistiinpanot pysyvät tällä laitteella ja näkyvät vain sinulle. Tyhjennä lempinimi, niin profiilinimi näytetään taas. Lempinimi voi olla enintään 80 merkkiä pitkä.</string>
     <string name="dismiss">Ohita</string>
@@ -1451,6 +1451,7 @@
     <string name="media_tap_to_retry">Yritä uudelleen napauttamalla</string>
     <string name="media_too_large_to_preview">Liian suuri esikatseltavaksi</string>
     <string name="media_too_large_to_preview_hint">Tallenna tai jaa tämä kuva, niin voit katsoa sitä toisella sovelluksella</string>
+    <string name="media_animation_preview_limit_hint">Ylittää automaattisen esikatselun rajan. Toista kerran tässä tai tallenna katsoaksesi sitä toisella sovelluksella.</string>
     <string name="media_tap_to_download">Lataa napauttamalla</string>
     <string name="media_preparing_download">Valmistellaan latausta</string>
     <string name="media_preparing_attachment">Valmistellaan liitettä</string>
@@ -3095,6 +3096,7 @@
         <item quantity="other">%1$d ryhmää</item>
     </plurals>
     <string name="profile_contact_settings_title">Yhteystiedon asetukset</string>
+    <string name="profile_contact_settings_subtitle">Ilmoitukset, lempinimi ja muistiinpanot</string>
     <string name="document_save_cancelled">Tallennus peruttu</string>
     <string name="document_save_folder_unavailable">Tallennettu kansio ei ole enää käytettävissä. Valitse toinen kohde.</string>
 </resources>

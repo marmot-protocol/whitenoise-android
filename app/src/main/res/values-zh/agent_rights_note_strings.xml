@@ -10,4 +10,6 @@
     <plurals name="agent_prompt_restricted">
         <item quantity="other">只有 %1$s 可以向 %2$s 发送指令</item>
     </plurals>
+    <!-- Shown for an agent when it lists no member who may prompt it. %1$s is the agent. -->
+    <string name="agent_prompt_nobody">此处无人可以向 %1$s 发送指令</string>
 </resources>

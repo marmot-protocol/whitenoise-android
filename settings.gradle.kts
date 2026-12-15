@@ -1,5 +1,20 @@
 pluginManagement {
     repositories {
+        // Only the Plugin Portal publishes these two plugins. Without this route, every cold build first asks both
+        // Maven Central copies for them. When Central rate-limits the runner, the six 429 retries from gradle.properties
+        // run out and Gradle reports the plugin "not found", although the portal would have served it.
+        exclusiveContent {
+            forRepository { gradlePluginPortal() }
+            filter {
+                includeModule(
+                    "org.gradle.toolchains.foojay-resolver-convention",
+                    "org.gradle.toolchains.foojay-resolver-convention.gradle.plugin",
+                )
+                includeModule("org.gradle.toolchains", "foojay-resolver")
+                includeModule("org.jlleitschuh.gradle.ktlint", "org.jlleitschuh.gradle.ktlint.gradle.plugin")
+                includeModule("org.jlleitschuh.gradle", "ktlint-gradle")
+            }
+        }
         google {
             content {
                 includeGroupByRegex("com\\.android.*")
@@ -10,8 +25,19 @@ pluginManagement {
         // Google's byte-for-byte copy of Maven Central, tried first. Shared CI runners hit Central's per-address
         // limit whenever an artifact is not cached yet — HTTP 429, then 403 — and the build fails. Strict checksum
         // verification covers every repository, and Central stays the fallback for anything not yet synced.
-        maven("https://maven-central.storage-download.googleapis.com/maven2/") { name = "GoogleMavenCentralMirror" }
-        mavenCentral()
+        // Skip Central for the ktlint marker and implementation published through the Gradle Plugin Portal.
+        val ktlintPortalModules =
+            mapOf(
+                "org.jlleitschuh.gradle.ktlint" to "org.jlleitschuh.gradle.ktlint.gradle.plugin",
+                "org.jlleitschuh.gradle" to "ktlint-gradle",
+            )
+        maven("https://maven-central.storage-download.googleapis.com/maven2/") {
+            name = "GoogleMavenCentralMirror"
+            content { ktlintPortalModules.forEach { (group, module) -> excludeModule(group, module) } }
+        }
+        mavenCentral {
+            content { ktlintPortalModules.forEach { (group, module) -> excludeModule(group, module) } }
+        }
         gradlePluginPortal {
             content {
                 // These portal markers differ from the reviewed Maven Central POMs.

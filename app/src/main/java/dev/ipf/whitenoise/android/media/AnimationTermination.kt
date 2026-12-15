@@ -7,6 +7,7 @@ internal enum class AnimationTermination {
     WorkerLostUnknown,
     CodecRejected,
     ProtocolRejected,
+    PlaybackCompleted,
     OwnerClosed,
 }
 

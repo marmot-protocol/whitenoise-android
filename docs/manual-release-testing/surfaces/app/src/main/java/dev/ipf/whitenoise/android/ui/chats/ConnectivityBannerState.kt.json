@@ -38,6 +38,14 @@
         "test_ids": [
           "CHL-030"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ConnectivityBannerState.kt",
+        "surface": "Separate monotonic banner transition recording",
+        "anchor": "appState.recoveryDiagnostics.recordBannerState(",
+        "test_ids": [
+          "CHL-030"
+        ]
       }
     ]
   },

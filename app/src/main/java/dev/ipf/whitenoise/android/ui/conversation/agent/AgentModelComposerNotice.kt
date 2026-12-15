@@ -26,6 +26,7 @@ import dev.ipf.whitenoise.android.core.agent.addressedToAgent
 import dev.ipf.whitenoise.android.state.AgentModelChange
 import dev.ipf.whitenoise.android.state.AgentModelChangeStatus
 import dev.ipf.whitenoise.android.state.AgentModelSession
+import dev.ipf.whitenoise.android.state.AgentRequestProgress
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.answersUnaddressed
 import dev.ipf.whitenoise.android.state.mayMentionAgent
@@ -75,9 +76,21 @@ internal fun rememberComposerModelSessions(controller: ConversationController): 
     return rememberAgentSelectorReads(triggers, agents, choices to controller.timeline) { agent ->
         val change = progress.modelChange(agent)
         controller.appState.readAgentSelectorSession(account, group, agent)?.also { read ->
-            if (change != null) progress.observeModelSession(change, read.modelSession())
+            if (change != null) progress.observeSelectorSession(change, read)
         }
     }
+}
+
+/** An off-screen session can carry the receipt, even when the visible rows contain only newer messages. */
+internal fun AgentRequestProgress.observeSelectorSession(
+    change: AgentModelChange,
+    read: AgentSelectorRead,
+    now: Long = SystemClock.elapsedRealtime(),
+) {
+    val agent = change.target.agent
+    if (modelChange(agent) != change) return
+    read.settlementRow?.let { reconcile(sequenceOf(it)) }
+    modelChange(agent)?.let { observeModelSession(it, read.modelSession(), now) }
 }
 
 /** Builds the model session from an open selector read, or null when it is incomplete. */

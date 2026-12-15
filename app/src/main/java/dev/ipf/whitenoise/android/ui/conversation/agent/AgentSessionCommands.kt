@@ -20,9 +20,10 @@ import dev.ipf.whitenoise.android.ui.conversation.rememberTimelineDerived
 
 /**
  * The slash commands of each agent that has worked in this chat, read from the agent's latest session item. Agents
- * are the senders of agent items seen in the loaded timeline; their sessions are read from MDK, as the activity sheet
- * reads them, again whenever a session row in the loaded timeline changes. Keep known agents with no commands so
- * the composer can distinguish a draft addressed to one of them from a draft addressed to a person.
+ * are the senders of agent items seen in the loaded timeline and the roster's known agents; their sessions are read
+ * from MDK, as the activity sheet reads them, again whenever a session row in the loaded timeline changes. A failed
+ * read keeps the previous commands and is retried. Keep known agents with no commands so the composer can distinguish
+ * a draft addressed to one of them from a draft addressed to a person.
  */
 @Composable
 internal fun rememberAgentCommandSets(controller: ConversationController): List<AgentCommandSet> {
@@ -45,7 +46,8 @@ internal fun rememberAgentCommandSets(controller: ConversationController): List<
         }
     val account = controller.conversationAccountRef
     val blocks = controller.appState.runtimeMirrors.blocks
-    val seenAgents = agents + windowAgents
+    val rosterAgents = rememberRosterAgents(controller)
+    val seenAgents = (agents + windowAgents + rosterAgents).distinctBy { it.lowercase() }
     val allowedAgents = seenAgents.filterNot { blocks.isBlockedOrUnresolved(account, it) }.toSet()
     val group = controller.group.groupIdHex
     var read by remember(controller, account, group) { mutableStateOf(emptyMap<String, List<AgentSessionCommand>>()) }
@@ -54,15 +56,18 @@ internal fun rememberAgentCommandSets(controller: ConversationController): List<
             read = emptyMap()
             return@LaunchedEffect
         }
-        runCatchingCancellable {
-            controller.appState.marmotIo {
-                allowedAgents.associateWith { agent ->
-                    val record = latestAgentSession(account, group, agent) ?: return@associateWith emptyList()
-                    val item = AgentItemReader.read(TimelineProjector.toAppMessageRecord(record), record)
-                    (item?.body as? AgentItemBody.Session)?.commands.orEmpty()
-                }
+        read =
+            readUntilSuccess {
+                runCatchingCancellable {
+                    controller.appState.marmotIo {
+                        allowedAgents.associateWith { agent ->
+                            val record = latestAgentSession(account, group, agent) ?: return@associateWith emptyList()
+                            val item = AgentItemReader.read(TimelineProjector.toAppMessageRecord(record), record)
+                            (item?.body as? AgentItemBody.Session)?.commands.orEmpty()
+                        }
+                    }
+                }.getOrNull()
             }
-        }.onSuccess { read = it }
     }
     // A group command reaches the agent through its mention, so an agent that has left offers none.
     val memberIds =

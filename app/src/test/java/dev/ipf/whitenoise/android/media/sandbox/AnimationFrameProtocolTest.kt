@@ -160,7 +160,7 @@ class AnimationFrameProtocolTest {
                 }
             }
         val status = AnimationStatusInfo(42, AnimationFrameProtocol.CODEC_REJECTED, true, false, false)
-        for (reason in listOf(Int.MIN_VALUE, -1, 0, 2, Int.MAX_VALUE)) {
+        for (reason in listOf(Int.MIN_VALUE, -1, 0, 3, Int.MAX_VALUE)) {
             assertThrows(IllegalArgumentException::class.java) {
                 writeAnimationStatus(receiver, status.copy(reason = reason))
             }
@@ -189,6 +189,9 @@ class AnimationFrameProtocolTest {
             }
         writeAnimationStatus(receiver, status)
         assertEquals(status, received)
+        val completed = status.copy(reason = AnimationFrameProtocol.PLAYBACK_COMPLETED)
+        writeAnimationStatus(receiver, completed)
+        assertEquals(completed, received)
         for (variant in 0..4) {
             val parcel = Parcel.obtain()
             try {
