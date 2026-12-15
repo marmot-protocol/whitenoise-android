@@ -9,7 +9,7 @@ class MediaThumbnailCacheBudgetTest {
     /** A sixteenth of RAM between the floor and the ceiling. */
     @Test
     fun midRangeDevicesGetASixteenthOfTheirMemory() {
-        assertEquals(128L * MIB, mediaThumbnailCacheBudget(2L * GIB, lowRam = false))
+        assertEquals(64L * MIB, mediaThumbnailCacheBudget(1L * GIB, lowRam = false))
     }
 
     /** Small devices keep the former fixed budget, and large ones stop at the ceiling. */
@@ -17,6 +17,14 @@ class MediaThumbnailCacheBudgetTest {
     fun budgetStaysWithinItsFloorAndCeiling() {
         assertEquals(MEDIA_THUMBNAIL_CACHE_MIN_BYTES, mediaThumbnailCacheBudget(512L * MIB, lowRam = false))
         assertEquals(MEDIA_THUMBNAIL_CACHE_MAX_BYTES, mediaThumbnailCacheBudget(8L * GIB, lowRam = false))
+    }
+
+    /** A phone with a few GiB of RAM decodes at most 96 MiB of thumbnails, which reload from disk past that. */
+    @Test
+    fun commonPhonesStopAtTheCeiling() {
+        assertEquals(96L * MIB, MEDIA_THUMBNAIL_CACHE_MAX_BYTES)
+        assertEquals(MEDIA_THUMBNAIL_CACHE_MAX_BYTES, mediaThumbnailCacheBudget(4L * GIB, lowRam = false))
+        assertEquals(MEDIA_THUMBNAIL_CACHE_MAX_BYTES, mediaThumbnailCacheBudget(6L * GIB, lowRam = false))
     }
 
     /** A device Android reports as low-RAM keeps the floor whatever its total memory. */

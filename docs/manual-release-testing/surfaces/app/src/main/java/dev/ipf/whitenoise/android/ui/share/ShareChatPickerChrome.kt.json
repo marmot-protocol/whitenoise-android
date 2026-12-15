@@ -43,6 +43,44 @@
         "test_ids": [
           "SYS-001"
         ]
+      },
+      {
+        "surface": "Measured emoji-set route motion",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/share/ShareChatPickerChrome.kt",
+        "anchor": "rememberSettingsRouteClick",
+        "test_ids": [
+          "FLD-001",
+          "SYS-004",
+          "PRO-008"
+        ]
+      },
+      {
+        "surface": "Share picker Close on the shared top bar",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/share/ShareChatPickerChrome.kt",
+        "anchor": "navigation = WhiteNoiseTopBarNavigation.Close",
+        "test_ids": [
+          "SYS-001",
+          "SYS-004"
+        ]
+      },
+      {
+        "surface": "ShareChatPickerTopBar",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/share/ShareChatPickerChrome.kt",
+        "anchor": "fun ShareChatPickerTopBar(",
+        "test_ids": [
+          "SYS-001",
+          "SYS-004"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Open a shared emoji set link",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/share/ShareChatPickerChrome.kt",
+        "anchor": "R.string.emoji_sets_open",
+        "test_ids": [
+          "SET-051"
+        ]
       }
     ]
   },

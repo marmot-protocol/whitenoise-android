@@ -36,12 +36,12 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.ReactionTally
+import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.FollowedPersonAvatarFrame
-import dev.ipf.whitenoise.android.ui.common.rememberDurableAvatar
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionPillRow
 import kotlin.math.roundToInt
@@ -66,20 +66,10 @@ internal fun RowScope.ConversationMessageSenderAvatarSlot(
         showSenderAvatar = showSenderAvatar,
         title = appState.displayName(sender),
         seed = sender,
-        pictureUrl = appState.contactAvatarSource(sender),
+        pictureUrl = appState.contactAvatarSource(sender, controller.boundAccountRef),
         picture =
             if (showSenderAvatar) {
-                rememberDurableAvatar(
-                    appState,
-                    controller.window.frame
-                        ?.identities
-                        ?.get(sender)
-                        ?.avatarAsset,
-                    domain =
-                        dev.ipf.whitenoise.android.media.MediaTrustDomain
-                            .publicProfiles(controller.boundAccountRef),
-                    acquireMissing = allowRemoteFetch,
-                )
+                rememberConversationSenderAvatarPicture(sender, controller, appState, allowRemoteFetch)
             } else {
                 null
             },
@@ -87,6 +77,7 @@ internal fun RowScope.ConversationMessageSenderAvatarSlot(
         alignToBubbleBottom = alignToBubbleBottom,
         rowOwnsSemantics = rowOwnsSemantics,
         allowRemoteFetch = allowRemoteFetch,
+        pictureDomain = MediaTrustDomain.publicProfiles(controller.boundAccountRef),
         onClick = onClick,
     )
 }
@@ -107,6 +98,7 @@ internal fun RowScope.MessageSenderAvatarSlot(
     // The merged message row offers Open profile instead of a separate avatar stop (#3603).
     rowOwnsSemantics: Boolean = false,
     allowRemoteFetch: Boolean = true,
+    pictureDomain: MediaTrustDomain = AvatarImageLoader.publicProfiles(),
 ) {
     val avatarAlignment =
         if (alignToBubbleBottom) {
@@ -134,14 +126,9 @@ internal fun RowScope.MessageSenderAvatarSlot(
                         title = title,
                         seed = seed,
                         size = 30.dp,
-                        pictureUrl =
-                            pictureUrl.takeIf {
-                                picture == null ||
-                                    dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
-                                        .isPrivate(it)
-                            },
+                        pictureUrl = senderAvatarPictureUrl(pictureUrl, picture),
                         picture = picture,
-                        pictureDomain = AvatarImageLoader.publicProfiles(),
+                        pictureDomain = pictureDomain,
                         allowRemoteFetch = allowRemoteFetch,
                     )
                 }

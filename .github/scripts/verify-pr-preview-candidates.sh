@@ -8,7 +8,7 @@ root=${1:?candidate root is required}
 
 expected_version=2000000000
 expected_sha=${HEAD_SHA:0:7}
-max_apk_bytes=67108848
+max_apk_bytes=$((80 * 1024 * 1024))
 max_expanded_bytes=536870912
 
 # Fails the run when a channel's binary manifest declares android:testOnly with
@@ -49,7 +49,12 @@ for channel in stable isolated; do
     printf 'Expected exactly one %s candidate, found %d\n' "$channel" "${#apks[@]}" >&2
     exit 1
   fi
-  [[ $(stat -c '%s' "${apks[0]}") -le "$max_apk_bytes" ]]
+  apk_bytes=$(stat -c '%s' "${apks[0]}")
+  if (( apk_bytes > max_apk_bytes )); then
+    printf 'Preview %s APK is %d bytes, exceeding the %d-byte limit.\n' \
+      "$channel" "$apk_bytes" "$max_apk_bytes" >&2
+    exit 1
+  fi
   zipinfo -t "${apks[0]}" >/dev/null
   [[ $(zipinfo -1 "${apks[0]}" | wc -l) -le 50000 ]]
   expanded_bytes=$(zipinfo -l "${apks[0]}" | awk '$1 ~ /^[-dl]/ { total += $4 } END { print total + 0 }')

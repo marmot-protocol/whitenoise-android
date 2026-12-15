@@ -74,6 +74,31 @@ class MediaMemoryCacheEvictionTest {
             }
         }
 
+    /** Hiding the UI drops every attachment byte from the heap but keeps a warm share of decoded thumbnails. */
+    @Test
+    fun hiddenTrimDropsAttachmentBytesAndKeepsWarmThumbnails() =
+        runBlocking {
+            MediaDownloadIntegrationFixture().use { fixture ->
+                val state = fixture.state
+                val bytes = byteArrayOf(1, 2, 3)
+                val bitmap = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888)
+                state.cacheMediaPlaintext("warm-media", bytes)
+                state.cacheMediaThumbnail("warm-media", bitmap)
+                fixture.disk.put("warm-media", bytes)
+                val revision = state.mediaCacheRevision.value
+                state.trimPresentationMemory(dev.ipf.whitenoise.android.media.PresentationMemoryTrim.WARM)
+                org.junit.Assert.assertNull(state.cachedMediaPlaintext("warm-media"))
+                org.junit.Assert.assertSame(bitmap, state.cachedMediaThumbnail("warm-media"))
+                org.junit.Assert.assertArrayEquals(bytes, fixture.disk.get("warm-media"))
+                assertEquals(
+                    "availability observers rerun after the L1 drop",
+                    revision + 1,
+                    state.mediaCacheRevision.value,
+                )
+                assertTrue("trim must not start native acquisition", fixture.calls.isEmpty())
+            }
+        }
+
     /** A mounted L1-only file does not reopen automatic acquisition when trim leaves no retained disk body. */
     @Test
     fun trimmedL1OnlyFileSettlesWithoutAutomaticDownload() =

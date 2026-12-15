@@ -7,6 +7,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.ConversationOpenModeFfi
+import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.MarmotAndroid
 import dev.ipf.marmotkit.MarmotKitException
@@ -19,6 +20,8 @@ import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.core.agent.AgentRequestEncoder
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRequestSender
 import dev.ipf.whitenoise.android.ui.conversation.agent.activityHistoryRows
+import dev.ipf.whitenoise.android.ui.conversation.agent.agentDraftInserted
+import dev.ipf.whitenoise.android.ui.conversation.agent.answerRecipient
 import dev.ipf.whitenoise.android.ui.conversation.conversationTimelineRowVisible
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -177,6 +180,49 @@ class AgentActivityRelayDeviceTest {
             sender.send(AgentRequest.Set("model", "opus", "Use Opus")) { admitted.complete(it) }
             assertTrue(admitted.await())
             requireNotNull(progress.modelChange(agent)?.eventId)
+        }
+
+    /** Check the actual parser and the recipient tag delivered to an unpinned group agent. */
+    @Test(timeout = 180_000L)
+    fun groupAnswerKeepsLiteralCodeAndRealMentionsDistinct() =
+        runBlocking {
+            withAgentGroup("Agent answers") { fixture ->
+                val agent = fixture.agent.accountIdHex
+                val npub = requireNotNull(fixture.viewerRuntime.npub(agent))
+                val details = fixture.viewerRuntime.groupDetails(fixture.viewer.label, fixture.group)
+                val message =
+                    withContext(Dispatchers.Main.immediate) {
+                        val state = fixture.newAppState()
+                        val controller =
+                            ConversationController(
+                                appState = state,
+                                initialGroup = details.group,
+                                startOnConstruction = true,
+                            )
+                        try {
+                            while (!controller.canSendMessages) delay(100L)
+                            val recipient = controller.answerRecipient(agent)
+                            val example = "Example `@$npub`"
+                            val first = requireNotNull(agentDraftInserted("Yes", example, recipient))
+                            assertEquals("@$npub $example\nYes", first)
+                            assertEquals("$first\nNext", agentDraftInserted("Next", first, recipient))
+                            val table = "| A | B |\n| --- | --- |\n| 1 | 2 |\n\n"
+                            val answer = requireNotNull(agentDraftInserted("Yes", table, recipient))
+                            val document = withContext(Dispatchers.IO) { fixture.viewerRuntime.parseMarkdown(answer) }
+                            assertTrue(document.blocks.any { it is MarkdownBlockFfi.Table })
+                            assertTrue(state.sendConversationText(controller, first))
+                            first
+                        } finally {
+                            controller.onCleared()
+                        }
+                    }
+                fixture.awaitPeerPrompt(message)
+                val delivered =
+                    fixture.agentRuntime
+                        .messages(fixture.agent.label, fixture.group, null, listOf(MARMOT_CHAT_EVENT_KIND))
+                        .single { it.sender == fixture.viewer.accountIdHex && it.plaintext == message }
+                assertTrue(delivered.tags.any { it.values.take(2) == listOf("p", agent) })
+            }
         }
 
     /** Counts this draft's text messages in the viewer's live native store, including local admissions. */

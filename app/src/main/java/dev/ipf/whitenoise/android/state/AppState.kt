@@ -584,7 +584,7 @@ class WhiteNoiseAppState private constructor(
      */
     internal fun trimPresentationMemory(trim: dev.ipf.whitenoise.android.media.PresentationMemoryTrim) {
         assertMainThread { "trimPresentationMemory" }
-        val plaintextRemoved = mediaPlaintextCache.trimToSize(trim.targetBytes(MEDIA_PLAINTEXT_CACHE_MAX_BYTES))
+        val plaintextRemoved = mediaPlaintextCache.trimToSize(targetBytes = 0L)
         val thumbnailsRemoved =
             mediaThumbnailCache.trimToSize(
                 targetBytes = mediaThumbnailTrimTargetBytes(trim),

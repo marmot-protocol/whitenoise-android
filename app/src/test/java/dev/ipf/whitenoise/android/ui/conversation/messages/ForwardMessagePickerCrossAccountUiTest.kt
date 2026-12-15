@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
@@ -372,6 +373,27 @@ class ForwardMessagePickerCrossAccountUiTest {
         assertEquals(setOf(GROUP_UNDER_B, GROUP_UNDER_B_2), selected.toSet())
         appState.chatFolderPreferences.clearAllForAccount(ACCOUNT_REF)
         appState.chatFolderPreferences.clearAllForAccount(ACCOUNT_B_REF)
+    }
+
+    /** A short picker begins at the top after changing sending accounts, even after scrolling. */
+    @Test
+    @Config(qualifiers = "w360dp-h280dp-mdpi")
+    fun destinationListStartsAtTheTopAfterChangingAccounts() {
+        val appState = twoAccountAppState()
+        val (factory, _) = accountBControllerFactory()
+        composeRule.setContent { Picker(appState, factory, includeSecondDestinationChat = true) }
+        val destinations = composeRule.onNodeWithTag("forward.destinations")
+        val scrollPosition = {
+            destinations.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+        }
+        composeRule.awaitTextDisplayed("Person A")
+        destinations.performScrollToIndex(1)
+        assertTrue(scrollPosition() > 0f)
+
+        composeRule.onNodeWithTag(FORWARD_CHAT_PICKER_ACCOUNT_ROW_TEST_TAG).performClick()
+        composeRule.onNodeWithText(ACCOUNT_B_REF).performClick()
+        composeRule.awaitTextDisplayed("Person B")
+        assertEquals(0f, scrollPosition(), 0.1f)
     }
 
     /** Persisted origin/stale IDs cannot inflate folder counts, bypass eligibility, or reach submission. */

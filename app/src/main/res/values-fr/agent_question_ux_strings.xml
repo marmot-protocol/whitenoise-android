@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="agent_question_reply_mention">Répondez dans la discussion. Dans un groupe, mentionnez l’agent ou répondez à son message pour qu’il voie votre réponse.</string>
+    <string name="agent_question_mention_inserted">Touchez une option pour l’ajouter à votre brouillon avec une mention de l’agent.</string>
     <string name="agent_question_pick_send">Envoyer la réponse</string>
     <string name="agent_question_pick_insert">Ajouter au message</string>
 </resources>
