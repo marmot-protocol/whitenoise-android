@@ -134,10 +134,10 @@ class AgentActivityRelayDeviceTest {
         target: AgentRequestTarget,
     ) {
         val targets = listOf(target)
-        val ids = progress.admittedEventIds
+        val replay = progress.requestReplay()
         val history =
             withContext(Dispatchers.IO) {
-                viewerRuntime.agentNativeRequestHistory(viewer.label, group, targets, ids)
+                viewerRuntime.agentNativeRequestHistory(viewer.label, group, targets, replay)
             }
         progress.reconcileHistory(history, targets, progress.historyRevision)
     }
