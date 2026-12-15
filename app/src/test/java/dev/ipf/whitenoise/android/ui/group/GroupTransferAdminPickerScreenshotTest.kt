@@ -167,7 +167,9 @@ class GroupTransferAdminPickerScreenshotTest : ShotsComposeTest() {
             composeRule.runOnIdle { chats.applyLocalGroupDetails(group, joined) }
             composeRule.onNodeWithTag(noraTag).assertIsDisplayed().performClick()
             composeRule.onNodeWithTag("confirmation.confirm").assertIsDisplayed().performClick()
-            composeRule.waitUntil(5_000) { pending.answer.isCompleted }
+            // ConfirmDialog delivers the choice after the popup's last exit frame.
+            composeRule.waitForIdle()
+            assertTrue(pending.answer.isCompleted)
             assertEquals(nora, result.await())
         }
     }
