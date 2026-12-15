@@ -457,7 +457,7 @@ internal fun MessageBubble(
                 },
             account = controller.boundAccountRef,
             group = controller.group.groupIdHex,
-            automaticEligible = !mine && !readOnly,
+            automaticEligible = messageBubbleAutomaticTranslationEligible(item, mine, readOnly),
             selectedTarget = translationTarget,
             incomingRecordedAt = record.recordedAt.takeUnless { mine || readOnly },
             sourceRevision = translationSourceRevision(record, editState),

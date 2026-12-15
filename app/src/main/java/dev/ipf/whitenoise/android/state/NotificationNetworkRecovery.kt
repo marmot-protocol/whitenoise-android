@@ -31,7 +31,7 @@ internal class NotificationNetworkRecoveryPerformanceTraces {
     private val lock = Any()
     private val traces = mutableMapOf<Long, PerformanceTrace?>()
     private val recordedPhases = mutableMapOf<Long, MutableSet<PerformancePhase>>()
-    private val catchUpReadyGenerations = mutableSetOf<Long>()
+    private val catchUpReturnedGenerations = mutableSetOf<Long>()
     private val firstVisibleGenerations = mutableSetOf<Long>()
     private var activeGeneration: Long? = null
     private var newestGeneration = 0L
@@ -47,7 +47,7 @@ internal class NotificationNetworkRecoveryPerformanceTraces {
             val active = activeGeneration
             traces.keys.removeAll { existing -> existing != active }
             recordedPhases.keys.removeAll { existing -> existing != active }
-            catchUpReadyGenerations.removeAll { existing -> existing != active }
+            catchUpReturnedGenerations.removeAll { existing -> existing != active }
             firstVisibleGenerations.removeAll { existing -> existing != active }
             traces[generation] = create()
             true
@@ -60,7 +60,7 @@ internal class NotificationNetworkRecoveryPerformanceTraces {
             activeGeneration = generation
             traces.keys.removeAll { existing -> existing < generation }
             recordedPhases.keys.removeAll { existing -> existing < generation }
-            catchUpReadyGenerations.removeAll { existing -> existing < generation }
+            catchUpReturnedGenerations.removeAll { existing -> existing < generation }
             firstVisibleGenerations.removeAll { existing -> existing < generation }
         }
     }
@@ -81,11 +81,11 @@ internal class NotificationNetworkRecoveryPerformanceTraces {
             recordedPhases.getOrPut(generation) { mutableSetOf() }.add(phase)
         }
 
-    /** Marks the native catch-up boundary and releases a generation already rendered. */
-    fun markCatchUpReady(generation: Long) {
+    /** Marks the best-effort catch-up return and releases a generation already rendered. */
+    fun markCatchUpReturned(generation: Long) {
         synchronized(lock) {
             if (!traces.containsKey(generation)) return
-            catchUpReadyGenerations += generation
+            catchUpReturnedGenerations += generation
             completeIfFinished(generation)
         }
     }
@@ -104,9 +104,9 @@ internal class NotificationNetworkRecoveryPerformanceTraces {
         synchronized(lock) { release(generation) }
     }
 
-    /** Releases a trace once both native readiness and the first visible frame are present. */
+    /** Releases a trace once both the catch-up return and the first visible frame are present. */
     private fun completeIfFinished(generation: Long) {
-        if (generation in catchUpReadyGenerations && generation in firstVisibleGenerations) {
+        if (generation in catchUpReturnedGenerations && generation in firstVisibleGenerations) {
             release(generation)
         }
     }
@@ -115,7 +115,7 @@ internal class NotificationNetworkRecoveryPerformanceTraces {
     private fun release(generation: Long) {
         traces.remove(generation)
         recordedPhases.remove(generation)
-        catchUpReadyGenerations.remove(generation)
+        catchUpReturnedGenerations.remove(generation)
         firstVisibleGenerations.remove(generation)
         if (activeGeneration == generation) activeGeneration = null
     }
@@ -130,6 +130,7 @@ internal data class NotificationNetworkRecoverySample(
     val layer: PerformanceLayer,
     val attempt: Int?,
     val count: Int?,
+    val recordedAtMillis: Long = elapsedMillis,
 )
 
 /**
@@ -168,6 +169,7 @@ internal class NotificationNetworkRecoveryDiagnostics(
     private val traces = NotificationNetworkRecoveryPerformanceTraces()
     private val sampleLock = Any()
     private val recentSamples = ArrayDeque<NotificationNetworkRecoverySample>()
+    private val bannerTiming = ConnectivityBannerTimingRecorder(nowMillis = nowMillis)
 
     /** Starts a trace for a fresh validated offline-to-online edge. */
     fun networkRestored(generation: Long) {
@@ -207,43 +209,22 @@ internal class NotificationNetworkRecoveryDiagnostics(
     }
 
     /**
-     * Records the ordered guarantees established by a successful MDK return.
-     * Catch-up cannot return before activation, current replay drain, durable
-     * checkpoint, and projection publication have completed in MDK.
+     * Records the best-effort `catchUpAccounts()` return only. Native subscription activation,
+     * replay completion, and durable ingest are not observable from a `Unit` return and remain
+     * unknown unless independently observed.
      */
-    fun catchUpSucceeded(
+    fun catchUpReturned(
         generation: Long,
         attempt: Int,
     ) {
         record(
             generation,
-            PerformancePhase.ACCOUNT_SUBSCRIPTION_ACTIVATED,
-            PerformanceResult.SUCCESS,
-            PerformanceLayer.TRANSPORT,
-            attempt,
-        )
-        record(
-            generation,
-            PerformancePhase.CURRENT_REPLAY_COMPLETE,
-            PerformanceResult.SUCCESS,
-            PerformanceLayer.TRANSPORT,
-            attempt,
-        )
-        record(
-            generation,
-            PerformancePhase.DURABLE_INGEST_READY,
-            PerformanceResult.SUCCESS,
-            PerformanceLayer.STORAGE,
-            attempt,
-        )
-        record(
-            generation,
-            PerformancePhase.ACCOUNT_CATCH_UP_READY,
+            PerformancePhase.ACCOUNT_CATCH_UP_RETURNED,
             PerformanceResult.SUCCESS,
             PerformanceLayer.MDK,
             attempt,
         )
-        traces.markCatchUpReady(generation)
+        traces.markCatchUpReturned(generation)
     }
 
     /** Records the terminal bounded-retry decision and releases its trace. */
@@ -319,6 +300,12 @@ internal class NotificationNetworkRecoveryDiagnostics(
         return recorded
     }
 
+    /** Records a rendered connectivity banner phase separately from catch-up and message phases. */
+    fun bannerState(phase: PerformancePhase) = bannerTiming.record(phase)
+
+    /** Returns monotonic banner transitions recorded separately from recovery phases. */
+    fun bannerSamples(): List<ConnectivityBannerTimingSample> = bannerTiming.samples()
+
     /** Returns a bounded numeric-only snapshot for an instrumented report. */
     fun samples(): List<NotificationNetworkRecoverySample> = synchronized(sampleLock) { recentSamples.toList() }
 
@@ -354,9 +341,10 @@ internal class NotificationNetworkRecoveryDiagnostics(
         count: Int? = null,
     ) {
         val trace = traces.forGeneration(generation)
-        val startedAt = trace?.startedAtMs ?: nowMillis()
-        val elapsed = (nowMillis() - startedAt).coerceAtLeast(0L)
-        val sample = NotificationNetworkRecoverySample(generation, phase, elapsed, result, layer, attempt, count)
+        val now = nowMillis()
+        val startedAt = trace?.startedAtMs ?: now
+        val elapsed = (now - startedAt).coerceAtLeast(0L)
+        val sample = NotificationNetworkRecoverySample(generation, phase, elapsed, result, layer, attempt, count, now)
         synchronized(sampleLock) {
             recentSamples.addLast(sample)
             while (recentSamples.size > RECOVERY_SAMPLE_LIMIT) recentSamples.removeFirst()
@@ -518,6 +506,12 @@ internal class NotificationNetworkRecoveryCoordinator(
     /** Records a recovered projection's first committed Compose frame. */
     fun recordFirstVisibleFrame(generation: Long): Boolean = diagnostics.firstVisibleFrame(generation)
 
+    /** Records a rendered connectivity banner transition separately from message recovery phases. */
+    fun recordBannerState(phase: PerformancePhase) = diagnostics.bannerState(phase)
+
+    /** Returns numeric-only banner transition samples for instrumented recovery reports. */
+    fun bannerTimingSamples(): List<ConnectivityBannerTimingSample> = diagnostics.bannerSamples()
+
     /** Returns numeric-only recovery samples for the instrumented latency report. */
     fun performanceSamples(): List<NotificationNetworkRecoverySample> = diagnostics.samples()
 
@@ -616,7 +610,7 @@ internal class NotificationNetworkRecoveryCoordinator(
                     )
                     val result = catchUpAccounts()
                     when (result.outcome) {
-                        AccountCatchUpOutcome.Succeeded -> diagnostics.catchUpSucceeded(generation, attempt)
+                        AccountCatchUpOutcome.Succeeded -> diagnostics.catchUpReturned(generation, attempt)
                         AccountCatchUpOutcome.Failed -> {
                             diagnostics.attemptPhase(
                                 generation = generation,
