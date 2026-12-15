@@ -13,6 +13,7 @@ import org.robolectric.annotation.Implements
  */
 @Implements(className = "android.app.QueuedWork", isInAndroidSdk = false)
 object InlineQueuedWorkShadow {
+    /** Runs [work] on the calling thread so a test reset never finds it pending. */
     @JvmStatic
     @Implementation
     @Suppress("UnusedParameter") // Platform signature; there is no queue left to delay.

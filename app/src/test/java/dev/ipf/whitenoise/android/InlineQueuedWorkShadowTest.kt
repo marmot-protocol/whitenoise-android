@@ -16,6 +16,7 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class InlineQueuedWorkShadowTest {
+    /** A delayed write queued before [ShadowQueuedWork.reset] has already run when the reset returns. */
     @Test
     fun writeQueuedBeforeTheTestResetStillRuns() {
         val written = CountDownLatch(1)
@@ -25,6 +26,7 @@ class InlineQueuedWorkShadowTest {
         assertTrue("the reset dropped a queued preference write", written.await(2, TimeUnit.SECONDS))
     }
 
+    /** Calls the hidden `QueuedWork.queue` the way `SharedPreferencesImpl` does. */
     private fun queue(
         work: Runnable,
         shouldDelay: Boolean,

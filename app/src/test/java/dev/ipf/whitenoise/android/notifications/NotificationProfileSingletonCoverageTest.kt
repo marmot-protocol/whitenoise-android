@@ -25,6 +25,7 @@ import java.util.concurrent.TimeoutException
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class NotificationProfileSingletonCoverageTest {
+    /** A lookup for one application returns while another application's store is still loading. */
     @Test
     fun stalledLoadForOneApplicationDoesNotBlockAnother() {
         val app = RuntimeEnvironment.getApplication()
@@ -54,14 +55,41 @@ class NotificationProfileSingletonCoverageTest {
         }
     }
 
+    /** A lookup for an application whose store is still loading waits for that load and gets the same store. */
+    @Test
+    fun concurrentLookupsForOneApplicationShareOneStore() {
+        val loading = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val stalled = StalledPreferencesContext(RuntimeEnvironment.getApplication(), loading, release)
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            val first =
+                pool.submit<NotificationProfilePreferences> { NotificationProfilePreferences.forContext(stalled) }
+            assertTrue("the stalled load never started", loading.await(WAIT_SECONDS, TimeUnit.SECONDS))
+            val second =
+                pool.submit<NotificationProfilePreferences> { NotificationProfilePreferences.forContext(stalled) }
+            release.countDown()
+            assertSame(
+                "one application keeps one store",
+                first.get(WAIT_SECONDS, TimeUnit.SECONDS),
+                second.get(WAIT_SECONDS, TimeUnit.SECONDS),
+            )
+        } finally {
+            release.countDown()
+            pool.shutdownNow()
+        }
+    }
+
     /** An application context whose preference reads wait until [release], after signalling [loading]. */
     private class StalledPreferencesContext(
         base: Context,
         private val loading: CountDownLatch,
         private val release: CountDownLatch,
     ) : ContextWrapper(base) {
+        /** Returns this wrapper, so `forContext` keys the store on the stalled context. */
         override fun getApplicationContext(): Context = this
 
+        /** Signals [loading], waits for [release], then returns a preferences file separate from the real app's. */
         override fun getSharedPreferences(
             name: String,
             mode: Int,
