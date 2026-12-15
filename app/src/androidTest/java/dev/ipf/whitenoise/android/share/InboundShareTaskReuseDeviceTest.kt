@@ -40,6 +40,7 @@ import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.state.AppPhase
+import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
@@ -178,7 +179,10 @@ class InboundShareTaskReuseDeviceTest {
             composeRule.runOnIdle {
                 if (blocked) {
                     assertTrue(opened.isEmpty())
-                    assertTrue(app.toast != null)
+                    assertEquals(
+                        AppText.Resource(R.string.toast_notification_conversation_unavailable),
+                        app.toast?.title,
+                    )
                 } else {
                     assertEquals(listOf(group to peer), opened.toList())
                     assertNull(app.toast)
@@ -232,6 +236,7 @@ class InboundShareTaskReuseDeviceTest {
         val app =
             conversationTimelineTestAppState(
                 ScriptedConversationLiveSubscriptions(emptyList(), conversationTimelineTestGroup()).subscriptions,
+                inMemoryShareDrafts = true,
             )
         app.liveSubscriptionOverrides.chatList =
             ChatListLiveSubscriptions(

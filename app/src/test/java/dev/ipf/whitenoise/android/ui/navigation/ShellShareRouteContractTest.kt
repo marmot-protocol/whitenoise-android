@@ -23,10 +23,8 @@ import dev.ipf.whitenoise.android.share.InboundShareImportState
 import dev.ipf.whitenoise.android.share.PendingShareRequestStore
 import dev.ipf.whitenoise.android.share.PrivateShareFiles
 import dev.ipf.whitenoise.android.share.SerializedPendingShareRequestStore
-import dev.ipf.whitenoise.android.share.ShareInboundStager
 import dev.ipf.whitenoise.android.share.SharePayload
 import dev.ipf.whitenoise.android.share.ShareRequest
-import dev.ipf.whitenoise.android.share.shareResolveMime
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
@@ -304,7 +302,7 @@ class ShellShareRouteContractTest {
     /** Exercise the account-switch handoff against the destination's newly bound controller. */
     @Test fun stagedShareOpensOffWindowChatOnlyAfterItsAccountBecomesActive() {
         val other = UiOtherFixtures.account(OTHER_ACCOUNT_REF, "a1".repeat(32))
-        val fixture = ReturnFixture(additionalAccounts = listOf(other))
+        val fixture = ReturnFixture(additionalAccounts = listOf(other), inMemoryShareDrafts = true)
         fixture.installOffWindowRow(
             lookup = { account, row ->
                 assertEquals(OTHER_ACCOUNT_REF, account)
@@ -381,7 +379,8 @@ class ShellShareRouteContractTest {
     /** Leaving a still-loading account must not replay its destination on a later return. */
     @Test fun switchingAwayWhileLoadingRetiresThePendingOpen() {
         val other = UiOtherFixtures.account(OTHER_ACCOUNT_REF, "a1".repeat(32))
-        withShareRoutedShell(fixture = ReturnFixture(additionalAccounts = listOf(other))) { fixture, holder ->
+        val destination = ReturnFixture(additionalAccounts = listOf(other), inMemoryShareDrafts = true)
+        withShareRoutedShell(fixture = destination) { fixture, holder ->
             val app = fixture.appState
             val account = requireNotNull(app.activeAccountRef)
             val group = fixture.target.groupIdHex
@@ -536,7 +535,7 @@ class ShellShareRouteContractTest {
         lookup: suspend (String, ChatListRowFfi) -> ChatListRowFfi = { _, row -> row },
         exercise: (ReturnFixture, MainShellStateHolder) -> Unit,
     ) {
-        val fixture = ReturnFixture()
+        val fixture = ReturnFixture(inMemoryShareDrafts = true)
         val reads = fixture.installOffWindowRow(removed, lookup)
         withShareRoutedShell(fixture = fixture) { _, holder ->
             composeRule.runOnIdle { holder.acceptInboundShareRequest(shareRequest(shortcutId = null)) }
@@ -607,21 +606,11 @@ class ShellShareRouteContractTest {
         customizeTarget: (ChatListRowFfi) -> ChatListRowFfi = { it },
         fixture: ReturnFixture =
             ReturnFixture(
+                inMemoryShareDrafts = true,
                 customizeRow = { index, row -> if (index == 5) customizeTarget(row) else row },
             ),
         exercise: (ReturnFixture, MainShellStateHolder) -> Unit,
     ) {
-        WhiteNoiseAppState::class.java
-            .getDeclaredField("shareInboundStager")
-            .apply { isAccessible = true }
-            .set(
-                fixture.appState,
-                ShareInboundStager(
-                    draftStore = fixture.appState.draftStore,
-                    shareStaging = fixture.appState.shareStaging,
-                    resolveMime = { context, uri -> shareResolveMime(context, uri) },
-                ),
-            )
         WhiteNoiseAppState::class.java
             .getDeclaredMethod("setPhase", AppPhase::class.java)
             .apply { isAccessible = true }
