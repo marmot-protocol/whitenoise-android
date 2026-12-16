@@ -70,6 +70,16 @@
         ]
       },
       {
+        "surface": "RawExportDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysDialogs.kt",
+        "anchor": "fun RawExportDialog(",
+        "test_ids": [
+          "ACC-010",
+          "SET-001",
+          "ACC-009"
+        ]
+      },
+      {
         "surface": "ProfileKeyFeedbackDialogs",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysDialogs.kt",
         "anchor": "fun ProfileKeyFeedbackDialogs(",

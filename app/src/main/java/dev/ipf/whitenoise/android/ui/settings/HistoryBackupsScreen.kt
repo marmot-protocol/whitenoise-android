@@ -40,6 +40,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.historyBackupsAccess
 import dev.ipf.whitenoise.android.state.signedInAccountEligible
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
+import dev.ipf.whitenoise.android.ui.common.ProtectDialogInput
 import dev.ipf.whitenoise.android.ui.common.SecretSurfaceProtection
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
@@ -50,6 +51,8 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 /** What the History backups screen can ask its controller to do. */
 internal class HistoryBackupsActions(
     val onTurnOn: () -> Unit = {},
+    val onRotateWords: () -> Unit = onTurnOn,
+    val onRevealWords: (onRevealed: () -> Unit) -> Unit = {},
     val onWordsWritten: () -> Unit = {},
     val onConfirm: (List<String>) -> Unit = {},
     val onCancelSetup: () -> Unit = {},
@@ -87,24 +90,16 @@ internal fun HistoryBackupsScreen(
     onBack: () -> Unit,
 ) {
     WindowSecureFlag()
-    val controller = rememberHistoryBackupsController(appState)
-    // Keyed by controller: an account or runtime change disposes every input and state of the old owner.
-    key(controller) {
-        val state by controller.state.collectAsState()
-        val actions =
-            remember(controller) {
-                HistoryBackupsActions(
-                    onTurnOn = controller::beginSetup,
-                    onWordsWritten = controller::continueToConfirm,
-                    onConfirm = controller::confirm,
-                    onCancelSetup = controller::cancelSetup,
-                    onTurnOff = controller::turnOff,
-                    onRestore = controller::beginRestore,
-                    onCancelRestore = controller::cancelRestore,
-                    onRetry = controller::refresh,
-                )
-            }
-        HistoryBackupsContent(state, actions, onBack)
+    ProtectDialogInput {
+        val controller = rememberHistoryBackupsController(appState)
+        // Keyed by controller: an account or runtime change disposes every input and state of the old owner.
+        key(controller) {
+            val state by controller.state.collectAsState()
+            val ownerKey = remember(controller) { appState.activeAccountRef to appState.runtimeGeneration }
+            val auth = rememberHistoryBackupsActionAuth(appState, ownerKey, state.setup)
+            val actions = rememberHistoryBackupsActions(controller, auth)
+            HistoryBackupsContent(state, actions, onBack)
+        }
     }
 }
 
@@ -116,62 +111,84 @@ internal fun HistoryBackupsContent(
     onBack: () -> Unit,
 ) {
     SecretSurfaceProtection()
-    val setup = state.setup
-    if (setup != null) {
-        RecoveryWordsSetupContent(setup, state, actions)
-        return
-    }
-    var restoreOpen by rememberSaveable { mutableStateOf(state.restore != null) }
-    var confirmTurnOff by remember { mutableStateOf(false) }
-    // Typed restore words are composition-only: never saveable, cleared when this content leaves.
-    val restoreWords = remember { TextFieldState() }
-    val restoreOperation = state.restore?.operation
-    LaunchedEffect(restoreOperation) {
-        if (restoreOperation != null) restoreWords.clearText()
-    }
-    DisposableEffect(restoreWords) { onDispose { restoreWords.clearText() } }
-    val showBackupActions =
-        state.status != HistoryBackupStatus.Unavailable && state.status != HistoryBackupStatus.Loading
-    SettingsScaffold(title = stringResource(R.string.history_backups), onBack = onBack) {
-        SettingsList(modifier = Modifier.testTag("history_backups.list")) {
-            item(key = "search.HistoryBackups.2") {
-                if (showBackupActions) {
-                    SettingsExplainer(stringResource(R.string.history_backups_storage))
-                    SettingsExplainer(stringResource(R.string.history_backups_restore_scope))
+    ProtectDialogInput {
+        val setup = state.setup
+        if (setup != null) {
+            RecoveryWordsSetupContent(setup, state, actions)
+            return@ProtectDialogInput
+        }
+        var restoreOpen by rememberSaveable { mutableStateOf(state.restore != null) }
+        var confirmTurnOff by remember { mutableStateOf(false) }
+        // Typed restore words are composition-only: never saveable, cleared when this content leaves.
+        val restoreWords = remember { TextFieldState() }
+        val restoreOperation = state.restore?.operation
+        LaunchedEffect(restoreOperation) {
+            if (restoreOperation != null) restoreWords.clearText()
+        }
+        DisposableEffect(restoreWords) { onDispose { restoreWords.clearText() } }
+        val showBackupActions =
+            state.status != HistoryBackupStatus.Unavailable && state.status != HistoryBackupStatus.Loading
+        SettingsScaffold(title = stringResource(R.string.history_backups), onBack = onBack) {
+            SettingsList(modifier = Modifier.testTag("history_backups.list")) {
+                item(key = "search.HistoryBackups.2") {
+                    if (showBackupActions) {
+                        SettingsExplainer(stringResource(R.string.history_backups_storage))
+                        SettingsExplainer(stringResource(R.string.history_backups_restore_scope))
+                    }
+                    HistoryBackupsStatusGroup(state, actions, onTurnOff = { confirmTurnOff = true })
                 }
-                HistoryBackupsStatusGroup(state, actions, onTurnOff = { confirmTurnOff = true })
-            }
-            historyBackupsCallouts(state)
-            if (showBackupActions) {
-                item(key = "search.HistoryBackups.4") {
-                    if (restoreOpen || state.restore != null) {
-                        HistoryRestoreGroup(state, restoreWords, actions)
-                    } else {
-                        WhiteNoiseOutlinedButton(
-                            onClick = { restoreOpen = true },
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
-                                    .testTag("history_backups.open_restore"),
-                        ) { Text(stringResource(R.string.history_backups_restore)) }
+                historyBackupsCallouts(state)
+                if (showBackupActions) {
+                    item(key = "search.HistoryBackups.4") {
+                        HistoryBackupsRestoreSlot(
+                            state = state,
+                            restoreOpen = restoreOpen,
+                            restoreWords = restoreWords,
+                            actions = actions,
+                            onOpenRestore = { restoreOpen = true },
+                        )
                     }
                 }
             }
         }
+        if (confirmTurnOff) {
+            ConfirmDialog(
+                title = stringResource(R.string.history_backups_turn_off_title),
+                message = stringResource(R.string.history_backups_turn_off_message),
+                confirmLabel = stringResource(R.string.history_backups_turn_off),
+                destructive = true,
+                protectInput = true,
+                onConfirm = {
+                    confirmTurnOff = false
+                    actions.onTurnOff()
+                },
+                onDismiss = { confirmTurnOff = false },
+            )
+        }
     }
-    if (confirmTurnOff) {
-        ConfirmDialog(
-            title = stringResource(R.string.history_backups_turn_off_title),
-            message = stringResource(R.string.history_backups_turn_off_message),
-            confirmLabel = stringResource(R.string.history_backups_turn_off),
-            destructive = true,
-            onConfirm = {
-                confirmTurnOff = false
-                actions.onTurnOff()
-            },
-            onDismiss = { confirmTurnOff = false },
-        )
+}
+
+/** Shows the restore form when opened or active, otherwise the button to open it. */
+@Suppress("FunctionNaming")
+@Composable
+private fun HistoryBackupsRestoreSlot(
+    state: HistoryBackupsState,
+    restoreOpen: Boolean,
+    restoreWords: TextFieldState,
+    actions: HistoryBackupsActions,
+    onOpenRestore: () -> Unit,
+) {
+    if (restoreOpen || state.restore != null) {
+        HistoryRestoreGroup(state, restoreWords, actions)
+    } else {
+        WhiteNoiseOutlinedButton(
+            onClick = onOpenRestore,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
+                    .testTag("history_backups.open_restore"),
+        ) { Text(stringResource(R.string.history_backups_restore)) }
     }
 }
 
@@ -223,7 +240,7 @@ private fun HistoryBackupsStatusGroup(
                         context = context,
                         title = stringResource(R.string.history_backups_new_words),
                         subtitle = stringResource(R.string.history_backups_new_words_detail),
-                        onClick = actions.onTurnOn,
+                        onClick = actions.onRotateWords,
                         enabled = idle,
                         modifier = Modifier.testTag("history_backups.new_words"),
                         leading = { SettingsLeadingIcon(R.drawable.ic_refresh) },

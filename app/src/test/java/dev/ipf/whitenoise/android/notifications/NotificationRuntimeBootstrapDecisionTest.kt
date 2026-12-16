@@ -70,17 +70,251 @@ class NotificationRuntimeBootstrapDecisionTest {
         assertEquals(
             NotificationRuntimeBootstrapDecision(
                 action = NotificationRuntimeBootstrapAction.Continue,
-                completedPushWakeGeneration = 5L,
+                completedPushWakeGeneration = 6L,
                 pendingUserOwnedStart = false,
+                recordPendingPushWakeCatchUp = true,
             ),
             decide(
-                outcome = exhausted(),
+                outcome = exhausted(attempts = 1),
                 snapshot =
                     idleSnapshot.copy(
                         attemptedPushWakeGeneration = 6L,
                         pendingPushWakeGeneration = 7L,
                         completedPushWakeGeneration = 5L,
                     ),
+            ),
+        )
+    }
+
+    /** A solitary push-wake failure finishes cleanly while scheduling durable catch-up. */
+    @Test
+    fun pushWakeExhaustionFinishesCleanlyWhenNoOtherWorkIsQueued() {
+        assertEquals(
+            NotificationRuntimeBootstrapDecision(
+                action = NotificationRuntimeBootstrapAction.Finish,
+                completedPushWakeGeneration = 6L,
+                pendingUserOwnedStart = false,
+                reconcileUserOwnedFailure = false,
+                recordPendingPushWakeCatchUp = true,
+            ),
+            decide(
+                outcome = exhausted(attempts = 1),
+                snapshot =
+                    idleSnapshot.copy(
+                        attemptedStartId = 10,
+                        latestStartId = 10,
+                        attemptedPushWakeGeneration = 6L,
+                        pendingPushWakeGeneration = 6L,
+                        completedPushWakeGeneration = 5L,
+                    ),
+            ),
+        )
+    }
+
+    /** An in-flight Keep Connected toggle forces a follow-up round after push-wake exhaustion. */
+    @Test
+    fun pushWakeExhaustionContinuesForInFlightUserToggleKeepConnected() {
+        assertEquals(
+            NotificationRuntimeBootstrapDecision(
+                action = NotificationRuntimeBootstrapAction.Continue,
+                completedPushWakeGeneration = 6L,
+                pendingUserOwnedStart = true,
+                reconcileUserOwnedFailure = false,
+                recordPendingPushWakeCatchUp = true,
+            ),
+            decide(
+                outcome = exhausted(attempts = 1),
+                snapshot =
+                    idleSnapshot.copy(
+                        attemptedStartId = 10,
+                        latestStartId = 11,
+                        attemptedPushWakeGeneration = 6L,
+                        pendingPushWakeGeneration = 6L,
+                        completedPushWakeGeneration = 5L,
+                        pendingUserOwnedStart = true,
+                        backgroundConnectionEnabled = true,
+                    ),
+            ),
+        )
+    }
+
+    /** A capability fallback joined on Main with the same start ID still receives a follow-up round. */
+    @Test
+    fun pushWakeExhaustionContinuesForCapabilityFallbackJoinedOnSameStartId() {
+        assertEquals(
+            NotificationRuntimeBootstrapDecision(
+                action = NotificationRuntimeBootstrapAction.Continue,
+                completedPushWakeGeneration = 6L,
+                pendingUserOwnedStart = false,
+                reconcileUserOwnedFailure = false,
+                recordPendingPushWakeCatchUp = true,
+            ),
+            decide(
+                outcome = exhausted(attempts = 1),
+                snapshot =
+                    idleSnapshot.copy(
+                        attemptedStartId = 10,
+                        latestStartId = 10,
+                        attemptedPushWakeGeneration = 6L,
+                        pendingPushWakeGeneration = 6L,
+                        completedPushWakeGeneration = 5L,
+                        pendingCapabilityFallback = true,
+                    ),
+            ),
+        )
+    }
+
+    /** Already-enabled Keep Connected continues into a non-push startup round after push exhaustion. */
+    @Test
+    fun pushWakeExhaustionContinuesWhenBackgroundConnectionIsEnabled() {
+        assertEquals(
+            NotificationRuntimeBootstrapDecision(
+                action = NotificationRuntimeBootstrapAction.Continue,
+                completedPushWakeGeneration = 6L,
+                pendingUserOwnedStart = false,
+                reconcileUserOwnedFailure = false,
+                recordPendingPushWakeCatchUp = true,
+            ),
+            decide(
+                outcome = exhausted(attempts = 1),
+                snapshot =
+                    idleSnapshot.copy(
+                        attemptedStartId = 10,
+                        latestStartId = 10,
+                        attemptedPushWakeGeneration = 6L,
+                        pendingPushWakeGeneration = 6L,
+                        completedPushWakeGeneration = 5L,
+                        backgroundConnectionEnabled = true,
+                    ),
+            ),
+        )
+    }
+
+    /** A pending native-push registration sync continues even when queued before the push wake. */
+    @Test
+    fun pushWakeExhaustionContinuesForPendingNativePushRegistrationSync() {
+        assertEquals(
+            NotificationRuntimeBootstrapDecision(
+                action = NotificationRuntimeBootstrapAction.Continue,
+                completedPushWakeGeneration = 6L,
+                pendingUserOwnedStart = false,
+                reconcileUserOwnedFailure = false,
+                recordPendingPushWakeCatchUp = true,
+            ),
+            decide(
+                outcome = exhausted(attempts = 1),
+                snapshot =
+                    idleSnapshot.copy(
+                        attemptedStartId = 10,
+                        latestStartId = 10,
+                        attemptedPushWakeGeneration = 6L,
+                        pendingPushWakeGeneration = 6L,
+                        completedPushWakeGeneration = 5L,
+                        pendingNativePushRegistrationSync = true,
+                    ),
+            ),
+        )
+    }
+
+    /** A backoff-deferred push wake advances its generation and keeps queued non-push work alive. */
+    @Test
+    fun deferredPushWakeContinuesForQueuedWorkAndFinishesWhenSolitary() {
+        assertEquals(
+            NotificationRuntimeBootstrapDecision(
+                action = NotificationRuntimeBootstrapAction.Continue,
+                completedPushWakeGeneration = 6L,
+                pendingUserOwnedStart = true,
+                recordPendingPushWakeCatchUp = true,
+            ),
+            decide(
+                outcome = NotificationRuntimeSupervisionOutcome.Deferred,
+                snapshot =
+                    idleSnapshot.copy(
+                        attemptedPushWakeGeneration = 6L,
+                        pendingPushWakeGeneration = 6L,
+                        completedPushWakeGeneration = 5L,
+                        pendingUserOwnedStart = true,
+                        backgroundConnectionEnabled = true,
+                    ),
+            ),
+        )
+        assertEquals(
+            NotificationRuntimeBootstrapDecision(
+                action = NotificationRuntimeBootstrapAction.Finish,
+                completedPushWakeGeneration = 6L,
+                pendingUserOwnedStart = false,
+                recordPendingPushWakeCatchUp = true,
+            ),
+            decide(
+                outcome = NotificationRuntimeSupervisionOutcome.Deferred,
+                snapshot =
+                    idleSnapshot.copy(
+                        attemptedPushWakeGeneration = 6L,
+                        pendingPushWakeGeneration = 6L,
+                        completedPushWakeGeneration = 5L,
+                    ),
+            ),
+        )
+    }
+
+    /** Pre-wrap push-wake exhaustion never consumes a wrapped post-wrap generation. */
+    @Test
+    fun pushWakeExhaustionPreWrapCannotConsumeThePostWrapWake() {
+        assertEquals(
+            NotificationRuntimeBootstrapDecision(
+                action = NotificationRuntimeBootstrapAction.Continue,
+                completedPushWakeGeneration = 0L,
+                pendingUserOwnedStart = true,
+                recordPendingPushWakeCatchUp = true,
+            ),
+            decide(
+                outcome = exhausted(attempts = 1),
+                snapshot =
+                    idleSnapshot.copy(
+                        attemptedStartId = 31,
+                        latestStartId = 33,
+                        attemptedPushWakeGeneration = Long.MAX_VALUE,
+                        pendingPushWakeGeneration = 1L,
+                        completedPushWakeGeneration = 0L,
+                        pendingUserOwnedStart = true,
+                    ),
+            ),
+        )
+    }
+
+    /** Once no push wake is pending, follow-up rounds leave the 1-attempt PushWake lane. */
+    @Test
+    fun bootstrapRoundTriggerLeavesPushWakeLaneOnceFailedWakeAdvances() {
+        assertEquals(
+            ForegroundStartTrigger.PushWake,
+            attemptTriggerForBootstrapRound(
+                pushWakePending = true,
+                pendingUserOwnedStart = true,
+                initialTrigger = ForegroundStartTrigger.PushWake,
+            ),
+        )
+        assertEquals(
+            ForegroundStartTrigger.UserToggle,
+            attemptTriggerForBootstrapRound(
+                pushWakePending = false,
+                pendingUserOwnedStart = true,
+                initialTrigger = ForegroundStartTrigger.PushWake,
+            ),
+        )
+        assertEquals(
+            ForegroundStartTrigger.SystemWake,
+            attemptTriggerForBootstrapRound(
+                pushWakePending = false,
+                pendingUserOwnedStart = false,
+                initialTrigger = ForegroundStartTrigger.PushWake,
+            ),
+        )
+        assertEquals(
+            ForegroundStartTrigger.CapabilityFallback,
+            attemptTriggerForBootstrapRound(
+                pushWakePending = false,
+                pendingUserOwnedStart = false,
+                initialTrigger = ForegroundStartTrigger.CapabilityFallback,
             ),
         )
     }
@@ -176,9 +410,9 @@ class NotificationRuntimeBootstrapDecisionTest {
             snapshot = snapshot,
         )
 
-    private fun exhausted() =
+    private fun exhausted(attempts: Int = 4) =
         NotificationRuntimeSupervisionOutcome.Exhausted(
-            attempts = 4,
+            attempts = attempts,
             failureClass = "RelayFailure",
         )
 

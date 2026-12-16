@@ -42,7 +42,7 @@ class HistoryBackupsRecoveryWordsHostAndroidTest {
                 WhiteNoiseTheme {
                     HistoryBackupsContent(
                         HistoryBackupsState(status = HistoryBackupStatus.Off, setup = setup),
-                        HistoryBackupsActions(),
+                        HistoryBackupsActions(onRevealWords = { it() }),
                         onBack = {},
                     )
                 }

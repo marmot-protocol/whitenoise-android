@@ -18,8 +18,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityEntryInput
+import dev.ipf.whitenoise.android.ui.common.ProtectDialogInput
+import dev.ipf.whitenoise.android.ui.common.ProtectedDialogTitle
 import dev.ipf.whitenoise.android.ui.common.SecureSecretSurface
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
@@ -113,67 +117,87 @@ internal fun SignInContent(
     val grouped = groupSignerOptions && onUseRemoteSigner != null
     val amberLabel = amberSignInLabel(loggingInWithAmber, amberSignInStage)
     val inset = if (grouped) WhiteNoiseSpacing.CompactScreenMargin else 0.dp
-    OnboardingPinnedActionPage(
-        contentHorizontalPadding = if (grouped) 0.dp else WhiteNoiseSpacing.CompactScreenMargin,
-        title = stringResource(R.string.sign_in),
-        onBack = { if (!busy) onBack() },
-        actions = {
-            if (amberSignerAvailable && !grouped) {
-                WhiteNoiseOutlinedButton(
-                    onClick = onLoginWithAmber,
-                    enabled = !busy,
-                    modifier = Modifier.fillMaxWidth().testTag("onboarding.sign_in.amber"),
-                ) {
-                    Text(amberLabel)
+    ProtectDialogInput {
+        OnboardingPinnedActionPage(
+            contentHorizontalPadding = if (grouped) 0.dp else WhiteNoiseSpacing.CompactScreenMargin,
+            title = stringResource(R.string.sign_in),
+            onBack = { if (!busy) onBack() },
+            actions = {
+                if (amberSignerAvailable && !grouped) {
+                    WhiteNoiseOutlinedButton(
+                        onClick = onLoginWithAmber,
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth().testTag("onboarding.sign_in.amber"),
+                    ) {
+                        Text(amberLabel)
+                    }
                 }
+                WhiteNoiseButton(
+                    onClick = ::submit,
+                    enabled = canSignIn,
+                    loading = busy && !loggingInWithAmber,
+                    loadingLabel = stringResource(R.string.onboarding_signing_in),
+                    modifier = Modifier.fillMaxWidth().testTag("onboarding.sign_in.action"),
+                ) { Text(stringResource(R.string.sign_in)) }
+            },
+        ) {
+            Box(Modifier.padding(horizontal = inset)) {
+                SignInKeyField(
+                    key,
+                    busy,
+                    errorRes,
+                    ::reportKeyEdit,
+                    onErrorChange,
+                    ::submit,
+                    onBunkerClipboardPaste = { field.clipboardPaste = it },
+                )
             }
-            WhiteNoiseButton(
-                onClick = ::submit,
-                enabled = canSignIn,
-                loading = busy && !loggingInWithAmber,
-                loadingLabel = stringResource(R.string.onboarding_signing_in),
-                modifier = Modifier.fillMaxWidth().testTag("onboarding.sign_in.action"),
-            ) { Text(stringResource(R.string.sign_in)) }
-        },
-    ) {
-        Box(Modifier.padding(horizontal = inset)) {
-            SignInKeyField(
-                key,
-                busy,
-                errorRes,
-                ::reportKeyEdit,
-                onErrorChange,
-                ::submit,
-                onBunkerClipboardPaste = { field.clipboardPaste = it },
-            )
+            if (grouped) {
+                SignerOptions(busy, onUseRemoteSigner, amberLabel.takeIf { amberSignerAvailable }, onLoginWithAmber)
+            } else if (onUseRemoteSigner != null) {
+                WhiteNoiseOutlinedButton(
+                    onClick = { onUseRemoteSigner(RemoteSignerEntry()) },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth().testTag("onboarding.sign_in.remote_signer"),
+                ) { Text(stringResource(R.string.remote_signer_use)) }
+            }
+            if (offlineErrorVisible) {
+                Box(Modifier.padding(horizontal = inset)) { OnboardingOfflineNotice(onOfflineRetry) }
+            }
         }
-        if (grouped) {
-            SignerOptions(busy, onUseRemoteSigner, amberLabel.takeIf { amberSignerAvailable }, onLoginWithAmber)
-        } else if (onUseRemoteSigner != null) {
-            WhiteNoiseOutlinedButton(
-                onClick = { onUseRemoteSigner(RemoteSignerEntry()) },
-                enabled = !busy,
-                modifier = Modifier.fillMaxWidth().testTag("onboarding.sign_in.remote_signer"),
-            ) { Text(stringResource(R.string.remote_signer_use)) }
-        }
-        if (offlineErrorVisible) Box(Modifier.padding(horizontal = inset)) { OnboardingOfflineNotice(onOfflineRetry) }
     }
     if (recoveryConsentVisible && !busy) {
-        WhiteNoiseAlertDialog(
+        SignInRecoveryConsentDialog(
             ownerKey = identity,
-            onDismissRequest = onRecoveryConsentDismiss,
-            title = { Text(stringResource(R.string.sign_in_recovery_title)) },
-            text = { Text(stringResource(R.string.sign_in_recovery_message)) },
-            confirmButton = {
-                TextButton(onClick = { close(onRecoveryConsentConfirm) }) {
-                    Text(stringResource(R.string.sign_in_recovery_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) }
-            },
+            onConfirm = onRecoveryConsentConfirm,
+            onDismiss = onRecoveryConsentDismiss,
         )
     }
+}
+
+/** Overlay-protected confirmation before recovering a fresh session during sign-in. */
+@Suppress("FunctionNaming")
+@Composable
+private fun SignInRecoveryConsentDialog(
+    ownerKey: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    WhiteNoiseAlertDialog(
+        ownerKey = ownerKey,
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
+        title = { ProtectedDialogTitle { Text(stringResource(R.string.sign_in_recovery_title)) } },
+        text = { Text(stringResource(R.string.sign_in_recovery_message)) },
+        confirmButton = {
+            TextButton(onClick = { close(onConfirm) }) {
+                Text(stringResource(R.string.sign_in_recovery_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
 }
 
 /** Keep available signers together below the key field on first sign-in. */

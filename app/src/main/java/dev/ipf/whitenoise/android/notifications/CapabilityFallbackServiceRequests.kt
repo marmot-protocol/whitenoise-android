@@ -12,6 +12,10 @@ internal class CapabilityFallbackServiceRequests {
     private var acknowledged: Long? = null
     private var runtimeStarted = false
 
+    /** True while the latest registered fallback generation is still waiting on runtime start. */
+    val hasPendingRequest: Boolean
+        get() = registered != null && acknowledged != registered
+
     /** Registers a positive generation and returns it immediately when this instance is already ready. */
     fun register(generation: Long?): Set<Long> =
         if (generation == null || generation <= 0L) {
@@ -45,6 +49,20 @@ internal class CapabilityFallbackServiceRequests {
         registered = null
         acknowledged = null
         return setOf(generation)
+    }
+
+    /**
+     * Clears cached readiness after an intermediate failure and returns any previously acknowledged
+     * generation to invalidate in AppState, while retaining an unacknowledged request for the next round.
+     */
+    fun clearRuntimeReady(): Set<Long> {
+        runtimeStarted = false
+        val invalidated = acknowledged?.let(::setOf).orEmpty()
+        if (registered == acknowledged) {
+            registered = null
+        }
+        acknowledged = null
+        return invalidated
     }
 
     /** Invalidates every generation owned by an unavailable or destroyed service instance. */
