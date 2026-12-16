@@ -81,6 +81,9 @@ internal enum class SettingsDetail {
 
     /** Checks an AI agent's public key before opening its profile, opened from AI Agents. */
     AgentKeyReview,
+
+    /** The active account's defaults for its chats, opened from Account. */
+    ChatDefaults,
 }
 
 /** Only welcome actions that open a Settings page have a detail destination. */

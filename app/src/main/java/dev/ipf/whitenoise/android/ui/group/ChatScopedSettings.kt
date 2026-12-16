@@ -1,0 +1,94 @@
+@file:Suppress("FunctionNaming")
+
+package dev.ipf.whitenoise.android.ui.group
+
+import androidx.compose.runtime.Composable
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.SCOPED_SETTINGS
+import dev.ipf.whitenoise.android.state.ScopedSettingEditRequest
+import dev.ipf.whitenoise.android.state.ScopedSettingSpec
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.settingChatParent
+import dev.ipf.whitenoise.android.state.settingForChat
+import dev.ipf.whitenoise.android.state.updateSettingInChat
+import dev.ipf.whitenoise.android.ui.settings.ScopedSettingPicker
+import dev.ipf.whitenoise.android.ui.settings.ScopedSettingRowState
+import dev.ipf.whitenoise.android.ui.settings.SettingsGroupScope
+import dev.ipf.whitenoise.android.ui.settings.rowState
+import dev.ipf.whitenoise.android.ui.settings.scopedSettingRow
+
+/** The test tag of [spec]'s row in a chat's Chat settings. */
+internal fun chatSettingRowTag(spec: ScopedSettingSpec<*>): String = "chat_info.${spec.key.id}"
+
+/** The scoped settings this chat shows; settings for groups only stay out of direct messages. */
+internal fun chatScopedSettings(isDm: Boolean) = SCOPED_SETTINGS.filterNot { isDm && it.groupsOnly }
+
+/** Each scoped setting's row state in this chat. */
+@Composable
+internal fun chatScopedRowStates(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    isDm: Boolean,
+): List<ScopedSettingRowState> = chatScopedSettings(isDm).map { chatRowState(appState, controller, it) }
+
+/** The row of [spec] in this chat, resolved for the chat's own account. */
+@Composable
+private fun <T : Any> chatRowState(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    spec: ScopedSettingSpec<T>,
+): ScopedSettingRowState {
+    val resolved = appState.settingForChat(spec.key, controller.group.groupIdHex, controller.boundAccountRef)
+    return spec.rowState(resolved)
+}
+
+/** Adds a row per scoped setting in [rows]; tapping one passes its setting id to [onOpen]. */
+internal fun SettingsGroupScope.chatScopedSettingRows(
+    rows: List<ScopedSettingRowState>,
+    onOpen: (String) -> Unit,
+) {
+    rows.forEach { state ->
+        scopedSettingRow(state, chatSettingRowTag(state.spec)) { onOpen(state.spec.key.id) }
+    }
+}
+
+/** The picker of setting [settingId] in this chat; Default follows the chat's account, or the device before then. */
+@Composable
+internal fun ChatScopedSettingPicker(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    settingId: String,
+    isDm: Boolean,
+    onDismiss: () -> Unit,
+) {
+    val spec = chatScopedSettings(isDm).firstOrNull { it.key.id == settingId } ?: return
+    ChatSettingPicker(appState, controller, spec, onDismiss)
+}
+
+/** The picker of [spec] in this chat; it saves to the chat's own account. */
+@Composable
+private fun <T : Any> ChatSettingPicker(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    spec: ScopedSettingSpec<T>,
+    onDismiss: () -> Unit,
+) {
+    ScopedSettingPicker(spec, appState.chatSettingEditRequest(controller, spec, onDismiss))
+}
+
+/** The edit request of [spec] in this chat, for a picker or a page of its own. */
+internal fun <T : Any> WhiteNoiseAppState.chatSettingEditRequest(
+    controller: ConversationController,
+    spec: ScopedSettingSpec<T>,
+    onDismiss: () -> Unit,
+): ScopedSettingEditRequest<T> {
+    val groupIdHex = controller.group.groupIdHex
+    val accountRef = controller.boundAccountRef
+    return ScopedSettingEditRequest(
+        explicit = settingForChat(spec.key, groupIdHex, accountRef).explicitValue,
+        parent = settingChatParent(spec.key, accountRef),
+        onDismiss = onDismiss,
+        onSelect = { updateSettingInChat(spec.key, groupIdHex, it, accountRef) },
+        appState = this,
+    )
+}

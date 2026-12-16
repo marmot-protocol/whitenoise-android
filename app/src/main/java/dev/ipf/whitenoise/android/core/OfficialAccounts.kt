@@ -5,6 +5,7 @@ import java.util.Locale
 
 /** Canonical role of a hardcoded official White Noise or Marmot Protocol account. */
 enum class OfficialAccountRole {
+    WhiteNoise,
     WhiteNoiseSupport,
     MarmotProtocol,
 }
@@ -17,6 +18,9 @@ enum class OfficialAccountRole {
  * identities in its display name or NIP-05 identifier is flagged as a suspected impersonator.
  */
 object OfficialAccounts {
+    /** Public White Noise profile, separate from the support account and release verification policy. */
+    private const val WHITE_NOISE_NPUB = "npub1whtn0s68y3cs98zysa4nxrfzss5g5snhndv35tk5m2sudsr7ltms48r3ec"
+
     /** Official Marmot Protocol public key (`npub`). */
     const val MARMOT_PROTOCOL_NPUB = "npub1marm0t9qkmv8lq7pe7vdx60ed8fl2d876a2ytk3ade208dlyfweqg5r6m9"
 
@@ -44,6 +48,9 @@ object OfficialAccounts {
 
     private val OFFICIAL_ROLES_BY_HEX: Map<String, OfficialAccountRole> =
         mapOf(
+            requireNotNull(canonicalHexKey(WHITE_NOISE_NPUB)) {
+                "WHITE_NOISE_NPUB must decode to a valid 32-byte public key"
+            } to OfficialAccountRole.WhiteNoise,
             requireNotNull(canonicalHexKey(SupportContact.NPUB)) {
                 "SupportContact.NPUB must decode to a valid 32-byte public key"
             } to OfficialAccountRole.WhiteNoiseSupport,

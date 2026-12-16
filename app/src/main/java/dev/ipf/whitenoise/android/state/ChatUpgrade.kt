@@ -107,8 +107,10 @@ internal suspend fun WhiteNoiseAppState.moveChatPreferences(
                 chatFolderPreferences.moveChatFolders(account, previousId, target)
                 ttsAutoReadPreferences.moveConversationOverride(account, previousId, target)
                 val remainingFailure =
-                    runCatchingCancellable { moveRemainingChatPreferences(account, previousId, target) }
-                        .exceptionOrNull()
+                    listOf(
+                        runCatchingCancellable { moveRemainingChatPreferences(account, previousId, target) },
+                        runCatchingCancellable { moveChatSettings(owner, previousId, target, current).getOrThrow() },
+                    ).firstNotNullOfOrNull { it.exceptionOrNull() }
                 moveVoiceTake(VoiceNoteKey(account, previousId), VoiceNoteKey(account, target), current) { movedTo ->
                     if (platform.isSuccess && remainingFailure == null) {
                         resources.complete(account, previousId, movedTo.groupIdHex, current)
@@ -441,7 +443,8 @@ internal suspend fun ChatsController.restoreChatUpgrades(previous: Map<String, A
                 appState.chatPreferenceIds(owner.label, previous.keys + current.keys) {
                     inventoryUnavailable = true
                 }
-            (previous.keys + choices) - current.keys
+            val scoped = appState.scopedSettings.chatIds(SettingOwner(owner.label, owner.accountId))
+            (previous.keys + choices + scoped) - current.keys
         }
     if (!isActiveBindEpoch(epoch) || appState.chatUpgradeOwner(accountRef) != owner) return
     if (inventoryUnavailable) {

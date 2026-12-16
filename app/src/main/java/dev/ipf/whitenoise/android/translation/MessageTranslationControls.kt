@@ -23,7 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -65,9 +64,7 @@ internal fun rememberMessageTranslationSource(
     incomingRecordedAt: ULong? = null,
 ): TranslationSource? {
     val session = LocalConversationTranslation.current
-    val preferences = LocalTranslationPreferences.current
-    val revision = preferences?.changes?.collectAsState()?.value
-    val choice = account?.let { preferences?.effective(it, group) }
+    val choice = account?.let { session?.incoming }
     val target = selectedTarget ?: choice?.target
     val source =
         remember(messageId, text, target, sourceRevision, account, group, choice != null, incomingRecordedAt) {
@@ -77,7 +74,7 @@ internal fun rememberMessageTranslationSource(
         }
     // Session epoch, failure and capacity are watched inside the effect rather than keyed in composition: every
     // bubble reads this, and one source's removal would otherwise recompose every visible message.
-    LaunchedEffect(source, session, revision, automaticEligible) {
+    LaunchedEffect(source, session, choice, automaticEligible) {
         session?.replyLanguage?.sourceChanged(messageId, source)
         val enabled = automaticEligible && choice?.enabled == true
         if (source == null || session == null || !enabled) return@LaunchedEffect

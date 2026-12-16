@@ -34,6 +34,7 @@ import dev.ipf.whitenoise.android.state.conversationTimelineGroupRoster
 import dev.ipf.whitenoise.android.state.conversationTimelineMemberSnapshot
 import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.saveTtsAutoReadDeviceDefault
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import kotlinx.coroutines.Dispatchers
@@ -145,7 +146,7 @@ class TtsLiveAutoReadTransactionTest {
         withController(timelineRecord("m0", 1uL, "Initial.")) { controller, appState ->
             val spokenTexts = Collections.synchronizedList(mutableListOf<String>())
             val frameworkTts = attachUsableUnapprovedTts(appState, spokenTexts)
-            appState.setTtsAutoReadGlobalDefault(true)
+            appState.saveTtsAutoReadDeviceDefault(true)
             appState.setAppInForeground(true, dismissRetainedVisibleConversation = false)
             appState.setActiveConversationFromUi(ConversationTimelineTestIds.ACCOUNT_REF, controller.group.groupIdHex)
             val live = liveAutoReadFor(appState, controller)
@@ -199,7 +200,7 @@ class TtsLiveAutoReadTransactionTest {
         withController(timelineRecord("m0", 1uL, "Initial.")) { controller, appState ->
             val spokenTexts = Collections.synchronizedList(mutableListOf<String>())
             val frameworkTts = attachUsableUnapprovedTts(appState, spokenTexts)
-            appState.setTtsAutoReadGlobalDefault(true)
+            appState.saveTtsAutoReadDeviceDefault(true)
             appState.setAppInForeground(true, dismissRetainedVisibleConversation = false)
             appState.setActiveConversationFromUi(ConversationTimelineTestIds.ACCOUNT_REF, controller.group.groupIdHex)
             var mutatedPostConsent = false

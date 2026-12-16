@@ -163,6 +163,7 @@ class ShellRouteReducerTest {
             SettingsDetail.StoredAttachments to SettingsDetail.ManageStorage,
             SettingsDetail.EmojiSetPreview to SettingsDetail.EmojiSets,
             SettingsDetail.AgentKeyReview to SettingsDetail.AiAgents,
+            SettingsDetail.ChatDefaults to SettingsDetail.Account,
         ).forEach { (page, parent) -> assertEquals(parent, settingsChain(page).dropLast(1).last().detail) }
     }
 

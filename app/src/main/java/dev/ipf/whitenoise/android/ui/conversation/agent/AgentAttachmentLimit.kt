@@ -5,8 +5,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
 import dev.ipf.whitenoise.android.core.agent.AgentFilesIn
-import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.agentShortcutPinned
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAgentSlot
 import dev.ipf.whitenoise.android.ui.conversation.composer.ExplainAboveComposer
 import dev.ipf.whitenoise.android.ui.conversation.composer.LocalComposerPlaceholder
@@ -32,7 +32,7 @@ internal fun ComposerWithAgentFiles(
 ) {
     // An unpinned shortcut reads no sessions for the toolbar, and a pick made while pinned must not outlive it.
     val appState = controller.appState
-    val pinned = ComposerShortcut.Agent in appState.composerToolbarPreference.value.displayedShortcuts
+    val pinned = appState.agentShortcutPinned(controller.conversationAccountRef, controller.group.groupIdHex)
     val known = if (pinned || hasPendingAttachments) activity?.knownAgents.orEmpty() else emptyList()
     if (!pinned && activity?.messageTarget?.agent != null) SideEffect { activity.messageTarget.clear() }
     val agents = rememberAgentSelectorAgents(appState, controller, known)

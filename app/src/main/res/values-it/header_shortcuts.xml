@@ -11,4 +11,10 @@
     <string name="explanation_header_shortcut_add_members">Mostra un pulsante per aggiungere membri nelle chat di gruppo in cui puoi aggiungere persone. Vale solo su questo dispositivo.</string>
     <string name="header_shortcut_agent">Agenti</string>
     <string name="explanation_header_shortcut_agent">Mostra un pulsante Agenti nell’intestazione quando la chat ha un agente IA. Apre la stessa panoramica e attività dell’agente dei dettagli della chat. Vale solo su questo dispositivo.</string>
+    <string name="header_shortcuts_none">Nessuna</string>
+    <plurals name="header_shortcuts_count">
+        <item quantity="one">%1$d scorciatoia</item>
+        <item quantity="many">%1$d scorciatoie</item>
+        <item quantity="other">%1$d scorciatoie</item>
+    </plurals>
 </resources>

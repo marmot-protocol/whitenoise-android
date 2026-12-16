@@ -144,12 +144,12 @@ class ChatUpgradePreferenceCoverageTest {
         mapOf(
             LongMessageCollapsePreferences.KEY_PREFIX to
                 Decision.Migrated(
-                    "longMessageCollapseState.moveGroup(account, previousId, target)",
+                    "moveChatSettings(owner, previousId, target, current)",
                     "LongMessageCollapsePreferences.chatGroupIds(preferences, owner)",
                 ),
             WideGroupMessagesPreferences.CHAT_KEY_PREFIX to
                 Decision.Migrated(
-                    "wideGroupMessagesState.moveGroup(account, previousId, target)",
+                    "moveChatSettings(owner, previousId, target, current)",
                     "WideGroupMessagesPreferences.chatGroupIds(preferences, owner)",
                 ),
             AgentMessageTargetPreferences.CHAT_KEY_PREFIX to
@@ -158,12 +158,12 @@ class ChatUpgradePreferenceCoverageTest {
                     "agentMessageTargetPreferences.chatGroupIds(owner)",
                 ),
             ActionColorPreferences.PREFIX to Decision.NotPerChat("per-account global action color"),
-            BubbleColorPreferences.CHAT_PREFIX to
+            LegacyBubbleColors.CHAT_PREFIX to
                 Decision.Migrated(
-                    "moveChatBubbleColors(account, previousId, target)",
-                    "BubbleColorPreferences.chatGroupIds(preferences, owner)",
+                    "moveChatSettings(owner, previousId, target, current)",
+                    "LegacyBubbleColors.chatGroupIds(preferences.all, owner)",
                 ),
-            BubbleColorPreferences.GLOBAL_PREFIX to Decision.NotPerChat("per-account global bubble color"),
+            LegacyBubbleColors.GLOBAL_PREFIX to Decision.NotPerChat("per-account global bubble color"),
         )
 
     @Test
@@ -220,6 +220,28 @@ class ChatUpgradePreferenceCoverageTest {
             "discoverNotificationPreferences must include notificationProfiles.allowedChatGroupIdsForAccount",
             "notificationProfiles.allowedChatGroupIdsForAccount(owner)" in
                 upgrade.functionBody("discoverNotificationPreferences"),
+        )
+    }
+
+    /**
+     * Canonical `ss1:` chat values sit outside the legacy key prefixes above, so a successor needs its own move and
+     * a cold start must find a predecessor that only has canonical values. The move carries every family's pending
+     * legacy chat keys and keeps queued saves ordered before it.
+     */
+    @Test
+    fun chatUpgradeMovesAndDiscoversScopedChatSettings() {
+        val upgrade = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatUpgrade.kt")
+        val settings = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatUpgradeLocalPreferences.kt")
+        assertTrue(
+            "moveChatPreferences must move scoped chat settings",
+            "moveChatSettings(owner, previousId, target, current)" in upgrade.functionBody("moveChatPreferences"),
+        )
+        val mover = settings.functionBody("moveChatSettings")
+        assertTrue("moveChatSettings must keep save order", "scopedSettings.saveOrder.withLock" in mover)
+        assertTrue("moveChatSettings must carry every legacy family", "SCOPED_SETTINGS_MIGRATIONS, current)" in mover)
+        assertTrue(
+            "restoreChatUpgrades must discover chats with canonical scoped values",
+            "scopedSettings.chatIds(" in upgrade.functionBody("restoreChatUpgrades"),
         )
     }
 
