@@ -54,7 +54,7 @@ internal object LegacyBubbleColors {
         val stored = raw[ScopedPreferenceKey.encode(SettingScope.Device, BUBBLE_COLORS_SETTING.id)] as? String
         val device = stored?.let(BubbleColorsCodec::decode) ?: colors(globalEntries(raw, ""))
         // Older versions copied the device's colours into each slot an account left unset, so the account keeps them.
-        val accountColors = colors(global)?.let { own -> device?.let(own::over) ?: own }
+        val accountColors = colors(global)?.let { own -> device?.let { own.over(it) } ?: own }
         val parent = accountColors ?: device ?: BubbleColors.THEME
         val values = mutableMapOf<String, String>()
         val retire = global.mapTo(mutableSetOf()) { it.key }
