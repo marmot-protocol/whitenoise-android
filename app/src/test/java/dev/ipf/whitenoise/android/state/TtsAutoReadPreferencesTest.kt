@@ -27,6 +27,7 @@ class TtsAutoReadPreferencesTest {
         file.edit().clear().commit()
     }
 
+    /** Chats from the original enabled set become On records, and the old set is removed. */
     @Test
     fun legacyEnabledKeysBecomeOnRecords() {
         file
@@ -41,6 +42,7 @@ class TtsAutoReadPreferencesTest {
         assertNull(reloaded.preferencesForTest().getStringSet(TtsAutoReadPreferences.KEY_LEGACY_ENABLED, null))
     }
 
+    /** Converting the original set keeps any On or Off record a chat already has. */
     @Test
     fun legacyConversionKeepsExistingRecords() {
         file
@@ -54,6 +56,7 @@ class TtsAutoReadPreferencesTest {
         assertEquals(expected, TtsAutoReadPreferences(context).state.value.overrides)
     }
 
+    /** Blank or malformed keys in the original set are dropped, and group IDs are lowercased. */
     @Test
     fun malformedLegacyKeysAreDropped() {
         file
@@ -65,6 +68,7 @@ class TtsAutoReadPreferencesTest {
         assertEquals(mapOf("account-a|group-a" to ON), TtsAutoReadPreferences(context).state.value.overrides)
     }
 
+    /** Loading the file from many threads at once converts it exactly once. */
     @Test
     fun conversionIsIdempotentAcrossConcurrentLoads() {
         file.edit().putStringSet(TtsAutoReadPreferences.KEY_LEGACY_ENABLED, setOf("account-a|group-a")).commit()
@@ -103,6 +107,7 @@ class TtsAutoReadPreferencesTest {
         assertEquals(expected, TtsAutoReadPreferences(context).state.value.overrides)
     }
 
+    /** Removing one account keeps every other account's records. */
     @Test
     fun removingAnAccountKeepsOtherAccountsRecords() {
         file

@@ -203,11 +203,13 @@ class TtsAutoReadStateTest {
             assertEquals(true, reopened.scopedSettings.explicit(TTS_AUTO_READ_SETTING, survivorChat))
         }
 
+    /** The test group in [account]'s chat scope. */
     private fun chat(account: String): SettingScope {
         val id = if (account == "account-b") "bb" else "aa"
         return SettingScope.Chat(owner(account, id), GROUP)
     }
 
+    /** An app state with two signed-in accounts over [mainPreferences]. */
     private fun appState(
         mainPreferences: SharedPreferences = preferences,
         accounts: List<AccountSummaryFfi> =
@@ -223,11 +225,13 @@ class TtsAutoReadStateTest {
         preferences = mainPreferences,
     )
 
+    /** The setting owner for account [label] with ID [id]. */
     private fun owner(
         label: String,
         id: String,
     ) = SettingOwner(label, id)
 
+    /** Saves [value] for auto-read at [scope] and fails the test if the save fails. */
     private fun WhiteNoiseAppState.save(
         scope: SettingScope,
         value: Boolean,

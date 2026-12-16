@@ -24,8 +24,9 @@ data class TtsAutoReadPreferenceState(
 )
 
 /**
- * Captures the policy generation used by one pending auto-read projection. Any committed auto-read change revokes it,
- * including Off then On before the projection runs.
+ * Captures the policy generation used by one pending auto-read projection. A committed auto-read change revokes it
+ * once the watcher sees it. The watcher reads a conflated flow, so Off then On committed before it runs can leave
+ * the values unchanged and keep the projection, which is then still allowed to read aloud.
  */
 internal fun WhiteNoiseAppState.captureTtsAutoReadPolicy(groupIdHex: String): () -> Boolean {
     val guard = readAloud.ttsAutoReadPolicyGuard

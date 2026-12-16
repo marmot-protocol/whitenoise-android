@@ -12,6 +12,7 @@ internal fun WhiteNoiseAppState.saveTtsAutoReadInChat(
     on: Boolean?,
 ) = saveTtsAutoRead(SettingScope.Chat(requireNotNull(settingOwner()), groupIdHex), on)
 
+/** Saves [on] at [scope], or clears it when null, then runs the main looper so the watcher applies it. */
 private fun WhiteNoiseAppState.saveTtsAutoRead(
     scope: SettingScope,
     on: Boolean?,

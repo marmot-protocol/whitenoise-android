@@ -95,9 +95,10 @@ private fun WhiteNoiseAppState.legacyAutoReadSurvivors(match: AccountResidueMatc
 }
 
 /**
- * After every committed auto-read change, from any screen or import, revokes pending auto-read and stops owned
- * auto-read speech in a chat that no longer reads aloud. The watcher shares the state dispatcher and exception
- * handling. It stays outside finite mutations and stops when the state cancels its mutation scope.
+ * After a committed auto-read change, from any screen or import, revokes pending auto-read and stops owned
+ * auto-read speech in a chat that no longer reads aloud. Changes that cancel out before the watcher runs are not
+ * seen. The watcher shares the state dispatcher and exception handling. It stays outside finite mutations and stops
+ * when the state cancels its mutation scope.
  */
 internal fun WhiteNoiseAppState.watchTtsAutoReadChanges() {
     val suffix = ":${TTS_AUTO_READ_SETTING.id}"
