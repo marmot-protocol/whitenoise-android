@@ -11,10 +11,12 @@ import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.EnterKeyBehavior
+import dev.ipf.whitenoise.android.state.HEADER_SHORTCUTS
 import dev.ipf.whitenoise.android.state.LONG_MESSAGE_COLLAPSE
 import dev.ipf.whitenoise.android.state.SignInAlertTier
 import dev.ipf.whitenoise.android.state.WIDE_GROUP_MESSAGES
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.headerShortcutsForDevice
 import dev.ipf.whitenoise.android.state.quickAccountSwitching
 import dev.ipf.whitenoise.android.state.settingOwner
 import dev.ipf.whitenoise.android.state.updateQuickAccountSwitching
@@ -225,15 +227,7 @@ internal fun ChatsScreen(
                             leading = { SettingsLeadingIcon(R.drawable.ic_edit_note) },
                         )
                     }
-                    row("chat_header") { context ->
-                        SettingsLink(
-                            context = context,
-                            title = stringResource(R.string.header_shortcuts_title),
-                            explanation = stringResource(R.string.explanation_organize_hub_chat_header),
-                            onClick = { onOpenDetail(SettingsDetail.ChatHeader) },
-                            leading = { SettingsLeadingIcon(R.drawable.ic_tune) },
-                        )
-                    }
+                    chatHeaderRow(appState) { onOpenDetail(SettingsDetail.ChatHeader) }
                     row("enter_behavior") { context ->
                         SettingsLink(
                             context = context,
@@ -259,6 +253,24 @@ internal fun ChatsScreen(
                 }
             }
         }
+    }
+}
+
+/** Adds the Chats row that shows the device header shortcuts and opens their editor. */
+private fun SettingsGroupScope.chatHeaderRow(
+    appState: WhiteNoiseAppState,
+    onOpen: () -> Unit,
+) {
+    row("chat_header") { context ->
+        SettingsLink(
+            context = context,
+            title = stringResource(R.string.header_shortcuts_title),
+            explanation = stringResource(R.string.explanation_organize_hub_chat_header),
+            value = HEADER_SHORTCUTS.valueLabel(appState.headerShortcutsForDevice().value),
+            modifier = Modifier.testTag("settings.chats.chat_header"),
+            onClick = onOpen,
+            leading = { SettingsLeadingIcon(R.drawable.ic_tune) },
+        )
     }
 }
 

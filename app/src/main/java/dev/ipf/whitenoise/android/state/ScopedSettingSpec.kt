@@ -18,12 +18,16 @@ internal val ON_OFF_OPTIONS: List<ScopedSettingOption<Boolean>> =
         ScopedSettingOption(false, R.string.setting_off),
     )
 
-/** An open account or chat editor: Default ([onSelect] with null) inherits [parent]; any value is stored here. */
+/**
+ * An open account or chat editor: Default ([onSelect] with null) inherits [parent]; any value is stored here. With
+ * [appState] an editor can leave out what this device cannot do.
+ */
 internal class ScopedSettingEditRequest<T : Any>(
     val explicit: T?,
     val parent: ResolvedSetting<T>,
     val onDismiss: () -> Unit,
     val onSelect: (T?) -> Unit,
+    val appState: WhiteNoiseAppState? = null,
 )
 
 /**

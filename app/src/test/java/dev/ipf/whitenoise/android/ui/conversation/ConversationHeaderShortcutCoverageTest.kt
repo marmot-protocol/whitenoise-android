@@ -22,6 +22,13 @@ class ConversationHeaderShortcutCoverageTest {
     private val details = detailsScreen + detailsSheets
     private val overview = appModuleSource("$UI/group/ChatInfoOverview.kt")
 
+    /** The header shows the shortcuts this chat resolves to, so a chat or account choice reaches its header. */
+    @Test
+    fun headerReadsTheChatsResolvedShortcuts() {
+        val read = "appState.headerShortcutsForChat(controller.group.groupIdHex, controller.boundAccountRef).value"
+        assertContains(conversation, "val headerShortcuts = $read")
+    }
+
     /** Header and details mount the same mute control and duration host; only Chat Info hosts the timer editor. */
     @Test
     fun headerAndDetailsShareMuteOwnerAndTimerLivesInChatInfo() {
