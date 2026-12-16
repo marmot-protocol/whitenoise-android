@@ -172,6 +172,39 @@ class LongMessageCollapseStateTest {
         assertFalse(mainPreferenceAccountKey(legacyKey("account-b"), departingA))
     }
 
+    /**
+     * A group upgrade carries an explicit chat Off to the successor, whether saved or still in its legacy key, and a
+     * value already saved on the successor wins.
+     */
+    @Test
+    fun groupUpgradeMovesChatOffToTheSuccessor() =
+        runBlocking {
+            val alice = owner("account-a", "aa")
+            preferences.edit().putBoolean(legacyKey("account-a", "group-3"), false).commit()
+            val state = appState()
+            state.save(SettingScope.Chat(alice, GROUP), false)
+            state.save(SettingScope.Chat(alice, "group-5"), false)
+            state.save(SettingScope.Chat(alice, "group-6"), true)
+            assertEquals(setOf("group-3"), LongMessageCollapsePreferences.chatGroupIds(preferences, " account-a "))
+
+            val upgrade = ChatUpgradeOwner("account-a", "aa", generation = 0)
+            listOf(GROUP to "group-2", "group-3" to "group-4", "group-5" to "group-6").forEach { (from, to) ->
+                state.moveChatSettings(upgrade, from, to) { true }.getOrThrow()
+            }
+
+            val reloaded = appState()
+            val off = ResolvedSetting(false, SettingSource.Chat, false)
+            assertEquals(off, reloaded.longMessageCollapseForChat("group-2"))
+            assertEquals(off, reloaded.longMessageCollapseForChat("group-4"))
+            val kept = reloaded.longMessageCollapseForChat("group-6")
+            assertEquals(ResolvedSetting(true, SettingSource.Chat, true), kept)
+            listOf(GROUP, "group-3", "group-5").forEach { assertTrue(reloaded.collapseLongMessagesInGroup(it)) }
+            assertTrue(reloaded.collapseLongMessagesInGroup("group-2", accountRef = "account-b"))
+            assertFalse(preferences.contains(legacyKey("account-a", "group-3")))
+            reloaded.migrateScopedSettings().getOrThrow()
+            assertEquals(off, reloaded.longMessageCollapseForChat("group-4"))
+        }
+
     /** Builds the legacy per-chat key as it appeared before account defaults. */
     private fun legacyKey(
         account: String,
