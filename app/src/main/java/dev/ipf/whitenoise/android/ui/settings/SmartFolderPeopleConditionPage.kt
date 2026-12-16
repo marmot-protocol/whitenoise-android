@@ -269,7 +269,7 @@ internal fun peopleConditionRows(
     people +
         keys
             .filter { key -> people.none { it.id == key } }
-            .map { WhiteNoisePickerItem(id = it, title = it.take(KEY_ROW_PREFIX_LENGTH) + "…", avatarSeed = it) }
+            .map { WhiteNoisePickerItem.person(it, it.take(KEY_ROW_PREFIX_LENGTH) + "…") }
 
 /** Whether a resolved key is a full lower-case hex public key the codec accepts. */
 internal fun isPubkeyHex(hex: String?): Boolean =
