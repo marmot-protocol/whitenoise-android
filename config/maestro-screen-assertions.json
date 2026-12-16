@@ -1486,7 +1486,7 @@
           "selector": {
             "id": "composer.agent.menu"
           },
-          "scope": "Actual composer opens the agent menu over two synthetic agents; Back closes it, a setting's options page reports the chosen value and Agent details closes it.",
+          "scope": "Actual composer opens the agent menu over two synthetic agents; Back closes it, a setting's options page reports the chosen value and More settings closes it.",
           "entry_assertion": {
             "id": "composer.agent.menu"
           },
@@ -1500,8 +1500,25 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentWorkingSummary.kt",
       "symbol": "AgentWorkingPopup",
-      "bindings": [],
-      "remaining": "Generated fixtures have no chat where two agents are working at once, so CON-081 covers opening the working agents list, each agent's Stop, and closing it when one agent is left or the chat changes."
+      "bindings": [
+        {
+          "case": "presentation-extra-composer-agent-selector",
+          "selector": {
+            "text": "Stop Claude Code",
+            "childOf": {
+              "id": "agent.working.list"
+            }
+          },
+          "scope": "The production working-agent popup opens from the collapsed row, exposes both named Stop controls for synthetic turns and closes on Back.",
+          "entry_assertion": {
+            "id": "agent.working.list"
+          },
+          "opened_by": {
+            "id": "agent.working.summary"
+          }
+        }
+      ],
+      "remaining": "CON-081 covers live Stop delivery and closing the popup when a working agent leaves or the chat changes."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/EmojiPickerContent.kt",

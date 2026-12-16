@@ -7,6 +7,12 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.KnownAgentAccounts
 import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
 
+/** A verified roster can exclude historical participants. An unverified roster cannot prove that they left. */
+internal fun ConversationController.verifiedAgentRoster(): Set<String>? {
+    if (!membersVerified) return null
+    return members.mapTo(HashSet()) { it.memberIdHex.lowercase() }
+}
+
 /** The keys of [members] this device knows as agents, in roster order, without [viewerHex]. */
 internal fun rosterKnownAgents(
     members: List<AppGroupMemberRecordFfi>,

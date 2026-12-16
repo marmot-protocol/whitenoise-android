@@ -96,7 +96,7 @@
         <item quantity="one">%1$d Agent arbeitet</item>
         <item quantity="other">%1$d Agenten arbeiten</item>
     </plurals>
-    <string name="agent_working_show_stops">Stopp für jeden Agenten zeigen</string>
+    <string name="agent_working_show_stops">Die Stopp-Schaltfläche für jeden Agenten anzeigen</string>
     <string name="agent_working_description">Arbeiten: %1$s</string>
     <string name="agent_needs_you_review">Ansehen</string>
     <string name="agent_needs_you_review_description">Anfrage von %1$s ansehen</string>

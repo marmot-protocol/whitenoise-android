@@ -99,7 +99,7 @@
         <item quantity="many">%1$d di agenti al lavoro</item>
         <item quantity="other">%1$d agenti al lavoro</item>
     </plurals>
-    <string name="agent_working_show_stops">Mostra Interrompi per ogni agente</string>
+    <string name="agent_working_show_stops">Mostra il pulsante di arresto per ogni agente</string>
     <string name="agent_working_description">Al lavoro: %1$s</string>
     <string name="agent_needs_you_review">Esamina</string>
     <string name="agent_needs_you_review_description">Esamina la richiesta di %1$s</string>

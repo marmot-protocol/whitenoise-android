@@ -9,6 +9,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.BlockedUserFfi
 import dev.ipf.marmotkit.TimelinePageFfi
@@ -64,6 +65,7 @@ class ConversationAgentSessionsTest {
         val state = harness.appState("Claude")
         val controller = harness.controller(state, group = true).also { tracked += it }
         val met = "aa".repeat(32)
+        controller.members += AppGroupMemberRecordFfi(met, null, false)
         val sessions = ConversationAgentSessions(controller) { listOf(AGENT_ID, VIEWER_ID, AGENT_ID.uppercase()) }
         sessions.see(listOf(met, met.uppercase()))
         assertEquals(listOf(AGENT_ID, met), sessions.agents)
@@ -190,6 +192,36 @@ class ConversationAgentSessionsTest {
         awaitReads { native.failures > 1 }
         assertEquals(loaded, load?.overviews)
         assertNotNull(sessions.read(AGENT_ID))
+    }
+
+    /** A departed agent's retained timeline and cached session cannot keep its pinned settings open. */
+    @Test
+    fun pinnedOverviewBecomesUnavailableWhenAgentLeavesVerifiedRoster() {
+        val state = harness.appState("Claude", FakeAgentTimeline(rows).marmot())
+        val controller = harness.controller(state, group = true).also { tracked += it }
+        val page = TimelinePageFfi(rows.mapNotNull { it.projected }, hasMoreBefore = false, hasMoreAfter = false)
+        lateinit var sessions: ConversationAgentSessions
+        var overviews: List<AgentOverview>? = null
+        composeRule.setContent {
+            sessions = rememberAgentSessionsOwner(controller) { listOf(AGENT_ID) }
+            CompositionLocalProvider(LocalConversationAgentSessions provides sessions) {
+                overviews = rememberAgentOverviews(state, controller, listOf(AGENT_ID)) { FixedPage(page) }.overviews
+            }
+        }
+        awaitReads { overviews?.singleOrNull()?.agentPubkeyHex == AGENT_ID }
+        assertTrue(controller.membersVerified)
+        assertTrue(agentPageItems(page, emptySet()).any { it.agentPubkeyHex == AGENT_ID })
+        assertNotNull(sessions.read(AGENT_ID))
+
+        composeRule.runOnIdle {
+            controller.members = controller.members.filterNot { it.memberIdHex == AGENT_ID }
+        }
+        awaitReads { overviews?.isEmpty() == true }
+        assertNull(sessions.read(AGENT_ID))
+        assertEquals(
+            AgentOverviewSelection.Unavailable(AGENT_ID),
+            resolveAgentOverviewSelection(checkNotNull(overviews), AGENT_ID, displayedHex = AGENT_ID, pinned = true),
+        )
     }
 
     /** Blocks [agent] for the signed-in account. */

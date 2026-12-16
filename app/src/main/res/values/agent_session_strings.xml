@@ -97,7 +97,7 @@
         <item quantity="other">%1$d agents working</item>
     </plurals>
     <!-- Screen reader action on that row: it opens a list with a Stop for each working agent. -->
-    <string name="agent_working_show_stops">Show Stop for each agent</string>
+    <string name="agent_working_show_stops">Show the stop button for each agent</string>
     <!-- Screen reader description of that row, listing the working agents' names. -->
     <string name="agent_working_description">Working: %1$s</string>
     <!-- Button that scrolls the chat to the oldest waiting approval or question. -->

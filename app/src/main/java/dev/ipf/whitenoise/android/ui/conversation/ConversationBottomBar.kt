@@ -23,6 +23,7 @@ import dev.ipf.whitenoise.android.audio.VoiceRecordingController
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.MentionComposer
 import dev.ipf.whitenoise.android.core.MessageTextCopy
+import dev.ipf.whitenoise.android.state.ComposerAgentPrompt
 import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -38,6 +39,7 @@ import dev.ipf.whitenoise.android.ui.conversation.agent.ProvideConversationAgent
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberAgentCommandSets
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberComposerAgentChrome
 import dev.ipf.whitenoise.android.ui.conversation.composer.BlockedDmComposerNotice
+import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAttachmentSend
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAttachmentSheetState
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
@@ -108,9 +110,9 @@ internal fun ConversationBottomBar(
     composerTextState: ComposerTextState,
     composerAttachmentSheet: ComposerAttachmentSheetState,
     attachmentContent: (@Composable (List<AgentAttachmentLimit>) -> Unit)? = null,
-    hasPendingAttachments: Boolean = false,
+    composerAttachments: ConversationComposerAttachments,
     attachmentsPreparing: Boolean = false,
-    onSendAttachments: ((String, (Boolean) -> Unit) -> Unit)? = null,
+    onSendAttachments: ComposerAttachmentSend? = null,
     onAfterSend: () -> Unit,
     onPickFromGallery: () -> Unit,
     onCaptureFromCamera: () -> Unit,
@@ -227,7 +229,7 @@ internal fun ConversationBottomBar(
                                     controller,
                                     agentActivity,
                                     composerTextState,
-                                    hasPendingAttachments,
+                                    composerAttachments,
                                     onReviewAgentItem,
                                 )
                             val draftKey =
@@ -245,7 +247,7 @@ internal fun ConversationBottomBar(
                                 ComposerWithAgentFiles(
                                     controller,
                                     agentActivity,
-                                    hasPendingAttachments,
+                                    composerAttachments.hasPending,
                                 ) { slot, limits ->
                                     ComposerBar(
                                         conversationEmoji = rememberConversationEmojiPicker(controller),
@@ -271,8 +273,8 @@ internal fun ConversationBottomBar(
                                                 appState.sendTypedText(controller, text, onAccepted)
                                             },
                                         onSendWithPresentation =
-                                            secretGuard.wrapSend { text, onAccepted ->
-                                                appState.sendTypedTextWithPresentation(controller, text, onAccepted)
+                                            secretGuard.wrapComposerSend { prompt, onAccepted ->
+                                                appState.sendTypedTextWithPresentation(controller, prompt, onAccepted)
                                             },
                                         agentModelGate = agentChrome.modelGate,
                                         initialDraft = initialDraft,
@@ -283,7 +285,7 @@ internal fun ConversationBottomBar(
                                         textState = composerTextState,
                                         attachmentSheetState = composerAttachmentSheet,
                                         attachmentContent = attachmentContent?.let { { it(limits) } },
-                                        hasPendingAttachments = hasPendingAttachments,
+                                        hasPendingAttachments = composerAttachments.hasPending,
                                         agentStop = agentChrome.stop,
                                         agentSelector = slot,
                                         attachmentsPreparing = attachmentsPreparing,
@@ -392,14 +394,15 @@ private fun WhiteNoiseAppState.sendTypedText(
 /** Sends typed composer text and reports the accepted presentation ID for send-flight motion. */
 private fun WhiteNoiseAppState.sendTypedTextWithPresentation(
     controller: ConversationController,
-    text: String,
+    prompt: ComposerAgentPrompt,
     onAccepted: (String?) -> Unit,
 ) {
     launchMutation {
         var acceptedId: String? = null
         sendConversationText(
             controller = controller,
-            text = text,
+            text = prompt.text,
+            composerPrompt = prompt,
             onPresentationAccepted = { acceptedId = it },
             allowAgentFollowUp = true,
             onAccepted = { onAccepted(acceptedId) },

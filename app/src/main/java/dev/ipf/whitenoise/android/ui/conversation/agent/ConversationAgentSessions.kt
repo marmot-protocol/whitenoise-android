@@ -45,7 +45,7 @@ import kotlinx.coroutines.launch
  *
  * The agents are the chat's known agents ([known]: the senders of loaded agent rows, kept while the timeline scrolls,
  * the roster's known agents and the picked target) plus any a surface has met elsewhere, such as on an activity page,
- * without the viewer and without blocked or unresolved accounts.
+ * without the viewer, blocked or unresolved accounts, or agents outside the verified roster.
  */
 @Stable
 internal class ConversationAgentSessions(
@@ -68,8 +68,10 @@ internal class ConversationAgentSessions(
         get() {
             val viewer = controller.conversationAccountIdHex
             val blocks = controller.appState.runtimeMirrors.blocks
+            val roster = controller.verifiedAgentRoster()
             return (known() + met)
                 .distinctBy { it.lowercase() }
+                .filter { roster == null || it.lowercase() in roster }
                 .filterNot { it.equals(viewer, ignoreCase = true) || blocks.isBlockedOrUnresolved(account, it) }
         }
 

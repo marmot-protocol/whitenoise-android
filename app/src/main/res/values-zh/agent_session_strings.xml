@@ -93,7 +93,7 @@
     <plurals name="agent_working_many">
         <item quantity="other">%1$d 个代理正在处理</item>
     </plurals>
-    <string name="agent_working_show_stops">显示每个代理的停止按钮</string>
+    <string name="agent_working_show_stops">为每个代理显示停止按钮</string>
     <string name="agent_working_description">正在处理：%1$s</string>
     <string name="agent_needs_you_review">查看</string>
     <string name="agent_needs_you_review_description">查看 %1$s 的请求</string>

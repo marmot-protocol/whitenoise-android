@@ -8,29 +8,53 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import dev.ipf.whitenoise.android.state.AgentModelHeldSend
+import dev.ipf.whitenoise.android.state.AgentModelPromptChoices
+import dev.ipf.whitenoise.android.state.ComposerAgentPrompt
+import dev.ipf.whitenoise.android.state.HeldAgentModelPrompt
 import dev.ipf.whitenoise.android.translation.ComposerTranslationState
 
 /** Whether an agent's model choice lets Send go, and where Send is held until the person resolves the choice. */
-internal class ComposerModelGate(
-    val held: AgentModelHeldSend,
-    val allows: @Composable (String) -> Boolean,
-)
+internal typealias ComposerModelGate = @Composable (String) -> ComposerModelSendCheck
 
 /** Preview eligibility belongs to the exact outgoing draft checked in this composition. */
 internal data class ComposerModelSendCheck(
     val outgoing: String,
     val allowed: Boolean,
-    val held: AgentModelHeldSend? = null,
+    val held: AgentModelHeldSend,
+    val composer: Any,
+    val readChoices: () -> AgentModelPromptChoices?,
+    val captureOwner: () -> (() -> Boolean)?,
 ) {
     /**
      * A keyboard action can arrive before recomposition. Text admission rechecks that new outgoing content. A blocked
      * Send is held, so choosing the agent's current model can send it.
      */
-    fun blocks(
+    fun submission(
         text: String,
-        hasAttachments: Boolean,
-    ): Boolean = (if (text == outgoing) !allowed else hasAttachments).also { if (it) held?.hold(text) }
+        released: HeldAgentModelPrompt? = null,
+    ): ComposerAgentPrompt? {
+        if (released != null) {
+            val onHeld = held.captureRefusal(text, composer, released.isCurrent)
+            return ComposerAgentPrompt(text, released, onHeld).takeIf { released.isCurrent() }
+        }
+        held.hold(null)
+        val owner = captureOwner()
+        val onHeld = owner?.let { held.captureRefusal(text, composer, it) }
+        val choices = readChoices().takeIf { text == outgoing }
+        return if (!allowed && choices != null) {
+            onHeld?.invoke(choices)
+            null
+        } else {
+            ComposerAgentPrompt(text, onHeld = onHeld)
+        }
+    }
 }
+
+/** Ordinary composers submit directly; a model-aware composer can hold an attempted Send. */
+internal fun ComposerModelSendCheck?.submissionFor(
+    outgoing: String,
+    released: HeldAgentModelPrompt?,
+): ComposerAgentPrompt? = if (this == null) ComposerAgentPrompt(outgoing) else submission(outgoing, released)
 
 /** Evaluates the active draft or translated text for model-aware Send. */
 @Composable
@@ -42,21 +66,30 @@ internal fun composerModelSendCheck(
     if (gate == null) return null
     val draft = textState.valueState.value.text
     val outgoing = translation?.outgoingFor(draft) ?: draft
-    return ComposerModelSendCheck(outgoing, gate.allows(outgoing), gate.held)
+    return gate(outgoing)
 }
+
+/** Revalidates the live translation before an automatic release can send it. */
+internal fun ComposerTranslationState?.outgoingForSubmission(
+    draft: String,
+    heldOutgoing: String?,
+): String? = (if (this == null) draft else outgoingFor(draft))?.takeIf { heldOutgoing == null || heldOutgoing == it }
 
 /**
  * Sends the held draft through [submit] once it is released, if it is still this composition's draft. [submit] checks
  * the model again, so a choice that still blocks holds the draft again.
  */
 @Composable
-internal fun ComposerModelSendCheck.SendReleasedDraft(submit: () -> Unit) {
-    val held = held ?: return
+internal fun ComposerModelSendCheck.SendReleasedDraft(submit: (HeldAgentModelPrompt) -> Unit) {
     val releases = held.releases
     // A composer that opens later must not send a draft released before it was there.
     val opened = remember(held) { releases }
-    val send by rememberUpdatedState(submit)
-    LaunchedEffect(held, releases) {
-        if (releases > opened && held.take() == outgoing) send()
+    val dispatch by rememberUpdatedState {
+        held.take(outgoing, readChoices(), composer)?.let(submit)
+    }
+    val ready = allowed && readChoices() != null
+    LaunchedEffect(held, releases, ready) {
+        // Each recovery can settle one recipient. Leave the send held until all its choices are ready.
+        if (releases > opened && ready) dispatch()
     }
 }

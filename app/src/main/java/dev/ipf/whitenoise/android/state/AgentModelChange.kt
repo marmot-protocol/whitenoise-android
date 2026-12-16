@@ -223,6 +223,17 @@ private fun AgentItemStateFfi.isOpen(): Boolean = this == AgentItemStateFfi.RUNN
 
 internal const val AGENT_MODEL_TIMEOUT_MILLIS = 45_000L
 
+/** Carries an explicit Send through UI consent and authoritative model admission. */
+internal data class ComposerAgentPrompt(
+    val text: String,
+    val released: HeldAgentModelPrompt? = null,
+    val onHeld: ((AgentModelPromptChoices) -> Unit)? = null,
+) {
+    fun isCurrent(): Boolean = released?.isCurrent?.invoke() != false
+
+    fun matches(choices: AgentModelPromptChoices): Boolean = released?.choices?.matches(choices) != false
+}
+
 /** The exact addressed text and model choices admitted together by the composer. */
 internal data class AgentAddressedComposerPrompt(
     val text: String,

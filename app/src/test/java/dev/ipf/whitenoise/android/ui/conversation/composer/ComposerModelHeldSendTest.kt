@@ -2,11 +2,13 @@ package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import dev.ipf.whitenoise.android.state.AgentModelChange
 import dev.ipf.whitenoise.android.state.AgentModelHeldSend
+import dev.ipf.whitenoise.android.state.AgentModelPromptChoices
+import dev.ipf.whitenoise.android.state.AgentRequestTarget
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,29 +25,47 @@ class ComposerModelHeldSendTest {
     private val held = AgentModelHeldSend()
     private val draft = mutableStateOf("hello")
     private val allowed = mutableStateOf(false)
+    private val previewReady = mutableStateOf(true)
     private val sent = mutableListOf<String>()
+    private val composer = Any()
+    private val firstChoice =
+        AgentModelChange(AgentRequestTarget("row-a", "agent-a", true), "session-a", "gpt-5.1", "a")
+    private val currentChoice = firstChoice.copy(value = "o3")
+    private val target = mutableStateOf("agent-a")
+    private val choice = mutableStateOf(firstChoice)
+    private val otherChoice = mutableStateOf<AgentModelChange?>(null)
+    private var reply = "reply-a"
+    private var attachment = "attachment-a"
 
-    /** A held Send goes out once on release; a draft never sent stays put. */
+    @Test
+    fun usingTheCurrentModelKeepsAnUnsubmittedDraft() {
+        showComposer()
+        release()
+
+        assertEquals("the person never pressed Send", emptyList<String>(), sent)
+        assertEquals(0L, held.releases)
+    }
+
     @Test
     fun releaseSendsTheDraftSendHeldOnce() {
         showComposer()
-        release()
-        assertEquals("the person never pressed Send", emptyList<String>(), sent)
-
-        composeRule.runOnIdle { assertTrue(check().blocks("hello", hasAttachments = false)) }
-        composeRule.runOnIdle { allowed.value = true }
-        release()
-        assertEquals(listOf("hello"), sent)
+        composeRule.runOnIdle { assertNull(check().submission("hello")) }
+        assertEquals(emptyList<String>(), sent)
 
         release()
         assertEquals(listOf("hello"), sent)
+        assertEquals(1L, held.releases)
+
+        release()
+        assertEquals(listOf("hello"), sent)
+        assertEquals(1L, held.releases)
     }
 
     /** A draft edited after Send was held is not the held draft, so it stays for the person to send. */
     @Test
     fun anEditedDraftStaysUnsent() {
         showComposer()
-        composeRule.runOnIdle { check().blocks("hello", hasAttachments = false) }
+        composeRule.runOnIdle { check().submission("hello") }
         composeRule.runOnIdle {
             draft.value = "hello again"
             allowed.value = true
@@ -54,38 +74,170 @@ class ComposerModelHeldSendTest {
         assertEquals(emptyList<String>(), sent)
     }
 
+    @Test
+    fun switchingTargetsDoesNotReleaseTheDraftToTheNewAgent() {
+        showComposer()
+        composeRule.runOnIdle {
+            assertNull(check().submission("hello"))
+            target.value = "agent-b"
+        }
+        release()
+
+        assertEquals(emptyList<String>(), sent)
+        assertEquals(0L, held.releases)
+    }
+
+    @Test
+    fun changingReplyOrReplacingAttachmentKeepsTheDraftUnsent() {
+        showComposer()
+        composeRule.runOnIdle {
+            assertNull(check().submission("hello"))
+            reply = "reply-b"
+        }
+        release()
+        assertEquals(emptyList<String>(), sent)
+
+        composeRule.runOnIdle {
+            allowed.value = false
+            choice.value = firstChoice
+            assertNull(check().submission("hello"))
+            attachment = "attachment-b"
+        }
+        release()
+        assertEquals(emptyList<String>(), sent)
+    }
+
+    @Test
+    fun anotherModelRequestCannotReleaseTheDraft() {
+        showComposer()
+        composeRule.runOnIdle {
+            assertNull(check().submission("hello"))
+            val newerChoice = firstChoice.copy(token = "newer-request")
+            choice.value = newerChoice.copy(value = currentChoice.value)
+            allowed.value = true
+            held.release(newerChoice, choice.value)
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(emptyList<String>(), sent)
+        assertEquals(0L, held.releases)
+    }
+
     /** A Send that the check lets go is not held. */
     @Test
     fun anAllowedSendIsNotHeld() {
         allowed.value = true
-        assertFalse(check().blocks("hello", hasAttachments = false))
-        assertNull(held.take())
+        assertNotNull(check().submission("hello"))
+        held.release(firstChoice, currentChoice)
+        assertEquals(0L, held.releases)
     }
 
     /** A composer that opens after a release does not send the draft released before it was there. */
     @Test
     fun aComposerOpenedAfterTheReleaseSendsNothing() {
-        held.hold("hello")
-        held.release()
+        assertNull(check().submission("hello"))
+        held.release(firstChoice, currentChoice)
+        choice.value = currentChoice
         allowed.value = true
         showComposer()
         composeRule.waitForIdle()
         assertEquals(emptyList<String>(), sent)
     }
 
-    private fun check() = ComposerModelSendCheck(draft.value, allowed.value, held)
+    /** The keyboard can send a newly committed word before the model preview recomposes. */
+    @Test
+    fun nativeRefusalHoldsKeyboardContentAndOriginalModel() {
+        showComposer()
+        composeRule.runOnIdle {
+            val beforeCommit = check()
+            previewReady.value = false
+            draft.value = "hello world"
+            val submitted = requireNotNull(beforeCommit.submission(draft.value))
+            requireNotNull(submitted.onHeld)(AgentModelPromptChoices(setOf(target.value), listOf(firstChoice)))
+        }
+        release()
+        assertEquals(emptyList<String>(), sent)
+
+        composeRule.runOnIdle { previewReady.value = true }
+        composeRule.waitForIdle()
+        assertEquals(listOf("hello world"), sent)
+    }
+
+    /** The first recovery leaves a two-recipient Send in place while the other choice still blocks it. */
+    @Test
+    fun bothRecipientsCanRecoverBeforeTheSameSendResumes() {
+        val second = firstChoice.copy(target = AgentRequestTarget("row-b", "agent-b", true), token = "b")
+        val replacement = second.copy(value = "current-b")
+        otherChoice.value = second
+        showComposer()
+        composeRule.runOnIdle {
+            assertNull(check().submission("hello"))
+            choice.value = currentChoice
+            held.release(firstChoice, currentChoice)
+        }
+        assertEquals(emptyList<String>(), sent)
+
+        composeRule.runOnIdle {
+            otherChoice.value = replacement
+            allowed.value = true
+            held.release(second, replacement)
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf("hello"), sent)
+    }
+
+    /** A slow model refusal cannot replace a newer Send that already holds another prompt. */
+    @Test
+    fun lateRefusalDoesNotReplaceNewerSend() {
+        showComposer()
+        composeRule.runOnIdle {
+            val older = requireNotNull(check().submission("hello world"))
+            assertNull(check().submission("hello"))
+            requireNotNull(older.onHeld)(AgentModelPromptChoices(setOf(target.value), listOf(firstChoice)))
+        }
+        release()
+        assertEquals(listOf("hello"), sent)
+    }
+
+    private fun check() =
+        ComposerModelSendCheck(
+            outgoing = draft.value,
+            allowed = allowed.value,
+            held = held,
+            composer = composer,
+            readChoices = {
+                if (previewReady.value) {
+                    AgentModelPromptChoices(setOf(target.value), listOfNotNull(choice.value, otherChoice.value))
+                } else {
+                    null
+                }
+            },
+            captureOwner = {
+                val destination = target.value
+                val replyAtSend = reply
+                val attachmentAtSend = attachment
+                val ownsSend = { target.value == destination && reply == replyAtSend && attachment == attachmentAtSend }
+                ownsSend
+            },
+        )
 
     /** A composer that sends through the model check, as the composer's Send does. */
     private fun showComposer() {
         composeRule.setContent {
-            val check = ComposerModelSendCheck(draft.value, allowed.value, held)
-            check.SendReleasedDraft { if (!check.blocks(draft.value, hasAttachments = false)) sent += draft.value }
+            val check = check()
+            check.SendReleasedDraft { released ->
+                check.submission(released.outgoing, released)?.let { sent += it.text }
+            }
         }
         composeRule.waitForIdle()
     }
 
     private fun release() {
-        composeRule.runOnIdle { held.release() }
+        composeRule.runOnIdle {
+            held.release(firstChoice, currentChoice)
+            choice.value = currentChoice
+            allowed.value = true
+        }
         composeRule.waitForIdle()
     }
 }

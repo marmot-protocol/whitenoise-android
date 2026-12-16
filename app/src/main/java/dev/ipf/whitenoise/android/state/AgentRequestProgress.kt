@@ -224,7 +224,7 @@ internal class AgentRequestProgress(
     ) {
         if (modelChange(change.target.agent) != change || change.status != AgentModelChangeStatus.Unconfirmed) return
         val model = session.model ?: return
-        modelChanges[change.target.agent.lowercase()] =
+        val replacement =
             change.copy(
                 target = change.target.copy(rowId = session.rowId),
                 session = session.session,
@@ -233,6 +233,8 @@ internal class AgentRequestProgress(
                 confirmedVersion = session.version,
                 followUpTurnRowId = null,
             )
+        modelChanges[change.target.agent.lowercase()] = replacement
+        heldSend.release(change, replacement)
     }
 
     /** Arms or clears a separate choice to follow up in the named running turn. */
@@ -250,7 +252,7 @@ internal class AgentRequestProgress(
         if (modelChanges[agent] == change) {
             modelChanges.remove(agent)
             unaddressedAnswerAgents.remove(agent)
-            heldSend.clear()
+            heldSend.clear(change)
         }
     }
 

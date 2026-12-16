@@ -1,6 +1,10 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import dev.ipf.whitenoise.android.state.AgentModelPromptChoices
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.DraftSendClearToken
+import dev.ipf.whitenoise.android.state.clearDraftAfterSuccessfulSend
+import dev.ipf.whitenoise.android.state.isDraftStored
 import dev.ipf.whitenoise.android.state.trackComposerAttachmentPrompt
 import dev.ipf.whitenoise.android.ui.conversation.share.VCARD_MIME_TYPE
 import dev.ipf.whitenoise.android.ui.conversation.share.attachedVCardContact
@@ -16,6 +20,7 @@ internal suspend fun ConversationMediaSender.seedPreparedAttachments(
     replyTarget: String?,
     replyVersion: Long,
     presentationId: String? = null,
+    releasedModelChoices: AgentModelPromptChoices? = null,
 ): List<ConversationController.QueuedAttachmentSend> {
     if (replyTarget != null) {
         return listOfNotNull(
@@ -27,7 +32,7 @@ internal suspend fun ConversationMediaSender.seedPreparedAttachments(
                     outboundVisibleStartedAtElapsedMs = outboundVisibleStartedAtElapsedMs,
                     replyTarget = replyTarget,
                     replyVersion = replyVersion,
-                )?.trackComposerAttachmentPrompt(controller),
+                )?.trackComposerAttachmentPrompt(controller, releasedModelChoices = releasedModelChoices),
         )
     }
     val seeded = mutableListOf<ConversationController.QueuedAttachmentSend>()
@@ -59,6 +64,51 @@ internal suspend fun ConversationMediaSender.seedPreparedAttachments(
                 presentationId = presentationId,
             )?.let(seeded::add)
     }
-    seeded.forEach { it.trackComposerAttachmentPrompt(controller, composerSelection = true) }
+    seeded.forEachIndexed { index, send ->
+        send.trackComposerAttachmentPrompt(
+            controller,
+            composerSelection = true,
+            releasedModelChoices = releasedModelChoices.takeIf { index == 0 },
+        )
+    }
     return seeded
+}
+
+/** A rejected attempt releases its UI claim while retry retains separate exact-shelf settlement. */
+internal suspend fun ConversationMediaSender.settleStagedUpload(
+    seeded: List<ConversationController.QueuedAttachmentSend>,
+    releases: List<() -> Unit>?,
+    pendingClear: DraftSendClearToken?,
+    isReply: Boolean,
+    completion: StagedMediaSendCompletion,
+) {
+    var replyAccepted = false
+    val uploads = seeded.mapNotNull { controller.retainedMediaUploads.get(it.key) }
+    uploads.forEach { it.draftSendClearToken = pendingClear }
+    val sendsStoredFiles = uploads.any { it.isDraftStored }
+    uploadStagedAttachments(seeded, releases) {
+        if (isReply) {
+            replyAccepted = true
+            completion.accept()
+        }
+        pendingClear?.let { appState.clearDraftAfterSuccessfulSend(it, textOnly = !isReply || sendsStoredFiles) }
+    }
+    if (isReply && !replyAccepted) completion.reject()
+}
+
+/** Uploads seeded sends in order; durable acceptance releases each source owner and clears the draft only once. */
+private suspend fun ConversationMediaSender.uploadStagedAttachments(
+    seeded: List<ConversationController.QueuedAttachmentSend>,
+    releases: List<() -> Unit>?,
+    clearDraft: (() -> Unit)?,
+) {
+    seeded.forEachIndexed { index, queued ->
+        controller.uploadQueued(
+            seeded = queued,
+            onDurablyAccepted = {
+                if (index == 0) clearDraft?.invoke()
+                releases?.get(index)?.invoke()
+            },
+        )
+    }
 }
