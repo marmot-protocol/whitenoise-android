@@ -35,10 +35,7 @@ import dev.ipf.whitenoise.android.state.SettingSource
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.bubbleColorsForDevice
 import dev.ipf.whitenoise.android.state.updateDeviceBubbleColors
-import dev.ipf.whitenoise.android.ui.common.Explanation
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDialogChoiceRow
-import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.conversation.messages.BubblePresentation
 import dev.ipf.whitenoise.android.ui.conversation.messages.BubblePresentationTokens
 import dev.ipf.whitenoise.android.ui.conversation.messages.colorFromArgb
@@ -106,18 +103,19 @@ private fun ThemeBubbleColorsPage(
     var otherValid by rememberSaveable(theme, initial, parent) { mutableStateOf(true) }
     val draft = BubbleColorPair(mine, other).takeIf { custom }
     val fills = themeBubbleFills(theme)
-    SettingsScaffold(
-        title = stringResource(R.string.chat_bubble_colors),
-        onBack = request.onDismiss,
-        modifier = modifier,
-        bottomBar = {
-            BubbleColorsSaveButton(enabled = draft != initial && mineValid && otherValid) {
-                request.onSelect(draft?.let { (request.explicit ?: request.parent.value).with(theme, it) })
-                request.onDismiss()
-            }
+    ColorEditorScaffold(
+        titleRes = R.string.chat_bubble_colors,
+        saveTag = "bubble_colors.save",
+        saveExplanationRes = R.string.explanation_appearance_bubble_colors_save,
+        saveEnabled = draft != initial && mineValid && otherValid,
+        onSave = {
+            request.onSelect(draft?.let { (request.explicit ?: request.parent.value).with(theme, it) })
+            request.onDismiss()
         },
-    ) {
-        SettingsList {
+        onBack = request.onDismiss,
+        preview = { BubblePreview(theme, mine, other, Modifier.padding(16.dp)) },
+        modifier = modifier,
+        leading = {
             item(key = "default") {
                 BubbleColorsDefaultRow(request.parent, selected = !custom) {
                     custom = false
@@ -128,61 +126,51 @@ private fun ThemeBubbleColorsPage(
                     revision++
                 }
             }
-            stickyHeader {
-                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    SettingsGroup {
-                        row("preview") { context ->
-                            SettingsGroupPanel(context) {
-                                BubblePreview(theme, mine, other, Modifier.padding(16.dp))
-                            }
+        },
+    ) {
+        item { SettingsSection(stringResource(R.string.bubble_my_messages)) }
+        item {
+            SettingsGroup(destination = destination, surface = "bubble-color-editor") {
+                row("mine") { context ->
+                    SettingsGroupPanel(context) {
+                        key(revision) {
+                            FullSpectrumColorPicker(
+                                selectedArgb = mine,
+                                fallbackArgb = fills.mine,
+                                onColorSelected = {
+                                    mine = it
+                                    custom = true
+                                },
+                                onValidityChanged = { mineValid = it },
+                                modifier = Modifier.padding(16.dp).testTag("bubble_colors.mine.picker"),
+                            )
                         }
                     }
                 }
             }
-            item { SettingsSection(stringResource(R.string.bubble_my_messages)) }
-            item {
-                SettingsGroup(destination = destination, surface = "bubble-color-editor") {
-                    row("mine") { context ->
-                        SettingsGroupPanel(context) {
-                            key(revision) {
-                                FullSpectrumColorPicker(
-                                    selectedArgb = mine,
-                                    fallbackArgb = fills.mine,
-                                    onColorSelected = {
-                                        mine = it
-                                        custom = true
-                                    },
-                                    onValidityChanged = { mineValid = it },
-                                    modifier = Modifier.padding(16.dp).testTag("bubble_colors.mine.picker"),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            item { SettingsSection(stringResource(R.string.bubble_other_messages)) }
-            item {
-                SettingsGroup {
-                    row("other") { context ->
-                        SettingsGroupPanel(context) {
-                            key(revision) {
-                                FullSpectrumColorPicker(
-                                    selectedArgb = other,
-                                    fallbackArgb = fills.other,
-                                    onColorSelected = {
-                                        other = it
-                                        custom = true
-                                    },
-                                    onValidityChanged = { otherValid = it },
-                                    modifier = Modifier.padding(16.dp).testTag("bubble_colors.other.picker"),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            item { SettingsExplainer(bubbleColorsDetail(theme)) }
         }
+        item { SettingsSection(stringResource(R.string.bubble_other_messages)) }
+        item {
+            SettingsGroup {
+                row("other") { context ->
+                    SettingsGroupPanel(context) {
+                        key(revision) {
+                            FullSpectrumColorPicker(
+                                selectedArgb = other,
+                                fallbackArgb = fills.other,
+                                onColorSelected = {
+                                    other = it
+                                    custom = true
+                                },
+                                onValidityChanged = { otherValid = it },
+                                modifier = Modifier.padding(16.dp).testTag("bubble_colors.other.picker"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        item { SettingsExplainer(bubbleColorsDetail(theme)) }
     }
 }
 
@@ -210,31 +198,6 @@ private fun BubbleColorsDefaultRow(
                 )
             }
         }
-    }
-}
-
-/** Commits the pair only when both pickers are valid and at least one choice changed. */
-@Suppress("FunctionNaming")
-@Composable
-private fun BubbleColorsSaveButton(
-    enabled: Boolean,
-    onSave: () -> Unit,
-) {
-    SettingsBottomAction {
-        WhiteNoiseButton(
-            onClick = onSave,
-            enabled = enabled,
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .testTag("bubble_colors.save")
-                    .explainOnLongPress(
-                        Explanation(
-                            stringResource(R.string.save),
-                            stringResource(R.string.explanation_appearance_bubble_colors_save),
-                        ),
-                    ),
-        ) { Text(stringResource(R.string.save)) }
     }
 }
 

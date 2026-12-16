@@ -215,6 +215,14 @@
         {
           "declaration": "channel.id",
           "represented_by": "Notifications.categories"
+        },
+        {
+          "declaration": "\"push-storage-recovery\"",
+          "excluded": "Retry, permission-grant failure, storage recovery and update-install progress actions exist only during a transient state and retain their visible parent management entry."
+        },
+        {
+          "declaration": "\"spoken-audio\"",
+          "represented_by": "Notifications.spoken_audio"
         }
       ]
     },
@@ -247,14 +255,6 @@
         {
           "declaration": "\"retry\"",
           "excluded": "Retry, permission-grant failure, storage recovery and update-install progress actions exist only during a transient state and retain their visible parent management entry."
-        }
-      ]
-    },
-    "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SpokenAudioAlertControl.kt": {
-      "controls": [
-        {
-          "declaration": "\"spoken-audio\"",
-          "represented_by": "Notifications.spoken_audio"
         }
       ]
     },
@@ -705,10 +705,6 @@
         {
           "declaration": "\"other\"",
           "represented_by": "Appearance.chat_bubble_colors"
-        },
-        {
-          "declaration": "\"preview\"",
-          "excluded": "Noninteractive visual preview, not a preference control."
         }
       ]
     },

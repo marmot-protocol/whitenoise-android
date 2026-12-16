@@ -10,7 +10,16 @@
         "test_ids": [
           "PRO-002"
         ]
+      },
+      {
+        "surface": "Profile banner decode target from the rendered box",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileBannerLoadState.kt",
+        "anchor": "fun profileBannerTargetWidthPx(",
+        "test_ids": [
+          "PRO-002"
+        ]
       }
     ]
-  }
+  },
+  "discovery_exceptions": []
 }

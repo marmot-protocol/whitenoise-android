@@ -22,6 +22,14 @@
           "SYS-002",
           "SYS-003"
         ]
+      },
+      {
+        "surface": "WhiteNoiseTerminalBottomSheet",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseSheets.kt",
+        "anchor": "fun WhiteNoiseTerminalBottomSheet(",
+        "test_ids": [
+          "SET-001"
+        ]
       }
     ],
     "settings_controls": [

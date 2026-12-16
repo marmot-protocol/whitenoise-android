@@ -92,12 +92,7 @@ internal fun DateTimeFormatDialog(
                 modifier =
                     Modifier
                         .testTag("date_time_format.reset")
-                        .explainOnLongPress(
-                            Explanation(
-                                stringResource(R.string.reset),
-                                stringResource(R.string.explanation_appearance_date_time_reset),
-                            ),
-                        ),
+                        .explainOnLongPress(R.string.reset, R.string.explanation_appearance_date_time_reset),
             ) {
                 Text(stringResource(R.string.reset))
             }

@@ -83,14 +83,6 @@
     ],
     "settings_controls": [
       {
-        "surface": "setting:cancel",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingSavedAccountUi.kt",
-        "anchor": "R.string.cancel",
-        "test_ids": [
-          "ONB-024"
-        ]
-      },
-      {
         "surface": "R.string.onboarding_choose_profile",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingSavedAccountUi.kt",
         "anchor": "R.string.onboarding_choose_profile",

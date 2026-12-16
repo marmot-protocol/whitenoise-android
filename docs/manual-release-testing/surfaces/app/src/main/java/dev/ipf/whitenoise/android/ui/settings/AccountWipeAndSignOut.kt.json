@@ -82,6 +82,14 @@
         "test_ids": [
           "ACC-014"
         ]
+      },
+      {
+        "surface": "DestructiveWipeSheet",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeAndSignOut.kt",
+        "anchor": "fun DestructiveWipeSheet(",
+        "test_ids": [
+          "ACC-020"
+        ]
       }
     ],
     "settings_controls": [

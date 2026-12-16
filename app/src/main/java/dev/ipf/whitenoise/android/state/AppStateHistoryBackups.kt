@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.BackupHistoryAvailabilityFfi
 import dev.ipf.marmotkit.BackupRestoreStatusFfi
 import dev.ipf.marmotkit.BackupSettingsFfi
@@ -18,9 +19,14 @@ internal fun WhiteNoiseAppState.historyBackupsAccess(): HistoryBackupsAccess? {
     // One capture binds the runtime and its generation together; the owner check reads both.
     val owner = captureHostPerformanceRuntimeOwner()
     if (account == null || owner == null) return null
-    return NativeHistoryBackupsAccess(account, owner.runtime.marmot, owns = {
-        activeAccountRef == account && ownsHostPerformanceRuntimeOwner(owner) && signedInAccountEligible(account)
-    })
+    return NativeHistoryBackupsAccess(
+        account = account,
+        marmot = owner.runtime.marmot,
+        owns = {
+            activeAccountRef == account && ownsHostPerformanceRuntimeOwner(owner) && signedInAccountEligible(account)
+        },
+        onSettingsChanged = HistoryBackupScheduleSignals::invalidate,
+    )
 }
 
 internal class NativeHistoryBackupsAccess(
@@ -28,6 +34,7 @@ internal class NativeHistoryBackupsAccess(
     private val marmot: MarmotInterface,
     private val owns: () -> Boolean,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val onSettingsChanged: () -> Unit = {},
 ) : HistoryBackupsAccess {
     /** Checks whether the captured account and runtime still own the screen. */
     override fun isCurrent(): Boolean = owns()
@@ -38,14 +45,34 @@ internal class NativeHistoryBackupsAccess(
     /** Starts setup and returns the words and confirmation positions. */
     override suspend fun beginWords(): RecoveryWordsFfi = call { beginRecoveryWords(account) }
 
-    /** Submits the answers in the order requested by MarmotKit. */
-    override suspend fun confirmWords(answers: List<String>) = call { confirmRecoveryWords(account, answers) }
+    /** Submits the answers in the order requested by MarmotKit and invalidates backup scheduling if admitted. */
+    override suspend fun confirmWords(answers: List<String>) {
+        var admitted = false
+        try {
+            call {
+                admitted = true
+                confirmRecoveryWords(account, answers)
+            }
+        } finally {
+            if (admitted) onSettingsChanged()
+        }
+    }
 
     /** Clears any unfinished setup for the captured account. */
     override suspend fun forgetWords() = withContext(dispatcher) { marmot.cancelRecoveryWords(account) }
 
-    /** Stops future backups while retaining existing archives. */
-    override suspend fun turnOff() = call { turnOffBackups(account) }
+    /** Stops future backups while retaining existing archives and invalidates backup scheduling if admitted. */
+    override suspend fun turnOff() {
+        var admitted = false
+        try {
+            call {
+                admitted = true
+                turnOffBackups(account)
+            }
+        } finally {
+            if (admitted) onSettingsChanged()
+        }
+    }
 
     /** Starts a history-only restore and returns its initial status. */
     override suspend fun beginRestore(words: String): BackupRestoreStatusFfi =
@@ -97,21 +124,126 @@ internal suspend fun WhiteNoiseAppState.historyBackupHints(
         .getOrDefault(emptyList())
 }
 
+/** Outcome of one background history backup visit against MDK. */
+internal sealed interface HistoryBackupVisitOutcome {
+    /** No signed-in signing account has history backups enabled at [observedRevision]; periodic wakes can retire. */
+    data class NotNeeded(
+        val observedRevision: Long = HistoryBackupScheduleSignals.revisions.value,
+    ) : HistoryBackupVisitOutcome
+
+    /** Every enabled account's due backup pass settled within the visit budget. */
+    data object Settled : HistoryBackupVisitOutcome
+
+    /** Eligibility, condition reporting, or a due pass did not settle; retry on WorkManager backoff. */
+    data object Retry : HistoryBackupVisitOutcome
+}
+
 /**
- * One background visit (#3655): tells MDK the device's conditions, then joins or tries each eligible account's due
- * backup pass. MDK decides what is due, including a reading device taking over from a quiet writer, and answers
- * NotStarted when backups are off. False when a pass failed or the visit ran out of [budgetMillis], so WorkManager
- * tries again; a pass outliving the budget is detached, not cancelled in MDK, and the next visit joins it.
+ * Reads whether [account] currently has history backups enabled in MDK. Returns false when backups are off or
+ * unsupported by this build, and null when the runtime or roster state is unavailable so callers preserve any
+ * existing schedule instead of cancelling on a transient failure.
  */
-internal suspend fun WhiteNoiseAppState.runDueHistoryBackups(budgetMillis: Long): Boolean {
+internal suspend fun WhiteNoiseAppState.readHistoryBackupEnabled(account: String): Boolean? {
+    val marmot = retentionSweepRuntimeOrNull() ?: return null
+    return readHistoryBackupEnabled(marmot, account)
+}
+
+/**
+ * Reads whether [account] has history backups enabled directly from [marmot]. Returns false when disabled or
+ * unsupported (`roster_unsupported`), and null on transient read failures.
+ */
+internal suspend fun readHistoryBackupEnabled(
+    marmot: MarmotInterface,
+    account: String,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+): Boolean? =
+    runCatchingCancellable {
+        withContext(ioDispatcher) { marmot.backupSettings(account).enabled }
+    }.fold(
+        onSuccess = { it },
+        onFailure = { error ->
+            if (historyBackupProblem(error) == HistoryBackupProblem.Unavailable) false else null
+        },
+    )
+
+/**
+ * One background visit (#3655, #5400): starts the app runtime so receive ownership, privacy consent, attachment
+ * policy, external signers, and live condition listeners stay intact while pinned MDK still starts account workers
+ * on backup calls. Inspects per-account backup enablement, reports conditions and runs due passes only for enabled
+ * accounts, and returns [HistoryBackupVisitOutcome.NotNeeded] when all eligible accounts have backups off so stale
+ * periodic work can self-cancel. A pass outliving [budgetMillis] is detached, not cancelled in MDK.
+ */
+internal suspend fun WhiteNoiseAppState.runDueHistoryBackups(budgetMillis: Long): HistoryBackupVisitOutcome {
     ensureNotificationRuntimeStarted()
     val marmot = retentionSweepRuntimeOrNull()
-    // MDK admits no pass until it holds the facts; never run on the closed default.
-    if (marmot == null || !HistoryBackupConditions.reportNow(marmot)) return false
-    val eligible = accounts.filter { it.isSignedInSigningAccount() && accountSetup.eligible(it) }.map { it.label }
-    return runDueHistoryBackupPasses(eligible, budgetMillis) { account ->
-        withContext(Dispatchers.IO) { marmot.runDueBackupPass(account) }
+    val authoritative = authoritativeAccounts.value
+    return if (marmot == null || authoritative == null) {
+        HistoryBackupVisitOutcome.Retry
+    } else {
+        runDueHistoryBackupsForRuntime(
+            marmot = marmot,
+            accounts = authoritative,
+            setupEligibility = accountSetup.backupScheduleEligibility,
+            budgetMillis = budgetMillis,
+            reportConditions = HistoryBackupConditions::reportNow,
+        )
     }
+}
+
+/**
+ * Evaluates enabled accounts on [marmot] after capturing the current schedule revision, reports conditions, and runs
+ * due backup passes within [budgetMillis].
+ */
+internal suspend fun runDueHistoryBackupsForRuntime(
+    marmot: MarmotInterface,
+    accounts: List<AccountSummaryFfi>,
+    setupEligibility: suspend (AccountSummaryFfi) -> Boolean?,
+    budgetMillis: Long,
+    reportConditions: suspend (MarmotInterface) -> Boolean,
+    readRevision: () -> Long = HistoryBackupScheduleSignals.revisions::value,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+): HistoryBackupVisitOutcome {
+    val observedRevision = readRevision()
+    val (enabled, uncertain) = collectEnabledBackupAccounts(marmot, accounts, setupEligibility, ioDispatcher)
+    return when {
+        enabled.isEmpty() && uncertain -> HistoryBackupVisitOutcome.Retry
+        enabled.isEmpty() -> HistoryBackupVisitOutcome.NotNeeded(observedRevision)
+        // MDK admits no pass until it holds the facts; never run on the closed default.
+        !reportConditions(marmot) -> HistoryBackupVisitOutcome.Retry
+        else -> {
+            val settled =
+                runDueHistoryBackupPasses(enabled, budgetMillis) { account ->
+                    withContext(ioDispatcher) { marmot.runDueBackupPass(account) }
+                }
+            if (settled && !uncertain) HistoryBackupVisitOutcome.Settled else HistoryBackupVisitOutcome.Retry
+        }
+    }
+}
+
+/** Collects eligible signed-in accounts with backups enabled and records whether any eligibility read failed. */
+private suspend fun collectEnabledBackupAccounts(
+    marmot: MarmotInterface,
+    accounts: List<AccountSummaryFfi>,
+    setupEligibility: suspend (AccountSummaryFfi) -> Boolean?,
+    ioDispatcher: CoroutineDispatcher,
+): Pair<List<String>, Boolean> {
+    val enabled = mutableListOf<String>()
+    var uncertain = false
+    for (account in accounts) {
+        if (!account.isSignedInSigningAccount()) continue
+        val state =
+            when (setupEligibility(account)) {
+                null -> null
+                false -> false
+                true -> readHistoryBackupEnabled(marmot, account.label, ioDispatcher)
+            }
+        when (state) {
+            true -> enabled += account.label
+            null -> uncertain = true
+            false -> Unit
+        }
+    }
+    return enabled to uncertain
 }
 
 /** Runs [pass] for each account within one shared budget; true only when every pass settled in time. */

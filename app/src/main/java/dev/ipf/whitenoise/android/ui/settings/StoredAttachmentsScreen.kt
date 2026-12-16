@@ -328,10 +328,8 @@ private fun StorageSelectionBar(
                     Modifier
                         .testTag("storage.selection.remove")
                         .explainOnLongPress(
-                            Explanation(
-                                stringResource(R.string.storage_remove),
-                                stringResource(R.string.explanation_privacy_storage_remove_selected),
-                            ),
+                            R.string.storage_remove,
+                            R.string.explanation_privacy_storage_remove_selected,
                         ),
             ) { Text(stringResource(R.string.storage_remove)) }
         }
@@ -347,17 +345,15 @@ internal fun StorageListRetry(
 ) {
     SettingsCallout(stringResource(message), isError = true)
     SettingsGroup {
-        row("retry") { context ->
-            SettingsAction(
-                context = context,
-                title = stringResource(R.string.storage_retry),
-                onClick = onRetry,
-                enabled = enabled,
-                modifier = Modifier.testTag("storage.list.retry"),
-                explanation = stringResource(R.string.explanation_privacy_storage_retry),
-                leading = { SettingsLeadingIcon(R.drawable.ic_replay) },
-            )
-        }
+        actionRow(
+            "retry",
+            R.string.storage_retry,
+            onRetry,
+            iconRes = R.drawable.ic_replay,
+            explanationRes = R.string.explanation_privacy_storage_retry,
+            modifier = Modifier.testTag("storage.list.retry"),
+            enabled = enabled,
+        )
     }
 }
 

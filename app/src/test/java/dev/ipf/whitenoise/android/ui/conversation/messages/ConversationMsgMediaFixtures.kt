@@ -212,10 +212,26 @@ internal object ConversationMsgMediaFixtures {
             initialGroup = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP),
         )
 
-    /** Selects Wi-Fi without broadcasting a real connectivity change, so images download automatically. */
+    /** Selects validated Wi-Fi and refreshes native automatic permission so images download automatically. */
     fun MediaDownloadIntegrationFixture.enableAutomaticImages() {
+        if (!state.accountListLoaded && state.accounts.isEmpty()) {
+            state.publishRefreshedAccountList(
+                Result.success(
+                    listOf(
+                        StateRecords.accountSummary(
+                            label = MediaDownloadIntegrationFixture.ACCOUNT,
+                            accountIdHex = "synthetic-account-id",
+                        ),
+                    ),
+                ),
+            )
+        }
+        state.network.hasActiveNetworkSnapshot = true
         state.network.activeNetworkTypesSnapshot = setOf(MediaAutoDownloadNetwork.WiFi)
+        state.network.validatedInternetNetworks.update(1L, available = true)
+        state.network.noteUsableValidatedInternetSnapshot()
         state.setMediaAutoDownload(MediaAutoDownloadType.Image, MediaAutoDownloadNetwork.WiFi, true)
+        state.refreshNativeAttachmentPermissions()
         assertTrue(state.shouldAutoDownloadMedia(MediaAutoDownloadType.Image))
     }
 

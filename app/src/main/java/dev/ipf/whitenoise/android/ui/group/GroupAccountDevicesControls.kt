@@ -26,7 +26,6 @@ import dev.ipf.whitenoise.android.state.accountDevicesRevision
 import dev.ipf.whitenoise.android.state.ownsAccountDevicesRead
 import dev.ipf.whitenoise.android.state.readAccountDevicesReadiness
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
-import dev.ipf.whitenoise.android.ui.settings.SettingsAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroupScope
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsValue
@@ -99,17 +98,15 @@ internal fun SettingsGroupScope.groupAccountDevicesRows(
     when (val activation = readiness?.activation) {
         null, AccountDevicesActivationFfi.NOT_ADMIN -> Unit
         AccountDevicesActivationFfi.ELIGIBLE ->
-            row("enable_account_devices") { context ->
-                SettingsAction(
-                    context = context,
-                    title = stringResource(R.string.group_account_devices_enable),
-                    explanation = stringResource(R.string.group_account_devices_enable_detail),
-                    onClick = onEnableRequested,
-                    enabled = enabled,
-                    modifier = Modifier.testTag(GROUP_ACCOUNT_DEVICES_ENABLE_TAG),
-                    leading = { SettingsLeadingIcon(R.drawable.ic_device) },
-                )
-            }
+            actionRow(
+                "enable_account_devices",
+                R.string.group_account_devices_enable,
+                onEnableRequested,
+                iconRes = R.drawable.ic_device,
+                explanationRes = R.string.group_account_devices_enable_detail,
+                modifier = Modifier.testTag(GROUP_ACCOUNT_DEVICES_ENABLE_TAG),
+                enabled = enabled,
+            )
         else ->
             row("account_devices_status") { context ->
                 val reason = accountDevicesActivationReason(activation)

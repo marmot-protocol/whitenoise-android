@@ -69,6 +69,24 @@
           "SET-087"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "disappearingMessagesLabel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/DefaultDisappearingTimerDialog.kt",
+        "anchor": "fun disappearingMessagesLabel(",
+        "test_ids": [
+          "GRP-043"
+        ]
+      },
+      {
+        "surface": "disappearingMessagesLabel for protocol retention values",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/DefaultDisappearingTimerDialog.kt",
+        "anchor": "fun disappearingMessagesLabel(secs: ULong)",
+        "test_ids": [
+          "GRP-043"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

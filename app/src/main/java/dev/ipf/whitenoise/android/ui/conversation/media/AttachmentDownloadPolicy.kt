@@ -16,7 +16,8 @@ import dev.ipf.whitenoise.android.state.AutomaticBacklogStoppedException
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.hasAutomaticTrustHoldFor
-import dev.ipf.whitenoise.android.state.isAutomaticUntrustedSenderDeferral
+import dev.ipf.whitenoise.android.state.isAutomaticPolicyDeferral
+import dev.ipf.whitenoise.android.state.isNativeNotAdmitted
 import dev.ipf.whitenoise.android.state.nativeTerminalState
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.timelineMessageSender
@@ -157,7 +158,8 @@ internal enum class AttachmentMaterializationIntent {
             !readerRequested &&
                 (
                     cause.nativeTerminalState() == AttachmentTransferStateFfi.POLICY_BLOCKED ||
-                        cause.isAutomaticUntrustedSenderDeferral()
+                        cause.isNativeNotAdmitted() ||
+                        cause.isAutomaticPolicyDeferral()
                 ) -> Idle
             else -> {
                 onFailure(cause)
@@ -166,14 +168,14 @@ internal enum class AttachmentMaterializationIntent {
         }
 }
 
-/** Logs one real image materialization failure and forwards [cause] to [markFailed]. */
+/** Logs one real image transfer failure with a privacy-safe stage marker and forwards [cause] to [markFailed]. */
 internal fun logAndFailImageMaterialization(
     tag: String,
     message: String,
     cause: Throwable,
     markFailed: (Throwable) -> Unit,
 ) {
-    android.util.Log.w(tag, message)
+    android.util.Log.w(tag, imageTransferFailureLogMessage(message, cause))
     markFailed(cause)
 }
 

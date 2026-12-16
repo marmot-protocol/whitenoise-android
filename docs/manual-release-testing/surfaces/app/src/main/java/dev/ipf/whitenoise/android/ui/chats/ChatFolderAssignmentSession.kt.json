@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatFolderAssignmentSession.kt",
+  "legacy_sha256": "24ba655ee8c8d67314c12f36f59dc026ac8ee8826612bbbfda6a3b57db0a41c4",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Chat folder scoped manual membership commit",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatFolderAssignmentSession.kt",
+        "anchor": "internal class ChatFolderAssignmentSession(",
+        "test_ids": [
+          "FLD-002"
+        ]
+      },
+      {
+        "surface": "Chat folder draft restoration retains original owner",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatFolderAssignmentSession.kt",
+        "anchor": "internal class ChatFolderAssignmentDraft(",
+        "test_ids": [
+          "FLD-002"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

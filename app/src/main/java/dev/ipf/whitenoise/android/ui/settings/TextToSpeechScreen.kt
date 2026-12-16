@@ -11,7 +11,6 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -27,8 +26,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.tts.EngineTrust
 import dev.ipf.whitenoise.android.audio.tts.TtsEngineChoice
@@ -50,6 +47,7 @@ import dev.ipf.whitenoise.android.ui.common.SpeechChoiceDialog
 import dev.ipf.whitenoise.android.ui.common.SpeechChoiceEditor
 import dev.ipf.whitenoise.android.ui.common.SpeechChoicePage
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
+import dev.ipf.whitenoise.android.ui.common.observeLifecycleEvent
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import java.util.Locale
 
@@ -77,20 +75,12 @@ internal fun TextToSpeechScreen(
     val engineChoice = appState.ttsEngineChoice()
     val voiceResolution = appState.ttsVoiceResolution
     val locale = LocalConfiguration.current.locales[0]
-    val lifecycleOwner = LocalLifecycleOwner.current
     var refreshToken by remember { mutableIntStateOf(0) }
     var picker by rememberSaveable { mutableStateOf<SpeechSetting?>(null) }
     var customRateOpen by rememberSaveable { mutableStateOf(false) }
     var settingsFailed by remember { mutableStateOf(false) }
 
-    DisposableEffect(lifecycleOwner) {
-        val observer =
-            LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_RESUME) refreshToken++
-            }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
+    observeLifecycleEvent(Lifecycle.Event.ON_RESUME) { refreshToken++ }
     LaunchedEffect(refreshToken) { appState.refreshTtsAvailability() }
 
     val resolvedPackage = appState.resolvedTtsEnginePackage()
@@ -113,16 +103,14 @@ internal fun TextToSpeechScreen(
                     surface = "speech-engine",
                 ) {
                     if (showEngineChooser && engineChoice.engines.isNotEmpty()) {
-                        row("engine") { rowContext ->
-                            SettingsLink(
-                                context = rowContext,
-                                title = stringResource(R.string.tts_settings_engine_title),
-                                onClick = { picker = SpeechSetting.Engine },
-                                explanation = stringResource(R.string.explanation_appearance_tts_engine),
-                                value = engineLabel ?: stringResource(R.string.tts_settings_engine_not_chosen),
-                                leading = { SettingsLeadingIcon(R.drawable.ic_memory) },
-                            )
-                        }
+                        linkRow(
+                            "engine",
+                            R.string.tts_settings_engine_title,
+                            { picker = SpeechSetting.Engine },
+                            iconRes = R.drawable.ic_memory,
+                            explanationRes = R.string.explanation_appearance_tts_engine,
+                            value = { engineLabel ?: stringResource(R.string.tts_settings_engine_not_chosen) },
+                        )
                     }
                     if (showTtsVoicePicker(voiceResolution)) {
                         row("voice") { context ->
@@ -151,18 +139,17 @@ internal fun TextToSpeechScreen(
                             )
                         }
                     }
-                    row("rate") { context ->
-                        SettingsLink(
-                            context = context,
-                            title = stringResource(R.string.tts_settings_rate_title),
-                            onClick = { picker = SpeechSetting.Rate },
-                            explanation = stringResource(R.string.explanation_appearance_tts_rate),
-                            value =
-                                rateOverride?.let { ttsRateLabel(it, locale) }
-                                    ?: stringResource(R.string.tts_settings_rate_system),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_speed) },
-                        )
-                    }
+                    linkRow(
+                        "rate",
+                        R.string.tts_settings_rate_title,
+                        { picker = SpeechSetting.Rate },
+                        iconRes = R.drawable.ic_speed,
+                        explanationRes = R.string.explanation_appearance_tts_rate,
+                        value = {
+                            rateOverride?.let { ttsRateLabel(it, locale) }
+                                ?: stringResource(R.string.tts_settings_rate_system)
+                        },
+                    )
                 }
             }
             if (status != null) {
@@ -176,63 +163,53 @@ internal fun TextToSpeechScreen(
             }
             item(key = "search.TextToSpeech.3") {
                 SettingsGroup(modifier = Modifier.testTag("speech.playback.group")) {
-                    row("auto_read") { context ->
-                        SettingsSwitch(
-                            context = context,
-                            title = stringResource(R.string.tts_auto_read_default_global_title),
-                            checked = appState.ttsAutoReadForDevice().value,
-                            onCheckedChange = { appState.updateTtsAutoReadDeviceDefault(it) },
-                            modifier = Modifier.testTag(TTS_AUTO_READ_GLOBAL_DEFAULT_ROW_TAG),
-                            subtitle = stringResource(R.string.tts_auto_read_default_global_subtitle),
-                            explanation = stringResource(R.string.explanation_appearance_tts_auto_read),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_record_voice_over) },
-                        )
-                    }
-                    row("media_mix") { context ->
-                        SettingsSwitch(
-                            context = context,
-                            title = stringResource(R.string.tts_media_mix_title),
-                            checked = mediaMix.enabled,
-                            onCheckedChange = appState::setTtsMediaMixEnabled,
-                            subtitle = stringResource(R.string.tts_media_mix_subtitle),
-                            explanation = stringResource(R.string.explanation_appearance_tts_media_mix),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_volume_up) },
-                        )
-                    }
+                    switchRow(
+                        "auto_read",
+                        R.string.tts_auto_read_default_global_title,
+                        appState.ttsAutoReadForDevice().value,
+                        { appState.updateTtsAutoReadDeviceDefault(it) },
+                        iconRes = R.drawable.ic_record_voice_over,
+                        explanationRes = R.string.explanation_appearance_tts_auto_read,
+                        subtitleRes = R.string.tts_auto_read_default_global_subtitle,
+                        modifier = Modifier.testTag(TTS_AUTO_READ_GLOBAL_DEFAULT_ROW_TAG),
+                    )
+                    switchRow(
+                        "media_mix",
+                        R.string.tts_media_mix_title,
+                        mediaMix.enabled,
+                        appState::setTtsMediaMixEnabled,
+                        iconRes = R.drawable.ic_volume_up,
+                        explanationRes = R.string.explanation_appearance_tts_media_mix,
+                        subtitleRes = R.string.tts_media_mix_subtitle,
+                    )
                     if (mediaMix.enabled) {
-                        row("mix_volume") { context ->
-                            SettingsLink(
-                                context = context,
-                                title = stringResource(R.string.tts_media_mix_volume_title),
-                                onClick = { picker = SpeechSetting.Volume },
-                                explanation = stringResource(R.string.explanation_appearance_tts_mix_volume),
-                                value = stringResource(ttsMediaMixVolumeLabel(mediaMix.volume)),
-                                leading = { SettingsLeadingIcon(R.drawable.ic_volume_down) },
-                            )
-                        }
+                        linkRow(
+                            "mix_volume",
+                            R.string.tts_media_mix_volume_title,
+                            { picker = SpeechSetting.Volume },
+                            iconRes = R.drawable.ic_volume_down,
+                            explanationRes = R.string.explanation_appearance_tts_mix_volume,
+                            value = { stringResource(ttsMediaMixVolumeLabel(mediaMix.volume)) },
+                        )
                     }
                 }
             }
             item(key = "search.TextToSpeech.4") {
                 SettingsGroup(modifier = Modifier.testTag("speech.system.group")) {
-                    row("refresh") { rowContext ->
-                        SettingsAction(
-                            context = rowContext,
-                            title = stringResource(R.string.refresh),
-                            onClick = { refreshToken++ },
-                            explanation = stringResource(R.string.explanation_appearance_tts_refresh),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_refresh) },
-                        )
-                    }
-                    row("android_settings") { rowContext ->
-                        SettingsAction(
-                            context = rowContext,
-                            title = stringResource(R.string.speech_android_settings),
-                            onClick = { settingsFailed = !openSpeechSettings(context) },
-                            explanation = stringResource(R.string.explanation_appearance_tts_android_settings),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_open_in_new) },
-                        )
-                    }
+                    actionRow(
+                        "refresh",
+                        R.string.refresh,
+                        { refreshToken++ },
+                        iconRes = R.drawable.ic_refresh,
+                        explanationRes = R.string.explanation_appearance_tts_refresh,
+                    )
+                    actionRow(
+                        "android_settings",
+                        R.string.speech_android_settings,
+                        { settingsFailed = !openSpeechSettings(context) },
+                        iconRes = R.drawable.ic_open_in_new,
+                        explanationRes = R.string.explanation_appearance_tts_android_settings,
+                    )
                 }
             }
             if (settingsFailed) {

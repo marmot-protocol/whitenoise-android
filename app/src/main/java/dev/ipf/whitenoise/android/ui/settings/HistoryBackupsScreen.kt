@@ -235,29 +235,25 @@ private fun HistoryBackupsStatusGroup(
         }
         when (status) {
             is HistoryBackupStatus.On -> {
-                row("new_words") { context ->
-                    SettingsAction(
-                        context = context,
-                        title = stringResource(R.string.history_backups_new_words),
-                        subtitle = stringResource(R.string.history_backups_new_words_detail),
-                        onClick = actions.onRotateWords,
-                        enabled = idle,
-                        modifier = Modifier.testTag("history_backups.new_words"),
-                        leading = { SettingsLeadingIcon(R.drawable.ic_refresh) },
-                    )
-                }
+                actionRow(
+                    "new_words",
+                    R.string.history_backups_new_words,
+                    actions.onRotateWords,
+                    iconRes = R.drawable.ic_refresh,
+                    subtitleRes = R.string.history_backups_new_words_detail,
+                    modifier = Modifier.testTag("history_backups.new_words"),
+                    enabled = idle,
+                )
             }
             HistoryBackupStatus.LoadFailed ->
-                row("retry") { context ->
-                    SettingsAction(
-                        context = context,
-                        title = stringResource(R.string.history_backups_retry),
-                        onClick = actions.onRetry,
-                        enabled = idle,
-                        modifier = Modifier.testTag("history_backups.retry"),
-                        leading = { SettingsLeadingIcon(R.drawable.ic_refresh) },
-                    )
-                }
+                actionRow(
+                    "retry",
+                    R.string.history_backups_retry,
+                    actions.onRetry,
+                    iconRes = R.drawable.ic_refresh,
+                    modifier = Modifier.testTag("history_backups.retry"),
+                    enabled = idle,
+                )
             HistoryBackupStatus.Loading, HistoryBackupStatus.Unavailable, HistoryBackupStatus.Off -> Unit
         }
     }

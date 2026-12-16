@@ -12,10 +12,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -46,12 +44,11 @@ import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactSearchField
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTerminalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
-import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -109,7 +106,6 @@ internal fun rankedTransferAdminCandidates(
  * back to the caller, which confirms before mutating. Mirrors the Add member
  * sheet's structure (issue #417).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TransferAdminSheet(
     controller: ConversationController,
@@ -118,9 +114,6 @@ internal fun TransferAdminSheet(
     onPick: (AppGroupMemberRecordFfi) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val terminal =
-        rememberSheetTerminalMotion(sheetState, Triple(appState, appState.activeAccountRef, appState.runtimeGeneration))
     var query by remember { mutableStateOf("") }
     val candidates = remember(controller.members) { controller.transferAdminCandidates() }
     val filtered =
@@ -128,10 +121,10 @@ internal fun TransferAdminSheet(
             rankedTransferAdminCandidates(query, candidates, controller::memberDisplayName, appState::npub)
         }
 
-    WhiteNoiseModalBottomSheet(
-        sheetState = sheetState,
-        onDismissRequest = { terminal.close(onDismiss) },
-    ) {
+    WhiteNoiseTerminalBottomSheet(
+        onDismiss = onDismiss,
+        ownerKey = Triple(appState, appState.activeAccountRef, appState.runtimeGeneration),
+    ) { terminal ->
         WhiteNoiseSheetHeader(stringResource(R.string.transfer_admin))
         val sheetPadding = Modifier.padding(horizontal = WhiteNoiseSheetInset)
         Column(
@@ -211,7 +204,6 @@ private fun soleAdminEmptyPickerTag(empty: Boolean): Modifier =
  * identity off [appState]) so the chat-list surface doesn't depend on a
  * ConversationController the way [TransferAdminSheet] does.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 // The member list and selection completion share one sheet terminal-motion lifetime.
 @Suppress("LongMethod", "FunctionNaming")
@@ -221,14 +213,11 @@ internal fun SoleAdminDeletePicker(
     onPick: (AppGroupMemberRecordFfi) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val terminal =
-        rememberSheetTerminalMotion(sheetState, Triple(appState, appState.activeAccountRef, appState.runtimeGeneration))
-    WhiteNoiseModalBottomSheet(
-        sheetState = sheetState,
-        onDismissRequest = { terminal.close(onDismiss) },
+    WhiteNoiseTerminalBottomSheet(
+        onDismiss = onDismiss,
         modifier = soleAdminEmptyPickerTag(candidates.isEmpty()),
-    ) {
+        ownerKey = Triple(appState, appState.activeAccountRef, appState.runtimeGeneration),
+    ) { terminal ->
         WhiteNoiseSheetHeader(stringResource(R.string.transfer_admin))
         Column(
             Modifier

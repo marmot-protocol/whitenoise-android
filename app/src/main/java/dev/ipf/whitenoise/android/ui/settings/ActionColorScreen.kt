@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -29,7 +30,6 @@ import dev.ipf.whitenoise.android.state.BubbleTheme
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.actionColorArgb
 import dev.ipf.whitenoise.android.state.updateActionColor
-import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
@@ -86,104 +86,124 @@ private fun ActionColorEditor(
     val base = whiteNoiseBaseColorScheme(darkTheme = theme == BubbleTheme.Dark)
     // Only this screen sees the trial accent; Save commits it to the owning theme.
     MaterialTheme(colorScheme = base.withActionColor(draft)) {
-        SettingsScaffold(
-            title = stringResource(R.string.action_color),
+        ColorEditorScaffold(
+            titleRes = R.string.action_color,
+            saveTag = "action_color.save",
+            saveExplanationRes = R.string.explanation_appearance_action_color_save,
+            saveEnabled = valid && draft != initial,
+            onSave = {
+                onSave(draft)
+                onBack()
+            },
             onBack = onBack,
-            bottomBar = {
-                SettingsBottomAction {
-                    WhiteNoiseButton(
-                        onClick = {
-                            onSave(draft)
-                            onBack()
-                        },
-                        enabled = valid && draft != initial,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .testTag("action_color.save")
-                                .explainOnLongPress(
-                                    Explanation(
-                                        stringResource(R.string.save),
-                                        stringResource(R.string.explanation_appearance_action_color_save),
-                                    ),
-                                ),
-                    ) { Text(stringResource(R.string.save)) }
+            preview = {
+                Row(
+                    Modifier.fillMaxWidth().padding(WhiteNoiseSpacing.FormField),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.bubble_color_preview),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Button(
+                        onClick = {},
+                        border = amoledOutlineBorder(),
+                        colors = outlineButtonColors(),
+                        modifier = Modifier.testTag("action_color.preview"),
+                    ) { Text(stringResource(R.string.color_preview_action)) }
                 }
             },
         ) {
-            SettingsList {
-                stickyHeader {
-                    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                        SettingsGroup {
-                            row("preview") { context ->
-                                SettingsGroupPanel(context) {
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(WhiteNoiseSpacing.FormField),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            stringResource(R.string.bubble_color_preview),
-                                            style = MaterialTheme.typography.titleMedium,
-                                        )
-                                        Button(
-                                            onClick = {},
-                                            border = amoledOutlineBorder(),
-                                            colors = outlineButtonColors(),
-                                            modifier = Modifier.testTag("action_color.preview"),
-                                        ) { Text(stringResource(R.string.color_preview_action)) }
-                                    }
+            item {
+                SettingsGroup(destination = SettingsDetail.ActionColor, surface = "action-color-editor") {
+                    row("controls") { context ->
+                        SettingsGroupPanel(context) {
+                            Column(
+                                Modifier.padding(WhiteNoiseSpacing.FormField).testTag("action_color.controls"),
+                                verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField),
+                            ) {
+                                key(resetRevision) {
+                                    FullSpectrumColorPicker(
+                                        selectedArgb = if (reset) null else initial,
+                                        fallbackArgb = base.primary.toOpaqueArgb(),
+                                        onColorSelected = { draft = it },
+                                        onValidityChanged = { valid = it },
+                                    )
+                                }
+                                // Reset appears only once there is a draft or invalid entry to clear.
+                                if (draft != null || !valid) {
+                                    WhiteNoiseOutlinedButton(
+                                        onClick = {
+                                            draft = null
+                                            valid = true
+                                            reset = true
+                                            resetRevision++
+                                        },
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .testTag("action_color.reset")
+                                                .explainOnLongPress(
+                                                    R.string.reset_to_default,
+                                                    R.string.explanation_appearance_action_color_reset,
+                                                ),
+                                    ) { Text(stringResource(R.string.reset_to_default)) }
                                 }
                             }
                         }
                     }
                 }
-                item {
-                    SettingsGroup(destination = SettingsDetail.ActionColor, surface = "action-color-editor") {
-                        row("controls") { context ->
-                            SettingsGroupPanel(context) {
-                                Column(
-                                    Modifier.padding(WhiteNoiseSpacing.FormField).testTag("action_color.controls"),
-                                    verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField),
-                                ) {
-                                    key(resetRevision) {
-                                        FullSpectrumColorPicker(
-                                            selectedArgb = if (reset) null else initial,
-                                            fallbackArgb = base.primary.toOpaqueArgb(),
-                                            onColorSelected = { draft = it },
-                                            onValidityChanged = { valid = it },
-                                        )
-                                    }
-                                    // Reset appears only once there is a draft or invalid entry to clear.
-                                    if (draft != null || !valid) {
-                                        WhiteNoiseOutlinedButton(
-                                            onClick = {
-                                                draft = null
-                                                valid = true
-                                                reset = true
-                                                resetRevision++
-                                            },
-                                            modifier =
-                                                Modifier
-                                                    .fillMaxWidth()
-                                                    .testTag("action_color.reset")
-                                                    .explainOnLongPress(
-                                                        Explanation(
-                                                            stringResource(R.string.reset_to_default),
-                                                            stringResource(
-                                                                R.string.explanation_appearance_action_color_reset,
-                                                            ),
-                                                        ),
-                                                    ),
-                                        ) { Text(stringResource(R.string.reset_to_default)) }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                item { SettingsExplainer(stringResource(R.string.action_color_detail, stringResource(theme.labelRes))) }
             }
+            item { SettingsExplainer(stringResource(R.string.action_color_detail, stringResource(theme.labelRes))) }
+        }
+    }
+}
+
+/**
+ * Shared colour editor frame: sticky preview header, bottom Save bar, and caller-provided picker sections.
+ * [leading] items sit above the preview.
+ */
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+internal fun ColorEditorScaffold(
+    @StringRes titleRes: Int,
+    saveTag: String,
+    @StringRes saveExplanationRes: Int,
+    saveEnabled: Boolean,
+    onSave: () -> Unit,
+    onBack: () -> Unit,
+    preview: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    leading: LazyListScope.() -> Unit = {},
+    content: LazyListScope.() -> Unit,
+) {
+    SettingsScaffold(
+        title = stringResource(titleRes),
+        onBack = onBack,
+        modifier = modifier,
+        bottomBar = {
+            SettingsBottomAction {
+                WhiteNoiseButton(
+                    onClick = onSave,
+                    enabled = saveEnabled,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .testTag(saveTag)
+                            .explainOnLongPress(R.string.save, saveExplanationRes),
+                ) { Text(stringResource(R.string.save)) }
+            }
+        },
+    ) {
+        SettingsList {
+            leading()
+            stickyHeader {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    SettingsGroup { row("preview") { context -> SettingsGroupPanel(context) { preview() } } }
+                }
+            }
+            content()
         }
     }
 }

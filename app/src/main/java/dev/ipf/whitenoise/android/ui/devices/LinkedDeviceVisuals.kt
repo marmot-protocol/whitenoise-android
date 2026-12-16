@@ -16,13 +16,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.LinkedDeviceRow
-import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.settings.SettingsExplainer
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -90,7 +88,7 @@ internal fun LinkedDeviceHero(
             modifier
                 .fillMaxWidth()
                 .padding(horizontal = WhiteNoiseSpacing.SettingsSectionInset, vertical = WhiteNoiseSpacing.Related)
-                .explainOnLongPress(Explanation(name, stringResource(R.string.explanation_linked_device_row)))
+                .explainOnLongPress(name, R.string.explanation_linked_device_row)
                 .semantics(mergeDescendants = true) {}
                 .testTag(DEVICE_DETAIL_HERO_TAG),
         horizontalAlignment = Alignment.CenterHorizontally,

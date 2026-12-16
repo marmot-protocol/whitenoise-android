@@ -19,6 +19,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
+/** True only when this already-initialized app state can immediately run native push registration sync. */
+internal fun WhiteNoiseAppState.canSyncNativePushImmediately(): Boolean =
+    notificationDelivery.marmotRuntime != null && !notificationDelivery.host.startupAccountListPending
+
 /** A callback token is ephemeral authority for this rotation only, never a persisted-cache fallback. */
 internal suspend fun NotificationDeliveryController.syncNativePushRegistration(
     freshCallbackToken: String? = null,

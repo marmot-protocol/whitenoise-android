@@ -154,20 +154,14 @@ class NotificationStreamForegroundService : Service() {
                 if (shouldReconcileBackgroundConnectionRejection(trigger)) {
                     (application as? WhiteNoiseApplication)?.appState?.onBackgroundConnectionStartRejected()
                 }
-                if (recordPendingPushWakeCatchUp) {
-                    foreground.releaseConnection(startId)
-                    recordPendingPushWakeCatchUpAfterStop()
-                } else {
-                    foreground.releaseConnection(startId)
-                }
+                foreground.releaseConnection(startId)
+                if (recordPendingPushWakeCatchUp) recordPendingPushWakeCatchUpAfterStop()
                 return START_NOT_STICKY
             }
             ForegroundStartDecision.RejectNativePushSyncAndStop -> {
-                // A one-shot native-push sync nudge is not a Keep Connected
-                // request. The durable pending flag was recorded before the
-                // start intent was queued, so stop without flipping the user's
-                // background-connection preference or showing the #164 toast.
+                // One-shot native-push sync is not Keep Connected; stop cleanly and hand off durable work.
                 foreground.releaseConnection(startId)
+                recordPendingPushWakeCatchUpAfterStop()
                 return START_NOT_STICKY
             }
             ForegroundStartDecision.BootstrapAndKeep -> {
@@ -322,19 +316,21 @@ class NotificationStreamForegroundService : Service() {
                 PushTokenStore.create(applicationContext).nativePushRegistrationSyncPending()
             }
         if (!inMemorySyncRequested && !durableSyncPending) return
-        // The FCM token-rotation fallback (#755) starts this service to
-        // re-register native push when it can't reach AppState directly.
-        // ensureNotificationRuntimeStarted() alone does not push the rotated
-        // token to the MIP-05 server, so sync explicitly here. Idempotent: a
-        // no-op when the token/server/relay fingerprint is unchanged.
+        // Sync explicitly here because ensureNotificationRuntimeStarted() alone does not always push a
+        // rotated token; idempotent when the (token, server, relay) fingerprint is unchanged (#755).
         appState.syncNativePushRegistrationIfEnabled()
         pendingNativePushRegistrationSync = false
     }
 
-    /** The callback already persisted the generation; rejection transfers it without inventing another wake. */
+    /** The callback already persisted the marker; rejection transfers pending wake and push sync off main. */
     private fun recordPendingPushWakeCatchUpAfterStop() {
         val application = application as? WhiteNoiseApplication ?: return
-        application.applicationScope.launch(Dispatchers.IO) { PushWakeRecoveryScheduler.schedule(applicationContext) }
+        application.applicationScope.launch(Dispatchers.IO) {
+            PushWakeRecoveryScheduler.schedule(applicationContext)
+            if (!NativePushRegistrationSyncScheduler.schedule(applicationContext)) {
+                foregroundServiceDebug { "durable native-push registration sync scheduling deferred" }
+            }
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -493,18 +489,13 @@ class NotificationStreamForegroundService : Service() {
             return true
         }
 
-        // #755 fallback: record the durable pending-sync flag, then nudge this
-        // service to re-register native push. Carries no start-trigger extra, so
-        // foregroundStartTrigger() classifies it as a SystemWake and a rejected
-        // start never disables the user's Keep Connected preference.
-        fun syncNativePushRegistration(context: Context): Boolean {
+        /** Records the durable sync flag when requested and starts this service as a SystemWake (#755, #5384). */
+        fun syncNativePushRegistration(
+            context: Context,
+            recordPendingMarker: Boolean = true,
+        ): Boolean {
             val appContext = context.applicationContext
-            try {
-                PushTokenStore.create(appContext).recordPendingNativePushRegistrationSync()
-            } catch (_: PushTokenStorageException) {
-                android.util.Log.w("PushTokenStorage", "native_sync_nudge_unavailable")
-                return false
-            }
+            if (recordPendingMarker && !recordPendingNativePushSyncForService(appContext)) return false
             return startForegroundServiceSafely(appContext) { ctx ->
                 Intent(ctx, NotificationStreamForegroundService::class.java)
                     .setAction(ACTION_SYNC_NATIVE_PUSH_REGISTRATION)

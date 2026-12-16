@@ -2,6 +2,8 @@
 
 package dev.ipf.whitenoise.android.ui.settings
 
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
@@ -62,6 +65,96 @@ internal class SettingsGroupScope internal constructor() {
     ) {
         require(rows.none { it.key == key }) { "Settings group row key '$key' is already used" }
         rows.add(SettingsGroupEntry(key, content))
+    }
+
+    /** Convenience [SettingsSwitch] row resolving resource IDs inside composition. */
+    @Suppress("LongParameterList")
+    fun switchRow(
+        key: String,
+        @StringRes titleRes: Int,
+        checked: Boolean,
+        onCheckedChange: (Boolean) -> Unit,
+        @DrawableRes iconRes: Int? = null,
+        @StringRes explanationRes: Int? = null,
+        @StringRes subtitleRes: Int? = null,
+        modifier: Modifier = Modifier,
+        enabled: Boolean = true,
+        busy: Boolean = false,
+    ) = row(key) { context ->
+        SettingsSwitch(
+            context = context,
+            title = stringResource(titleRes),
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = modifier,
+            explanation = explanationRes?.let { stringResource(it) },
+            subtitle = subtitleRes?.let { stringResource(it) },
+            enabled = enabled,
+            busy = busy,
+            leading = iconRes?.let { { SettingsLeadingIcon(it) } },
+        )
+    }
+
+    /** Convenience [SettingsAction] row resolving resource IDs inside composition. */
+    @Suppress("LongParameterList")
+    fun actionRow(
+        key: String,
+        @StringRes titleRes: Int,
+        onClick: () -> Unit,
+        @DrawableRes iconRes: Int? = null,
+        @StringRes explanationRes: Int? = null,
+        @StringRes subtitleRes: Int? = null,
+        modifier: Modifier = Modifier,
+        enabled: Boolean = true,
+        destructive: Boolean = false,
+        opensRoute: Boolean = false,
+        routeKey: Any? = null,
+    ) = row(key) { context ->
+        SettingsAction(
+            context = context,
+            title = stringResource(titleRes),
+            onClick = onClick,
+            modifier = modifier,
+            explanation = explanationRes?.let { stringResource(it) },
+            subtitle = subtitleRes?.let { stringResource(it) },
+            enabled = enabled,
+            destructive = destructive,
+            opensRoute = opensRoute,
+            leading = iconRes?.let { { SettingsLeadingIcon(it) } },
+            routeKey = routeKey,
+        )
+    }
+
+    /** Convenience [SettingsLink] row resolving resource IDs and optional [value] inside composition. */
+    @Suppress("LongParameterList")
+    fun linkRow(
+        key: String,
+        @StringRes titleRes: Int,
+        onClick: () -> Unit,
+        @DrawableRes iconRes: Int? = null,
+        @StringRes explanationRes: Int? = null,
+        @StringRes subtitleRes: Int? = null,
+        value: (@Composable () -> String?)? = null,
+        modifier: Modifier = Modifier,
+        enabled: Boolean = true,
+        busy: Boolean = false,
+        destructive: Boolean = false,
+        routeKey: Any? = null,
+    ) = row(key) { context ->
+        SettingsLink(
+            context = context,
+            title = stringResource(titleRes),
+            onClick = onClick,
+            modifier = modifier,
+            explanation = explanationRes?.let { stringResource(it) },
+            subtitle = subtitleRes?.let { stringResource(it) },
+            value = value?.invoke(),
+            enabled = enabled,
+            busy = busy,
+            destructive = destructive,
+            leading = iconRes?.let { { SettingsLeadingIcon(it) } },
+            routeKey = routeKey,
+        )
     }
 }
 

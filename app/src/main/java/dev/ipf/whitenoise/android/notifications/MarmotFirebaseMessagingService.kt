@@ -5,6 +5,9 @@ import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.canSyncNativePushImmediately
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -21,34 +24,57 @@ import kotlinx.coroutines.runBlocking
  * server with the new value.
  */
 class MarmotFirebaseMessagingService : FirebaseMessagingService() {
+    /**
+     * Persists a rotated FCM token and ensures MIP-05 re-registration without lazily initializing a cold
+     * [WhiteNoiseAppState] on Firebase's callback thread (#5384). Routes to the warm runtime only when
+     * `marmotRuntime != null && !startupAccountListPending`; otherwise atomically persists the token and
+     * pending sync marker, attempts the foreground sync service, and confirms a durable WorkManager backup.
+     */
     override fun onNewToken(token: String) {
+        if (token.isBlank()) return
         fcmDebug { "FCM token rotated (${token.length} chars)" }
         val app = applicationContext as? WhiteNoiseApplication
-        when (decidePushTokenRotation(appRuntimeReachable = app != null)) {
-            // AppState.onPushTokenRotated persists the token AND schedules a
-            // native-push re-sync atomically, so route the whole rotation through it.
-            PushTokenRotationDispatch.ToAppRuntime -> app!!.appState.onPushTokenRotated(token)
-            // Fallback for when applicationContext can't resolve to
-            // WhiteNoiseApplication (early process init, restricted context,
-            // teardown): persist the token *and* nudge the runtime to
-            // re-register. #755 — persisting alone left the MIP-05 server on a
-            // stale token until a later foreground sync. Starting the
-            // foreground stream service bootstraps AppState off this Firebase
-            // background thread; that bootstrap runs
-            // syncNativePushRegistrationIfEnabled() so the rotated token reaches
-            // the push server.
-            PushTokenRotationDispatch.PersistAndScheduleReRegistration -> {
-                try {
-                    PushTokenStore.create(applicationContext).setToken(token)
-                } catch (_: PushTokenStorageException) {
-                    Log.w(TAG, "token_rotation_deferred")
-                    return
-                }
-                val scheduled = NotificationStreamForegroundService.syncNativePushRegistration(applicationContext)
-                if (!scheduled) {
-                    fcmDebug { "Native-push registration sync start rejected; durable retry recorded" }
-                }
-            }
+        val outcome =
+            handlePushTokenRotation(
+                token = token,
+                initializedAppState = { app?.initializedAppState() },
+                canSyncImmediately = { state ->
+                    runBlocking(Dispatchers.Main.immediate) { state.canSyncNativePushImmediately() }
+                },
+                dispatchToAppRuntime = { state, rotated -> state.onPushTokenRotated(rotated) },
+                persistTokenAndPendingSync = { state, rotated ->
+                    if (state != null) {
+                        state.notificationDelivery.recordRotatedTokenAndPendingSync(rotated)
+                    } else {
+                        PushTokenStore.create(applicationContext).recordRotatedTokenAndPendingSync(rotated)
+                    }
+                },
+                startForegroundSync = {
+                    NotificationStreamForegroundService.syncNativePushRegistration(
+                        applicationContext,
+                        recordPendingMarker = false,
+                    )
+                },
+                scheduleDurableSync = { initialDelayMs ->
+                    NativePushRegistrationSyncScheduler.schedule(
+                        applicationContext,
+                        initialDelayMs = initialDelayMs,
+                    )
+                },
+            )
+        when (outcome) {
+            PushTokenRotationOutcome.StorageDeferred -> Log.w(TAG, "token_rotation_deferred")
+            PushTokenRotationOutcome.WorkScheduled ->
+                fcmDebug { "Native-push registration sync start rejected; durable worker scheduled" }
+            PushTokenRotationOutcome.ServiceStartedBackupFailed ->
+                fcmDebug { "Native-push registration sync service started, but durable backup scheduling failed" }
+            PushTokenRotationOutcome.ScheduleFailed ->
+                fcmDebug { "Native-push registration sync start and durable worker scheduling failed" }
+            PushTokenRotationOutcome.IgnoredBlank,
+            PushTokenRotationOutcome.RoutedToAppRuntime,
+            PushTokenRotationOutcome.ServiceStarted,
+            PushTokenRotationOutcome.Superseded,
+            -> Unit
         }
     }
 
@@ -99,12 +125,75 @@ class MarmotFirebaseMessagingService : FirebaseMessagingService() {
     }
 }
 
+/** Terminal outcome of one [MarmotFirebaseMessagingService.onNewToken] handoff. */
+internal enum class PushTokenRotationOutcome {
+    IgnoredBlank,
+    RoutedToAppRuntime,
+    ServiceStarted,
+    ServiceStartedBackupFailed,
+    WorkScheduled,
+    StorageDeferred,
+    Superseded,
+    ScheduleFailed,
+}
+
+/**
+ * Coordinates one rotated FCM token without lazily constructing a cold [WhiteNoiseAppState] (#5384).
+ * Routes to [WhiteNoiseAppState.onPushTokenRotated] only when an already-initialized runtime is ready
+ * to sync immediately; otherwise atomically persists the token and pending marker, attempts the
+ * foreground sync service, and confirms a durable WorkManager backup (delayed when the service start
+ * succeeded to survive async promotion rejection and process death, or immediate when start threw).
+ */
+@Suppress("LongParameterList", "ReturnCount")
+internal fun handlePushTokenRotation(
+    token: String,
+    initializedAppState: () -> WhiteNoiseAppState?,
+    canSyncImmediately: (WhiteNoiseAppState) -> Boolean,
+    dispatchToAppRuntime: (WhiteNoiseAppState, String) -> Unit,
+    persistTokenAndPendingSync: (WhiteNoiseAppState?, String) -> Boolean,
+    startForegroundSync: () -> Boolean,
+    scheduleDurableSync: (initialDelayMs: Long) -> Boolean,
+): PushTokenRotationOutcome {
+    if (token.isBlank()) return PushTokenRotationOutcome.IgnoredBlank
+    val warmAppState = initializedAppState()
+    val readyForImmediateSync = warmAppState != null && canSyncImmediately(warmAppState)
+    return when (decidePushTokenRotation(appRuntimeReachable = readyForImmediateSync)) {
+        PushTokenRotationDispatch.ToAppRuntime -> {
+            dispatchToAppRuntime(checkNotNull(warmAppState), token)
+            PushTokenRotationOutcome.RoutedToAppRuntime
+        }
+        PushTokenRotationDispatch.PersistAndScheduleReRegistration -> {
+            val retained =
+                try {
+                    persistTokenAndPendingSync(warmAppState, token)
+                } catch (_: PushTokenStorageException) {
+                    return PushTokenRotationOutcome.StorageDeferred
+                }
+            if (!retained) return PushTokenRotationOutcome.Superseded
+            if (startForegroundSync()) {
+                val backupScheduled =
+                    scheduleDurableSync(NATIVE_PUSH_SYNC_FGS_BACKUP_DELAY_MS) ||
+                        scheduleDurableSync(0L)
+                if (backupScheduled) {
+                    PushTokenRotationOutcome.ServiceStarted
+                } else {
+                    PushTokenRotationOutcome.ServiceStartedBackupFailed
+                }
+            } else if (scheduleDurableSync(0L)) {
+                PushTokenRotationOutcome.WorkScheduled
+            } else {
+                PushTokenRotationOutcome.ScheduleFailed
+            }
+        }
+    }
+}
+
 /**
  * How [MarmotFirebaseMessagingService.onNewToken] should handle a rotated FCM
- * token, derived only from whether the app runtime ([WhiteNoiseApplication]) is
- * reachable from `applicationContext`. Each value couples token persistence
- * with scheduling native push re-registration so the two can never diverge.
- * Keeping this side-effect-free makes the #755 invariant testable without an
+ * token, derived from whether an already-initialized app runtime is ready to
+ * sync native push immediately (#755, #5384). Each value couples token
+ * persistence with scheduling native push re-registration so the two can never
+ * diverge. Keeping this side-effect-free makes the contract testable without an
  * Android context. See [decidePushTokenRotation].
  */
 internal sealed interface PushTokenRotationDispatch {

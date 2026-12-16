@@ -56,14 +56,6 @@
           "SET-005",
           "SET-108"
         ]
-      },
-      {
-        "surface": "BubbleColorsSaveButton",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatBubbleColorsScreen.kt",
-        "anchor": "fun BubbleColorsSaveButton(",
-        "test_ids": [
-          "SET-005"
-        ]
       }
     ],
     "settings_controls": [
@@ -130,14 +122,6 @@
         "test_ids": [
           "SET-005",
           "SET-108"
-        ]
-      },
-      {
-        "surface": "string:save",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatBubbleColorsScreen.kt",
-        "anchor": "R.string.save",
-        "test_ids": [
-          "SET-005"
         ]
       }
     ],

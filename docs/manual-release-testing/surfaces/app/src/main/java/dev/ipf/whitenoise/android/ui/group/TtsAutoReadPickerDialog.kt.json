@@ -1,5 +1,6 @@
 {
   "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/TtsAutoReadPickerDialog.kt",
   "legacy_sha256": "704f359255bc4a3c468fd9cb4be12cf08c68bfa1ea153b9048d768e00d558832",
-  "categories": {}
+  "categories": {},
+  "discovery_exceptions": []
 }
