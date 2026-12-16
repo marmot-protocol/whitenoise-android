@@ -172,6 +172,29 @@ class AgentComposerStopTest {
         assertEquals(window + other, mergeAgentTurns(window, listOf(kept, other)))
     }
 
+    /** A kept read turn landing at the same moment as another window turn of its agent gives way to the window. */
+    @Test
+    fun aKeptReadTiedWithAWindowTurnGivesWay() {
+        val kept = turn("a", CODEX, AgentItemState.Running).copy(timelineAt = 5uL)
+        val window = listOf(turn("b", CODEX, AgentItemState.Done).copy(timelineAt = 5uL))
+        assertEquals(window, mergeAgentTurns(window, listOf(kept)))
+        assertTrue(composerStopTurns(mergeAgentTurns(window, listOf(kept)), true).isEmpty())
+    }
+
+    /**
+     * A read as new as the loaded rows is the agent's latest turn even when a window turn carries a later timestamp, as
+     * after an epoch change whose clock ran behind.
+     */
+    @Test
+    fun aCurrentReadWinsOverALaterStampedWindowTurn() {
+        val latest = turn("new", CODEX, AgentItemState.Running).copy(timelineAt = 1uL)
+        val window = listOf(turn("old", CODEX, AgentItemState.Done).copy(timelineAt = 9uL))
+        assertEquals(window, mergeAgentTurns(window, listOf(latest)))
+        val current = setOf(CODEX)
+        assertEquals(listOf(latest), mergeAgentTurns(window, listOf(latest), current))
+        assertEquals(listOf(latest), composerStopTurns(mergeAgentTurns(window, listOf(latest), current), true))
+    }
+
     @Test
     fun theMostRecentOpenTurnAcrossAgentsComesFirst() {
         val older = turn("a", CLAUDE, AgentItemState.Running)

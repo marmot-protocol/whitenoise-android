@@ -76,6 +76,7 @@
     <string name="agent_selector_description_waiting_for_you">%1$s，等待你。代理選項</string>
     <string name="agent_selector_description_waiting">%1$s，等待回覆。代理選項</string>
     <string name="agent_selector_details">代理詳細資料</string>
+    <string name="agent_selector_more_settings">更多設定</string>
     <string name="agent_selector_loading">載入中…</string>
     <string name="agent_selector_description_unknown">%1$s。代理選項</string>
     <string name="composer_agent_commands">代理命令</string>
@@ -88,6 +89,12 @@
     <plurals name="agent_needs_you_many">
         <item quantity="other">%1$d 個請求需要你</item>
     </plurals>
+    <string name="agent_working_two">%1$s 和 %2$s 正在處理</string>
+    <plurals name="agent_working_many">
+        <item quantity="other">%1$d 個代理正在處理</item>
+    </plurals>
+    <string name="agent_working_show_stops">為每個代理顯示停止按鈕</string>
+    <string name="agent_working_description">正在處理：%1$s</string>
     <string name="agent_needs_you_review">查看</string>
     <string name="agent_needs_you_review_description">查看 %1$s 的請求</string>
     <string name="agent_selector_description_several">%1$d 個代理在此聊天中。代理選項</string>

@@ -62,10 +62,13 @@ jobs:
       # Each scan extracts shared production code and its flavor-specific code.
       # Compilation must execute under the extractor, even with warm caches.
       # The :benchmark module remains excluded because it contains test drivers.
+      # The extractor runs inside the Kotlin daemon, so the traced compile needs more
+      # heap than the 4 GB that gradle.properties gives ordinary builds.
       - name: Build Java and Kotlin for analysis
         run: >-
           ./gradlew
           :app:compileDev${{ matrix.flavor }}DebugKotlin
+          -Pkotlin.daemon.jvmargs=-Xmx7g
           --no-build-cache --no-daemon --stacktrace
 
       - name: Analyze

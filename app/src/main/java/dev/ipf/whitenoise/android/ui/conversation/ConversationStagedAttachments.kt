@@ -19,11 +19,14 @@ import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
 import dev.ipf.whitenoise.android.share.ImportedShareShelf
 import dev.ipf.whitenoise.android.share.ImportedShareShelfProjection
 import dev.ipf.whitenoise.android.share.PrivateShareFiles
+import dev.ipf.whitenoise.android.state.AgentModelPromptChoices
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.ComposerAgentPrompt
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.StagedAttachmentSendClaim
 import dev.ipf.whitenoise.android.state.StagedAttachmentSender
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.captureAgentPromptRoute
 import dev.ipf.whitenoise.android.state.consumeInboundShareStreamsCapped
 import dev.ipf.whitenoise.android.state.sendAgentAddressedCaption
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerDocumentReader
@@ -150,6 +153,7 @@ internal class ConversationStagedAttachments(
         onResult: (Boolean) -> Unit,
         onCaptionSettled: () -> Boolean = { true },
         keepPdfMetadata: Set<Uri>,
+        releasedModelChoices: AgentModelPromptChoices? = null,
     ) {
         states.sendClaim.send(
             onResult = onResult,
@@ -168,6 +172,7 @@ internal class ConversationStagedAttachments(
                 preparedImageAttachments = mediaDraftState.preparedAttachments(),
                 preparedDocumentAttachments = mediaDraftState.preparedDocumentAttachments(),
                 keepPdfMetadata = keepPdfMetadata,
+                releasedModelChoices = releasedModelChoices,
                 onSettled = { lateSettlement ->
                     val sameShelf =
                         pendingMediaSlots == sendingMedia && pendingDocumentUris == sendingDocuments
@@ -228,21 +233,29 @@ internal class ConversationStagedAttachments(
      * the send claim.
      */
     fun confirmAndSend(
-        caption: String,
+        caption: ComposerAgentPrompt,
         onResult: (Boolean) -> Unit,
         onCaptionSettled: () -> Boolean = { true },
     ) {
         val media = pendingMediaSlots
         val documents = pendingDocumentUris
+        val sameRoute = owner.appState.captureAgentPromptRoute(owner.controller)
+        val sameShelf = mediaDraftState.captureSendSettlement()
         val choices = owner.mediaSender.pdfChoices
         choices.confirmThen(documents, { onResult(false) }) { consent ->
+            if (!sameRoute() || !sameShelf() || !caption.isCurrent()) {
+                onResult(false)
+                return@confirmThen
+            }
             owner.appState.sendAgentAddressedCaption(owner.controller, caption, onResult) { addressed ->
                 val consentIsCurrent =
                     choices.consentMatchesPreparedDocuments(consent, mediaDraftState.preparedDocuments)
-                if (pendingMediaSlots != media || pendingDocumentUris != documents || !consentIsCurrent) {
+                val samePicks = pendingMediaSlots === media && pendingDocumentUris === documents
+                val stillApproved = consentIsCurrent && samePicks
+                if (!sameRoute() || !sameShelf() || !stillApproved) {
                     onResult(false)
                 } else {
-                    sendWithCaption(addressed, onResult, onCaptionSettled, consent)
+                    sendWithCaption(addressed, onResult, onCaptionSettled, consent, caption.released?.choices)
                 }
             }
         }
@@ -491,7 +504,7 @@ private fun StagedAttachmentSenderRegistration(
 ) {
     val controller = staged.owner.controller
     val stagedAttachmentDispatch by rememberUpdatedState<(String, (Boolean) -> Unit) -> Unit> { caption, onResult ->
-        staged.confirmAndSend(caption, onResult)
+        staged.confirmAndSend(ComposerAgentPrompt(caption), onResult)
     }
     DisposableEffect(controller) {
         val sender =

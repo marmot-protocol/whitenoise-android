@@ -7,7 +7,6 @@ import androidx.work.ListenableWorker
 import androidx.work.Operation
 import androidx.work.PeriodicWorkRequest
 import androidx.work.WorkManager
-import androidx.work.await
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -28,12 +27,12 @@ internal suspend fun observePeriodicWorkEligibility(
     eligibility: Flow<Boolean?>,
     logTag: String,
     retryMessage: String,
-    reconcile: (Boolean) -> Operation,
+    reconcile: suspend (Boolean) -> Unit,
 ) {
     eligibility
         .filterNotNull()
         .distinctUntilChanged()
-        .onEach { eligible -> reconcile(eligible).await() }
+        .onEach { eligible -> reconcile(eligible) }
         .retryWhen { error, _ ->
             if (error !is Exception) return@retryWhen false
             Log.w(logTag, retryMessage)

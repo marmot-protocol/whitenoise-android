@@ -2,13 +2,13 @@
 <resources>
     <string name="peer_key_invite_blocked">请先核实密钥变更，再加入。</string>
     <string name="peer_key_retry">重新检查密钥</string>
-    <string name="peer_key_missing">联系人缺少后量子密钥</string>
-    <string name="peer_key_changed">联系人的后量子密钥已更改</string>
+    <string name="peer_key_missing">联系人缺少抗量子安全密钥</string>
+    <string name="peer_key_changed">联系人的抗量子安全密钥已更改</string>
     <string name="peer_key_failed">无法验证密钥。请重试。</string>
     <string name="peer_key_review">查看</string>
     <string name="peer_key_confirm">已核实</string>
     <string name="peer_key_hide">隐藏 %1$s 的这条警告？此操作不会接受变更。</string>
-    <string name="peer_key_verify_missing">请通过其他方式联系 %1$s。仅在对方确认不再持有后量子密钥后继续。这表示你同意失去此项保护。</string>
+    <string name="peer_key_verify_missing">请通过其他方式联系 %1$s。仅在对方确认不再持有抗量子安全密钥后继续。这表示你同意失去此项保护。</string>
     <string name="peer_key_verify">请通过其他方式联系 %1$s。仅在对方确认以下新密钥指纹后接受。\n\n%2$s</string>
     <string name="peer_key_contact_blocked">请先在联系人资料中核实密钥变更，再发出邀请。</string>
 </resources>

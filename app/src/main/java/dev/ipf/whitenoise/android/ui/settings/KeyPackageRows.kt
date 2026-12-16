@@ -34,6 +34,7 @@ internal fun PublishedKeyPackage(
     actionsEnabled: Boolean,
     localState: AccountKeyPackageLocalStateFfi =
         if (kp.local) AccountKeyPackageLocalStateFfi.OTHER_OWNED else AccountKeyPackageLocalStateFfi.NOT_LOCAL,
+    kind: KeyPackageKind? = null,
     onDelete: () -> Unit,
 ) {
     val sources =
@@ -45,6 +46,13 @@ internal fun PublishedKeyPackage(
         )
     val deleteLabel = stringResource(R.string.delete_key_package)
     SettingsGroup(modifier = Modifier.testTag("key_packages.published.${kp.eventIdHex}")) {
+        if (kind != null) {
+            row("kind") { context ->
+                SettingsGroupPanel(context) {
+                    SettingsRichRow(headlineContent = { KeyPackageKindBadge(kind) })
+                }
+            }
+        }
         row("id") { context ->
             KeyPackageCopyValue(
                 context,
@@ -120,24 +128,33 @@ internal fun PublishedKeyPackage(
             )
         }
         if (kp.isRelayDeletionTarget()) {
-            row("delete") { context ->
-                SettingsGroupPanel(context) {
-                    TextButton(
-                        onClick = onDelete,
-                        enabled = actionsEnabled,
-                        modifier =
-                            Modifier
-                                .semantics { contentDescription = deleteLabel }
-                                .explainOnLongPress(
-                                    Explanation(
-                                        stringResource(R.string.developer_delete_package),
-                                        stringResource(R.string.explanation_relays_key_package_delete),
-                                    ),
-                                ),
-                    ) {
-                        Text(stringResource(R.string.developer_delete_package), color = MaterialTheme.colorScheme.error)
-                    }
-                }
+            publishedKeyPackageDeleteRow(deleteLabel, actionsEnabled, onDelete)
+        }
+    }
+}
+
+/** Renders the validated relay deletion button row inside a KeyPackage settings group. */
+internal fun SettingsGroupScope.publishedKeyPackageDeleteRow(
+    deleteLabel: String,
+    actionsEnabled: Boolean,
+    onDelete: () -> Unit,
+) {
+    row("delete") { context ->
+        SettingsGroupPanel(context) {
+            TextButton(
+                onClick = onDelete,
+                enabled = actionsEnabled,
+                modifier =
+                    Modifier
+                        .semantics { contentDescription = deleteLabel }
+                        .explainOnLongPress(
+                            Explanation(
+                                stringResource(R.string.developer_delete_package),
+                                stringResource(R.string.explanation_relays_key_package_delete),
+                            ),
+                        ),
+            ) {
+                Text(stringResource(R.string.developer_delete_package), color = MaterialTheme.colorScheme.error)
             }
         }
     }
@@ -190,7 +207,7 @@ internal fun RetainedKeyPackage(
 
 /** Localized diagnostic label for MarmotKit's durable ownership state. */
 @StringRes
-private fun AccountKeyPackageLocalStateFfi.labelResource(): Int =
+internal fun AccountKeyPackageLocalStateFfi.labelResource(): Int =
     when (this) {
         AccountKeyPackageLocalStateFfi.NOT_LOCAL -> R.string.key_package_local_state_not_local
         AccountKeyPackageLocalStateFfi.CURRENT -> R.string.key_package_local_state_current
@@ -202,7 +219,7 @@ private fun AccountKeyPackageLocalStateFfi.labelResource(): Int =
 /** Short diagnostic identifiers retain their complete clipboard value when tapped. */
 @Composable
 @Suppress("FunctionNaming")
-private fun KeyPackageCopyValue(
+internal fun KeyPackageCopyValue(
     context: SettingsRowContext,
     title: String,
     value: String,
@@ -242,7 +259,7 @@ private fun keyPackageSourceLabels(
  * Formats a valid relay timestamp in the user's date and time format, falling back for absent or
  * hostile out-of-range values (the formatter renders those empty instead of throwing).
  */
-private fun formatPublishedAt(
+internal fun formatPublishedAt(
     unixSeconds: ULong,
     unknown: String,
     locale: Locale,

@@ -80,9 +80,11 @@ import dev.ipf.whitenoise.android.core.TimelineReplyDisplay
 import dev.ipf.whitenoise.android.core.agent.AgentCommandSet
 import dev.ipf.whitenoise.android.core.replyBodyWithTypedMediaFallback
 import dev.ipf.whitenoise.android.core.typedReplyMediaFallback
+import dev.ipf.whitenoise.android.state.ComposerAgentPrompt
 import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
 import dev.ipf.whitenoise.android.state.EnterKeyBehavior
+import dev.ipf.whitenoise.android.state.HeldAgentModelPrompt
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.translation.ComposerTranslationNotice
 import dev.ipf.whitenoise.android.translation.ComposerTranslationPreview
@@ -162,8 +164,8 @@ internal fun ComposerBar(
     messageTextCopy: MessageTextCopy,
     onCancelReply: () -> Unit,
     onSend: (text: String, onAccepted: () -> Unit) -> Unit,
-    onSendWithPresentation: ((String, (String?) -> Unit) -> Unit)? = null,
-    agentModelAllowsSend: (@Composable (String) -> Boolean)? = null,
+    onSendWithPresentation: ((ComposerAgentPrompt, (String?) -> Unit) -> Unit)? = null,
+    agentModelGate: ComposerModelGate? = null,
     modifier: Modifier = Modifier,
     initialDraft: TextFieldValue = TextFieldValue(""),
     onDraftChange: (TextFieldValue, Boolean) -> Unit = { _, _ -> },
@@ -254,7 +256,7 @@ internal fun ComposerBar(
     // The chat's agent selector, shown in the Agent toolbar slot when the chat has an agent.
     agentSelector: ComposerAgentSlot? = null,
     attachmentsPreparing: Boolean = false,
-    onSendAttachments: ((String, (Boolean) -> Unit) -> Unit)? = null,
+    onSendAttachments: ComposerAttachmentSend? = null,
     // Injectable only for deterministic pre-IME Back behavior tests; production
     // uses the view's platform dispatcher.
     overlayBackRegistrar: ComposerOverlayBackRegistrar? = null,
@@ -685,31 +687,28 @@ internal fun ComposerBar(
     fun dictationMustFinish() = dictationController.requiresComposerCompletion(dictationAccountRef, dictationGroupIdHex)
 
     // Translate mode belongs to one draft; edits keep the original text, so the mode closes for them.
-    LaunchedEffect(composerTranslation, editingMessageId) {
-        if (editingMessageId != null) composerTranslation?.close()
-    }
+    LaunchedEffect(composerTranslation, editingMessageId) { if (editingMessageId != null) composerTranslation?.close() }
     // Keep the selected language while dictation owns the editor, and preview only the finished draft.
     val dictationInComposer = dictationOwnedByComposer && dictationController?.completionControlsRequired == true
     val translation = composerTranslation?.takeIf { editingMessageId == null }
     val activeTranslation = translation?.takeIf { it.active }
     val finishControlMorph = LocalFinishControlMorph.current
-    val modelCheck = composerModelSendCheck(agentModelAllowsSend, textState, translation)
-    val submitMessage: () -> Unit = submit@{
+    val modelCheck = composerModelSendCheck(agentModelGate, textState, translation)
+    val submit: (HeldAgentModelPrompt?) -> Unit = submit@{ released ->
         if (textState.agentAnswerPending || dictationMustFinish()) return@submit
         finishControlMorph()
         // An IME can commit text and request Send before the next composition.
         // Eligibility and submission must use the same live editor content.
         val acceptanceToken = textState.acceptanceToken()
         // Translate mode sends only a current translation of this exact text, never the source text instead.
-        val outgoing =
-            translation?.let { it.outgoingFor(acceptanceToken.text) ?: return@submit } ?: acceptanceToken.text
-        if (modelCheck?.blocks(outgoing, hasPendingAttachments) == true) return@submit
+        val outgoing = translation.outgoingForSubmission(acceptanceToken.text, released?.outgoing) ?: return@submit
+        val prompt = modelCheck.submissionFor(outgoing, released) ?: return@submit
         if (hasPendingAttachments && editingMessageId == null) {
             if (!attachmentsPreparing && !attachmentSendInFlight && onSendAttachments != null) {
                 attachmentSendInFlight = true
                 var dispatched = false
                 try {
-                    onSendAttachments(outgoing) { accepted ->
+                    onSendAttachments(prompt) { accepted ->
                         attachmentSendInFlight = false
                         if (accepted) {
                             textState.clearAccepted(acceptanceToken)
@@ -746,13 +745,14 @@ internal fun ComposerBar(
                 }
             }
             if (onSendWithPresentation != null) {
-                onSendWithPresentation(outgoing, accepted)
+                onSendWithPresentation(prompt, accepted)
             } else {
                 onSend(outgoing) { accepted(null) }
             }
         }
     }
-
+    modelCheck?.SendReleasedDraft(submit)
+    val submitMessage = { submit(null) }
     val agentCommandState = remember(draftKey, draftAccountRef, draftGroupIdHex) { ComposerAgentCommandState() }
 
     /** Updates the active text owner and publishes a draft only when this is not an edit. */

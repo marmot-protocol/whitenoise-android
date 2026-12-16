@@ -70,6 +70,7 @@ internal object HistoryBackupConditions {
         runCatchingCancellable { listenForPower(context.applicationContext) }
             .onFailure { Log.w(TAG, "backup_power_listener_failed ${it.javaClass.simpleName}") }
         report()
+        HistoryBackupScheduleSignals.invalidate()
     }
 
     /** Stops reporting to [marmot] once its runtime is cleared; a newer attached runtime is left alone. */

@@ -18,11 +18,13 @@ import dev.ipf.whitenoise.android.notifications.NativePushRegistrationSyncSchedu
 import dev.ipf.whitenoise.android.notifications.PushWakeRecoveryScheduler
 import dev.ipf.whitenoise.android.state.AttachmentTransfers
 import dev.ipf.whitenoise.android.state.BackgroundAccountWorkerRuntime
+import dev.ipf.whitenoise.android.state.HistoryBackupScheduleSignals
 import dev.ipf.whitenoise.android.state.HistoryBackupWorker
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.applyApplicationLanguageTag
 import dev.ipf.whitenoise.android.state.openMarmotRuntime
 import dev.ipf.whitenoise.android.state.persistedApplicationLanguageTag
+import dev.ipf.whitenoise.android.state.readHistoryBackupEnabled
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.BuiltinEmojiSetChoices
 import dev.ipf.whitenoise.android.ui.CustomEmojiStore
@@ -62,6 +64,8 @@ open class WhiteNoiseApplication :
     }
     private val backgroundWorkSchedulingGate = BackgroundWorkSchedulingGate()
     private val historyBackupSchedulingReleased = MutableStateFlow(false)
+    internal val isHistoryBackupSchedulingReleased: Boolean
+        get() = historyBackupSchedulingReleased.value
     internal val backgroundAccountWorkerRuntime by lazy {
         BackgroundAccountWorkerRuntime(
             existingRuntime = { initializedAppState()?.retentionSweepRuntimeOrNull() },
@@ -94,9 +98,12 @@ open class WhiteNoiseApplication :
                 }
                 applicationScope.launch(Dispatchers.IO) {
                     HistoryBackupWorker.observeAccountInventory(
-                        this@WhiteNoiseApplication,
-                        state.authoritativeAccounts,
-                        historyBackupSchedulingReleased,
+                        context = this@WhiteNoiseApplication,
+                        authoritativeAccounts = state.authoritativeAccounts,
+                        schedulingReleased = historyBackupSchedulingReleased,
+                        revisions = HistoryBackupScheduleSignals.revisions,
+                        setupEligibility = state.accountSetup.backupScheduleEligibility,
+                        readBackupEnabled = state::readHistoryBackupEnabled,
                     )
                 }
             }

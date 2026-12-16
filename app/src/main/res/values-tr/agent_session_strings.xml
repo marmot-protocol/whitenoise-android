@@ -77,6 +77,7 @@
     <string name="agent_selector_description_waiting_for_you">%1$s, seni bekliyor. Ajan seçenekleri</string>
     <string name="agent_selector_description_waiting">%1$s, yanıt bekliyor. Ajan seçenekleri</string>
     <string name="agent_selector_details">Ajan ayrıntıları</string>
+    <string name="agent_selector_more_settings">Diğer ayarlar</string>
     <string name="agent_selector_loading">Yükleniyor…</string>
     <string name="agent_selector_description_unknown">%1$s. Ajan seçenekleri</string>
     <string name="composer_agent_commands">Ajan komutları</string>
@@ -90,6 +91,13 @@
         <item quantity="one">%1$d istek sana ihtiyaç duyuyor</item>
         <item quantity="other">%1$d istek sana ihtiyaç duyuyor</item>
     </plurals>
+    <string name="agent_working_two">%1$s ve %2$s çalışıyor</string>
+    <plurals name="agent_working_many">
+        <item quantity="one">%1$d ajan çalışıyor</item>
+        <item quantity="other">%1$d ajan çalışıyor</item>
+    </plurals>
+    <string name="agent_working_show_stops">Her ajanın durdurma düğmesini göster</string>
+    <string name="agent_working_description">Çalışıyor: %1$s</string>
     <string name="agent_needs_you_review">İncele</string>
     <string name="agent_needs_you_review_description">%1$s ajanının isteğini incele</string>
     <string name="agent_selector_description_several">Bu sohbette %1$d ajan var. Ajan seçenekleri</string>

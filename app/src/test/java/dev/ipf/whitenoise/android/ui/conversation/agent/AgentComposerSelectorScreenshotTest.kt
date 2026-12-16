@@ -156,7 +156,7 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithTag(AGENT_SELECTOR_SELECTED_TAG, useUnmergedTree = true).assertExists()
     }
 
-    /** Single-agent popup: shows only actionable quick controls (Model, Reasoning effort and Mode) + Agent details. */
+    /** Single-agent popup: a changeable Model and Reasoning effort, then More settings; Mode moves to the overview. */
     @Test fun singleMenuLight() {
         setThemed(dark = false) {
             Box(Modifier.padding(16.dp).testTag(TAG)) {
@@ -170,13 +170,15 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
         }
         composeRule.onNodeWithText("Model").assertExists()
         composeRule.onNodeWithText("Reasoning effort").assertExists()
-        composeRule.onNodeWithText("Mode").assertExists()
+        composeRule.onNodeWithText("Mode").assertDoesNotExist()
         composeRule.onNodeWithText("Sandbox").assertDoesNotExist()
         composeRule.onNodeWithText("Folder").assertDoesNotExist()
+        composeRule.onNodeWithText("More settings").assertExists()
+        composeRule.onNodeWithText("Agent details").assertDoesNotExist()
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/agent_selector_single_menu_light.png")
     }
 
-    /** Multi-agent drill-in page: Back header, Mention toggle, quick settings, and Agent details. */
+    /** Multi-agent drill-in page: Back header, Mention toggle, Model and Reasoning effort, and More settings. */
     @Test fun agentDrillInLight() {
         setThemed(dark = false) {
             Box(Modifier.padding(16.dp).testTag(TAG)) {
@@ -234,11 +236,12 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG).assertDoesNotExist()
         assertEquals(1, sets.size)
 
-        // Agent details from Claude's drill-in passes Claude's pubkey so overview pre-selects Claude.
+        // More settings on Claude's drill-in passes Claude's pubkey, so the overview opens on Claude.
         composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
         composeRule.onNodeWithText("Claude Code").performClick()
         composeRule.onNodeWithText("Sandbox").assertDoesNotExist()
-        composeRule.onNodeWithText("Agent details").performClick()
+        composeRule.onNodeWithText("Agent details").assertDoesNotExist()
+        composeRule.onNodeWithText("More settings").performClick()
         composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertDoesNotExist()
         assertEquals(listOf(claude.pubkeyHex), detailAgents)
         assertEquals(1, sets.size)
@@ -274,7 +277,7 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
             .assertContentDescriptionEquals("Codex. Agent options")
             .performClick()
         composeRule.onNodeWithText("Loading…").assertExists()
-        composeRule.onNodeWithText("Agent details").performClick()
+        composeRule.onNodeWithText("More settings").performClick()
         composeRule.waitForIdle()
         assertEquals(1, details)
     }

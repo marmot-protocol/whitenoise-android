@@ -12,6 +12,14 @@
         ]
       },
       {
+        "surface": "SignInRecoveryConsentDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInScreen.kt",
+        "anchor": "fun SignInRecoveryConsentDialog(",
+        "test_ids": [
+          "ONB-001"
+        ]
+      },
+      {
         "surface": "SignerOptions",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInScreen.kt",
         "anchor": "fun SignerOptions(",

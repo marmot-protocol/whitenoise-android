@@ -48,4 +48,8 @@
     <string name="history_backups_word_correct">Doğru sözcük</string>
     <string name="history_backups_word_incorrect">Yanlış sözcük</string>
     <string name="history_backups_online_summary">Şifreli sohbet geçmişini çevrimiçi kaydedin.</string>
+    <string name="history_backups_setup_auth_title">Geçmiş yedeklerini kurmak için kimliğinizi doğrulayın</string>
+    <string name="history_backups_new_words_auth_title">Yeni kurtarma kelimeleri almak için kimliğinizi doğrulayın</string>
+    <string name="history_backups_reveal_auth_title">Kurtarma kelimelerini göstermek için kimliğinizi doğrulayın</string>
+    <string name="history_backups_turn_off_auth_title">Geçmiş yedeklerini kapatmak için kimliğinizi doğrulayın</string>
 </resources>

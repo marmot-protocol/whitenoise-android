@@ -78,7 +78,7 @@ class AgentAttachmentNoticeScreenshotTest {
                         )
                     },
                     onSendAttachments = { caption, onResult ->
-                        sentCaption = caption
+                        sentCaption = caption.text
                         onResult(true)
                     },
                 )

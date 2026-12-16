@@ -43,6 +43,8 @@ private const val START_TRIGGER_PUSH_WAKE = "push_wake"
 private const val START_TRIGGER_SYSTEM_WAKE = "system_wake"
 private const val START_TRIGGER_CAPABILITY_FALLBACK = "capability_fallback"
 
+private typealias SupervisionOutcome = NotificationRuntimeSupervisionOutcome
+
 /** One Android foreground record owns both connection work and dictation presentation. */
 class NotificationStreamForegroundService : Service() {
     private var lastServiceStartId = 0
@@ -209,95 +211,62 @@ class NotificationStreamForegroundService : Service() {
         val appState = (application as WhiteNoiseApplication).appState
         appState.acknowledgePushWakeServiceOwner(pushWakeServiceOwner)
         val recoveryGeneration = appState.notificationRuntimeRecoveryGeneration()
-        var action = NotificationRuntimeBootstrapAction.Continue
-        var terminalStartId = bootstrapStartId
-        while (action == NotificationRuntimeBootstrapAction.Continue) {
-            val attemptStartId = latestStartId
-            terminalStartId = attemptStartId
-            val pushWakeGeneration = pendingPushWakeGeneration
-            val pushWakePending = pushWakeGeneration > completedPushWakeGeneration
-            val attemptTrigger =
-                when {
-                    pushWakePending -> ForegroundStartTrigger.PushWake
-                    pendingUserOwnedStart -> ForegroundStartTrigger.UserToggle
-                    else -> initialTrigger
-                }
-            val outcome = superviseRuntimeAttempt(appState, recoveryGeneration, attemptTrigger)
-            action =
-                handleSupervisionOutcome(
-                    appState = appState,
-                    outcome = outcome,
-                    attemptedStartId = attemptStartId,
-                    attemptedPushWakeGeneration = pushWakeGeneration.takeIf { pushWakePending },
-                )
-        }
-        recordPendingPushWakeCatchUpAfterStop()
-        if (action == NotificationRuntimeBootstrapAction.Finish) {
-            if (shouldStopAfterOneShotForegroundStart(stopWhenFinished, appState.backgroundConnectionEnabled)) {
-                foreground.releaseConnection(terminalStartId)
-            }
-        }
+        NotificationBootstrapCoordinator(bootstrapHost(appState, recoveryGeneration)).run(
+            initialTrigger = initialTrigger,
+            bootstrapStartId = bootstrapStartId,
+            stopWhenFinished = stopWhenFinished,
+        )
     }
 
-    private fun handleSupervisionOutcome(
+    /** Bridges live service state and lifecycle callbacks into [NotificationBootstrapCoordinator]. */
+    private fun bootstrapHost(
         appState: WhiteNoiseAppState,
-        outcome: NotificationRuntimeSupervisionOutcome,
-        attemptedStartId: Int,
-        attemptedPushWakeGeneration: Long?,
-    ): NotificationRuntimeBootstrapAction {
-        val decision =
-            decideNotificationRuntimeBootstrap(
-                outcome = outcome,
-                snapshot =
-                    NotificationRuntimeBootstrapSnapshot(
-                        attemptedStartId = attemptedStartId,
-                        latestStartId = latestStartId,
-                        attemptedPushWakeGeneration = attemptedPushWakeGeneration,
-                        pendingPushWakeGeneration = pendingPushWakeGeneration,
-                        completedPushWakeGeneration = completedPushWakeGeneration,
-                        pendingNativePushRegistrationSync = pendingNativePushRegistrationSync,
-                        pendingUserOwnedStart = pendingUserOwnedStart,
-                    ),
-            )
-        if (attemptedPushWakeGeneration != null && outcome is NotificationRuntimeSupervisionOutcome.Exhausted) {
-            recordPendingPushWakeCatchUpAfterStop()
-            if (!appState.backgroundConnectionEnabled && !pendingUserOwnedStart) {
-                foreground.releaseConnection(latestStartId)
+        recoveryGeneration: Long,
+    ): NotificationBootstrapHost =
+        object : NotificationBootstrapHost {
+            override val latestStartId get() = this@NotificationStreamForegroundService.latestStartId
+            override val pendingPushWakeGeneration
+                get() = this@NotificationStreamForegroundService.pendingPushWakeGeneration
+            override var completedPushWakeGeneration
+                get() = this@NotificationStreamForegroundService.completedPushWakeGeneration
+                set(value) {
+                    this@NotificationStreamForegroundService.completedPushWakeGeneration = value
+                }
+            override var pendingUserOwnedStart
+                get() = this@NotificationStreamForegroundService.pendingUserOwnedStart
+                set(value) {
+                    this@NotificationStreamForegroundService.pendingUserOwnedStart = value
+                }
+            override val pendingNativePushRegistrationSync
+                get() = this@NotificationStreamForegroundService.pendingNativePushRegistrationSync
+            override val backgroundConnectionEnabled get() = appState.backgroundConnectionEnabled
+            override val capabilityFallbackRequests
+                get() = this@NotificationStreamForegroundService.capabilityFallbackRequests
+
+            override suspend fun durablePushSyncPending() = durablePushSyncPending(applicationContext)
+
+            override suspend fun superviseAttempt(trigger: ForegroundStartTrigger): SupervisionOutcome =
+                superviseRuntimeAttempt(appState, recoveryGeneration, trigger)
+
+            override fun onCapabilityFallbackStarted(generations: Set<Long>) {
+                application.notifyCapabilityFallbackStarted(generations)
             }
-            return NotificationRuntimeBootstrapAction.Finish
+
+            override fun onCapabilityFallbackUnavailable(generations: Set<Long>) {
+                application.notifyCapabilityFallbackUnavailable(generations)
+            }
+
+            override fun onUserOwnedRuntimeExhausted() = appState.onBackgroundConnectionRuntimeExhausted()
+
+            override fun recordPendingPushWakeCatchUp() = recordPendingPushWakeCatchUpAfterStop()
+
+            override fun releaseConnection(startId: Int) = foreground.releaseConnection(startId)
+
+            override fun onDiagnostic(
+                event: NotificationBootstrapDiagnostic,
+                attempts: Int,
+            ) = foregroundServiceDiagnostic(event.toServiceDiagnostic(), attempts)
         }
-        completedPushWakeGeneration = decision.completedPushWakeGeneration
-        pendingUserOwnedStart = decision.pendingUserOwnedStart
-        when (outcome) {
-            is NotificationRuntimeSupervisionOutcome.Started -> {
-                application.notifyCapabilityFallbackStarted(capabilityFallbackRequests.onRuntimeStarted())
-                if (outcome.attempts > 1) {
-                    foregroundServiceDiagnostic(NotificationServiceDiagnostic.RUNTIME_RECOVERED, outcome.attempts)
-                }
-            }
-            is NotificationRuntimeSupervisionOutcome.RecoveryBoundaryChanged -> {
-                application.notifyCapabilityFallbackUnavailable(capabilityFallbackRequests.onRuntimeUnavailable())
-                foregroundServiceDiagnostic(
-                    NotificationServiceDiagnostic.RETRY_BOUNDARY_CHANGED,
-                    outcome.attempts,
-                )
-            }
-            is NotificationRuntimeSupervisionOutcome.Exhausted -> {
-                application.notifyCapabilityFallbackUnavailable(capabilityFallbackRequests.onRuntimeUnavailable())
-                foregroundServiceDiagnostic(
-                    NotificationServiceDiagnostic.RETRIES_EXHAUSTED,
-                    outcome.attempts,
-                )
-                if (decision.reconcileUserOwnedFailure) {
-                    appState.onBackgroundConnectionRuntimeExhausted()
-                }
-                if (decision.action == NotificationRuntimeBootstrapAction.StopAfterExhaustion) {
-                    foreground.releaseConnection(attemptedStartId)
-                }
-            }
-        }
-        return decision.action
-    }
 
     /** Push retries belong to durable work; user-owned bootstrap retains its existing bounded supervisor. */
     private suspend fun superviseRuntimeAttempt(
@@ -305,7 +274,7 @@ class NotificationStreamForegroundService : Service() {
         recoveryGeneration: Long,
         trigger: ForegroundStartTrigger,
     ): NotificationRuntimeSupervisionOutcome =
-        (if (trigger == ForegroundStartTrigger.PushWake) pushRuntimeSupervisor else runtimeSupervisor).supervise(
+        (if (trigger == ForegroundStartTrigger.PushWake) pushRuntimeSupervisor else runtimeSupervisor).superviseAttempt(
             recoveryAllowed = {
                 appState.notificationRuntimeRecoveryAllowed(recoveryGeneration) &&
                     (trigger != ForegroundStartTrigger.PushWake || appState.pushWakeRecoveryAllowed())
@@ -322,8 +291,9 @@ class NotificationStreamForegroundService : Service() {
                         }
                     }
                 try {
-                    startNotificationRuntimeForTrigger(appState, trigger)
-                    drainPendingNativePushRegistrationSync(appState)
+                    val runtimeStarted = startNotificationRuntimeForTrigger(appState, trigger)
+                    if (runtimeStarted) drainPendingNativePushRegistrationSync(appState)
+                    runtimeStarted
                 } finally {
                     releaseWakeLock(wakeLock)
                     RecoveryTrace.endPushWakeLock(wakeLockTrace)
@@ -601,16 +571,24 @@ private suspend fun backgroundConnectionEnabledOffMain(context: Context): Boolea
         BackgroundConnectionPreferences.isEnabled(context)
     }
 
+/** Reads the durable native-push sync marker off-main when a push wake did not run the drain step. */
+private suspend fun durablePushSyncPending(context: Context): Boolean =
+    withContext(Dispatchers.IO) {
+        runCatching {
+            PushTokenStore.create(context).nativePushRegistrationSyncPending()
+        }.getOrDefault(false)
+    }
+
 private suspend fun startNotificationRuntimeForTrigger(
     appState: WhiteNoiseAppState,
     trigger: ForegroundStartTrigger,
-) {
+): Boolean =
     if (trigger == ForegroundStartTrigger.PushWake) {
         appState.runPushWakeRecoveryAttempt()
     } else {
         appState.ensureNotificationRuntimeStarted()
+        true
     }
-}
 
 internal enum class ForegroundStartTrigger(
     val extraValue: String,
@@ -685,6 +663,13 @@ private enum class NotificationServiceDiagnostic(
     RETRIES_EXHAUSTED("retries_exhausted"),
     ATTEMPT_FAILED("attempt_failed"),
 }
+
+private fun NotificationBootstrapDiagnostic.toServiceDiagnostic(): NotificationServiceDiagnostic =
+    when (this) {
+        NotificationBootstrapDiagnostic.RUNTIME_RECOVERED -> NotificationServiceDiagnostic.RUNTIME_RECOVERED
+        NotificationBootstrapDiagnostic.RETRY_BOUNDARY_CHANGED -> NotificationServiceDiagnostic.RETRY_BOUNDARY_CHANGED
+        NotificationBootstrapDiagnostic.RETRIES_EXHAUSTED -> NotificationServiceDiagnostic.RETRIES_EXHAUSTED
+    }
 
 private fun foregroundServiceDiagnostic(
     event: NotificationServiceDiagnostic,

@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
 import dev.ipf.whitenoise.android.share.PrivateShareSendLease
+import dev.ipf.whitenoise.android.state.AgentModelPromptChoices
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
 import dev.ipf.whitenoise.android.state.CollectionChunkState
 import dev.ipf.whitenoise.android.state.CollectionDraftSourceFiles
@@ -51,6 +52,7 @@ internal data class CollectionSendRequest(
     val preparedDocuments: Map<Uri, PendingAttachment> = emptyMap(),
     val draftClear: DraftSendClearToken? = null,
     val keepPdfMetadata: Set<Uri> = emptySet(),
+    val releasedModelChoices: AgentModelPromptChoices? = null,
 )
 
 /** The PDF sources this request still needs, so a resume asks only about those. */
@@ -59,6 +61,24 @@ private fun CollectionSendRequest.keptPdfUris(operation: AttachmentCollectionOpe
         .zip(operation.items.drop(imageSlots.size))
         .filter { (originalUri, _) -> originalUri in keepPdfMetadata }
         .mapTo(mutableSetOf()) { (_, item) -> Uri.parse(item.uri) }
+
+/** Keeps prepared inputs and a held model on the first run, while a recovered run rebuilds from the journal. */
+private fun CollectionSendRequest.startRun(
+    operation: AttachmentCollectionOperation,
+    epoch: Long,
+): CollectionRun =
+    CollectionRun(
+        operation.id,
+        operation.accountRef,
+        operation.groupIdHex,
+        epoch,
+        caption,
+        preparedImages.withoutStoredFiles(),
+        preparedDocuments.withoutStoredFiles(),
+        draftClear,
+        keepPdfMetadata = keptPdfUris(operation),
+        releasedModelChoices = releasedModelChoices,
+    )
 
 /** What MDK knows about a chunk token after the process that recorded it ended. */
 internal enum class CollectionTokenStatus {
@@ -143,18 +163,7 @@ internal fun ConversationMediaSender.startCollectionSend(
             completion.accept()
             controller.registerVisibleCollectionHandoff(operation.id, startedAtElapsedMs)
             onAfterSend()
-            val run =
-                CollectionRun(
-                    operation.id,
-                    account,
-                    groupIdHex,
-                    sessionEpoch,
-                    request.caption,
-                    request.preparedImages.withoutStoredFiles(),
-                    request.preparedDocuments.withoutStoredFiles(),
-                    request.draftClear,
-                    keepPdfMetadata = request.keptPdfUris(operation),
-                )
+            val run = request.startRun(operation, sessionEpoch)
             val held = lease.also { lease = null }
             AttachmentCollectionSender { latestCollectionSender(account, groupIdHex) ?: original }.drive(run, held)
         } catch (_: UnverifiedStoredDraftPdf) {
