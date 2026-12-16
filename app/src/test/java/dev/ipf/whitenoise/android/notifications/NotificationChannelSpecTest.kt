@@ -12,7 +12,10 @@ class NotificationChannelSpecTest {
     private val agentHex = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
     @After
-    fun forgetAgents() = AgentSenderRegistry.clearForTest()
+    fun forgetAgents() {
+        AgentSenderRegistry.clearForTest()
+        AgentCompletionRegistry.clearForTest()
+    }
 
     private fun senderIsAgent() = AgentSenderRegistry.remember("account", "group", agentHex)
 
@@ -149,6 +152,29 @@ class NotificationChannelSpecTest {
                     reactionEmoji = "👍",
                 ),
             ),
+        )
+    }
+
+    @Test
+    fun anAgentsFinalAnswerToTheUsersRequestRoutesToAgentCompletionsButAMentionStaysAMention() {
+        senderIsAgent()
+        AgentCompletionRegistry.remember("account", "group", "MESSAGE")
+        val answer = update(NotificationTriggerFfi.NEW_MESSAGE, isDm = true)
+        assertEquals(NotificationChannelSpec.AGENT_COMPLETIONS, NotificationChannelSpec.forUpdate(answer))
+        assertEquals(NotificationChannelSpec.DIRECT_MESSAGES, NotificationChannelSpec.chatSettingFor(answer))
+        val mention = update(NotificationTriggerFfi.NEW_MESSAGE, isDm = true, isMention = true)
+        assertEquals(NotificationChannelSpec.MENTIONS, NotificationChannelSpec.forUpdate(mention))
+        assertEquals(ChannelImportance.DEFAULT, NotificationChannelSpec.AGENT_COMPLETIONS.importance)
+    }
+
+    @Test
+    fun anotherMessageFromTheSameAgentStaysOnAgentReplies() {
+        senderIsAgent()
+        AgentCompletionRegistry.remember("account", "group", "other-message")
+        AgentCompletionRegistry.remember("other-account", "group", "message")
+        assertEquals(
+            NotificationChannelSpec.AGENT_REPLIES,
+            NotificationChannelSpec.forUpdate(update(NotificationTriggerFfi.NEW_MESSAGE, isDm = true)),
         )
     }
 
