@@ -119,7 +119,10 @@ internal fun WhiteNoiseAppState.resolveStartupActivationTargets(): List<StartupA
         coldTarget?.let { target ->
             accounts.firstOrNull { it.label == target.accountRef && !it.signedOut }
         }
-    val ordered = listOfNotNull(preferred, startupAccount()) + accounts.filter { it.isSignedInSigningAccount() }
+    val restored = startupAccount()
+    val initial = preferred ?: restored ?: return emptyList()
+    val signingAlternates = listOfNotNull(restored) + accounts
+    val ordered = listOf(initial) + signingAlternates.filter { it.isSignedInSigningAccount() }
     return ordered.distinctBy(AccountSummaryFfi::label).map { account ->
         val preloadPolicy =
             if (account.label == preferred?.label) {
@@ -138,8 +141,12 @@ internal suspend fun WhiteNoiseAppState.activateStartupAccount(
 ) {
     var blockedSelection: Long? = null
     for (activationTarget in targets) {
+        if (blockedSelection?.let(accountSwitchHandoff::isCurrent) == false) break
         val target = activationTarget.account.label
-        val stillSignedIn = { accounts.any { it.label == target && !it.signedOut } }
+        val isFallback = blockedSelection != null
+        val stillSignedIn = {
+            accounts.any { it.label == target && !it.signedOut && (!isFallback || it.isSignedInSigningAccount()) }
+        }
         if (!stillSignedIn()) continue
         var blockedAttempt: Long? = null
         // Mount the shell on local activation before profile, push, notification and unread warmup.
@@ -157,12 +164,21 @@ internal suspend fun WhiteNoiseAppState.activateStartupAccount(
             blockedSelection = blockedAttempt
             continue
         }
-        check(activated || accountSetup.controller != null) {
-            "startup account activation did not complete"
+        when {
+            activated -> Unit
+            accountSetup.controller != null -> firstRunChats.complete(target)
+            blockedSelection != null && startupLandingPublished() -> awaitPostActivationWork()
+            else -> error("startup account activation did not complete")
         }
-        if (!activated) firstRunChats.complete(target)
         return
     }
-    blockedSelection?.let { throw AccountWipeCleanupPending() }
-    error("startup account activation did not complete")
+    blockedSelection?.let { selection ->
+        if (accountSwitchHandoff.isCurrent(selection)) throw AccountWipeCleanupPending()
+        // A newer selection owns the phase, but startup still needs to finish the receiver work.
+        awaitPostActivationWork()
+    }
+    check(blockedSelection != null && startupLandingPublished()) { "startup account activation did not complete" }
 }
+
+private fun WhiteNoiseAppState.startupLandingPublished(): Boolean =
+    phase == AppPhase.Ready || phase == AppPhase.Onboarding || accountSetup.controller != null

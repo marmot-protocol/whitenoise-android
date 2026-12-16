@@ -28,6 +28,8 @@ internal class ScopedSettingsMigration(
     val chatKeys: (label: String, groupIdHex: String) -> Set<String> = { _, _ -> emptySet() },
     /** The historical account label in a main preference key, or null for keys outside this import. */
     val legacyAccountLabel: (String) -> String? = { null },
+    /** Levels that can receive an imported value. Clearing any other level needs no legacy commit. */
+    val legacyLevels: Set<SettingLevel> = SettingLevel.entries.toSet(),
 )
 
 private const val MIGRATION_MARKER_VALUE = "1"

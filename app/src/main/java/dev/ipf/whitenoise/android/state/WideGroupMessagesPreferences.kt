@@ -35,6 +35,7 @@ internal object WideGroupMessagesPreferences {
             owner = { raw, owner, owners -> importChats(raw, owner, owners) },
             chatKeys = { label, groupIdHex -> legacyChatKeys(label, groupIdHex) },
             legacyAccountLabel = ::legacyChatAccount,
+            legacyLevels = setOf(SettingLevel.Device, SettingLevel.Chat),
         )
 
     /** The device default as its scoped value, retiring the legacy global key. */

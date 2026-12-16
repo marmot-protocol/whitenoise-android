@@ -5,9 +5,15 @@ import android.content.SharedPreferences
 import androidx.work.testing.WorkManagerTestInitHelper
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.notifications.NotificationScenario
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -18,6 +24,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 @RunWith(RobolectricTestRunner::class)
@@ -75,36 +83,37 @@ class ScopedSettingsRecoveryTest {
     fun deviceSaveDoesNotRequireAnotherAccountsMigrationCommit() =
         runBlocking {
             val migration = WideGroupMessagesPreferences.migration
-            val refused = ScopedPreferenceKey.encode(blockedScope, migration.markerId)
-            val hooked =
-                object : SharedPreferences by preferences {
-                    override fun edit(): SharedPreferences.Editor {
-                        val editor = preferences.edit()
-                        return object : SharedPreferences.Editor by editor {
-                            private var writesRefusedMarker = false
-
-                            override fun putString(
-                                key: String?,
-                                value: String?,
-                            ): SharedPreferences.Editor =
-                                apply {
-                                    writesRefusedMarker = writesRefusedMarker || key == refused
-                                    editor.putString(key, value)
-                                }
-
-                            override fun commit(): Boolean = editor.commit() && !writesRefusedMarker
-                        }
-                    }
-                }
-            fixture(hooked).use { fixture ->
+            val key = WideGroupMessagesPreferences.KEY_GLOBAL_DEFAULT
+            assertTrue(preferences.edit().putBoolean(key, true).commit())
+            fixture(failingAccountMarker()).use { fixture ->
                 val state = fixture.appState
                 state.publishRefreshedAccountList(Result.success(listOf(blocked)))
-                fixture.update(SettingScope.Device, true) {
-                    state.scopedSettings.explicit(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Device) == true
+                fixture.update(SettingScope.Device, false) {
+                    state.scopedSettings.explicit(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Device) == false
                 }
                 assertTrue(state.migrateScopedSettings().isFailure)
                 assertFalse(state.scopedSettings.migrated(migration, blockedScope))
-                assertEquals(true, state.scopedSettings.explicit(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Device))
+                assertFalse(preferences.contains(key))
+                assertEquals(false, state.scopedSettings.explicit(WIDE_GROUP_MESSAGES_SETTING, SettingScope.Device))
+            }
+        }
+
+    @Test
+    fun accountDefaultCanBeClearedBeforeLegacyChatChoicesImport() =
+        runBlocking {
+            val raw = "${WideGroupMessagesPreferences.CHAT_KEY_PREFIX}${blocked.label}:${"12".repeat(32)}"
+            assertTrue(preferences.edit().putBoolean(raw, true).commit())
+            fixture(failingAccountMarker()).use { fixture ->
+                val state = fixture.appState
+                state.publishRefreshedAccountList(Result.success(listOf(blocked)))
+                fixture.update(blockedScope, true) {
+                    state.scopedSettings.explicit(WIDE_GROUP_MESSAGES_SETTING, blockedScope) == true
+                }
+                fixture.update(blockedScope, null) {
+                    state.scopedSettings.explicit(WIDE_GROUP_MESSAGES_SETTING, blockedScope) == null
+                }
+                assertTrue(preferences.contains(raw))
+                assertFalse(state.resolveSetting(WIDE_GROUP_MESSAGES_SETTING, blockedScope).value)
             }
         }
 
@@ -154,7 +163,8 @@ class ScopedSettingsRecoveryTest {
     fun postWipeReportsBlockedSurvivorAndColdStartUsesAnotherAccount() =
         runBlocking {
             val failing = AtomicBoolean(false)
-            fixture(failingScopedRemoval(failing), listOf(blocked, available)).use { fixture ->
+            val readOnly = StateRecords.accountSummary("read-only", "cc".repeat(32), localSigning = false)
+            fixture(failingScopedRemoval(failing), listOf(readOnly, blocked, available)).use { fixture ->
                 val state = fixture.appState
                 state.recordFailedWipe(failing)
                 failing.set(true)
@@ -164,6 +174,8 @@ class ScopedSettingsRecoveryTest {
                     }
                 assertNull(none)
                 assertEquals(AppText.Resource(R.string.wipe_outcome_local_wipe_incomplete), state.toast?.detail)
+                val notification = NotificationScenario.target(accountRef = blocked.label, groupIdHex = "12".repeat(32))
+                state.notificationOpenPriority.beginRoute(requestId = 1, target = notification, stageColdStart = true)
                 fixture.bootstrap()
                 assertEquals(AppPhase.Ready, state.phase)
                 assertEquals(available.label, state.activeAccountRef)
@@ -174,6 +186,29 @@ class ScopedSettingsRecoveryTest {
                 assertNull(state.scopedSettings.explicit(WIDE_GROUP_MESSAGES_SETTING, blockedScope))
             }
         }
+
+    private fun failingAccountMarker(): SharedPreferences {
+        val refused = ScopedPreferenceKey.encode(blockedScope, WideGroupMessagesPreferences.migration.markerId)
+        return object : SharedPreferences by preferences {
+            override fun edit(): SharedPreferences.Editor {
+                val editor = preferences.edit()
+                return object : SharedPreferences.Editor by editor {
+                    private var writesRefusedMarker = false
+
+                    override fun putString(
+                        key: String?,
+                        value: String?,
+                    ): SharedPreferences.Editor =
+                        apply {
+                            writesRefusedMarker = writesRefusedMarker || key == refused
+                            editor.putString(key, value)
+                        }
+
+                    override fun commit(): Boolean = editor.commit() && !writesRefusedMarker
+                }
+            }
+        }
+    }
 
     @Test
     fun coldStartShowsPendingCleanupAndRetryOpensTheAccount() =
@@ -194,6 +229,45 @@ class ScopedSettingsRecoveryTest {
             }
         }
 
+    @Test
+    fun newerSelectionOwnsStartupWhenTheBlockedAttemptFinishes() =
+        runBlocking {
+            val failing = AtomicBoolean(false)
+            val cleaning = CompletableDeferred<Unit>()
+            val resume = CountDownLatch(1)
+            val alternate = StateRecords.accountSummary("fallback", "cc".repeat(32))
+            val observed =
+                failingScopedRemoval(failing) {
+                    cleaning.complete(Unit)
+                    check(resume.await(FIXTURE_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS))
+                }
+            fixture(observed, listOf(blocked, alternate, available)).use { fixture ->
+                val state = fixture.appState
+                state.recordFailedWipe(failing)
+                fixture.runWithMainLooperPumping {
+                    withTimeout(FIXTURE_AWAIT_TIMEOUT_MS) {
+                        coroutineScope {
+                            val startup = async { state.bootstrap() }
+                            try {
+                                cleaning.await()
+                                val retiring = state.accountSwitchHandoff.capture()
+                                val newer = async(Dispatchers.Main.immediate) { state.setActiveAccount(available.label) }
+                                while (state.accountSwitchHandoff.isCurrent(retiring)) yield()
+                                resume.countDown()
+                                assertTrue(newer.await())
+                                startup.await()
+                            } finally {
+                                resume.countDown()
+                            }
+                        }
+                    }
+                }
+                assertEquals(AppPhase.Ready, state.phase)
+                assertEquals(available.label, state.activeAccountRef)
+                assertTrue(state.readAccountWipeCleanup { pendingFor(blocked.label) }?.removed == true)
+            }
+        }
+
     private suspend fun WhiteNoiseAppState.recordFailedWipe(failing: AtomicBoolean) {
         scopedSettings.set(WIDE_GROUP_MESSAGES_SETTING, blockedScope, true).getOrThrow()
         assertTrue(
@@ -204,7 +278,10 @@ class ScopedSettingsRecoveryTest {
         failing.set(true)
     }
 
-    private fun failingScopedRemoval(failing: AtomicBoolean): SharedPreferences {
+    private fun failingScopedRemoval(
+        failing: AtomicBoolean,
+        onFailure: () -> Unit = {},
+    ): SharedPreferences {
         val refused = ScopedPreferenceKey.encode(blockedScope, WIDE_GROUP_MESSAGES_SETTING.id)
         return object : SharedPreferences by preferences {
             override fun edit(): SharedPreferences.Editor {
@@ -218,7 +295,12 @@ class ScopedSettingsRecoveryTest {
                             editor.remove(key)
                         }
 
-                    override fun commit(): Boolean = editor.commit() && !(removesRefusedKey && failing.get())
+                    override fun commit(): Boolean {
+                        val saved = editor.commit()
+                        if (!removesRefusedKey || !failing.get()) return saved
+                        onFailure()
+                        return false
+                    }
                 }
             }
         }
@@ -242,7 +324,7 @@ class ScopedSettingsRecoveryTest {
     ) {
         runWithMainLooperPumping {
             appState.updateSetting(WIDE_GROUP_MESSAGES_SETTING, scope, value)
-            withTimeout(5_000) {
+            withTimeout(FIXTURE_AWAIT_TIMEOUT_MS) {
                 while (!applied()) delay(1)
             }
         }

@@ -101,7 +101,7 @@ internal suspend fun <T : Any> WhiteNoiseAppState.saveSetting(
     value: T?,
 ): Result<Unit> {
     if (value != null) return scopedSettings.set(key, at, value, this::ownerLive)
-    SCOPED_SETTINGS_MIGRATIONS[key.id]?.let { migration ->
+    SCOPED_SETTINGS_MIGRATIONS[key.id]?.takeIf { at.level in it.legacyLevels }?.let { migration ->
         val scope = if (at is SettingScope.Chat) at.parent else at
         val imported = migrateScopeForClear(migration, scope)
         val settled =

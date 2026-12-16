@@ -59,8 +59,7 @@ class StartupUnreadHydrationCoverageTest {
         val bootstrap = appStateSource().readText().functionBody("bootstrapLocked")
         val startup = mainSourceFile("state/AppStateBootstrapStartup.kt").readText().functionBody("activateStartupAccount")
         val activate = startup.indexOf("setActiveAccount(")
-        val requireActivation =
-            startup.indexOf("check(activated || accountSetup.controller != null)", startIndex = activate)
+        val requireActivation = startup.indexOf("activated -> Unit", startIndex = activate)
         assertTrue("bootstrap must pass startup targets through activation", "activateStartupAccount(" in bootstrap)
         assertTrue("startup must select an account before publishing Ready", activate >= 0)
         val activation =
@@ -71,7 +70,7 @@ class StartupUnreadHydrationCoverageTest {
         assertTrue("Ready belongs to the local activation callback", "phase = AppPhase.Ready" in activation)
         assertTrue(
             "bootstrap must require local activation or a mounted setup route before completing",
-            requireActivation > activate,
+            requireActivation > activate && "accountSetup.controller != null ->" in startup,
         )
         assertFalse(
             "failed activation must never fall through to Ready",
