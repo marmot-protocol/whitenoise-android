@@ -76,6 +76,15 @@
     ],
     "source_coverage": [
       {
+        "surface": "R.string.chats",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+        "anchor": "R.string.chats",
+        "test_ids": [
+          "SET-071",
+          "SET-102"
+        ]
+      },
+      {
         "surface": "R.string.done",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
         "anchor": "R.string.done",
@@ -163,6 +172,15 @@
         "surface": "R.string.learn_try_it",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
         "anchor": "R.string.learn_try_it",
+        "test_ids": [
+          "SET-071",
+          "SET-102"
+        ]
+      },
+      {
+        "surface": "R.string.settings",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/LearnScreenPage.kt",
+        "anchor": "R.string.settings",
         "test_ids": [
           "SET-071",
           "SET-102"
