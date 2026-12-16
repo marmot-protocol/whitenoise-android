@@ -571,6 +571,7 @@
     <string name="open_emoji_picker">Avaa emojivalitsin</string>
     <string name="show_keyboard">Näytä näppäimistö</string>
     <string name="emoji_backspace">Poista emoji</string>
+    <string name="double_tap_reaction">Kaksoisnapautuksen reaktio</string>
     <string name="configure_reactions">Muokkaa reaktioita</string>
     <string name="configure_reactions_guidance">Napauta emojia vaihtaaksesi sen.</string>
     <string name="reset">Nollaa</string>

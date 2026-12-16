@@ -230,26 +230,28 @@ internal class ConversationControllerReactions(
     }
 }
 
-/** Reactions must wait for a blocked leave to be resolved, even with seeded membership. */
+/** A seeded member may react, but a blocked leave or a pending invitation still takes precedence. */
+internal fun ConversationController.canPublishReaction(): Boolean {
+    if (showsBlockedLeave || dmPeerBlocked || group.pendingConfirmation) return false
+    return canAcceptReaction(
+        accountRef = conversationAccountRef,
+        membersVerified = membersVerified,
+        isSelfMember = isSelfMember,
+        seededSelfMember = seededSelfMember,
+        selfLeft = selfMembership.selfLeft,
+        unrecoverable = group.unrecoverable,
+        disbanding = group.disbanding,
+        disbanded = group.isRetired,
+    )
+}
+
+/** Capture the account and message at admission, preserving the caller's live target check. */
 private fun ConversationController.reactionTarget(
     message: AppMessageRecordFfi,
     stillAvailable: () -> Boolean,
 ): ReactionMutationTarget? {
     val accountRef = conversationAccountRef
-    val blocked = showsBlockedLeave || dmPeerBlocked || group.pendingConfirmation
-    if (
-        blocked ||
-        !canAcceptReaction(
-            accountRef = accountRef,
-            membersVerified = membersVerified,
-            isSelfMember = isSelfMember,
-            seededSelfMember = seededSelfMember,
-            selfLeft = selfMembership.selfLeft,
-            unrecoverable = group.unrecoverable,
-            disbanding = group.disbanding,
-            disbanded = group.isRetired,
-        )
-    ) {
+    if (!canPublishReaction()) {
         appState.present(R.string.toast_reaction_failed)
         return null
     }

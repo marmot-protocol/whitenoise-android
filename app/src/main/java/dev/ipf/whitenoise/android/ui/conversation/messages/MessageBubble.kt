@@ -777,31 +777,19 @@ internal fun MessageBubble(
                     )
             )
 
-    // Whether each of the two most recent presses landed on a link: a link tap followed by a nearby text tap has
-    // already activated the link, so that pair must not also open the editor.
     val recentPressesOnLink = remember { BooleanArray(2) }
-    val canEditMessage =
-        !actionsReadOnly &&
-            mine &&
-            record.kind == 9uL &&
-            record.messageIdHex.isNotBlank() &&
-            !deleted &&
-            record.sticker == null
+    val ordinaryMessage = !actionsReadOnly && !deleted && record.supportsTextShortcut()
+    val canEditMessage = mine && ordinaryMessage
+    val shortcut =
+        swipeSettings.doubleTapReaction?.takeIf {
+            !mine && ordinaryMessage && !invalidated && it in quickReactionEmojis
+        }
 
-    /**
-     * Double-tapping the ordinary text of your own editable message opens it for editing (#3388). While this
-     * conversation's read-aloud session is active the same gesture keeps seeking there, and other messages seek or
-     * start read-aloud as before.
-     */
     val messageTextDoubleTap: (Offset) -> Unit = { position ->
-        val pressInWindow = pressState.rowCoordinates[0]?.localToWindow(position)
-        when {
-            pressInWindow == null -> Unit
-            canEditMessage && !readAloud.ownsActiveReadAloud() ->
-                if (recentPressesOnLink.none { it } && textSelection.ordinaryTextHitAt(pressInWindow)) {
-                    messageActions.beginEdit()
-                }
-            else -> readAloud.seekSpeakAloudAt(pressInWindow)
+        pressState.rowCoordinates[0]?.localToWindow(position)?.let { press ->
+            readAloud.handleTextDoubleTap(press, messageActions, canEditMessage, shortcut, swipeRuntime) {
+                recentPressesOnLink.none { it } && textSelection.ordinaryTextHitAt(press)
+            }
         }
     }
 
@@ -1122,7 +1110,11 @@ internal fun MessageBubble(
                     ).then(
                         Modifier.observeMessageTextDoubleTap(
                             enabled =
-                                !deleted && !selectionMode && !textSelectionMode && (canSpeakAloud || canEditMessage),
+                                !deleted &&
+                                    !selectionMode &&
+                                    !textSelectionMode &&
+                                    (canSpeakAloud || canEditMessage || shortcut != null),
+                            owner = listOf(swipeOwner, swipeGroup, shortcut),
                             allowConsumedTapAt = { position ->
                                 pressState.rowCoordinates[0]
                                     ?.localToWindow(position)
@@ -2294,7 +2286,8 @@ internal fun MessageBubble(
                         item = item,
                         controller = controller,
                         appState = appState,
-                        onRemoveOwnReaction = if (actionsReadOnly || deleted) null else messageActions::reactWithEmoji,
+                        onRemoveOwnReaction =
+                            if (actionsReadOnly || deleted) null else { emoji -> messageActions.reactWithEmoji(emoji) },
                         onDismissRequest = { surfaces.reactionSheetOpen = false },
                         initialEmoji = surfaces.reactionSheetEmoji,
                     )

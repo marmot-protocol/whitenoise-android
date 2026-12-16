@@ -102,10 +102,9 @@ class AppStateSendLockCoverageTest {
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerTextSend.kt")
                 .functionBody("textSendAccount")
         assertTrue("dmPeerBlocked || group.pendingConfirmation -> null" in textSend)
-        val reactions =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerReactions.kt")
-                .functionBody("reactionTarget")
-        assertTrue("dmPeerBlocked || group.pendingConfirmation" in reactions)
+        val reactions = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerReactions.kt")
+        assertTrue("if (!canPublishReaction())" in reactions.functionBody("reactionTarget"))
+        assertTrue("dmPeerBlocked || group.pendingConfirmation" in reactions.functionBody("canPublishReaction"))
 
         val chats = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatsController.kt")
         assertTrue("isForwardTargetDmPeerBlocked(item, blocks)" in chats.functionBody("forwardTargets"))

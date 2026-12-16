@@ -29,6 +29,21 @@ class WhiteNoiseAppStatePreferencesTest {
         preferences.edit().clear().commit()
     }
 
+    /** The optional shortcut survives recreation and both ways to turn it off. */
+    @Test
+    fun doubleTapReactionIsOptInAndResetsWithGestures() {
+        val first = SwipePreferences(preferences)
+        assertNull(first.state.doubleTapReaction)
+        first.setDoubleTapReaction("👍🏽")
+        val reopened = SwipePreferences(preferences)
+        assertEquals("👍🏽", reopened.state.doubleTapReaction)
+        reopened.setDoubleTapReaction(null)
+        assertNull(SwipePreferences(preferences).state.doubleTapReaction)
+        reopened.setDoubleTapReaction("❤️")
+        reopened.reset()
+        assertNull(SwipePreferences(preferences).state.doubleTapReaction)
+    }
+
     /** Unset choices follow the legacy reply direction, while explicit physical bindings survive recreation. */
     @Test fun swipePreferencesRetainPhysicalBindingsAndResetDefaults() {
         val first = SwipePreferences(preferences)

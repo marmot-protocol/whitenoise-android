@@ -452,6 +452,7 @@
     <string name="open_emoji_picker">開啟表情符號選擇器</string>
     <string name="show_keyboard">顯示鍵盤</string>
     <string name="emoji_backspace">刪除表情符號</string>
+    <string name="double_tap_reaction">點兩下回應</string>
     <string name="configure_reactions">設定回應</string>
     <string name="configure_reactions_guidance">點按表情符號即可替換。</string>
     <string name="reset">重設</string>
