@@ -148,6 +148,7 @@ class HeaderShortcutPreferencesTest {
             assertEquals(ResolvedSetting(emptyList<HeaderShortcut>(), SettingSource.Factory, null), resolved)
         }
 
+    /** Loads two accounts so the fixture can distinguish their header choices. */
     private fun appState() =
         WhiteNoiseAppState(
             context = context,
@@ -158,6 +159,7 @@ class HeaderShortcutPreferencesTest {
             profileReader = { null },
         )
 
+    /** Completes a scoped header write before the next test action. */
     private fun WhiteNoiseAppState.save(
         scope: SettingScope,
         value: List<HeaderShortcut>?,
@@ -172,6 +174,7 @@ class HeaderShortcutPreferencesTest {
         }
     }
 
+    /** Runs queued main-thread work, then gives the IO hop a moment to finish. */
     private fun idle() {
         ShadowLooper.idleMainLooper()
         Thread.sleep(IDLE_PAUSE_MS)

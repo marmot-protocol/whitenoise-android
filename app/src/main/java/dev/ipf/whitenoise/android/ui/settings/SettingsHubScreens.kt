@@ -257,6 +257,7 @@ internal fun ChatsScreen(
     }
 }
 
+/** Adds the Chats row that shows the device header shortcuts and opens their editor. */
 private fun SettingsGroupScope.chatHeaderRow(
     appState: WhiteNoiseAppState,
     onOpen: () -> Unit,

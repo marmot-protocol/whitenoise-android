@@ -11,8 +11,10 @@ internal enum class HeaderShortcut { Search, MuteUnmute, ReadAloud, Members, Add
  * newer value can neither repeat nor invent a button; an empty string is an explicit choice of no shortcuts.
  */
 internal object HeaderShortcutListCodec : SettingCodec<List<HeaderShortcut>> {
+    /** Joins the shortcut names in their order. */
     override fun encode(value: List<HeaderShortcut>): String = value.joinToString(",") { it.name }
 
+    /** Reads the names in order and drops unknown or repeated ones. */
     override fun decode(stored: String): List<HeaderShortcut> =
         stored
             .split(',')
