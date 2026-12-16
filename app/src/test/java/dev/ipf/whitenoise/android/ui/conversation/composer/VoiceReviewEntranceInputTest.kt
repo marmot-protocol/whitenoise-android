@@ -130,8 +130,13 @@ class VoiceReviewEntranceInputTest {
             rule.waitForIdle()
             rule.mainClock.autoAdvance = false
             rule.runOnIdle { shown = true }
-            rule.mainClock.advanceTimeByFrame()
-            rule.onAllNodes(hasTestTag("conversation.voice.review"), useUnmergedTree = true).assertCountEquals(1)
+            val composed = hasTestTag("conversation.voice.review")
+            repeat(MAX_COMPOSE_FRAMES) {
+                if (rule.onAllNodes(composed, useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) {
+                    rule.mainClock.advanceTimeByFrame()
+                }
+            }
+            rule.onAllNodes(composed, useUnmergedTree = true).assertCountEquals(1)
             rule.onAllNodesWithContentDescription(context.getString(R.string.send)).assertCountEquals(0)
             rule.onRoot().performTouchInput { click(send) }
             rule.mainClock.advanceTimeByFrame()
