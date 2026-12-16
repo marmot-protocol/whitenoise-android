@@ -8,18 +8,25 @@ import androidx.work.WorkManager
 import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.BackgroundBackupOutcomeFfi
+import dev.ipf.marmotkit.BackupSettingsFfi
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.kotlinBlockFrom
 import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTestApplication
 import dev.ipf.whitenoise.android.propertyInitializerCall
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.onboarding.setup.resolveBackupScheduleEligibility
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -27,6 +34,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.lang.reflect.Proxy
 import java.util.concurrent.TimeUnit
 
 /**
@@ -210,6 +218,126 @@ class HistoryBackupScheduleCoverageTest {
             assertTrue(activeWork().isEmpty())
         }
 
+    /** Observer backoff recovers from a transient onboarding read error and arms work without an external refresh. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun observerBackoffRecoversFromTransientOnboardingReadErrorWithoutExternalRefresh() =
+        runTest {
+            val personal = signingAccount("personal")
+            var onboardingReads = 0
+            val marmot =
+                Proxy.newProxyInstance(
+                    MarmotInterface::class.java.classLoader,
+                    arrayOf(MarmotInterface::class.java),
+                ) { _, method, _ ->
+                    when (method.name) {
+                        "onboardingRecoveryRequired" -> {
+                            onboardingReads += 1
+                            if (onboardingReads <= 2) error("transient onboarding read failure")
+                            false
+                        }
+                        "onboardingSnapshot" -> null
+                        "backupSettings" -> BackupSettingsFfi(enabled = true, thisDeviceWrites = true)
+                        else -> error("Unexpected Marmot call: ${method.name}")
+                    }
+                } as MarmotInterface
+            val state =
+                UiOtherFixtures.appState(context, "personal", accounts = listOf(personal)).also { appState ->
+                    WhiteNoiseAppState::class.java
+                        .getDeclaredField("marmotRuntime")
+                        .apply { isAccessible = true }
+                        .set(appState, AppMarmotRuntime(rootPath = "test", marmot = marmot))
+                }
+            state.accountSetup.acceptAccounts(state.accountSetup.accountsState(listOf(personal)))
+            assertFalse(state.accountSetup.eligible(personal))
+
+            val ioDispatcher = StandardTestDispatcher(testScheduler)
+            val inventory = AccountInventory(listOf(personal))
+            val firstFrame = MutableStateFlow(true)
+            backgroundScope.launch {
+                HistoryBackupWorker.observeAccountInventory(
+                    context = context,
+                    authoritativeAccounts = inventory.authoritativeAccounts,
+                    schedulingReleased = firstFrame,
+                    revisions = HistoryBackupScheduleSignals.revisions,
+                    setupEligibility = { state.accountSetup.resolveBackupScheduleEligibility(it, ioDispatcher) },
+                    readBackupEnabled = { readHistoryBackupEnabled(marmot, it, ioDispatcher) },
+                )
+            }
+            runCurrent()
+            assertEquals(2, onboardingReads)
+            assertTrue("initial retry read failure must not schedule yet", activeWork().isEmpty())
+
+            advanceTimeBy(TimeUnit.SECONDS.toMillis(30))
+            runCurrent()
+            assertTrue(state.accountSetup.eligible(personal))
+            assertEquals(1, activeWork().size)
+        }
+
+    /** Worker retries recover from a transient onboarding read error and run the due pass without external refresh. */
+    @Test
+    fun workerRetryRecoversFromTransientOnboardingReadErrorWithoutExternalRefresh() =
+        runTest {
+            val personal = signingAccount("personal")
+            var onboardingReads = 0
+            val passesRun = mutableListOf<String>()
+            val marmot =
+                Proxy.newProxyInstance(
+                    MarmotInterface::class.java.classLoader,
+                    arrayOf(MarmotInterface::class.java),
+                ) { _, method, args ->
+                    when (method.name) {
+                        "onboardingRecoveryRequired" -> {
+                            onboardingReads += 1
+                            if (onboardingReads <= 2) error("transient onboarding read failure")
+                            false
+                        }
+                        "onboardingSnapshot" -> null
+                        "backupSettings" -> BackupSettingsFfi(enabled = true, thisDeviceWrites = true)
+                        "runDueBackupPass" -> {
+                            passesRun += args[0] as String
+                            BackgroundBackupOutcomeFfi.FINISHED_ATTEMPT
+                        }
+                        else -> error("Unexpected Marmot call: ${method.name}")
+                    }
+                } as MarmotInterface
+            val state =
+                UiOtherFixtures.appState(context, "personal", accounts = listOf(personal)).also { appState ->
+                    WhiteNoiseAppState::class.java
+                        .getDeclaredField("marmotRuntime")
+                        .apply { isAccessible = true }
+                        .set(appState, AppMarmotRuntime(rootPath = "test", marmot = marmot))
+                }
+            state.accountSetup.acceptAccounts(state.accountSetup.accountsState(listOf(personal)))
+            assertFalse(state.accountSetup.eligible(personal))
+
+            val ioDispatcher = StandardTestDispatcher(testScheduler)
+            val firstOutcome =
+                runDueHistoryBackupsForRuntime(
+                    marmot = marmot,
+                    accounts = listOf(personal),
+                    setupEligibility = { state.accountSetup.resolveBackupScheduleEligibility(it, ioDispatcher) },
+                    budgetMillis = 60_000L,
+                    reportConditions = { true },
+                    ioDispatcher = ioDispatcher,
+                )
+            assertEquals(HistoryBackupVisitOutcome.Retry, firstOutcome)
+            assertTrue(passesRun.isEmpty())
+
+            val secondOutcome =
+                runDueHistoryBackupsForRuntime(
+                    marmot = marmot,
+                    accounts = listOf(personal),
+                    setupEligibility = { state.accountSetup.resolveBackupScheduleEligibility(it, ioDispatcher) },
+                    budgetMillis = 60_000L,
+                    reportConditions = { true },
+                    ioDispatcher = ioDispatcher,
+                )
+            assertEquals(HistoryBackupVisitOutcome.Settled, secondOutcome)
+            assertTrue(state.accountSetup.eligible(personal))
+            assertEquals(listOf("personal"), passesRun)
+        }
+
     /**
      * A headless process cancels previously persisted work on a definitive empty inventory without reading settings.
      */
@@ -258,6 +386,16 @@ class HistoryBackupScheduleCoverageTest {
         val handoff = application.functionBody("ensurePeriodicWorkScheduled")
         assertTrue("historyBackupSchedulingReleased.value = true" in handoff)
         assertEquals("(false)", application.propertyInitializerCall("historyBackupSchedulingReleased"))
+
+        val backupsSource = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppStateHistoryBackups.kt")
+        val visitBody = backupsSource.functionBody("runDueHistoryBackups")
+        val bootstrapIdx = visitBody.indexOf("ensureNotificationRuntimeStarted()")
+        val evaluateIdx = visitBody.indexOf("runDueHistoryBackupsForRuntime(")
+        assertTrue("bootstrap must run before post-bootstrap revision capture", bootstrapIdx in 0 until evaluateIdx)
+        val runtimeBody = backupsSource.functionBody("runDueHistoryBackupsForRuntime")
+        val captureIdx = runtimeBody.indexOf("readRevision()")
+        val collectIdx = runtimeBody.indexOf("collectEnabledBackupAccounts(")
+        assertTrue("revision must be captured before eligibility evaluation", captureIdx in 0 until collectIdx)
     }
 
     /** Local toggles, linked-device updates, reconnects, runtime attach, signer registration, and setup invalidate. */

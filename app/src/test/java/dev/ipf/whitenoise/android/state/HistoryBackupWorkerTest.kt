@@ -21,8 +21,10 @@ import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTestApplication
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -88,31 +90,98 @@ class HistoryBackupWorkerTest {
             HistoryBackupWorker.reconcileSchedule(appContext, eligible = true).result.get()
             val previous = activeWork().single()
             val fake = FakeBackupMarmot(accounts = listOf(account("alice")))
-            val worker = buildWorker(fake = fake, visitOverride = { HistoryBackupVisitOutcome.NotNeeded })
+            val worker = buildWorker(fake = fake, visitOverride = { HistoryBackupVisitOutcome.NotNeeded() })
 
             assertEquals(Result.success(), worker.doWork())
             assertTrue(activeWork().isEmpty())
             assertEquals(WorkInfo.State.CANCELLED, workManager.getWorkInfoById(previous.id).get()?.state)
         }
 
-    /** A backup-state signal arriving mid-visit prevents a stale NotNeeded outcome from cancelling the schedule. */
+    /** A cold visit where runtime attachment advances schedule revisions with no activity still cancels stale work. */
     @Test
-    fun concurrentSettingsSignalPreventsStaleSelfCancel() =
+    fun coldVisitWithRuntimeAttachmentAndNoActivityCancelsStaleWork() =
         runBlocking {
             HistoryBackupWorker.reconcileSchedule(appContext, eligible = true).result.get()
-            val scheduled = activeWork().single()
-            val fake = FakeBackupMarmot(accounts = listOf(account("alice")))
+            val previous = activeWork().single()
+            assertFalse(application.isHistoryBackupSchedulingReleased)
+            val revisionBefore = HistoryBackupScheduleSignals.revisions.value
+            val fake =
+                FakeBackupMarmot(
+                    accounts = listOf(account("alice")),
+                    enabledByAccount = mapOf("alice" to false),
+                )
             val worker =
                 buildWorker(
                     fake = fake,
                     visitOverride = {
-                        HistoryBackupScheduleSignals.invalidate()
-                        HistoryBackupVisitOutcome.NotNeeded
+                        HistoryBackupConditions.attach(appContext, fake.marmot) {
+                            HistoryBackupFacts(wifi = true, charging = true)
+                        }
+                        runDueHistoryBackupsForRuntime(
+                            marmot = fake.marmot,
+                            accounts = fake.accounts,
+                            setupEligibility = { true },
+                            budgetMillis = 60_000L,
+                            reportConditions = { true },
+                            ioDispatcher = Dispatchers.Unconfined,
+                        )
                     },
                 )
+            try {
+                assertEquals(Result.success(), worker.doWork())
+                assertTrue(
+                    "runtime attachment must advance the schedule revision",
+                    HistoryBackupScheduleSignals.revisions.value > revisionBefore,
+                )
+                assertTrue("cold visit with backups off must retire stale work", activeWork().isEmpty())
+                assertEquals(WorkInfo.State.CANCELLED, workManager.getWorkInfoById(previous.id).get()?.state)
+            } finally {
+                HistoryBackupConditions.detach(fake.marmot)
+            }
+        }
 
-            assertEquals(Result.success(), worker.doWork())
+    /** An invalidation mid-check triggers a recheck before retiring or preserving the schedule. */
+    @Test
+    fun invalidationDuringEligibilityCheckRechecksBeforeRetiringOrKeepingSchedule() =
+        runBlocking {
+            HistoryBackupWorker.reconcileSchedule(appContext, eligible = true).result.get()
+            val scheduled = activeWork().single()
+            val fake = FakeBackupMarmot(accounts = listOf(account("alice")))
+
+            var enableAttempts = 0
+            val enabledWorker =
+                buildWorker(
+                    fake = fake,
+                    visitOverride = {
+                        enableAttempts += 1
+                        val observed = HistoryBackupScheduleSignals.revisions.value
+                        if (enableAttempts == 1) {
+                            HistoryBackupScheduleSignals.invalidate()
+                            HistoryBackupVisitOutcome.NotNeeded(observed)
+                        } else {
+                            HistoryBackupVisitOutcome.Settled
+                        }
+                    },
+                )
+            assertEquals(Result.success(), enabledWorker.doWork())
+            assertEquals(2, enableAttempts)
             assertEquals(scheduled.id, activeWork().single().id)
+
+            var benignAttempts = 0
+            val benignWorker =
+                buildWorker(
+                    fake = fake,
+                    visitOverride = {
+                        benignAttempts += 1
+                        val observed = HistoryBackupScheduleSignals.revisions.value
+                        if (benignAttempts == 1) HistoryBackupScheduleSignals.invalidate()
+                        HistoryBackupVisitOutcome.NotNeeded(observed)
+                    },
+                )
+            assertEquals(Result.success(), benignWorker.doWork())
+            assertEquals(2, benignAttempts)
+            assertTrue("benign invalidation must still retire stale work on recheck", activeWork().isEmpty())
+            assertEquals(WorkInfo.State.CANCELLED, workManager.getWorkInfoById(scheduled.id).get()?.state)
         }
 
     /** Settled visits succeed and keep the periodic schedule; unsettled or failing visits retry. */
@@ -192,7 +261,7 @@ class HistoryBackupWorkerTest {
                     },
                 )
 
-            assertEquals(HistoryBackupVisitOutcome.NotNeeded, outcome)
+            assertTrue(outcome is HistoryBackupVisitOutcome.NotNeeded)
             assertEquals(0, conditionReports)
             assertTrue(fake.passesRun.isEmpty())
         }
@@ -436,6 +505,7 @@ class HistoryBackupWorkerTest {
             ) { _, method, args ->
                 when (method.name) {
                     "listAccounts" -> accounts
+                    "setRuntimeBackupBackgroundConditions" -> Unit
                     "backupSettings" -> {
                         val account = args[0] as String
                         val error = settingsErrorByAccount[account]

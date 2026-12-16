@@ -66,7 +66,7 @@ internal sealed interface HistoryBackupScheduleDecision {
  */
 internal suspend fun hasAnyHistoryBackupEnabled(
     accounts: List<AccountSummaryFfi>,
-    setupEligibility: (AccountSummaryFfi) -> Boolean? = { true },
+    setupEligibility: suspend (AccountSummaryFfi) -> Boolean? = { true },
     readBackupEnabled: suspend (String) -> Boolean?,
 ): Boolean? {
     var unknown = false
@@ -94,7 +94,7 @@ internal suspend fun hasAnyHistoryBackupEnabled(
 internal suspend fun resolveHistoryBackupScheduleDecision(
     accounts: List<AccountSummaryFfi>?,
     schedulingReleased: Boolean,
-    setupEligibility: (AccountSummaryFfi) -> Boolean? = { true },
+    setupEligibility: suspend (AccountSummaryFfi) -> Boolean? = { true },
     readBackupEnabled: suspend (String) -> Boolean?,
 ): HistoryBackupScheduleDecision =
     when {
@@ -142,56 +142,97 @@ class HistoryBackupWorker : CoroutineWorker {
         return if (app == null) Result.success() else runBackupWorkerVisit(app)
     }
 
-    /** Executes one preflighted backup visit and translates its outcome into a WorkManager result. */
+    /** Executes preflighted backup visits, rechecking if a schedule invalidation raced before retirement. */
     private suspend fun runBackupWorkerVisit(app: WhiteNoiseApplication): Result {
-        val revisionBeforeVisit = HistoryBackupScheduleSignals.revisions.value
-        val outcome =
-            runCatchingCancellable {
-                val runtime = runtimeOverride ?: app.backgroundAccountWorkerRuntime
-                runtime.visit<HistoryBackupVisitOutcome>(skipped = HistoryBackupVisitOutcome.NotNeeded) {
-                    withContext(Dispatchers.Main.immediate) {
-                        visitOverride?.invoke(app) ?: app.appState.runDueHistoryBackups(PASS_BUDGET_MILLIS)
+        var result: Result = Result.retry()
+        var settled = false
+        for (attempt in 0 until MAX_VISIT_ATTEMPTS) {
+            when (val outcome = executeBackupVisit(app)) {
+                is HistoryBackupVisitOutcome.NotNeeded ->
+                    when (retireScheduleIfNotNeeded(app, outcome.observedRevision)) {
+                        RetireOutcome.Retired -> {
+                            result = Result.success()
+                            settled = true
+                        }
+                        RetireOutcome.Retry -> {
+                            result = Result.retry()
+                            settled = true
+                        }
+                        RetireOutcome.Recheck -> Unit
                     }
+                HistoryBackupVisitOutcome.Settled -> {
+                    result = Result.success()
+                    settled = true
                 }
-            }.onFailure { Log.w(TAG, "backup_visit_failed ${it.javaClass.simpleName}") }
-                .getOrDefault(HistoryBackupVisitOutcome.Retry)
-        return when (outcome) {
-            HistoryBackupVisitOutcome.NotNeeded ->
-                if (retireScheduleIfNotNeeded(app, revisionBeforeVisit)) Result.success() else Result.retry()
-            HistoryBackupVisitOutcome.Settled -> Result.success()
-            HistoryBackupVisitOutcome.Retry -> Result.retry()
+                HistoryBackupVisitOutcome.Retry -> {
+                    result = Result.retry()
+                    settled = true
+                }
+            }
+            if (settled) break
         }
+        return result
+    }
+
+    /** Runs one preflighted backup visit, capturing preflight revision for signed-out skips. */
+    private suspend fun executeBackupVisit(app: WhiteNoiseApplication): HistoryBackupVisitOutcome {
+        val preflightRevision = HistoryBackupScheduleSignals.revisions.value
+        return runCatchingCancellable {
+            val runtime = runtimeOverride ?: app.backgroundAccountWorkerRuntime
+            runtime.visit<HistoryBackupVisitOutcome>(
+                skipped = HistoryBackupVisitOutcome.NotNeeded(preflightRevision),
+            ) {
+                withContext(Dispatchers.Main.immediate) {
+                    visitOverride?.invoke(app) ?: app.appState.runDueHistoryBackups(PASS_BUDGET_MILLIS)
+                }
+            }
+        }.onFailure { Log.w(TAG, "backup_visit_failed ${it.javaClass.simpleName}") }
+            .getOrDefault(HistoryBackupVisitOutcome.Retry)
     }
 
     /**
      * Cancels a stale periodic schedule directly on cold or headless processes when no backup-state signal arrived
-     * during the visit. Returns false when cancellation fails so WorkManager retries instead of leaving stale work.
-     * When the live foreground observer already owns scheduling, invalidates it instead so both paths stay aligned.
+     * after [observedRevision]. Requests a recheck when an invalidation raced before retirement while the live
+     * foreground observer is still deferred, retries when cancellation fails, and delegates once released.
      */
     private suspend fun retireScheduleIfNotNeeded(
         app: WhiteNoiseApplication,
-        revisionBeforeVisit: Long,
-    ): Boolean =
+        observedRevision: Long,
+    ): RetireOutcome =
         withContext(NonCancellable) {
             var delegateToLiveObserver = false
-            var cancelled = true
-            HistoryBackupScheduleSignals.scheduleMutex.withLock {
-                if (app.initializedAppState() != null && app.isHistoryBackupSchedulingReleased) {
-                    delegateToLiveObserver = true
-                } else if (HistoryBackupScheduleSignals.revisions.value == revisionBeforeVisit) {
-                    cancelled =
-                        runCatchingCancellable { reconcileSchedule(applicationContext, eligible = false).await() }
-                            .onFailure { Log.w(TAG, "backup_cancel_failed ${it.javaClass.simpleName}") }
-                            .isSuccess
+            val outcome =
+                HistoryBackupScheduleSignals.scheduleMutex.withLock {
+                    when {
+                        app.initializedAppState() != null && app.isHistoryBackupSchedulingReleased -> {
+                            delegateToLiveObserver = true
+                            RetireOutcome.Retired
+                        }
+                        HistoryBackupScheduleSignals.revisions.value != observedRevision -> RetireOutcome.Recheck
+                        else -> {
+                            val cancelled =
+                                runCatchingCancellable {
+                                    reconcileSchedule(applicationContext, eligible = false).await()
+                                }.onFailure { Log.w(TAG, "backup_cancel_failed ${it.javaClass.simpleName}") }
+                                    .isSuccess
+                            if (cancelled) RetireOutcome.Retired else RetireOutcome.Retry
+                        }
+                    }
                 }
-            }
             if (delegateToLiveObserver) HistoryBackupScheduleSignals.invalidate()
-            cancelled
+            outcome
         }
+
+    private enum class RetireOutcome {
+        Retired,
+        Recheck,
+        Retry,
+    }
 
     companion object {
         private const val TAG = "HistoryBackupWorker"
         private const val UNIQUE_WORK_NAME = "history_backup"
+        private const val MAX_VISIT_ATTEMPTS = 3
 
         /** MDK writes at most daily; a twice-daily visit catches a due pass soon after it becomes due. */
         private const val VISIT_INTERVAL_HOURS = 12L
@@ -229,7 +270,7 @@ class HistoryBackupWorker : CoroutineWorker {
             authoritativeAccounts: Flow<List<AccountSummaryFfi>?>,
             schedulingReleased: Flow<Boolean>,
             revisions: Flow<Long> = HistoryBackupScheduleSignals.revisions,
-            setupEligibility: (AccountSummaryFfi) -> Boolean? = { true },
+            setupEligibility: suspend (AccountSummaryFfi) -> Boolean? = { true },
             readBackupEnabled: suspend (String) -> Boolean?,
         ) = observePeriodicWorkEligibility(
             eligibility =

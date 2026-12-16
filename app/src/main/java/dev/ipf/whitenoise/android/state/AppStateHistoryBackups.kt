@@ -126,8 +126,10 @@ internal suspend fun WhiteNoiseAppState.historyBackupHints(
 
 /** Outcome of one background history backup visit against MDK. */
 internal sealed interface HistoryBackupVisitOutcome {
-    /** No signed-in signing account has history backups enabled; periodic wakes can be cancelled. */
-    data object NotNeeded : HistoryBackupVisitOutcome
+    /** No signed-in signing account has history backups enabled at [observedRevision]; periodic wakes can retire. */
+    data class NotNeeded(
+        val observedRevision: Long = HistoryBackupScheduleSignals.revisions.value,
+    ) : HistoryBackupVisitOutcome
 
     /** Every enabled account's due backup pass settled within the visit budget. */
     data object Settled : HistoryBackupVisitOutcome
@@ -153,9 +155,10 @@ internal suspend fun WhiteNoiseAppState.readHistoryBackupEnabled(account: String
 internal suspend fun readHistoryBackupEnabled(
     marmot: MarmotInterface,
     account: String,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ): Boolean? =
     runCatchingCancellable {
-        withContext(Dispatchers.IO) { marmot.backupSettings(account).enabled }
+        withContext(ioDispatcher) { marmot.backupSettings(account).enabled }
     }.fold(
         onSuccess = { it },
         onFailure = { error ->
@@ -172,34 +175,45 @@ internal suspend fun readHistoryBackupEnabled(
  */
 internal suspend fun WhiteNoiseAppState.runDueHistoryBackups(budgetMillis: Long): HistoryBackupVisitOutcome {
     ensureNotificationRuntimeStarted()
-    val marmot = retentionSweepRuntimeOrNull() ?: return HistoryBackupVisitOutcome.Retry
-    return runDueHistoryBackupsForRuntime(
-        marmot = marmot,
-        accounts = accounts,
-        setupEligibility = accountSetup.backupScheduleEligibility,
-        budgetMillis = budgetMillis,
-        reportConditions = HistoryBackupConditions::reportNow,
-    )
+    val marmot = retentionSweepRuntimeOrNull()
+    val authoritative = authoritativeAccounts.value
+    return if (marmot == null || authoritative == null) {
+        HistoryBackupVisitOutcome.Retry
+    } else {
+        runDueHistoryBackupsForRuntime(
+            marmot = marmot,
+            accounts = authoritative,
+            setupEligibility = accountSetup.backupScheduleEligibility,
+            budgetMillis = budgetMillis,
+            reportConditions = HistoryBackupConditions::reportNow,
+        )
+    }
 }
 
-/** Evaluates enabled accounts on [marmot], reports conditions, and runs due backup passes within [budgetMillis]. */
+/**
+ * Evaluates enabled accounts on [marmot] after capturing the current schedule revision, reports conditions, and runs
+ * due backup passes within [budgetMillis].
+ */
 internal suspend fun runDueHistoryBackupsForRuntime(
     marmot: MarmotInterface,
     accounts: List<AccountSummaryFfi>,
-    setupEligibility: (AccountSummaryFfi) -> Boolean?,
+    setupEligibility: suspend (AccountSummaryFfi) -> Boolean?,
     budgetMillis: Long,
     reportConditions: suspend (MarmotInterface) -> Boolean,
+    readRevision: () -> Long = HistoryBackupScheduleSignals.revisions::value,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ): HistoryBackupVisitOutcome {
-    val (enabled, uncertain) = collectEnabledBackupAccounts(marmot, accounts, setupEligibility)
+    val observedRevision = readRevision()
+    val (enabled, uncertain) = collectEnabledBackupAccounts(marmot, accounts, setupEligibility, ioDispatcher)
     return when {
         enabled.isEmpty() && uncertain -> HistoryBackupVisitOutcome.Retry
-        enabled.isEmpty() -> HistoryBackupVisitOutcome.NotNeeded
+        enabled.isEmpty() -> HistoryBackupVisitOutcome.NotNeeded(observedRevision)
         // MDK admits no pass until it holds the facts; never run on the closed default.
         !reportConditions(marmot) -> HistoryBackupVisitOutcome.Retry
         else -> {
             val settled =
                 runDueHistoryBackupPasses(enabled, budgetMillis) { account ->
-                    withContext(Dispatchers.IO) { marmot.runDueBackupPass(account) }
+                    withContext(ioDispatcher) { marmot.runDueBackupPass(account) }
                 }
             if (settled && !uncertain) HistoryBackupVisitOutcome.Settled else HistoryBackupVisitOutcome.Retry
         }
@@ -210,7 +224,8 @@ internal suspend fun runDueHistoryBackupsForRuntime(
 private suspend fun collectEnabledBackupAccounts(
     marmot: MarmotInterface,
     accounts: List<AccountSummaryFfi>,
-    setupEligibility: (AccountSummaryFfi) -> Boolean?,
+    setupEligibility: suspend (AccountSummaryFfi) -> Boolean?,
+    ioDispatcher: CoroutineDispatcher,
 ): Pair<List<String>, Boolean> {
     val enabled = mutableListOf<String>()
     var uncertain = false
@@ -220,7 +235,7 @@ private suspend fun collectEnabledBackupAccounts(
             when (setupEligibility(account)) {
                 null -> null
                 false -> false
-                true -> readHistoryBackupEnabled(marmot, account.label)
+                true -> readHistoryBackupEnabled(marmot, account.label, ioDispatcher)
             }
         when (state) {
             true -> enabled += account.label

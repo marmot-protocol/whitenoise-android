@@ -44,7 +44,8 @@ internal class AccountSetupCoordinator(
     var controller by mutableStateOf<AccountSetupController?>(null)
         private set
     private var generation = 0L
-    private val eligibilityState = AccountSetupEligibilityState()
+    internal val appStateForBackupSetup: WhiteNoiseAppState get() = app
+    internal val eligibilityState = AccountSetupEligibilityState()
     private val commands = Commands()
 
     /** Account-scoped setup eligibility returned from one runtime generation. */
@@ -92,9 +93,9 @@ internal class AccountSetupCoordinator(
     /** Publishes eligibility together with the account list after its stale-read guard accepts both. */
     fun acceptAccounts(state: AccountsState) =
         eligibilityState.updateEligibility(
-            nextPending = state.pending,
-            nextRecoveryRequired = state.recoveryRequired,
-            nextReadFailed = state.readFailed,
+            nextPending = { state.pending },
+            nextRecoveryRequired = { state.recoveryRequired },
+            nextReadFailed = { state.readFailed },
         )
 
     /** Whether MDK requires explicit destructive recovery before this account can resume setup. */
@@ -104,10 +105,12 @@ internal class AccountSetupCoordinator(
     fun eligible(account: AccountSummaryFfi): Boolean = eligibilityState.eligible(account)
 
     /**
-     * Three-valued setup eligibility for backup scheduling: null when the account's onboarding read failed
-     * transiently so callers preserve an armed schedule instead of cancelling it.
+     * Three-valued setup eligibility for backup scheduling: rereads MDK onboarding state when a previous read failed
+     * transiently so observer backoff and worker retries recover without an external account refresh.
      */
-    val backupScheduleEligibility: (AccountSummaryFfi) -> Boolean? = eligibilityState::backupScheduleEligibility
+    val backupScheduleEligibility: suspend (AccountSummaryFfi) -> Boolean? = { account ->
+        resolveBackupScheduleEligibility(account)
+    }
 
     /** Imports only local identity material and then mounts the saved preflight route. */
     suspend fun begin(
@@ -406,55 +409,71 @@ private fun requireSetupAction(
 }
 
 /** Holds Compose-backed setup eligibility sets and invalidates backup scheduling on every state transition. */
-private class AccountSetupEligibilityState {
+internal class AccountSetupEligibilityState {
     private var pending by mutableStateOf(emptySet<String>())
     private var recoveryRequired by mutableStateOf(emptySet<String>())
     private var readFailed by mutableStateOf(emptySet<String>())
 
-    fun needsRecovery(account: String): Boolean = account in recoveryRequired
+    fun needsRecovery(account: String): Boolean = synchronized(this) { account in recoveryRequired }
 
-    fun eligible(account: AccountSummaryFfi): Boolean = account.label !in pending && account.label !in recoveryRequired
+    fun eligible(account: AccountSummaryFfi): Boolean =
+        synchronized(this) {
+            account.label !in pending && account.label !in recoveryRequired
+        }
+
+    fun isReadFailed(account: String): Boolean = synchronized(this) { account in readFailed }
 
     fun backupScheduleEligibility(account: AccountSummaryFfi): Boolean? =
-        when {
-            account.label in readFailed -> null
-            account.label in pending || account.label in recoveryRequired -> false
-            else -> true
+        synchronized(this) {
+            when {
+                account.label in readFailed -> null
+                account.label in pending || account.label in recoveryRequired -> false
+                else -> true
+            }
         }
 
     fun markReadFailed(account: String) {
-        updateEligibility(nextPending = pending + account, nextReadFailed = readFailed + account)
+        updateEligibility(nextPending = { it + account }, nextReadFailed = { it + account })
     }
 
     fun markRecoveryRequired(account: String) =
         updateEligibility(
-            nextPending = pending - account,
-            nextRecoveryRequired = recoveryRequired + account,
-            nextReadFailed = readFailed - account,
+            nextPending = { it - account },
+            nextRecoveryRequired = { it + account },
+            nextReadFailed = { it - account },
         )
 
-    fun clearRecoveryRequired(account: String) = updateEligibility(nextRecoveryRequired = recoveryRequired - account)
+    fun clearRecoveryRequired(account: String) {
+        updateEligibility(nextRecoveryRequired = { it - account })
+    }
 
     fun markPending(account: String) {
-        updateEligibility(nextPending = pending + account, nextReadFailed = readFailed - account)
+        updateEligibility(nextPending = { it + account }, nextReadFailed = { it - account })
     }
 
     fun markReady(account: String) {
-        updateEligibility(nextPending = pending - account, nextReadFailed = readFailed - account)
+        updateEligibility(nextPending = { it - account }, nextReadFailed = { it - account })
     }
 
     fun updateEligibility(
-        nextPending: Set<String> = pending,
-        nextRecoveryRequired: Set<String> = recoveryRequired,
-        nextReadFailed: Set<String> = readFailed,
+        nextPending: (Set<String>) -> Set<String> = { it },
+        nextRecoveryRequired: (Set<String>) -> Set<String> = { it },
+        nextReadFailed: (Set<String>) -> Set<String> = { it },
     ) {
         val changed =
-            pending != nextPending ||
-                recoveryRequired != nextRecoveryRequired ||
-                readFailed != nextReadFailed
-        pending = nextPending
-        recoveryRequired = nextRecoveryRequired
-        readFailed = nextReadFailed
+            synchronized(this) {
+                val updatedPending = nextPending(pending)
+                val updatedRecovery = nextRecoveryRequired(recoveryRequired)
+                val updatedFailed = nextReadFailed(readFailed)
+                val diff =
+                    pending != updatedPending ||
+                        recoveryRequired != updatedRecovery ||
+                        readFailed != updatedFailed
+                pending = updatedPending
+                recoveryRequired = updatedRecovery
+                readFailed = updatedFailed
+                diff
+            }
         if (changed) HistoryBackupScheduleSignals.invalidate()
     }
 }
