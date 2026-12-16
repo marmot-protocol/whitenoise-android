@@ -6,6 +6,7 @@ import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.core.OutgoingSecretDetector
 import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
+import dev.ipf.whitenoise.android.notifications.NotificationMarkReadOutcome
 import dev.ipf.whitenoise.android.notifications.NotificationReactionSendOutcome
 import dev.ipf.whitenoise.android.notifications.NotificationReplyCommitProbe
 import dev.ipf.whitenoise.android.notifications.NotificationReplyCompletionStore
@@ -267,16 +268,22 @@ suspend fun WhiteNoiseAppState.markNotificationMessageRead(
     accountRef: String,
     groupIdHex: String,
     messageIdHex: String,
-): Boolean = markNotificationMessageReadIfAllowed(accountRef, groupIdHex, messageIdHex) == true
+): Boolean =
+    markNotificationMessageReadIfAllowed(accountRef, groupIdHex, messageIdHex) ==
+        NotificationMarkReadOutcome.Marked
 
-/** Null means the runtime-side lock check denied admission and the worker may defer. */
+/**
+ * Advances the native read cursor when [accountRef], [groupIdHex], and [messageIdHex] are valid
+ * and App Lock allows notification mutations, distinguishing [NotificationMarkReadOutcome.Invalid]
+ * targets from [NotificationMarkReadOutcome.RetryableOrLocked] lock denials and transient failures.
+ */
 internal suspend fun WhiteNoiseAppState.markNotificationMessageReadIfAllowed(
     accountRef: String,
     groupIdHex: String,
     messageIdHex: String,
-): Boolean? {
+): NotificationMarkReadOutcome {
     if (accountRef.isBlank() || groupIdHex.isBlank() || !ConversationController.HEX_MESSAGE_ID.matches(messageIdHex)) {
-        return false
+        return NotificationMarkReadOutcome.Invalid
     }
     return runCatchingCancellable {
         // The native cursor advances monotonically; an old tap cannot move it backwards.
@@ -294,11 +301,11 @@ internal suspend fun WhiteNoiseAppState.markNotificationMessageReadIfAllowed(
             if (!attachedChatList.applyChatListRowFromMarkRead(accountRef, row)) {
                 reconcileAccountUnreadAfterNotificationMarkRead(accountRef, cursorAdvanced = row != null)
             }
-            true
-        }
+            NotificationMarkReadOutcome.Marked
+        } ?: NotificationMarkReadOutcome.RetryableOrLocked.Locked
     }.onFailure {
         if (BuildConfig.DEBUG) Log.w("DMAppState", "notification mark read failed", it)
-    }.getOrDefault(false)
+    }.getOrDefault(NotificationMarkReadOutcome.RetryableOrLocked.RetryableFailure)
 }
 
 /**

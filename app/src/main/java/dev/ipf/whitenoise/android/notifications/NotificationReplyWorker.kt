@@ -204,7 +204,9 @@ class NotificationReplyWorker(
         reply: String,
     ): Result {
         runCatchingCancellable {
-            withContext(Dispatchers.Main.immediate) { application.appState.ensureNotificationRuntimeStarted() }
+            runCatchingCancellable {
+                withContext(Dispatchers.Main.immediate) { application.appState.ensureNotificationRuntimeStarted() }
+            }.onFailure { Log.w(TAG, "notification_reply_mark_read_runtime_start_failed") }
             if (!markReadAfterNotificationSend(applicationContext, application.appState, action)) {
                 notificationWarning(TAG, "reply sent but mark-read failed") {
                     "group=${action.target.groupIdHex.take(8)} message=${action.target.messageIdHex.orEmpty().take(8)}"

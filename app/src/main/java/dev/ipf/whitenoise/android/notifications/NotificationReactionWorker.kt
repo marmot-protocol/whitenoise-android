@@ -187,7 +187,9 @@ class NotificationReactionWorker(
                 }
             }.onFailure { Log.w(TAG, "notification_reaction_recent_emoji_failed") }
             runCatching {
-                markReadAfterNotificationSend(applicationContext, application.appState, input.action)
+                if (!markReadAfterNotificationSend(applicationContext, application.appState, input.action)) {
+                    Log.w(TAG, "notification_reaction_mark_read_failed")
+                }
             }.onFailure { Log.w(TAG, "notification_reaction_mark_read_failed") }
             runCatching {
                 // Receiver cleanup normally removes the card immediately. This
