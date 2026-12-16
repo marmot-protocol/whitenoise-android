@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.work.testing.WorkManagerTestInitHelper
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.NotificationScenario
 import kotlinx.coroutines.CompletableDeferred
@@ -13,6 +14,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,6 +29,7 @@ import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -234,14 +237,28 @@ class ScopedSettingsRecoveryTest {
         runBlocking {
             val failing = AtomicBoolean(false)
             val cleaning = CompletableDeferred<Unit>()
-            val resume = CountDownLatch(1)
+            val projecting = CompletableDeferred<Unit>()
+            val resumeCleanup = CountDownLatch(1)
+            val resumeProjection = CountDownLatch(1)
+            val accountReads = AtomicInteger()
             val alternate = StateRecords.accountSummary("fallback", "cc".repeat(32))
             val observed =
                 failingScopedRemoval(failing) {
                     cleaning.complete(Unit)
-                    check(resume.await(FIXTURE_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS))
+                    check(resumeCleanup.await(FIXTURE_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS))
                 }
-            fixture(observed, listOf(blocked, alternate, available)).use { fixture ->
+            fixture(
+                observed,
+                listOf(blocked, alternate, available),
+                onListAccounts = { accountReads.incrementAndGet() },
+                onPresentedChatList = { label ->
+                    if (label == available.label) {
+                        projecting.complete(Unit)
+                        check(resumeProjection.await(FIXTURE_AWAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS))
+                    }
+                    emptyList()
+                },
+            ).use { fixture ->
                 val state = fixture.appState
                 state.recordFailedWipe(failing)
                 fixture.runWithMainLooperPumping {
@@ -253,11 +270,19 @@ class ScopedSettingsRecoveryTest {
                                 val retiring = state.accountSwitchHandoff.capture()
                                 val newer = async(Dispatchers.Main.immediate) { state.setActiveAccount(available.label) }
                                 while (state.accountSwitchHandoff.isCurrent(retiring)) yield()
-                                resume.countDown()
+                                resumeCleanup.countDown()
+                                projecting.await()
+                                assertNull(
+                                    "startup completed before the newer projection",
+                                    withTimeoutOrNull(1_000) { startup.await() },
+                                )
+                                assertEquals(AppPhase.Bootstrapping, state.phase)
+                                resumeProjection.countDown()
                                 assertTrue(newer.await())
                                 startup.await()
                             } finally {
-                                resume.countDown()
+                                resumeCleanup.countDown()
+                                resumeProjection.countDown()
                             }
                         }
                     }
@@ -265,6 +290,9 @@ class ScopedSettingsRecoveryTest {
                 assertEquals(AppPhase.Ready, state.phase)
                 assertEquals(available.label, state.activeAccountRef)
                 assertTrue(state.readAccountWipeCleanup { pendingFor(blocked.label) }?.removed == true)
+                val settledReads = accountReads.get()
+                fixture.bootstrap()
+                assertEquals("a subsequent bootstrap must reuse the completed activation", settledReads, accountReads.get())
             }
         }
 
@@ -309,12 +337,16 @@ class ScopedSettingsRecoveryTest {
     private fun fixture(
         hostPreferences: SharedPreferences,
         accounts: List<AccountSummaryFfi> = emptyList(),
+        onListAccounts: (() -> Unit)? = null,
+        onPresentedChatList: ((String) -> List<ChatListRowFfi>)? = null,
     ) = NotificationBootstrapTestFixture(
         context,
         accounts = accounts,
         initialActiveAccountRef = accounts.firstOrNull()?.label,
         emitStartupNotification = false,
         hostPreferences = hostPreferences,
+        onListAccountsAfterStart = onListAccounts,
+        onPresentedChatList = onPresentedChatList,
     )
 
     private suspend fun NotificationBootstrapTestFixture.update(

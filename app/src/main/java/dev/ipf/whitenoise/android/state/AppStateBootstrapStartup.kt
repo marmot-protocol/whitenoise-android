@@ -167,17 +167,17 @@ internal suspend fun WhiteNoiseAppState.activateStartupAccount(
         when {
             activated -> Unit
             accountSetup.controller != null -> firstRunChats.complete(target)
-            blockedSelection != null && startupLandingPublished() -> awaitPostActivationWork()
+            blockedSelection != null -> break
             else -> error("startup account activation did not complete")
         }
         return
     }
-    blockedSelection?.let { selection ->
-        if (accountSwitchHandoff.isCurrent(selection)) throw AccountWipeCleanupPending()
-        // A newer selection owns the phase, but startup still needs to finish the receiver work.
-        awaitPostActivationWork()
-    }
-    check(blockedSelection != null && startupLandingPublished()) { "startup account activation did not complete" }
+    val blocked = checkNotNull(blockedSelection) { "startup account activation did not complete" }
+    if (accountSwitchHandoff.isCurrent(blocked)) throw AccountWipeCleanupPending()
+    // Let the newer selection finish its local projection before interpreting its landing.
+    accountSwitchHandoff.awaitPendingLanding()
+    check(startupLandingPublished()) { "startup account activation did not complete" }
+    awaitPostActivationWork()
 }
 
 private fun WhiteNoiseAppState.startupLandingPublished(): Boolean =

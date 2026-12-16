@@ -351,6 +351,7 @@ internal class AppAccountSessionCoordinator(
                 activation.publish(request.label, generation, switching, prepared)
                 // The synchronous local-ready projection belongs to this same accepted publication.
                 onActivated()
+                handoff.markLandingPublished(generation)
                 activation.cancelReplacedLink(previous, request.label)
                 prepared to switching
             } else {
