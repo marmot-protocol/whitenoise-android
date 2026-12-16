@@ -233,7 +233,12 @@ internal fun bulkLeaveCallbacks(
     questionOpen: () -> Boolean,
 ): BulkLeaveCallbacks =
     BulkLeaveCallbacks(
-        prepare = ui.prepare(controller, controller::prepareBulkLeaveKeepHistory),
+        prepare =
+            ui.prepare(
+                controller,
+                { (it as? BulkLeavePreparation.NeedsSuccessor)?.candidates.orEmpty() },
+                controller::prepareBulkLeaveKeepHistory,
+            ),
         choose = { target, members -> chooseDepartureSuccessor(ui, target, members) },
         leave = { target, successor ->
             controller.leaveKeepHistoryFromChatList(target.groupId, successor) { stage ->

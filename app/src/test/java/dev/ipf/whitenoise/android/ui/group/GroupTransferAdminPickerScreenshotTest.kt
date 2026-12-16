@@ -110,15 +110,29 @@ class GroupTransferAdminPickerScreenshotTest : ShotsComposeTest() {
 
     /** Bulk leave skips the group if the selected successor leaves before confirmation. */
     @Test fun bulkLeaveUsesTheSameRankingAndRejectsARemovedMember() {
-        openBulkPicker()
-        checkHeldQueries { chats.groupRecordsById = mapOf(target.groupId to group.copy(admins = it)) }
-        search.performTextReplacement(REVIEW_SECOND_MEMBER_NPUB)
-        composeRule.onNodeWithTag(noraTag).performClick()
-        composeRule.onNodeWithTag("confirmation.confirm").assertIsDisplayed()
-        assertFalse(decision.answer.isCompleted)
-        composeRule.runOnIdle { chats.applyLocalGroupDetails(group, listOf(self, bob)) }
-        composeRule.onNodeWithTag("confirmation.confirm").assertDoesNotExist()
-        assertSkipped()
+        runBlocking {
+            var eligible = listOf(bob, nora)
+            val read = departure.prepare(chats, { it }) { _: String -> eligible }
+            val prepared = read(target.groupId)
+            val callbacks = bulkLeaveCallbacks(chats, departure, { true }, { false })
+            val result = async(start = CoroutineStart.UNDISPATCHED) { callbacks.choose(target, prepared) }
+            val pending = checkNotNull(departure.decision)
+            openBulkPicker()
+            checkHeldQueries { chats.groupRecordsById = mapOf(target.groupId to group.copy(admins = it)) }
+            search.performTextReplacement(REVIEW_SECOND_MEMBER_NPUB)
+            composeRule.onNodeWithTag(noraTag).performClick()
+            composeRule.onNodeWithTag("confirmation.confirm").assertIsDisplayed()
+            assertFalse(pending.answer.isCompleted)
+            composeRule.runOnIdle {
+                eligible = listOf(bob)
+                chats.applyLocalGroupDetails(group, listOf(self, bob))
+            }
+            composeRule.waitForIdle()
+            assertTrue(pending.answer.isCompleted)
+            assertNull(result.await())
+            composeRule.onNodeWithTag("confirmation.confirm").assertDoesNotExist()
+            assertTrue(chats.memberSnapshotEvictions.isEmpty())
+        }
     }
 
     /** A second local account without a profile can be found by the name displayed on its row. */
@@ -145,7 +159,7 @@ class GroupTransferAdminPickerScreenshotTest : ShotsComposeTest() {
     @Test fun removalDuringPreparationExcludesTheStaleCandidate() {
         runBlocking {
             val callbacks = bulkLeaveCallbacks(chats, departure, { true }, { false })
-            val read = departure.prepare(chats) { _: String -> listOf(bob, nora) }
+            val read = departure.prepare(chats, { it }) { _: String -> listOf(bob, nora) }
             val prepared = read(target.groupId)
             chats.applyLocalGroupDetails(group, listOf(self, bob))
             val result = async(start = CoroutineStart.UNDISPATCHED) { callbacks.choose(target, prepared) }
@@ -179,7 +193,7 @@ class GroupTransferAdminPickerScreenshotTest : ShotsComposeTest() {
             }
             chats.groupRecordsById = mapOf(target.groupId to group)
             chats.applyLocalGroupDetails(group, listOf(self, bob, other))
-            val read = departure.prepare(chats) { _: String -> listOf(bob, other) }
+            val read = departure.prepare(chats, { it }) { _: String -> listOf(bob, other) }
             val prepared = read(target.groupId)
             val result = async(start = CoroutineStart.UNDISPATCHED) { choose(target, prepared) }
             val pending = checkNotNull(departure.decision)
@@ -209,6 +223,42 @@ class GroupTransferAdminPickerScreenshotTest : ShotsComposeTest() {
             composeRule.waitForIdle()
             assertTrue(pending.answer.isCompleted)
             assertEquals(nora, result.await())
+        }
+    }
+
+    /** A queued rename still naming Nora as admin predates her step-down in the native preflight. */
+    @Test fun delayedRenameCannotCancelANativeSuccessor() = checkDelayedRename(stillEligible = true)
+
+    /** A real promotion confirmed by the second native read dismisses the stale confirmation. */
+    @Test fun nativeRoleChangeCancelsThePendingSuccessor() = checkDelayedRename(stillEligible = false)
+
+    private fun checkDelayedRename(stillEligible: Boolean) {
+        runBlocking {
+            val earlier = group.copy(admins = group.admins + nora.memberIdHex)
+            chats.applyLocalGroupDetails(earlier, listOf(self, nora))
+            var reads = 0
+            val read =
+                departure.prepare(chats, { it }) { _: String ->
+                    reads++
+                    if (reads == 1 || stillEligible) listOf(nora) else emptyList()
+                }
+            val prepared = read(target.groupId)
+            val callbacks = bulkLeaveCallbacks(chats, departure, { true }, { false })
+            val result = async(start = CoroutineStart.UNDISPATCHED) { callbacks.choose(target, prepared) }
+            val pending = checkNotNull(departure.decision)
+            openBulkPicker()
+            val confirm = composeRule.onNodeWithTag("confirmation.confirm")
+            confirm.assertIsDisplayed()
+            composeRule.runOnIdle { chats.foldGroup(earlier.copy(name = "Delayed rename")) }
+            composeRule.waitForIdle()
+            assertEquals(2, reads)
+            if (stillEligible) {
+                assertFalse(pending.answer.isCompleted)
+                confirm.assertIsDisplayed().performClick()
+                composeRule.waitForIdle()
+            }
+            assertTrue(pending.answer.isCompleted)
+            assertEquals(if (stillEligible) nora else null, result.await())
         }
     }
 

@@ -19,7 +19,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
@@ -45,7 +44,6 @@ import dev.ipf.whitenoise.android.ui.group.GroupAbandonmentDialog
 import dev.ipf.whitenoise.android.ui.group.GroupAbandonmentTarget
 import dev.ipf.whitenoise.android.ui.group.groupAbandonmentBatchLabel
 import dev.ipf.whitenoise.android.ui.group.showTransferAdminPicker
-import kotlinx.coroutines.CompletableDeferred
 
 /**
  * One reviewed selection for the batch dialog, captured with its account and runtime owner. When [abandon] is set the
@@ -100,86 +98,13 @@ internal class ChatDepartureUi {
     /** Both batches prepare then choose one group at a time under the existing departure step deadline. */
     fun <T> prepare(
         controller: ChatsController,
+        candidates: (T) -> List<AppGroupMemberRecordFfi>,
         read: suspend (String) -> T,
     ): suspend (String) -> T =
         { groupId ->
-            // We cannot order a projection delivered during the native read against its result.
-            // Repeat only the read, never the leave or grant, until the two sources no longer overlap.
-            var snapshot: DepartureRoster
-            var result: T
-            do {
-                snapshot = DepartureRoster(controller, groupId)
-                result = read(groupId)
-            } while (snapshot.changed())
-            roster = snapshot
-            result
+            val snapshot = DepartureRoster(controller, groupId) { candidates(read(groupId)) }
+            snapshot.readStable { read(groupId) }.also { roster = snapshot }
         }
-}
-
-/** Only projections published after a stable native read can supersede its handover list. */
-internal class DepartureRoster(
-    private val chats: ChatsController,
-    private val groupId: String,
-) {
-    private val initialGroup = chats.groupRecordsById[groupId]
-    private val initialRoster = chats.memberCacheByGroup[groupId]
-    private var lastPublished: List<AppGroupMemberRecordFfi>? = null
-
-    /** Ignore updates to other chats while preparing this group. */
-    fun changed(): Boolean =
-        chats.groupRecordsById[groupId] !== initialGroup ||
-            chats.memberCacheByGroup[groupId] !== initialRoster
-
-    /** A sole admin can offer any other member until a newer role projection says otherwise. */
-    fun candidates(prepared: List<AppGroupMemberRecordFfi>): List<AppGroupMemberRecordFfi> {
-        chats.memberSnapshotsRevision
-        val actor = chats.boundAccountIdHex() ?: return emptyList()
-        val current = chats.memberCacheByGroup[groupId]
-        // A live group update evicts the roster even on a rename. Off-window rows may never
-        // reload it. Keep the last published membership, including an explicitly empty list.
-        if (current != null && current !== initialRoster) lastPublished = current
-        val group = chats.groupRecordsById[groupId]
-        val published = lastPublished
-        val known = if (published == null) emptySet() else prepared.mapTo(hashSetOf()) { it.memberIdHex.lowercase() }
-        val members = published?.withoutActor(actor, known) ?: prepared
-        return when {
-            group == null -> members
-            group !== initialGroup -> members.filter { GroupProjector.canTransferAdminTo(group, it, actor) }
-            published == null -> prepared
-            // A roster refresh alone cannot supersede the roles checked by native preflight.
-            // Consult the older group projection only for members outside that result.
-            else ->
-                members.filter {
-                    it.memberIdHex.lowercase() in known || GroupProjector.canTransferAdminTo(group, it, actor)
-                }
-        }
-    }
-
-    /** An ID-only snapshot can lose the account mapping for the acting member's distinct MLS seat. */
-    private fun List<AppGroupMemberRecordFfi>.withoutActor(
-        actor: String,
-        known: Set<String>,
-    ): List<AppGroupMemberRecordFfi> {
-        val others = filterNot { GroupProjector.isActiveAccountMember(it, actor) }
-        if (others.size < size) return others
-        // Without proof of which seat is ours, only retain members already cleared by native preparation.
-        return filter { it.memberIdHex.lowercase() in known }
-    }
-}
-
-internal class ChatDepartureDecision(
-    val target: ChatDepartureTarget,
-    val members: List<AppGroupMemberRecordFfi>,
-    private val roster: DepartureRoster? = null,
-) {
-    val answer = CompletableDeferred<AppGroupMemberRecordFfi?>()
-
-    /** Execution rechecks the chosen identity under the commit lock. */
-    fun candidates(): List<AppGroupMemberRecordFfi> = roster?.candidates(members) ?: members
-
-    /** A roster refresh may replace a detailed member record with its identifier-only projection. */
-    fun current(member: AppGroupMemberRecordFfi): AppGroupMemberRecordFfi? =
-        candidates().firstOrNull { it.memberIdHex.equals(member.memberIdHex, ignoreCase = true) }
 }
 
 internal class ChatDepartureActions(
@@ -371,7 +296,7 @@ internal fun departureCallbacks(
     val onProgress = { title: String, completed: Int, total: Int -> ui.progress = "$completed / $total · $title" }
     if (request.abandon) return abandonmentDepartureCallbacks(controller, onProgress)
     return ChatDepartureCallbacks(
-        ui.prepare(controller, controller::prepareChatListDeparture),
+        ui.prepare(controller, { it }, controller::prepareChatListDeparture),
         choose = { target, members -> chooseDepartureSuccessor(ui, target, members) },
         remove = { target, successor -> removeChatDepartureTarget(target, successor, controller, ui, isCurrent) },
         onProgress = onProgress,
@@ -390,7 +315,7 @@ internal suspend fun chooseDepartureSuccessor(
     ui.selected = decision.candidates().singleOrNull()
     ui.decision = decision
     return try {
-        decision.answer.await()
+        decision.awaitAnswer()
     } finally {
         if (ui.decision === decision) ui.decision = null
     }
@@ -443,7 +368,7 @@ internal fun ChatDepartureSuccessor(
 
     /** Rejects input from a completed decision or an earlier account session. */
     fun canChoose() = isCurrent() && ui.decision === decision && !decision.answer.isCompleted
-    if (!isCurrent() || (selected != null && decision.current(selected) == null)) {
+    if (!isCurrent()) {
         LaunchedEffect(decision) { decision.answer.complete(null) }
     } else if (selected == null) {
         key(decision) {
@@ -466,6 +391,10 @@ internal fun ChatDepartureSuccessor(
             }
         }
     } else {
+        val conflict = decision.current(selected) == null
+        LaunchedEffect(decision, selected, conflict, decision.confirmationRequested) {
+            decision.settle(selected) { canChoose() && ui.selected == selected }
+        }
         val selectedName = appState.displayName(selected.memberIdHex).ifBlank { stringResource(R.string.member) }
         ConfirmDialog(
             ownerKey = decision to selected.memberIdHex,
@@ -489,7 +418,7 @@ internal fun ChatDepartureSuccessor(
             },
             onConfirm = {
                 if (canChoose() && ui.selected == selected) {
-                    decision.answer.complete(decision.current(selected))
+                    decision.confirmationRequested = true
                 }
             },
             onDismiss = { decision.answer.complete(null) },

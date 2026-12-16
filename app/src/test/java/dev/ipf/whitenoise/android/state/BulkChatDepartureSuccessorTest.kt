@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
+import dev.ipf.whitenoise.android.ui.chats.ChatDepartureDecision
 import dev.ipf.whitenoise.android.ui.chats.ChatDepartureTarget
 import dev.ipf.whitenoise.android.ui.chats.ChatDepartureUi
 import dev.ipf.whitenoise.android.ui.chats.DepartureRoster
@@ -71,6 +72,7 @@ internal class BulkChatDepartureSuccessorTest : ComposerExpansionDestructiveLife
                 val decision = checkNotNull(ui.decision)
                 assertEquals(listOf(PEER_ID), decision.candidates().map { it.memberIdHex })
                 assertEquals(PEER_ID, ui.selected?.memberIdHex)
+                checkQueuedRename(chats, fixture, decision, prepared.single())
                 chats.applyLocalGroupDetails(fixture.groupRecord, members().take(1))
                 assertNull(decision.current(prepared.single()))
                 decision.answer.complete(null)
@@ -83,23 +85,51 @@ internal class BulkChatDepartureSuccessorTest : ComposerExpansionDestructiveLife
         }
     }
 
+    /** Both production choosers must repeat their own native preflight before discarding a selection. */
+    private suspend fun checkQueuedRename(
+        chats: ChatsController,
+        fixture: LifecycleFixture,
+        decision: ChatDepartureDecision,
+        selected: AppGroupMemberRecordFfi,
+    ) {
+        val reads = fixture.calls.chatListRow.get()
+        chats.foldGroup(fixture.groupRecord.copy(name = "Delayed", admins = listOf(ACCOUNT_ID, PEER_ID)))
+        assertNull(decision.current(selected))
+        withTimeout(10_000) { decision.settle(selected) { true } }
+        assertEquals(reads + 1, fixture.calls.chatListRow.get())
+        assertEquals(PEER_ID, decision.current(selected)?.memberIdHex)
+        assertTrue(!decision.answer.isCompleted)
+    }
+
     /** Invalidation retains the last published roster, including removals, until another refresh. */
     @Test fun refreshedRosterExcludesExistingAdminAndSurvivesInvalidation() {
         val group = group().copy(admins = listOf(ACCOUNT_ID, extra.memberIdHex))
         val chats = fixture(groupRecord = group).seededChatsController()
         try {
             chats.applyLocalGroupDetails(group, members())
-            val roster = DepartureRoster(chats, GROUP_ID)
-            val prepared = listOf(members().last())
-            chats.applyLocalGroupDetails(group, members() + extra)
-            assertEquals(listOf(PEER_ID), roster.candidates(prepared).map { it.memberIdHex })
-            chats.foldGroup(group.copy(name = "Renamed"))
-            assertNull(chats.memberCacheByGroup[GROUP_ID])
-            assertEquals(listOf(PEER_ID), roster.candidates(prepared).map { it.memberIdHex })
-            chats.applyLocalGroupDetails(group, members().take(1))
-            assertTrue(roster.candidates(prepared).isEmpty())
-            chats.foldGroup(group.copy(name = "Renamed again"))
-            assertTrue(roster.candidates(prepared).isEmpty())
+            runBlocking {
+                val ui = ChatDepartureUi()
+                val read = ui.prepare(chats, { it }) { _: String -> listOf(members().last()) }
+                val prepared = read(GROUP_ID)
+                val callbacks = bulkLeaveCallbacks(chats, ui, { true }, { false })
+                val result = async(start = CoroutineStart.UNDISPATCHED) { callbacks.choose(target, prepared) }
+                val decision = checkNotNull(ui.decision)
+                try {
+                    chats.applyLocalGroupDetails(group, members() + extra)
+                    assertEquals(listOf(PEER_ID), decision.candidates().map { it.memberIdHex })
+                    chats.foldGroup(group.copy(name = "Renamed"))
+                    assertNull(chats.memberCacheByGroup[GROUP_ID])
+                    assertEquals(listOf(PEER_ID), decision.candidates().map { it.memberIdHex })
+                    // No candidate read between the removal and the eviction.
+                    chats.applyLocalGroupDetails(group, members().take(1))
+                    chats.foldGroup(group.copy(name = "Renamed again"))
+                    assertTrue(decision.candidates().isEmpty())
+                } finally {
+                    decision.answer.complete(null)
+                }
+                assertNull(result.await())
+                assertTrue(chats.memberSnapshotEvictions.isEmpty())
+            }
         } finally {
             chats.onCleared()
         }
