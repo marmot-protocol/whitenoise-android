@@ -86,6 +86,8 @@ object DiagnosticFormatter {
                 "[${identity.accountLabel(event.accountLabel, event.accountIdHex)}] welcome pending for ${identity.publicIdentity(
                     event.recipientHex,
                 )} in group ${IdentityFormatter.short(event.groupIdHex)}"
+            is MarmotEventFfi.PendingExternalTreeInvitesChanged ->
+                "[${identity.accountLabel(event.accountLabel, event.accountIdHex)}] external tree invites changed"
             is MarmotEventFfi.InviteDeliveryChanged ->
                 "[${identity.accountLabel(event.accountLabel, event.accountIdHex)}] invite delivery changed"
             is MarmotEventFfi.HistoryNoticesChanged ->

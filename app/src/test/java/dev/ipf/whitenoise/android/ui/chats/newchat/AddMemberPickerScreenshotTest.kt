@@ -16,7 +16,9 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isNotSelected
@@ -35,8 +37,11 @@ import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.core.OfficialAccounts
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.core.SupportContact
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.common.OFFICIAL_VERIFIED_BADGE_COMPACT_TAG
 import dev.ipf.whitenoise.android.ui.group.AddMemberSelectionSaver
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
@@ -54,6 +59,68 @@ class AddMemberPickerScreenshotTest : ShotsComposeV2Test() {
     private val selected = mutableStateListOf<RecipientSearch.Candidate>()
     private val shortKey = IdentityFormatter.short(REVIEW_FIRST_MEMBER_NPUB, prefix = 10, suffix = 8)
     private var submissions = 0
+
+    /** The badge follows a verified contact from the directory through the final invitation dialog. */
+    @Test fun officialContactKeepsBadgeWhenSelected() {
+        val hex = requireNotNull(OfficialAccounts.canonicalHexKey(SupportContact.NPUB))
+        val app =
+            appStateWithDirectChat(
+                "peer",
+                hex,
+                mutableMapOf(hex to profile("White Noise Support", "White Noise Support")),
+            )
+        app.profiles.npubs.put(hex, SupportContact.NPUB)
+        showPicker(app)
+        val badge = composeRule.onNodeWithTag(OFFICIAL_VERIFIED_BADGE_COMPACT_TAG, useUnmergedTree = true)
+        badge.assertIsDisplayed()
+        composeRule.onNodeWithText("White Noise Support").performClick()
+        composeRule.onNodeWithText("White Noise Support").assertIsSelected()
+        badge.assertIsDisplayed()
+        assertEquals(hex, selected.single().accountIdHex)
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/add_member_official_amoled.png")
+        composeRule.onNodeWithTag(CONTACT_PICKER_CONFIRM_TAG).performClick()
+        val inDialog = hasAnyAncestor(isDialog())
+        val official = hasTestTag(OFFICIAL_VERIFIED_BADGE_COMPACT_TAG)
+        composeRule.onNode(official and inDialog, useUnmergedTree = true).assertIsDisplayed()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val description = context.getString(R.string.official_account_badge_content_description)
+        val member = hasTestTag("group.members.review.member")
+        val spokenBadge = hasContentDescription(description, substring = true)
+        val spokenKey = hasContentDescription(SupportContact.NPUB, substring = true)
+        composeRule.onNode(member and inDialog and spokenBadge and spokenKey).assertIsDisplayed()
+        composeRule.onAllNodes(inDialog and spokenBadge).assertCountEquals(1)
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/add_member_official_review_amoled.png")
+        composeRule.onNodeWithText("Cancel").performClick()
+        assertEquals(0, submissions)
+    }
+
+    /** A standalone badge still announces the account status when only the key is a copy target. */
+    @Test fun standaloneReviewAnnouncesOfficialStatus() {
+        val hex = requireNotNull(OfficialAccounts.canonicalHexKey(SupportContact.NPUB))
+        val app = emptyAppState()
+        val member = RecipientSearch.Candidate(hex, "White Noise Support", SupportContact.NPUB)
+        app.profiles.npubs.put(hex, SupportContact.NPUB)
+        composeRule.setContent {
+            ShotsTheme { GroupReviewPersonIdentity(app, member, "Member") }
+        }
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val description = context.getString(R.string.official_account_badge_content_description)
+        composeRule.onNodeWithContentDescription(description).assertIsDisplayed()
+    }
+
+    /** The name alone must never grant the badge in the confirmation dialog. */
+    @Test fun matchingSupportNameDoesNotVerifyAnOrdinaryMember() {
+        val name = "White Noise Support"
+        val app = emptyAppState(profiles = mutableMapOf(REVIEW_FIRST_MEMBER_HEX to profile(name, name)))
+        selected.add(RecipientSearch.Candidate(REVIEW_FIRST_MEMBER_HEX, name, REVIEW_FIRST_MEMBER_NPUB))
+        showPicker(app)
+        composeRule.onNodeWithTag(CONTACT_PICKER_CONFIRM_TAG).performClick()
+        composeRule.onNode(hasText(name) and hasAnyAncestor(isDialog())).assertIsDisplayed()
+        composeRule.onNodeWithTag(OFFICIAL_VERIFIED_BADGE_COMPACT_TAG, useUnmergedTree = true).assertDoesNotExist()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val description = context.getString(R.string.official_account_badge_content_description)
+        composeRule.onNode(hasContentDescription(description, substring = true)).assertDoesNotExist()
+    }
 
     /** Pasting someone outside the directory leaves a checked row. Cancel keeps it editable. */
     @Test fun pastedMemberStaysVisibleThroughReview() {

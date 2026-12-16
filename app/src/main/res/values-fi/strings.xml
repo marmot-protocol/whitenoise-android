@@ -396,7 +396,7 @@
     <string name="profile_name_from_profile">Nimi (profiilista): %1$s</string>
     <string name="profile_nickname_and_notes">Lempinimi ja muistiinpanot</string>
     <string name="profile_add_nickname_and_notes">Lisää lempinimi ja muistiinpanot</string>
-    <string name="profile_contact_name_hint">Nimi</string>
+    <string name="profile_contact_name_hint">Lempinimi</string>
     <string name="profile_contact_notes_hint">Muistiinpanot</string>
     <string name="profile_contact_editor_private_hint">Lempinimet tallennetaan tälle profiilille tällä laitteella. Ne voivat näkyä Androidin ilmoituksissa myös silloin, kun ilmoitukset peilataan pariksi liitetyille laitteille. Muistiinpanot pysyvät tällä laitteella ja näkyvät vain sinulle. Tyhjennä lempinimi, niin profiilinimi näytetään taas. Lempinimi voi olla enintään 80 merkkiä pitkä.</string>
     <string name="dismiss">Ohita</string>
@@ -590,7 +590,7 @@
     <string name="forward_blocked_failed">Yritä liitteen lähetystä uudelleen ennen välittämistä</string>
     <string name="forward_blocked_malformed">Tätä liitettä ei voi välittää</string>
     <string name="forward_blocked_expired">Tämä liite on vanhentunut</string>
-    <string name="forward_blocked_unavailable">Lataa tämä liite ennen välittämistä</string>
+    <string name="forward_blocked_unavailable">Lataa ensin</string>
     <string name="forward_blocked_restricted">Tämän liitteen välittäminen ei ole sallittua</string>
     <string name="forward_blocked_unsupported">Tätä viestiä ei voi välittää</string>
     <string name="forward_blocked_too_long">Tämä viesti on liian pitkä välitettäväksi</string>
@@ -1452,6 +1452,7 @@
     <string name="media_tap_to_retry">Yritä uudelleen napauttamalla</string>
     <string name="media_too_large_to_preview">Liian suuri esikatseltavaksi</string>
     <string name="media_too_large_to_preview_hint">Tallenna tai jaa tämä kuva, niin voit katsoa sitä toisella sovelluksella</string>
+    <string name="media_animation_preview_limit_hint">Ylittää automaattisen esikatselun rajan. Toista kerran tässä tai tallenna katsoaksesi sitä toisella sovelluksella.</string>
     <string name="media_tap_to_download">Lataa napauttamalla</string>
     <string name="media_preparing_download">Valmistellaan latausta</string>
     <string name="media_preparing_attachment">Valmistellaan liitettä</string>
@@ -3096,7 +3097,58 @@
         <item quantity="other">%1$d ryhmää</item>
     </plurals>
     <string name="profile_contact_settings_title">Yhteystiedon asetukset</string>
+    <string name="profile_contact_settings_subtitle">Ilmoitukset, lempinimi ja muistiinpanot</string>
     <string name="document_save_cancelled">Tallennus peruttu</string>
     <string name="document_save_folder_unavailable">Tallennettu kansio ei ole enää käytettävissä. Valitse toinen kohde.</string>
+    <!-- Trusted people for automatic attachment downloads (#3375) -->
+    <string name="media_download_once">Lataa kerran</string>
+    <string name="media_download_untrusted_sender">Lähettäjä ei ole luotetuissa henkilöissä. Lataa kerran.</string>
+    <string name="download_sender_audience">Automaattiset lataukset lähettäjiltä</string>
+    <string name="download_sender_audience_all">Kaikki lähettäjät</string>
+    <string name="download_sender_audience_all_subtitle">Noudata verkko- ja mediasääntöjä kaikille estämättömille lähettäjille</string>
+    <string name="download_sender_audience_trusted">Vain luotetut henkilöt</string>
+    <string name="download_sender_audience_trusted_subtitle">Vain luotettujen listalla olevien liitteet ladataan automaattisesti. Tyhjä lista estää kaikki etälähettäjät.</string>
+    <string name="download_sender_audience_help">Koskee automaattisia medialatauksia (kuvat, videot, ääni, tiedostot ja luotetun lähteen profiilikuvat) tilille %1$s. Luottaminen sallii median automaattisen käsittelyn verkkosääntöjesi mukaan – se ei vahvista henkilöllisyyttä eikä suojaa mediahaavoittuvuuksilta. Linkkiesikatseluilla, etä-GIFeillä ja Nostr-korteilla on erilliset asetukset.</string>
+    <string name="download_manage_trusted_people">Hallitse luotettuja henkilöitä</string>
+    <string name="download_trusted_people_empty_restricted">Ei luotettuja henkilöitä – automaattiset lataukset estetty kaikilta</string>
+    <string name="download_trusted_people_subtitle">Yksityinen lista tilille %1$s, tallennettu vain tälle laitteelle</string>
+    <string name="download_trusted_people_loading">Ladataan…</string>
+    <string name="download_trusted_people_unavailable">Ei saatavilla – yritä uudelleen napauttamalla</string>
+    <string name="download_trusted_people_save_failed">Luotettujen henkilöiden asetusta ei voitu tallentaa</string>
+    <string name="explanation_privacy_data_sender_audience">Valitse, ladataanko liitteet automaattisesti kaikilta estämättömiltä lähettäjiltä vai vain tälle tilille erikseen luotetuilta henkilöiltä.</string>
+    <string name="explanation_privacy_data_manage_trusted_people">Valitse, ketkä lähettäjät saavat käynnistää automaattisen liitteiden latauksen tälle tilille. Tallennetaan yksityisesti tälle laitteelle eikä julkaista Nostriin.</string>
+    <string name="trusted_people_title">Luotetut henkilöt</string>
+    <string name="trusted_people_account_scope">Koskee tiliä %1$s. Tallennetaan yksityisesti tälle laitteelle eikä julkaista Nostriin. Luottaminen sallii median (kuvat, videot, ääni, tiedostot ja luotetun lähteen profiilikuvat) automaattisen käsittelyn verkkosääntöjesi mukaan – ei henkilöllisyyden vahvistamista eikä suojaa haavoittuvuuksilta. Linkkiesikatseluilla, etä-GIFeillä ja Nostr-korteilla on erilliset asetukset.</string>
+    <string name="trusted_people_restricted_empty_notice">Vain luotetut henkilöt on käytössä ja lista on tyhjä. Kaikkien etälähettäjien automaattiset liitelataukset on estetty.</string>
+    <string name="trusted_people_loading">Ladataan luotettuja henkilöitä…</string>
+    <string name="trusted_people_load_failed">Luotettuja henkilöitä ei voitu ladata tälle tilille.</string>
+    <string name="trusted_people_empty">Ei vielä luotettuja henkilöitä</string>
+    <string name="trusted_people_empty_detail">Lisää henkilö julkisella avaimella tai vahvista ehdotus alta salliaksesi heidän liitteidensä automaattisen latauksen.</string>
+    <string name="trusted_people_search_placeholder">Hae nimellä tai julkisella avaimella</string>
+    <string name="trusted_people_add_action">Lisää henkilö</string>
+    <string name="trusted_people_add_title">Lisää luotettu henkilö</string>
+    <string name="trusted_people_add_key_label">Julkinen avain (npub tai hex)</string>
+    <string name="trusted_people_add_invalid_key">Anna kelvollinen npub tai 64-merkkinen hex-avain</string>
+    <string name="trusted_people_add_self_error">Omia viestejäsi ei tarvitse lisätä</string>
+    <string name="trusted_people_add_already_trusted">On jo luotetuissa henkilöissä</string>
+    <string name="trusted_people_confirm_title">Luotetaanko automaattisiin latauksiin?</string>
+    <string name="trusted_people_confirm_body">Salli automaattiset liitteiden ja luotetun lähteen profiilikuvien lataukset henkilöltä %1$s (%2$s) tilille %3$s verkkosääntöjesi mukaan. Tämä sallii automaattisen mediakäsittelyn, ei henkilöllisyyden vahvistamista tai haavoittuvuussuojaa.</string>
+    <string name="trusted_people_confirm_action">Luota henkilöön</string>
+    <string name="trusted_people_remove_action">Poista</string>
+    <string name="trusted_people_remove_cd">Poista %1$s (%2$s) luotetuista henkilöistä</string>
+    <string name="trusted_people_add_cd">Lisää %1$s (%2$s) luotettuihin henkilöihin</string>
+    <string name="trusted_people_suggestions_section">Ehdotukset keskusteluista ja seuratuista</string>
+    <string name="trusted_people_suggestions_help">Keskusteluja ja seurattuja ei koskaan lisätä luotetuiksi automaattisesti. Vahvista henkilö lisätäksesi hänet.</string>
+    <string name="trusted_people_clear_all">Tyhjennä kaikki luotetut henkilöt</string>
+    <string name="trusted_people_clear_all_confirm">Poistetaanko kaikki luotetut henkilöt tililtä %1$s? Kun Vain luotetut henkilöt on valittu, odottavat automaattiset lataukset pysähtyvät; jo ladatut tiedostot pysyvät laitteellasi.</string>
+    <string name="trusted_people_save_failed">Luotettuja henkilöitä ei voitu päivittää</string>
+    <string name="trusted_people_list_section">Luotetut lähettäjät</string>
+    <string name="profile_trusted_auto_download_title">Lataa liitteet automaattisesti</string>
+    <string name="profile_trusted_auto_download_subtitle">Salli tämän henkilön liitteiden ja luotetun lähteen profiilikuvien automaattiset lataukset, kun Vain luotetut henkilöt -tila on käytössä</string>
+    <string name="profile_trusted_auto_download_unavailable">Luotettujen henkilöiden asetusta ei voitu lukea</string>
+    <plurals name="trusted_people_count">
+        <item quantity="one">%d henkilö</item>
+        <item quantity="other">%d henkilöä</item>
+    </plurals>
 </resources>
 

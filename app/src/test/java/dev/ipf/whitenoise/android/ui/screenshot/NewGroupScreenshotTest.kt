@@ -9,13 +9,13 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.ui.account.StartingAccount
-import dev.ipf.whitenoise.android.ui.chats.newchat.GroupCreationPerson
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupDraft
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupRecipientActions
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupRecipientContent
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupSetupActions
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupSetupContent
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupSetupPresentation
+import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessagePerson
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -173,6 +173,6 @@ class NewGroupScreenshotTest : ShotsComposeV2Test() {
     /** Synthetic display identities stay inside test code only. */
     private fun people() =
         listOf("Ada Lovelace", "Grace Hopper", "Margaret Hamilton").mapIndexed { i, name ->
-            GroupCreationPerson(RecipientSearch.Candidate("${i + 1}".repeat(64), name, "npub$i"), "npub1…$i", null)
+            NewMessagePerson(RecipientSearch.Candidate("${i + 1}".repeat(64), name, "npub$i"), "npub1…$i", null)
         }
 }

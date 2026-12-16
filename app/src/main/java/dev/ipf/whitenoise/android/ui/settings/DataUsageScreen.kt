@@ -89,6 +89,7 @@ internal fun DataUsageScreen(
     onBack: () -> Unit,
     onOpenManageStorage: () -> Unit = {},
     onOpenHistoryBackups: () -> Unit = {},
+    onOpenTrustedPeople: () -> Unit = {},
 ) {
     var picker by rememberSaveable { mutableStateOf<MediaAutoDownloadType?>(null) }
     var qualityPicker by rememberSaveable { mutableStateOf(false) }
@@ -181,6 +182,9 @@ internal fun DataUsageScreen(
                     }
                 }
             }
+            item(key = "search.DataUsage.13") {
+                DataUsageTrustedPeopleGroup(appState = appState, onOpenTrustedPeople = onOpenTrustedPeople)
+            }
             item(key = "search.DataUsage.6") { SettingsSection(stringResource(R.string.download_sent_media)) }
             item(key = "search.DataUsage.7") {
                 SettingsGroup(modifier = Modifier.testTag("data_usage.sent_media.group")) {
@@ -214,9 +218,37 @@ internal fun DataUsageScreen(
         }
     }
     EraseAllAppDataFlow(eraseAll, rememberEraseAllAppDataStart(appState))
+    DataUsageDialogs(
+        appState = appState,
+        matrix = matrix,
+        qualityLabels = qualityLabels,
+        qualityDetails = qualityDetails,
+        picker = picker,
+        qualityPicker = qualityPicker,
+        stopConfirmation = stopConfirmation,
+        onDismissPicker = { picker = null },
+        onDismissQuality = { qualityPicker = false },
+        onDismissStop = { stopConfirmation = false },
+    )
+}
+
+@Composable
+@Suppress("LongParameterList")
+private fun DataUsageDialogs(
+    appState: WhiteNoiseAppState,
+    matrix: MediaAutoDownloadMatrix,
+    qualityLabels: Map<MediaQuality, String>,
+    qualityDetails: Map<MediaQuality, String>,
+    picker: MediaAutoDownloadType?,
+    qualityPicker: Boolean,
+    stopConfirmation: Boolean,
+    onDismissPicker: () -> Unit,
+    onDismissQuality: () -> Unit,
+    onDismissStop: () -> Unit,
+) {
     picker?.let { type ->
         WhiteNoiseAlertDialog(
-            onDismissRequest = { picker = null },
+            onDismissRequest = onDismissPicker,
             title = { Text(stringResource(type.labelRes)) },
             text = {
                 Column(Modifier.fadingVerticalScroll(rememberScrollState()).testTag("download.network.options")) {
@@ -232,7 +264,7 @@ internal fun DataUsageScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = dismiss) { Text(stringResource(R.string.download_done)) }
+                TextButton(onClick = onDismissPicker) { Text(stringResource(R.string.download_done)) }
             },
         )
     }
@@ -242,32 +274,16 @@ internal fun DataUsageScreen(
             values = MediaQuality.entries,
             selected = appState.savedMediaQuality(),
             label = qualityLabels::getValue,
-            onDismiss = { qualityPicker = false },
+            onDismiss = onDismissQuality,
             onSelect = {
                 appState.updateMediaQuality(it)
-                qualityPicker = false
+                onDismissQuality()
             },
             subtitle = qualityDetails::getValue,
         )
     }
     if (stopConfirmation) {
-        WhiteNoiseAlertDialog(
-            onDismissRequest = { stopConfirmation = false },
-            title = { Text(stringResource(R.string.download_stop)) },
-            text = { Text(stringResource(R.string.download_stop_confirmation)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        appState.stopAutomaticAttachmentDownloads()
-                        stopConfirmation = false
-                    },
-                    modifier = Modifier.testTag("download.stop.confirm"),
-                ) { Text(stringResource(R.string.download_stop)) }
-            },
-            dismissButton = {
-                TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) }
-            },
-        )
+        DataUsageStopConfirmationDialog(appState = appState, onDismiss = onDismissStop)
     }
 }
 

@@ -96,6 +96,7 @@ internal fun GlobalSearchFilterPicker(
                         state.senderFilters.associate { it.stableId to it.displayLabel },
                         options.loading,
                         options.membersPending,
+                        senders = true,
                     ),
                 onToggle = { id, title ->
                     val filter = GlobalSearchSenderFilter(id, title)
@@ -173,8 +174,10 @@ internal data class GlobalSearchEntitySelection(
     val labels: Map<String, String>,
     val loading: Boolean,
     val membersPending: Boolean = false,
+    val senders: Boolean = false,
 )
 
+/** Rebuild missing selections as people when the filter tracks senders. */
 @Composable
 private fun GlobalSearchEntityPicker(
     title: String,
@@ -191,6 +194,7 @@ private fun GlobalSearchEntityPicker(
             selection.labels,
             selection.loading || selection.membersPending,
             unavailable,
+            senders = selection.senders,
         )
     WhiteNoiseEntityPickerSheet(
         title = title,
@@ -220,11 +224,13 @@ internal fun globalSearchPickerChoices(
     selectedLabels: Map<String, String>,
     loading: Boolean,
     unavailable: String,
+    senders: Boolean = false,
 ): List<WhiteNoisePickerItem> {
     val availableIds = items.mapTo(mutableSetOf()) { it.id }
     val missing =
         selectedLabels.filterKeys { it !in availableIds }.map { (id, label) ->
-            WhiteNoisePickerItem(id = id, title = if (loading) label else "$label · $unavailable")
+            val title = if (loading) label else "$label · $unavailable"
+            if (senders) WhiteNoisePickerItem.person(id, title) else WhiteNoisePickerItem(id, title)
         }
     return missing + items
 }

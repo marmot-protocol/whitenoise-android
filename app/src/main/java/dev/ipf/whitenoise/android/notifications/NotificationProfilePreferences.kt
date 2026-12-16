@@ -149,6 +149,52 @@ internal class NotificationProfilePreferences(
         removeMatchingAccounts(throwOnCommitFailure = true) { match.label(it) }
     }
 
+    /** Moves any allowed-chat entry from [previousId] to [currentId] across an MLS group upgrade. */
+    fun moveAllowedChat(
+        account: String,
+        previousId: String,
+        currentId: String,
+    ) {
+        val oldChat = normalizedChat(NotificationProfileChat(account, previousId))
+        val newChat = normalizedChat(NotificationProfileChat(account, currentId))
+        if (oldChat.groupIdHex.isEmpty() || newChat.groupIdHex.isEmpty() || oldChat == newChat) return
+        synchronized(mutationLock) {
+            check(ensureLoadedLocked()) { "notification profiles unavailable for chat upgrade" }
+            val current = _state.value
+            val updated =
+                current.copy(
+                    profiles =
+                        current.profiles.map { profile ->
+                            if (oldChat in profile.allowedChats) {
+                                profile.copy(allowedChats = (profile.allowedChats - oldChat) + newChat)
+                            } else {
+                                profile
+                            }
+                        },
+                )
+            if (updated == current) return
+            check(persistDurablyLocked(updated)) { "notification profile chat move not saved" }
+            if (preferences.contains(STATE_KEY)) preferences.edit().remove(STATE_KEY).commit()
+            _state.value = updated
+        }
+    }
+
+    /** Returns normalized group IDs referenced by any profile's allowed-chats list for [account]. */
+    fun allowedChatGroupIdsForAccount(
+        account: String,
+        onSnapshot: (NotificationProfilesState) -> Unit = {},
+    ): Set<String> =
+        synchronized(mutationLock) {
+            check(ensureLoadedLocked()) { "notification profiles unavailable" }
+            val snapshot = _state.value
+            onSnapshot(snapshot)
+            snapshot.profiles.flatMapTo(mutableSetOf()) { profile ->
+                profile.allowedChats
+                    .filter { it.accountRef == account }
+                    .map { it.groupIdHex }
+            }
+        }
+
     @Suppress("ReturnCount")
     private fun removeMatchingAccounts(
         throwOnCommitFailure: Boolean,
@@ -264,7 +310,7 @@ internal class NotificationProfilePreferences(
         private const val KEY_ALIAS = "whitenoise.notification_profiles.aes_gcm.v1"
         private const val STATE_KEY = "state.v1"
         private val instanceLock = Any()
-        private var instance: Pair<Context, NotificationProfilePreferences>? = null
+        private var instance: Pair<Context, Lazy<NotificationProfilePreferences>>? = null
         private val keyProviders = SecureStoreKeyProviderHolder(KEY_ALIAS)
 
         private fun createSecureStore(
@@ -285,12 +331,19 @@ internal class NotificationProfilePreferences(
         @VisibleForTesting
         internal fun installKeyProvider(provider: SecureStoreKeyProvider?) = keyProviders.install(provider)
 
+        /**
+         * The process store for [context]'s application. Loading reads and may write preferences, so it runs
+         * outside [instanceLock]: callers for the same application wait on that application's load alone, and a
+         * stalled load for one application never blocks a lookup for another.
+         */
         fun forContext(context: Context): NotificationProfilePreferences {
             val app = context.applicationContext
-            return synchronized(instanceLock) {
-                instance?.takeIf { it.first === app }?.second
-                    ?: NotificationProfilePreferences(app).also { instance = app to it }
-            }
+            val store =
+                synchronized(instanceLock) {
+                    instance?.takeIf { it.first === app }?.second
+                        ?: lazy { NotificationProfilePreferences(app) }.also { instance = app to it }
+                }
+            return store.value
         }
     }
 }

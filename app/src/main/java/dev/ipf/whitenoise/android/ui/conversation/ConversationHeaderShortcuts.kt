@@ -24,6 +24,7 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerShortcutIconS
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerShortcutPitch
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerShortcutTarget
 import dev.ipf.whitenoise.android.ui.group.ConversationMuteControl
+import dev.ipf.whitenoise.android.ui.navigation.LocalChatListBesideConversation
 import kotlin.math.floor
 
 /**
@@ -126,23 +127,35 @@ private fun HeaderActionButton(
 /**
  * How many header buttons fit in a top bar [barWidth] wide. The chat name keeps at least as much width as
  * the buttons take, and never less than [HeaderMinTitleWidth] scaled by [fontScale] (the title's size
- * relative to 100% text), so a few letters of the name stay readable with large text.
+ * relative to 100% text), so a few letters of the name stay readable with large text. Without the back
+ * arrow ([backArrow] false, beside the chat list) its slot is free for the name and buttons.
  */
 internal fun headerShortcutCapacity(
     barWidth: Dp,
     fontScale: Float,
+    backArrow: Boolean = true,
 ): Int {
     if (barWidth == Dp.Infinity || barWidth == Dp.Unspecified) return Int.MAX_VALUE
-    val titleSpace = (barWidth - HeaderFixedWidth).value
+    val titleSpace = (barWidth - if (backArrow) HeaderFixedWidth else HeaderFixedWidthWithoutBack).value
     val pitch = ComposerShortcutPitch.value
     val evenSplit = titleSpace / (2 * pitch)
     val afterMinimum = (titleSpace - HeaderMinTitleWidth.value * fontScale) / pitch
     return floor(minOf(evenSplit, afterMinimum)).toInt().coerceAtLeast(0)
 }
 
+/** [headerShortcutCapacity] for the conversation header, which has no back arrow beside the chat list. */
+@Composable
+internal fun conversationHeaderShortcutCapacity(
+    barWidth: Dp,
+    fontScale: Float,
+): Int = headerShortcutCapacity(barWidth, fontScale, backArrow = !LocalChatListBesideConversation.current)
+
 // Back button slot with its 4dp start padding (52dp), the 40dp avatar, the 4dp gap before the name and
 // the action row's 4dp end padding.
 private val HeaderFixedWidth = 100.dp
+
+// Without the back button the title starts after the bar's 16dp title inset instead of the 52dp slot.
+private val HeaderFixedWidthWithoutBack = 64.dp
 private val HeaderMinTitleWidth = 72.dp
 
 private fun headerShortcutTag(shortcut: HeaderShortcut): String =

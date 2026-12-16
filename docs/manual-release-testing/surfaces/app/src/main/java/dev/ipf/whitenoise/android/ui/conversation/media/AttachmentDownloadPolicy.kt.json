@@ -2,6 +2,24 @@
   "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentDownloadPolicy.kt",
   "legacy_sha256": "250e93ffa4dac23af60cb2561d1f068904054256f39111c9f400572ac780f21a",
   "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "TileTransferControl",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentDownloadPolicy.kt",
+        "anchor": "fun TileTransferControl(",
+        "test_ids": [
+          "MED-091"
+        ]
+      },
+      {
+        "surface": "GridTileTransfer",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentDownloadPolicy.kt",
+        "anchor": "fun GridTileTransfer(",
+        "test_ids": [
+          "MED-091"
+        ]
+      }
+    ],
     "source_coverage": [
       {
         "surface": "One canonical decision lets an attachment transfer reach the network",

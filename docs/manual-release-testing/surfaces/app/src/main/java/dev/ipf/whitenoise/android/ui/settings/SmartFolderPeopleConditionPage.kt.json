@@ -9,7 +9,8 @@
         "anchor": "internal fun SmartFolderPeopleConditionPage(",
         "test_ids": [
           "FLD-004",
-          "FLD-014"
+          "FLD-014",
+          "PRO-014"
         ]
       }
     ],

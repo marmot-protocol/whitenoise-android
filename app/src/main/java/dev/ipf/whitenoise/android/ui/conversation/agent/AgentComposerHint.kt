@@ -19,19 +19,31 @@ internal fun agentComposerHint(
 ): String? {
     if (activity == null || controller.isDirectConversation || activity.messageTarget.agent != null) return null
     val memberKeys = controller.members.map { it.memberIdHex }
-    val waiting =
-        agentsAwaitingMention(
-            agents = agents,
-            viewerHex = controller.conversationAccountIdHex,
-            replyingToSender = controller.replyingTo?.sender,
-            departed = { shouldClearDepartedTarget(it, controller.membersLoaded, memberKeys) },
-        )
+    return agentComposerHint(
+        agents = agents,
+        viewerHex = controller.conversationAccountIdHex,
+        replyingToSender = controller.replyingTo?.sender,
+        departed = { shouldClearDepartedTarget(it, controller.membersLoaded, memberKeys) },
+        nameOf = { key -> controller.appState.displayNameForAccount(controller.conversationAccountRef, key) },
+    )
+}
+
+/**
+ * Formats the empty composer's mention hint through the real string resources for [agents] in a group chat.
+ * Shared by the live conversation route and screenshot fixtures so wording and logic stay aligned (#5374).
+ */
+@Composable
+internal fun agentComposerHint(
+    agents: List<AgentSelectorSlot>,
+    viewerHex: String?,
+    replyingToSender: String? = null,
+    departed: (String) -> Boolean = { false },
+    nameOf: (String) -> String,
+): String? {
+    val waiting = agentsAwaitingMention(agents, viewerHex, replyingToSender, departed)
     return when (waiting.size) {
         0 -> null
-        1 -> {
-            val name = controller.appState.displayNameForAccount(controller.conversationAccountRef, waiting.single())
-            stringResource(R.string.composer_hint_mention_agent, name)
-        }
+        1 -> stringResource(R.string.composer_hint_mention_agent, nameOf(waiting.single()))
         else -> stringResource(R.string.composer_hint_mention_agents)
     }
 }

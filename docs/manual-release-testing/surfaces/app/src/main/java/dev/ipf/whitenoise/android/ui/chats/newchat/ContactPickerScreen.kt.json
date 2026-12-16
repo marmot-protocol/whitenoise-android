@@ -21,6 +21,15 @@
           "GRP-005",
           "NCH-012"
         ]
+      },
+      {
+        "surface": "Official badge in Add members and Share user",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
+        "anchor": "RecipientPersonRow(",
+        "test_ids": [
+          "GRP-005",
+          "MED-013"
+        ]
       }
     ],
     "settings_controls": [
@@ -94,6 +103,32 @@
         "anchor": "R.string.unknown",
         "test_ids": [
           "GRP-005"
+        ]
+      },
+      {
+        "surface": "setting:add_member_already_in_group",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
+        "anchor": "R.string.add_member_already_in_group",
+        "test_ids": [
+          "GRP-005"
+        ]
+      },
+      {
+        "surface": "setting:user_search_result",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
+        "anchor": "R.string.user_search_result",
+        "test_ids": [
+          "GRP-005",
+          "MED-013"
+        ]
+      },
+      {
+        "surface": "setting:user_search_you_follow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
+        "anchor": "R.string.user_search_you_follow",
+        "test_ids": [
+          "GRP-005",
+          "MED-013"
         ]
       }
     ],

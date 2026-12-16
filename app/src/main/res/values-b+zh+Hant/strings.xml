@@ -316,7 +316,7 @@
     <string name="profile_name_from_profile">名稱（來自個人檔案）：%1$s</string>
     <string name="profile_nickname_and_notes">暱稱與備註</string>
     <string name="profile_add_nickname_and_notes">新增暱稱與備註</string>
-    <string name="profile_contact_name_hint">名稱</string>
+    <string name="profile_contact_name_hint">暱稱</string>
     <string name="profile_contact_notes_hint">備註</string>
     <string name="profile_contact_editor_private_hint">暱稱會儲存在此裝置上的目前個人檔案中。暱稱可能出現在 Android 通知中，包括鏡像到已配對裝置的通知。備註只會儲存在此裝置上，而且只有你看得到。清除暱稱即可恢復顯示對方的個人檔案名稱。暱稱最多 80 個字元。</string>
     <string name="dismiss">關閉</string>
@@ -471,7 +471,7 @@
     <string name="forward_blocked_failed">請重試附件上傳後再轉發</string>
     <string name="forward_blocked_malformed">此附件無法轉發</string>
     <string name="forward_blocked_expired">此附件已過期</string>
-    <string name="forward_blocked_unavailable">請先下載此附件再轉發</string>
+    <string name="forward_blocked_unavailable">請先下載附件</string>
     <string name="forward_blocked_restricted">不允許轉發此附件</string>
     <string name="forward_blocked_unsupported">此訊息無法轉發</string>
     <string name="forward_blocked_too_long">此訊息過長，無法轉發</string>
@@ -1117,6 +1117,7 @@
     <string name="media_tap_to_retry">輕觸以重試</string>
     <string name="media_too_large_to_preview">檔案過大，無法預覽</string>
     <string name="media_too_large_to_preview_hint">儲存或分享此圖片，以在其他應用程式中檢視</string>
+    <string name="media_animation_preview_limit_hint">超出自動預覽上限。可在此播放一次，或儲存後在其他應用程式中檢視。</string>
     <string name="media_tap_to_download">輕觸以下載</string>
     <string name="media_preparing_download">準備下載</string>
     <string name="media_preparing_attachment">正在準備附件</string>
@@ -2947,7 +2948,57 @@
         <item quantity="other">%1$d 個群組</item>
     </plurals>
     <string name="profile_contact_settings_title">聯絡人設定</string>
+    <string name="profile_contact_settings_subtitle">通知、暱稱與備註</string>
     <string name="document_save_cancelled">已取消儲存</string>
     <string name="document_save_folder_unavailable">已儲存的資料夾已無法使用。請選擇其他位置。</string>
+    <!-- Trusted people for automatic attachment downloads (#3375) -->
+    <string name="media_download_once">僅下載一次</string>
+    <string name="media_download_untrusted_sender">傳送者不在受信任對象中。僅下載一次。</string>
+    <string name="download_sender_audience">自動下載來源</string>
+    <string name="download_sender_audience_all">所有傳送者</string>
+    <string name="download_sender_audience_all_subtitle">對所有未被封鎖的傳送者套用你的網路與媒體規則</string>
+    <string name="download_sender_audience_trusted">僅受信任的人</string>
+    <string name="download_sender_audience_trusted_subtitle">僅自動下載受信任清單中對象的附件。清單為空時會封鎖所有遠端傳送者的自動下載。</string>
+    <string name="download_sender_audience_help">適用於 %1$s 的自動媒體下載（照片、影片、音訊、檔案與受信任來源的個人頭像）。信任某人表示允許依你的網路規則自動處理其媒體，並不驗證身分或防範媒體漏洞。內嵌連結預覽、遠端 GIF 與 Nostr 卡片使用獨立設定。</string>
+    <string name="download_manage_trusted_people">管理受信任的人</string>
+    <string name="download_trusted_people_empty_restricted">尚未加入受信任的人 — 已封鎖所有人的自動下載</string>
+    <string name="download_trusted_people_subtitle">%1$s 的私密清單，僅儲存在此裝置</string>
+    <string name="download_trusted_people_loading">載入中…</string>
+    <string name="download_trusted_people_unavailable">無法使用 — 點擊重試</string>
+    <string name="download_trusted_people_save_failed">無法儲存受信任對象設定</string>
+    <string name="explanation_privacy_data_sender_audience">選擇自動附件下載是套用於所有未封鎖的傳送者，或僅套用於此帳號明確信任的對象。</string>
+    <string name="explanation_privacy_data_manage_trusted_people">選擇哪些傳送者可為此帳號觸發自動附件下載。僅私密儲存在此裝置，絕不發佈到 Nostr。</string>
+    <string name="trusted_people_title">受信任的人</string>
+    <string name="trusted_people_account_scope">適用於 %1$s。僅私密儲存在此裝置，絕不發佈到 Nostr。信任某人表示允許依你的網路規則自動處理媒體（照片、影片、音訊、檔案與受信任來源的個人頭像），並非身分驗證或漏洞免疫。內嵌連結預覽、遠端 GIF 與 Nostr 卡片另有獨立控制項。</string>
+    <string name="trusted_people_restricted_empty_notice">已開啟「僅受信任的人」，且目前清單為空。所有遠端傳送者的自動附件下載目前皆被封鎖。</string>
+    <string name="trusted_people_loading">正在載入受信任的人…</string>
+    <string name="trusted_people_load_failed">無法載入此帳號的受信任清單。</string>
+    <string name="trusted_people_empty">尚無受信任的人</string>
+    <string name="trusted_people_empty_detail">透過公鑰加入對象，或確認下方建議，以允許自動下載其附件。</string>
+    <string name="trusted_people_search_placeholder">搜尋名稱或公鑰</string>
+    <string name="trusted_people_add_action">新增對象</string>
+    <string name="trusted_people_add_title">新增受信任的人</string>
+    <string name="trusted_people_add_key_label">公鑰（npub 或十六進位）</string>
+    <string name="trusted_people_add_invalid_key">請輸入有效的 npub 或 64 字元十六進位公鑰</string>
+    <string name="trusted_people_add_self_error">不需要加入你自己的訊息</string>
+    <string name="trusted_people_add_already_trusted">已在受信任清單中</string>
+    <string name="trusted_people_confirm_title">信任以啟用自動下載？</string>
+    <string name="trusted_people_confirm_body">允許 %3$s 依你的網路規則自動下載來自 %1$s（%2$s）的附件與受信任來源個人頭像。這僅允許自動處理媒體，不代表身分驗證或漏洞免疫。</string>
+    <string name="trusted_people_confirm_action">信任此人</string>
+    <string name="trusted_people_remove_action">移除</string>
+    <string name="trusted_people_remove_cd">將 %1$s（%2$s）從受信任的人中移除</string>
+    <string name="trusted_people_add_cd">將 %1$s（%2$s）加入受信任的人</string>
+    <string name="trusted_people_suggestions_section">來自聊天與追蹤的建議</string>
+    <string name="trusted_people_suggestions_help">聊天對象與追蹤清單絕不會自動獲得信任。請確認後再加入。</string>
+    <string name="trusted_people_clear_all">清除所有受信任的人</string>
+    <string name="trusted_people_clear_all_confirm">移除 %1$s 的所有受信任的人？在選擇「僅受信任的人」時，等待中的自動下載將停止；已下載的檔案會保留在裝置上。</string>
+    <string name="trusted_people_save_failed">無法更新受信任的人</string>
+    <string name="trusted_people_list_section">受信任的傳送者</string>
+    <string name="profile_trusted_auto_download_title">自動下載附件</string>
+    <string name="profile_trusted_auto_download_subtitle">開啟「僅受信任的人」模式時，允許自動下載此人的附件與受信任來源個人頭像</string>
+    <string name="profile_trusted_auto_download_unavailable">無法讀取受信任對象設定</string>
+    <plurals name="trusted_people_count">
+        <item quantity="other">%d 人</item>
+    </plurals>
 </resources>
 

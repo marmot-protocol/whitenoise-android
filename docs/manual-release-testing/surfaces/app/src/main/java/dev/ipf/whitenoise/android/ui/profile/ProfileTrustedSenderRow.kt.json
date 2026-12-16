@@ -1,0 +1,51 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileTrustedSenderRow.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ProfileContactSettingsRoute",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileTrustedSenderRow.kt",
+        "anchor": "fun ProfileContactSettingsRoute(",
+        "test_ids": [
+          "SET-101"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.profile_trusted_auto_download_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileTrustedSenderRow.kt",
+        "anchor": "R.string.profile_trusted_auto_download_title",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.profile_trusted_auto_download_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileTrustedSenderRow.kt",
+        "anchor": "R.string.profile_trusted_auto_download_subtitle",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.profile_trusted_auto_download_unavailable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileTrustedSenderRow.kt",
+        "anchor": "R.string.profile_trusted_auto_download_unavailable",
+        "test_ids": [
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "R.string.trusted_people_save_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileTrustedSenderRow.kt",
+        "anchor": "R.string.trusted_people_save_failed",
+        "test_ids": [
+          "SET-101"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

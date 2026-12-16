@@ -316,7 +316,7 @@
     <string name="profile_name_from_profile">名称（来自个人资料）：%1$s</string>
     <string name="profile_nickname_and_notes">昵称和备注</string>
     <string name="profile_add_nickname_and_notes">添加昵称和备注</string>
-    <string name="profile_contact_name_hint">名称</string>
+    <string name="profile_contact_name_hint">昵称</string>
     <string name="profile_contact_notes_hint">备注</string>
     <string name="profile_contact_editor_private_hint">昵称保存在此设备上的当前个人资料中。昵称可能出现在 Android 通知中，包括镜像到配对设备的通知。备注仅保存在此设备上，只有你能看到。清除昵称即可恢复显示对方的个人资料名称。昵称最多 80 个字符。</string>
     <string name="dismiss">关闭</string>
@@ -471,7 +471,7 @@
     <string name="forward_blocked_failed">请重试上传附件后再转发</string>
     <string name="forward_blocked_malformed">无法转发此附件</string>
     <string name="forward_blocked_expired">此附件已过期</string>
-    <string name="forward_blocked_unavailable">请先下载此附件再转发</string>
+    <string name="forward_blocked_unavailable">请先下载附件</string>
     <string name="forward_blocked_restricted">不允许转发此附件</string>
     <string name="forward_blocked_unsupported">无法转发此消息</string>
     <string name="forward_blocked_too_long">此消息过长，无法转发</string>
@@ -1117,6 +1117,7 @@
     <string name="media_tap_to_retry">点按重试</string>
     <string name="media_too_large_to_preview">文件过大，无法预览</string>
     <string name="media_too_large_to_preview_hint">保存或分享此图片，以在其他应用中查看</string>
+    <string name="media_animation_preview_limit_hint">超出自动预览上限。可在此播放一次，或保存后在其他应用中查看。</string>
     <string name="media_tap_to_download">点按下载</string>
     <string name="media_preparing_download">准备下载</string>
     <string name="media_preparing_attachment">正在准备附件</string>
@@ -2947,7 +2948,57 @@
         <item quantity="other">%1$d 个群组</item>
     </plurals>
     <string name="profile_contact_settings_title">联系人设置</string>
+    <string name="profile_contact_settings_subtitle">通知、昵称和备注</string>
     <string name="document_save_cancelled">已取消保存</string>
     <string name="document_save_folder_unavailable">已保存的文件夹不再可用。请选择其他位置。</string>
+    <!-- Trusted people for automatic attachment downloads (#3375) -->
+    <string name="media_download_once">仅下载一次</string>
+    <string name="media_download_untrusted_sender">发送者不在受信任联系人中。仅下载一次。</string>
+    <string name="download_sender_audience">自动下载来源</string>
+    <string name="download_sender_audience_all">所有发送者</string>
+    <string name="download_sender_audience_all_subtitle">对所有未被拉黑的发送者应用你的网络和媒体规则</string>
+    <string name="download_sender_audience_trusted">仅受信任的人</string>
+    <string name="download_sender_audience_trusted_subtitle">仅自动下载受信任列表中联系人的附件。列表为空时会阻止所有远程发送者的自动下载。</string>
+    <string name="download_sender_audience_help">适用于 %1$s 的自动媒体下载（照片、视频、音频、文件及受信任来源的个人头像）。信任某人表示允许按你的网络规则自动处理其媒体，并不验证身份或防范媒体漏洞。内联链接预览、远程 GIF 和 Nostr 卡片使用独立设置。</string>
+    <string name="download_manage_trusted_people">管理受信任的人</string>
+    <string name="download_trusted_people_empty_restricted">尚未添加受信任的人 — 已阻止所有人的自动下载</string>
+    <string name="download_trusted_people_subtitle">%1$s 的私密列表，仅保存在本设备</string>
+    <string name="download_trusted_people_loading">正在加载…</string>
+    <string name="download_trusted_people_unavailable">不可用 — 点击重试</string>
+    <string name="download_trusted_people_save_failed">无法保存受信任联系人设置</string>
+    <string name="explanation_privacy_data_sender_audience">选择自动附件下载是对所有未拉黑的发送者生效，还是仅对此账号明确信任的人生效。</string>
+    <string name="explanation_privacy_data_manage_trusted_people">选择哪些发送者可以为此账号触发自动附件下载。仅私密保存在本设备，绝不发布到 Nostr。</string>
+    <string name="trusted_people_title">受信任的人</string>
+    <string name="trusted_people_account_scope">适用于 %1$s。仅私密保存在本设备，绝不发布到 Nostr。信任某人表示允许按你的网络规则自动处理媒体（照片、视频、音频、文件及受信任来源的个人头像），并非身份验证或漏洞免疫。内联链接预览、远程 GIF 和 Nostr 卡片有独立控制项。</string>
+    <string name="trusted_people_restricted_empty_notice">已开启“仅受信任的人”，且当前列表为空。所有远程发送者的自动附件下载目前均被阻止。</string>
+    <string name="trusted_people_loading">正在加载受信任的人…</string>
+    <string name="trusted_people_load_failed">无法加载此账号的受信任列表。</string>
+    <string name="trusted_people_empty">暂无受信任的人</string>
+    <string name="trusted_people_empty_detail">通过公钥添加联系人，或确认下方建议，以允许自动下载其附件。</string>
+    <string name="trusted_people_search_placeholder">搜索名称或公钥</string>
+    <string name="trusted_people_add_action">添加联系人</string>
+    <string name="trusted_people_add_title">添加受信任的人</string>
+    <string name="trusted_people_add_key_label">公钥（npub 或十六进制）</string>
+    <string name="trusted_people_add_invalid_key">请输入有效的 npub 或 64 位十六进制公钥</string>
+    <string name="trusted_people_add_self_error">无需添加你自己的消息</string>
+    <string name="trusted_people_add_already_trusted">已在受信任列表中</string>
+    <string name="trusted_people_confirm_title">信任以启用自动下载？</string>
+    <string name="trusted_people_confirm_body">允许 %3$s 按你的网络规则自动下载来自 %1$s（%2$s）的附件及受信任来源的个人头像。这仅允许自动处理媒体，不代表身份验证或漏洞免疫。</string>
+    <string name="trusted_people_confirm_action">信任此人</string>
+    <string name="trusted_people_remove_action">移除</string>
+    <string name="trusted_people_remove_cd">将 %1$s（%2$s）从受信任的人中移除</string>
+    <string name="trusted_people_add_cd">将 %1$s（%2$s）添加到受信任的人</string>
+    <string name="trusted_people_suggestions_section">来自聊天和关注的建议</string>
+    <string name="trusted_people_suggestions_help">聊天对象和关注列表绝不会自动加入信任。请确认后再添加。</string>
+    <string name="trusted_people_clear_all">清空所有受信任的人</string>
+    <string name="trusted_people_clear_all_confirm">移除 %1$s 的所有受信任的人？在选择了“仅受信任的人”时，等待中的自动下载将停止，已下载的文件会保留在设备上。</string>
+    <string name="trusted_people_save_failed">无法更新受信任的人</string>
+    <string name="trusted_people_list_section">受信任的发送者</string>
+    <string name="profile_trusted_auto_download_title">自动下载附件</string>
+    <string name="profile_trusted_auto_download_subtitle">开启“仅受信任的人”模式时，允许自动下载此人的附件及受信任来源的个人头像</string>
+    <string name="profile_trusted_auto_download_unavailable">无法读取受信任联系人设置</string>
+    <plurals name="trusted_people_count">
+        <item quantity="other">%d 人</item>
+    </plurals>
 </resources>
 

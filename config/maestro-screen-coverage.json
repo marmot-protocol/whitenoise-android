@@ -35,6 +35,9 @@
     "Data": [
       "settings-data"
     ],
+    "TrustedPeople": [
+      "settings-data"
+    ],
     "ManageStorage": [
       "settings-manage-storage"
     ],

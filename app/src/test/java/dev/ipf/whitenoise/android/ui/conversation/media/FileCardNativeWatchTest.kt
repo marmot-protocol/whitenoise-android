@@ -21,6 +21,7 @@ import dev.ipf.whitenoise.android.state.timelineAppMessage
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Rule
@@ -110,6 +111,36 @@ class FileCardNativeWatchTest {
         started.succeed(ByteArray(PAYLOAD_BYTES))
 
         awaitDescribed(text(R.string.attachment_type_pdf_description))
+        composeRule.waitUntil(WAIT_MILLIS) {
+            composeRule.waitForIdle()
+            fixture.activeNativeSubscriptions.get() == 0
+        }
+        assertEquals(
+            "completed file card must close its native transfer feed",
+            0,
+            fixture.activeNativeSubscriptions.get(),
+        )
+    }
+
+    /** An already-downloaded file card holds zero native transfer subscriptions (#4902). */
+    @Test
+    fun alreadyAvailableCardOpensNoNativeSubscription() {
+        startNativeTransfer()
+        fixture.calls.single().succeed(ByteArray(PAYLOAD_BYTES))
+
+        composeRule.setContent { WhiteNoiseTheme { FileCard() } }
+
+        awaitDescribed(text(R.string.attachment_type_pdf_description))
+        composeRule.waitForIdle()
+        assertEquals(0, fixture.nativeSubscriptions.get())
+    }
+
+    /** An undelivered own file card has no native target yet and holds zero native subscriptions (#4902). */
+    @Test
+    fun undeliveredOwnFileCardOpensNoNativeSubscription() {
+        composeRule.setContent { WhiteNoiseTheme { FileCard(mine = true, awaitingDelivery = true) } }
+        composeRule.waitForIdle()
+        assertEquals(0, fixture.nativeSubscriptions.get())
     }
 
     /** Starts MDK's download of the fixture's first attachment directly, as an owner other than this card does. */
@@ -130,9 +161,12 @@ class FileCardNativeWatchTest {
         }
     }
 
-    /** The fixture's first attachment, received, as a projected PDF document. */
+    /** The fixture's first attachment, as a projected PDF document. */
     @androidx.compose.runtime.Composable
-    private fun FileCard() {
+    private fun FileCard(
+        mine: Boolean = false,
+        awaitingDelivery: Boolean = false,
+    ) {
         MediaFileBubble(
             messageIdHex = request(0).messageIdHex,
             attachmentIndex = 0,
@@ -141,7 +175,8 @@ class FileCardNativeWatchTest {
             appState = fixture.state,
             senderKey = "sender",
             senderDisplayName = "Sender",
-            mine = false,
+            mine = mine,
+            awaitingDelivery = awaitingDelivery,
         )
     }
 

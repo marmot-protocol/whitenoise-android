@@ -395,17 +395,17 @@ private fun AllowedPeoplePicker(
         remember(appState.chatListItems, activeHex, appState.profileRevisionForCompose, selectedIds) {
             val known =
                 deriveRecipientCandidates(appState, activeHex).map { candidate ->
-                    WhiteNoisePickerItem(
+                    WhiteNoisePickerItem.person(
                         id = candidate.accountIdHex.lowercase(Locale.ROOT),
                         title = candidate.displayName,
-                        avatarSeed = candidate.accountIdHex,
+                        accountIdHex = candidate.accountIdHex,
                     )
                 }
             // Someone allowed earlier stays listed, and removable, after leaving every loaded chat.
             val knownIds = known.mapTo(HashSet()) { it.id }
             known +
                 selectedIds.filterNot(knownIds::contains).map { id ->
-                    WhiteNoisePickerItem(id = id, title = appState.displayName(id), avatarSeed = id)
+                    WhiteNoisePickerItem.person(id, appState.displayName(id))
                 }
         }
     WhiteNoiseEntityPickerSheet(

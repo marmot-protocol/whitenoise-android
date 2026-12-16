@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicReference
 internal class NativeAttachmentPermissions {
     private val revision = AtomicLong()
     private val runtimeOwner = AtomicReference<Any?>()
-    private val updates = Mutex()
+    internal val updates = Mutex()
     private val applied = MutableStateFlow(AppliedPermissions(revision = 0L, accounts = emptyMap()))
 
     /** The revision whose refresh is still applying, or 0 when none is. */
@@ -158,21 +158,26 @@ internal class NativeAttachmentPermissions {
         expectedOwner: Any,
         engine: MarmotInterface,
         accounts: List<String>,
-        evaluate: suspend (String) -> AttachmentAutomaticPermissionFfi,
+        evaluate: suspend (String) -> NativeFetchPlan,
     ): Set<String> =
         updates.withLock {
             val failed = mutableSetOf<String>()
             for (account in accounts.distinct()) {
-                if (!isCurrent(expectedRevision, expectedOwner)) break
+                if (!isCurrent(expectedRevision, expectedOwner)) return@withLock failed
                 try {
-                    val generation = engine.beginAttachmentPermissionUpdate(account)
-                    val permission = evaluate(account)
-                    if (isCurrent(expectedRevision, expectedOwner)) {
-                        if (engine.setAttachmentAutomaticPermission(account, generation, permission)) {
-                            markApplied(expectedRevision, account, permission)
-                        } else {
-                            failed += account
-                        }
+                    val generation = engine.beginNetworkClassUpdate(account)
+                    val plan = evaluate(account)
+                    if (!isCurrent(expectedRevision, expectedOwner)) return@withLock failed
+                    plan.prepare(engine, account)
+                    // Native policy I/O can outlive a network switch queued behind this refresh.
+                    val unchanged = isCurrent(expectedRevision, expectedOwner) && plan == evaluate(account)
+                    if (unchanged &&
+                        isCurrent(expectedRevision, expectedOwner) &&
+                        engine.setRuntimeNetworkClass(account, generation, plan.network)
+                    ) {
+                        markApplied(expectedRevision, account, plan.permission)
+                    } else {
+                        failed += account
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -200,6 +205,9 @@ internal class NativeAttachmentPermissions {
         }
     }
 }
+
+/** Serializes direct durable fetch-policy writes against network-class category refreshes. */
+internal suspend fun <T> NativeAttachmentPermissions.lockPolicy(run: suspend () -> T): T = updates.withLock { run() }
 
 /** Whether this applied permission lets MDK fetch [type] automatically. */
 internal fun AttachmentAutomaticPermissionFfi.allows(type: MediaAutoDownloadType): Boolean =

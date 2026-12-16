@@ -113,15 +113,14 @@ internal fun globalSearchFilterOptions(
             senders =
                 globalSearchSenderIds(senderChats, selfId)
                     .map { hex ->
-                        WhiteNoisePickerItem(
-                            id = hex,
+                        WhiteNoisePickerItem.person(
+                            accountIdHex = hex,
                             title =
                                 if (hex.equals(selfId, ignoreCase = true)) {
                                     selfLabel
                                 } else {
                                     appState.contactDisplayNameCached(accountRef, hex)
                                 },
-                            avatarSeed = hex,
                             avatarUrl = appState.contactAvatarSource(hex, accountRef),
                         )
                     }.sortedWith(

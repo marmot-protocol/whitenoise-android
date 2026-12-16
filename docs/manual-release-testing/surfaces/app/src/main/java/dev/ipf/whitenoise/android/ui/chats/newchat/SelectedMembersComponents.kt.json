@@ -95,6 +95,14 @@
         "test_ids": [
           "CHL-037"
         ]
+      },
+      {
+        "surface": "Recipient badge during review",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/SelectedMembersComponents.kt",
+        "anchor": "RecipientPersonRow(",
+        "test_ids": [
+          "GRP-005"
+        ]
       }
     ]
   },

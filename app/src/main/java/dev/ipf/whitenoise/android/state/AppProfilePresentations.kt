@@ -225,7 +225,7 @@ internal class AppProfilePresentations(
                 }
                 avatar
             }
-        AvatarImageLoader.preWarm(cachedAvatar, domain, allowed)
+        AvatarImageLoader.preWarm(cachedAvatar, domain, id, allowPreWarm = allowed)
         profilePresentation(id)
         requestProfile(id)
     }
@@ -569,7 +569,8 @@ internal class AppProfilePresentations(
                     pendingPreWarm.isEligible()
             }
             if (allowed()) {
-                AvatarImageLoader.preWarm(presentation.avatarUrl, AvatarImageLoader.publicProfiles(), allowed)
+                val domain = AvatarImageLoader.publicProfiles()
+                AvatarImageLoader.preWarm(presentation.avatarUrl, domain, accountIdHex, allowPreWarm = allowed)
             }
         }
         if (changed) {

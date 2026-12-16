@@ -331,7 +331,7 @@
     <string name="profile_name_from_profile">Nome (do perfil): %1$s</string>
     <string name="profile_nickname_and_notes">Apelido e notas</string>
     <string name="profile_add_nickname_and_notes">Adicionar apelido e notas</string>
-    <string name="profile_contact_name_hint">Nome</string>
+    <string name="profile_contact_name_hint">Apelido</string>
     <string name="profile_contact_notes_hint">Notas</string>
     <string name="profile_contact_editor_private_hint">Os apelidos são salvos para este perfil neste dispositivo. Eles podem aparecer nas notificações do Android, inclusive quando as notificações são espelhadas em dispositivos pareados. As notas ficam neste dispositivo e só você pode vê-las. Limpe o apelido para mostrar o nome do perfil novamente. Os apelidos podem ter até 80 caracteres.</string>
     <string name="dismiss">Fechar</string>
@@ -486,7 +486,7 @@
     <string name="forward_blocked_failed">Tente carregar o anexo novamente antes de encaminhar</string>
     <string name="forward_blocked_malformed">Este anexo não pode ser encaminhado</string>
     <string name="forward_blocked_expired">Este anexo expirou</string>
-    <string name="forward_blocked_unavailable">Baixe este anexo antes de encaminhar</string>
+    <string name="forward_blocked_unavailable">Baixe primeiro</string>
     <string name="forward_blocked_restricted">Não é permitido encaminhar este anexo</string>
     <string name="forward_blocked_unsupported">Esta mensagem não pode ser encaminhada</string>
     <string name="forward_blocked_too_long">Esta mensagem é longa demais para ser encaminhada</string>
@@ -1142,6 +1142,7 @@
     <string name="media_tap_to_retry">Toque para tentar novamente</string>
     <string name="media_too_large_to_preview">Grande demais para pré-visualizar</string>
     <string name="media_too_large_to_preview_hint">Salve ou compartilhe esta imagem para vê-la em outro aplicativo</string>
+    <string name="media_animation_preview_limit_hint">Excede o limite de pré-visualização automática. Reproduza uma vez aqui ou salve para ver em outro aplicativo.</string>
     <string name="media_tap_to_download">Toque para baixar</string>
     <string name="media_preparing_download">Preparando download</string>
     <string name="media_preparing_attachment">Preparando anexo</string>
@@ -3012,7 +3013,58 @@
         <item quantity="other">%1$d grupos</item>
     </plurals>
     <string name="profile_contact_settings_title">Configurações do contato</string>
+    <string name="profile_contact_settings_subtitle">Notificações, apelido e notas</string>
     <string name="document_save_cancelled">Salvamento cancelado</string>
     <string name="document_save_folder_unavailable">A pasta salva não está mais disponível. Escolha outro destino.</string>
+    <!-- Trusted people for automatic attachment downloads (#3375) -->
+    <string name="media_download_once">Baixar uma vez</string>
+    <string name="media_download_untrusted_sender">Remetente não está em pessoas confiáveis. Baixar uma vez.</string>
+    <string name="download_sender_audience">Downloads automáticos de</string>
+    <string name="download_sender_audience_all">Todos os remetentes</string>
+    <string name="download_sender_audience_all_subtitle">Seguir suas regras de rede e mídia para todos que não estiverem bloqueados</string>
+    <string name="download_sender_audience_trusted">Apenas pessoas confiáveis</string>
+    <string name="download_sender_audience_trusted_subtitle">Apenas pessoas na sua lista confiável baixam automaticamente. Uma lista vazia bloqueia todos os remetentes remotos.</string>
+    <string name="download_sender_audience_help">Aplica-se aos downloads automáticos de mídia (fotos, vídeos, áudio, arquivos e avatares de origem confiável) para %1$s. Confiar em alguém permite o processamento automático de mídia conforme suas regras de rede — não verifica identidade nem impede vulnerabilidades de mídia. Pré-visualizações de links, GIFs remotos e cartões Nostr usam configurações separadas.</string>
+    <string name="download_manage_trusted_people">Gerenciar pessoas confiáveis</string>
+    <string name="download_trusted_people_empty_restricted">Ninguém confiável ainda — downloads automáticos bloqueados para todos</string>
+    <string name="download_trusted_people_subtitle">Lista privada para %1$s, armazenada apenas neste dispositivo</string>
+    <string name="download_trusted_people_loading">Carregando…</string>
+    <string name="download_trusted_people_unavailable">Indisponível — toque para tentar novamente</string>
+    <string name="download_trusted_people_save_failed">Não foi possível salvar a configuração de pessoas confiáveis</string>
+    <string name="explanation_privacy_data_sender_audience">Escolha se os downloads automáticos de anexos valem para todos os remetentes não bloqueados ou apenas para pessoas confiáveis desta conta.</string>
+    <string name="explanation_privacy_data_manage_trusted_people">Escolha quais remetentes podem acionar downloads automáticos de anexos para esta conta. Armazenado de forma privada neste dispositivo e nunca publicado no Nostr.</string>
+    <string name="trusted_people_title">Pessoas confiáveis</string>
+    <string name="trusted_people_account_scope">Aplica-se a %1$s. Armazenado de forma privada neste dispositivo e nunca publicado no Nostr. Confiar em alguém permite o processamento automático de mídia (fotos, vídeos, áudio, arquivos e avatares de origem confiável) segundo suas regras de rede — não verificação de identidade nem imunidade contra exploits. Pré-visualizações de links, GIFs remotos e cartões Nostr têm controles separados.</string>
+    <string name="trusted_people_restricted_empty_notice">Apenas pessoas confiáveis está ativado e esta lista está vazia. Todos os remetentes remotos estão bloqueados para downloads automáticos.</string>
+    <string name="trusted_people_loading">Carregando pessoas confiáveis…</string>
+    <string name="trusted_people_load_failed">Não foi possível carregar pessoas confiáveis para esta conta.</string>
+    <string name="trusted_people_empty">Nenhuma pessoa confiável ainda</string>
+    <string name="trusted_people_empty_detail">Adicione alguém pela chave pública ou confirme uma sugestão abaixo para permitir downloads automáticos de anexos.</string>
+    <string name="trusted_people_search_placeholder">Pesquisar nome ou chave pública</string>
+    <string name="trusted_people_add_action">Adicionar pessoa</string>
+    <string name="trusted_people_add_title">Adicionar pessoa confiável</string>
+    <string name="trusted_people_add_key_label">Chave pública (npub ou hex)</string>
+    <string name="trusted_people_add_invalid_key">Digite um npub válido ou uma chave hex de 64 caracteres</string>
+    <string name="trusted_people_add_self_error">Suas próprias mensagens não precisam ser adicionadas</string>
+    <string name="trusted_people_add_already_trusted">Já está em pessoas confiáveis</string>
+    <string name="trusted_people_confirm_title">Confiar para downloads automáticos?</string>
+    <string name="trusted_people_confirm_body">Permitir downloads automáticos de anexos e avatares de origem confiável de %1$s (%2$s) para %3$s conforme suas regras de rede. Isso permite processamento automático de mídia, não verificação de identidade nem imunidade a exploits.</string>
+    <string name="trusted_people_confirm_action">Confiar na pessoa</string>
+    <string name="trusted_people_remove_action">Remover</string>
+    <string name="trusted_people_remove_cd">Remover %1$s (%2$s) de pessoas confiáveis</string>
+    <string name="trusted_people_add_cd">Adicionar %1$s (%2$s) a pessoas confiáveis</string>
+    <string name="trusted_people_suggestions_section">Sugestões de conversas e seguidos</string>
+    <string name="trusted_people_suggestions_help">Conversas e perfis seguidos nunca são confiáveis automaticamente. Confirme uma pessoa para adicioná-la.</string>
+    <string name="trusted_people_clear_all">Limpar todas as pessoas confiáveis</string>
+    <string name="trusted_people_clear_all_confirm">Remover todas as pessoas confiáveis de %1$s? Com Apenas pessoas confiáveis selecionado, downloads automáticos pendentes serão interrompidos; arquivos já baixados permanecem no dispositivo.</string>
+    <string name="trusted_people_save_failed">Não foi possível atualizar pessoas confiáveis</string>
+    <string name="trusted_people_list_section">Remetentes confiáveis</string>
+    <string name="profile_trusted_auto_download_title">Baixar anexos automaticamente</string>
+    <string name="profile_trusted_auto_download_subtitle">Permitir downloads automáticos de anexos e avatares de origem confiável desta pessoa quando o modo apenas pessoas confiáveis estiver ativado</string>
+    <string name="profile_trusted_auto_download_unavailable">Não foi possível ler a configuração de pessoas confiáveis</string>
+    <plurals name="trusted_people_count">
+        <item quantity="one">%d pessoa</item>
+        <item quantity="other">%d pessoas</item>
+    </plurals>
 </resources>
 

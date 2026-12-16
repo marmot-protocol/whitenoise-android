@@ -23,6 +23,7 @@ internal data class NativeAttachmentProgress(
     val total: ULong?,
     val retryAt: ULong?,
     val reference: String?,
+    val policyBlockReason: dev.ipf.marmotkit.PolicyBlockReasonFfi? = null,
 ) {
     /** Known body size supports determinate progress only while receiving that body. */
     val fraction: Float?
@@ -50,6 +51,7 @@ internal class NativeAttachmentProgressReducer {
             status.total,
             status.retryAt,
             status.reference,
+            status.policyBlockReason,
         ).also { latest = it }
     }
 }

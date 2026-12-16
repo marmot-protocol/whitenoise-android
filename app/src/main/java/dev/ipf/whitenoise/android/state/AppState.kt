@@ -61,6 +61,7 @@ import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.ReplyMediaKind
 import dev.ipf.whitenoise.android.core.TimeFormatPreference
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
+import dev.ipf.whitenoise.android.core.scopedProfileFetcher
 import dev.ipf.whitenoise.android.diagnostics.DmCreationAttempt
 import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
@@ -357,8 +358,7 @@ class WhiteNoiseAppState private constructor(
         createContactPictureStore().also {
             dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
                 .attach(it) { activeAccountRef }
-            dev.ipf.whitenoise.android.core.AvatarImageLoader
-                .attachActiveAccount { activeAccountRef }
+            AvatarImageLoader.attachActiveAccount { activeAccountRef }
         }
     internal val notificationContactRowPictures = NotificationContactRowPictures()
     internal val localGroupDeleteCleanupJournal =
@@ -1766,7 +1766,7 @@ class WhiteNoiseAppState private constructor(
 
     internal val attachedChatList = AttachedChatList(draftStore)
     internal val chatsController: ChatsController? get() = attachedChatList.controller
-    private val conversationControllers = MountedConversationControllers()
+    internal val conversationControllers = MountedConversationControllers()
 
     val activeAccount: AccountSummaryFfi?
         get() = activeAccountRef?.let { ref -> accounts.firstOrNull { it.label == ref } }
@@ -2715,9 +2715,9 @@ class WhiteNoiseAppState private constructor(
                                 // and later listener retries can resolve Marmot.
                                 publishMarmotRuntime(runtime)
                                 diagnostics.bind(runtime.marmot)
-                                AvatarImageLoader.attachProfileImageFetcher { url, maxBytes ->
-                                    runtime.marmot.downloadProfileImage(url, maxBytes)
-                                }
+                                AvatarImageLoader.attachScopedFetcher(
+                                    scopedProfileFetcher(runtime.marmot::downloadProfileImage),
+                                )
                             }
                         }
                     }

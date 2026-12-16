@@ -197,10 +197,10 @@ private fun PersonProfileIdentity(
     onCopyLightning: () -> Unit,
 ) {
     IdentityHeader(
-        top = { contentWidth ->
+        top = { width ->
             person.bannerUrl?.let { url ->
                 // The banner fills the header's content width, so its bounded decode is derived from it (#2762).
-                val banner = rememberProfileBannerLoadState(url, profileBannerTargetWidthPx(contentWidth))
+                val banner = rememberProfileBannerLoadState(url, profileBannerTargetWidthPx(width), owner = person.seed)
                 if (banner.visible) {
                     Surface(
                         onClick = onBanner,

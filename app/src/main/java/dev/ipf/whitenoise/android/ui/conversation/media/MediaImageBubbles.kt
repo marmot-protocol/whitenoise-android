@@ -157,7 +157,7 @@ internal fun MediaImageBubble(
             ),
     ) {
         Box(contentAlignment = Alignment.Center) {
-            val downloadLabel = stringResource(R.string.media_tap_to_download)
+            val requestOnce: () -> Unit = { controller.requestAttachmentDownload(key, attachmentIndex) }
             val downloadingLabel = stringResource(R.string.media_downloading)
             val openingLabel = stringResource(R.string.media_opening)
             val openLabel = stringResource(R.string.media_open)
@@ -193,15 +193,14 @@ internal fun MediaImageBubble(
                             contentDescription = stringResource(R.string.media_tap_to_retry),
                             onClick = retryDownload,
                         )
-                    load.transfer.visible ->
-                        TileTransferControl(load.transfer, onRetry = retryDownload, showCaption = true)
+                    load.transfer.visible -> GridTileTransfer(load.transfer, retryDownload, requestOnce, true)
                     // Until the retained-bytes probes answer, a file MDK holds must not flash a Download action.
                     !load.startDownload && !load.downloadActionReady -> Unit
                     !load.startDownload ->
                         MediaCircleAction(
-                            icon = Icons.Default.ArrowDownward,
-                            contentDescription = downloadLabel,
-                            onClick = { controller.requestAttachmentDownload(key, attachmentIndex) },
+                            Icons.Default.ArrowDownward,
+                            stringResource(R.string.media_tap_to_download),
+                            onClick = requestOnce,
                         )
                     // Bytes already on the device are only being read, so a tap opens the viewer now. A download
                     // runs in place instead, and the image opens only from a tap once it has arrived.
@@ -499,14 +498,14 @@ internal fun MediaImageGridTile(
                             ),
                         onClick = retryDownload,
                     )
-                load.transfer.visible -> TileTransferControl(transfer = load.transfer, onRetry = retryDownload)
+                load.transfer.visible -> GridTileTransfer(load.transfer, retryDownload, requestDownload)
                 // Until the retained-bytes probes answer, a file MDK holds must not flash a Download action.
                 !load.startDownload && !load.downloadActionReady -> Unit
                 !load.startDownload ->
                     MediaCircleAction(
-                        icon = Icons.Default.ArrowDownward,
-                        contentDescription = stringResource(R.string.media_tap_to_download),
-                        onClick = requestDownload,
+                        Icons.Default.ArrowDownward,
+                        stringResource(R.string.media_tap_to_download),
+                        requestDownload,
                     )
                 else -> CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
             }
@@ -639,7 +638,7 @@ internal fun rememberImageLoadState(
         !isSeededPreview &&
             mine &&
             controller.pendingAttachmentsList(messageIdHex).getOrNull(attachmentIndex)?.inMemoryBytes != null
-    val automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused(sender, messageIdHex)
+    val automaticDownloadsPaused = controller.automaticEncryptedAttachmentDownloadsPaused(sender, messageIdHex)
     val policy =
         computeImageMaterializationPolicy(
             loadTarget,
@@ -674,16 +673,10 @@ internal fun rememberImageLoadState(
     val downloadRevision = appState.attachmentOpens.revision
     val originalDownloadRequested = controller.hasAttachmentDownloadIntent(messageIdHex, attachmentIndex)
     val needsPixels = presentation == null || presentationMaxEdgePx < requestedMaxEdgePx
-    val transfer =
-        rememberTileTransfer(
-            controller,
-            messageIdHex,
-            attachmentIndex,
-            reference,
-            mine,
-            cancelledByReader,
-            observeNative = !isSeededPreview && startDownload && (needsPixels || originalDownloadRequested),
-        )
+    val observeNative = !isSeededPreview && startDownload && (needsPixels || originalDownloadRequested)
+    val hasLocal = cachedPlaintextOnEntry || retainedPlaintextOnEntry || presentation != null
+    val idleRemote = isIdleRemoteAttachment(startDownload, !isSeededPreview && downloadActionReady, hasLocal)
+    val transfer = rememberImageTileTransfer(loadTarget, mine, cancelledByReader, observeNative, idleRemote)
     val owner = Triple(appState.activeAccountRef, appState.runtimeGeneration, appState.mediaUploadSessionEpoch())
     val ownerCurrent = {
         owner == Triple(appState.activeAccountRef, appState.runtimeGeneration, appState.mediaUploadSessionEpoch())
@@ -805,7 +798,7 @@ internal fun rememberImageLoadState(
             }
             val decoded =
                 appState.measureHostPerformance(HostPerformanceOperationFfi.MEDIA_DECODE) {
-                    decodeMessageAttachmentImage(
+                    decodeBubbleAttachmentImage(
                         bytes = data,
                         mediaType = reference.mediaType,
                         staticMaxEdgePx = requestedMaxEdgePx,
@@ -839,11 +832,12 @@ internal fun rememberImageLoadState(
             tooLargeToPreview = true
             availabilityProbe++
         } catch (
-            // Any failure leaves Retry; only a storage-parked body changes what it says.
-            @Suppress("TooGenericExceptionCaught") failure: Throwable,
+            @Suppress("TooGenericExceptionCaught") error: Throwable,
         ) {
-            android.util.Log.w(failureLogTag, failureLogMessage)
-            markFailed(failure)
+            materializationIntent =
+                materializationIntent.afterMaterializationFailure(error) {
+                    logAndFailImageMaterialization(failureLogTag, failureLogMessage, it, ::markFailed)
+                }
         }
     }
 

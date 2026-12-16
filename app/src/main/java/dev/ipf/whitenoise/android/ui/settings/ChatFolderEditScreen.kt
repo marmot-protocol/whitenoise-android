@@ -328,10 +328,10 @@ private fun ChatFolderEditSession(
     val memberRows =
         remember(appState.chatListItems, activeHex, profileRevision) {
             deriveRecipientCandidates(appState, activeHex).map { candidate ->
-                WhiteNoisePickerItem(
+                WhiteNoisePickerItem.person(
                     id = candidate.accountIdHex.lowercase(Locale.ROOT),
                     title = candidate.displayName,
-                    avatarSeed = candidate.accountIdHex,
+                    accountIdHex = candidate.accountIdHex,
                     avatarUrl = appState.contactAvatarSource(candidate.accountIdHex),
                 )
             }

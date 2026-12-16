@@ -437,7 +437,7 @@ private fun ChatDeparturePicker(
         ) { member, index, count, pick ->
             val hex = member.memberIdHex
             WhiteNoisePickerRow(
-                item = WhiteNoisePickerItem(hex, appState.displayName(hex)),
+                item = WhiteNoisePickerItem.person(hex, appState.displayName(hex)),
                 index = index,
                 count = count,
                 checked = false,

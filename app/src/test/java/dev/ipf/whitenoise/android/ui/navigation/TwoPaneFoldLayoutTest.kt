@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.DpSize
@@ -57,8 +58,22 @@ class TwoPaneFoldLayoutTest {
 
     /** Fold bounds are window coordinates; a frame inset from the window keeps the regular split. */
     @Test fun aFrameNarrowerThanTheWindowIgnoresTheFold() {
-        mountFrame(hinge(400.dp, 400.dp), frameWidth = 700.dp)
-        assertPanes(list = 0.dp to 300.dp, conversation = 300.dp to 700.dp)
+        val frameWidth = 700.dp
+        val regularSplit =
+            with(Density(1f)) {
+                chatPaneSplit(
+                    width = frameWidth.roundToPx(),
+                    dividerWidth = 1.dp.roundToPx(),
+                    proportion = PaneProportion(shortWindow = false),
+                    folds = emptyList(),
+                    layoutDirection = LayoutDirection.Ltr,
+                )
+            }
+        mountFrame(hinge(400.dp, 400.dp), frameWidth = frameWidth)
+        assertPanes(
+            list = 0.dp to regularSplit.listWidth.dp,
+            conversation = regularSplit.conversationStart.dp to frameWidth,
+        )
     }
 
     private fun hinge(

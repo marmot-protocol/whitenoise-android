@@ -7,12 +7,21 @@ import android.graphics.Rect
 import android.os.SystemClock
 import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.core.graphics.Insets
 import androidx.media3.common.Player
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.ForwardBlockedReason
+import dev.ipf.whitenoise.android.core.ForwardEligibility
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -61,6 +70,31 @@ class MediaViewerVideoControlsAndroidTest {
         } finally {
             onMain { composeRule.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
         }
+    }
+
+    /** Tapping the muted Forward button explains the download without moving the video controls. */
+    @Test
+    fun downloadExplanationKeepsVideoControlsClear() {
+        requestOrientation(landscape = false)
+        val blocked =
+            MediaViewerForwardActions(
+                eligibility = { ForwardEligibility.Blocked(ForwardBlockedReason.UnavailableAttachment) },
+                forward = { error("A blocked forward must not open the picker") },
+            )
+        val clips = listOf(EdgeClip.Portrait, EdgeClip.Landscape)
+        val shown = fixture.open(EdgeClipScenario(clips, forwardActions = blocked))
+        shown.assertControlsClear("download needed")
+        val reason = context.getString(R.string.forward_blocked_unavailable)
+        composeRule.onNodeWithText(reason).assertDoesNotExist()
+        composeRule
+            .onNodeWithTag("conversation.media.viewer.forward")
+            .assertIsDisplayed()
+            .assert(hasStateDescription(reason))
+            .performClick()
+        composeRule.onNodeWithText(reason).assertIsDisplayed()
+        val explained = fixture.geometry()
+        explained.assertControlsClear("download explanation")
+        assertEquals(shown.bottomChrome, explained.bottomChrome)
     }
 
     /** In a portrait window every clip keeps one frame through a chrome toggle and shows all four edges. */

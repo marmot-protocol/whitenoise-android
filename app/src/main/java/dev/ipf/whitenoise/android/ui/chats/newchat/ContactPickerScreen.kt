@@ -28,7 +28,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.ChatListIdentifierSearch
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
@@ -43,7 +42,6 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectedFilter
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectionConfirmBar
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBarNavigation
-import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.common.rememberSelectedFilterState
 import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
@@ -331,37 +329,27 @@ internal fun ContactPickerScreen(
                                 toggle(candidate)
                             }
                         }
-                        val keys =
-                            candidateKeyPlacement(
-                                candidate.displayName,
-                                appState.npubForDisplay(resolvedAccountIdHex),
-                                keySubtitle = !alreadyMember,
-                            )
                         val (profileModifier, profileClick) = rememberCandidateProfileClick(appState, candidate)
-                        PersonRow(
+                        RecipientPersonRow(
+                            person =
+                                NewMessagePerson(
+                                    candidate.copy(npub = appState.npubForDisplay(resolvedAccountIdHex)),
+                                    if (alreadyMember) {
+                                        stringResource(R.string.add_member_already_in_group, candidate.displayName)
+                                    } else {
+                                        appState.shortNpub(resolvedAccountIdHex).takeIf { it.isNotBlank() }
+                                    },
+                                    appState.contactAvatarSource(resolvedAccountIdHex),
+                                ),
                             modifier = profileModifier,
-                            title = candidate.displayName,
-                            subtitle =
-                                if (alreadyMember) {
-                                    stringResource(R.string.add_member_already_in_group, candidate.displayName)
-                                } else {
-                                    appState
-                                        .shortNpub(resolvedAccountIdHex)
-                                        .takeIf { it.isNotBlank() && keys.showKeySubtitle }
-                                },
-                            avatarSeed = resolvedAccountIdHex,
-                            avatarUrl = appState.contactAvatarSource(resolvedAccountIdHex),
                             followedAccount = resolvedAccountIdHex,
                             readyAccount = resolvedAccountIdHex,
                             selectionState = isSelected || alreadyMember,
                             enabled = !busy && !alreadyMember,
                             onClick = { toggle(candidate) },
                             onLongClick = profileClick,
-                            publicKey = keys.publicKey,
-                            publicKeyInTitle = keys.inTitle,
                             wrapPublicKey = addingMembers,
                             publicKeyCopyEnabled = !busy,
-                            avatarDomain = AvatarImageLoader.publicProfiles(),
                         )
                     }
                 } else if (matches.isEmpty()) {
@@ -370,40 +358,31 @@ internal fun ContactPickerScreen(
                     item { SectionHeader(stringResource(R.string.contacts)) }
                     itemsIndexed(matches, key = { _, person -> person.accountIdHex }) { index, candidate ->
                         val isSelected = candidate.accountIdHex.lowercase(Locale.ROOT) in selectedHexes
-                        val subtitleIsKey =
-                            !addressQuery && !candidate.isFollowing && candidate.searchProfile == null
-                        val candidateNpub = appState.npubForDisplay(candidate.accountIdHex)
-                        val keys = candidateKeyPlacement(candidate.displayName, candidateNpub, subtitleIsKey)
                         val (profileModifier, profileClick) = rememberCandidateProfileClick(appState, candidate)
-                        PersonRow(
+                        val subtitle =
+                            when {
+                                addressQuery -> stringResource(R.string.user_search_address_result)
+                                candidate.isFollowing -> stringResource(R.string.user_search_you_follow)
+                                candidate.searchProfile != null -> stringResource(R.string.user_search_result)
+                                else -> appState.shortNpub(candidate.accountIdHex).takeIf { it.isNotBlank() }
+                            }
+                        RecipientPersonRow(
+                            person =
+                                NewMessagePerson(
+                                    candidate.copy(npub = appState.npubForDisplay(candidate.accountIdHex)),
+                                    subtitle,
+                                    appState.contactAvatarSource(candidate.accountIdHex)
+                                        ?: ProfileSanitizer.protocolImageUrl(candidate.searchProfile?.picture),
+                                ),
                             modifier = profileModifier,
                             index = index,
                             count = matches.size,
-                            title = candidate.displayName,
-                            subtitle =
-                                when {
-                                    addressQuery -> stringResource(R.string.user_search_address_result)
-                                    candidate.isFollowing -> stringResource(R.string.user_search_you_follow)
-                                    candidate.searchProfile != null -> stringResource(R.string.user_search_result)
-                                    else ->
-                                        appState
-                                            .shortNpub(candidate.accountIdHex)
-                                            .takeIf { it.isNotBlank() && keys.showKeySubtitle }
-                                },
-                            publicKey = keys.publicKey,
-                            publicKeyInTitle = keys.inTitle,
                             wrapPublicKey = addingMembers,
-                            avatarSeed = candidate.accountIdHex,
-                            avatarUrl =
-                                appState.contactAvatarSource(candidate.accountIdHex)
-                                    ?: ProfileSanitizer.protocolImageUrl(candidate.searchProfile?.picture),
-                            isFollowed = candidate.isFollowing,
                             readyAccount = candidate.accountIdHex,
                             selectionState = isSelected,
                             enabled = !busy,
                             onClick = { toggle(candidate) },
                             onLongClick = profileClick,
-                            avatarDomain = AvatarImageLoader.publicProfiles(),
                         )
                     }
                     if (userSearch.isSearching || resolution.state == RecipientPreviewState.Resolving) {
@@ -447,30 +426,6 @@ internal fun shouldAutoSelectResolvedIdentifier(
     alreadyMember: Boolean,
     isSelected: Boolean,
 ): Boolean = autoSelectResolvedIdentifier && !busy && !alreadyMember && !isSelected
-
-/** Where a candidate row shows and copies its key (#3565). */
-internal data class CandidateKeyPlacement(
-    val publicKey: String?,
-    val inTitle: Boolean,
-    val showKeySubtitle: Boolean,
-)
-
-/**
- * A candidate titled by its own key fallback copies from that title and drops the duplicate key subtitle; otherwise a
- * shown [keySubtitle] copies [npub]. The title is checked on its own, so it is copyable whatever the subtitle is.
- */
-internal fun candidateKeyPlacement(
-    displayName: String,
-    npub: String,
-    keySubtitle: Boolean,
-): CandidateKeyPlacement {
-    val inTitle = abbreviatesPublicKey(displayName, npub)
-    return CandidateKeyPlacement(
-        publicKey = npub.takeIf { inTitle || keySubtitle },
-        inTitle = inTitle,
-        showKeySubtitle = keySubtitle && !inTitle,
-    )
-}
 
 /** Keep private nicknames out of the saved display name. The row reads them live from the active account. */
 private fun RecipientSearch.Candidate.forGroupSelection(appState: WhiteNoiseAppState): RecipientSearch.Candidate {
@@ -527,26 +482,25 @@ private fun LazyListScope.contactPickerSelectedRows(
                     ?: shortKey.ifBlank { stringResource(R.string.unknown) }
             }
         val nickname = person?.let { groupReviewNicknameLabel(it) }
-        val keys = candidateKeyPlacement(name, npub, keySubtitle = true)
         val (profileModifier, profileClick) = rememberCandidateProfileClick(appState, member)
-        PersonRow(
+        RecipientPersonRow(
+            person =
+                NewMessagePerson(
+                    member.copy(displayName = name, npub = npub),
+                    shortKey.takeIf { it.isNotBlank() },
+                    if (person != null) {
+                        person.picture
+                    } else {
+                        appState.contactAvatarSource(hex)
+                            ?: ProfileSanitizer.protocolImageUrl(member.searchProfile?.picture)
+                    },
+                ),
             modifier = profileModifier,
             index = index,
             count = members.size,
-            title = name,
-            subtitle = shortKey.takeIf { it.isNotBlank() && keys.showKeySubtitle },
             secondaryContent = nickname?.let { label -> { EmojiLabel(label) } },
-            publicKey = keys.publicKey,
-            publicKeyInTitle = keys.inTitle,
             wrapPublicKey = addingMembers,
-            avatarSeed = hex,
-            avatarUrl =
-                if (person != null) {
-                    person.picture
-                } else {
-                    appState.contactAvatarSource(hex)
-                        ?: ProfileSanitizer.protocolImageUrl(member.searchProfile?.picture)
-                },
+            isFollowed = false,
             followedAccount = hex,
             readyAccount = hex,
             selectionState = true,
@@ -554,7 +508,6 @@ private fun LazyListScope.contactPickerSelectedRows(
             onClick = { onToggle(member) },
             onLongClick = profileClick,
             publicKeyCopyEnabled = !busy,
-            avatarDomain = AvatarImageLoader.publicProfiles(),
         )
     }
 }

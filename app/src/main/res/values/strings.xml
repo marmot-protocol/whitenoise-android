@@ -407,7 +407,7 @@
     <string name="profile_name_from_profile">Name (from profile): %1$s</string>
     <string name="profile_nickname_and_notes">Nickname &amp; notes</string>
     <string name="profile_add_nickname_and_notes">Add nickname &amp; notes</string>
-    <string name="profile_contact_name_hint">Name</string>
+    <string name="profile_contact_name_hint">Nickname</string>
     <string name="profile_contact_notes_hint">Notes</string>
     <string name="profile_contact_editor_private_hint">Nicknames are saved for this profile on this device. They can appear in Android notifications, including those mirrored to paired devices. Notes stay on this device and are visible only to you. Clear the nickname to show the profile name again. Nicknames can be up to 80 characters.</string>
     <string name="dismiss">Dismiss</string>
@@ -615,7 +615,7 @@
     <string name="forward_blocked_failed">Retry the attachment upload before forwarding</string>
     <string name="forward_blocked_malformed">This attachment can’t be forwarded</string>
     <string name="forward_blocked_expired">This attachment has expired</string>
-    <string name="forward_blocked_unavailable">Download this attachment before forwarding</string>
+    <string name="forward_blocked_unavailable">Download first</string>
     <string name="forward_blocked_restricted">Forwarding isn’t allowed for this attachment</string>
     <string name="forward_blocked_unsupported">This message can’t be forwarded</string>
     <string name="forward_blocked_too_long">This message is too long to forward</string>
@@ -1532,6 +1532,7 @@
     <string name="media_tap_to_retry">Tap to retry</string>
     <string name="media_too_large_to_preview">Too large to preview</string>
     <string name="media_too_large_to_preview_hint">Save or share this image to view it with another app</string>
+    <string name="media_animation_preview_limit_hint">Exceeds the automatic preview limit. Play once here, or save to view it with another app.</string>
     <string name="media_tap_to_download">Tap to download</string>
     <string name="media_preparing_download">Preparing download</string>
     <string name="media_preparing_attachment">Preparing attachment</string>
@@ -3223,5 +3224,56 @@
         <item quantity="other">%1$d groups</item>
     </plurals>
     <string name="profile_contact_settings_title">Contact settings</string>
+    <string name="profile_contact_settings_subtitle">Notifications, nickname &amp; notes</string>
+    <!-- Trusted people for automatic attachment downloads (#3375) -->
+    <string name="media_download_once">Download once</string>
+    <string name="media_download_untrusted_sender">Sender not in trusted people. Download once.</string>
+    <string name="download_sender_audience">Automatic downloads from</string>
+    <string name="download_sender_audience_all">All senders</string>
+    <string name="download_sender_audience_all_subtitle">Follow your network and media rules for everyone who is not blocked</string>
+    <string name="download_sender_audience_trusted">Trusted people only</string>
+    <string name="download_sender_audience_trusted_subtitle">Only people in your trusted list download automatically. An empty list blocks all remote senders.</string>
+    <string name="download_sender_audience_help">Applies to automatic media downloads (photos, videos, audio, files, and trusted-origin profile avatars) for %1$s. Trusting someone allows automatic media processing under your network rules — it does not verify identity or prevent media exploits. Inline link previews, remote GIFs, and Nostr cards use separate settings.</string>
+    <string name="download_manage_trusted_people">Manage trusted people</string>
+    <string name="download_trusted_people_empty_restricted">No one trusted yet — automatic downloads blocked for everyone</string>
+    <string name="download_trusted_people_subtitle">Private list for %1$s, stored only on this device</string>
+    <string name="download_trusted_people_loading">Loading…</string>
+    <string name="download_trusted_people_unavailable">Unavailable — tap to retry</string>
+    <string name="download_trusted_people_save_failed">Could not save trusted-people setting</string>
+    <string name="explanation_privacy_data_sender_audience">Choose whether automatic attachment downloads run for all unblocked senders or only people you explicitly trust for this account.</string>
+    <string name="explanation_privacy_data_manage_trusted_people">Choose which senders may trigger automatic attachment downloads for this account. Stored privately on this device and never published to Nostr.</string>
+    <string name="trusted_people_title">Trusted people</string>
+    <string name="trusted_people_account_scope">Applies to %1$s. Stored privately on this device and never published to Nostr. Trusting someone allows automatic media processing (photos, videos, audio, files, and trusted-origin profile avatars) under your network rules — not identity verification or exploit immunity. Inline link previews, remote GIFs, and Nostr cards use separate controls.</string>
+    <string name="trusted_people_restricted_empty_notice">Trusted people only is on, and this list is empty. All remote senders are currently blocked from automatic attachment downloads.</string>
+    <string name="trusted_people_loading">Loading trusted people…</string>
+    <string name="trusted_people_load_failed">Could not load trusted people for this account.</string>
+    <string name="trusted_people_empty">No trusted people yet</string>
+    <string name="trusted_people_empty_detail">Add someone by public key or confirm a suggestion below to allow automatic attachment downloads from them.</string>
+    <string name="trusted_people_search_placeholder">Search name or public key</string>
+    <string name="trusted_people_add_action">Add person</string>
+    <string name="trusted_people_add_title">Add trusted person</string>
+    <string name="trusted_people_add_key_label">Public key (npub or hex)</string>
+    <string name="trusted_people_add_invalid_key">Enter a valid npub or 64-character hex public key</string>
+    <string name="trusted_people_add_self_error">Your own messages do not need to be added</string>
+    <string name="trusted_people_add_already_trusted">Already in trusted people</string>
+    <string name="trusted_people_confirm_title">Trust for automatic downloads?</string>
+    <string name="trusted_people_confirm_body">Allow automatic attachment and trusted-origin profile avatar downloads from %1$s (%2$s) for %3$s under your network rules. This allows automatic media processing, not identity verification or exploit immunity.</string>
+    <string name="trusted_people_confirm_action">Trust person</string>
+    <string name="trusted_people_remove_action">Remove</string>
+    <string name="trusted_people_remove_cd">Remove %1$s (%2$s) from trusted people</string>
+    <string name="trusted_people_add_cd">Add %1$s (%2$s) to trusted people</string>
+    <string name="trusted_people_suggestions_section">Suggestions from chats and follows</string>
+    <string name="trusted_people_suggestions_help">Chats and follows are never trusted automatically. Confirm a person to add them.</string>
+    <string name="trusted_people_clear_all">Clear all trusted people</string>
+    <string name="trusted_people_clear_all_confirm">Remove all trusted people for %1$s? With Trusted people only selected, pending automatic downloads from them stop; already downloaded files stay on your device.</string>
+    <string name="trusted_people_save_failed">Could not update trusted people</string>
+    <string name="trusted_people_list_section">Trusted senders</string>
+    <string name="profile_trusted_auto_download_title">Auto-download attachments</string>
+    <string name="profile_trusted_auto_download_subtitle">Allow automatic attachment and trusted-origin avatar downloads from this person when trusted-people-only mode is on</string>
+    <string name="profile_trusted_auto_download_unavailable">Could not read trusted-people setting</string>
+    <plurals name="trusted_people_count">
+        <item quantity="one">%d person</item>
+        <item quantity="other">%d people</item>
+    </plurals>
 </resources>
 

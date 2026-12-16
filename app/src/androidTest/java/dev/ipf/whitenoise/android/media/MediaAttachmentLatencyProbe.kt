@@ -154,8 +154,10 @@ class MediaAttachmentLatencyProbe {
                     recordOperation(size, uploads) {
                         uploadProbeAttachment(marmot, account, group, index, bytes)
                     }
+                // Bind each generated reference to a real message outside both timed operations.
+                val id = marmot.sendMediaAttachments(account, group, listOf(reference), null).messageIds.single()
                 recordOperation(size, downloads) {
-                    marmot.downloadMedia(account, group, reference).plaintext.also {
+                    marmot.downloadMedia(account, group, id, reference).plaintext.also {
                         assertArrayEquals(bytes, it)
                     }
                 }
@@ -283,9 +285,14 @@ class MediaAttachmentLatencyProbe {
                             .map { it.reference }
                     assertEquals(16, references.size)
                     assertEquals(16, references.map { it.ciphertextSha256 }.distinct().size)
+                    val samples =
+                        references.zip(images) { ref, bytes ->
+                            val sent = marmot.sendMediaAttachments(account.label, group, listOf(ref), null)
+                            ProbeMedia(ref, bytes, sent.messageIds.single())
+                        }
                     val before = marmot.appPerformanceSnapshot()
                     try {
-                        measureNativePhases(marmot, account.label, group, references.zip(images))
+                        measureNativePhases(marmot, account.label, group, samples)
                     } finally {
                         reportNativeInterval(before, marmot.appPerformanceSnapshot())
                     }
@@ -391,18 +398,25 @@ class MediaAttachmentLatencyProbe {
         }
     }
 
+    /** A payload and the exact message that authorizes its native read in the disposable group. */
+    private data class ProbeMedia(
+        val ref: MediaAttachmentReferenceFfi,
+        val bytes: ByteArray,
+        val messageId: String,
+    )
+
     /** Bypasses Android caches and measures distinct references through the shipped native client. */
     private suspend fun measureNativePhases(
         marmot: Marmot,
         account: String,
         group: String,
-        images: List<Pair<MediaAttachmentReferenceFfi, ByteArray>>,
+        images: List<ProbeMedia>,
     ) {
-        val (reference, bytes) = images.first()
+        val (reference, bytes, messageId) = images.first()
         val downloads = mutableListOf<Double>()
         repeat(20) {
             val started = SystemClock.elapsedRealtimeNanos()
-            val result = marmot.downloadMedia(account, group, reference)
+            val result = marmot.downloadMedia(account, group, messageId, reference)
             downloads += elapsedMs(started)
             assertArrayEquals(bytes, result.plaintext)
         }
@@ -423,21 +437,22 @@ class MediaAttachmentLatencyProbe {
         marmot: Marmot,
         account: String,
         group: String,
-        images: List<Pair<MediaAttachmentReferenceFfi, ByteArray>>,
+        images: List<ProbeMedia>,
     ): List<Double> =
         coroutineScope {
             val gate = AttachmentDownloadGate()
             val active = AtomicInteger()
             val peak = AtomicInteger()
             images
-                .map { (reference, bytes) ->
+                .map { (reference, bytes, messageId) ->
                     async(Dispatchers.Default) {
                         val started = SystemClock.elapsedRealtimeNanos()
                         gate.withPermit {
                             val now = active.incrementAndGet()
                             peak.updateAndGet { maxOf(it, now) }
                             try {
-                                assertArrayEquals(bytes, marmot.downloadMedia(account, group, reference).plaintext)
+                                val download = marmot.downloadMedia(account, group, messageId, reference)
+                                assertArrayEquals(bytes, download.plaintext)
                             } finally {
                                 active.decrementAndGet()
                             }

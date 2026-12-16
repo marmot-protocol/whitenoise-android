@@ -40,6 +40,17 @@ class GlobalSearchChatSenderFilterTest {
         assertTrue(globalSearchSenderIds(emptyList(), " ").isEmpty())
     }
 
+    /** Missing senders retain the account identity. An identical chat ID is only an avatar seed. */
+    @Test fun missingSenderKeepsIdentityWithoutVerifyingAChat() {
+        val hex = "a".repeat(64)
+        val labels = mapOf(hex to "Alex")
+        val chat = globalSearchPickerChoices(emptyList(), labels, true, "Unavailable").single()
+        val sender = globalSearchPickerChoices(emptyList(), labels, true, "Unavailable", senders = true).single()
+        assertEquals(chat.avatarSeed, sender.avatarSeed)
+        assertEquals(null, chat.officialAccount)
+        assertEquals(hex, sender.officialAccount)
+    }
+
     /** A renamed entity retains its selection; an absent one stays visible and removable. */
     @Test fun absentSelectedRowsAreNotReplacedByAnotherPersonsSameName() {
         val choices =

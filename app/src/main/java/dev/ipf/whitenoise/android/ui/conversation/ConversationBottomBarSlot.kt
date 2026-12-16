@@ -232,7 +232,7 @@ internal fun ConversationBottomBarSlot(
                 actions.confirmAndSend(
                     caption,
                     onResult,
-                    input.textState.captureCaptionSettlement(),
+                    input.textState.captureCaptionSettlementOwnership(),
                 )
             },
             onAfterSend = {

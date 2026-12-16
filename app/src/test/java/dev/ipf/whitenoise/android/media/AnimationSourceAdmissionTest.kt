@@ -115,6 +115,90 @@ class AnimationSourceAdmissionTest {
     }
 
     @Test
+    fun viewerGifBudget_admitsReportedSizeAndNearCeilingAndRejectsMalformedOrOverCeiling() {
+        val automaticControl = gif(width = 498, height = 282, frames = List(238) { gifFrame() })
+        assertGif(automaticControl, width = 498, height = 282, frames = 238)
+        assertEquals(ViewerGifBudgetClassification.None, classifyViewerGifBudget(automaticControl))
+
+        val reported = gif(width = 498, height = 282, frames = List(256) { gifFrame() })
+        assertRefused(reported, WorkLimit)
+        assertEquals(
+            AnimationSourceAdmission.Admitted(AnimationSourceKind.Gif, 498, 282, 256),
+            admitViewerGifAnimationSource(reported),
+        )
+        assertEquals(
+            ViewerGifBudgetClassification.PlayableInViewer(
+                AnimationSourceAdmission.Admitted(AnimationSourceKind.Gif, 498, 282, 256),
+            ),
+            classifyViewerGifBudget(reported),
+        )
+
+        val atCeiling = gif(width = 498, height = 282, frames = List(268) { gifFrame() })
+        assertRefused(atCeiling, WorkLimit)
+        assertEquals(
+            AnimationSourceAdmission.Admitted(AnimationSourceKind.Gif, 498, 282, 268),
+            admitViewerGifAnimationSource(atCeiling),
+        )
+        assertTrue(classifyViewerGifBudget(atCeiling) is ViewerGifBudgetClassification.PlayableInViewer)
+
+        val overCeiling = gif(width = 498, height = 282, frames = List(269) { gifFrame() })
+        assertRefused(overCeiling, WorkLimit)
+        assertEquals(AnimationSourceAdmission.Refused(WorkLimit), admitViewerGifAnimationSource(overCeiling))
+        assertEquals(ViewerGifBudgetClassification.ExceedsViewerBudget, classifyViewerGifBudget(overCeiling))
+
+        // Removing the trailer after the automatic limit must fail closed as Malformed under the viewer walk.
+        val missingTrailer = gif(width = 498, height = 282, frames = List(256) { gifFrame() }, trailer = false)
+        assertRefused(missingTrailer, WorkLimit)
+        assertEquals(MALFORMED, admitViewerGifAnimationSource(missingTrailer))
+        assertEquals(ViewerGifBudgetClassification.None, classifyViewerGifBudget(missingTrailer))
+
+        // Non-GIF animations are never widened by the explicit viewer GIF budget.
+        val overBudgetWebp = animatedWebp(width = 2048, height = 2048, frames = List(9) { anmf() })
+        assertRefused(overBudgetWebp, WorkLimit)
+        assertEquals(AnimationSourceAdmission.NotAnimation, admitViewerGifAnimationSource(overBudgetWebp))
+        assertEquals(ViewerGifBudgetClassification.None, classifyViewerGifBudget(overBudgetWebp))
+    }
+
+    @Test
+    fun admitAttachmentAnimation_matchesTwoPassClassification() {
+        val automaticControl = gif(width = 498, height = 282, frames = List(238) { gifFrame() })
+        val reported = gif(width = 498, height = 282, frames = List(256) { gifFrame() })
+        val overCeiling = gif(width = 498, height = 282, frames = List(269) { gifFrame() })
+        val missingTrailer = gif(width = 498, height = 282, frames = List(256) { gifFrame() }, trailer = false)
+        val overBudgetWebp = animatedWebp(width = 2048, height = 2048, frames = List(9) { anmf() })
+
+        assertEquals(
+            AttachmentAnimationAdmission(admitAnimationSource(automaticControl), ViewerGifBudgetClassification.None),
+            admitAttachmentAnimation(automaticControl),
+        )
+        assertEquals(
+            AttachmentAnimationAdmission(
+                AnimationSourceAdmission.Refused(WorkLimit),
+                classifyViewerGifBudget(reported),
+            ),
+            admitAttachmentAnimation(reported),
+        )
+        assertEquals(
+            AttachmentAnimationAdmission(
+                AnimationSourceAdmission.Refused(WorkLimit),
+                ViewerGifBudgetClassification.ExceedsViewerBudget,
+            ),
+            admitAttachmentAnimation(overCeiling),
+        )
+        assertEquals(
+            AttachmentAnimationAdmission(MALFORMED, ViewerGifBudgetClassification.None),
+            admitAttachmentAnimation(missingTrailer),
+        )
+        assertEquals(
+            AttachmentAnimationAdmission(
+                AnimationSourceAdmission.Refused(WorkLimit),
+                ViewerGifBudgetClassification.None,
+            ),
+            admitAttachmentAnimation(overBudgetWebp),
+        )
+    }
+
+    @Test
     fun gif_extensionsAreWalkedAsBoundedMetadata() {
         val plainText = gifExtension(0x01, ByteArray(12), "hello".encodeToByteArray())
         val comment = gifExtension(0xfe, "note".encodeToByteArray())

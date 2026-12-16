@@ -8,15 +8,10 @@ import android.os.Bundle
 import android.os.Process
 import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
-import dev.ipf.marmotkit.AttachmentAcquisitionModeFfi
 import dev.ipf.marmotkit.AttachmentLocalTargetFfi
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
-import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.MarmotAndroid
-import dev.ipf.marmotkit.MarmotOptions
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
-import dev.ipf.marmotkit.RelayPolicyFfi
-import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.state.AttachmentTransferRequest
 import dev.ipf.whitenoise.android.state.PendingAttachment
@@ -143,7 +138,7 @@ internal object ApkInstallerAttachmentProbe {
         val restartSession = arguments.getString("fixtureRestartSession")
         val root = RestartAttachmentRetentionProbe.createRoot(context, role, restartSession)
         val relays = listOf("ws://127.0.0.1:$relayPort")
-        val marmot = openRuntime(root, relays)
+        val marmot = FixtureSession.openMarmot(root, relays, blobPort)
         val session = FixtureSession(context, root, marmot, relays, blobPort)
         try {
             withTimeout(DEADLINE_MILLIS) {
@@ -168,21 +163,6 @@ internal object ApkInstallerAttachmentProbe {
         require(!noInstaller || BuildConfig.SELF_UPDATE_ENABLED) { "the no-installer branch needs a self-update build" }
         return ApkOptions(arguments.getString("fixtureApkCancelRetry") == "true", payload, noInstaller)
     }
-
-    /** Opens the generated loopback-only runtime used by every fixture probe. */
-    private fun openRuntime(
-        root: File,
-        relays: List<String>,
-    ): Marmot =
-        Marmot.newWithConfiguration(
-            root.absolutePath,
-            relays,
-            MarmotOptions(
-                deployment = marmotDeploymentWhiteNoise(),
-                relayPolicy = RelayPolicyFfi.ALLOW_LOOPBACK_RELAYS_AND_BLOBS,
-                attachmentAcquisitionMode = AttachmentAcquisitionModeFfi.HOST_MANAGED,
-            ),
-        )
 
     /** Sends and receives every case once, verifies the bytes, then makes acquisition unavailable for later stages. */
     private suspend fun prepare(

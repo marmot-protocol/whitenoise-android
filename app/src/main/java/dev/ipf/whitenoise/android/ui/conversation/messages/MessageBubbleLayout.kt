@@ -24,13 +24,23 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 private val MessageBubbleOppositeGutter = 48.dp
 internal val MessageBubbleSenderAvatarSlotWidth = WhiteNoiseSizes.AvatarCompact
 
+/**
+ * Widest a message bubble grows, matching agent replies. Phones never reach it; on tablets, foldables
+ * and desktop windows it keeps lines short enough to read instead of stretching across the pane.
+ */
+internal val MessageBubbleMaxWidth = 560.dp
+
+/**
+ * Width a bubble column may take in a [containerWidth] row: what is left after the sender photo slot and
+ * the larger of the selection and opposite-side gutters, capped at [MessageBubbleMaxWidth].
+ */
 internal fun messageBubbleColumnMaxWidth(
     containerWidth: Dp,
     selectionGutterWidth: Dp,
     senderAvatarSlotWidth: Dp,
 ): Dp =
     (containerWidth - maxOf(MessageBubbleOppositeGutter, selectionGutterWidth) - senderAvatarSlotWidth)
-        .coerceAtLeast(0.dp)
+        .coerceIn(0.dp, MessageBubbleMaxWidth)
 
 internal fun messageBubbleColumnTestTag(messageIdHex: String): String = "message-bubble-column:$messageIdHex"
 

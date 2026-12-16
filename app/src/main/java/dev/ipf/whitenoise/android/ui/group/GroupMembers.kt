@@ -137,6 +137,7 @@ internal fun TransferAdminSheet(
                 index = index,
                 count = count,
                 followedAccount = member.memberIdHex,
+                officialAccount = member.memberIdHex,
                 enabled = !busy,
                 onClick = pick,
                 publicKey = keys.publicKey,

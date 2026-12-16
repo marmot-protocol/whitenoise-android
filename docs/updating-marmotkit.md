@@ -5,22 +5,35 @@ Normal builds never regenerate bindings from a local MDK checkout. Maintainers
 update the reviewed pin in `app/src/main/marmotkit/MARMOT_VERSION` only after
 MDK has published the corresponding release.
 
-### Staging candidate 0.24.0-rc.1
+### Staging candidate 0.24.0-rc.2
 
-[MDK publishing run 49115071485](https://github.com/marmot-protocol/mdk/actions/runs/49115071485)
-built source `757a37eb1e06bde10802760c87320b77c330364c` with
-[`bindings.yaml`](https://github.com/marmot-protocol/mdk/blob/3410dfbce3f20ecdee17523082a2f7b5bc46c210/.github/workflows/bindings.yaml).
-The ZIP omits the feature list. The [Kotlin](https://github.com/marmot-protocol/mdk/actions/runs/49115071485/job/151110609938),
-[x86](https://github.com/marmot-protocol/mdk/actions/runs/49115071485/job/151110609959),
-[x86_64](https://github.com/marmot-protocol/mdk/actions/runs/49115071485/job/151110609980),
-[arm64-v8a](https://github.com/marmot-protocol/mdk/actions/runs/49115071485/job/151110609986) and
-[armeabi-v7a](https://github.com/marmot-protocol/mdk/actions/runs/49115071485/job/151110609997)
-jobs each set `OTLP_EXPORT=1`, `PRODUCT_ANALYTICS_EXPORT=1` and `APP_PERFORMANCE_TELEMETRY=1`.
-The [build script](https://github.com/marmot-protocol/mdk/blob/757a37eb1e06bde10802760c87320b77c330364c/crates/marmot-uniffi/kotlin-bindings.sh#L56-L65)
-maps these to `otlp-export`, `product-analytics-export` and `app-performance-telemetry`.
+[MDK publishing run 49378051895](https://github.com/marmot-protocol/mdk/actions/runs/49378051895)
+built source `85c28171fdf7afa8d31d0e202822f8e5447d1e56` with
+[`bindings.yaml`](https://github.com/marmot-protocol/mdk/blob/85c28171fdf7afa8d31d0e202822f8e5447d1e56/.github/workflows/bindings.yaml).
+The builder and packaged source both resolve to that commit. The Android ZIP SHA-256 is
+`65c1a84848d0aab819dd82ca41a0ab0d3f8d9a49522cba42c8ec632d58c02dfb`.
+Its manifest omits the feature field, so the field itself remains unverified.
+These are the effective environment entries from each build job.
+
+| Android input | OTLP | Product analytics | Performance |
+| --- | --- | --- | --- |
+| [Kotlin](https://github.com/marmot-protocol/mdk/actions/runs/49378051895/job/152102998410) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [x86_64](https://github.com/marmot-protocol/mdk/actions/runs/49378051895/job/152102998428) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [arm64-v8a](https://github.com/marmot-protocol/mdk/actions/runs/49378051895/job/152102998459) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [x86](https://github.com/marmot-protocol/mdk/actions/runs/49378051895/job/152102998480) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+| [armeabi-v7a](https://github.com/marmot-protocol/mdk/actions/runs/49378051895/job/152102998593) | `OTLP_EXPORT: 1` | `PRODUCT_ANALYTICS_EXPORT: 1` | `APP_PERFORMANCE_TELEMETRY: 1` |
+
+The [Android matrix](https://github.com/marmot-protocol/mdk/blob/85c28171fdf7afa8d31d0e202822f8e5447d1e56/.github/workflows/bindings.yaml#L626-L646)
+inherits OTLP and product analytics. It overrides performance telemetry with
+[the metadata output](https://github.com/marmot-protocol/mdk/blob/85c28171fdf7afa8d31d0e202822f8e5447d1e56/.github/workflows/bindings.yaml#L212-L220),
+which resolved to `1`. The [build step](https://github.com/marmot-protocol/mdk/blob/85c28171fdf7afa8d31d0e202822f8e5447d1e56/.github/workflows/bindings.yaml#L724-L736)
+keeps those settings for both generation and native builds. At this builder revision,
+[`kotlin-bindings.sh`](https://github.com/marmot-protocol/mdk/blob/85c28171fdf7afa8d31d0e202822f8e5447d1e56/crates/marmot-uniffi/kotlin-bindings.sh#L55-L65)
+enables the Cargo features `otlp-export`, `product-analytics-export` and `app-performance-telemetry`.
 Keep the White Noise deployment defaults for push registration. Follow the
-[integration notes](https://github.com/marmot-protocol/mdk/blob/ce6f389d02cafbe38659668d20216e9364727d06/rc/integration-notes.md)
-for migrations through 0257. Upgrade all readers together and keep pre-upgrade backups.
+[integration notes](https://github.com/marmot-protocol/mdk/blob/1e07f9b929b6c1144ebe1477f122292e7a9e9cbc/rc/integration-notes.md)
+for account migrations 0258–0260. Back up the populated RC1 data and upgrade all readers together.
+Keep the backup for rollback. Opening an upgraded database with an older build is unsupported.
 
 ### Earlier pins
 

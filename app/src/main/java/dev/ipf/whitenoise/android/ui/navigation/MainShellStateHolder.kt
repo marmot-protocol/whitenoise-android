@@ -66,14 +66,14 @@ internal class MainShellStateHolder(
     /** Recent global-search destinations (#4004): kept across Activity recreation, never in saved state. */
     val globalSearchRecents = GlobalSearchRecentsOwner()
 
-    // The account-switch handoff must outlive lock-driven shell disposal, but only for its own share.
+    // The staged chat open must outlive lock-driven shell disposal, but only for its own share.
     private var stagedShareOpen by mutableStateOf(
         restoreStagedShareOpen(savedStateHandle.get<Bundle>(SAVED_STAGED_SHARE_OPEN_KEY)).also { restored ->
             if (restored == null) savedStateHandle.remove<Bundle>(SAVED_STAGED_SHARE_OPEN_KEY)
         },
     )
 
-    /** The staged share's pending cross-account chat open, persisted with its request identity and age. */
+    /** The staged share's pending chat open, persisted with its request identity and age. */
     var pendingStagedShareOpen: PendingStagedShareOpen?
         get() = stagedShareOpen
         set(value) {
@@ -86,6 +86,8 @@ internal class MainShellStateHolder(
                         putString("request", value.requestId)
                         putString("account", value.accountRef)
                         putString("group", value.groupIdHex)
+                        putString("account_id", value.accountIdHex)
+                        putInt("runtime", value.runtimeGeneration)
                         putInt("other_count", value.otherChatCount)
                         putLong("staged_at", value.stagedAtElapsedMillis)
                     }
@@ -496,22 +498,17 @@ internal fun restoreStagedShareOpen(
     nowElapsedMillis: Long = SystemClock.elapsedRealtime(),
 ): PendingStagedShareOpen? =
     state
-        ?.takeIf { it.containsKey("staged_at") }
+        ?.takeIf { it.containsKey("staged_at") && it.containsKey("runtime") }
         ?.let { saved ->
-            val request = saved.getString("request")
-            val account = saved.getString("account")
-            val group = saved.getString("group")
-            if (request == null || account == null || group == null) {
-                null
-            } else {
-                PendingStagedShareOpen(
-                    requestId = request,
-                    accountRef = account,
-                    groupIdHex = group,
-                    otherChatCount = saved.getInt("other_count"),
-                    stagedAtElapsedMillis = saved.getLong("staged_at"),
-                )
-            }
+            PendingStagedShareOpen(
+                requestId = saved.getString("request") ?: return@let null,
+                accountRef = saved.getString("account") ?: return@let null,
+                groupIdHex = saved.getString("group") ?: return@let null,
+                otherChatCount = saved.getInt("other_count"),
+                accountIdHex = saved.getString("account_id") ?: return@let null,
+                runtimeGeneration = saved.getInt("runtime"),
+                stagedAtElapsedMillis = saved.getLong("staged_at"),
+            )
         }?.takeIf { it.isFresh(nowElapsedMillis) }
 
 private const val COMPOSER_EXPANSION_ACCOUNTS = "account_refs"

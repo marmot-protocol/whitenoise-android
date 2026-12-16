@@ -303,12 +303,8 @@ private fun SettingsDetailRoute(
             )
         SettingsDetail.EmojiSetPreview -> EmojiSetsScreen(appState, onBack = onBack, previewCoordinate = arg)
         SettingsDetail.Data ->
-            DataUsageScreen(
-                appState,
-                onBack = onBack,
-                onOpenHistoryBackups = { onDetailChange(SettingsDetail.HistoryBackups) },
-                onOpenManageStorage = { onDetailChange(SettingsDetail.ManageStorage) },
-            )
+            DataUsageDetailRoute(appState, onBack = onBack, onDetailChange = onDetailChange)
+        SettingsDetail.TrustedPeople -> TrustedPeopleScreen(appState, onBack = onBack)
         SettingsDetail.ManageStorage ->
             ManageStorageScreen(
                 appState,

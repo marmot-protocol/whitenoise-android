@@ -180,7 +180,7 @@ class AnimationSessionStartupDeadlineTest {
             }
         try {
             // Group demand is registered before release; the absolute deadline was fixed at time zero.
-            waitForBlocked(running.thread)
+            awaitAdmissionWait(running.thread, "awaitDecorativeUntil")
             now.set(TimeUnit.SECONDS.toNanos(7))
             viewer.release()
             val connection = fixture.next()
@@ -345,18 +345,6 @@ class AnimationSessionStartupDeadlineTest {
         } catch (wrapped: InvocationTargetException) {
             throw (wrapped.cause ?: wrapped)
         }
-
-    /** Spins until [thread] parks in a timed or untimed wait, failing if it does not block within two seconds. */
-    private fun waitForBlocked(thread: Thread) {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
-        while (
-            thread.state !in setOf(Thread.State.WAITING, Thread.State.TIMED_WAITING) &&
-            System.nanoTime() < deadline
-        ) {
-            Thread.yield()
-        }
-        assertTrue(thread.state in setOf(Thread.State.WAITING, Thread.State.TIMED_WAITING))
-    }
 
     private class Running(
         block: () -> Any?,

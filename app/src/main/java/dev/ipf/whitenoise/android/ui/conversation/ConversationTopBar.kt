@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.OfficialAccounts
 import dev.ipf.whitenoise.android.core.conversationHeaderTitle
@@ -84,6 +85,7 @@ import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.rememberSearchCollapse
 import dev.ipf.whitenoise.android.ui.common.searchCollapseHost
 import dev.ipf.whitenoise.android.ui.group.disappearingMessagesLabel
+import dev.ipf.whitenoise.android.ui.navigation.LocalChatListBesideConversation
 import dev.ipf.whitenoise.android.ui.navigation.conversationRouteHeaderMotion
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
@@ -206,16 +208,14 @@ internal fun ConversationTopBar(
         } else {
             controller.window.header?.selected
         }
-    val peerEligible =
-        dev.ipf.whitenoise.android.core.GroupProjector
-            .lendsPeerAvatar(presentedGroup, presentedMemberCount)
+    val peerEligible = GroupProjector.lendsPeerAvatar(presentedGroup, presentedMemberCount)
     val peerSourced = avatarSource?.avatarSource?.isPeerSourced() == true
+    val profileOwner = presentedAvatarAccount ?: avatarSource?.peerId?.takeIf { peerSourced }
     val privatePeer =
-        (presentedAvatarAccount ?: avatarSource?.peerId?.takeIf { peerSourced })
+        profileOwner
             ?.takeIf {
                 peerEligible &&
-                    !dev.ipf.whitenoise.android.core.GroupProjector
-                        .ownsGroupPicture(presentedGroup, selectedAsset, peerSourced)
+                    !GroupProjector.ownsGroupPicture(presentedGroup, selectedAsset, peerSourced)
             }?.let { appState.privateContactAvatarSource(it, controller.boundAccountRef) }
     val hasExplicitSelection = controller.window.header != null || liveRow?.selectedAvatarAsset != null
     val explicitSelectionMissing = hasExplicitSelection && selectedAsset == null
@@ -257,7 +257,7 @@ internal fun ConversationTopBar(
                                 .toDp()
                         } /
                             BASE_TITLE_SIZE
-                    val shortcutCapacity = headerShortcutCapacity(maxWidth, titleScale)
+                    val shortcutCapacity = conversationHeaderShortcutCapacity(maxWidth, titleScale)
                     TopAppBar(
                         modifier = Modifier.testTag(CONVERSATION_TOP_BAR_TAG),
                         expandedHeight =
@@ -312,6 +312,7 @@ internal fun ConversationTopBar(
                                             selectedAssetIsPersonPicture ||
                                                 avatarSource?.avatarSource?.isPeerSourced() == true,
                                         followedAccount = presentedAvatarAccount?.takeIf { controller.isDm },
+                                        profileOwner = profileOwner,
                                         allowRemoteFetch = allowHeaderRemoteAvatarFetch,
                                     )
                                 }
@@ -470,10 +471,14 @@ private fun conversationMembersLabel(count: Int): String =
         else -> pluralStringResource(R.plurals.members_count, count, count)
     }
 
-/** Back navigation icon for the conversation top app bar. */
+/**
+ * Back navigation icon for the conversation top app bar. Beside the chat list the list is the way back,
+ * so the arrow is left out and the title starts at the bar's edge (#3685).
+ */
 @Suppress("FunctionNaming")
 @Composable
 private fun ConversationHeaderBackButton(onBack: () -> Unit) {
+    if (LocalChatListBesideConversation.current) return
     IconButton(onClick = onBack) {
         Icon(
             painterResource(R.drawable.ic_arrow_back),

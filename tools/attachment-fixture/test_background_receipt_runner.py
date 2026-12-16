@@ -1,12 +1,14 @@
 """Runner contracts: only an emulator with the isolated package reaches the instrumentation."""
 
 import json
+import re
 from pathlib import Path
 import tempfile
 import unittest
 from unittest import mock
 
 import background_receipt_runner as runner
+from media_lifecycle_runner import STATUS_PREFIX
 
 
 class BackgroundReceiptRunnerTest(unittest.TestCase):
@@ -101,6 +103,44 @@ class BackgroundReceiptRunnerTest(unittest.TestCase):
             {"boundary": "receiver-projection", "line": 422}, {"boundary": "sender-publication", "line": 232},
         ]})
         self.assertNotIn("private", json.dumps(diagnostic))
+
+    def test_a_timeout_without_fixture_frames_still_names_the_wait_that_failed(self):
+        """The resume wait's coroutine stack holds no fixture frame, so the fixture's own closed row names it."""
+        row = {"phase": "background-receipt-wait-failed", "wait": "resumed-work", "reason": "expired",
+               "bound_ms": 430000}
+        output = (
+            f"{STATUS_PREFIX}{json.dumps(row)}\n"
+            "INSTRUMENTATION_STATUS: stack=kotlinx.coroutines.TimeoutCancellationException: private-account\n"
+            "    at kotlinx.coroutines.TimeoutKt.TimeoutCancellationException(Timeout.kt:189)\n"
+            "INSTRUMENTATION_CODE: -1\n"
+        )
+        self.assertEqual(runner.failure_diagnostics(output), {"kind": "timeout", "fixture_lines": [], "wait_failure": {
+            "wait": "resumed-work", "reason": "expired", "bound_ms": 430000,
+        }})
+
+    def test_a_failed_wait_exports_only_closed_names_and_a_bounded_duration(self):
+        """Unknown labels and out-of-range bounds from a changed fixture stay unnamed instead of leaking text."""
+        rows = [{"phase": "background-receipt-wait-failed", "wait": "resumed-work", "reason": "resumed-runs-exhausted",
+                 "bound_ms": 430000},
+                {"phase": "background-receipt-wait-failed", "wait": "private-account", "reason": "private",
+                 "bound_ms": 10 ** 12}]
+        output = "".join(f"{STATUS_PREFIX}{json.dumps(row)}\n" for row in rows) + "INSTRUMENTATION_CODE: -1\n"
+        self.assertEqual(runner.wait_failure(output), {"wait": "unlisted", "reason": "unlisted", "bound_ms": None})
+        self.assertEqual(runner.wait_failure(output.split("\n", 1)[0] + "\n")["reason"], "resumed-runs-exhausted")
+        self.assertIsNone(runner.wait_failure("INSTRUMENTATION_CODE: -1\n"))
+        unhashable = {"phase": "background-receipt-wait-failed", "wait": ["resumed-work"], "reason": {"x": 1},
+                      "bound_ms": 1}
+        self.assertEqual(runner.wait_failure(f"{STATUS_PREFIX}{json.dumps(unhashable)}\n"),
+                         {"wait": "unlisted", "reason": "unlisted", "bound_ms": 1})
+
+    def test_the_closed_wait_names_match_the_fixture_that_reports_them(self):
+        """A wait renamed or added on the device side must be added here too, or the runner would hide it."""
+        source = (Path(__file__).resolve().parents[2] / "app/src/androidTest/java/dev/ipf/whitenoise/android/media"
+                  / "BackgroundReceiptFixtureWaits.kt").read_text()
+        waits = source.split("enum class BackgroundReceiptWait(", 1)[1].split("\n}\n", 1)[0]
+        failures = source.split("enum class WaitFailure(", 1)[1].split("\n}\n", 1)[0]
+        self.assertEqual(set(re.findall(r'^    \w+\("([a-z-]+)"\),?$', waits, re.MULTILINE)), runner.WAIT_LABELS)
+        self.assertEqual(set(re.findall(r'^    \w+\("([a-z-]+)"\),?$', failures, re.MULTILINE)), runner.WAIT_FAILURES)
 
     def test_progress_boundaries_alone_never_qualify_the_fixture(self):
         """A closed progress stage is useful on failure but supplies none of the required device/checker facts."""
