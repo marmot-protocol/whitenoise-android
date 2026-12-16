@@ -23,7 +23,7 @@ internal object AppLockPreferences {
         return readUnlockBaseline(context, null, bootCount)
     }
 
-    /** The monotonic baseline is returned only when it was written during the current boot. */
+    /** The persisted baseline is returned only when verified against the current boot. */
     internal fun readUnlockBaseline(
         context: Context,
         secureStore: KeystoreSecureStore?,
@@ -31,7 +31,7 @@ internal object AppLockPreferences {
         legacyReader: (Context, String) -> Map<String, String>? = LegacySecurePreferences::read,
     ): AppLockBaseline =
         withRetryRecovery(context, secureStore, legacyReader) { it.readAll().toAppLockBaseline(bootCount) }
-            ?: AppLockBaseline(wallMillis = 0L, elapsedRealtimeMillis = null)
+            ?: AppLockBaseline.Expired
 
     fun writeUnlockBaseline(
         context: Context,
@@ -46,9 +46,10 @@ internal object AppLockPreferences {
         legacyReader: (Context, String) -> Map<String, String>? = LegacySecurePreferences::read,
     ) {
         val elapsedRealtime = baseline.elapsedRealtimeMillis?.takeIf { bootCount != null }
+        val wallMillis = baseline.wallMillis.takeIf { elapsedRealtime != null }?.coerceAtLeast(0L)
         val values =
             mapOf(
-                LAST_UNLOCKED_AT_KEY to baseline.wallMillis.coerceAtLeast(0L).toString(),
+                LAST_UNLOCKED_AT_KEY to wallMillis?.toString(),
                 LAST_UNLOCKED_ELAPSED_REALTIME_KEY to elapsedRealtime?.toString(),
                 LAST_UNLOCKED_BOOT_COUNT_KEY to bootCount?.takeIf { elapsedRealtime != null }?.toString(),
             )
@@ -133,10 +134,12 @@ private fun currentAppLockBootCount(context: Context): Int? =
 
 private fun Map<String, String>.toAppLockBaseline(currentBootCount: Int?): AppLockBaseline {
     val storedBootCount = get(AppLockPreferences.LAST_UNLOCKED_BOOT_COUNT_KEY)?.toIntOrNull()
-    val sameBoot = currentBootCount != null && storedBootCount == currentBootCount
     val elapsedRealtime = get(AppLockPreferences.LAST_UNLOCKED_ELAPSED_REALTIME_KEY)?.toLongOrNull()
+    val wallMillis = get(AppLockPreferences.LAST_UNLOCKED_AT_KEY)?.toLongOrNull()
+    val sameBoot = currentBootCount != null && storedBootCount == currentBootCount
+    if (!sameBoot || elapsedRealtime == null || wallMillis == null) return AppLockBaseline.Expired
     return AppLockBaseline(
-        wallMillis = get(AppLockPreferences.LAST_UNLOCKED_AT_KEY)?.toLongOrNull() ?: 0L,
-        elapsedRealtimeMillis = elapsedRealtime.takeIf { sameBoot },
+        wallMillis = wallMillis,
+        elapsedRealtimeMillis = elapsedRealtime,
     )
 }

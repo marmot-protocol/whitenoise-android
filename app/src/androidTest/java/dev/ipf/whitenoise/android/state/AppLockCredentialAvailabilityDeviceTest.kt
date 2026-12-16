@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import android.app.KeyguardManager
 import android.hardware.biometrics.BiometricManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -15,11 +16,13 @@ class AppLockCredentialAvailabilityDeviceTest {
     fun credentialAvailabilityMatchesPlatform() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val platform = checkNotNull(context.getSystemService(BiometricManager::class.java))
+        val keyguard = checkNotNull(context.getSystemService(KeyguardManager::class.java))
         val authenticators =
             BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
 
         assertEquals(
-            platform.canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS,
+            classifyAppLockCredentialAvailability(platform.canAuthenticate(authenticators), keyguard.isDeviceSecure) !=
+                AppLockCredentialAvailability.ConfirmedUnavailable,
             isAppLockCredentialAvailable(context),
         )
     }

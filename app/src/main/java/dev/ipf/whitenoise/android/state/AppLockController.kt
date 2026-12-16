@@ -16,6 +16,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Owns the app-lock setting, lock-screen visibility and the unlock grace baseline.
@@ -44,6 +46,9 @@ internal class AppLockController(
     private val stopVoicePlayback: () -> Unit = {},
     private val stopVoiceRecording: () -> Unit = {},
     private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
+    private val probeCredentialAvailability: () -> AppLockCredentialAvailability = {
+        probeAppLockCredentialAvailability(context)
+    },
 ) {
     var required by mutableStateOf(preferences.getBoolean(REQUIRE_APP_UNLOCK_KEY, false))
         private set
@@ -108,31 +113,58 @@ internal class AppLockController(
     private var ttsBoundaryJob: Job? = null
     private var initialCredentialProbePending = required
     private var foregroundEvaluation: Job? = null
+    private val credentialRefreshGeneration = AtomicLong(0L)
+    private val credentialRefreshJob = AtomicReference<Job?>(null)
+    private val enableRequestGeneration = AtomicLong(0L)
+    private val enableRequestJob = AtomicReference<Job?>(null)
 
     fun refreshCredentialAvailability() {
-        credentialAvailable = isAppLockCredentialAvailable(context)
-        initialCredentialProbePending = false
-        if (!credentialAvailable) clearLock()
+        val generation = credentialRefreshGeneration.incrementAndGet()
+        val job =
+            scope.launch {
+                if (generation != credentialRefreshGeneration.get()) return@launch
+                val availability = withContext(persistenceDispatcher) { probeCredentialAvailability() }
+                if (generation != credentialRefreshGeneration.get()) return@launch
+                applyCredentialAvailability(availability)
+            }
+        replaceProbeJob(credentialRefreshJob, credentialRefreshGeneration, job, generation)
     }
 
     fun updateRequired(enabled: Boolean) {
         foregroundEvaluation?.cancel()
         evaluationPending = false
         initialCredentialProbePending = false
-        refreshCredentialAvailability()
-        if (enabled && !credentialAvailable) {
+        cancelCredentialRefresh()
+        cancelEnableRequest()
+        if (!enabled) {
             required = false
             persistSetting { putBoolean(REQUIRE_APP_UNLOCK_KEY, false) }
-            presentNotice(R.string.toast_app_lock_screen_lock_required)
+            clearLock()
             return
         }
-        required = enabled
-        persistSetting { putBoolean(REQUIRE_APP_UNLOCK_KEY, enabled) }
-        if (enabled) {
-            requestUnlock()
-        } else {
-            clearLock()
-        }
+        val generation = enableRequestGeneration.incrementAndGet()
+        val job =
+            scope.launch {
+                if (generation != enableRequestGeneration.get()) return@launch
+                val availability = withContext(persistenceDispatcher) { probeCredentialAvailability() }
+                if (generation != enableRequestGeneration.get()) return@launch
+                cancelCredentialRefresh()
+                if (availability != AppLockCredentialAvailability.Available) {
+                    if (availability == AppLockCredentialAvailability.ConfirmedUnavailable) {
+                        credentialAvailable = false
+                    }
+                    required = false
+                    persistSetting { putBoolean(REQUIRE_APP_UNLOCK_KEY, false) }
+                    presentNotice(R.string.toast_app_lock_screen_lock_required)
+                    clearLock()
+                    return@launch
+                }
+                credentialAvailable = true
+                required = true
+                persistSetting { putBoolean(REQUIRE_APP_UNLOCK_KEY, true) }
+                beginUnlockWithKnownCredential()
+            }
+        replaceProbeJob(enableRequestJob, enableRequestGeneration, job, generation)
     }
 
     fun updateDelay(delay: AppLockDelay) {
@@ -165,6 +197,7 @@ internal class AppLockController(
         dismissRetainedVisibleConversation: Boolean = true,
         nowElapsedRealtime: Long = SystemClock.elapsedRealtime(),
     ) {
+        cancelCredentialRefresh()
         initialCredentialProbePending = false
         val baseline = AppLockBaseline(nowMillis.coerceAtLeast(0L), nowElapsedRealtime)
         lastUnlockBaseline = baseline
@@ -201,6 +234,13 @@ internal class AppLockController(
             return
         }
         if (!refreshRequiredCredential()) return
+        evaluateForegroundWithKnownCredential(nowMillis, nowElapsedRealtime)
+    }
+
+    private fun evaluateForegroundWithKnownCredential(
+        nowMillis: Long,
+        nowElapsedRealtime: Long,
+    ) {
         val promptActive = sessions.activeSessionId != null
         if (promptActive) showScreen()
         if (!promptActive && !sessions.consumeForegroundReturn(nowElapsedRealtime)) {
@@ -334,24 +374,32 @@ internal class AppLockController(
     private fun deferForegroundDecision(nowMillis: Long) {
         if (foregroundEvaluation?.isActive == true) return
         val checkCredential = initialCredentialProbePending || evaluationPending
+        cancelCredentialRefresh()
         evaluationPending = true
         showScreen()
         val cachedBaseline = lastUnlockBaseline
         foregroundEvaluation =
             scope.launch {
-                val (available, loaded) =
+                val (availability, loaded) =
                     withContext(persistenceDispatcher) {
-                        val available = !checkCredential || isAppLockCredentialAvailable(context)
+                        val availability =
+                            if (checkCredential) {
+                                probeCredentialAvailability()
+                            } else {
+                                AppLockCredentialAvailability.Available
+                            }
+                        val lockApplies = availability != AppLockCredentialAvailability.ConfirmedUnavailable
                         val baseline =
-                            if (available) cachedBaseline ?: AppLockPreferences.readUnlockBaseline(context) else null
-                        available to baseline
+                            if (lockApplies) cachedBaseline ?: AppLockPreferences.readUnlockBaseline(context) else null
+                        availability to baseline
                     }
                 if (checkCredential) {
                     initialCredentialProbePending = false
-                    credentialAvailable = available
+                    credentialAvailable = availability != AppLockCredentialAvailability.ConfirmedUnavailable
                 }
                 evaluationPending = false
                 if (loaded == null) {
+                    notificationBackgroundedAt = null
                     clearLock()
                     resumeForegroundWork()
                     return@launch
@@ -359,7 +407,7 @@ internal class AppLockController(
                 val lastUnlock = lastUnlockBaseline ?: loaded.also { lastUnlockBaseline = it }
                 // Re-read the clocks after IO so a grace period that expired during loading cannot dismiss the lock.
                 val decisionNowMillis = maxOf(nowMillis, System.currentTimeMillis())
-                if (shouldShowAt(lastUnlock, decisionNowMillis, SystemClock.elapsedRealtime())) {
+                if (shouldShowAt(lastUnlock, decisionNowMillis, elapsedRealtime())) {
                     beginUnlockWithKnownCredential()
                 } else {
                     screenVisible = false
@@ -367,6 +415,60 @@ internal class AppLockController(
                     resumeDeferredWork()
                 }
             }
+    }
+
+    private fun applyCredentialAvailability(availability: AppLockCredentialAvailability) {
+        initialCredentialProbePending = false
+        when (availability) {
+            AppLockCredentialAvailability.Available -> {
+                val recovered = !credentialAvailable
+                credentialAvailable = true
+                if (recovered && required && appInForeground()) {
+                    evaluateForegroundWithKnownCredential(
+                        nowMillis = System.currentTimeMillis(),
+                        nowElapsedRealtime = elapsedRealtime(),
+                    )
+                }
+            }
+            AppLockCredentialAvailability.ConfirmedUnavailable -> {
+                credentialAvailable = false
+                notificationBackgroundedAt = null
+                clearLock()
+            }
+            AppLockCredentialAvailability.Indeterminate -> {
+                // Fail closed when App Lock is enabled: transient or unreadable probe statuses must never unlock.
+                if (required) credentialAvailable = true
+            }
+        }
+    }
+
+    private fun cancelCredentialRefresh() {
+        credentialRefreshGeneration.incrementAndGet()
+        credentialRefreshJob.getAndSet(null)?.cancel()
+    }
+
+    private fun cancelEnableRequest() {
+        enableRequestGeneration.incrementAndGet()
+        enableRequestJob.getAndSet(null)?.cancel()
+    }
+
+    private fun replaceProbeJob(
+        slot: AtomicReference<Job?>,
+        generationCounter: AtomicLong,
+        job: Job,
+        generation: Long,
+    ) {
+        while (true) {
+            val previous = slot.get()
+            if (generation != generationCounter.get()) {
+                job.cancel()
+                return
+            }
+            if (slot.compareAndSet(previous, job)) {
+                previous?.cancel()
+                return
+            }
+        }
     }
 
     /** Capture on Main; serialize before dispatch so a slower old write cannot overtake a newer event. */

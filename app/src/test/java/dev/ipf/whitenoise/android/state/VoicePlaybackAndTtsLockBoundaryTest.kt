@@ -24,6 +24,7 @@ import dev.ipf.whitenoise.android.notifications.isValidAction
 import dev.ipf.whitenoise.android.ui.conversation.composer.VoiceRecordingReview
 import dev.ipf.whitenoise.android.ui.conversation.composer.VoiceReviewClip
 import dev.ipf.whitenoise.android.ui.conversation.composer.VoiceReviewPlayback
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -145,6 +146,7 @@ class VoicePlaybackAndTtsLockBoundaryTest {
             val harness = newMonotonicLockHarness(StandardTestDispatcher(testScheduler))
             val lock = harness.lock
             lock.updateRequired(true)
+            testScheduler.runCurrent()
             lock.updateDelay(AppLockDelay.OneMinute)
             lock.onAppForegrounded(nowMillis = 10_000L)
             lock.markUnlockSucceeded(nowMillis = 10_000L, nowElapsedRealtime = harness.nowElapsed)
@@ -170,6 +172,7 @@ class VoicePlaybackAndTtsLockBoundaryTest {
             val harness = newMonotonicLockHarness(StandardTestDispatcher(testScheduler))
             val lock = harness.lock
             lock.updateRequired(true)
+            testScheduler.runCurrent()
             lock.onAppForegrounded(nowMillis = 10_000L)
             lock.markUnlockSucceeded(nowMillis = 10_000L, nowElapsedRealtime = harness.nowElapsed)
             lock.updateDelay(AppLockDelay.Immediately)
@@ -201,10 +204,12 @@ class VoicePlaybackAndTtsLockBoundaryTest {
             val harness = newMonotonicLockHarness(StandardTestDispatcher(testScheduler))
             val lock = harness.lock
             lock.updateRequired(true)
+            testScheduler.runCurrent()
             Shadow
                 .extract<ShadowBiometricManager>(context.getSystemService(BiometricManager::class.java))
                 .setCanAuthenticate(false)
             lock.refreshCredentialAvailability()
+            testScheduler.runCurrent()
             assertTrue(lock.required)
             assertFalse(lock.credentialAvailable)
 
@@ -412,5 +417,6 @@ class VoicePlaybackAndTtsLockBoundaryTest {
                 ),
             activeAccountRef = "account-a",
             preferences = context.getSharedPreferences("voice-tts-boundary-test", Context.MODE_PRIVATE),
+            appLockPersistenceDispatcher = Dispatchers.Unconfined,
         )
 }
