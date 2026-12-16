@@ -12,6 +12,8 @@ import dev.ipf.marmotkit.AccountKeyPackageFfi
 import dev.ipf.marmotkit.AccountKeyPackageInventoryEntryFfi
 import dev.ipf.marmotkit.AccountKeyPackageLocalStateFfi
 import dev.ipf.marmotkit.AccountKeyPackageRelayEventFfi
+import dev.ipf.marmotkit.DeviceSecurityStatusFfi
+import dev.ipf.marmotkit.KeyPackageSlotStatusFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.state.DraftStore
@@ -119,11 +121,88 @@ class KeyPackagesDeletionFlowTest {
         composeRule.onNodeWithText(context.getString(R.string.key_packages_refresh_failed_preserved)).assertExists()
     }
 
+    /** Current-device slot cards retain validated deletion controls when `deviceSecurityStatus` loads. */
+    @Test fun currentSlotCardRetainsDeletionControlWhenSecurityStatusLoads() {
+        val target = relayPackage()
+        var deletedEventId: String? = null
+        val status =
+            DeviceSecurityStatusFfi(
+                deviceGroup = null,
+                accountPqKeyHashHex = "ee".repeat(32),
+                keyPackageSlots =
+                    listOf(
+                        KeyPackageSlotStatusFfi(
+                            ciphersuite = 0x0020u,
+                            primary = false,
+                            slotIdHex = target.keyPackageId,
+                            published = true,
+                            eventIdHex = target.eventIdHex,
+                            publishedAt = target.publishedAt,
+                            replacementPending = false,
+                            accountPqKeyHashHex = "ee".repeat(32),
+                        ),
+                    ),
+            )
+        render(
+            load = { listOf(target) },
+            delete = { _, eventId, _ ->
+                deletedEventId = eventId
+                true
+            },
+            loadDeviceSecurityStatus = { status },
+        )
+        composeRule.onNodeWithText(context.getString(R.string.key_package_current_slots)).assertExists()
+        confirmDeletion()
+        composeRule.runOnIdle { assertEquals(target.eventIdHex, deletedEventId) }
+    }
+
+    /** A failed security-status refresh clears stale slot cards and surfaces the partial-refresh notice. */
+    @Test fun failedSecurityStatusRefreshClearsStaleSlotsAndShowsPartialRefreshError() {
+        val initial = relayPackage()
+        val rotated = initial.copy(eventIdHex = "ef".repeat(32), keyPackageRefHex = "56".repeat(32))
+        var inventory = listOf(initial)
+        var failStatus = false
+        val initialStatus =
+            DeviceSecurityStatusFfi(
+                deviceGroup = null,
+                accountPqKeyHashHex = "ee".repeat(32),
+                keyPackageSlots =
+                    listOf(
+                        KeyPackageSlotStatusFfi(
+                            ciphersuite = 0x0020u,
+                            primary = false,
+                            slotIdHex = initial.keyPackageId,
+                            published = true,
+                            eventIdHex = initial.eventIdHex,
+                            publishedAt = initial.publishedAt,
+                            replacementPending = false,
+                            accountPqKeyHashHex = "ee".repeat(32),
+                        ),
+                    ),
+            )
+        render(
+            load = { inventory },
+            delete = { _, _, _ -> false },
+            loadDeviceSecurityStatus = {
+                if (failStatus) error("device security status unavailable")
+                initialStatus
+            },
+        )
+        composeRule.onNodeWithText(context.getString(R.string.key_package_current_slots)).assertExists()
+        inventory = listOf(rotated)
+        failStatus = true
+        composeRule.onNodeWithContentDescription(context.getString(R.string.refresh)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.key_package_current_slots)).assertDoesNotExist()
+        composeRule.onNodeWithText(IdentityFormatter.short(rotated.eventIdHex)).assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.key_packages_refresh_failed_preserved)).assertExists()
+    }
+
     /** Renders the production account-scoped screen with controllable MDK load and delete boundaries. */
     private fun render(
         load: suspend (Boolean) -> List<AccountKeyPackageFfi>,
         delete: suspend (String, String, List<String>) -> Boolean,
         loadRelayEvents: suspend (Boolean) -> List<AccountKeyPackageRelayEventFfi> = { emptyList() },
+        loadDeviceSecurityStatus: suspend () -> DeviceSecurityStatusFfi? = { null },
     ) {
         val appState =
             UiOtherFixtures.appState(
@@ -144,6 +223,7 @@ class KeyPackagesDeletionFlowTest {
                     },
                     deleteKeyPackage = delete,
                     loadRelayEvents = loadRelayEvents,
+                    loadDeviceSecurityStatus = loadDeviceSecurityStatus,
                 )
             }
         }

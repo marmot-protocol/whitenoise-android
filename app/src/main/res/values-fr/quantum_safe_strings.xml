@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="quantum_safe_ready">Prêt pour la sécurité quantique</string>
+    <string name="quantum_safe_ready_details">Cet appareil est prêt pour les discussions chiffrées à sécurité quantique.</string>
+    <string name="quantum_safe_badge">Sécurité quantique</string>
+    <string name="classical_badge">Classique</string>
+    <string name="key_package_current_slots">Cet appareil</string>
+    <string name="key_package_other_relay">Autres paquets de clés</string>
+    <string name="key_package_status_published">Publié</string>
+    <string name="key_package_status_not_published">Non publié</string>
+    <string name="key_package_status_updating">Mise à jour…</string>
+    <string name="key_package_previous_key">Clé précédente</string>
+    <string name="key_package_d_tag">Balise d</string>
+    <string name="key_package_quantum_safe_key">Clé à sécurité quantique</string>
+    <string name="chat_encryption_quantum_safe_title">Chiffrement à sécurité quantique</string>
+    <string name="chat_encryption_quantum_safe_subtitle">Mis à niveau vers le chiffrement à sécurité quantique.</string>
+    <string name="chat_encryption_upgrading_title">Mise à niveau vers la sécurité quantique…</string>
+    <string name="chat_encryption_upgrading_subtitle">En attente de la discussion mise à niveau.</string>
+    <string name="chat_encryption_unavailable_title">Mise à niveau de sécurité quantique indisponible</string>
+    <string name="chat_encryption_not_received_subtitle">La discussion mise à niveau n’est pas arrivée.</string>
+    <string name="mls_component_unknown">Inconnu</string>
+    <string name="explanation_settings_quantum_safe_badge">Indique si cet appareil dispose d’un paquet de clés à sécurité quantique publié.</string>
+    <string name="explanation_relays_key_package_quantum_safe_key">Empreinte de la clé à sécurité quantique du compte portée par ce paquet de clés.</string>
+</resources>

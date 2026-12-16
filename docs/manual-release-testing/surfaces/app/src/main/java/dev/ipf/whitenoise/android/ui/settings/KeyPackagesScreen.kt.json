@@ -17,7 +17,8 @@
         "anchor": "fun KeyPackagesContent(",
         "test_ids": [
           "ACC-016",
-          "ACC-018"
+          "ACC-018",
+          "SET-102"
         ]
       },
       {
@@ -26,7 +27,8 @@
         "anchor": "fun KeyPackagesScreen(",
         "test_ids": [
           "ACC-016",
-          "ACC-018"
+          "ACC-018",
+          "SET-102"
         ]
       },
       {
@@ -35,7 +37,8 @@
         "anchor": "fun KeyPackagesScreenForAccount(",
         "test_ids": [
           "ACC-017",
-          "ACC-018"
+          "ACC-018",
+          "SET-102"
         ]
       },
       {
@@ -76,24 +79,6 @@
         ]
       },
       {
-        "surface": "string:developer_no_retained",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackagesScreen.kt",
-        "anchor": "R.string.developer_no_retained",
-        "test_ids": [
-          "ACC-016",
-          "ACC-018"
-        ]
-      },
-      {
-        "surface": "string:developer_not_published",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackagesScreen.kt",
-        "anchor": "R.string.developer_not_published",
-        "test_ids": [
-          "ACC-016",
-          "ACC-018"
-        ]
-      },
-      {
         "surface": "string:developer_publish_new",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackagesScreen.kt",
         "anchor": "R.string.developer_publish_new",
@@ -115,24 +100,6 @@
         "surface": "string:developer_republish_help",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackagesScreen.kt",
         "anchor": "R.string.developer_republish_help",
-        "test_ids": [
-          "ACC-016",
-          "ACC-018"
-        ]
-      },
-      {
-        "surface": "string:developer_retained",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackagesScreen.kt",
-        "anchor": "R.string.developer_retained",
-        "test_ids": [
-          "ACC-016",
-          "ACC-018"
-        ]
-      },
-      {
-        "surface": "string:developer_retained_help",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackagesScreen.kt",
-        "anchor": "R.string.developer_retained_help",
         "test_ids": [
           "ACC-016",
           "ACC-018"
@@ -184,15 +151,6 @@
         ]
       },
       {
-        "surface": "string:published",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackagesScreen.kt",
-        "anchor": "R.string.published",
-        "test_ids": [
-          "ACC-016",
-          "ACC-018"
-        ]
-      },
-      {
         "surface": "setting:publishing",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackagesScreen.kt",
         "anchor": "R.string.publishing",
@@ -214,15 +172,6 @@
         "surface": "string:republish",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackagesScreen.kt",
         "anchor": "R.string.republish",
-        "test_ids": [
-          "ACC-016",
-          "ACC-018"
-        ]
-      },
-      {
-        "surface": "string:retained_key_packages_not_published_help",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackagesScreen.kt",
-        "anchor": "R.string.retained_key_packages_not_published_help",
         "test_ids": [
           "ACC-016",
           "ACC-018"
