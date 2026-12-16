@@ -140,7 +140,10 @@ internal data class AutomaticAttachmentPolicy(
  * [accountRef]'s automatic-download inputs right now. Receipt scheduling and durable work both decide with
  * this, and [AutomaticAttachmentPolicy.allowedNow] matches the native permission exactly.
  */
-internal fun WhiteNoiseAppState.automaticAttachmentPolicy(accountRef: String): AutomaticAttachmentPolicy {
+internal fun WhiteNoiseAppState.automaticAttachmentPolicy(
+    accountRef: String,
+    matrix: MediaAutoDownloadMatrix = settings.loadMediaAutoDownloadMatrix(accountRef),
+): AutomaticAttachmentPolicy {
     val account = accounts.firstOrNull { it.label == accountRef }
     return AutomaticAttachmentPolicy(
         account =
@@ -151,7 +154,7 @@ internal fun WhiteNoiseAppState.automaticAttachmentPolicy(accountRef: String): A
                 else -> AutomaticPolicyAccount.SignedIn
             },
         paused = isAutomaticDownloadPausedForAccount(accountRef),
-        matrix = settings.loadMediaAutoDownloadMatrix(accountRef),
+        matrix = matrix,
         networks = activeNetworkTypes(),
         validatedInternet = hasValidatedInternet(),
         systemSaverRestricted = systemSaverRestrictsAutoDownloads,

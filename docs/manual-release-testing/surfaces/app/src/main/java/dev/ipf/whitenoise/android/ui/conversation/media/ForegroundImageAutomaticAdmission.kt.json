@@ -1,0 +1,27 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ForegroundImageAutomaticAdmission.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ReAdmitOnNativePermissionChangeEffect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ForegroundImageAutomaticAdmission.kt",
+        "anchor": "fun ReAdmitOnNativePermissionChangeEffect(",
+        "test_ids": [
+          "MED-092"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Foreground image automatic admission gates uncached fetches on live policy and applied native permission",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ForegroundImageAutomaticAdmission.kt",
+        "anchor": "internal suspend fun foregroundImageAttachmentBytes(",
+        "test_ids": [
+          "MED-092"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
