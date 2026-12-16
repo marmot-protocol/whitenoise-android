@@ -160,7 +160,10 @@ class AccountResidueCleanupTest {
                 assertTrue(state.saveSetting(TRANSLATION_ENABLED_SETTING, chat, true).isSuccess)
                 assertTrue(state.saveSetting(TRANSLATION_TARGET_SETTING, SettingScope.Account(owner), "de").isSuccess)
             }
-            state.clearWipedAccountResidue(LEAVING, wipedShareAccount = null, knownGroupIds = setOf(GROUP))
+            val shareAccount = accountId(LEAVING)
+            assertTrue(state.prepareAccountWipeCleanup(LEAVING, shareAccount, retireSession = true))
+            state.wipeDecryptedMediaFromDisk(LEAVING, retireSession = true, wipedShareAccount = shareAccount)
+            state.clearWipedAccountResidue(LEAVING, wipedShareAccount = shareAccount, knownGroupIds = setOf(GROUP))
             val settings = state.scopedSettings
             assertNull(settings.explicit(TRANSLATION_ENABLED_SETTING, SettingScope.Chat(leaving, GROUP)))
             assertNull(settings.explicit(TRANSLATION_TARGET_SETTING, SettingScope.Account(leaving)))

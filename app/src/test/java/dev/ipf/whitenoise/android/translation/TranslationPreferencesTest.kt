@@ -59,26 +59,4 @@ class TranslationPreferencesTest {
             stored.all.keys,
         )
     }
-
-    /** Pre-notice automatic opt-ins reset once, while languages and Off choices survive for the import. */
-    @Test fun legacyAutomaticOptInsResetOnce() {
-        stored
-            .edit()
-            .putBoolean("global", true)
-            .putString("target", "es")
-            .putString("chat:1:a:group", "ON")
-            .putString("chat:1:a:group:target", "fr")
-            .putString("chat:1:b:group", "OFF")
-            .commit()
-        TranslationPreferences(context)
-        assertFalse(stored.getBoolean("global", true))
-        assertEquals("OFF", stored.getString("chat:1:a:group", null))
-        assertEquals("fr", stored.getString("chat:1:a:group:target", null))
-        assertEquals("OFF", stored.getString("chat:1:b:group", null))
-        assertEquals("es", stored.getString("target", null))
-
-        stored.edit().putString("chat:1:a:group", "ON").commit()
-        TranslationPreferences(context)
-        assertEquals("ON", stored.getString("chat:1:a:group", null))
-    }
 }

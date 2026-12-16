@@ -84,7 +84,8 @@ private fun MaestroMessageTranslationPresentation(fixture: MaestroPresentationFi
 
 /**
  * The chat's Automatic translation picker as Chat settings opens it: the shared scoped-settings dialog, saving for the
- * fixture chat of the active account. The chosen option must reach exactly that chat's own choice.
+ * fixture chat of the active account. The chosen option must reach exactly that chat's own choice; the inherit case
+ * first saves On for the chat so Default has a choice to clear.
  */
 @Composable
 @Suppress("FunctionNaming")
@@ -95,7 +96,20 @@ private fun MaestroChatTranslationPresentation(fixture: MaestroPresentationFixtu
     val key = TRANSLATION_ENABLED.key
     val baseline = remember { appState.settingForChat(key, group, account).explicitValue }
     var dismissed by remember { mutableStateOf(false) }
+    // Default must clear a saved choice, so the inherit case starts from a chat that holds its own On.
+    val clears = fixture.scenario.endsWith("-inherit")
+    var seeded by remember { mutableStateOf(!clears) }
     DisposableEffect(account) { onDispose { appState.updateSettingInChat(key, group, baseline, account) } }
+    if (!seeded) {
+        LaunchedEffect(Unit) {
+            appState.updateSettingInChat(key, group, true, account)
+            withTimeout(CHAT_CHOICE_TIMEOUT_MS) {
+                snapshotFlow { appState.settingForChat(key, group, account).explicitValue }.first { it == true }
+            }
+            seeded = true
+        }
+        return
+    }
     if (dismissed) {
         LaunchedEffect(Unit) {
             val expected =
