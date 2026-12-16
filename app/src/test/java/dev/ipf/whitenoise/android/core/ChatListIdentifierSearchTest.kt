@@ -61,9 +61,25 @@ class ChatListIdentifierSearchTest {
     @Test
     fun onlyWholePublicHostnamesStartRootLookups() {
         listOf(
-            "alice", "localhost", "host.localhost", "printer.local", "127.0.0.1", "[::1]", "example.com:8443",
-            "https://example.com", "example.com/path", "example.com?x", "example.com#id", "two words.org",
-            "a..org", "a.org..", "-a.org", "a-.org", "example.12", "example.c0m", "foo_bar.org",
+            "alice",
+            "localhost",
+            "host.localhost",
+            "printer.local",
+            "127.0.0.1",
+            "[::1]",
+            "example.com:8443",
+            "https://example.com",
+            "example.com/path",
+            "example.com?x",
+            "example.com#id",
+            "two words.org",
+            "a..org",
+            "a.org..",
+            "-a.org",
+            "a-.org",
+            "example.12",
+            "example.c0m",
+            "foo_bar.org",
             "a".repeat(64) + ".org",
         ).forEach { query ->
             assertNull(query, ChatListIdentifierSearch.classify(query))
