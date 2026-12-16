@@ -157,6 +157,19 @@ class TranslationSettingsWarningTest {
         composeRule.onNodeWithTag("translation.language.default").assertIsDisplayed().assertIsSelected()
     }
 
+    /** An inherited source-only language such as Nynorsk pauses translation, so Default asks for a language. */
+    @Test
+    fun chatTargetDefaultAsksForALanguageWhenItInheritsASourceOnlyCode() {
+        storeRaw(SettingScope.Account(chat.owner), "nn")
+        val state = appState()
+        composeRule.setContent { WhiteNoiseTheme { ChatPicker(state, TRANSLATION_TARGET) } }
+        val choose = context.getString(R.string.translation_choose_language)
+        composeRule
+            .onNodeWithTag("translation.language.default")
+            .assert(hasText(context.getString(R.string.setting_default_value, choose)))
+        composeRule.onNode(hasText("Norwegian Nynorsk", substring = true)).assertDoesNotExist()
+    }
+
     /** A chat whose language left the catalog shows the device screen's recovery beside the engine action. */
     @Test
     fun chatSettingsFooterShowsRecoveryAndTheEngineAction() {

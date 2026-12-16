@@ -48,7 +48,8 @@ internal val TRANSLATION_TARGET =
  */
 internal object TranslationTargetEditor : ScopedSettingEditor<String> {
     @Composable
-    override fun label(value: String): String = rememberTranslationLanguageChoices(allowDetection = false).label(value)
+    override fun label(value: String): String =
+        rememberTranslationLanguageChoices(allowDetection = false).targetLabel(value)
 
     @Suppress("FunctionNaming")
     @Composable
@@ -86,7 +87,7 @@ internal object TranslationTargetEditor : ScopedSettingEditor<String> {
         choices: TranslationLanguageChoices,
     ): WhiteNoisePageChoice<String?> {
         val parent = request.parent
-        val title = stringResource(R.string.setting_default_value, choices.label(parent.value))
+        val title = stringResource(R.string.setting_default_value, choices.targetLabel(parent.value))
         val spoken = title + ", " + stringResource(settingSourceDescription(parent.source))
         val muted = MaterialTheme.colorScheme.onSurfaceVariant
         return WhiteNoisePageChoice(
@@ -99,6 +100,14 @@ internal object TranslationTargetEditor : ScopedSettingEditor<String> {
             trailing = { ScopedSourceIcon(parent.source, muted, Modifier.clearAndSetSemantics {}) },
         )
     }
+
+    /**
+     * The catalog name of target [code], or "Choose a language" for a code automatic translation cannot write into,
+     * such as a source-only language, so the row never names a language that is paused.
+     */
+    @Composable
+    private fun TranslationLanguageChoices.targetLabel(code: String): String =
+        if (code in codes) label(code) else stringResource(R.string.translation_choose_language)
 
     private const val DEFAULT_ROW = "default"
 }
