@@ -236,11 +236,33 @@ class ChatFolderArrivalTest {
                 ChatFolderChipModel("home", SystemFolderKind.CHATS, "", 0, unfilteredHome = true),
                 ChatFolderChipModel("work", null, "Work", 2),
             )
-        assertEquals("home", chatFolderTransitionKey(homeChips, null))
-        assertEquals("home", chatFolderTransitionKey(homeChips, "home"))
+        assertNull(chatFolderTransitionKey(homeChips, null))
+        assertNull(chatFolderTransitionKey(homeChips, "home"))
+        assertNull(chatFolderTransitionKey(emptyList(), null))
+        assertEquals("work", chatFolderTransitionKey(homeChips, "work"))
         assertEquals(0, chatFolderSelectedIndex(homeChips, null))
         assertEquals(0, chatFolderSelectedIndex(homeChips, "home"))
         assertEquals(1, chatFolderSelectedIndex(homeChips, "work"))
+    }
+
+    /** Chips loading for an unchanged unfiltered selection, as after an account switch, neither slide nor drop a tap. */
+    @Test fun lateHomeChipKeepsTheUnfilteredPageStillAndTappable() {
+        var chips by mutableStateOf(emptyList<ChatFolderChipModel>())
+        val clicks = mutableListOf<String?>()
+        mount(LayoutDirection.Ltr, onClick = { clicks.add(it) }, chips = { chips }) { null }
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.runOnIdle {
+                chips = FOLDER_CHIPS
+                Snapshot.sendApplyNotifications()
+            }
+            rule.mainClock.advanceTimeByFrame()
+            assertEquals("the unchanged page does not glide", SOURCE, samplePixel(10, 100))
+            rule.onNodeWithTag(FRAME_TAG).performTouchInput { click() }
+            rule.runOnIdle { assertEquals(listOf<String?>(null), clicks) }
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
     }
 
     /** Edge-to-edge slide offsets preserve the page gutter and pill glide interpolates bounds linearly. */
@@ -268,14 +290,9 @@ class ChatFolderArrivalTest {
     private fun mount(
         layoutDirection: LayoutDirection,
         onClick: (String?) -> Unit = {},
+        chips: () -> List<ChatFolderChipModel> = { FOLDER_CHIPS },
         folder: () -> String?,
     ) {
-        val chips =
-            listOf(
-                ChatFolderChipModel(FOLDER_A, SystemFolderKind.CHATS, "", 0, unfilteredHome = true),
-                ChatFolderChipModel(FOLDER_B, null, "Work", 0),
-                ChatFolderChipModel(FOLDER_C, null, "Friends", 0),
-            )
         rule.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
                 val current = folder()
@@ -285,7 +302,7 @@ class ChatFolderArrivalTest {
                         FOLDER_C -> THIRD
                         else -> SOURCE
                     }
-                val transition = rememberChatFolderTransition(OWNER, current, chips, allowed = true)
+                val transition = rememberChatFolderTransition(OWNER, current, chips(), allowed = true)
                 Box(Modifier.size(200.dp).testTag(FRAME_TAG)) {
                     Box(Modifier.fillMaxSize().then(transition)) {
                         Box(
@@ -319,5 +336,11 @@ class ChatFolderArrivalTest {
         const val MID_GLIDE_FRAMES = 7
         const val SETTLE_FRAMES = 24
         const val TOLERANCE = 0.001f
+        val FOLDER_CHIPS =
+            listOf(
+                ChatFolderChipModel(FOLDER_A, SystemFolderKind.CHATS, "", 0, unfilteredHome = true),
+                ChatFolderChipModel(FOLDER_B, null, "Work", 0),
+                ChatFolderChipModel(FOLDER_C, null, "Friends", 0),
+            )
     }
 }

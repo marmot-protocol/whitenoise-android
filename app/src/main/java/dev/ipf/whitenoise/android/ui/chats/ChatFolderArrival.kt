@@ -52,14 +52,14 @@ internal fun chatFolderSelectedIndex(
     }.coerceAtLeast(0)
 }
 
-/** Normalizes `null` and an explicit unfiltered home folder ID onto one stable transition key. */
+/**
+ * Normalizes an explicit unfiltered home folder ID onto `null`, the unselected key. Chips that load
+ * later for an unchanged selection therefore never start a switch or block a tap.
+ */
 internal fun chatFolderTransitionKey(
     chips: List<ChatFolderChipModel>,
     selectedFolderId: String?,
-): String? {
-    val homeId = chips.firstOrNull { it.unfilteredHome }?.folderId
-    return if (selectedFolderId == null && homeId != null) homeId else selectedFolderId
-}
+): String? = selectedFolderId?.takeUnless { id -> chips.any { it.unfilteredHome && it.folderId == id } }
 
 /** Physical horizontal slide direction (`+1` right-to-left enter, `-1` left-to-right enter), RTL-mirrored. */
 internal fun chatFolderSwitchDirection(
