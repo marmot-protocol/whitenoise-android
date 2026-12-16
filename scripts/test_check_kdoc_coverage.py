@@ -111,6 +111,33 @@ class FunctionScannerTest(unittest.TestCase):
             ('read', 2, 2, False), ('write', 3, 5, False), ('close', 6, 6, False),
         ])
 
+    def test_kotlin_member_without_body_does_not_take_the_next_default_body(self):
+        """A bodyless interface method ends at its signature even when a default implementation follows."""
+        source = (
+            'interface Session {\n'
+            '    /** Starts. */\n'
+            '    fun start()\n'
+            '\n'
+            '    fun startWithAudio() = start()\n'
+            '}\n'
+        )
+        self.assertEqual(kotlin_functions(source), [('start', 3, 3, True), ('startWithAudio', 5, 5, False)])
+
+    def test_kotlin_infix_call_at_line_end_keeps_the_right_operand(self):
+        """An expression body continues after a line that ends in an infix call such as `to`."""
+        source = (
+            'fun roster(): Pair<Set<String>, Set<String>> =\n'
+            '    members.toSet() to\n'
+            '        admins\n'
+            '            .toSet()\n'
+            '\n'
+            'fun pair() = a to b\n'
+            'fun next() = 1\n'
+        )
+        self.assertEqual(kotlin_functions(source), [
+            ('roster', 1, 4, False), ('pair', 6, 6, False), ('next', 7, 7, False),
+        ])
+
     def test_kotlin_scanner_finds_every_function_the_size_check_finds(self):
         """On a sample of tracked Kotlin files, the KDoc scanner misses no function check_oversized_growth finds."""
         try:
@@ -233,6 +260,33 @@ class GitDiffTest(unittest.TestCase):
         self.write('app/E.kt', before.replace('one()', 'two()'))
         self.commit()
         self.assertEqual(self.run_main(), 0)
+
+    def test_editing_a_default_method_does_not_count_the_bodyless_one_above(self):
+        """Editing a default implementation counts it alone, so three documented edits of four fail."""
+        documented = ''.join(f'/** d{i} */\nfun d{i}() {{\n    one()\n}}\n' for i in range(3))
+        before = documented + 'interface S {\n    /** Starts. */\n    fun start()\n\n    fun again() = start()\n}\n'
+        self.write('app/S.kt', before)
+        self.base = self.commit()
+        self.write('app/S.kt', before.replace('one()', 'two()').replace('= start()', '= start().also { }'))
+        self.commit()
+        self.assertEqual(self.run_main(), 1)
+
+    def test_editing_the_right_operand_of_an_infix_call_counts_the_local_function(self):
+        """An edit below a line ending in `to` counts the local function as well as the one around it."""
+        before = (
+            '/** Outer. */\n'
+            'fun outer() {\n'
+            '    fun roster(): Pair<Set<String>, Set<String>> =\n'
+            '        members.toSet() to\n'
+            '            admins.toSet()\n'
+            '    use(roster())\n'
+            '}\n'
+        )
+        self.write('app/P.kt', before)
+        self.base = self.commit()
+        self.write('app/P.kt', before.replace('admins.toSet()', 'admins.toList().toSet()'))
+        self.commit()
+        self.assertEqual(self.run_main(), 1)
 
     def test_deleting_a_whole_function_counts_neither_neighbour(self):
         """Deleting one of two adjacent one-line functions touches no function."""

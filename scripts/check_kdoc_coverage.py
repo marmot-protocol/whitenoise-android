@@ -19,9 +19,9 @@ import subprocess
 import sys
 
 try:
-    from scripts.check_oversized_growth import CONTINUES, OPEN_ENDS, _body, _matching, function_header, tokenize
+    from scripts.check_oversized_growth import CONTINUES, OPEN_ENDS, _matching, function_body, function_header, tokenize
 except ImportError:
-    from check_oversized_growth import CONTINUES, OPEN_ENDS, _body, _matching, function_header, tokenize
+    from check_oversized_growth import CONTINUES, OPEN_ENDS, _matching, function_body, function_header, tokenize
 
 GATE = 0.8
 LISTED = 20
@@ -175,7 +175,7 @@ def kotlin_functions(text):
         if not names or params >= len(tokens):
             continue
         params_end = _matching(tokens, params, '(', ')')
-        body = _body(tokens, params_end + 1)
+        body = function_body(tokens, params_end)
         last = body[1] if body else _header_end(tokens, params_end)
         start = _declaration_start(tokens, k)
         previous_line = tokens[start - 1].last_line if start else 0

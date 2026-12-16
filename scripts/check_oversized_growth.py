@@ -48,6 +48,13 @@ CONTINUES = {
 }
 # `<` and `>` also close type arguments (`as List<String>`), so they do not hold a body open.
 OPEN_ENDS = CONTINUES - {')', ']', '}', '<', '>'} | {'(', '[', '{', '!', 'return', 'throw'}
+# Keywords that are never the name of an infix call. The OPERANDS among them still end an operand.
+KEYWORDS = {
+    'as', 'break', 'by', 'catch', 'class', 'continue', 'do', 'else', 'false', 'finally', 'for', 'fun',
+    'if', 'in', 'interface', 'is', 'null', 'object', 'package', 'return', 'super', 'this', 'throw', 'true',
+    'try', 'typealias', 'typeof', 'val', 'var', 'when', 'where', 'while',
+}
+OPERANDS = {'false', 'null', 'super', 'this', 'true'}
 PUNCTUATION = sorted(
     ['?.', '?:', '&&', '||', '->', '::', '..<', '..', '==', '!=', '===', '!==', '<=', '>=', '+=', '!!',
      '-=', '*=', '/=', '%=', '++', '--', 'as?', '!in'],
@@ -185,6 +192,28 @@ def _matching(tokens: list[Token], start: int, open_: str, close: str) -> int:
     return len(tokens) - 1
 
 
+def _infix_call(tokens: list[Token], k: int) -> bool:
+    """True when the name at `k` calls an infix function, such as `to` in `a to b`.
+
+    Names on one line alternate between operand and infix call (`a shl b to c`), so the
+    run of plain names that ends at `k` is counted from the token before it: after an
+    operand such as `)`, a literal or `this` the run starts with a call, otherwise with
+    an operand. Kotlin allows a newline after an infix call, not before it.
+    """
+    def plain(token: Token) -> bool:
+        return (token.text[:1].isalpha() or token.text[:1] in '_`') and token.text not in KEYWORDS
+
+    if not plain(tokens[k]):
+        return False
+    first = k
+    while first and tokens[first - 1].last_line == tokens[first].line and plain(tokens[first - 1]):
+        first -= 1
+    before = tokens[first - 1].text if first and tokens[first - 1].last_line == tokens[first].line else ''
+    after_operand = bool(before) and (before in (')', ']', '}', '!!') or before in OPERANDS
+                                      or before[0] in '"\'' or before[0].isdigit())
+    return after_operand == ((k - first) % 2 == 0)
+
+
 def _expression_end(tokens: list[Token], start: int) -> int:
     """Index of the last token of the expression body that begins after `start` (the `=`)."""
     depth, k = 0, start + 1
@@ -203,6 +232,7 @@ def _expression_end(tokens: list[Token], start: int) -> int:
             and nxt.line > tokens[k].last_line
             and text not in OPEN_ENDS
             and nxt.text not in CONTINUES
+            and not _infix_call(tokens, k)
         ):
             return k
         k += 1
@@ -232,6 +262,18 @@ def _body(tokens: list[Token], after: int) -> tuple[int, int] | None:
             return None
         k += 1
     return None
+
+
+def function_body(tokens: list[Token], params_end: int) -> tuple[int, int] | None:
+    """(first, last) token indexes of the body of the function whose parameters close at `params_end`.
+
+    None for a function without a body. A declaration right after the parameter list,
+    such as the member after a bodyless interface method, does not lend it a body.
+    """
+    after = params_end + 1
+    if after < len(tokens) and tokens[after].text in DECLARATION_STARTS:
+        return None
+    return _body(tokens, after)
 
 
 def function_header(tokens: list[Token], k: int) -> tuple[list[str], int]:
@@ -326,7 +368,7 @@ def functions(source: str) -> list[Function]:
             name = names[-1] if names else None
             if name and j < len(tokens):
                 params_end = _matching(tokens, j, '(', ')')
-                body = _body(tokens, params_end + 1)
+                body = function_body(tokens, params_end)
                 if body:
                     first, last = body
                     # The body starts at `{`, or after `=` at the expression's first token.
