@@ -61,6 +61,7 @@ import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.ArrowDownward
 import dev.ipf.whitenoise.android.ui.theme.amoledSurfaceBorder
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -257,7 +258,9 @@ internal fun VoiceLibraryRow(
                     row = row,
                     onStartLoadOrPlay = {
                         val probedOnDevice = onDevice == true
-                        scope.launch {
+                        // Undispatched, a clip not yet loaded marks loading within this tap, so a second tap cannot
+                        // start a second load before the first one's coroutine is dispatched.
+                        scope.launch(start = CoroutineStart.UNDISPATCHED) {
                             val nextFile =
                                 loadOrPlayVoiceLibraryClip(
                                     context = context,

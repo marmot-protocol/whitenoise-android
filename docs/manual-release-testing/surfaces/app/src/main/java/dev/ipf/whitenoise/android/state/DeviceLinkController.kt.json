@@ -10,6 +10,14 @@
         "test_ids": [
           "SET-061"
         ]
+      },
+      {
+        "surface": "A cancelled roster read clears the refreshing mark",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/DeviceLinkController.kt",
+        "anchor": "suspend fun refreshRoster(",
+        "test_ids": [
+          "SET-105"
+        ]
       }
     ]
   },
