@@ -1,19 +1,19 @@
 package dev.ipf.whitenoise.android.state
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
-import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Coordinates off-main push-wake generation reads and the single-flight independent drain.
  *
  * Lifecycle callbacks (unlock, connectivity changes, and drain completion) execute on Main and
  * must not acquire [dev.ipf.whitenoise.android.notifications.PushTokenStore.LOCK] inline. This
- * scheduler coalesces overlapping requests, reads durable wake state through
- * [readPendingPushWakeGeneration] on [pushWakeStorageDispatcher], and drops stale results across
- * teardown, runtime or account replacement, and concurrent wake acknowledgements.
+ * scheduler coalesces overlapping requests atomically under [requestLock], reads durable wake
+ * state through [readPendingPushWakeGeneration] on [pushWakeStorageDispatcher], and drops stale
+ * results across teardown, runtime or account replacement, and concurrent wake acknowledgements.
  */
 internal class PushWakeDrainScheduler(
     private val pushWakeStorageDispatcher: CoroutineDispatcher,
@@ -26,46 +26,60 @@ internal class PushWakeDrainScheduler(
     private val pushWakeCatchUpDrainJob = NotificationJobSlot()
     private val drainScheduleJob = NotificationJobSlot()
     private val drainScheduleGuard = StalenessGuard()
-    private val pendingRequest = AtomicReference<DrainScheduleRequest?>(null)
+    private val requestLock = Any()
+    private var pendingRequest: DrainScheduleRequest? = null
+    private var maxAcknowledgedGeneration = 0L
+    private var tornDown = false
 
     /** Reports whether an independent push-wake drain is still running. */
     fun isDrainActive(): Boolean = pushWakeCatchUpDrainJob.isActive()
 
     /** Cancels in-flight schedule probes and any active drain, waiting for both to settle. */
     suspend fun cancelAndJoin() {
-        pendingRequest.set(null)
-        drainScheduleGuard.advance()
+        synchronized(requestLock) {
+            tornDown = true
+            pendingRequest = null
+            drainScheduleGuard.advance()
+        }
         drainScheduleJob.cancelAndJoin()
         pushWakeCatchUpDrainJob.cancelAndJoin()
     }
 
-    /** Invalidates any in-flight schedule read after a durable wake acknowledgement commits. */
-    fun invalidatePendingSchedule() {
-        drainScheduleGuard.advance()
+    /** Records an accepted wake acknowledgement so only reads at or below it are discarded. */
+    fun invalidatePendingScheduleForGeneration(acknowledgedGeneration: Long) {
+        if (acknowledgedGeneration <= 0L) return
+        synchronized(requestLock) {
+            if (acknowledgedGeneration > maxAcknowledgedGeneration) {
+                maxAcknowledgedGeneration = acknowledgedGeneration
+            }
+        }
     }
 
     /** Enqueues a coalesced off-main check to schedule durable backup and an independent drain. */
     fun schedule() {
         if (host.networkNotificationRecoverySuppressed) return
-        pendingRequest.set(DrainScheduleRequest.Full)
-        drainScheduleGuard.advance()
+        synchronized(requestLock) {
+            tornDown = false
+            pendingRequest = DrainScheduleRequest.Full
+            drainScheduleGuard.advance()
+        }
         startWorkerIfNeeded()
     }
 
     /** Launches one coalesced worker to evaluate retained schedule requests off-main. */
     private fun startWorkerIfNeeded() {
-        if (pendingRequest.get() == null || host.networkNotificationRecoverySuppressed) return
+        val hasPending = synchronized(requestLock) { !tornDown && pendingRequest != null }
+        if (!hasPending || host.networkNotificationRecoverySuppressed) return
         drainScheduleJob.startIfInactive {
             notificationScope
                 .launch {
                     drainScheduleRequests()
                 }.also { workerJob ->
                     workerJob.invokeOnCompletion { cause ->
-                        if (
-                            cause == null &&
-                            pendingRequest.get() != null &&
-                            !host.networkNotificationRecoverySuppressed
-                        ) {
+                        val cancelledForTeardown =
+                            cause is CancellationException || synchronized(requestLock) { tornDown }
+                        val morePending = synchronized(requestLock) { pendingRequest != null }
+                        if (!cancelledForTeardown && morePending && !host.networkNotificationRecoverySuppressed) {
                             notificationScope.launch {
                                 // Completion can run inline while the job slot lock is held.
                                 yield()
@@ -80,21 +94,33 @@ internal class PushWakeDrainScheduler(
     /** Drains coalesced requests off-main, discarding any read invalidated before resumption. */
     private suspend fun drainScheduleRequests() {
         while (true) {
-            val request = pendingRequest.getAndSet(null) ?: return
+            val (request, owner) = pollRequestAndCaptureOwner() ?: return
             if (host.networkNotificationRecoverySuppressed) return
-            processScheduleRequest(request)
+            val pendingPushWakeGeneration = readPendingPushWakeGeneration()
+            if (
+                pendingPushWakeGeneration != null &&
+                isOwnerAndGenerationCurrent(owner, pendingPushWakeGeneration) &&
+                request.shouldEvaluate(pendingPushWakeGeneration, host.validatedConnectivityRecoveryGeneration)
+            ) {
+                evaluateDrain(pendingPushWakeGeneration)
+            }
         }
     }
 
-    /** Reads durable wake state off-main for one request and evaluates if ownership stayed current. */
-    private suspend fun processScheduleRequest(request: DrainScheduleRequest) {
-        val owner = captureOwner()
-        val pendingPushWakeGeneration = readPendingPushWakeGeneration() ?: return
-        if (!isOwnerCurrent(owner)) return
-        if (request.shouldEvaluate(pendingPushWakeGeneration, host.validatedConnectivityRecoveryGeneration)) {
-            evaluateDrain(pendingPushWakeGeneration)
+    /** Atomically dequeues the pending request and captures its matching guard and owner state. */
+    private fun pollRequestAndCaptureOwner(): Pair<DrainScheduleRequest, DrainScheduleOwner>? =
+        synchronized(requestLock) {
+            val request = pendingRequest ?: return@synchronized null
+            pendingRequest = null
+            request to
+                DrainScheduleOwner(
+                    scheduleGeneration = drainScheduleGuard.capture(),
+                    acknowledgedGeneration = maxAcknowledgedGeneration,
+                    runtimeGeneration = host.runtimeGeneration,
+                    activeAccountRef = host.activeAccountRef,
+                    recoveryGeneration = host.notificationRuntimeRecoveryGeneration(),
+                )
         }
-    }
 
     /** Starts push-wake catch-up only when network recovery does not own the receiver. */
     private fun evaluateDrain(pendingPushWakeGeneration: Long) {
@@ -127,7 +153,9 @@ internal class PushWakeDrainScheduler(
                     }
                 }.also { drainJob ->
                     drainJob.invokeOnCompletion { cause ->
-                        if (cause == null && !host.networkNotificationRecoverySuppressed) {
+                        val cancelledForTeardown =
+                            cause is CancellationException || synchronized(requestLock) { tornDown }
+                        if (!cancelledForTeardown && !host.networkNotificationRecoverySuppressed) {
                             enqueueAfterDrainFollowUp(
                                 completedPushWakeGeneration = pendingPushWakeGeneration,
                                 completedNetworkGeneration = networkGeneration,
@@ -148,8 +176,11 @@ internal class PushWakeDrainScheduler(
                 completedPushWakeGeneration = completedPushWakeGeneration,
                 completedNetworkGeneration = completedNetworkGeneration,
             )
-        pendingRequest.updateAndGet { current ->
-            if (current === DrainScheduleRequest.Full) current else followUp
+        synchronized(requestLock) {
+            if (tornDown) return
+            if (pendingRequest !== DrainScheduleRequest.Full) {
+                pendingRequest = followUp
+            }
         }
         notificationScope.launch {
             // Completion can run inline while the job slot lock is held.
@@ -158,24 +189,26 @@ internal class PushWakeDrainScheduler(
         }
     }
 
-    /** Captures runtime, account, recovery, and schedule epochs before suspending off-main. */
-    private fun captureOwner(): DrainScheduleOwner =
-        DrainScheduleOwner(
-            scheduleGeneration = drainScheduleGuard.capture(),
-            runtimeGeneration = host.runtimeGeneration,
-            activeAccountRef = host.activeAccountRef,
-            recoveryGeneration = host.notificationRuntimeRecoveryGeneration(),
-        )
-
-    /** Confirms no newer request, acknowledgement, teardown, or account/runtime switch occurred. */
-    private fun isOwnerCurrent(owner: DrainScheduleOwner): Boolean =
-        drainScheduleGuard.isCurrent(owner.scheduleGeneration) &&
+    /** Confirms owner epochs stayed current and the read generation was not acknowledged mid-flight. */
+    private fun isOwnerAndGenerationCurrent(
+        owner: DrainScheduleOwner,
+        pendingPushWakeGeneration: Long,
+    ): Boolean {
+        val currentAcknowledged = synchronized(requestLock) { maxAcknowledgedGeneration }
+        val acknowledgedDuringRead =
+            pendingPushWakeGeneration != 0L &&
+                currentAcknowledged > owner.acknowledgedGeneration &&
+                pendingPushWakeGeneration <= currentAcknowledged
+        return !acknowledgedDuringRead &&
+            drainScheduleGuard.isCurrent(owner.scheduleGeneration) &&
             host.runtimeGeneration == owner.runtimeGeneration &&
             host.activeAccountRef == owner.activeAccountRef &&
             host.notificationRuntimeRecoveryAllowed(owner.recoveryGeneration)
+    }
 
     private data class DrainScheduleOwner(
         val scheduleGeneration: Long,
+        val acknowledgedGeneration: Long,
         val runtimeGeneration: Int,
         val activeAccountRef: String?,
         val recoveryGeneration: Long,

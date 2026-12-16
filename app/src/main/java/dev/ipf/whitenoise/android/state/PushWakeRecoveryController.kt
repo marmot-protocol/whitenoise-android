@@ -531,7 +531,7 @@ internal class PushWakeRecoveryController(
                     false
                 } else {
                     if (cleared) {
-                        drainScheduler.invalidatePendingSchedule()
+                        drainScheduler.invalidatePendingScheduleForGeneration(pendingGeneration)
                         appStateDebug { "pending push wake catch-up drained" }
                     } else {
                         appStateDebug { "newer pending push wake catch-up remains queued" }

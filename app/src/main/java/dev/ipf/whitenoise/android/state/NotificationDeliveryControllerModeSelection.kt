@@ -219,8 +219,12 @@ private suspend fun NotificationDeliveryController.configureNativeDeliveryForAcc
     if (!ownsNotificationDeliveryMode(owner)) return false
     previous[account] = settings
     val desiredNative = settings.localNotificationsEnabled
-    val blocked = account in pushTokenStore.pendingNativePushOff() || account in pushTokenStore.pendingClears()
-    if (desiredNative && blocked) return false
+    val blocked =
+        desiredNative &&
+            withContext(pushWakeStorageDispatcher) {
+                account in pushTokenStore.pendingNativePushOff() || account in pushTokenStore.pendingClears()
+            }
+    if (!ownsNotificationDeliveryMode(owner) || blocked) return false
     val updated =
         if (settings.nativePushEnabled == desiredNative) {
             settings
