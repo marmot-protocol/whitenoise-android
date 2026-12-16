@@ -220,11 +220,13 @@ internal data class AppUnlockSessionState(
             )
         }
 
+    /** Completes the unlock session without a foreground-return window. */
     fun terminate(
         sessionId: Long,
         hostId: Long,
     ): AppUnlockSessionState? = complete(sessionId, hostId, foregroundReturnExpiresAtElapsedRealtime = null)
 
+    /** Whether the foreground-return window is still open at [nowElapsedRealtime]. */
     fun foregroundReturnIsValid(nowElapsedRealtime: Long): Boolean =
         foregroundReturnExpiresAtElapsedRealtime?.let {
             nowElapsedRealtime <= it

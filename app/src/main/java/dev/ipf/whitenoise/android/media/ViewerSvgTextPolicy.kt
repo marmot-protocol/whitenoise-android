@@ -54,6 +54,7 @@ internal object ViewerSvgTextPolicy {
         require(value.removeSuffix("%").isFiniteIn(0.0..limit))
     }
 
+    /** Whether the text parses to a finite number inside [range]. */
     private fun String.isFiniteIn(range: ClosedFloatingPointRange<Double>): Boolean =
         toDoubleOrNull()?.let {
             it.isFinite() && it in range

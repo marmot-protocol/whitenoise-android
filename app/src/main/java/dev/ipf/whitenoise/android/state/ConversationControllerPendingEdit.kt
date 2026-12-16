@@ -77,6 +77,7 @@ suspend fun ConversationController.editMessage(
     }
 }
 
+/** Shows the edit failure, naming a message that can no longer be edited. */
 private fun ConversationController.presentEditFailure(
     throwable: Throwable,
     notEditable: Boolean,
@@ -216,6 +217,7 @@ private suspend fun ConversationController.performPendingEdit(
     }
 }
 
+/** The optimistic edit overlay owned by [intent], if any. */
 private fun ConversationController.optimisticEditEntry(intent: DurablePendingEditIntent) =
     optimisticEdits.entries.firstOrNull { it.value.durableIntent == intent }
 

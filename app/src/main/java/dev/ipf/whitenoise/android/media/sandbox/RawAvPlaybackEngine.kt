@@ -396,6 +396,7 @@ internal class RawAvPlaybackEngine(
             prepare()
             notifyChanged()
         }
+        // Enables the route-loss receiver during playback.
         focus.started()
         signal.trySend(Unit)
         return true
@@ -438,6 +439,7 @@ internal class RawAvPlaybackEngine(
         synchronized(lock) {
             if (refusal != null && current() && activation == expectedActivation) failPlaybackLocked(refusal)
         }
+        // Requests removal of the route-loss receiver through the focus helper.
         focus.paused()
         if (!retainFocus || refusal != null) releaseFocus(false)
         signal.trySend(Unit)
@@ -591,7 +593,9 @@ internal class RawAvPlaybackEngine(
         }
     }
 
-    /** Applies normalized gain with current ducking; commits it only after device acceptance. */
+    /**
+     * Applies normalized gain with current ducking; commits it only after device acceptance.
+     */
     fun setVolume(value: Float): Boolean {
         require(value.isFinite() && value in 0f..1f)
         return applyOutputControlLocked({ renderer.volume(effectiveGain(vol = value)) }) {
@@ -600,6 +604,7 @@ internal class RawAvPlaybackEngine(
         }
     }
 
+    /** Applies an output change for the current generation, failing playback on refusal and committing otherwise. */
     private inline fun applyOutputControlLocked(
         apply: () -> RawOutputFailure?,
         commit: () -> Unit,
@@ -616,6 +621,7 @@ internal class RawAvPlaybackEngine(
             }
         }
 
+    /** Output gain for [vol], lowered while ducked. */
     private fun effectiveGain(
         vol: Float = volume,
         isDucked: Boolean = ducked,
@@ -940,7 +946,9 @@ internal class RawAvPlaybackEngine(
         }
     }
 
-    /** Applies temporary output gain and commits ducking state only after device acceptance. */
+    /**
+     * Applies temporary output gain and commits ducking state only after device acceptance.
+     */
     private fun applyDucking(value: Boolean): Boolean =
         applyOutputControlLocked({ renderer.volume(effectiveGain(isDucked = value)) }) {
             ducked = value
@@ -965,6 +973,7 @@ internal class RawAvPlaybackEngine(
     /** Releases retired focus on Main only while the registry has no replacement active owner. */
     private fun releaseRetiredFocus() = runOnMain { owners.withNoActive { if (handlesFocus) focus.release() } }
 
+    /** Runs [action] now on the main thread, or posts it there. */
     private fun runOnMain(action: () -> Unit) {
         if (Looper.myLooper() == Looper.getMainLooper()) action() else main.post(action)
     }

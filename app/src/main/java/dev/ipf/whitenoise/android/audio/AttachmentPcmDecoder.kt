@@ -216,6 +216,7 @@ private class AttachmentPcmBuffer(
         ready.add(AttachmentPcmChunk(bytes, TARGET_SAMPLE_RATE_HZ, 1))
     }
 
+    /** Returns the completed chunks and clears them. */
     private fun takeCompleted(): List<AttachmentPcmChunk> = (completed ?: emptyList()).also { completed = null }
 }
 

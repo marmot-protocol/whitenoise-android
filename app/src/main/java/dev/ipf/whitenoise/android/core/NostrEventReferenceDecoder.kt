@@ -53,6 +53,7 @@ private fun decodeEventPayload(reference: String): Pair<String, List<Int>>? =
 @Suppress("MaxLineLength")
 private fun decodeEventPointer(payload: List<Int>): NostrEventReference.Event? = NostrTlvCodec.parse(payload)?.let(::decodeEventFields)
 
+/** Decodes nevent TLV fields, or null when the event ID is missing or an author or kind field is malformed. */
 private fun decodeEventFields(fields: Map<Int, List<List<Int>>>): NostrEventReference.Event? {
     val id = NostrTlvCodec.unique(fields, TLV_SPECIAL, HASH_BYTES)?.toHexString()
     val authorValid = NostrTlvCodec.optionalFieldIsValid(fields, TLV_AUTHOR, HASH_BYTES)
@@ -74,6 +75,7 @@ private fun decodeEventFields(fields: Map<Int, List<List<Int>>>): NostrEventRefe
         }
 }
 
+/** Decodes an naddr payload into an address reference, or null when it is malformed. */
 private fun decodeAddressPointer(payload: List<Int>): NostrEventReference.Address? =
     NostrTlvCodec.parse(payload)?.let { fields ->
         val identifier =
@@ -164,12 +166,14 @@ internal typealias NostrTlvFields = Map<Int, List<List<Int>>>
 
 /** Strict bounded-field extraction for NIP-19 TLV payloads. */
 internal object NostrTlvCodec {
+    /** The single value of [type] in [payload], optionally of exactly [size] bytes, or null. */
     fun unique(
         payload: List<Int>,
         type: Int,
         size: Int? = null,
     ): List<Int>? = parse(payload)?.let { fields -> unique(fields, type, size) }
 
+    /** Parses [payload] into TLV values grouped by type, or null when a record runs past the end. */
     fun parse(payload: List<Int>): NostrTlvFields? {
         var offset = 0
         var valid = true
@@ -195,12 +199,14 @@ internal object NostrTlvCodec {
         return fields.takeIf { valid }
     }
 
+    /** The single value of [type], optionally of exactly [size] bytes, or null when absent, repeated or mis-sized. */
     fun unique(
         fields: NostrTlvFields,
         type: Int,
         size: Int? = null,
     ): List<Int>? = fields[type]?.singleOrNull()?.takeIf { size == null || it.size == size }
 
+    /** Whether an optional [type] field is absent or appears once with exactly [size] bytes. */
     fun optionalFieldIsValid(
         fields: NostrTlvFields,
         type: Int,

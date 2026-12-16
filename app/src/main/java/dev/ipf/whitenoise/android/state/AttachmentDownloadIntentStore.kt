@@ -194,6 +194,7 @@ internal class AttachmentDownloadIntentStore(
             commitInstallerHandoff(PersistedInstallerHandoff(request, AttachmentOpenIntentClaim.Fresh))
         }
 
+    /** Whether this handoff is an install-permission recovery this process still tracks. */
     private fun PersistedInstallerHandoff.isActivePermissionRecovery(): Boolean =
         phase == AttachmentOpenIntentClaim.InstallPermissionRecovery &&
             requestToken(request.transfer) in ACTIVE_INSTALLER_PERMISSION_HANDOFFS
@@ -355,6 +356,7 @@ internal class AttachmentDownloadIntentStore(
     /** Atomically fences repeated/late viewer dispatch before the external launch. */
     fun consumeOpenIntent(request: AttachmentOpenRequest): Boolean = consumeIdentity(OPEN_IDENTITIES, request)
 
+    /** Removes [request]'s token from the set at [key], returning true when it was present and removed. */
     private fun consumeIdentity(
         key: String,
         request: AttachmentOpenRequest,

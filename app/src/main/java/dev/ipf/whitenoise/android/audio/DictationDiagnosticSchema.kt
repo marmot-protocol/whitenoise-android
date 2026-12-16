@@ -417,6 +417,7 @@ internal fun ConversationDictationState.diagnosticPhase(): String =
 internal class DictationDiagnosticLifecycle {
     private var originVisible: Boolean? = null
 
+    /** Logs a change in whether the dictation target is visible, and forgets the last value outside a session. */
     fun originVisibility(
         controller: () -> ConversationDictationController,
         visible: (ConversationDictationTarget) -> Boolean,
@@ -436,6 +437,7 @@ internal class DictationDiagnosticLifecycle {
         }
     }
 
+    /** Logs the app returning to the foreground during a diagnostic session. */
     fun foreground(controller: () -> ConversationDictationController) {
         if (DictationDiagnostics.activeSession != 0L) {
             conversationDictationDiagnostic(

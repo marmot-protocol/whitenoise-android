@@ -446,6 +446,7 @@ private fun decodeReference(json: JSONObject): MediaAttachmentReferenceFfi {
     )
 }
 
+/** The string at [key], or null when the value is JSON null. */
 private fun JSONObject.optNullableString(key: String): String? = if (isNull(key)) null else getString(key)
 
 /** True while [accountRef] can still own one side of a forwarding operation. */

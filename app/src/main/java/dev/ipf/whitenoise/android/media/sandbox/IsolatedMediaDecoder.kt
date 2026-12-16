@@ -193,12 +193,14 @@ internal object IsolatedMediaDecoder {
         return MediaFileDecoder { file, edge -> safely { bound.decode(file, edge) } }
     }
 
+    /** Probes [file] in the decoder process, or null when the transport is missing or fails. */
     fun probe(
         file: File,
         edge: Int = 1280,
         poster: Boolean = true,
     ): MediaProbe? = safely { mediaTransport?.probe(file, edge, poster) }
 
+    /** Reads [file]'s waveform in the decoder process, or null on failure. */
     fun waveform(file: File): FloatArray? = safely { mediaTransport?.waveform(file) }
 
     /** Probe message-authenticated or draft-owned media from the declared input domain. */
@@ -264,11 +266,13 @@ internal object IsolatedMediaDecoder {
                 ?.let { mediaTransport?.probeUriAt(resolver, uri, it, edge, playbackColors = true) }
         }
 
+    /** Debug only: sends a hanging decode to exercise the watchdog. */
     internal fun exerciseWatchdogForTest() {
         check(BuildConfig.DEBUG)
         safely { it.decode(byteArrayOf(1), 1, false, MediaDecodePolicy.DEBUG_HANG) }
     }
 
+    /** Debug only: requests a malformed reply of [mode] to exercise reply validation. */
     internal fun exerciseMalformedReplyForTest(mode: Int): Bitmap? {
         check(BuildConfig.DEBUG && mode in 1..MediaDecodePolicy.DEBUG_REPLY_KINDS)
         return safely { it.decode(byteArrayOf(1), mode, false, MediaDecodePolicy.DEBUG_BAD_REPLY) }
@@ -347,7 +351,11 @@ internal object IsolatedMediaDecoder {
             IsolatedAnimationSession.createGroup(it, bytes, edge, demand)
         }
 
-    /** Routes isolated transports to a fresh [IsolatedAnimationSession] and other transports to their own decode. */
+    /**
+     * Routes isolated transports to a fresh [IsolatedAnimationSession] and other transports to their own animation
+     * decode, collapsing typed startup faults to null while admission-busy faults still escape.
+     * [preserveStartupFaults] keeps typed startup faults for the group playback owner.
+     */
     private fun decodeAnimation(
         bytes: ByteArray,
         edge: Int,
@@ -358,6 +366,7 @@ internal object IsolatedMediaDecoder {
             if (transport.isIsolatedLane()) installedContext?.let(createIsolated) else transport.animation(bytes, edge)
         }
 
+    /** Whether the transport decodes in the isolated process. */
     private fun MediaDecodeTransport?.isIsolatedLane(): Boolean =
         this is IsolatedMediaTransport ||
             this is ReusableMediaTransport

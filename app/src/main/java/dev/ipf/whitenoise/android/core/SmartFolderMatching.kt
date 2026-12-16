@@ -72,16 +72,19 @@ private fun smartFolderCondition(
     return if (condition.mode == FolderMode.NONE) truth.inverted() else truth
 }
 
+/** Whether the chat has unread messages, or null without a projection. */
 private fun folderUnread(item: ChatListItem): Boolean? =
     item.projection?.let {
         it.hasUnread || it.manuallyMarkedUnread || it.unreadCount > 0uL
     }
 
+/** Whether the chat has unread mentions, or null without a projection. */
 private fun folderMentions(item: ChatListItem): Boolean? =
     item.projection?.let {
         it.unreadMention || it.unreadMentionCount > 0uL
     }
 
+/** True when the chat's latest message is still sending, otherwise null. */
 private fun folderPendingSend(item: ChatListItem): Boolean? =
     true.takeIf {
         item.projectedDeliveryIndicator() == OutgoingMessageIndicator.Sending
@@ -120,6 +123,7 @@ private fun folderKind(
             if (mode == FolderMode.DIRECT) it == ChatConversationKindFfi.DIRECT else it == ChatConversationKindFfi.GROUP
         }
 
+/** Whether the chat's members match the condition's participants, or null when the mode does not apply. */
 private fun folderParticipants(
     condition: SmartFolderFilter.Condition,
     item: ChatListItem,

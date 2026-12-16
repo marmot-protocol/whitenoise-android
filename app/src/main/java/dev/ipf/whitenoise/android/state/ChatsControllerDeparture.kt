@@ -470,6 +470,7 @@ internal suspend fun ChatsController.confirmChatListDeparture(
     return confirmed
 }
 
+/** Tells the user the leave was not confirmed and the history was kept. */
 private fun ChatsController.presentLeaveUnconfirmed() {
     appState.presentTransient(R.string.toast_leave_not_confirmed_history_kept, kind = TransientNoticeKind.Information)
 }

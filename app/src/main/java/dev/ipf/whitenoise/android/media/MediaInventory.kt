@@ -68,6 +68,7 @@ object MediaInventory {
     private val recordCache = lruCache<RecordInventory>()
     private val recordUrlCache = lruCache<List<UrlEntry>>()
 
+    /** An access-ordered map that evicts its eldest entry past the record cache limit. */
     private fun <V> lruCache(): LinkedHashMap<RecordCacheKey, V> =
         object : LinkedHashMap<RecordCacheKey, V>(RECORD_CACHE_MAX_ENTRIES + 1, RECORD_CACHE_LOAD_FACTOR, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<RecordCacheKey, V>?): Boolean {
@@ -76,6 +77,7 @@ object MediaInventory {
             }
         }
 
+    /** Drops the cached per-record inventories and URL lists. */
     fun clear() {
         synchronized(recordCache) { recordCache.clear() }
         synchronized(recordUrlCache) { recordUrlCache.clear() }
@@ -114,6 +116,7 @@ object MediaInventory {
             IMAGE_URL_EXTENSION.containsMatchIn(path)
     }
 
+    /** Builds the media and URL inventory for [records], adding projected attachments by message ID. */
     fun build(
         records: List<AppMessageRecordFfi>,
         projectedMediaByMessageId: Map<String, List<MediaAttachmentReferenceFfi>> = emptyMap(),
@@ -136,8 +139,10 @@ object MediaInventory {
         )
     }
 
+    /** The URLs in [records], read through the per-record caches. */
     fun urls(records: List<AppMessageRecordFfi>): List<UrlEntry> = records.flatMap(::cachedRecordUrls)
 
+    /** The inventory for [record], built and cached on a miss. */
     private fun cachedRecordInventory(record: AppMessageRecordFfi): RecordInventory {
         val key = RecordCacheKey(record.messageIdHex, record.recordedAt, record.receivedAt)
         synchronized(recordCache) { recordCache[key]?.let { return it } }
@@ -150,6 +155,7 @@ object MediaInventory {
         return computed
     }
 
+    /** The URLs in [record], read from either cache or built and cached on a miss. */
     private fun cachedRecordUrls(record: AppMessageRecordFfi): List<UrlEntry> {
         val key = RecordCacheKey(record.messageIdHex, record.recordedAt, record.receivedAt)
         synchronized(recordCache) { recordCache[key]?.let { return it.urls } }
@@ -159,6 +165,7 @@ object MediaInventory {
         return computed
     }
 
+    /** Builds [record]'s body inventory and adds its [attachmentReferences]. */
     private fun buildRecordInventory(
         record: AppMessageRecordFfi,
         attachmentReferences: List<MediaAttachmentReferenceFfi>,
@@ -171,6 +178,7 @@ object MediaInventory {
         return RecordInventory(media, body.urls)
     }
 
+    /** Builds the inline images and URLs found in [record]'s content. */
     private fun buildRecordBodyInventory(record: AppMessageRecordFfi): RecordInventory {
         val media = ArrayList<MediaEntry>()
         val urls = ArrayList<UrlEntry>()
@@ -206,7 +214,8 @@ object MediaInventory {
     // at metadata-fetch time, not here — listing a URL is harmless.
     private fun collectHttpUrls(document: MarkdownDocumentFfi): List<String> {
         val out = ArrayList<String>()
-        // Backstop below the depth caps: untrusted nesting must never crash the process.
+        // Backstop below the depth caps: untrusted nesting must never crash the
+        // process, even if a walker arm is later missed.
         try {
             markdownVisibleSiblings(document.blocks).forEach { collectFromBlock(it, out, depth = 0) }
         } catch (_: StackOverflowError) {
@@ -215,6 +224,7 @@ object MediaInventory {
         return out
     }
 
+    /** Collects URLs from [block] into [out], stopping past the markdown depth limit. */
     private fun collectFromBlock(
         block: MarkdownBlockFfi,
         out: MutableList<String>,
@@ -240,12 +250,14 @@ object MediaInventory {
         }
     }
 
+    /** Collects media from the visible siblings of [inlines]. */
     private fun collectInlines(
         inlines: List<MarkdownInlineFfi>,
         out: MutableList<String>,
         depth: Int,
     ) = markdownVisibleSiblings(inlines).forEach { collectFromInline(it, out, depth) }
 
+    /** Collects URLs from [inline] into [out], stopping past the inline depth limit. */
     private fun collectFromInline(
         inline: MarkdownInlineFfi,
         out: MutableList<String>,

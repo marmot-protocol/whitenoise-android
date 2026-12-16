@@ -494,6 +494,7 @@ private fun appendOpenedDocstring(
     return close
 }
 
+/** Appends a delimited token's marker segment and its body, which runs to the line end when unclosed. */
 @Suppress("LongParameterList")
 private fun appendOpenedDelimited(
     line: String,

@@ -100,6 +100,7 @@ internal fun buildMentionVisualText(
     for (range in ranges) {
         transformed.append(text, sourceOffset, range.first)
         val transformedStart = transformed.length
+        // mentionChipRanges only matches lowercase `@npub1[ac-hj-np-z02-9]+`, so `npub` is already lowercase.
         val npub = text.substring(range.first + 1, range.last + 1)
         transformed.append(formatMentionChipDisplayLabel(npub, candidatesByNpub[npub]?.displayName))
         transformedRanges.add(MentionComposer.ChipVisualRange(range, transformedStart until transformed.length))

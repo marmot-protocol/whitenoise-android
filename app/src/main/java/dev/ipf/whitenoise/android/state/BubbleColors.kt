@@ -46,6 +46,7 @@ internal enum class BubbleSide {
 internal object ActionColorPreferences {
     internal const val PREFIX = "action_color:"
 
+    /** Reads the account's action color for [theme], or null when unset. */
     fun readColor(
         preferences: SharedPreferences,
         accountRef: String?,
@@ -59,6 +60,7 @@ internal object ActionColorPreferences {
         }
     }
 
+    /** Stores the account's action color for [theme], or clears it for null. */
     fun writeColor(
         preferences: SharedPreferences,
         accountRef: String?,
@@ -115,6 +117,7 @@ internal fun Long.isBlueFreeAccentVisible(): Boolean =
     this and BLUE_CHANNEL_MASK == 0L &&
         contrastRatio(this, OPAQUE_BLACK_ARGB) >= WCAG_NON_TEXT_CONTRAST
 
+/** Black or the blue-free light text color, whichever reads on [backgroundArgb] without blue, or null. */
 internal fun readableBlueFreeTextArgb(backgroundArgb: Long): Long? =
     normalizeOpaqueArgb(backgroundArgb)?.withoutBlueChannel()?.let {
         pickReadableTextArgb(it, BLUE_FREE_LIGHT_TEXT_ARGB)
@@ -173,11 +176,13 @@ private val GOLDEN_BUBBLE_COLOR_PRESETS =
 
 internal fun tonalBubbleColorPresets(): List<Long> = GOLDEN_BUBBLE_COLOR_PRESETS
 
+/** Black or white, whichever reads on [backgroundArgb], or null when neither meets contrast. */
 internal fun readableTextArgb(backgroundArgb: Long): Long? =
     normalizeOpaqueArgb(backgroundArgb)?.let {
         pickReadableTextArgb(it, OPAQUE_WHITE_ARGB)
     }
 
+/** Picks black or [lightTextArgb] for readable text on [background], or null when neither meets WCAG AA. */
 private fun pickReadableTextArgb(
     background: Long,
     lightTextArgb: Long,

@@ -83,8 +83,10 @@ private class AndroidConversationDictationAudioCaptureDevice(
     override val initialized: Boolean get() = recorder.state == AudioRecord.STATE_INITIALIZED
     override val recording: Boolean get() = recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING
 
+    /** Begins native microphone recording after the owner has checked device initialization. */
     override fun start() = recorder.startRecording()
 
+    /** Reads PCM16, optionally waiting for samples; completion drains only immediately available audio. */
     override fun read(
         target: ShortArray,
         waitForSamples: Boolean,
@@ -96,8 +98,10 @@ private class AndroidConversationDictationAudioCaptureDevice(
             if (waitForSamples) AudioRecord.READ_BLOCKING else AudioRecord.READ_NON_BLOCKING,
         )
 
+    /** Stops acquiring microphone samples without acknowledging any buffered audio. */
     override fun stop() = recorder.stop()
 
+    /** Releases native recorder resources after capture stops or initialization fails. */
     override fun release() = recorder.release()
 }
 

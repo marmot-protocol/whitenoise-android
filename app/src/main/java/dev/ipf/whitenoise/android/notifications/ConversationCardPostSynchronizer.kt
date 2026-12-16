@@ -223,6 +223,7 @@ internal object ConversationCardPostSynchronizer {
         val dismissals: StalenessGuard = StalenessGuard(),
         val shows: StalenessGuard = StalenessGuard(),
     ) {
+        /** Counts one more active show, overall and for [scope]. */
         fun increment(scope: ConversationCardScope) {
             activeShows += 1
             activeScopes[scope] = activeScopes.getOrDefault(scope, 0) + 1
@@ -408,6 +409,7 @@ internal object ConversationCardPostedRegistry {
     )
 }
 
+/** Whether an untracked card may be revised: only when allowed, and never for a revision this process wrote. */
 private fun allowsUntrackedCardRevision(
     untrackedPreviousProcessAllowed: Boolean,
     processRevisionPrefix: String,

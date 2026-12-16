@@ -228,6 +228,7 @@ class VoiceRecordingController internal constructor(
         }
     }
 
+    /** Releases the recorder, focus and microphone lease after a take fails to start. */
     private suspend fun cleanupFailedStart(r: VoiceRecordingSession) {
         releaseRecorderAfterStartFailure(r)
         recorder = null
@@ -549,6 +550,7 @@ class VoiceRecordingController internal constructor(
         hold.update(deltaX, deltaY, cancelThresholdPx, lockThresholdPx)
     }
 
+    /** Cancels a start still in flight and releases the lease directly when no start job owns it. */
     private fun cancelPendingStart(releaseLease: () -> Unit) {
         invalidatePendingStart()
         isRecording = false
@@ -558,6 +560,7 @@ class VoiceRecordingController internal constructor(
         if (pendingStart == null) releaseLease() else pendingStart.cancel()
     }
 
+    /** Clears the active take and its ticker without touching focus or the lease. */
     private fun detachActiveCapture() {
         recorder = null
         tickJob?.cancel()

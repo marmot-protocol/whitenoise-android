@@ -29,6 +29,7 @@ import dev.ipf.whitenoise.android.notifications.notificationReplyCommitProbe as 
 private const val NOTIFICATION_REPLY_SEND_WINDOW_POLL_MILLIS = 25L
 private const val REPLY_LOG_GROUP_LENGTH = 8
 
+/** Whether a notification reply names an account, a group and a well-formed message ID. */
 private fun isValidNotificationTarget(
     accountRef: String,
     groupIdHex: String,

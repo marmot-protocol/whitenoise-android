@@ -152,6 +152,8 @@ class DraftStore internal constructor(
         groupIdHex: String,
         value: TextFieldValue,
     ) = mutateLocked {
+        // Keep persistence writes inside the same lock as the cache mutation so
+        // set/clear cannot interleave between the in-memory and backing-store updates.
         val k = key(accountRef, groupIdHex)
         if (value.text.isBlank()) {
             val state = retainedDraftStateLocked(k)
@@ -168,6 +170,10 @@ class DraftStore internal constructor(
 
         val state = stateForLocked(k)
         var changed = false
+        // Stamp the empty→non-empty transition — the moment drafting began —
+        // or a restored draft with no stamp yet (a v1/legacy blob), so
+        // editing a persisted draft still promotes its chat. Editing an
+        // already-stamped draft leaves the stamp and sort order untouched.
         if (state.value == null || draftedAtSeconds[k] == null) {
             draftedAtSeconds[k] = nowSeconds()
             authoritativeDraftedAtSeconds[k] = draftedAtSeconds.getValue(k)
@@ -340,7 +346,11 @@ class DraftStore internal constructor(
         sortOrderChanged
     }
 
-    /** Appends [incoming] to an existing draft with a newline separator. Blank [incoming] is a no-op. */
+    /**
+     * Appends [incoming] to an existing draft with a newline separator. Blank
+     * [incoming] is a no-op. Used by inbound share staging — never overwrites
+     * an existing composer draft.
+     */
     fun mergeText(
         accountRef: String,
         groupIdHex: String,
@@ -379,10 +389,12 @@ class DraftStore internal constructor(
             sortOrderChanged
         }
 
+    /** Runs [block] under the lock and notifies sort-order listeners outside it when [block] returns true. */
     private inline fun mutateLocked(block: () -> Boolean) {
         if (synchronized(lock, block)) onDraftSortOrderChanged?.invoke()
     }
 
+    /** Publishes and persists [encoded] for [k] when it differs from the current value. */
     private fun writeStateLocked(
         k: String,
         state: MutableState<String?>,

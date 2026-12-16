@@ -446,10 +446,12 @@ internal class AttachmentDownloadGate(
         if (waiter.demand == 0L || position < 0) automatic.addLast(waiter) else automatic.add(position, waiter)
     }
 
+    /** Returns [waiter]'s permit if it holds one. */
     private fun release(waiter: Waiter) {
         synchronized(lock) { if (waiter.ownsPermit) releaseLocked(waiter) }
     }
 
+    /** Returns [waiter]'s permit and admits the next waiters that fit. */
     private fun releaseLocked(waiter: Waiter) {
         waiter.ownsPermit = false
         activePermits -= 1

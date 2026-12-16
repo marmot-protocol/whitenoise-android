@@ -86,6 +86,7 @@ private fun findAttachmentProvider(context: Context): SpeechProviderInstallation
     return checkNotNull(choice.offlineInstallation)
 }
 
+/** Transcribes [file] through [provider] over a pipe and returns the recognized text. */
 @Suppress("ThrowsCount") // Every preparation or Binder failure terminates the complete descriptor lifetime.
 private suspend fun recognizeAttachment(
     context: Context,
@@ -361,6 +362,7 @@ private class AttachmentResultListener(
         fail(failure)
     }
 
+    /** Fails the transcription with [failure] unless this reader has retired. */
     private fun fail(failure: AttachmentSpeechFailure) {
         if (!retired) terminal.completeExceptionally(AttachmentSpeechException(failure))
     }

@@ -95,6 +95,7 @@ internal fun ConversationDictationController.probeCallerAudioSupport(
     if (pendingCallerAudioProbeId == probeId) readinessHandle = handle else handle.cancel()
 }
 
+/** Enters the provider-check state for [target] and reports the readiness phase. */
 private fun ConversationDictationController.beginProviderCheck(
     sessionId: Long,
     target: ConversationDictationTarget,

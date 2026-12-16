@@ -284,8 +284,6 @@
     <ID>SuspendFunSwallowedCancellation:TtsAutoReadContinuation.kt:TtsAutoReadContinuation$catch (_: Exception) { withContext(scope.coroutineContext + NonCancellable) { stopForGap(run) } }</ID>
     <!-- SuspendFunSwallowedCancellation / RESULT_HANDOFF (6): The outcome, cancellation included, is captured on purpose and delivered to the owner that rethrows or settles it. -->
     <ID>SuspendFunSwallowedCancellation:AvatarImageLoader.kt:AvatarImageLoader$runCatching</ID>
-    <ID>SuspendFunSwallowedCancellation:BoundedInitialRead.kt:SingleFlightBoundedInitialResourceRead$catch (throwable: Throwable) { Result.failure(throwable) }</ID>
-    <ID>SuspendFunSwallowedCancellation:BoundedInitialRead.kt:SingleFlightBoundedInitialSnapshotRead$catch (throwable: Throwable) { Result.failure(throwable) }</ID>
     <ID>SuspendFunSwallowedCancellation:BoundedInitialRead.kt:catch (cancel: java.util.concurrent.CancellationException) { withContext(NonCancellable) { abandonHandoff() } throw cancel }</ID>
     <ID>SuspendFunSwallowedCancellation:BoundedInitialRead.kt:catch (throwable: Throwable) { Result.failure(throwable) }</ID>
     <ID>SuspendFunSwallowedCancellation:NotificationDeliveryControllerPushClears.kt:runCatching</ID>

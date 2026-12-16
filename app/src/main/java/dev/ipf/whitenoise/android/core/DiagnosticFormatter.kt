@@ -51,7 +51,11 @@ object DiagnosticFormatter {
                 "${tag(event.accountLabel, event.accountIdHex)} group state " +
                     IdentityFormatter.short(event.groupIdHex)
             is MarmotEventFfi.MessageReceived -> {
-                // Never embed decrypted message text — kind + length preserves e2e confidentiality.
+                // Diagnostic entries render live on the Diagnostics screen and
+                // are captured by screen recorders, screenshots, and logcat.
+                // Never embed decrypted message text here — the kind + length
+                // is enough to debug delivery without breaking the e2e
+                // confidentiality contract.
                 val msg = event.received.message
                 val prefix = tag(event.received.accountLabel, event.received.accountIdHex)
                 "$prefix msg from ${identity.publicIdentity(msg.sender)} kind=${msg.kind} len=${msg.plaintext.length}"
@@ -64,11 +68,17 @@ object DiagnosticFormatter {
             is MarmotEventFfi.GroupEvent -> "${tag(event.accountLabel, event.accountIdHex)} group event"
             is MarmotEventFfi.GroupChangeSuperseded -> "${tag(event.accountLabel, event.accountIdHex)} group event"
             is MarmotEventFfi.AccountError ->
+                // The FFI error string is not guaranteed content-free; scrub
+                // common secret shapes before truncating so a path that ever
+                // interpolates a relay URL, token, key, or decrypted content
+                // can't leak it in full through this screen-capturable surface.
                 "${tag(event.accountLabel, event.accountIdHex)} error: ${redactError(event.message)}"
             is MarmotEventFfi.EpochStallEscalated ->
+                // hex group id only — epoch and arm count carry no content.
                 "${tag(event.accountLabel, event.accountIdHex)} epoch stall escalated in " +
                     "${IdentityFormatter.short(event.groupIdHex)} epoch=${event.stalledEpoch} arms=${event.arms}"
             is MarmotEventFfi.WelcomeDeliveryPending ->
+                // Recipient is a public identity; group id stays shortened hex.
                 "${tag(event.accountLabel, event.accountIdHex)} welcome pending for " +
                     "${identity.publicIdentity(event.recipientHex)} in group " +
                     IdentityFormatter.short(event.groupIdHex)
@@ -77,8 +87,11 @@ object DiagnosticFormatter {
             is MarmotEventFfi.InviteDeliveryChanged ->
                 "${tag(event.accountLabel, event.accountIdHex)} invite delivery changed"
             is MarmotEventFfi.HistoryNoticesChanged ->
+                // Notices carry no relay, message or key identities; the list
+                // itself is re-read from the runtime, never copied here.
                 "${tag(event.accountLabel, event.accountIdHex)} history notices changed"
             is MarmotEventFfi.LinkedDevicesChanged ->
+                // The device list is re-read from the runtime, never copied here.
                 "${tag(event.accountLabel, event.accountIdHex)} linked devices changed"
             is MarmotEventFfi.KeyPackageRefreshOverdueChanged ->
                 "${tag(event.accountLabel, event.accountIdHex)} key package refresh overdue changed"
@@ -322,6 +335,7 @@ object DiagnosticFormatter {
     private const val MAX_CAUSE_DEPTH = 8
 }
 
+/** Stable diagnostic code for an MDK busy or queue-full error, or null for other errors. */
 private fun marmotBusyCode(error: MarmotKitException?): String? =
     when (error) {
         is MarmotKitException.AccountWorkerBusy -> "ACCOUNT_WORKER_BUSY"

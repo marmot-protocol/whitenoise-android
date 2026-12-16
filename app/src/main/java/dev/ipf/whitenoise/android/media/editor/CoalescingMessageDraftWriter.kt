@@ -30,6 +30,7 @@ internal class CoalescingMessageDraftWriter(
     private val mergeLocks = mutableMapOf<Key, Mutex>()
     private val hydrationBlockedGenerations = mutableMapOf<Key, MessageDraftGeneration>()
 
+    /** Accepts [content] as the newest draft for the conversation and returns its generation. */
     fun submit(
         accountRef: String,
         groupIdHex: String,
@@ -62,6 +63,7 @@ internal class CoalescingMessageDraftWriter(
                 ?.let { recordAcceptedLocked(Key(accountRef, groupIdHex), content, it) }
         }
 
+    /** Unblocks hydration for [key] and queues the accepted [content] at [generation]. */
     private fun recordAcceptedLocked(
         key: Key,
         content: String,
@@ -417,6 +419,7 @@ internal class CoalescingMessageDraftWriter(
         }
     }
 
+    /** Ends a drain pass when [generation] still owns [state], and reports whether it did. */
     private fun finishDrainPassLocked(
         key: Key,
         state: Pending,
@@ -507,6 +510,7 @@ private fun mergeCompletion(
     )
 }
 
+/** Appends [incoming] on a new line after [existing], or returns [incoming] when [existing] is blank. */
 internal fun mergeDraftText(
     existing: String,
     incoming: String,

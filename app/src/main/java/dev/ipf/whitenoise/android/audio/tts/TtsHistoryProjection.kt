@@ -146,32 +146,3 @@ internal suspend fun TtsController.installRenderedSeekWithinTimeout(
     }
 
 private const val RENDERED_SEEK_INSTALL_TIMEOUT_MS = 5_000L
-
-/** Which side of the loaded read-aloud window a history request extends. */
-enum class TtsHistoryDirection {
-    Older,
-    Newer,
-}
-
-internal const val TTS_HISTORY_WINDOW_MAX_MESSAGES = 60
-
-/** Pure merge of a loaded history page into the bounded read-aloud window. */
-internal object TtsHistoryWindow {
-    fun merge(
-        existing: List<TtsQueuedMessage>,
-        incoming: List<TtsQueuedMessage>,
-        direction: TtsHistoryDirection,
-        targetMessageIdHex: String,
-        maxMessages: Int = TTS_HISTORY_WINDOW_MAX_MESSAGES,
-    ): List<TtsQueuedMessage> {
-        val seen = existing.mapNotNullTo(hashSetOf()) { it.messageIdHex.takeIf(String::isNotEmpty) }
-        val deduped = incoming.filter { it.messageIdHex.isNotEmpty() && seen.add(it.messageIdHex) }
-        val combined = if (direction == TtsHistoryDirection.Older) deduped + existing else existing + deduped
-        val targetIndex = combined.indexOfFirst { it.messageIdHex == targetMessageIdHex }
-        return when {
-            combined.size <= maxMessages || targetIndex < 0 -> combined
-            direction == TtsHistoryDirection.Older -> combined.take(maxOf(maxMessages, targetIndex + 1))
-            else -> combined.takeLast(maxOf(maxMessages, combined.size - targetIndex))
-        }
-    }
-}

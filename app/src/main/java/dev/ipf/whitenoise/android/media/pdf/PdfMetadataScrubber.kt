@@ -47,13 +47,16 @@ internal object PdfMetadataScrubber {
             else -> bytes.copyOf().takeIf { scrub(it) is PdfMetadataResult.Scrubbed }
         }
 
+    /** Reports which metadata fields can be removed from [bytes]. */
     internal fun inspect(bytes: PdfBytes): PdfMetadataResult =
         runPlanned(bytes) {
             PdfMetadataResult.Removable(it.fields.toSet())
         }
 
+    /** Removes the planned metadata from [bytes] and verifies the result. */
     internal fun scrub(bytes: PdfBytes): PdfMetadataResult = runPlanned(bytes) { applyVerified(bytes, it) }
 
+    /** Plans metadata removal and passes non-empty edits to [onEdits]; refusals and clean files return directly. */
     private inline fun runPlanned(
         bytes: PdfBytes,
         onEdits: (PdfMetadataPlan) -> PdfMetadataResult,

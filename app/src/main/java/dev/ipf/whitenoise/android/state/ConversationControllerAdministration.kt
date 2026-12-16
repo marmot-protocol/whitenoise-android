@@ -86,6 +86,12 @@ internal fun ConversationController.presentInviteFailure(
     refs: List<String>,
 ): Boolean {
     if (isDuplicateSignatureKeyError(throwable.message.orEmpty())) {
+        // MLS rejected the add commit because the proposed member
+        // already holds a seat (or their signing key collides with
+        // an existing member's). The UI pre-checks membership, but a
+        // race or key collision can still land here — surface plain
+        // language with the resolved name instead of the raw
+        // CreateCommitError(ProposalValidationError(...)) enum (#899).
         val name = duplicateSignatureKeyDisplayName(refs, appState::displayName)
         recordMutationFailure(
             R.string.toast_couldnt_add_members,

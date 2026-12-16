@@ -222,6 +222,7 @@ internal class AndroidConversationDictationPlatform(
             }
         } ?: false
 
+    /** Resolves the speech provider once per session and returns it, or null when none is usable. */
     private fun preparedProvider(): ConversationDictationProviderChoice? {
         if (!providerPrepared) prepareProviderSelection()
         return sessionProvider

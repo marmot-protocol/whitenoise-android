@@ -86,6 +86,7 @@ private class PreparationTraversal(
 
     private val resumeUnit: Int get() = if (runIndex == cursor?.runIndex) cursor.unitIndex else 0
 
+    /** The prepared message built from the sentences emitted so far. */
     private fun message() =
         PreparedSpeechMessage(
             request.messageIdHex,
@@ -154,6 +155,7 @@ private class PreparationTraversal(
         }
     }
 
+    /** Emits the longest grapheme-safe prefix of [sentence] that fits the budget and continues with the rest. */
     private fun splitWithinBudget(
         sentence: PreparedSentence,
         nextCursor: (remainder: PreparedSentence, boundary: Int) -> SpeechPreparationCursor,
@@ -403,6 +405,7 @@ private fun buildTableRow(
     return builder.build()
 }
 
+/** Narrates [runs] as one inline group, then appends [suffix]. */
 private fun NarrationBuilder.appendInlineGroup(
     runs: List<SpeechSourceRun>,
     context: SpeechContext,

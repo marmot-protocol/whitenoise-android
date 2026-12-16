@@ -106,36 +106,11 @@ internal fun ConversationDictationController.ownsDurableSession(
         state.sessionId == sessionId &&
         notificationSessionToken == sessionToken
 
-/** What a conversation's dictation is doing, as shown outside the conversation. */
-internal enum class ConversationDictationActivity {
-    Listening,
-    Transcribing,
-}
-
-/** Passive chat-list status: whether this conversation is capturing speech or turning it into text. */
-internal fun ConversationDictationController.chatListActivity(
-    accountRef: String,
-    groupIdHex: String,
-): ConversationDictationActivity? =
-    if (!isOwnedBy(accountRef, groupIdHex)) {
-        null
-    } else {
-        when (state) {
-            is ConversationDictationState.Starting,
-            is ConversationDictationState.Listening,
-            is ConversationDictationState.Processing,
-            ->
-                when {
-                    captureInProgress -> ConversationDictationActivity.Listening
-                    deliveryInProgress -> null
-                    else -> ConversationDictationActivity.Transcribing
-                }
-            is ConversationDictationState.ProviderActivityActive -> ConversationDictationActivity.Listening
-            else -> null
-        }
-    }
-
-/** Measures the interval from the first accepted Paste or Send until the transcript is ready. */
+/**
+ * Measures the interval from the first accepted Paste or Send until the transcript is ready.
+ *
+ * Holds durations and counts only, never transcript text. Main-thread confined like the controller.
+ */
 internal class ConversationDictationFinishTiming {
     private var tapAt: Long? = null
     private var captureClosedAt: Long? = null
@@ -145,14 +120,17 @@ internal class ConversationDictationFinishTiming {
     private var settleWaitMillis = 0L
     private var lastResultSample: Long? = null
 
+    /** Keeps the first accepted completion action; a later replacement choice does not restart the clock. */
     fun tap(now: Long) {
         if (tapAt == null) tapAt = now
     }
 
+    /** Records when capture closed, once per timed tap. */
     fun captureClosed(now: Long) {
         if (tapAt != null && captureClosedAt == null) captureClosedAt = now
     }
 
+    /** Records an accepted result; [lastSampleExclusive] is the end of its caller-audio chunk, if any. */
     fun result(
         now: Long,
         lastSampleExclusive: Long?,
@@ -161,18 +139,22 @@ internal class ConversationDictationFinishTiming {
         if (tapAt != null) lastResultAt = now
     }
 
+    /** Counts a recognition generation for the timed tap. */
     fun generationStarted() {
         if (tapAt != null) generations += 1
     }
 
+    /** Counts a retry for the timed tap. */
     fun retryScheduled() {
         if (tapAt != null) retries += 1
     }
 
+    /** Adds [delayMillis] to the timed tap's settle wait. */
     fun settleWait(delayMillis: Long) {
         if (tapAt != null) settleWaitMillis += delayMillis
     }
 
+    /** Returns the content-free diagnostic once per tap, or null when no completion action was timed. */
     fun transcriptReady(
         now: Long,
         mode: ConversationDictationDeliveryMode,
@@ -196,6 +178,7 @@ internal class ConversationDictationFinishTiming {
         return line
     }
 
+    /** Clears the timing for the next tap. */
     fun reset() {
         tapAt = null
         captureClosedAt = null

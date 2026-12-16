@@ -48,6 +48,7 @@ internal data class ProfileGroupPickerState(
     }
 }
 
+/** Groups the active account is in and the target is not. */
 internal fun profileAddableGroupsState(
     items: Iterable<ChatListItem>,
     targetAccountIdHex: String,
@@ -63,6 +64,7 @@ internal fun profileAddableGroupsState(
         snapshot.containsAccount(active) && !snapshot.containsAccount(target)
     }
 
+/** Groups both accounts are in where the target is not yet an admin. */
 internal fun profilePromotableGroupsState(
     items: Iterable<ChatListItem>,
     targetAccountIdHex: String,
@@ -80,6 +82,10 @@ internal fun profilePromotableGroupsState(
             !GroupProjector.isAdminRef(item.group, target)
     }
 
+/**
+ * Builds the picker state from the non-DM groups the active account administers that [eligible] accepts for the
+ * target, with groups still missing a member snapshot reported as loading or failed.
+ */
 private fun buildProfileGroupPickerState(
     items: Iterable<ChatListItem>,
     targetAccountIdHex: String,
@@ -112,7 +118,11 @@ private fun buildProfileGroupPickerState(
     return ProfileGroupPickerState(groups, pendingGroupIds, loadState)
 }
 
-/** Outcome of inviting one profile to several groups. */
+/**
+ * How inviting one profile to several groups went: of [attempted] groups, [failures] failed and in [waited] the user
+ * chose to wait on a group-change question, so those groups were not invited either. [acceptances] holds MDK's
+ * acceptance of each remaining group's invite commit, so a queued or unconfirmed commit is never reported as sending.
+ */
 internal data class ProfileGroupInviteOutcome(
     val attempted: Int,
     val failures: Int,

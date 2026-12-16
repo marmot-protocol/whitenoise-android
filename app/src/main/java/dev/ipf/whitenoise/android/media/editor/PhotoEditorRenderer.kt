@@ -241,6 +241,7 @@ internal class PhotoEditorRenderer(
     /** The render dispatcher, declaring [domain] as the worker domain on whichever thread decodes. */
     private fun renderContext(domain: MediaTrustDomain) = renderDispatcher + MediaTrustScope.element(domain)
 
+    /** Checks that [sourceBytes] is a static, supported image within the size limits and reads its info. */
     @Suppress("CyclomaticComplexMethod") // Fail-closed source validation is intentionally centralized.
     private fun inspectNow(sourceBytes: ByteArray): PhotoEditorInspectResult {
         fun fail(reason: PhotoEditorSourceFailure) = PhotoEditorInspectResult.Failure(reason)
@@ -326,6 +327,7 @@ internal class PhotoEditorRenderer(
         }
     }
 
+    /** The matrix that maps decoded pixels into the output for [geometry] and the optional [region]. */
     private fun photoMatrix(
         decodedWidth: Int,
         decodedHeight: Int,
@@ -355,6 +357,7 @@ internal class PhotoEditorRenderer(
         }
     }
 
+    /** Draws the recipe's strokes onto [outputCanvas]. */
     @Suppress("LongMethod", "NestedBlockDepth") // Tile nesting bounds peak memory for large edited images.
     private suspend fun renderMarks(
         outputCanvas: Canvas,
@@ -527,4 +530,5 @@ private fun recipeMeetsMinimumCrop(
         recipe.crop.height * orientedSize.height >= minimumPixels
 }
 
+/** The editor memory budget: a third of the heap, capped at 128 MiB. */
 private fun defaultEditorMemoryBudgetBytes(): Long = min(128L * 1024L * 1024L, Runtime.getRuntime().maxMemory() / 3L)

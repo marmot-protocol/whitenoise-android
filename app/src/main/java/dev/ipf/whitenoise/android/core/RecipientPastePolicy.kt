@@ -110,6 +110,7 @@ internal object RecipientPastePolicy {
         }
     }
 
+    /** Whether the text embeds a hex public key or an acceptable NIP-05 address. */
     private fun String.containsHexOrNip05(): Boolean =
         embeddedHexPublicKey.containsMatchIn(this) ||
             possibleNip05Token.findAll(this).any { ProfileFieldValidation.isAcceptableNip05(it.value) }

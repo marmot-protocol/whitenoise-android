@@ -69,6 +69,8 @@ internal class BufferPdfBytes(
 }
 
 internal const val BYTE_MASK = 0xFF
+
+// Reads allowed per input byte while walking; honest files need about two, hostile ones are cut off early.
 private const val READS_PER_BYTE = 16L
 private const val BASE_READS = 1L shl 20
 private const val MAX_READS = 384L * 1024 * 1024

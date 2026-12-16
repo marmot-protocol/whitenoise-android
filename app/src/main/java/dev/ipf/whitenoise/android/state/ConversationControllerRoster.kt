@@ -128,6 +128,7 @@ private suspend fun ConversationController.readAndApplyMembers(
     }
 }
 
+/** Mirrors applied group details and members into the chat list. */
 private fun ConversationController.publishAppliedGroupDetailsToChatList(
     account: String,
     applied: AppliedGroupDetails,

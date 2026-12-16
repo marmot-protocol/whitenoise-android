@@ -43,6 +43,7 @@ internal class ConversationForegroundRecord(
         if (stoppedStartId == startId) stoppedStartId = null
     }
 
+    /** The foreground service notification: voice first, then dictation, then the connection card. */
     fun foregroundNotification(): Notification =
         voice.notification
             ?: dictation.notificationOrNull()
@@ -226,6 +227,7 @@ internal class ConversationForegroundRecord(
         finishCaptureRelease(startId, satisfyStartDeadline)
     }
 
+    /** Restores the connection card when one is held, otherwise stops the foreground service. */
     private fun finishCaptureRelease(
         startId: Int,
         satisfyStartDeadline: Boolean,

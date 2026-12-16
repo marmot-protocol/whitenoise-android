@@ -533,6 +533,7 @@ internal class PendingAmberReconnectSelection {
         val certificatePin: String,
     )
 
+    /** Remembers the signer package and certificate pin chosen for [account]. */
     fun remember(
         account: String,
         signerPackage: String,
@@ -541,6 +542,7 @@ internal class PendingAmberReconnectSelection {
         selected = Selected(account, signerPackage, certificatePin)
     }
 
+    /** The remembered signer for [account] while its certificate verifies; forgets it when the check fails. */
     fun matching(
         account: String,
         verifyCertificate: (signerPackage: String, expectedPin: String) -> Boolean,
@@ -554,6 +556,7 @@ internal class PendingAmberReconnectSelection {
         }
     }
 
+    /** Forgets the remembered signer. */
     fun clear() {
         selected = null
     }

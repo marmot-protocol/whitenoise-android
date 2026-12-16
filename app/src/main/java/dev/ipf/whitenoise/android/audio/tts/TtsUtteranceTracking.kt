@@ -119,6 +119,7 @@ internal class TtsUtteranceTracking {
     }
 }
 
+/** Prefix shared by every utterance identifier issued by [TtsPlaybackQueue]. */
 private const val UTTERANCE_ID_PREFIX = "whitenoise.tts."
 private const val MAX_DECIMAL_DIGIT = 9
 private const val DECIMAL_BASE_LONG = 10L
@@ -129,7 +130,11 @@ internal fun formatTtsUtteranceId(
     index: Int,
 ): String = "$UTTERANCE_ID_PREFIX$generation.$index"
 
-/** Parses `whitenoise.tts.<generation>.<index>` without regex allocation on hot `onRangeStart` callbacks. */
+/**
+ * Parses `whitenoise.tts.<generation>.<index>` without regex allocation on hot `onRangeStart`
+ * callbacks, returning the chunk index only when it matches [expectedGeneration] and falls in
+ * `0 until chunkCount`.
+ */
 internal fun parseTtsUtteranceIndex(
     utteranceId: String?,
     expectedGeneration: Long,
@@ -148,6 +153,7 @@ internal fun parseTtsUtteranceIndex(
     return parsed
 }
 
+/** Parses a non-negative ASCII decimal [Long] from `[start, end)`, or null on invalid or overflowing input. */
 private fun parseAsciiLong(
     text: String,
     start: Int,

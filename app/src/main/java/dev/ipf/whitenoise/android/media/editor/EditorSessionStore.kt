@@ -34,6 +34,7 @@ internal class EditorSessionStore(
     private var loaded = false
     private var sessions = linkedMapOf<String, EditorAttachmentSession>()
 
+    /** The committed session for the attachment when its digest matches [attachmentDigest]. */
     fun committed(
         accountRef: String,
         groupIdHex: String,
@@ -50,6 +51,7 @@ internal class EditorSessionStore(
         return put(session.copy(updatedAtMs = nowMs()))
     }
 
+    /** Promotes the pending session whose digest matches [committedDigest] to committed, or returns null. */
     fun promote(
         accountRef: String,
         groupIdHex: String,
@@ -67,6 +69,7 @@ internal class EditorSessionStore(
             commitLocked((sessions - pendingKey) + (committedKey to committed))?.let { committed }
         }
 
+    /** Removes the attachment's pending session, reporting whether one was removed. */
     fun discardPending(
         accountRef: String,
         groupIdHex: String,
@@ -78,6 +81,7 @@ internal class EditorSessionStore(
             commitLocked(sessions - key) != null
         }
 
+    /** Removes both sessions for the attachment and returns the committed one, else the pending one. */
     fun remove(
         accountRef: String,
         groupIdHex: String,
@@ -122,11 +126,13 @@ internal class EditorSessionStore(
             sessions.values.mapTo(linkedSetOf()) { it.sourceLeaseId }
         }
 
+    /** The account, group and attachment keys of every session, or null when sessions cannot be read. */
     fun attachmentKeys(): Set<Triple<String, String, String>>? =
         withLoaded(null) {
             sessions.values.mapTo(linkedSetOf()) { Triple(it.accountRef, it.groupIdHex, it.attachmentId) }
         }
 
+    /** How many sessions reference each source lease, or null when sessions cannot be read. */
     fun sourceLeaseReferenceCounts(): Map<String, Int>? =
         withLoaded(null) {
             sessions.values.groupingBy { it.sourceLeaseId }.eachCount()
@@ -147,6 +153,7 @@ internal class EditorSessionStore(
         }
     }
 
+    /** Stores [session] when it fits the size limit, reporting whether the write succeeded. */
     private fun put(session: EditorAttachmentSession): Boolean =
         withLoaded(false) {
             if (encode(session).toByteArray(Charsets.UTF_8).size > maxSerializedBytes) return false
@@ -154,11 +161,13 @@ internal class EditorSessionStore(
             commitLocked(sessions + (key to session)) != null
         }
 
+    /** Runs [block] under the lock once sessions are loaded, or returns [fallback] when they cannot be read. */
     private inline fun <T> withLoaded(
         fallback: T,
         block: () -> T,
     ): T = synchronized(lock) { if (ensureLoadedLocked()) block() else fallback }
 
+    /** Persists [updated] and adopts it in memory, or returns null when the write fails. */
     private fun commitLocked(updated: Map<String, EditorAttachmentSession>): Unit? =
         if (persistLocked(updated)) {
             sessions = LinkedHashMap(updated)

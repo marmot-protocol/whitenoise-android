@@ -81,7 +81,7 @@ internal suspend fun ConversationController.uploadFileBackedRetained(
     startedAtMs: Long,
 ): MediaUploadResultFfi {
     if (retained.isDraftStored) return uploadDraftStoredRetained(account, key, tempId, retained, startedAtMs)
-    return withStagedFileUpload(retained.attachments, retained.caption) { request ->
+    return withStagedFileUpload({ retained.attachments }, retained.caption) { request ->
         mediaFileUploader?.invoke(account, group.groupIdHex, request, retained::attachTransferCancel)
             ?: uploadComposerSend(account, key, tempId, retained, startedAtMs) {
                 retained.boundedTransfer { control ->
@@ -100,8 +100,12 @@ internal suspend fun ConversationController.uploadFileBackedRetained(
     }
 }
 
+/**
+ * Reads the file-backed upload limits, then resolves [attachments] and runs [block] with the staged request. The
+ * attachments resolve after the limits read so a send discarded during that read no longer sees released copies.
+ */
 private suspend fun <T> ConversationController.withStagedFileUpload(
-    attachments: List<PendingAttachment>,
+    attachments: () -> List<PendingAttachment>,
     caption: String?,
     block: suspend (MediaFileUploadRequestFfi) -> T,
 ): T {
@@ -110,7 +114,7 @@ private suspend fun <T> ConversationController.withStagedFileUpload(
             "file-backed upload limits unavailable"
         }
     val stagingDirectory = uploadSourcesDirectory(appState.appContext.cacheDir)
-    return withFileUploadRequest(attachments, caption, stagingDirectory, batchCiphertextBytes, block)
+    return withFileUploadRequest(attachments(), caption, stagingDirectory, batchCiphertextBytes, block)
 }
 
 /**
@@ -191,7 +195,7 @@ private suspend fun ConversationController.uploadOwnedDraftCopies(
     startedAtMs: Long,
 ): MediaUploadResultFfi {
     val upload = DraftFilesUpload(retained.attachments, retained.caption)
-    return withStagedFileUpload(retained.ownedUploadAttachments(), retained.caption) { request ->
+    return withStagedFileUpload(retained::ownedUploadAttachments, retained.caption) { request ->
         uploadOutsideCommitLock(
             account,
             key,

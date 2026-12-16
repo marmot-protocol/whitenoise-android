@@ -59,6 +59,7 @@ internal class NotificationNetworkRecoveryPerformanceTraces {
         }
     }
 
+    /** Drops every per-generation record whose generation matches [predicate]. */
     private fun prune(predicate: (Long) -> Boolean) {
         traces.keys.removeAll(predicate)
         recordedPhases.keys.removeAll(predicate)
@@ -546,6 +547,7 @@ internal class NotificationNetworkRecoveryCoordinator(
         attempt: Int,
     ): NotificationNetworkRecoveryOutcome {
         onRecoveryAttemptStarted(generation)
+        // Activates the generation trace before recording its next retry attempt.
         diagnostics.attemptStarted(generation, attempt)
         return RecoveryTrace.networkRecoveryAttempt {
             runNotificationReconnectOnNetworkRestore(

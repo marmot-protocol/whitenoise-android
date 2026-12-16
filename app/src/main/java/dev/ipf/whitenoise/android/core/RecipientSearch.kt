@@ -309,6 +309,7 @@ object RecipientSearch {
 
 private const val ASCII_UPPER_BOUND = 0x80
 
+/** The set trimmed and lowercased with the root locale. */
 private fun Set<String>.normalizedSet(): Set<String> =
     if (isEmpty()) {
         emptySet()
@@ -316,6 +317,7 @@ private fun Set<String>.normalizedSet(): Set<String> =
         mapTo(HashSet(size * 2)) { it.trim().lowercase(Locale.ROOT) }
     }
 
+/** Whether every character in [value] is ASCII. */
 private fun isAsciiText(value: String): Boolean = value.all { it.code < ASCII_UPPER_BOUND }
 
 private fun matchesKeySignal(
@@ -329,7 +331,12 @@ private fun matchesKeySignal(
     return index.keyLabels.any { it.contains(needle) } || keyPrefixMatches || engineKeyHit
 }
 
-/** Overlays private, account-scoped nicknames without discarding public profile aliases used for matching. */
+/**
+ * Overlays private, account-scoped nicknames without discarding the public profile aliases used for matching.
+ *
+ * Applying this after every streamed directory publication prevents a late public-profile row from replacing
+ * a newer local label, while [RecipientSearch.browse] can still match the public profile aliases.
+ */
 fun withLocalRecipientDisplayNames(
     candidates: List<RecipientSearch.Candidate>,
     localNickname: (String) -> String?,
@@ -338,53 +345,3 @@ fun withLocalRecipientDisplayNames(
         val nickname = ProfileSanitizer.displayName(localNickname(candidate.accountIdHex))
         if (nickname == null || nickname == candidate.displayName) candidate else candidate.copy(displayName = nickname)
     }
-
-/** Shared presentation ranking for the people pickers (composer mentions, recipient browsing, Transfer admin). */
-internal object PeoplePickerRanking {
-    enum class Tier {
-        ExactName,
-        NamePrefix,
-        NameSubstring,
-        OtherMatch,
-        KeyOnly,
-    }
-
-    fun nameTier(
-        needle: String,
-        names: Collection<String>,
-        usernames: Collection<String> = emptyList(),
-        matchUsernameSubstrings: Boolean = true,
-        ignoreCase: Boolean = false,
-    ): Tier? {
-        if (needle.isEmpty()) return null
-        return when {
-            names.any { it.equals(needle, ignoreCase) } -> Tier.ExactName
-            names.any { it.startsWith(needle, ignoreCase) } || usernames.any { it.startsWith(needle, ignoreCase) } ->
-                Tier.NamePrefix
-            names.any { it.contains(needle, ignoreCase) } ||
-                (matchUsernameSubstrings && usernames.any { it.contains(needle, ignoreCase) }) ->
-                Tier.NameSubstring
-            else -> null
-        }
-    }
-
-    fun isKeyLabel(
-        label: String,
-        npub: String,
-        accountIdHex: String,
-    ): Boolean =
-        isPublicKeyLabel(label, npub) ||
-            (accountIdHex.isNotEmpty() && label.trim().equals(accountIdHex, ignoreCase = true))
-
-    fun <T> ranked(
-        items: List<T>,
-        tierOf: (T) -> Tier?,
-    ): List<T> {
-        val buckets = Array(Tier.entries.size) { ArrayList<T>() }
-        for (item in items) {
-            val tier = tierOf(item) ?: continue
-            buckets[tier.ordinal].add(item)
-        }
-        return buckets.flatMap { it }
-    }
-}

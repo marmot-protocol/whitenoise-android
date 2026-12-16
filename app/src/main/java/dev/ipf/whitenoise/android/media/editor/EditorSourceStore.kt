@@ -148,13 +148,16 @@ internal class EditorSourceStore(
         }
     }
 
+    /** The payload for a known lease, or null. */
     fun bytes(leaseId: String): ByteArray? =
         withLoaded(null) {
             if (leaseId !in leases) null else payloads.get(leaseId)
         }
 
+    /** The lease record for [leaseId], or null. */
     fun lease(leaseId: String): EditorSourceLease? = withLoaded(null) { leases[leaseId] }
 
+    /** Adds a reference to the lease, or returns null when the lease or payload is missing or the write fails. */
     fun retain(leaseId: String): EditorSourceLease? =
         withLoaded(null) {
             val current = leases[leaseId]?.takeIf { payloads.contains(leaseId) } ?: return null
@@ -164,6 +167,7 @@ internal class EditorSourceStore(
             retained
         }
 
+    /** Drops a reference to the lease and deletes it at zero; false when it is missing or the write fails. */
     fun release(leaseId: String): Boolean =
         withLoaded(false) {
             val current = leases[leaseId] ?: return false
@@ -197,6 +201,7 @@ internal class EditorSourceStore(
             stale.size
         }
 
+    /** Runs [block] under the lock once records are loaded, or returns [fallback] when they cannot be read. */
     private inline fun <T> withLoaded(
         fallback: T,
         block: () -> T,

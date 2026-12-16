@@ -74,27 +74,3 @@ internal class CapabilityFallbackServiceRequests {
         return invalidated
     }
 }
-
-/** Explains whether this build and device can register for native push. */
-internal enum class NativePushCapability {
-    MissingPushServerConfiguration,
-    GooglePlayServicesUnavailable,
-    FirebaseUnavailable,
-    Available,
-    ;
-
-    val isAvailable: Boolean get() = this == Available
-}
-
-/** Resolves native-push prerequisites in dependency order so the first actionable failure is stable. */
-internal fun nativePushCapability(
-    pushServerConfigured: Boolean,
-    googlePlayServicesAvailable: Boolean,
-    firebaseInitialized: Boolean,
-): NativePushCapability =
-    when {
-        !pushServerConfigured -> NativePushCapability.MissingPushServerConfiguration
-        !googlePlayServicesAvailable -> NativePushCapability.GooglePlayServicesUnavailable
-        !firebaseInitialized -> NativePushCapability.FirebaseUnavailable
-        else -> NativePushCapability.Available
-    }

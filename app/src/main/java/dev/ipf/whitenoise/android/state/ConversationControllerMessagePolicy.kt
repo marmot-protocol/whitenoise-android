@@ -89,6 +89,10 @@ internal class OptimisticSendCancelledException : Exception("Optimistic send can
 
 internal const val MAX_CANCELLED_SEND_TOMBSTONES = 64
 
+/**
+ * Whether a text [ConversationController.send] can commit an optimistic record.
+ * This must stay aligned with the UI's input-clearing decision (issue #264).
+ */
 internal fun canAcceptTextSend(
     accountRef: String?,
     trimmed: String,
@@ -113,6 +117,8 @@ internal fun canAcceptTextSend(
         )
 
 /**
+ * Shared membership gate for optimistic work that the engine later validates.
+ *
  * Reactions use the same seed-safe membership window as text sends. The
  * authoritative engine still validates the mutation and rolls back the
  * optimistic reaction if the cached membership has become stale.

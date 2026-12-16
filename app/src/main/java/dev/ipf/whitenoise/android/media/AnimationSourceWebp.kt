@@ -189,6 +189,7 @@ private class WebpStillImage(
         return accepted
     }
 
+    /** Whether a metadata chunk may appear at this position and [fourCc] is not a structural chunk. */
     private fun acceptMetadata(fourCc: Int): Boolean {
         val positionAllowed = complete || !(alphaSeen || imageMustLead)
         return positionAllowed && fourCc !in WEBP_STRUCTURE_CHUNKS
@@ -338,5 +339,7 @@ private val FOURCC_VP8L = fourCc("VP8L")
 private val FOURCC_ALPH = fourCc("ALPH")
 private val FOURCC_ANIM = fourCc("ANIM")
 private val FOURCC_ANMF = fourCc("ANMF")
+
+/** Chunks that add images, frames or format headers and so cannot appear as extra metadata. */
 private val WEBP_STRUCTURE_CHUNKS =
     setOf(FOURCC_VP8X, FOURCC_ANIM, FOURCC_ANMF, FOURCC_ALPH, FOURCC_VP8, FOURCC_VP8L)

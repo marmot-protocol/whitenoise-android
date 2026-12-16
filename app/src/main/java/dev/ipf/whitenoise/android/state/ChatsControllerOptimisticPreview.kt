@@ -496,6 +496,10 @@ internal fun ChatsController.applyReservedOptimisticSentPreview(
     return activitySequence?.let { publishOptimisticEntry(rowKey, state, preview, it) } != null
 }
 
+/**
+ * Returns the optimistic preview state for [rowKey], creating it from the current row, or null without a row or
+ * account.
+ */
 private fun ChatsController.getOrCreateOptimisticState(rowKey: String): OptimisticChatListPreviewState? {
     val row = chatRowsByGroup[rowKey].takeIf { accountRef != null } ?: return null
     return optimisticChatListPreviewByGroup.getOrPut(rowKey) {
@@ -506,6 +510,7 @@ private fun ChatsController.getOrCreateOptimisticState(rowKey: String): Optimist
     }
 }
 
+/** Records [preview] as an optimistic entry, clearing a matching failed fallback, and republishes the row. */
 private fun ChatsController.publishOptimisticEntry(
     rowKey: String,
     state: OptimisticChatListPreviewState,
@@ -520,6 +525,7 @@ private fun ChatsController.publishOptimisticEntry(
     scheduleRecompute()
 }
 
+/** Puts [key] and evicts the oldest entries past the activity-sequence history limit. */
 private fun <K, V> MutableMap<K, V>.putBounded(
     key: K,
     value: V,

@@ -340,10 +340,12 @@ internal class ConversationDictationController internal constructor(
                 else -> null
             }
 
+    /** Whether caller audio still holds unsent audio, or [default] when the platform cannot answer. */
     internal fun callerAudioHasPendingOr(default: Boolean): Boolean =
         runCatching(platform::callerAudioHasPending)
             .getOrDefault(default)
 
+    /** Whether the dictation target can still accept text, treating a failed check as unavailable. */
     private fun targetAvailableOrFalse(
         accountRef: String,
         groupIdHex: String,

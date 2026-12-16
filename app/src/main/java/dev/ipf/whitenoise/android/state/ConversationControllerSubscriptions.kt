@@ -278,6 +278,7 @@ private suspend fun ConversationController.runConversationSubscriptionIteration(
     }
 }
 
+/** Marks the conversation unavailable after [account] was removed from the group. */
 private fun ConversationController.markEvictedConversationUnavailable(account: String) {
     discardInitialTimelineSeedForFailure(preserveOptimisticMessages = false)
     markActiveAccountRemovedFromMembers(account)
@@ -324,6 +325,7 @@ private class GroupSubscriptionHolder {
     private var handle: ConversationGroupStateSubscriptionHandle? = null
     private var closed = false
 
+    /** Adopts [stream] unless closed, and reports whether it was adopted. */
     fun accept(stream: ConversationGroupStateSubscriptionHandle): Boolean =
         synchronized(lock) {
             (!closed).also { if (it) handle = stream }
@@ -418,6 +420,7 @@ private suspend fun ConversationController.runGroupStateSubscriptionLoop(groupSt
     }
 }
 
+/** Refreshes group recovery status and members in parallel, reusing a prefetched [roster]. */
 private suspend fun ConversationController.refreshRecoveryAndMembers(roster: Deferred<Result<GroupRosterFfi>>? = null) {
     coroutineScope {
         val recovery = async { groupRecovery.refreshGroupRecoveryStatus() }

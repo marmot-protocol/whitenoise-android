@@ -110,6 +110,7 @@ internal class AppProfilePresentations(
         if (changed) revisions.bump(senderIdHex)
     }
 
+    /** A scoped profile cache sharing this owner's lock. */
     private fun <V : Any> profileCache(
         registry: ScopedCacheRegistry,
         name: String,

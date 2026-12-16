@@ -80,11 +80,15 @@ object LocalNotificationFormatter {
     // deleted, hidden or read entry can be dropped from the card by identity rather than by text (#3323).
     const val EXTRA_ENTRY_MESSAGE_ID_HEX = "dev.ipf.whitenoise.android.notify.entry_message_id_hex"
 
+    /** The dismissal key for a conversation's message notification. */
     fun conversationDismissalKey(
         accountRef: String,
         groupIdHex: String,
     ): NotificationDismissalKey = NotificationDismissalKey("$accountRef|$groupIdHex", MESSAGE_NOTIFICATION_ID)
 
+    // Reaction cards live under their own (prefixed tag, REACTION_NOTIFICATION_ID)
+    // identity, so dismissing a conversation has to target this key on top of
+    // the message key to clear them.
     fun reactionDismissalKey(
         accountRef: String,
         groupIdHex: String,
@@ -94,6 +98,7 @@ object LocalNotificationFormatter {
             REACTION_NOTIFICATION_ID,
         )
 
+    /** The dismissal key for a conversation's mention notification. */
     fun mentionDismissalKey(
         accountRef: String,
         groupIdHex: String,
@@ -113,6 +118,7 @@ object LocalNotificationFormatter {
             AGENT_ACTIVITY_NOTIFICATION_ID,
         )
 
+    /** The dismissal key for a conversation's group membership notification. */
     fun groupMembershipDismissalKey(
         accountRef: String,
         groupIdHex: String,
@@ -415,6 +421,7 @@ object LocalNotificationFormatter {
             )
         }
 
+    /** Resolves the named string when [group] is known and the unnamed one otherwise. */
     @Suppress("LongParameterList")
     private fun groupScopedText(
         context: Context?,
@@ -539,6 +546,7 @@ object LocalNotificationFormatter {
         clean(user.displayName)?.takeUnless(IdentityFormatter::isNostrIdentityFallback)
             ?: shortNpub(user.accountIdHex)
 
+    /** Strips unsafe display characters and collapses whitespace, or null when nothing remains. */
     private fun clean(value: String?): String? =
         value?.let {
             ProfileSanitizer
@@ -548,6 +556,7 @@ object LocalNotificationFormatter {
                 .takeIf(String::isNotEmpty)
         }
 
+    /** Formats the string resource, or [fallback] when there is no context. */
     private fun text(
         context: Context?,
         resId: Int,

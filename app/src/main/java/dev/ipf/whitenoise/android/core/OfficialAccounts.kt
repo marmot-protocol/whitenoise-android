@@ -229,9 +229,11 @@ object OfficialAccounts {
                 containsBrandAndAuthority(tokens, tokens.joinToString(separator = ""))
             }
         val compactVariants = listOf(nonTldCompact, foldCommonLeetDigits(nonTldCompact)).distinct()
+        // Checks compact domain variants for exact brand domains and embedded unambiguous brand roots.
         val exactBrandDomain = compactVariants.any { it in EXACT_BRAND_COMPACT_NAMES || it == "marmot" }
         val domainCarriesUnambiguousBrand =
             compactVariants.any { compact -> UNAMBIGUOUS_DOMAIN_BRAND_ROOTS.any { it in compact } }
+        // Normalizes a NIP-05 local part (preserving `_`) into raw and leet-folded compact variants.
         val localClaim = if (localRaw.trim() == "_") "_" else normalizeForMatching(localRaw)?.replace(" ", "")
         val localVariants = localClaim?.let { listOf(it, foldCommonLeetDigits(it)).distinct() }.orEmpty()
         val localMatchesBrandClaim = localVariants.any { it in BRAND_NIP05_LOCAL_CLAIMS }

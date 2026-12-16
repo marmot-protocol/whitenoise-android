@@ -182,6 +182,7 @@ private fun prepareBatches(
     return batches
 }
 
+/** Joins [batches] into one message, merging split pieces of the same sentence, or null when cancelled. */
 private fun joinBatches(
     batches: List<PreparedSpeechMessage>,
     isCancelled: () -> Boolean,

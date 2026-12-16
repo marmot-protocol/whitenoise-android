@@ -133,6 +133,7 @@ internal class SingleFlightBoundedInitialResourceRead<T>(
         return resource
     }
 
+    /** The running producer and true, or a new producer for [read] and false; throws once cancelled. */
     private fun producerFor(read: suspend () -> T): Pair<Deferred<Result<T>>, Boolean> =
         synchronized(lock) {
             if (cancelled) throw CancellationException("initial resource owner was cleared")
@@ -217,7 +218,8 @@ internal class ConversationInitialLoadStillInFlightException :
         "initial conversation load is still running; restart required",
     )
 
-@Suppress("TooGenericExceptionCaught", "SuspendFunSwallowedCancellation") // Detached producers retain every outcome.
+/** Runs [read] and captures any throwable in the result. */
+@Suppress("TooGenericExceptionCaught") // Detached producers retain every outcome.
 private suspend fun <T> runCapturingThrowable(read: suspend () -> T): Result<T> =
     try {
         Result.success(read())
@@ -225,11 +227,13 @@ private suspend fun <T> runCapturingThrowable(read: suspend () -> T): Result<T> 
         Result.failure(throwable)
     }
 
+/** Starts [read] as a producer whose outcome, success or failure, stays in its result. */
 private fun <T> CoroutineScope.asyncResult(read: suspend () -> T): Deferred<Result<T>> =
     async(start = CoroutineStart.DEFAULT) {
         runCapturingThrowable(read)
     }
 
+/** Waits up to [budgetMillis] for the producer's outcome, then throws the initial-load timeout. */
 private suspend fun <T> awaitProducerOutcome(
     current: Deferred<Result<T>>,
     budgetMillis: Long,

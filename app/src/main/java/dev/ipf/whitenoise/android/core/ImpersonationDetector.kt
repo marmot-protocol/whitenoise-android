@@ -304,6 +304,7 @@ internal object ImpersonationDetector {
             return nip05RankedMatch(contactHex, matchedTarget, LookalikeSeverity.Caution, priority)
         }
 
+        /** A NIP-05 domain lookalike match for [contactHex] at [priority]. */
         private fun nip05RankedMatch(
             contactHex: String,
             matchedTarget: String,

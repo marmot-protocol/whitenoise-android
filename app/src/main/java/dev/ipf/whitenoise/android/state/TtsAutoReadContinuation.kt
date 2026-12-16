@@ -159,6 +159,7 @@ internal class TtsAutoReadContinuation(
 ) {
     private var job: Job? = null
 
+    /** Starts auto-read for the conversation, cancelling any previous run. */
     fun start(
         account: String,
         groupId: String,

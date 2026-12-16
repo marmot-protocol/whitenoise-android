@@ -419,6 +419,7 @@ object MentionComposer {
                 ChipVisualRange::original,
             )
 
+        /** Maps [offset] across chip ranges, snapping an offset inside a chip to its nearer edge. */
         private inline fun mapOffset(
             offset: Int,
             sourceLength: Int,

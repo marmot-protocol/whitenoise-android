@@ -66,6 +66,7 @@ fun replyMediaKindFromJson(mediaJson: String?): ReplyMediaKind {
     }
 }
 
+/** The media kind for a reply preview: none when deleted, else the fallback kind or the kind in [mediaJson]. */
 private fun replyPreviewMediaKind(
     deleted: Boolean,
     mediaFallback: MediaPreviewFallback?,

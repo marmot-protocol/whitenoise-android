@@ -91,6 +91,7 @@ internal class TtsPlaybackProgress {
 
 /** Deterministic message-relative progress helpers for the read-aloud queue. */
 internal object TtsMessageProgress {
+    /** Progress from the sentence index alone, for when no character range is known. */
     fun sentenceFallback(
         sentenceIndex: Int,
         sentenceCount: Int,
@@ -112,6 +113,7 @@ internal object TtsMessageProgress {
         }
     }
 
+    /** Message progress at the end of a chunk of [chunkLength] characters. */
     fun chunkEndProgress(
         messageOffsetBeforeChunk: Int,
         chunkLength: Int,
