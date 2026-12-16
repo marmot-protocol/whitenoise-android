@@ -55,6 +55,7 @@ import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Invariant gate for foreground automatic image admission (#5428):
@@ -502,19 +503,20 @@ class ForegroundImageAutomaticAdmissionCoverageTest {
             policyBlockEntered.countDown()
             check(releasePolicyBlock.await(WAIT_MILLIS, TimeUnit.MILLISECONDS))
         }
+        val backgroundError = AtomicReference<Throwable?>()
         val background =
             fixture.state.mutationsScope.async(Dispatchers.Default) {
                 fixture.state.downloadAttachmentForDurableWork(request(0), AttachmentDownloadPriority.Automatic)
             }
+        background.invokeOnCompletion { cause -> if (cause != null) backgroundError.set(cause) }
         try {
-            composeRule.waitUntil(WAIT_MILLIS) {
-                composeRule.waitForIdle()
+            awaitOnMainLooper {
+                backgroundError.get()?.let { throw AssertionError("Background download failed early", it) }
                 policyBlockEntered.count == 0L
             }
 
             fixture.state.refreshNativeAttachmentPermissions()
-            composeRule.waitUntil(WAIT_MILLIS) {
-                composeRule.waitForIdle()
+            awaitOnMainLooper {
                 val applied = permissions.appliedRevision(ACCOUNT)
                 applied != null && applied > oldRevision
             }

@@ -24,6 +24,8 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaF
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.msgMediaPng
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.TimeUnit
 
 internal const val FOREGROUND_ADMISSION_WAIT_MILLIS = 15_000L
 internal const val FOREGROUND_ADMISSION_TILE_TAG = "foreground-admission-tile"
@@ -178,14 +180,27 @@ internal fun ForegroundImageAutomaticAdmissionCoverageTest.setNetwork(
     }
 }
 
+/** Pumps Robolectric's Main looper without stalling 2s per poll for an unmounted Compose root. */
+internal fun awaitOnMainLooper(
+    timeoutMillis: Long = FOREGROUND_ADMISSION_WAIT_MILLIS,
+    condition: () -> Boolean,
+) {
+    val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis)
+    while (true) {
+        ShadowLooper.idleMainLooper()
+        if (condition()) return
+        if (System.nanoTime() >= deadline) {
+            throw AssertionError("Condition still not satisfied after $timeoutMillis ms")
+        }
+        Thread.sleep(10)
+    }
+}
+
 /** Triggers a native permission refresh and waits until [ACCOUNT] has an applied revision. */
 internal fun ForegroundImageAutomaticAdmissionCoverageTest.applyPermissions() {
     val permissions = fixture.state.attachmentPermissionRefresh.permissions
     fixture.state.refreshNativeAttachmentPermissions()
-    composeRule.waitUntil(FOREGROUND_ADMISSION_WAIT_MILLIS) {
-        composeRule.waitForIdle()
-        permissions.appliedRevision(ACCOUNT) != null
-    }
+    awaitOnMainLooper { permissions.appliedRevision(ACCOUNT) != null }
 }
 
 /** Waits until the foreground loader has finished cache probes and is actively awaiting native permission. */
