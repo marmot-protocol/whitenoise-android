@@ -217,8 +217,9 @@ internal suspend fun WhiteNoiseAppState.moveChatSettings(
     previousId: String,
     currentId: String,
     current: () -> Boolean,
-): Result<Unit> =
-    scopedSettings.saveOrder.withLock {
-        val settingOwner = SettingOwner(owner.label, owner.accountId)
+): Result<Unit> {
+    val settingOwner = SettingOwner(owner.label, owner.accountId)
+    return scopedSettings.saveOrder.withLock {
         scopedSettings.moveChat(settingOwner, previousId, currentId, SCOPED_SETTINGS_MIGRATIONS, current)
     }
+}
