@@ -13,6 +13,14 @@ name: reactions-configure-reset-back
 - tapOn: Configure reactions
 - assertVisible: Tap an emoji to replace it\.
 - tapOn: Reset
+- tapOn:
+    text: ".*Double-tap reaction.*"
+- assertVisible:
+    text: "😂"
+- assertVisible:
+    text: "Off"
+- back
+- assertVisible: Tap an emoji to replace it\.
 - back
 - assertNotVisible: Tap an emoji to replace it\.
 - runFlow: ../fixtures/assert-fixture-conversation.yaml
