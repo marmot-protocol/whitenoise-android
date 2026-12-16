@@ -636,7 +636,7 @@ internal class ConversationScrollCoordinator(
             val targetIndex = resolveIndex()?.coerceAtLeast(0) ?: return false
             if (isFar(targetIndex)) {
                 if (abs(targetIndex - writer.firstVisibleItemIndex) <= writer.nearbyWindowRows) {
-                    writer.animateScrollToItem(targetIndex, 0)
+                    writer.animateScrollToTail(targetIndex)
                 } else {
                     writer.scrollToTail(targetIndex)
                 }

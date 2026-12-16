@@ -111,6 +111,20 @@ class ConversationBoundedScrollCoordinatorTest {
             assertEquals(listOf(ScrollWrite.Animate(110, 24)), writer.writes)
         }
 
+    /** A return to newest within the measured window keeps the tail write and its retained rows. */
+    @Test
+    fun windowTailReturnAnimatesThroughTheRetainedTailWrite() =
+        runTest {
+            val writer = RecordingScrollWriter(initialIndex = 18, nearbyWindowRows = 24)
+            val coordinator = ConversationScrollCoordinator(writer)
+
+            coordinator.programmaticJump(null, ConversationScrollReason.JumpToNewest) {
+                animateScrollToTail(0)
+            }
+
+            assertEquals(listOf(ScrollWrite.Tail(0)), writer.writes)
+        }
+
     @Test
     fun nearBackwardJumpAnimatesDirectly() =
         runTest {
@@ -223,6 +237,10 @@ class ConversationBoundedScrollCoordinatorTest {
             val index: Int,
             val offset: Int,
         ) : ScrollWrite
+
+        data class Tail(
+            val index: Int,
+        ) : ScrollWrite
     }
 
     private class PausingFirstSnapScrollWriter(
@@ -259,9 +277,15 @@ class ConversationBoundedScrollCoordinatorTest {
     private class RecordingScrollWriter(
         initialIndex: Int,
         private val onSnap: (Int) -> Unit = {},
+        override val nearbyWindowRows: Int = 0,
     ) : ConversationScrollWriter {
         val writes = mutableListOf<ScrollWrite>()
         override var firstVisibleItemIndex = initialIndex
+
+        override suspend fun animateScrollToTail(index: Int) {
+            writes += ScrollWrite.Tail(index)
+            firstVisibleItemIndex = index
+        }
 
         override suspend fun scrollToItem(
             index: Int,

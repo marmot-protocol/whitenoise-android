@@ -76,9 +76,7 @@ internal class LazyListConversationScrollWriter(
             ),
         )
         val display = coroutineContext[MonotonicFrameClock]
-        val distance = abs(index - firstVisibleItemIndex)
-        val withinWindow = distance in (MAX_ANIMATED_SCROLL_ITEMS + 1)..nearbyWindowRows
-        if (display != null && display !is BoundedMotionClock && withinWindow) {
+        if (display != null && display !is BoundedMotionClock && isWithinWindow(index)) {
             val clock = BoundedMotionClock(display, WINDOW_STEP_NANOS, WINDOW_EXTENSION_NANOS)
             withContext(clock) { listState.animateScrollToItem(index, scrollOffset) }
         } else {
@@ -111,9 +109,13 @@ internal class LazyListConversationScrollWriter(
         cacheWindow?.retainTail { animateTail(index) } ?: animateTail(index)
     }
 
+    private fun isWithinWindow(index: Int): Boolean =
+        abs(index - firstVisibleItemIndex) in (MAX_ANIMATED_SCROLL_ITEMS + 1)..nearbyWindowRows
+
+    /** A window-sized return keeps the window clock that [animateScrollToItem] chooses. */
     private suspend fun animateTail(index: Int) {
         val clock = coroutineContext[MonotonicFrameClock]
-        if (clock == null) {
+        if (clock == null || isWithinWindow(index)) {
             animateScrollToItem(index, 0)
         } else {
             withContext(BoundedMotionClock(clock)) { animateScrollToItem(index, 0) }
