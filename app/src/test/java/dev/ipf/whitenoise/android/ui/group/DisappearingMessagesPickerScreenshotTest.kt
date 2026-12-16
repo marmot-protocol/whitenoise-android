@@ -200,7 +200,9 @@ class DisappearingMessagesPickerScreenshotTest : ShotsRobolectricTest() {
             composeRule.onNodeWithTag(disappearingPresetTag(secs)).assertExists()
         }
         composeRule.onNodeWithTag(disappearingPresetTag(604_800L)).assertIsSelected()
-        composeRule.onNodeWithText(context.getString(R.string.disappearing_offline_notice)).assertIsDisplayed()
+        // The notice follows the rows, so Custom stays on screen and the notice is a scroll away.
+        composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_ACTION_TAG).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.disappearing_offline_notice)).assertExists()
         captureScreenRoboImage("src/test/snapshots/default_disappearing_dialog_light.png")
     }
 

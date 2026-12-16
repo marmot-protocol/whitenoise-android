@@ -103,6 +103,8 @@ internal fun DefaultDisappearingTimerDialog(
                             modifier = Modifier.testTag(DISAPPEARING_CUSTOM_ACTION_TAG),
                         )
                     }
+                    // Below the rows so every choice, Custom included, stays on screen without scrolling.
+                    DisappearingOfflineNotice()
                 }
             }
         },
@@ -130,7 +132,7 @@ internal fun DefaultDisappearingTimerDialog(
     )
 }
 
-/** The default's scope, then the offline risk every timer carries. */
+/** The default's scope, shown above the rows. */
 @Suppress("FunctionNaming")
 @Composable
 private fun DefaultDisappearingIntro(explainer: String) {
@@ -139,7 +141,6 @@ private fun DefaultDisappearingIntro(explainer: String) {
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    DisappearingOfflineNotice()
 }
 
 /** Test tag on the default-timer dialog. */
