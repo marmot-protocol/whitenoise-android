@@ -3,11 +3,13 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
@@ -18,7 +20,9 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.state.AttachmentOpenDestination
+import dev.ipf.whitenoise.android.state.AttachmentPermissionPendingException
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ForegroundAutomaticAdmissionGuards
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
@@ -26,10 +30,14 @@ import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companio
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.GROUP
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
+import dev.ipf.whitenoise.android.state.NativeAttachmentPausedException
 import dev.ipf.whitenoise.android.state.StateRecords
+import dev.ipf.whitenoise.android.state.awaitForegroundAutomaticAdmission
 import dev.ipf.whitenoise.android.state.cacheKey
+import dev.ipf.whitenoise.android.state.cancelAttachmentTransfer
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.localTimelineMessage
+import dev.ipf.whitenoise.android.state.runForegroundAutomaticAttachmentDownload
 import dev.ipf.whitenoise.android.state.timelineAppMessage
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.appString
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.groupController
@@ -54,9 +62,9 @@ import java.io.IOException
  * Invariant gate for foreground automatic image admission (#5428):
  * single-image bubbles and album tiles evaluate the live [dev.ipf.whitenoise.android.state.AutomaticAttachmentPolicy]
  * and wait for applied [dev.ipf.whitenoise.android.state.NativeAttachmentPermissions] before starting automatic
- * network fetches, stay pending through temporary refusals, resume automatically in an open chat when permission
- * applies, preserve cached rendering, manual downloads, and accepted-chat/sender/trusted-people checks, and keep
- * transfer failures and preview decode failures distinguishable in diagnostics.
+ * network fetches, stay pending through temporary refusals and joined pause timeouts, resume automatically in an
+ * open chat when permission applies, honor reader Cancel and source/trust checks, preserve cached rendering and
+ * manual downloads, and keep transfer failures and preview decode failures distinguishable in diagnostics.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h800dp-mdpi")
@@ -68,6 +76,7 @@ class ForegroundImageAutomaticAdmissionCoverageTest {
     private lateinit var fixture: MediaDownloadIntegrationFixture
     private lateinit var controller: ConversationController
 
+    /** Installs a signed-in account and native-permission-enforcing fixture for each scenario. */
     @Before
     fun setUp() {
         ShadowLog.clear()
@@ -86,6 +95,7 @@ class ForegroundImageAutomaticAdmissionCoverageTest {
         )
     }
 
+    /** Stops mirrors and releases fixture coroutines and temporary caches. */
     @After
     fun tearDown() {
         fixture.state.runtimeMirrors.trustedFetch
@@ -105,129 +115,175 @@ class ForegroundImageAutomaticAdmissionCoverageTest {
         verifyPreValidationWifiRecovery(grid = true)
     }
 
-    private fun verifyPreValidationWifiRecovery(grid: Boolean) {
-        setNetwork(types = setOf(MediaAutoDownloadNetwork.WiFi), validated = false)
-        applyPermissions()
-        mountImage(grid = grid)
-        composeRule.waitForIdle()
-        assertEquals("pre-validation Wi-Fi must not issue automatic demands", 0, fixture.automaticDemands.get())
-        assertNoRetry()
-
-        composeRule.runOnIdle {
-            setNetwork(types = setOf(MediaAutoDownloadNetwork.WiFi), validated = true)
-        }
-        awaitSingleTransfer()
-        composeRule.runOnIdle { fixture.calls.single().succeed(imageBytes()) }
-        awaitLoaded()
-        assertEquals(1, fixture.automaticDemands.get())
-    }
-
-    /** Single image and album tile hold under Battery Saver and load automatically once Battery Saver turns off. */
+    /** Single image holds under Battery Saver and loads automatically once Battery Saver turns off. */
     @Test
-    fun singleImageAndAlbumRecoverAfterBatterySaverTurnsOff() {
+    fun singleImageRecoversAfterBatterySaverTurnsOff() {
         verifySystemSaverRecovery(grid = false, meteredDataSaver = false)
     }
 
+    /** Album tile holds under Battery Saver and loads automatically once Battery Saver turns off. */
     @Test
     fun albumTileRecoversAfterBatterySaverTurnsOff() {
         verifySystemSaverRecovery(grid = true, meteredDataSaver = false)
     }
 
+    /** Single image holds under metered Data Saver and loads automatically once Data Saver turns off. */
     @Test
     fun singleImageRecoversAfterMeteredDataSaverTurnsOff() {
         verifySystemSaverRecovery(grid = false, meteredDataSaver = true)
     }
 
+    /** Album tile holds under metered Data Saver and loads automatically once Data Saver turns off. */
     @Test
     fun albumTileRecoversAfterMeteredDataSaverTurnsOff() {
         verifySystemSaverRecovery(grid = true, meteredDataSaver = true)
     }
 
-    private fun verifySystemSaverRecovery(
-        grid: Boolean,
-        meteredDataSaver: Boolean,
-    ) {
-        if (meteredDataSaver) {
-            fixture.state.setMediaAutoDownload(MediaAutoDownloadType.Image, MediaAutoDownloadNetwork.Mobile, true)
-            fixture.state.setMediaAutoDownload(MediaAutoDownloadType.Image, MediaAutoDownloadNetwork.Metered, true)
-            setNetwork(
-                types = setOf(MediaAutoDownloadNetwork.Mobile, MediaAutoDownloadNetwork.Metered),
-                validated = true,
-                systemSaverRestricted = true,
-            )
-        } else {
-            setNetwork(
-                types = setOf(MediaAutoDownloadNetwork.WiFi),
-                validated = true,
-                systemSaverRestricted = true,
-            )
-        }
-        applyPermissions()
-        mountImage(grid = grid)
-        composeRule.waitForIdle()
-        assertEquals("system saver must hold automatic demands", 0, fixture.automaticDemands.get())
-        assertNoRetry()
-
-        composeRule.runOnIdle {
-            fixture.state.network.noteSystemSaverRestricted(false)
-        }
-        awaitSingleTransfer()
-        composeRule.runOnIdle { fixture.calls.single().succeed(imageBytes()) }
-        awaitLoaded()
-        assertEquals(1, fixture.automaticDemands.get())
-    }
-
-    /** On validated Wi-Fi, foreground images wait pending until native permission applies rather than hitting MDK. */
+    /** On validated Wi-Fi, a single image waits pending until native permission applies rather than hitting MDK. */
     @Test
     fun singleImageOnValidatedWifiWaitsPendingForAppliedPermission() {
         verifyValidatedWifiPermissionWait(grid = false)
     }
 
+    /** On validated Wi-Fi, an album tile waits pending until native permission applies rather than hitting MDK. */
     @Test
     fun albumTileOnValidatedWifiWaitsPendingForAppliedPermission() {
         verifyValidatedWifiPermissionWait(grid = true)
     }
 
-    private fun verifyValidatedWifiPermissionWait(grid: Boolean) {
-        setNetwork(types = setOf(MediaAutoDownloadNetwork.WiFi), validated = true, triggerRefresh = false)
-        mountImage(grid = grid)
-        composeRule.waitForIdle()
-        assertEquals("unapplied native permission must hold MDK demand", 0, fixture.automaticDemands.get())
-        assertNoRetry()
-
-        composeRule.runOnIdle { fixture.state.refreshNativeAttachmentPermissions() }
-        awaitSingleTransfer()
-        composeRule.runOnIdle { fixture.calls.single().succeed(imageBytes()) }
-        awaitLoaded()
-        assertEquals(1, fixture.automaticDemands.get())
-    }
-
-    /** A temporary refusal during a permission revocation window stays pending and recovers once permission lands. */
+    /** A temporary POLICY_BLOCKED during a permission revocation window stays pending and resumes once applied. */
     @Test
     fun temporaryPolicyRefusalDuringPermissionChangeResumesSingleImage() {
         verifyTemporaryRefusalRecovery(grid = false, refusal = AttachmentTransferStateFfi.POLICY_BLOCKED)
     }
 
+    /** A temporary NOT_REQUESTED during a permission revocation window stays pending and resumes once applied. */
     @Test
     fun temporaryNotAdmittedRefusalDuringPermissionChangeResumesAlbumTile() {
         verifyTemporaryRefusalRecovery(grid = true, refusal = AttachmentTransferStateFfi.NOT_REQUESTED)
     }
 
-    private fun verifyTemporaryRefusalRecovery(
-        grid: Boolean,
-        refusal: AttachmentTransferStateFfi,
-    ) {
+    /** An unchanged NOT_REQUESTED refusal stays calm (never Retry) and resumes on a later allowing permission. */
+    @Test
+    fun unchangedNotAdmittedRefusalStaysCalmAndResumesOnNextPermissionRevision() {
         setNetwork(types = setOf(MediaAutoDownloadNetwork.WiFi), validated = true)
         applyPermissions()
-        fixture.automaticRefusal = refusal
+        fixture.automaticRefusal = AttachmentTransferStateFfi.NOT_REQUESTED
         fixture.automaticPolicyBlocks.set(1)
+        mountImage(grid = false)
+        awaitDownloadAffordance()
+        assertNoRetry()
+        assertEquals(1, fixture.automaticDemands.get())
+        assertEquals(0, fixture.calls.size)
+
+        composeRule.runOnIdle { fixture.state.refreshNativeAttachmentPermissions() }
+        awaitSingleTransfer()
+        composeRule.runOnIdle { fixture.calls.single().succeed(imageBytes()) }
+        awaitLoaded()
+        assertEquals(2, fixture.automaticDemands.get())
+    }
+
+    /** Exhausting revocation retries when replacement approval already landed never drops the wakeup. */
+    @Test
+    fun exhaustedRevocationRefusalsDoNotLoseReplacementPermissionWakeup() {
+        setNetwork(types = setOf(MediaAutoDownloadNetwork.WiFi), validated = true)
+        applyPermissions()
+        fixture.automaticPolicyBlocks.set(3)
         fixture.onAutomaticPolicyBlock = { fixture.state.refreshNativeAttachmentPermissions() }
-        mountImage(grid = grid)
+        mountImage(grid = false)
         awaitSingleTransfer()
         assertNoRetry()
         composeRule.runOnIdle { fixture.calls.single().succeed(imageBytes()) }
         awaitLoaded()
-        assertEquals(2, fixture.automaticDemands.get())
+        assertEquals(4, fixture.automaticDemands.get())
+    }
+
+    /** A foreground load joining a worker pause expiry re-admits cleanly instead of failing into Retry. */
+    @Test
+    fun joinedPausedAutomaticDownloadRecoversWithoutRetry() {
+        setNetwork(types = setOf(MediaAutoDownloadNetwork.WiFi), validated = true)
+        applyPermissions()
+        var attempts = 0
+        val bytes =
+            runBlocking {
+                fixture.state.runForegroundAutomaticAttachmentDownload(
+                    accountRef = ACCOUNT,
+                    type = MediaAutoDownloadType.Image,
+                    guards = ForegroundAutomaticAdmissionGuards(sourceHold = { null }),
+                ) {
+                    attempts += 1
+                    if (attempts == 1) throw NativeAttachmentPausedException()
+                    imageBytes()
+                }
+            }
+        assertEquals(2, attempts)
+        assertTrue(bytes.isNotEmpty())
+        var failedCalled = false
+        val nextIntent =
+            AttachmentMaterializationIntent.Automatic.afterMaterializationFailure(NativeAttachmentPausedException()) {
+                failedCalled = true
+            }
+        assertEquals(AttachmentMaterializationIntent.Idle, nextIntent)
+        assertFalse(failedCalled)
+    }
+
+    /** A settle timeout bounds the wait and defers to pending permission instead of spinning forever. */
+    @Test
+    fun settleTimeoutDefersToPendingPermissionInsteadOfLoopingForever() {
+        setNetwork(types = setOf(MediaAutoDownloadNetwork.WiFi), validated = true, triggerRefresh = false)
+        val commits =
+            dev.ipf.whitenoise.android.state.WhiteNoiseAppState::class.java
+                .getDeclaredField("hostPreferenceCommitMutex")
+                .apply { isAccessible = true }
+                .get(fixture.state) as kotlinx.coroutines.sync.Mutex
+        val failure =
+            runBlocking {
+                commits.lock()
+                try {
+                    runCatching {
+                        fixture.state.awaitForegroundAutomaticAdmission(
+                            accountRef = ACCOUNT,
+                            type = MediaAutoDownloadType.Image,
+                            guards = ForegroundAutomaticAdmissionGuards(sourceHold = { null }),
+                            settleTimeoutMillis = 25L,
+                        )
+                    }.exceptionOrNull()
+                } finally {
+                    commits.unlock()
+                }
+            }
+        assertTrue(
+            "expected AttachmentPermissionPendingException, got $failure",
+            failure is AttachmentPermissionPendingException,
+        )
+    }
+
+    /** Reader Cancel while awaiting native permission aborts waiting and issues zero automatic demands. */
+    @Test
+    fun cancelDuringPermissionWaitStopsAutomaticAdmissionWithoutDemand() {
+        setNetwork(types = setOf(MediaAutoDownloadNetwork.WiFi), validated = true, triggerRefresh = false)
+        mountImage(grid = false)
+        awaitPermissionWaiter()
+        composeRule.runOnIdle { controller.cancelAttachmentTransfer(request(0).messageIdHex, 0) }
+        composeRule.waitForIdle()
+        applyPermissions()
+        composeRule.waitForIdle()
+        assertEquals(0, fixture.automaticDemands.get())
+        assertEquals(0, fixture.calls.size)
+    }
+
+    /** Tapping an album tile while waiting for native permission immediately starts an explicit download. */
+    @Test
+    fun manualTapOnPendingAlbumTileEscalatesImmediatelyWithoutPermission() {
+        setNetwork(types = setOf(MediaAutoDownloadNetwork.WiFi), validated = true, triggerRefresh = false)
+        mountImage(grid = true)
+        awaitPermissionWaiter()
+        composeRule.onNodeWithTag(TILE_TAG).performClick()
+        awaitSingleTransfer()
+        composeRule.runOnIdle { fixture.calls.single().succeed(imageBytes()) }
+        awaitLoaded()
+        assertEquals(0, fixture.automaticDemands.get())
+        assertEquals(1, fixture.explicitDemands.get())
     }
 
     /** Cached images still render immediately under pre-validation Wi-Fi and Battery Saver with zero network calls. */
@@ -259,10 +315,7 @@ class ForegroundImageAutomaticAdmissionCoverageTest {
         applyPermissions()
         mountImage(grid = false)
         val downloadLabel = appString(R.string.media_tap_to_download)
-        composeRule.waitUntil(WAIT_MILLIS) {
-            composeRule.waitForIdle()
-            composeRule.onAllNodesWithContentDescription(downloadLabel).fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitDownloadAffordance()
         composeRule.onNodeWithContentDescription(downloadLabel).performClick()
         awaitSingleTransfer()
         composeRule.runOnIdle { fixture.calls.single().succeed(imageBytes()) }
@@ -271,38 +324,89 @@ class ForegroundImageAutomaticAdmissionCoverageTest {
         assertEquals(1, fixture.explicitDemands.get())
     }
 
-    /** Pending invites, blocked senders, and untrusted senders block automatic image fetches on validated Wi-Fi. */
+    /** Pending invite blocks automatic image downloads independently of sender trust or block lists. */
     @Test
-    fun acceptedChatBlockedSenderAndTrustedPeopleChecksRemainEnforced() {
+    fun pendingInviteBlocksAutomaticImageDownloadIndependently() {
         setNetwork(types = setOf(MediaAutoDownloadNetwork.WiFi), validated = true)
         applyPermissions()
-        val pendingController =
+        fixture.state.runtimeMirrors.trustedFetch.installForTest(
+            accountRef = ACCOUNT,
+            senderAudience = AutoFetchSenderAudienceFfi.ALL_MEMBERS,
+        )
+        controller =
             ConversationController(
                 appState = fixture.state,
-                initialGroup =
-                    conversationTimelineTestGroup().copy(
-                        groupIdHex = GROUP,
-                        pendingConfirmation = true,
-                    ),
+                initialGroup = conversationTimelineTestGroup().copy(groupIdHex = GROUP, pendingConfirmation = true),
             )
-        val untrustedSender = "dd".repeat(32)
+        mountImage(grid = false, sender = "aa".repeat(32))
+        awaitDownloadAffordance()
+        assertEquals(0, fixture.automaticDemands.get())
+        assertNoRetry()
+    }
+
+    /** Blocked sender blocks automatic image downloads independently of pending invite or trust policy. */
+    @Test
+    fun blockedSenderBlocksAutomaticImageDownloadIndependently() {
+        setNetwork(types = setOf(MediaAutoDownloadNetwork.WiFi), validated = true)
+        applyPermissions()
         val blockedSender = "ee".repeat(32)
+        fixture.state.runtimeMirrors.trustedFetch.installForTest(
+            accountRef = ACCOUNT,
+            senderAudience = AutoFetchSenderAudienceFfi.ALL_MEMBERS,
+        )
         fixture.state.runtimeMirrors.blocks.install(
-            BlockListSnapshotFfi(0uL, listOf(BlockedUserFfi(blockedSender, isPrivate = false, createdAtMs = 1L))),
+            BlockListSnapshotFfi(1uL, listOf(BlockedUserFfi(blockedSender, isPrivate = false, createdAtMs = 1L))),
             accountRef = ACCOUNT,
         )
+        mountImage(grid = false, sender = blockedSender)
+        awaitDownloadAffordance()
+        assertEquals(0, fixture.automaticDemands.get())
+        assertNoRetry()
+    }
+
+    /** Untrusted sender under Trusted People Only stays on a calm Download once placeholder with zero auto demands. */
+    @Test
+    fun untrustedSenderBlocksAutomaticImageDownloadIndependently() {
+        setNetwork(types = setOf(MediaAutoDownloadNetwork.WiFi), validated = true)
+        applyPermissions()
+        val untrustedSender = "dd".repeat(32)
         fixture.state.runtimeMirrors.trustedFetch.installForTest(
             accountRef = ACCOUNT,
             senderAudience = AutoFetchSenderAudienceFfi.TRUSTED_ONLY,
             trustedSenders = emptySet(),
         )
-        assertTrue(pendingController.automaticEncryptedAttachmentDownloadsPaused(senderPubkeyHex = "aa".repeat(32)))
-        assertTrue(controller.automaticEncryptedAttachmentDownloadsPaused(senderPubkeyHex = blockedSender))
-        assertTrue(controller.automaticEncryptedAttachmentDownloadsPaused(senderPubkeyHex = untrustedSender))
         mountImage(grid = false, sender = untrustedSender)
-        composeRule.waitForIdle()
+        composeRule.waitUntil(WAIT_MILLIS) {
+            composeRule.waitForIdle()
+            composeRule
+                .onAllNodesWithContentDescription(appString(R.string.media_download_untrusted_sender))
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
         assertEquals(0, fixture.automaticDemands.get())
         assertNoRetry()
+    }
+
+    /** A controller bound to a non-active account gates on that bound account's policy and native permission. */
+    @Test
+    fun nonActiveBoundAccountUsesItsOwnPolicyAndNativePermission() {
+        controller =
+            ConversationController(
+                appState = fixture.state,
+                initialGroup = conversationTimelineTestGroup().copy(groupIdHex = GROUP),
+                accountRefOverride = ACCOUNT,
+            )
+        fixture.activateAccount("another-active-account")
+        setNetwork(types = setOf(MediaAutoDownloadNetwork.WiFi), validated = true, triggerRefresh = false)
+        mountImage(grid = false)
+        awaitPermissionWaiter()
+        assertEquals(0, fixture.automaticDemands.get())
+
+        composeRule.runOnIdle { fixture.state.refreshNativeAttachmentPermissions() }
+        awaitSingleTransfer()
+        composeRule.runOnIdle { fixture.calls.single().succeed(imageBytes()) }
+        awaitLoaded()
+        assertEquals(1, fixture.automaticDemands.get())
     }
 
     /** Real transfer failures still offer Retry and log the transfer failure stage. */
@@ -363,23 +467,18 @@ class ForegroundImageAutomaticAdmissionCoverageTest {
         assertFalse("stage=transfer" in thrownLine)
     }
 
-    /** A permission refresh advancing to a new allowing revision restarts a previously refused idle image load. */
+    /** A permission refresh advancing to a new allowing revision restarts a settled refused idle image load. */
     @Test
     fun nativePermissionRevisionChangeRestartsPreviouslyRefusedImageWithoutTap() {
         setNetwork(types = setOf(MediaAutoDownloadNetwork.WiFi), validated = true)
         applyPermissions()
-        // First refusal occurs under an unchanged approval, leaving the bubble idle (not Retry).
         fixture.automaticPolicyBlocks.set(1)
         mountImage(grid = false)
-        composeRule.waitUntil(WAIT_MILLIS) {
-            composeRule.waitForIdle()
-            fixture.automaticDemands.get() == 1
-        }
-        composeRule.waitForIdle()
+        awaitDownloadAffordance()
         assertNoRetry()
+        assertEquals(1, fixture.automaticDemands.get())
         assertEquals(0, fixture.calls.size)
 
-        // When native permission refreshes to a new allowing revision, the open chat resumes automatically.
         composeRule.runOnIdle { fixture.state.refreshNativeAttachmentPermissions() }
         awaitSingleTransfer()
         composeRule.runOnIdle { fixture.calls.single().succeed(imageBytes()) }
@@ -402,6 +501,93 @@ class ForegroundImageAutomaticAdmissionCoverageTest {
         assertTrue("logAndFailImagePreviewDecode(" in loader)
     }
 
+    /** Verifies pre-validation Wi-Fi holds automatic download and recovers once Wi-Fi validates. */
+    private fun verifyPreValidationWifiRecovery(grid: Boolean) {
+        setNetwork(types = setOf(MediaAutoDownloadNetwork.WiFi), validated = false)
+        applyPermissions()
+        mountImage(grid = grid)
+        awaitDownloadAffordance()
+        assertEquals("pre-validation Wi-Fi must not issue automatic demands", 0, fixture.automaticDemands.get())
+        assertNoRetry()
+
+        composeRule.runOnIdle {
+            setNetwork(types = setOf(MediaAutoDownloadNetwork.WiFi), validated = true)
+        }
+        awaitSingleTransfer()
+        composeRule.runOnIdle { fixture.calls.single().succeed(imageBytes()) }
+        awaitLoaded()
+        assertEquals(1, fixture.automaticDemands.get())
+    }
+
+    /** Verifies Battery Saver or metered Data Saver holds automatic download and recovers once lifted. */
+    private fun verifySystemSaverRecovery(
+        grid: Boolean,
+        meteredDataSaver: Boolean,
+    ) {
+        if (meteredDataSaver) {
+            fixture.state.setMediaAutoDownload(MediaAutoDownloadType.Image, MediaAutoDownloadNetwork.Mobile, true)
+            fixture.state.setMediaAutoDownload(MediaAutoDownloadType.Image, MediaAutoDownloadNetwork.Metered, true)
+            setNetwork(
+                types = setOf(MediaAutoDownloadNetwork.Mobile, MediaAutoDownloadNetwork.Metered),
+                validated = true,
+                systemSaverRestricted = true,
+            )
+        } else {
+            setNetwork(
+                types = setOf(MediaAutoDownloadNetwork.WiFi),
+                validated = true,
+                systemSaverRestricted = true,
+            )
+        }
+        applyPermissions()
+        mountImage(grid = grid)
+        awaitDownloadAffordance()
+        assertEquals("system saver must hold automatic demands", 0, fixture.automaticDemands.get())
+        assertNoRetry()
+
+        composeRule.runOnIdle {
+            fixture.state.network.noteSystemSaverRestricted(false)
+        }
+        awaitSingleTransfer()
+        composeRule.runOnIdle { fixture.calls.single().succeed(imageBytes()) }
+        awaitLoaded()
+        assertEquals(1, fixture.automaticDemands.get())
+    }
+
+    /** Verifies validated Wi-Fi waits in native permission admission until approval lands. */
+    private fun verifyValidatedWifiPermissionWait(grid: Boolean) {
+        setNetwork(types = setOf(MediaAutoDownloadNetwork.WiFi), validated = true, triggerRefresh = false)
+        mountImage(grid = grid)
+        awaitPermissionWaiter()
+        assertEquals("unapplied native permission must hold MDK demand", 0, fixture.automaticDemands.get())
+        assertNoRetry()
+
+        composeRule.runOnIdle { fixture.state.refreshNativeAttachmentPermissions() }
+        awaitSingleTransfer()
+        composeRule.runOnIdle { fixture.calls.single().succeed(imageBytes()) }
+        awaitLoaded()
+        assertEquals(1, fixture.automaticDemands.get())
+    }
+
+    /** Verifies a temporary refusal during a permission refresh stays pending and succeeds once re-applied. */
+    private fun verifyTemporaryRefusalRecovery(
+        grid: Boolean,
+        refusal: AttachmentTransferStateFfi,
+    ) {
+        setNetwork(types = setOf(MediaAutoDownloadNetwork.WiFi), validated = true)
+        applyPermissions()
+        fixture.automaticRefusal = refusal
+        fixture.automaticPolicyBlocks.set(1)
+        fixture.onAutomaticPolicyBlock = { fixture.state.refreshNativeAttachmentPermissions() }
+        mountImage(grid = grid)
+        awaitSingleTransfer()
+        assertNoRetry()
+        composeRule.runOnIdle { fixture.calls.single().succeed(imageBytes()) }
+        awaitLoaded()
+        assertEquals(2, fixture.automaticDemands.get())
+    }
+
+    /** Mounts either a single [MediaImageBubble] or an album [MediaImageGridTile]. */
     private fun mountImage(
         grid: Boolean,
         sender: String = "aa".repeat(32),
@@ -417,6 +603,7 @@ class ForegroundImageAutomaticAdmissionCoverageTest {
         }
     }
 
+    /** Production single-image bubble bound to slot 0. */
     @Composable
     private fun Bubble(sender: String) {
         MediaImageBubble(
@@ -430,6 +617,7 @@ class ForegroundImageAutomaticAdmissionCoverageTest {
         )
     }
 
+    /** Production album grid tile bound to slot 0. */
     @Composable
     private fun GridTile(sender: String) {
         MediaImageGridTile(
@@ -441,11 +629,12 @@ class ForegroundImageAutomaticAdmissionCoverageTest {
             mine = false,
             onTap = {},
             overflowCount = 0,
-            modifier = Modifier.size(160.dp),
+            modifier = Modifier.size(160.dp).testTag(TILE_TAG),
             sender = sender,
         )
     }
 
+    /** Sets the fixture's active network types, validation state, and system saver state. */
     private fun setNetwork(
         types: Set<MediaAutoDownloadNetwork>,
         validated: Boolean,
@@ -462,6 +651,7 @@ class ForegroundImageAutomaticAdmissionCoverageTest {
         }
     }
 
+    /** Triggers a native permission refresh and waits until [ACCOUNT] has an applied revision. */
     private fun applyPermissions() {
         val permissions = fixture.state.attachmentPermissionRefresh.permissions
         fixture.state.refreshNativeAttachmentPermissions()
@@ -471,6 +661,25 @@ class ForegroundImageAutomaticAdmissionCoverageTest {
         }
     }
 
+    /** Waits until the foreground loader has finished cache probes and is actively awaiting native permission. */
+    private fun awaitPermissionWaiter() {
+        val permissions = fixture.state.attachmentPermissionRefresh.permissions
+        composeRule.waitUntil(WAIT_MILLIS) {
+            composeRule.waitForIdle()
+            permissions.waitersForTest.value >= 2
+        }
+    }
+
+    /** Waits until the uncached surface settles on the explicit Download affordance. */
+    private fun awaitDownloadAffordance() {
+        val downloadLabel = appString(R.string.media_tap_to_download)
+        composeRule.waitUntil(WAIT_MILLIS) {
+            composeRule.waitForIdle()
+            composeRule.onAllNodesWithContentDescription(downloadLabel).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    /** Waits until exactly one native transfer call is admitted. */
     private fun awaitSingleTransfer() {
         composeRule.waitUntil(WAIT_MILLIS) {
             composeRule.waitForIdle()
@@ -478,6 +687,7 @@ class ForegroundImageAutomaticAdmissionCoverageTest {
         }
     }
 
+    /** Waits until the decoded image is displayed with no Retry affordance. */
     private fun awaitLoaded() {
         composeRule.waitUntil(WAIT_MILLIS) {
             composeRule.waitForIdle()
@@ -487,14 +697,17 @@ class ForegroundImageAutomaticAdmissionCoverageTest {
         assertNoRetry()
     }
 
+    /** Asserts that no Retry affordance is present on screen. */
     private fun assertNoRetry() {
         composeRule.onAllNodesWithContentDescription(appString(R.string.media_tap_to_retry)).assertCountEquals(0)
     }
 
+    /** Returns valid synthetic PNG bytes for exercising the real preview decoder. */
     private fun imageBytes() = msgMediaPng { it.eraseColor(0xff286a9a.toInt()) }
 
     private companion object {
         const val ACCOUNT_ID = "synthetic-account-id"
+        const val TILE_TAG = "foreground-admission-tile"
         const val WAIT_MILLIS = 15_000L
     }
 }

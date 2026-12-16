@@ -543,10 +543,12 @@ internal fun Throwable.failedTransferState(): AttachmentTransferState =
         else -> AttachmentTransferState.Failed
     }
 
-/** True when [this] or a wrapped cause is a host automatic-download policy or permission deferral. */
+/** True when [this] or a wrapped cause is a host automatic-download policy, permission, or pause deferral. */
 internal fun Throwable.isAutomaticPolicyDeferral(): Boolean =
     generateSequence(this) { it.cause }.any { cause ->
-        cause is AttachmentAutomaticPolicyDeferredException || cause is AttachmentPermissionPendingException
+        cause is AttachmentAutomaticPolicyDeferredException ||
+            cause is AttachmentPermissionPendingException ||
+            cause is NativeAttachmentPausedException
     }
 
 /** True when [this] or a wrapped cause is a native demand that MDK left unadmitted (`NOT_REQUESTED`). */
@@ -555,11 +557,10 @@ internal fun Throwable.isNativeNotAdmitted(): Boolean =
         cause is NativeAttachmentNotAdmittedException
     }
 
-/** True when [this] or a wrapped cause is a host automatic-download deferral for sender trust policy. */
-internal fun Throwable.isAutomaticUntrustedSenderDeferral(): Boolean =
+/** True when [this] or a wrapped cause is a durable automatic transfer paused past its observation grace. */
+internal fun Throwable.isNativePaused(): Boolean =
     generateSequence(this) { it.cause }.any { cause ->
-        val hold = (cause as? AttachmentAutomaticPolicyDeferredException)?.hold
-        hold == AutomaticAttachmentHold.UntrustedSender || hold == AutomaticAttachmentHold.TrustPolicyUnavailable
+        cause is NativeAttachmentPausedException
     }
 
 /** The state a terminal native acquisition ended in, found even when another step wrapped the refusal. */

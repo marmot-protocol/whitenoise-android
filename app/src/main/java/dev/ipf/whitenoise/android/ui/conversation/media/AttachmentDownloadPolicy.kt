@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.hasAutomaticTrustHoldFor
 import dev.ipf.whitenoise.android.state.isAutomaticPolicyDeferral
+import dev.ipf.whitenoise.android.state.isNativeNotAdmitted
 import dev.ipf.whitenoise.android.state.nativeTerminalState
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.timelineMessageSender
@@ -157,6 +158,7 @@ internal enum class AttachmentMaterializationIntent {
             !readerRequested &&
                 (
                     cause.nativeTerminalState() == AttachmentTransferStateFfi.POLICY_BLOCKED ||
+                        cause.isNativeNotAdmitted() ||
                         cause.isAutomaticPolicyDeferral()
                 ) -> Idle
             else -> {

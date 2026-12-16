@@ -9,51 +9,63 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Bounded retries for revocation-window refusals in a single foreground automatic fetch attempt. */
+/** Bounded retries for revocation-window refusals and joined pause expiries in one foreground attempt. */
 private const val MAX_FOREGROUND_AUTOMATIC_REFUSAL_RETRIES = 3
+
+/** Bounded settle-timeout windows before deferring back to a clickable Idle surface. */
+private const val MAX_FOREGROUND_SETTLE_TIMEOUTS = 2
+
+/** Live source-authorization, reader-cancel, and revision callbacks for one foreground automatic attempt. */
+internal class ForegroundAutomaticAdmissionGuards(
+    val sourceHold: () -> AutomaticAttachmentHold?,
+    val cancelled: () -> Boolean = { false },
+    val onAdmittedRevision: (Long) -> Unit = {},
+)
 
 /**
  * Live [AutomaticAttachmentPolicy] for foreground UI surfaces bound to [accountRef].
  *
- * Uses the active account's in-memory [WhiteNoiseAppState.mediaAutoDownloadMatrix] so a settings toggle takes
- * effect on the very next frame instead of waiting for asynchronous preference persistence, while preserving
+ * Uses the active account's in-memory [WhiteNoiseAppState.mediaAutoDownloadMatrix] directly so settings toggles
+ * take effect immediately without hitting preferences on every recomposition, while preserving
  * [AutomaticAttachmentPolicy]'s validated-network, system-saver, pause, and account-state rules (#5428).
  */
-internal fun WhiteNoiseAppState.foregroundAutomaticAttachmentPolicy(accountRef: String): AutomaticAttachmentPolicy {
-    val policy = automaticAttachmentPolicy(accountRef)
-    return if (accountRef == activeAccountRef) {
-        policy.copy(matrix = settings.mediaAutoDownloadMatrix)
+internal fun WhiteNoiseAppState.foregroundAutomaticAttachmentPolicy(accountRef: String): AutomaticAttachmentPolicy =
+    if (accountRef == activeAccountRef) {
+        automaticAttachmentPolicy(accountRef, matrix = settings.mediaAutoDownloadMatrix)
     } else {
-        policy
+        automaticAttachmentPolicy(accountRef)
     }
-}
 
 /**
  * Runs a foreground automatic attachment fetch [download] (for a visible image bubble or album tile) through the
- * live [AutomaticAttachmentPolicy], the caller's [sourceHold] (accepted chat, unblocked sender, trusted people),
- * and applied [NativeAttachmentPermissions] (#5428).
+ * live [AutomaticAttachmentPolicy], the caller's source/cancel [guards], and applied
+ * [NativeAttachmentPermissions] (#5428).
  *
  * Keeps the caller pending while waiting for native permission to apply or while retrying a temporary refusal
- * whose native approval moved on (revocation window), defers cleanly without failing into Retry when live policy
- * or source checks hold the fetch, and rethrows real transfer failures unchanged.
+ * whose native approval moved on (revocation window) or a joined worker's pause timeout, defers cleanly without
+ * failing into Retry when live policy, source checks, or bounded waits hold the fetch, stops immediately on
+ * reader cancellation, and rethrows real transfer failures unchanged.
  */
 @Suppress("ThrowsCount", "TooGenericExceptionCaught") // Boundary classifies policy refusals vs real failures.
 internal suspend fun <T> WhiteNoiseAppState.runForegroundAutomaticAttachmentDownload(
     accountRef: String,
     type: MediaAutoDownloadType,
-    sourceHold: () -> AutomaticAttachmentHold?,
+    guards: ForegroundAutomaticAdmissionGuards,
     settleTimeoutMillis: Long = NATIVE_ATTACHMENT_PERMISSION_SETTLE_MILLIS,
     download: suspend () -> T,
 ): T {
     var temporaryRefusals = 0
     while (true) {
-        val revision = awaitForegroundAutomaticAdmission(accountRef, type, sourceHold, settleTimeoutMillis)
+        val revision = awaitForegroundAutomaticAdmission(accountRef, type, guards, settleTimeoutMillis)
+        guards.onAdmittedRevision(revision)
+        requireNotCancelledByReader(guards.cancelled)
         try {
             return download()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Throwable) {
-            if (!shouldRetryForegroundAutomaticRefusal(accountRef, type, revision, error, sourceHold)) {
+            requireNotCancelledByReader(guards.cancelled)
+            if (!shouldRetryForegroundAutomaticRefusal(accountRef, type, revision, error, guards.sourceHold)) {
                 throw error
             }
             temporaryRefusals += 1
@@ -65,32 +77,38 @@ internal suspend fun <T> WhiteNoiseAppState.runForegroundAutomaticAttachmentDown
 }
 
 /**
- * Waits until the live policy and [sourceHold] allow [type] and [NativeAttachmentPermissions] holds an applied
- * approval allowing [type], returning that approval's host revision.
+ * Waits up to [MAX_FOREGROUND_SETTLE_TIMEOUTS] settle windows for the live policy and [guards] to allow [type]
+ * and for [NativeAttachmentPermissions] to hold an applied approval allowing [type], returning that approval's
+ * host revision. Throws [AttachmentPermissionPendingException] if approval still has not landed so the surface
+ * falls back to an explicit Download action instead of spinning forever.
  */
 internal suspend fun WhiteNoiseAppState.awaitForegroundAutomaticAdmission(
     accountRef: String,
     type: MediaAutoDownloadType,
-    sourceHold: () -> AutomaticAttachmentHold?,
+    guards: ForegroundAutomaticAdmissionGuards,
     settleTimeoutMillis: Long = NATIVE_ATTACHMENT_PERMISSION_SETTLE_MILLIS,
 ): Long {
     val permissions = attachmentPermissionRefresh.permissions
-    while (true) {
+    repeat(MAX_FOREGROUND_SETTLE_TIMEOUTS) { attempt ->
         currentCoroutineContext().ensureActive()
-        requireForegroundAutomaticPolicyAllowed(accountRef, type, sourceHold)
+        requireNotCancelledByReader(guards.cancelled)
+        requireForegroundAutomaticPolicyAllowed(accountRef, type, guards.sourceHold)
         val current = permissions.appliedState(accountRef)
         if (current.allows(type)) return current.revision
         val settled =
             withTimeoutOrNull(settleTimeoutMillis) {
-                awaitAppliedPermissionOrPolicyHold(accountRef, type, sourceHold)
+                awaitAppliedPermissionOrPolicyHold(accountRef, type, guards)
             }
         if (settled != null) return settled
-        // Leave an in-flight refresh to land; otherwise request one and keep the open chat pending.
-        attachmentPermissionRefresh.refreshAfterSettleTimeout()
+        // Leave an in-flight refresh to land; otherwise request one refresh before the final settle window.
+        if (attempt + 1 < MAX_FOREGROUND_SETTLE_TIMEOUTS) {
+            attachmentPermissionRefresh.refreshAfterSettleTimeout()
+        }
     }
+    throw AttachmentPermissionPendingException()
 }
 
-/** Classifies a foreground refusal: retries revocation-window refusals, defers source holds, rethrows the rest. */
+/** Classifies a foreground refusal: retries revocation-window refusals and joined pause timeouts, defers holds. */
 private fun WhiteNoiseAppState.shouldRetryForegroundAutomaticRefusal(
     accountRef: String,
     type: MediaAutoDownloadType,
@@ -105,6 +123,7 @@ private fun WhiteNoiseAppState.shouldRetryForegroundAutomaticRefusal(
         permissions.appliedRevision(accountRef) != admittedRevision ||
             !permissions.appliedState(accountRef).allows(type)
     return when {
+        error.isNativePaused() -> true
         !isPolicyRefusal -> false
         approvalChanged -> true
         else -> {
@@ -116,11 +135,11 @@ private fun WhiteNoiseAppState.shouldRetryForegroundAutomaticRefusal(
     }
 }
 
-/** Suspends until native permission allows [type] or any reactive policy input turns into a hold. */
+/** Suspends until native permission allows [type], reader cancels, or any reactive policy input turns into a hold. */
 private suspend fun WhiteNoiseAppState.awaitAppliedPermissionOrPolicyHold(
     accountRef: String,
     type: MediaAutoDownloadType,
-    sourceHold: () -> AutomaticAttachmentHold?,
+    guards: ForegroundAutomaticAdmissionGuards,
 ): Long =
     merge(
         attachmentPermissionRefresh.permissions.appliedStateFlow(accountRef),
@@ -128,10 +147,16 @@ private suspend fun WhiteNoiseAppState.awaitAppliedPermissionOrPolicyHold(
         network.publicJpegPreviewNetworkTypes,
         network.systemSaverRestrictedFlow,
     ).mapNotNull {
-        requireForegroundAutomaticPolicyAllowed(accountRef, type, sourceHold)
+        requireNotCancelledByReader(guards.cancelled)
+        requireForegroundAutomaticPolicyAllowed(accountRef, type, guards.sourceHold)
         val state = attachmentPermissionRefresh.permissions.appliedState(accountRef)
         if (state.allows(type)) state.revision else null
     }.first()
+
+/** Throws [AttachmentTransferCancelledByUserException] when the reader cancelled this attachment. */
+private fun requireNotCancelledByReader(cancelled: () -> Boolean) {
+    if (cancelled()) throw AttachmentTransferCancelledByUserException()
+}
 
 /** Throws [AttachmentAutomaticPolicyDeferredException] when live policy or [sourceHold] refuses [type]. */
 private fun WhiteNoiseAppState.requireForegroundAutomaticPolicyAllowed(

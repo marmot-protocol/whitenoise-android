@@ -641,6 +641,7 @@ internal fun rememberImageLoadState(
     val automaticDownloadsPaused = controller.automaticEncryptedAttachmentDownloadsPaused(sender, messageIdHex)
     val admission =
         rememberForegroundImageAdmissionPolicy(
+            intentIdentity,
             loadTarget,
             mine,
             automaticDownloadsPaused,
@@ -657,12 +658,10 @@ internal fun rememberImageLoadState(
             policyAllowsMaterialization = policyAllowsMaterialization,
             onPolicyApplied = { appliedPolicy = it },
         )
-    ReAdmitOnNativePermissionChangeEffect(
-        intentIdentity,
-        admission.appliedAllowingRevision,
-        policyAllowsMaterialization,
-        failed,
-    ) { materializationIntent = materializationIntent.withPolicyAllowed(true) }
+    ReAdmitOnNativePermissionChangeEffect(intentIdentity, admission, materializationIntent, failed) { next, reload ->
+        materializationIntent = next
+        if (reload) reloadToken++
+    }
     val startDownload = materializationIntent.shouldMaterialize
     val cacheAvailabilityResolved by cacheAvailability.resolved
     // Offer Download only once the probes answered and the intent has absorbed the policy they produced.
@@ -788,6 +787,7 @@ internal fun rememberImageLoadState(
                     sender,
                     materializationIntent.priority,
                     attachmentTransferAllowsNetwork(materializationIntent, automaticNetworkAllowed),
+                    admission.tracker,
                 ) ?: run {
                     cachedPlaintextOnEntry = false
                     materializationIntent =
