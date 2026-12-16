@@ -146,14 +146,17 @@ internal class NotificationBootstrapCoordinator(
         attemptedStartId: Int,
         attemptedPushWakeGeneration: Long?,
     ): NotificationRuntimeBootstrapAction {
-        val checkDurablePushSync =
-            attemptedPushWakeGeneration != null &&
-                (
-                    outcome is NotificationRuntimeSupervisionOutcome.Deferred ||
-                        outcome is NotificationRuntimeSupervisionOutcome.Exhausted
-                )
+        val incomplete =
+            outcome is NotificationRuntimeSupervisionOutcome.Deferred ||
+                outcome is NotificationRuntimeSupervisionOutcome.Exhausted
+        if (incomplete) {
+            // Clear cached readiness before any IO suspension so a joining Local cutover cannot
+            // receive an immediate acknowledgement while the receiver is unverified or down.
+            val invalidated = host.capabilityFallbackRequests.clearRuntimeReady()
+            if (invalidated.isNotEmpty()) host.onCapabilityFallbackUnavailable(invalidated)
+        }
         val durablePushSync =
-            if (checkDurablePushSync && !host.pendingNativePushRegistrationSync) {
+            if (incomplete && attemptedPushWakeGeneration != null && !host.pendingNativePushRegistrationSync) {
                 host.durablePushSyncPending()
             } else {
                 false
@@ -206,17 +209,13 @@ internal class NotificationBootstrapCoordinator(
         }
     }
 
-    /** Clears cached readiness and invalidates stale acknowledgements on handoff; tears down on terminal failure. */
+    /** Retains pending requests on handoff and tears down remaining requests and connection on terminal failure. */
     private fun handleIncompleteOutcome(
         decision: NotificationRuntimeBootstrapDecision,
         attemptedStartId: Int,
         exhaustedAttempts: Int?,
     ) {
-        if (decision.action == NotificationRuntimeBootstrapAction.Continue) {
-            val invalidated = host.capabilityFallbackRequests.clearRuntimeReady()
-            if (invalidated.isNotEmpty()) host.onCapabilityFallbackUnavailable(invalidated)
-            return
-        }
+        if (decision.action == NotificationRuntimeBootstrapAction.Continue) return
         host.onCapabilityFallbackUnavailable(host.capabilityFallbackRequests.onRuntimeUnavailable())
         if (exhaustedAttempts != null) {
             host.onDiagnostic(NotificationBootstrapDiagnostic.RETRIES_EXHAUSTED, exhaustedAttempts)

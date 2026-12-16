@@ -221,6 +221,40 @@ class NotificationBootstrapCoordinatorTest {
             assertTrue(host.releasedStartIds.isEmpty())
         }
 
+    /** Cached readiness is cleared and acknowledged generations invalidated before durablePushSyncPending suspends. */
+    @Test
+    fun deferredPushWakeClearsCachedReadinessBeforeDurableSyncReadSuspends() =
+        runTest {
+            var earlyAckDuringSuspendedRead = emptySet<Long>()
+            var invalidatedBeforeRead = emptyList<Long>()
+            val host =
+                runCoordinatorScenario(
+                    setup = { state ->
+                        state.capabilityFallbackRequests.register(11L)
+                        state.capabilityFallbackRequests.onRuntimeStarted()
+                        state.onDurableSyncCheck = {
+                            invalidatedBeforeRead = state.fallbackUnavailable.toList()
+                            earlyAckDuringSuspendedRead = state.capabilityFallbackRequests.register(22L)
+                            false
+                        }
+                    },
+                    onRoundStart = { _, _ -> },
+                    attemptBehavior = { round, _, _ -> round > 1 },
+                )
+
+            assertEquals(listOf(11L), invalidatedBeforeRead)
+            assertTrue(
+                "a Local join during the suspended durable read must not acknowledge immediately",
+                earlyAckDuringSuspendedRead.isEmpty(),
+            )
+            assertEquals(
+                listOf(ForegroundStartTrigger.PushWake, ForegroundStartTrigger.SystemWake),
+                host.roundTriggers,
+            )
+            assertEquals(listOf(22L), host.fallbackStarted)
+            assertEquals(listOf(11L), host.fallbackUnavailable)
+        }
+
     /** A deferred push wake still runs a non-push follow-up when only the durable sync flag is set. */
     @Test
     fun deferredPushWakeWithDurableSyncFlagAndClearInMemoryFlagRunsNonPushFollowUp() =
@@ -356,10 +390,11 @@ class NotificationBootstrapCoordinatorTest {
         override var pendingUserOwnedStart = false
         override var pendingNativePushRegistrationSync = false
         var durableNativePushSyncPending = false
+        var onDurableSyncCheck: (suspend () -> Boolean)? = null
         override var backgroundConnectionEnabled = false
         override val capabilityFallbackRequests = CapabilityFallbackServiceRequests()
 
-        override suspend fun durablePushSyncPending() = durableNativePushSyncPending
+        override suspend fun durablePushSyncPending() = onDurableSyncCheck?.invoke() ?: durableNativePushSyncPending
 
         val roundTriggers = mutableListOf<ForegroundStartTrigger>()
         val roundAttempts = mutableListOf<Int>()

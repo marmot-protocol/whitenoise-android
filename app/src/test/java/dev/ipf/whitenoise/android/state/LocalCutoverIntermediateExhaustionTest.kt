@@ -76,8 +76,126 @@ internal class LocalCutoverIntermediateExhaustionTest : NotificationDeliveryMode
             }
         }
 
+    /** A Local cutover joining while durablePushSyncPending is suspended waits for follow-up recovery. */
+    @Test
+    fun localCutoverJoiningDuringSuspendedDurableSyncReadWaitsForFollowUpRecovery() =
+        runBlocking {
+            val platform = RecordingNativePushFallbackPlatform(context)
+            val fixture = fixture(platform = platform, nativeEnabled = true)
+            val host = SuspendedDurableReadHost(fixture.appState)
+            try {
+                fixture.bootstrap()
+                host.capabilityFallbackRequests.onRuntimeStarted()
+                val bootstrapJob =
+                    async(Dispatchers.Main.immediate) {
+                        NotificationBootstrapCoordinator(host).run(
+                            initialTrigger = ForegroundStartTrigger.PushWake,
+                            bootstrapStartId = 1,
+                            stopWhenFinished = true,
+                        )
+                    }
+                fixture.awaitOnMain { host.durableReadEntered.await() }
+                val cutover = async { fixture.appState.setNotificationDeliveryMode(NotificationDeliveryMode.Local) }
+                awaitStart(fixture, platform)
+                val joinedGeneration = platform.starts.last()
+                assertTrue(
+                    "Local join during suspended durable read must not receive an immediate acknowledgement",
+                    host.capabilityFallbackRequests.register(joinedGeneration).isEmpty(),
+                )
+                assertTrue(fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
+                assertTrue(fixture.nativePushSettingWrites.isEmpty())
+                host.releaseDurableRead.complete(false)
+                fixture.awaitOnMain { host.roundTwoStarted.await() }
+                assertFalse(cutover.isCompleted)
+                assertTrue(fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
+                host.releaseRecovery.complete(Unit)
+                val cutoverSucceeded = fixture.awaitOnMain { cutover.await() }
+                val finalAction = fixture.awaitOnMain { bootstrapJob.await() }
+                assertTrue(cutoverSucceeded)
+                assertFalse(fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
+                assertEquals(NotificationRuntimeBootstrapAction.Finish, finalAction)
+                assertEquals(
+                    listOf(ForegroundStartTrigger.PushWake, ForegroundStartTrigger.SystemWake),
+                    host.roundTriggers,
+                )
+                assertEquals(listOf(joinedGeneration), host.startedGenerations)
+            } finally {
+                host.releaseDurableRead.complete(false)
+                host.releaseRecovery.complete(Unit)
+                fixture.close()
+            }
+        }
+
     private suspend fun <T> NotificationBootstrapTestFixture.awaitOnMain(block: suspend () -> T): T =
         runWithMainLooperPumping { withTimeout(5_000L) { block() } }
+
+    private class SuspendedDurableReadHost(
+        private val appState: WhiteNoiseAppState,
+    ) : NotificationBootstrapHost {
+        private val pushSupervisor = NotificationRuntimeSupervisor(NotificationRuntimeRetryPolicy(maxAttempts = 1)) {}
+        private val runtimeSupervisor =
+            NotificationRuntimeSupervisor(NotificationRuntimeRetryPolicy(maxAttempts = 4)) {}
+        private var round = 0
+
+        val durableReadEntered = CompletableDeferred<Unit>()
+        val releaseDurableRead = CompletableDeferred<Boolean>()
+        val roundTwoStarted = CompletableDeferred<Unit>()
+        val releaseRecovery = CompletableDeferred<Unit>()
+
+        override val latestStartId = 1
+        override val pendingPushWakeGeneration = 1L
+        override var completedPushWakeGeneration = 0L
+        override var pendingUserOwnedStart = false
+        override val pendingNativePushRegistrationSync = false
+        override val backgroundConnectionEnabled get() = appState.backgroundConnectionEnabled
+        override val capabilityFallbackRequests = CapabilityFallbackServiceRequests()
+
+        val roundTriggers = mutableListOf<ForegroundStartTrigger>()
+        val startedGenerations = mutableListOf<Long>()
+
+        override suspend fun durablePushSyncPending(): Boolean {
+            durableReadEntered.complete(Unit)
+            return releaseDurableRead.await()
+        }
+
+        override suspend fun superviseAttempt(trigger: ForegroundStartTrigger): NotificationRuntimeSupervisionOutcome {
+            round += 1
+            roundTriggers += trigger
+            val supervisor = if (trigger == ForegroundStartTrigger.PushWake) pushSupervisor else runtimeSupervisor
+            return supervisor.superviseAttempt(
+                recoveryAllowed = { true },
+                startRuntime = {
+                    if (round == 1) {
+                        false
+                    } else {
+                        roundTwoStarted.complete(Unit)
+                        releaseRecovery.await()
+                        true
+                    }
+                },
+            )
+        }
+
+        override fun onCapabilityFallbackStarted(generations: Set<Long>) {
+            startedGenerations += generations
+            generations.forEach(appState::onNativePushFallbackRuntimeStarted)
+        }
+
+        override fun onCapabilityFallbackUnavailable(generations: Set<Long>) {
+            generations.forEach(appState::onNativePushFallbackRuntimeUnavailable)
+        }
+
+        override fun onUserOwnedRuntimeExhausted() = Unit
+
+        override fun recordPendingPushWakeCatchUp() = Unit
+
+        override fun releaseConnection(startId: Int) = Unit
+
+        override fun onDiagnostic(
+            event: NotificationBootstrapDiagnostic,
+            attempts: Int,
+        ) = Unit
+    }
 
     private class IntermediateExhaustionHost(
         private val appState: WhiteNoiseAppState,

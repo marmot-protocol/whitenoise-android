@@ -13,6 +13,8 @@ import org.junit.Test
 private const val STATE_DIR = "src/main/java/dev/ipf/whitenoise/android/state"
 private const val SERVICE_PATH =
     "src/main/java/dev/ipf/whitenoise/android/notifications/NotificationStreamForegroundService.kt"
+private const val SUPERVISOR_PATH =
+    "src/main/java/dev/ipf/whitenoise/android/notifications/NotificationRuntimeSupervisor.kt"
 
 /**
  * Push-wake wiring in the foreground service and AppState that no behavior test reaches yet. Start decisions are
@@ -216,6 +218,13 @@ class NotificationPushWakeDrainCoverageTest {
                 "durableNativePushRegistrationSyncPending must read PushTokenStore off-main",
                 "withContext(Dispatchers.IO)" in durableSync &&
                     "PushTokenStore.create(context).nativePushRegistrationSyncPending()" in durableSync,
+            )
+            val applyOutcome = appModuleSource(SUPERVISOR_PATH).functionBody("applyOutcome")
+            val clearIndex = applyOutcome.indexOf("capabilityFallbackRequests.clearRuntimeReady()")
+            val durableReadIndex = applyOutcome.indexOf("host.durablePushSyncPending()")
+            assertTrue(
+                "applyOutcome must clear cached fallback readiness before suspending on durablePushSyncPending",
+                clearIndex >= 0 && durableReadIndex > clearIndex,
             )
             val attempt =
                 appModuleSource(SERVICE_PATH).requiredSection(
