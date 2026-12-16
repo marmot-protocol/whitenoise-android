@@ -209,7 +209,6 @@ class AppLockSettingsTest {
         for (status in listOf(
             BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED,
             BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE,
-            BiometricManager.BIOMETRIC_ERROR_UNSUPPORTED,
         )) {
             assertEquals(
                 AppLockCredentialAvailability.ConfirmedUnavailable,
@@ -223,6 +222,7 @@ class AppLockSettingsTest {
         for (transientStatus in listOf(
             BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE,
             BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED,
+            BiometricManager.BIOMETRIC_ERROR_UNSUPPORTED,
             BiometricManager.BIOMETRIC_STATUS_UNKNOWN,
             999,
             null,

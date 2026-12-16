@@ -45,7 +45,7 @@ internal object AppLockPreferences {
         bootCount: Int?,
         legacyReader: (Context, String) -> Map<String, String>? = LegacySecurePreferences::read,
     ) {
-        val elapsedRealtime = baseline.elapsedRealtimeMillis?.takeIf { bootCount != null }
+        val elapsedRealtime = baseline.elapsedRealtimeMillis?.takeIf { it >= 0L && bootCount != null }
         val wallMillis = baseline.wallMillis.takeIf { elapsedRealtime != null }?.coerceAtLeast(0L)
         val values =
             mapOf(
@@ -134,8 +134,9 @@ private fun currentAppLockBootCount(context: Context): Int? =
 
 private fun Map<String, String>.toAppLockBaseline(currentBootCount: Int?): AppLockBaseline {
     val storedBootCount = get(AppLockPreferences.LAST_UNLOCKED_BOOT_COUNT_KEY)?.toIntOrNull()
-    val elapsedRealtime = get(AppLockPreferences.LAST_UNLOCKED_ELAPSED_REALTIME_KEY)?.toLongOrNull()
-    val wallMillis = get(AppLockPreferences.LAST_UNLOCKED_AT_KEY)?.toLongOrNull()
+    val elapsedRealtime =
+        get(AppLockPreferences.LAST_UNLOCKED_ELAPSED_REALTIME_KEY)?.toLongOrNull()?.takeIf { it >= 0L }
+    val wallMillis = get(AppLockPreferences.LAST_UNLOCKED_AT_KEY)?.toLongOrNull()?.takeIf { it >= 0L }
     val sameBoot = currentBootCount != null && storedBootCount == currentBootCount
     if (!sameBoot || elapsedRealtime == null || wallMillis == null) return AppLockBaseline.Expired
     return AppLockBaseline(

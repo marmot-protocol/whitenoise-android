@@ -31,14 +31,39 @@ class AppLockPersistenceThreadingCoverageTest {
         assertFalse(write.contains("cancel("))
     }
 
-    /** App Lock being disabled skips biometric IPC, and every controller probe runs off-main. */
+    /** App Lock being disabled skips biometric IPC at launch and on lifecycle transitions. */
     @Test
-    fun disabledAppLockSkipsLifecycleCredentialProbesAndAllProbesRunOffMain() {
+    fun disabledAppLockSkipsLifecycleCredentialProbes() {
         assertTrue("startup must provisionally protect a configured lock", "mutableStateOf(required)" in controller)
         assertFalse(
             "construction must not probe device credentials",
             "mutableStateOf(required && isAppLockCredentialAvailable" in controller,
         )
+        val refresh = controller.functionBody("refreshRequiredCredential")
+        val guard = refresh.indexOf("if (!required) return false")
+        val probe = refresh.indexOf("refreshCredentialAvailability()")
+        assertTrue("credential refresh must guard the probe", guard >= 0 && probe > guard)
+        for (name in listOf("maybeShowForForeground", "requestUnlock")) {
+            assertTrue("if (!refreshRequiredCredential()) return" in controller.functionBody(name))
+        }
+        assertTrue(
+            "maybeShowForForeground must defer when credentials are unavailable or probe is pending",
+            "if (required && needsDeferredForegroundEvaluation)" in controller.functionBody("maybeShowForForeground"),
+        )
+        val deferredPredicate =
+            controller
+                .substringAfter("private val needsDeferredForegroundEvaluation")
+                .substringBefore("\n\n")
+        assertTrue("!credentialAvailable" in deferredPredicate)
+        assertTrue(
+            "if (required && !initialCredentialProbePending && !evaluationPending) refreshCredentialAvailability()" in
+                controller.functionBody("onAppBackgrounded"),
+        )
+    }
+
+    /** Every controller credential probe executes inside withContext(persistenceDispatcher), never on Main. */
+    @Test
+    fun everyControllerCredentialProbeRunsOffMain() {
         assertEquals(
             "controller must not invoke isAppLockCredentialAvailable directly",
             0,
@@ -52,24 +77,32 @@ class AppLockPersistenceThreadingCoverageTest {
         val firstDecision = controller.functionBody("deferForegroundDecision")
         val cover = firstDecision.indexOf("showScreen()")
         val io = firstDecision.indexOf("withContext(persistenceDispatcher)")
-        val check = firstDecision.indexOf("probeCredentialAvailability()")
-        assertTrue(cover >= 0 && io > cover && check > io)
-        for (name in listOf("refreshCredentialAvailability", "updateRequired")) {
-            val body = controller.functionBody(name)
-            val dispatch = body.indexOf("withContext(persistenceDispatcher)")
-            val probe = body.indexOf("probeCredentialAvailability()")
-            assertTrue("$name must probe credentials inside persistenceDispatcher", dispatch >= 0 && probe > dispatch)
-        }
-        val refresh = controller.functionBody("refreshRequiredCredential")
-        val guard = refresh.indexOf("if (!required) return false")
-        val probe = refresh.indexOf("refreshCredentialAvailability()")
-        assertTrue("credential refresh must guard the probe", guard >= 0 && probe > guard)
-        for (name in listOf("maybeShowForForeground", "requestUnlock")) {
-            assertTrue("if (!refreshRequiredCredential()) return" in controller.functionBody(name))
-        }
+        assertTrue(cover >= 0 && io > cover)
         assertTrue(
-            "if (required && !initialCredentialProbePending && !evaluationPending) refreshCredentialAvailability()" in
-                controller.functionBody("onAppBackgrounded"),
+            "deferForegroundDecision must probe inside withContext(persistenceDispatcher)",
+            "probeCredentialAvailability()" in firstDecision.bracedBlockAfter("withContext(persistenceDispatcher)"),
+        )
+        for (name in listOf("refreshCredentialAvailability", "launchEnableProbe")) {
+            val body = controller.functionBody(name)
+            val ioBlock = body.bracedBlockAfter("withContext(persistenceDispatcher)")
+            assertTrue(
+                "$name must probe credentials inside persistenceDispatcher",
+                "probeCredentialAvailability()" in ioBlock,
+            )
+        }
+        val updateRequiredBody = controller.functionBody("updateRequired")
+        assertTrue(
+            "updateRequired must stay idempotent when already enabled",
+            "if (enabled && required)" in updateRequiredBody,
+        )
+        assertTrue(
+            "updateRequired must delegate enabling to launchEnableProbe",
+            "launchEnableProbe()" in updateRequiredBody,
+        )
+        assertEquals(
+            "controller must call probeCredentialAvailability only inside the three off-main probe blocks",
+            3,
+            Regex("probeCredentialAvailability\\(\\)").findAll(controller).count(),
         )
     }
 
@@ -82,11 +115,27 @@ class AppLockPersistenceThreadingCoverageTest {
         assertTrue("isDeviceSecure == false" in classifier)
         assertTrue("AppLockCredentialAvailability.ConfirmedUnavailable" in classifier)
         assertTrue("AppLockCredentialAvailability.Indeterminate" in classifier)
+        val confirmedStatuses =
+            settings
+                .substringAfter("CONFIRMED_NO_CREDENTIAL_STATUSES")
+                .substringBefore("\n\n")
+        assertFalse(
+            "BIOMETRIC_ERROR_UNSUPPORTED must not be treated as confirmed no-credential",
+            "BIOMETRIC_ERROR_UNSUPPORTED" in confirmedStatuses,
+        )
         val apply = controller.functionBody("applyCredentialAvailability")
         val confirmedBranch = apply.substringAfter("ConfirmedUnavailable ->").substringBefore("Indeterminate ->")
         val indeterminateBranch = apply.substringAfter("Indeterminate ->")
         assertTrue("clearLock()" in confirmedBranch)
+        assertTrue("resumeForegroundWork()" in confirmedBranch)
         assertFalse("Indeterminate must never clear an active lock", "clearLock()" in indeterminateBranch)
+        assertTrue(
+            "Indeterminate recovery must re-evaluate foreground lock",
+            "applyRecoveredCredentialAvailability()" in indeterminateBranch,
+        )
+        val deferred = controller.functionBody("deferForegroundDecision")
+        assertTrue("shouldShowAt(lastUnlock, nowMillis, postIoElapsedRealtime)" in deferred)
+        assertTrue("shouldShowAt(lastUnlock, postIoNowMillis, postIoElapsedRealtime)" in deferred)
         val showDecision = settings.functionBody("shouldShowAppLock")
         assertTrue("lastUnlockedAtElapsedRealtime == null" in showDecision)
         val toBaseline = preferences.bracedBlockAfter("private fun Map<String, String>.toAppLockBaseline(")

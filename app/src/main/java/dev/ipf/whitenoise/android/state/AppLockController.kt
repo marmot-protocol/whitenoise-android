@@ -46,6 +46,7 @@ internal class AppLockController(
     private val stopVoicePlayback: () -> Unit = {},
     private val stopVoiceRecording: () -> Unit = {},
     private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
+    private val currentTimeMillis: () -> Long = System::currentTimeMillis,
     private val probeCredentialAvailability: () -> AppLockCredentialAvailability = {
         probeAppLockCredentialAvailability(context)
     },
@@ -112,43 +113,72 @@ internal class AppLockController(
     private val timestampWriteMutex = Mutex()
     private var ttsBoundaryJob: Job? = null
     private var initialCredentialProbePending = required
-    private var foregroundEvaluation: Job? = null
-    private val credentialRefreshGeneration = AtomicLong(0L)
-    private val credentialRefreshJob = AtomicReference<Job?>(null)
-    private val enableRequestGeneration = AtomicLong(0L)
-    private val enableRequestJob = AtomicReference<Job?>(null)
+    private var foregroundEvaluationActive = false
+    private var enableRequestPending = false
+    private var pendingForegroundNowMillis: Long? = null
+    private val probeGeneration = AtomicLong(0L)
+    private val activeProbeJob = AtomicReference<Job?>(null)
 
+    private val needsDeferredForegroundEvaluation: Boolean
+        get() = initialCredentialProbePending || evaluationPending || !credentialAvailable
+
+    /**
+     * Probes device credentials off-main under the unified probe generation, preserving any in-flight
+     * foreground evaluation cover or pending enable request when superseding an older probe.
+     */
     fun refreshCredentialAvailability() {
-        val generation = credentialRefreshGeneration.incrementAndGet()
+        if (evaluationPending && required && appInForeground()) {
+            deferForegroundDecision(pendingForegroundNowMillis ?: currentTimeMillis(), forceRestart = true)
+            return
+        }
+        if (enableRequestPending) {
+            launchEnableProbe()
+            return
+        }
+        val generation = probeGeneration.incrementAndGet()
         val job =
             scope.launch {
-                if (generation != credentialRefreshGeneration.get()) return@launch
+                if (generation != probeGeneration.get()) return@launch
                 val availability = withContext(persistenceDispatcher) { probeCredentialAvailability() }
-                if (generation != credentialRefreshGeneration.get()) return@launch
+                if (generation != probeGeneration.get()) return@launch
                 applyCredentialAvailability(availability)
             }
-        replaceProbeJob(credentialRefreshJob, credentialRefreshGeneration, job, generation)
+        replaceActiveProbe(job, generation)
     }
 
+    /**
+     * Enables or disables App Lock. Enabling verifies credentials off-main and is idempotent when
+     * App Lock is already enabled so transient probe errors cannot disable an active lock.
+     */
     fun updateRequired(enabled: Boolean) {
-        foregroundEvaluation?.cancel()
+        if (enabled && required) {
+            refreshCredentialAvailability()
+            return
+        }
+        cancelActiveProbe()
         evaluationPending = false
+        foregroundEvaluationActive = false
         initialCredentialProbePending = false
-        cancelCredentialRefresh()
-        cancelEnableRequest()
         if (!enabled) {
+            enableRequestPending = false
             required = false
             persistSetting { putBoolean(REQUIRE_APP_UNLOCK_KEY, false) }
             clearLock()
             return
         }
-        val generation = enableRequestGeneration.incrementAndGet()
+        launchEnableProbe()
+    }
+
+    /** Probes credentials off-main before enabling App Lock; refuses unconfirmed or unavailable credentials. */
+    private fun launchEnableProbe() {
+        enableRequestPending = true
+        val generation = probeGeneration.incrementAndGet()
         val job =
             scope.launch {
-                if (generation != enableRequestGeneration.get()) return@launch
+                if (generation != probeGeneration.get()) return@launch
                 val availability = withContext(persistenceDispatcher) { probeCredentialAvailability() }
-                if (generation != enableRequestGeneration.get()) return@launch
-                cancelCredentialRefresh()
+                if (generation != probeGeneration.get()) return@launch
+                enableRequestPending = false
                 if (availability != AppLockCredentialAvailability.Available) {
                     if (availability == AppLockCredentialAvailability.ConfirmedUnavailable) {
                         credentialAvailable = false
@@ -164,7 +194,7 @@ internal class AppLockController(
                 persistSetting { putBoolean(REQUIRE_APP_UNLOCK_KEY, true) }
                 beginUnlockWithKnownCredential()
             }
-        replaceProbeJob(enableRequestJob, enableRequestGeneration, job, generation)
+        replaceActiveProbe(job, generation)
     }
 
     fun updateDelay(delay: AppLockDelay) {
@@ -197,7 +227,10 @@ internal class AppLockController(
         dismissRetainedVisibleConversation: Boolean = true,
         nowElapsedRealtime: Long = SystemClock.elapsedRealtime(),
     ) {
-        cancelCredentialRefresh()
+        cancelActiveProbe()
+        evaluationPending = false
+        foregroundEvaluationActive = false
+        enableRequestPending = false
         initialCredentialProbePending = false
         val baseline = AppLockBaseline(nowMillis.coerceAtLeast(0L), nowElapsedRealtime)
         lastUnlockBaseline = baseline
@@ -225,11 +258,12 @@ internal class AppLockController(
         foregroundEvaluated = true
     }
 
+    /** Evaluates whether returning to the foreground must show App Lock or defer while probing off-main. */
     fun maybeShowForForeground(
         nowMillis: Long = System.currentTimeMillis(),
         nowElapsedRealtime: Long = SystemClock.elapsedRealtime(),
     ) {
-        if (required && (initialCredentialProbePending || evaluationPending)) {
+        if (required && needsDeferredForegroundEvaluation) {
             deferForegroundDecision(nowMillis)
             return
         }
@@ -237,6 +271,7 @@ internal class AppLockController(
         evaluateForegroundWithKnownCredential(nowMillis, nowElapsedRealtime)
     }
 
+    /** Applies the foreground lock policy using the current known credential state and grace baseline. */
     private fun evaluateForegroundWithKnownCredential(
         nowMillis: Long,
         nowElapsedRealtime: Long,
@@ -259,7 +294,10 @@ internal class AppLockController(
         nowElapsedRealtime: Long = SystemClock.elapsedRealtime(),
     ) {
         foregroundEvaluated = false
-        foregroundEvaluation?.cancel()
+        if (evaluationPending) {
+            cancelActiveProbe()
+            foregroundEvaluationActive = false
+        }
         sessions.clearForegroundReturn()
         notificationBackgroundedAt = null
         if (required && !initialCredentialProbePending && !evaluationPending) refreshCredentialAvailability()
@@ -370,33 +408,34 @@ internal class AppLockController(
             nowElapsedRealtime = nowElapsedRealtime,
         )
 
-    /** Keeps the screen covered until the first credential check and any unlock-time read finish on IO. */
-    private fun deferForegroundDecision(nowMillis: Long) {
-        if (foregroundEvaluation?.isActive == true) return
-        val checkCredential = initialCredentialProbePending || evaluationPending
-        cancelCredentialRefresh()
+    /** Keeps the screen covered until credential probing and any unlock-time read finish off-main. */
+    private fun deferForegroundDecision(
+        nowMillis: Long,
+        forceRestart: Boolean = false,
+    ) {
+        if (!forceRestart && foregroundEvaluationActive && activeProbeJob.get()?.isActive == true) return
+        pendingForegroundNowMillis = nowMillis
         evaluationPending = true
+        foregroundEvaluationActive = true
+        enableRequestPending = false
         showScreen()
         val cachedBaseline = lastUnlockBaseline
-        foregroundEvaluation =
+        val generation = probeGeneration.incrementAndGet()
+        val job =
             scope.launch {
+                if (generation != probeGeneration.get()) return@launch
                 val (availability, loaded) =
                     withContext(persistenceDispatcher) {
-                        val availability =
-                            if (checkCredential) {
-                                probeCredentialAvailability()
-                            } else {
-                                AppLockCredentialAvailability.Available
-                            }
+                        val availability = probeCredentialAvailability()
                         val lockApplies = availability != AppLockCredentialAvailability.ConfirmedUnavailable
                         val baseline =
                             if (lockApplies) cachedBaseline ?: AppLockPreferences.readUnlockBaseline(context) else null
                         availability to baseline
                     }
-                if (checkCredential) {
-                    initialCredentialProbePending = false
-                    credentialAvailable = availability != AppLockCredentialAvailability.ConfirmedUnavailable
-                }
+                if (generation != probeGeneration.get()) return@launch
+                foregroundEvaluationActive = false
+                initialCredentialProbePending = false
+                credentialAvailable = availability != AppLockCredentialAvailability.ConfirmedUnavailable
                 evaluationPending = false
                 if (loaded == null) {
                     notificationBackgroundedAt = null
@@ -405,9 +444,13 @@ internal class AppLockController(
                     return@launch
                 }
                 val lastUnlock = lastUnlockBaseline ?: loaded.also { lastUnlockBaseline = it }
-                // Re-read the clocks after IO so a grace period that expired during loading cannot dismiss the lock.
-                val decisionNowMillis = maxOf(nowMillis, System.currentTimeMillis())
-                if (shouldShowAt(lastUnlock, decisionNowMillis, elapsedRealtime())) {
+                // Check pre-IO and post-IO wall clocks so forward expiry or rollback during IO expires grace.
+                val postIoNowMillis = currentTimeMillis()
+                val postIoElapsedRealtime = elapsedRealtime()
+                val expired =
+                    shouldShowAt(lastUnlock, nowMillis, postIoElapsedRealtime) ||
+                        shouldShowAt(lastUnlock, postIoNowMillis, postIoElapsedRealtime)
+                if (expired) {
                     beginUnlockWithKnownCredential()
                 } else {
                     screenVisible = false
@@ -415,56 +458,60 @@ internal class AppLockController(
                     resumeDeferredWork()
                 }
             }
+        replaceActiveProbe(job, generation)
     }
 
+    /** Applies an off-main credential probe result, failing closed on indeterminate statuses. */
     private fun applyCredentialAvailability(availability: AppLockCredentialAvailability) {
         initialCredentialProbePending = false
         when (availability) {
-            AppLockCredentialAvailability.Available -> {
-                val recovered = !credentialAvailable
-                credentialAvailable = true
-                if (recovered && required && appInForeground()) {
-                    evaluateForegroundWithKnownCredential(
-                        nowMillis = System.currentTimeMillis(),
-                        nowElapsedRealtime = elapsedRealtime(),
-                    )
-                }
-            }
+            AppLockCredentialAvailability.Available -> applyRecoveredCredentialAvailability()
             AppLockCredentialAvailability.ConfirmedUnavailable -> {
+                val wasVisible = screenVisible
+                evaluationPending = false
+                foregroundEvaluationActive = false
                 credentialAvailable = false
                 notificationBackgroundedAt = null
                 clearLock()
+                if (wasVisible) resumeForegroundWork()
             }
             AppLockCredentialAvailability.Indeterminate -> {
                 // Fail closed when App Lock is enabled: transient or unreadable probe statuses must never unlock.
-                if (required) credentialAvailable = true
+                if (required) applyRecoveredCredentialAvailability()
             }
         }
     }
 
-    private fun cancelCredentialRefresh() {
-        credentialRefreshGeneration.incrementAndGet()
-        credentialRefreshJob.getAndSet(null)?.cancel()
+    /** Marks credentials available and re-evaluates foreground lock when recovering from ConfirmedUnavailable. */
+    private fun applyRecoveredCredentialAvailability() {
+        val recovered = !credentialAvailable
+        credentialAvailable = true
+        if (recovered && required && appInForeground()) {
+            evaluateForegroundWithKnownCredential(
+                nowMillis = currentTimeMillis(),
+                nowElapsedRealtime = elapsedRealtime(),
+            )
+        }
     }
 
-    private fun cancelEnableRequest() {
-        enableRequestGeneration.incrementAndGet()
-        enableRequestJob.getAndSet(null)?.cancel()
+    /** Invalidates the current probe generation and cancels any in-flight credential probe. */
+    private fun cancelActiveProbe() {
+        probeGeneration.incrementAndGet()
+        activeProbeJob.getAndSet(null)?.cancel()
     }
 
-    private fun replaceProbeJob(
-        slot: AtomicReference<Job?>,
-        generationCounter: AtomicLong,
+    /** Installs [job] as the active probe only if [generation] is still the newest probe generation. */
+    private fun replaceActiveProbe(
         job: Job,
         generation: Long,
     ) {
         while (true) {
-            val previous = slot.get()
-            if (generation != generationCounter.get()) {
+            val previous = activeProbeJob.get()
+            if (generation != probeGeneration.get()) {
                 job.cancel()
                 return
             }
-            if (slot.compareAndSet(previous, job)) {
+            if (activeProbeJob.compareAndSet(previous, job)) {
                 previous?.cancel()
                 return
             }

@@ -181,6 +181,33 @@ class AppLockPreferencesTest {
         assertEquals(AppLockBaseline.Expired, AppLockPreferences.readUnlockBaseline(context, store, BOOT))
     }
 
+    /** Negative persisted wall or monotonic timestamps are rejected and expire immediately. */
+    @Test
+    fun negativePersistedTimestampsExpireImmediately() {
+        val store = testStore()
+        store.writeAll(
+            mapOf(
+                LAST_UNLOCKED_AT_KEY to "5000",
+                AppLockPreferences.LAST_UNLOCKED_ELAPSED_REALTIME_KEY to "-1",
+                AppLockPreferences.LAST_UNLOCKED_BOOT_COUNT_KEY to BOOT.toString(),
+            ),
+        )
+        assertEquals(AppLockBaseline.Expired, AppLockPreferences.readUnlockBaseline(context, store, BOOT))
+
+        store.writeAll(
+            mapOf(
+                LAST_UNLOCKED_AT_KEY to "-5",
+                AppLockPreferences.LAST_UNLOCKED_ELAPSED_REALTIME_KEY to "100",
+                AppLockPreferences.LAST_UNLOCKED_BOOT_COUNT_KEY to BOOT.toString(),
+            ),
+        )
+        assertEquals(AppLockBaseline.Expired, AppLockPreferences.readUnlockBaseline(context, store, BOOT))
+
+        AppLockPreferences.writeUnlockBaseline(context, AppLockBaseline(5_000L, -10L), store, BOOT)
+        assertEquals(emptyMap<String, String>(), store.readAll())
+        assertEquals(AppLockBaseline.Expired, AppLockPreferences.readUnlockBaseline(context, store, BOOT))
+    }
+
     private fun read(
         store: KeystoreSecureStore,
         legacyReader: (Context, String) -> Map<String, String>? = LegacySecurePreferences::read,

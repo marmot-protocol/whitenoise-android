@@ -19,10 +19,16 @@ class AppLockCredentialAvailabilityDeviceTest {
         val keyguard = checkNotNull(context.getSystemService(KeyguardManager::class.java))
         val authenticators =
             BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        val platformStatus = platform.canAuthenticate(authenticators)
+        val confirmedUnavailable =
+            !keyguard.isDeviceSecure &&
+                (
+                    platformStatus == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED ||
+                        platformStatus == BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE
+                )
 
         assertEquals(
-            classifyAppLockCredentialAvailability(platform.canAuthenticate(authenticators), keyguard.isDeviceSecure) !=
-                AppLockCredentialAvailability.ConfirmedUnavailable,
+            !confirmedUnavailable,
             isAppLockCredentialAvailable(context),
         )
     }

@@ -18,7 +18,6 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -52,20 +51,21 @@ class AppLockFailClosedTest {
         ScriptedBiometricManagerShadow.overrideStatus = null
     }
 
-    /** Transient biometric errors and active PIN keyguard must never report unavailable or bypass device-link auth. */
+    /** Transient, unsupported, or unknown biometric statuses fail closed; active PINs always stay available. */
     @Test
     fun transientBiometricStatusesAndSecureKeyguardFailClosed() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val keyguard = Shadow.extract<ShadowKeyguardManager>(context.getSystemService(KeyguardManager::class.java))
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).create().get()
 
-        val transientStatuses =
+        val failClosedStatuses =
             listOf(
                 AndroidxBiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE,
                 AndroidxBiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED,
+                AndroidxBiometricManager.BIOMETRIC_ERROR_UNSUPPORTED,
                 AndroidxBiometricManager.BIOMETRIC_STATUS_UNKNOWN,
             )
-        for (status in transientStatuses) {
+        for (status in failClosedStatuses) {
             ScriptedBiometricManagerShadow.overrideStatus = status
             keyguard.setIsDeviceSecure(true)
             assertEquals(AppLockCredentialAvailability.Available, probeAppLockCredentialAvailability(context))
@@ -82,7 +82,6 @@ class AppLockFailClosedTest {
         for (noCredentialStatus in listOf(
             AndroidxBiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED,
             AndroidxBiometricManager.BIOMETRIC_ERROR_NO_HARDWARE,
-            AndroidxBiometricManager.BIOMETRIC_ERROR_UNSUPPORTED,
         )) {
             ScriptedBiometricManagerShadow.overrideStatus = noCredentialStatus
             keyguard.setIsDeviceSecure(true)
@@ -98,6 +97,25 @@ class AppLockFailClosedTest {
             assertFalse(isAppLockCredentialAvailable(context))
             assertFalse(isDeviceLinkCredentialAvailable(activity))
         }
+    }
+
+    /** BIOMETRIC_SUCCESS short-circuits without querying KeyguardManager over Binder IPC. */
+    @Test
+    fun biometricSuccessShortCircuitsKeyguardLookup() {
+        val base = ApplicationProvider.getApplicationContext<Context>()
+        ScriptedBiometricManagerShadow.overrideStatus = AndroidxBiometricManager.BIOMETRIC_SUCCESS
+        var keyguardLookups = 0
+        val countingContext =
+            object : ContextWrapper(base) {
+                override fun getApplicationContext(): Context = this
+
+                override fun getSystemService(name: String): Any? {
+                    if (name == Context.KEYGUARD_SERVICE) keyguardLookups += 1
+                    return super.getSystemService(name)
+                }
+            }
+        assertEquals(AppLockCredentialAvailability.Available, probeAppLockCredentialAvailability(countingContext))
+        assertEquals(0, keyguardLookups)
     }
 
     /** An unreadable or missing KeyguardManager fails closed even if BiometricManager reports none enrolled. */
@@ -125,12 +143,12 @@ class AppLockFailClosedTest {
             object : ContextWrapper(base) {
                 override fun getApplicationContext(): Context = this
 
-                override fun getSystemService(name: String): Any? =
+                override fun getSystemService(name: String): Any? {
                     if (name == Context.KEYGUARD_SERVICE) {
                         throw SecurityException("unreadable")
-                    } else {
-                        super.getSystemService(name)
                     }
+                    return super.getSystemService(name)
+                }
             }
         assertEquals(
             AppLockCredentialAvailability.Indeterminate,
@@ -139,18 +157,20 @@ class AppLockFailClosedTest {
         assertTrue(isAppLockCredentialAvailable(throwingKeyguardContext))
     }
 
-    /** Indeterminate probes keep an active lock engaged; only ConfirmedUnavailable clears the lock. */
+    /** Indeterminate probes keep an active lock engaged; ConfirmedUnavailable clears it and resumes foreground work. */
     @Test
-    fun transientProbeKeepsLockEngagedWhileConfirmedUnavailableClearsLock() =
+    fun transientProbeKeepsLockEngagedWhileConfirmedUnavailableClearsLockAndResumesForeground() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
             var currentAvailability = AppLockCredentialAvailability.Indeterminate
             var deferredResumes = 0
+            var foregroundResumes = 0
             val lock =
                 controller(
                     scope = TestScope(dispatcher),
                     persistenceDispatcher = dispatcher,
                     initialRequired = true,
+                    resumeForegroundWork = { foregroundResumes++ },
                     resumeDeferredWork = { deferredResumes++ },
                     probe = { currentAvailability },
                 )
@@ -163,6 +183,7 @@ class AppLockFailClosedTest {
             assertTrue(lock.screenVisible)
             assertTrue(lock.promptRequestId > 0L)
             assertEquals(0, deferredResumes)
+            assertEquals(0, foregroundResumes)
 
             // Subsequent refreshCredentialAvailability returning Indeterminate must not clear the lock.
             lock.refreshCredentialAvailability()
@@ -170,14 +191,90 @@ class AppLockFailClosedTest {
             assertTrue(lock.credentialAvailable)
             assertTrue(lock.screenVisible)
             assertEquals(0, deferredResumes)
+            assertEquals(0, foregroundResumes)
 
-            // Only ConfirmedUnavailable clears the lock and resumes deferred work.
+            // Only ConfirmedUnavailable clears the lock and resumes both deferred and foreground work.
             currentAvailability = AppLockCredentialAvailability.ConfirmedUnavailable
             lock.refreshCredentialAvailability()
             testScheduler.runCurrent()
             assertFalse(lock.credentialAvailable)
             assertFalse(lock.screenVisible)
             assertEquals(1, deferredResumes)
+            assertEquals(1, foregroundResumes)
+        }
+
+    /** Returning to foreground after ConfirmedUnavailable covers synchronously before the off-main probe completes. */
+    @Test
+    fun foregroundReturnAfterConfirmedUnavailableCoversSynchronouslyBeforeProbeRuns() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            var inForeground = true
+            var currentAvailability = AppLockCredentialAvailability.ConfirmedUnavailable
+            val lock =
+                controller(
+                    scope = TestScope(dispatcher),
+                    persistenceDispatcher = dispatcher,
+                    initialRequired = true,
+                    inForeground = { inForeground },
+                    probe = { currentAvailability },
+                )
+            lock.onAppForegrounded(nowMillis = 100_000L)
+            testScheduler.runCurrent()
+            assertFalse(lock.credentialAvailable)
+            assertFalse(lock.screenVisible)
+
+            // Background with no credential enrolled, then re-enroll a PIN before returning to foreground.
+            inForeground = false
+            lock.onAppBackgrounded(nowMillis = 101_000L, nowElapsedRealtime = 1_000L)
+            testScheduler.runCurrent()
+            currentAvailability = AppLockCredentialAvailability.Available
+
+            // onAppForegrounded must cover immediately before the off-main probe executes.
+            inForeground = true
+            lock.onAppForegrounded(nowMillis = 102_000L)
+            assertTrue("screen must cover synchronously before off-main probe runs", lock.screenVisible)
+            assertTrue(lock.evaluationPending)
+
+            testScheduler.runCurrent()
+            assertFalse(lock.evaluationPending)
+            assertTrue(lock.credentialAvailable)
+            assertTrue(lock.screenVisible)
+            assertTrue(lock.promptRequestId > 0L)
+        }
+
+    /** Recovering from ConfirmedUnavailable through Indeterminate engages the lock at the Indeterminate step. */
+    @Test
+    fun confirmedUnavailableToIndeterminateToAvailableEngagesLockAtIndeterminate() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            var currentAvailability = AppLockCredentialAvailability.ConfirmedUnavailable
+            val lock =
+                controller(
+                    scope = TestScope(dispatcher),
+                    persistenceDispatcher = dispatcher,
+                    initialRequired = true,
+                    inForeground = { true },
+                    probe = { currentAvailability },
+                )
+            lock.onAppForegrounded(nowMillis = 100_000L)
+            testScheduler.runCurrent()
+            assertFalse(lock.credentialAvailable)
+            assertFalse(lock.screenVisible)
+
+            // Transitioning to Indeterminate while foregrounded must fail closed and engage the lock immediately.
+            currentAvailability = AppLockCredentialAvailability.Indeterminate
+            lock.refreshCredentialAvailability()
+            testScheduler.runCurrent()
+            assertTrue(lock.credentialAvailable)
+            assertTrue(lock.screenVisible)
+            assertTrue(lock.promptRequestId > 0L)
+
+            // Subsequent Available keeps the lock engaged without dropping it.
+            currentAvailability = AppLockCredentialAvailability.Available
+            lock.refreshCredentialAvailability()
+            testScheduler.runCurrent()
+            assertTrue(lock.credentialAvailable)
+            assertTrue(lock.screenVisible)
         }
 
     /** Credential refresh runs off-main, cancels superseded probes, and drops stale ConfirmedUnavailable results. */
@@ -243,6 +340,129 @@ class AppLockFailClosedTest {
             }
         }
 
+    /** Overlapping deferForegroundDecision and refreshCredentialAvailability keeps the cover and drops stale probes. */
+    @Test
+    fun overlappingDeferredForegroundAndRefreshRejectsStaleProbeAndKeepsCover() =
+        runTest {
+            val mainDispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(mainDispatcher)
+            val firstStarted = CountDownLatch(1)
+            val releaseFirst = CountDownLatch(1)
+            val firstFinished = CountDownLatch(1)
+            val secondFinished = CountDownLatch(1)
+            val probeCalls = AtomicInteger(0)
+            val io = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+            val scope = TestScope(mainDispatcher)
+            try {
+                val lock =
+                    controller(
+                        scope = scope,
+                        persistenceDispatcher = io,
+                        initialRequired = true,
+                        inForeground = { true },
+                        probe = {
+                            if (probeCalls.incrementAndGet() == 1) {
+                                firstStarted.countDown()
+                                assertTrue(releaseFirst.await(5, TimeUnit.SECONDS))
+                                firstFinished.countDown()
+                                AppLockCredentialAvailability.ConfirmedUnavailable
+                            } else {
+                                secondFinished.countDown()
+                                AppLockCredentialAvailability.Available
+                            }
+                        },
+                    )
+                lock.onAppForegrounded(nowMillis = 100_000L)
+                testScheduler.runCurrent()
+                assertTrue(firstStarted.await(5, TimeUnit.SECONDS))
+                assertTrue(lock.evaluationPending)
+                assertTrue(lock.screenVisible)
+
+                // Supersede the blocked foreground probe with refreshCredentialAvailability; cover stays active.
+                lock.refreshCredentialAvailability()
+                assertTrue(lock.evaluationPending)
+                assertTrue(lock.screenVisible)
+                testScheduler.runCurrent()
+                assertTrue(secondFinished.await(5, TimeUnit.SECONDS))
+
+                releaseFirst.countDown()
+                assertTrue(firstFinished.await(5, TimeUnit.SECONDS))
+                scope.coroutineContext[Job]!!
+                    .children
+                    .toList()
+                    .joinAll()
+                testScheduler.runCurrent()
+
+                assertFalse(lock.evaluationPending)
+                assertTrue(lock.credentialAvailable)
+                assertTrue(lock.screenVisible)
+                assertTrue(lock.promptRequestId > 0L)
+            } finally {
+                releaseFirst.countDown()
+                scope.cancel()
+                io.close()
+                Dispatchers.resetMain()
+            }
+        }
+
+    /** Overlapping updateRequired(true) and refreshCredentialAvailability drops the stale probe and finishes enable. */
+    @Test
+    fun overlappingEnableAndRefreshDropsStaleProbeAndCompletesEnable() =
+        runTest {
+            val mainDispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(mainDispatcher)
+            val firstStarted = CountDownLatch(1)
+            val releaseFirst = CountDownLatch(1)
+            val firstFinished = CountDownLatch(1)
+            val secondFinished = CountDownLatch(1)
+            val probeCalls = AtomicInteger(0)
+            val io = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+            val scope = TestScope(mainDispatcher)
+            try {
+                val lock =
+                    controller(
+                        scope = scope,
+                        persistenceDispatcher = io,
+                        initialRequired = false,
+                        probe = {
+                            if (probeCalls.incrementAndGet() == 1) {
+                                firstStarted.countDown()
+                                assertTrue(releaseFirst.await(5, TimeUnit.SECONDS))
+                                firstFinished.countDown()
+                                AppLockCredentialAvailability.ConfirmedUnavailable
+                            } else {
+                                secondFinished.countDown()
+                                AppLockCredentialAvailability.Available
+                            }
+                        },
+                    )
+                lock.updateRequired(true)
+                testScheduler.runCurrent()
+                assertTrue(firstStarted.await(5, TimeUnit.SECONDS))
+
+                // Supersede the slow enable probe; the newer Available probe must win and finish enabling.
+                lock.refreshCredentialAvailability()
+                testScheduler.runCurrent()
+                assertTrue(secondFinished.await(5, TimeUnit.SECONDS))
+                releaseFirst.countDown()
+                assertTrue(firstFinished.await(5, TimeUnit.SECONDS))
+                scope.coroutineContext[Job]!!
+                    .children
+                    .toList()
+                    .joinAll()
+                testScheduler.runCurrent()
+
+                assertTrue(lock.required)
+                assertTrue(lock.credentialAvailable)
+                assertTrue(lock.screenVisible)
+            } finally {
+                releaseFirst.countDown()
+                scope.cancel()
+                io.close()
+                Dispatchers.resetMain()
+            }
+        }
+
     /** Completing unlock cancels an older in-flight refresh so a stale ConfirmedUnavailable result is ignored. */
     @Test
     fun markUnlockSucceededRejectsStaleInFlightRefresh() =
@@ -290,18 +510,22 @@ class AppLockFailClosedTest {
             }
         }
 
-    /** updateRequired(true) probes off-main, refuses unconfirmed credentials, and cancels on updateRequired(false). */
+    /** updateRequired(true) probes off-main, refuses unconfirmed credentials, and stays idempotent when enabled. */
     @Test
-    fun updateRequiredProbesOffMainRefusesUnconfirmedAndCancelsOnDisable() =
+    fun updateRequiredProbesOffMainCancelsOnDisableAndIsIdempotentWhenEnabled() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
             var currentAvailability = AppLockCredentialAvailability.Indeterminate
             val notices = mutableListOf<Int>()
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val prefs = context.getSharedPreferences("app-lock-fail-closed-idempotent", Context.MODE_PRIVATE)
+            prefs.edit().clear().commit()
             val lock =
                 controller(
                     scope = TestScope(dispatcher),
                     persistenceDispatcher = dispatcher,
                     initialRequired = false,
+                    prefs = prefs,
                     presentNotice = { notices += it },
                     probe = { currentAvailability },
                 )
@@ -335,32 +559,60 @@ class AppLockFailClosedTest {
             assertTrue(lock.required)
             assertTrue(lock.credentialAvailable)
             assertTrue(lock.screenVisible)
+            assertTrue(prefs.getBoolean(AppLockController.REQUIRE_APP_UNLOCK_KEY, false))
+
+            // Repeated updateRequired(true) while already enabled with Indeterminate stays enabled and locked.
+            currentAvailability = AppLockCredentialAvailability.Indeterminate
+            lock.updateRequired(true)
+            testScheduler.runCurrent()
+            assertTrue(lock.required)
+            assertTrue(lock.credentialAvailable)
+            assertTrue(lock.screenVisible)
+            assertTrue(prefs.getBoolean(AppLockController.REQUIRE_APP_UNLOCK_KEY, false))
+            assertEquals(2, notices.size)
         }
 
-    /** Re-enrolling a credential while App Lock is required and foregrounded re-engages the lock. */
+    /** Rolling the wall clock backwards during deferred foreground IO expires grace and keeps the lock engaged. */
     @Test
-    fun credentialRecoveryInForegroundReevaluatesLock() =
+    fun wallClockRollbackDuringDeferredEvaluationExpiresGrace() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
-            var currentAvailability = AppLockCredentialAvailability.ConfirmedUnavailable
+            var nowWall = 105_000L
+            var nowElapsed = 5_000L
+            var currentAvailability = AppLockCredentialAvailability.Available
             val lock =
                 controller(
                     scope = TestScope(dispatcher),
                     persistenceDispatcher = dispatcher,
                     initialRequired = true,
-                    inForeground = { true },
-                    probe = { currentAvailability },
+                    elapsedRealtime = { nowElapsed },
+                    currentTimeMillis = { nowWall },
+                    probe = {
+                        // Simulate wall clock rolled back behind the 100_000L unlock baseline while IO runs.
+                        nowWall = 50_000L
+                        currentAvailability
+                    },
                 )
-            lock.onAppForegrounded(nowMillis = 100_000L)
-            testScheduler.runCurrent()
-            assertFalse(lock.credentialAvailable)
-            assertFalse(lock.screenVisible)
-
-            currentAvailability = AppLockCredentialAvailability.Available
+            // Seed an in-grace baseline at wall=100_000L, elapsed=1_000L, then trigger deferred foreground check.
+            lock.markUnlockSucceeded(
+                nowMillis = 100_000L,
+                dismissRetainedVisibleConversation = false,
+                nowElapsedRealtime = 1_000L,
+            )
+            currentAvailability = AppLockCredentialAvailability.ConfirmedUnavailable
             lock.refreshCredentialAvailability()
             testScheduler.runCurrent()
-            assertTrue(lock.credentialAvailable)
-            assertTrue(lock.screenVisible)
+            assertFalse(lock.credentialAvailable)
+
+            currentAvailability = AppLockCredentialAvailability.Available
+            nowWall = 105_000L
+            nowElapsed = 5_000L
+            lock.onAppForegrounded(nowMillis = 105_000L)
+            assertTrue(lock.evaluationPending)
+            testScheduler.runCurrent()
+
+            assertFalse(lock.evaluationPending)
+            assertTrue("wall-clock rollback during IO must expire grace", lock.screenVisible)
             assertTrue(lock.promptRequestId > 0L)
         }
 
@@ -368,33 +620,41 @@ class AppLockFailClosedTest {
         scope: TestScope,
         persistenceDispatcher: CoroutineDispatcher,
         initialRequired: Boolean,
+        prefs: android.content.SharedPreferences? = null,
         inForeground: () -> Boolean = { true },
         presentNotice: (Int) -> Unit = {},
+        resumeForegroundWork: () -> Unit = {},
         resumeDeferredWork: () -> Unit = {},
+        elapsedRealtime: () -> Long = { 10_000L },
+        currentTimeMillis: () -> Long = System::currentTimeMillis,
         probe: () -> AppLockCredentialAvailability,
     ): AppLockController {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val prefs = context.getSharedPreferences("app-lock-fail-closed-test", Context.MODE_PRIVATE)
-        prefs
+        val targetPrefs =
+            prefs ?: context.getSharedPreferences("app-lock-fail-closed-test", Context.MODE_PRIVATE).apply {
+                edit().clear().commit()
+            }
+        targetPrefs
             .edit()
-            .clear()
             .putBoolean(AppLockController.REQUIRE_APP_UNLOCK_KEY, initialRequired)
             .putString(AppLockController.APP_LOCK_DELAY_KEY, AppLockDelay.FiveMinutes.preferenceValue)
             .commit()
         return AppLockController(
             context = context,
-            preferences = prefs,
+            preferences = targetPrefs,
             scope = scope,
-            persistSetting = { block -> prefs.edit().apply(block).commit() },
+            persistSetting = { block -> targetPrefs.edit().apply(block).commit() },
             timestampWrite = {},
             persistenceDispatcher = persistenceDispatcher,
             appInForeground = inForeground,
             stopSpeaking = {},
             presentNotice = presentNotice,
-            resumeForegroundWork = {},
+            resumeForegroundWork = resumeForegroundWork,
             resumeDeferredWork = resumeDeferredWork,
             onUnlockSucceeded = {},
             onScreenShown = {},
+            elapsedRealtime = elapsedRealtime,
+            currentTimeMillis = currentTimeMillis,
             probeCredentialAvailability = probe,
         )
     }

@@ -39,15 +39,15 @@ private val CONFIRMED_NO_CREDENTIAL_STATUSES =
     setOf(
         BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED,
         BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE,
-        BiometricManager.BIOMETRIC_ERROR_UNSUPPORTED,
     )
 
 /**
  * Classifies [BiometricManager.canAuthenticate] and [KeyguardManager.isDeviceSecure] results.
  *
- * Only an explicit non-secure keyguard combined with a confirmed no-credential biometric status
- * permits clearing an active lock; transient errors, unknown codes, and unreadable services fail
- * closed.
+ * Only an explicit non-secure keyguard combined with [BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED]
+ * or [BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE] proves no credential is enrolled; transient
+ * errors, [BiometricManager.BIOMETRIC_ERROR_UNSUPPORTED], unknown codes, and unreadable services
+ * fail closed as [AppLockCredentialAvailability.Indeterminate].
  */
 internal fun classifyAppLockCredentialAvailability(
     biometricStatus: Int?,
@@ -61,12 +61,21 @@ internal fun classifyAppLockCredentialAvailability(
         else -> AppLockCredentialAvailability.Indeterminate
     }
 
+/**
+ * Queries Android's biometric and keyguard services to classify credential availability.
+ *
+ * Short-circuits on [BiometricManager.BIOMETRIC_SUCCESS] to avoid an extra [KeyguardManager]
+ * Binder IPC call when biometrics or device credentials are already confirmed usable.
+ */
 internal fun probeAppLockCredentialAvailability(context: Context): AppLockCredentialAvailability {
     val appContext = context.applicationContext ?: context
     val biometricStatus =
         runCatching {
             BiometricManager.from(appContext).canAuthenticate(APP_LOCK_ALLOWED_AUTHENTICATORS)
         }.getOrNull()
+    if (biometricStatus == BiometricManager.BIOMETRIC_SUCCESS) {
+        return AppLockCredentialAvailability.Available
+    }
     val isDeviceSecure =
         runCatching {
             appContext.getSystemService(KeyguardManager::class.java)?.isDeviceSecure
