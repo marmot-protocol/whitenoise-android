@@ -22,6 +22,8 @@ import dev.ipf.whitenoise.android.notifications.PushTokenStorageException
 import dev.ipf.whitenoise.android.notifications.PushTokenStore
 import dev.ipf.whitenoise.android.notifications.notificationsAllowed
 import dev.ipf.whitenoise.android.notifications.readNotificationBatteryPolicy
+import dev.ipf.whitenoise.android.notifications.recordRotatedTokenAndPendingSync
+import dev.ipf.whitenoise.android.notifications.resetNativePushRegistrationSyncAttempts
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -263,6 +265,9 @@ internal class NotificationDeliveryController(
      * Capability restoration never changes a settled persistent-delivery choice.
      */
     internal suspend fun reconcileNotificationDeliveryMode(): Boolean {
+        withContext(pushWakeStorageDispatcher) {
+            observePushState { pushTokenStore.resetNativePushRegistrationSyncAttempts() }
+        }
         refreshLocalNotificationPermission()
         val settings = localNotificationSettings
         if (!localNotificationPermissionGranted) return pauseNotificationDeliveryReconciliation()
@@ -400,11 +405,13 @@ internal class NotificationDeliveryController(
     @Suppress("MaxLineLength")
     internal fun nativePushCapability(config: PushServerConfig? = pushServerConfigProvider()): NativePushCapability = nativePushCapabilityResolver(config)
 
-    /** Persists a rotated token when this controller cannot sync immediately, advancing rotation order. */
-    internal fun recordRotatedToken(token: String): Boolean {
+    /** Atomically persists a rotated token and pending sync flag while advancing rotation order (#5384). */
+    internal fun recordRotatedTokenAndPendingSync(token: String): Boolean {
         lastRotatedFcmToken.set(token)
         val rotation = pushTokenRotationSequence.incrementAndGet()
-        return pushTokenStore.setTokenIfCurrent(token) { pushTokenRotationSequence.get() == rotation }
+        return pushTokenStore.recordRotatedTokenAndPendingSync(token) {
+            pushTokenRotationSequence.get() == rotation
+        }
     }
 
     /**
@@ -426,6 +433,7 @@ internal class NotificationDeliveryController(
                     withContext(pushWakeStorageDispatcher) {
                         observePushState {
                             pushTokenStore.recordPendingNativePushRegistrationSync()
+                            pushTokenStore.resetNativePushRegistrationSyncAttempts()
                             true
                         }
                     }
@@ -443,6 +451,7 @@ internal class NotificationDeliveryController(
         }
     }
 
+    /** Captures runtime, account, and switch ownership for one rotated FCM token callback. */
     private fun capturePushTokenRotationOwner(rotation: Long): () -> Boolean {
         val runtime = marmotRuntime
         val generation = runtimeGeneration
@@ -459,6 +468,7 @@ internal class NotificationDeliveryController(
         }
     }
 
+    /** Retains [token] in [pushTokenStore] only while [rotation] remains the latest rotation. */
     private fun retainRotatedToken(
         token: String,
         rotation: Long,
@@ -470,15 +480,21 @@ internal class NotificationDeliveryController(
             false
         }
 
-    private suspend fun scheduleDeferredNativePushSyncIfNeeded() {
-        val canSchedule = !notificationDeliveryModeBusy && !signOutInProgress && !wipeInProgress
-        if (!canSchedule) return
+    /** Schedules durable WorkManager recovery when a warm sync or deferred drain left the marker pending. */
+    internal suspend fun scheduleDeferredNativePushSyncIfNeeded() {
+        if (!canScheduleDeferredNativePushSync()) return
         withContext(pushWakeStorageDispatcher) {
             if (observePushState { pushTokenStore.nativePushRegistrationSyncPending() } == true) {
                 scheduleNativePushRegistrationSync()
             }
         }
     }
+
+    /** True only when no delivery-mode transaction or account teardown currently owns push state. */
+    private fun canScheduleDeferredNativePushSync(): Boolean =
+        !notificationDeliveryModeBusy &&
+            activeDeliveryModeTransactions.get() == 0 &&
+            !(signOutInProgress || wipeInProgress)
 
     /**
      * Push the current FCM token to the runtime for every signed-in account

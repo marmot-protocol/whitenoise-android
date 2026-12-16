@@ -74,7 +74,7 @@ open class WhiteNoiseApplication :
         PushWakeRecoveryStart {
             applicationScope.launch(Dispatchers.IO) {
                 PushWakeRecoveryScheduler.schedule(this@WhiteNoiseApplication)
-                NativePushRegistrationSyncScheduler.schedule(this@WhiteNoiseApplication)
+                NativePushRegistrationSyncScheduler.schedule(this@WhiteNoiseApplication, passiveRecovery = true)
             }
         }
 

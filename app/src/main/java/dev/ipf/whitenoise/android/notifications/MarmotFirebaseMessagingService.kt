@@ -24,6 +24,12 @@ import kotlinx.coroutines.runBlocking
  * server with the new value.
  */
 class MarmotFirebaseMessagingService : FirebaseMessagingService() {
+    /**
+     * Persists a rotated FCM token and ensures MIP-05 re-registration without lazily initializing a cold
+     * [WhiteNoiseAppState] on Firebase's callback thread (#5384). Routes to the warm runtime only when
+     * `marmotRuntime != null && !startupAccountListPending`; otherwise atomically persists the token and
+     * pending sync marker, attempts the foreground sync service, and confirms a durable WorkManager backup.
+     */
     override fun onNewToken(token: String) {
         if (token.isBlank()) return
         fcmDebug { "FCM token rotated (${token.length} chars)" }
@@ -36,18 +42,25 @@ class MarmotFirebaseMessagingService : FirebaseMessagingService() {
                     runBlocking(Dispatchers.Main.immediate) { state.canSyncNativePushImmediately() }
                 },
                 dispatchToAppRuntime = { state, rotated -> state.onPushTokenRotated(rotated) },
-                persistToken = { state, rotated ->
+                persistTokenAndPendingSync = { state, rotated ->
                     if (state != null) {
-                        state.notificationDelivery.recordRotatedToken(rotated)
+                        state.notificationDelivery.recordRotatedTokenAndPendingSync(rotated)
                     } else {
-                        PushTokenStore.create(applicationContext).setToken(rotated)
-                        true
+                        PushTokenStore.create(applicationContext).recordRotatedTokenAndPendingSync(rotated)
                     }
                 },
                 startForegroundSync = {
-                    NotificationStreamForegroundService.syncNativePushRegistration(applicationContext)
+                    NotificationStreamForegroundService.syncNativePushRegistration(
+                        applicationContext,
+                        recordPendingMarker = false,
+                    )
                 },
-                scheduleDurableSync = { NativePushRegistrationSyncScheduler.schedule(applicationContext) },
+                scheduleDurableSync = { initialDelayMs ->
+                    NativePushRegistrationSyncScheduler.schedule(
+                        applicationContext,
+                        initialDelayMs = initialDelayMs,
+                    )
+                },
             )
         when (outcome) {
             PushTokenRotationOutcome.StorageDeferred -> Log.w(TAG, "token_rotation_deferred")
@@ -124,8 +137,9 @@ internal enum class PushTokenRotationOutcome {
 /**
  * Coordinates one rotated FCM token without lazily constructing a cold [WhiteNoiseAppState] (#5384).
  * Routes to [WhiteNoiseAppState.onPushTokenRotated] only when an already-initialized runtime is ready
- * to sync immediately; otherwise persists the token and triggers the foreground sync service with a
- * durable WorkManager retry when Android rejects the background foreground-service start.
+ * to sync immediately; otherwise atomically persists the token and pending marker, attempts the
+ * foreground sync service, and confirms a durable WorkManager backup (delayed when the service start
+ * succeeded to survive async promotion rejection and process death, or immediate when start threw).
  */
 @Suppress("LongParameterList", "ReturnCount")
 internal fun handlePushTokenRotation(
@@ -133,9 +147,9 @@ internal fun handlePushTokenRotation(
     initializedAppState: () -> WhiteNoiseAppState?,
     canSyncImmediately: (WhiteNoiseAppState) -> Boolean,
     dispatchToAppRuntime: (WhiteNoiseAppState, String) -> Unit,
-    persistToken: (WhiteNoiseAppState?, String) -> Boolean,
+    persistTokenAndPendingSync: (WhiteNoiseAppState?, String) -> Boolean,
     startForegroundSync: () -> Boolean,
-    scheduleDurableSync: () -> Boolean,
+    scheduleDurableSync: (initialDelayMs: Long) -> Boolean,
 ): PushTokenRotationOutcome {
     if (token.isBlank()) return PushTokenRotationOutcome.IgnoredBlank
     val warmAppState = initializedAppState()
@@ -148,15 +162,18 @@ internal fun handlePushTokenRotation(
         PushTokenRotationDispatch.PersistAndScheduleReRegistration -> {
             val retained =
                 try {
-                    persistToken(warmAppState, token)
+                    persistTokenAndPendingSync(warmAppState, token)
                 } catch (_: PushTokenStorageException) {
                     return PushTokenRotationOutcome.StorageDeferred
                 }
             if (!retained) return PushTokenRotationOutcome.Superseded
-            when {
-                startForegroundSync() -> PushTokenRotationOutcome.ServiceStarted
-                scheduleDurableSync() -> PushTokenRotationOutcome.WorkScheduled
-                else -> PushTokenRotationOutcome.ScheduleFailed
+            if (startForegroundSync()) {
+                scheduleDurableSync(NATIVE_PUSH_SYNC_FGS_BACKUP_DELAY_MS)
+                PushTokenRotationOutcome.ServiceStarted
+            } else if (scheduleDurableSync(0L)) {
+                PushTokenRotationOutcome.WorkScheduled
+            } else {
+                PushTokenRotationOutcome.ScheduleFailed
             }
         }
     }

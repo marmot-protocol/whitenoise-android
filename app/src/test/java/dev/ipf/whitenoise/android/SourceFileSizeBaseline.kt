@@ -29,7 +29,7 @@ internal val sourceFileSizeBaseline: Map<String, Int> =
         "dev/ipf/whitenoise/android/media/sandbox/RawAvPlaybackEngine.kt" to 1062,
         "dev/ipf/whitenoise/android/media/sandbox/RawAvRenderSession.kt" to 732,
         "dev/ipf/whitenoise/android/notifications/LocalNotificationPresenter.kt" to 1253,
-        "dev/ipf/whitenoise/android/notifications/NotificationStreamForegroundService.kt" to 706,
+        "dev/ipf/whitenoise/android/notifications/NotificationStreamForegroundService.kt" to 698,
         "dev/ipf/whitenoise/android/state/AppReviewDemo.kt" to 773,
         "dev/ipf/whitenoise/android/state/AppState.kt" to 5194,
         "dev/ipf/whitenoise/android/state/AppStateNotificationContent.kt" to 1331,

@@ -140,6 +140,7 @@ internal suspend fun NotificationDeliveryController.endDeliveryModeTransaction()
  * its durable marker for the next sync and never replaces the change's own result.
  */
 private suspend fun NotificationDeliveryController.drainDeferredRegistrationSync() {
+    var synced = false
     withTimeoutOrNull(deferredRegistrationDrainTimeoutMs) {
         runCatchingCancellable {
             val pending =
@@ -148,9 +149,10 @@ private suspend fun NotificationDeliveryController.drainDeferredRegistrationSync
                         runCatching { pushTokenStore.nativePushRegistrationSyncPending() }.getOrDefault(false)
                     }
                 }
-            if (pending) syncNativePushRegistrationIfEnabled()
+            synced = if (pending) syncNativePushRegistrationIfEnabled() else true
         }
     }
+    if (!synced) scheduleDeferredNativePushSyncIfNeeded()
 }
 
 /**

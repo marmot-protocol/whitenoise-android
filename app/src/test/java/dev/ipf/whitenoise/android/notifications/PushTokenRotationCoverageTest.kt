@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.SharedPreferences
 import androidx.work.Configuration
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
@@ -13,12 +14,17 @@ import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.NotificationSettingsFfi
+import dev.ipf.whitenoise.android.PushWakeRecoveryStart
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import dev.ipf.whitenoise.android.state.RecordingNativePushFallbackPlatform
+import dev.ipf.whitenoise.android.state.SecureStoreKeyProvider
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.beginDeliveryModeTransaction
+import dev.ipf.whitenoise.android.state.endDeliveryModeTransaction
+import dev.ipf.whitenoise.android.state.finishNotificationDeliveryModeTransaction
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -38,7 +44,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.IOException
-import java.util.concurrent.atomic.AtomicInteger
+import java.security.GeneralSecurityException
+import javax.crypto.SecretKey
 
 private const val FCM_SERVICE_PATH =
     "src/main/java/dev/ipf/whitenoise/android/notifications/MarmotFirebaseMessagingService.kt"
@@ -46,6 +53,10 @@ private const val STREAM_SERVICE_PATH =
     "src/main/java/dev/ipf/whitenoise/android/notifications/NotificationStreamForegroundService.kt"
 private const val SYNC_WORKER_PATH =
     "src/main/java/dev/ipf/whitenoise/android/notifications/NativePushRegistrationSyncWorker.kt"
+private const val MODE_OWNERSHIP_PATH =
+    "src/main/java/dev/ipf/whitenoise/android/state/NotificationDeliveryControllerModeOwnership.kt"
+private const val APPLICATION_PATH =
+    "src/main/java/dev/ipf/whitenoise/android/WhiteNoiseApplication.kt"
 private const val ACTION_SYNC_NATIVE_PUSH =
     "dev.ipf.whitenoise.android.notifications.SYNC_NATIVE_PUSH_REGISTRATION"
 
@@ -53,8 +64,9 @@ private const val ACTION_SYNC_NATIVE_PUSH =
  * Invariant gate for cold- and warm-process FCM token rotation (#5384).
  *
  * Ensures [MarmotFirebaseMessagingService.onNewToken] never lazily initializes a cold [WhiteNoiseAppState],
- * persists and schedules foreground + durable WorkManager re-registration when the runtime is absent or
- * startup accounts are still pending, and continues immediate in-process sync when the runtime is warm.
+ * atomically persists the rotated token and pending marker, confirms a durable WorkManager backup alongside
+ * foreground-service sync, recovers warm failures including after concurrent delivery-mode transactions, and
+ * guards passive process-start recovery against active, exhausted, or permission-blocked work.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -90,7 +102,7 @@ class PushTokenRotationCoverageTest {
         }
     }
 
-    /** onNewToken inspects initializedAppState() + canSyncNativePushImmediately() and never lazily touches appState. */
+    /** onNewToken inspects initializedAppState() + canSyncNativePushImmediately() and wires every durable fallback. */
     @Test
     fun onNewTokenNeverLazilyConstructsAppStateAndAlwaysHasDurableFallback() {
         val fcmSource = appModuleSource(FCM_SERVICE_PATH)
@@ -100,37 +112,25 @@ class PushTokenRotationCoverageTest {
             "onNewToken must check canSyncNativePushImmediately()",
             "canSyncNativePushImmediately()" in onNewToken,
         )
+        assertTrue("onNewToken must commit token+marker atomically", "recordRotatedTokenAndPendingSync(" in onNewToken)
         assertTrue(
             "onNewToken must schedule durable WorkManager fallback",
             "NativePushRegistrationSyncScheduler.schedule(" in onNewToken,
         )
         assertFalse("onNewToken must never lazily initialize app.appState", ".appState" in onNewToken)
         assertFalse("onNewToken must never gate on app != null", "app != null" in onNewToken)
-
-        val streamService = appModuleSource(STREAM_SERVICE_PATH)
-        val onStart = streamService.functionBody("onStartCommand")
-        val rejectNativeSync = onStart.substringAfter("ForegroundStartDecision.RejectNativePushSyncAndStop ->")
+        val handleRotation = fcmSource.functionBody("handlePushTokenRotation")
         assertTrue(
-            "rejected native-push FGS starts must transfer work off-main",
-            "recordPendingPushWakeCatchUpAfterStop()" in rejectNativeSync.substringBefore("ForegroundStartDecision."),
+            "successful FGS start must still confirm a delayed WorkManager backup",
+            "NATIVE_PUSH_SYNC_FGS_BACKUP_DELAY_MS" in handleRotation,
         )
-        assertTrue(
-            "service teardown transfer must schedule durable native-push sync",
-            "NativePushRegistrationSyncScheduler.schedule(applicationContext)" in
-                streamService.functionBody("recordPendingPushWakeCatchUpAfterStop"),
-        )
-
-        val workerSource = appModuleSource(SYNC_WORKER_PATH)
-        val executeWork = workerSource.functionBody("executeNativePushRegistrationSyncWork")
-        assertTrue(
-            "worker must check pending marker before bootstrapping AppState",
-            executeWork.indexOf("isSyncPending(store)") in 0 until executeWork.indexOf("syncRegistration()"),
-        )
+        assertStreamWorkerAndModeOwnershipWiring()
     }
 
-    /** Cold-process token rotation persists the token and triggers FGS sync without building WhiteNoiseAppState. */
+    /** Cold onNewToken atomically persists, starts FGS, and confirms a delayed backup without AppState. */
     @Test
-    fun coldProcessOnNewTokenPersistsAndStartsSyncServiceWithoutInitializingAppState() {
+    fun coldProcessOnNewTokenPersistsStartsServiceAndConfirmsBackupWorkerWithoutInitializingAppState() {
+        initTestWorkManager()
         assertNull("process must start cold", app.initializedAppState())
         val service = Robolectric.buildService(MarmotFirebaseMessagingService::class.java).create().get()
 
@@ -143,6 +143,7 @@ class PushTokenRotationCoverageTest {
         val started = shadowOf(app).nextStartedService
         assertNotNull("cold onNewToken must trigger NotificationStreamForegroundService", started)
         assertEquals(ACTION_SYNC_NATIVE_PUSH, started.action)
+        assertTrue("delayed WorkManager backup must be confirmed before onNewToken returns", hasEnqueuedSyncWork())
     }
 
     /** Android 14+ FGS start rejection falls back to durable WorkManager sync while staying cold. */
@@ -163,15 +164,79 @@ class PushTokenRotationCoverageTest {
         val store = PushTokenStore.create(app)
         assertEquals("cold-fgs-rejected-token", store.lastToken())
         assertTrue(store.nativePushRegistrationSyncPending())
-        val infos =
-            WorkManager
-                .getInstance(app)
-                .getWorkInfosForUniqueWork(NativePushRegistrationSyncScheduler.WORK_NAME)
-                .get()
-        assertTrue(
-            "durable sync worker must be enqueued when Android rejects FGS start",
-            infos.any { it.state == WorkInfo.State.ENQUEUED },
+        assertTrue("durable sync worker must be enqueued when Android rejects FGS start", hasEnqueuedSyncWork())
+    }
+
+    /** Atomic storage failure returns StorageDeferred without partial writes, FGS start, or WorkManager enqueue. */
+    @Test
+    fun coldProcessStorageFailureReturnsStorageDeferredWithoutPartialWriteOrScheduling() {
+        initTestWorkManager()
+        val rawPrefs = app.getSharedPreferences("atomic-rotation-failure", Context.MODE_PRIVATE)
+        rawPrefs.edit().clear().commit()
+        val failingPrefs =
+            object : SharedPreferences by rawPrefs {
+                override fun edit(): SharedPreferences.Editor {
+                    val editor = rawPrefs.edit()
+                    return object : SharedPreferences.Editor by editor {
+                        override fun putString(
+                            key: String?,
+                            value: String?,
+                        ): SharedPreferences.Editor = apply { editor.putString(key, value) }
+
+                        override fun putBoolean(
+                            key: String?,
+                            value: Boolean,
+                        ): SharedPreferences.Editor = apply { editor.putBoolean(key, value) }
+
+                        override fun remove(key: String?): SharedPreferences.Editor = apply { editor.remove(key) }
+
+                        override fun commit(): Boolean = false
+                    }
+                }
+            }
+        var fgsCalled = false
+        var workCalled = false
+        val outcome =
+            handlePushTokenRotation(
+                token = "uncommitted-token",
+                initializedAppState = { null },
+                canSyncImmediately = { false },
+                dispatchToAppRuntime = { _, _ -> error("must not dispatch") },
+                persistTokenAndPendingSync = { _, token ->
+                    PushTokenStore(failingPrefs).recordRotatedTokenAndPendingSync(token)
+                },
+                startForegroundSync = {
+                    fgsCalled = true
+                    true
+                },
+                scheduleDurableSync = {
+                    workCalled = true
+                    true
+                },
+            )
+        assertEquals(PushTokenRotationOutcome.StorageDeferred, outcome)
+        assertFalse(fgsCalled)
+        assertFalse(workCalled)
+        assertNull(PushTokenStore(rawPrefs).lastToken())
+        assertFalse(PushTokenStore(rawPrefs).nativePushRegistrationSyncPending())
+        rawPrefs.edit().clear().commit()
+
+        PushTokenStore.installKeyProvider(
+            object : SecureStoreKeyProvider {
+                override fun secretKey(): SecretKey = throw GeneralSecurityException("keystore locked")
+            },
         )
+        try {
+            Robolectric
+                .buildService(MarmotFirebaseMessagingService::class.java)
+                .create()
+                .get()
+                .onNewToken("locked-tok")
+            assertNull(shadowOf(app).nextStartedService)
+            assertFalse(hasEnqueuedSyncWork())
+        } finally {
+            PushTokenStore.installKeyProvider(null)
+        }
     }
 
     /** Asynchronous startForeground rejection in NotificationStreamForegroundService schedules durable work. */
@@ -194,15 +259,7 @@ class PushTokenRotationCoverageTest {
                 controller.get().onStartCommand(intent, 0, 1)
 
                 withTimeout(5_000L) {
-                    while (
-                        WorkManager
-                            .getInstance(app)
-                            .getWorkInfosForUniqueWork(NativePushRegistrationSyncScheduler.WORK_NAME)
-                            .get()
-                            .none { it.state == WorkInfo.State.ENQUEUED }
-                    ) {
-                        delay(10L)
-                    }
+                    while (!hasEnqueuedSyncWork()) delay(10L)
                 }
             } finally {
                 NotificationStreamForegroundService.foregroundPublisher = previousPublisher
@@ -225,7 +282,10 @@ class PushTokenRotationCoverageTest {
 
                 fixture.runWithMainLooperPumping {
                     withTimeout(5_000L) {
-                        while ("warm-rotated-token" !in fixture.upsertedPushTokens) {
+                        while (
+                            "warm-rotated-token" !in fixture.upsertedPushTokens ||
+                            PushTokenStore.create(app).nativePushRegistrationSyncPending()
+                        ) {
                             delay(5L)
                         }
                     }
@@ -261,12 +321,7 @@ class PushTokenRotationCoverageTest {
             val store = PushTokenStore.create(app)
             assertEquals("unbootstrapped-token", store.lastToken())
             assertTrue(store.nativePushRegistrationSyncPending())
-            val infos =
-                WorkManager
-                    .getInstance(app)
-                    .getWorkInfosForUniqueWork(NativePushRegistrationSyncScheduler.WORK_NAME)
-                    .get()
-            assertTrue(infos.any { it.state == WorkInfo.State.ENQUEUED })
+            assertTrue(hasEnqueuedSyncWork())
         } finally {
             fixture.close()
         }
@@ -297,22 +352,17 @@ class PushTokenRotationCoverageTest {
                 val store = PushTokenStore.create(app)
                 assertEquals("startup-pending-token", store.lastToken())
                 assertTrue(store.nativePushRegistrationSyncPending())
-                val infos =
-                    WorkManager
-                        .getInstance(app)
-                        .getWorkInfosForUniqueWork(NativePushRegistrationSyncScheduler.WORK_NAME)
-                        .get()
-                assertTrue(infos.any { it.state == WorkInfo.State.ENQUEUED })
+                assertTrue(hasEnqueuedSyncWork())
             } finally {
                 fixture.close()
             }
         }
 
-    /** Warm AppState.onPushTokenRotated schedules durable retry when immediate upsert fails transiently. */
+    /** Warm AppState.onPushTokenRotated schedules real durable WorkManager retry on transient sync failure. */
     @Test
     fun warmOnPushTokenRotatedSchedulesDurableRetryOnTransientSyncFailure() =
         runBlocking {
-            val scheduledCount = AtomicInteger(0)
+            initTestWorkManager()
             val fixture =
                 NotificationBootstrapTestFixture(
                     context = app,
@@ -324,10 +374,6 @@ class PushTokenRotationCoverageTest {
                     pushServerConfigProvider = { PushServerConfig("0".repeat(64), null) },
                     nativePushCapabilityResolver = { NativePushCapability.Available },
                     fcmTokenReader = { "offline-rotated-token" },
-                    scheduleNativePushRegistrationSync = {
-                        scheduledCount.incrementAndGet()
-                        true
-                    },
                 )
             try {
                 fixture.bootstrap()
@@ -335,7 +381,84 @@ class PushTokenRotationCoverageTest {
                 fixture.runWithMainLooperPumping { job.join() }
 
                 assertTrue(PushTokenStore.create(app).nativePushRegistrationSyncPending())
-                assertEquals(1, scheduledCount.get())
+                assertTrue(hasEnqueuedSyncWork())
+            } finally {
+                fixture.close()
+            }
+        }
+
+    /** Warm rotation deferred behind a delivery-mode transaction schedules WorkManager recovery if drain fails. */
+    @Test
+    fun warmRotationDuringConcurrentDeliveryModeTransactionSchedulesRetryOnDrainFailure() =
+        runBlocking {
+            initTestWorkManager()
+            val fixture =
+                NotificationBootstrapTestFixture(
+                    context = app,
+                    accounts = listOf(AccountSummaryFfi("account-a", "id-a", true, false, false, true, false)),
+                    initialNotificationSettings = NotificationSettingsFfi("account-a", "id-a", true, true),
+                    emitStartupNotification = false,
+                    onUpsertPushRegistration = { throw IOException("offline during drain") },
+                    nativePushFallbackPlatform = RecordingNativePushFallbackPlatform(app),
+                    pushServerConfigProvider = { PushServerConfig("0".repeat(64), null) },
+                    nativePushCapabilityResolver = { NativePushCapability.Available },
+                    fcmTokenReader = { "concurrent-mode-token" },
+                )
+            try {
+                fixture.bootstrap()
+                val controller = fixture.appState.notificationDelivery
+                val epoch = controller.beginDeliveryModeTransaction()
+                controller.notificationDeliveryModeBusy = true
+                val rotationJob = checkNotNull(fixture.appState.onPushTokenRotated("concurrent-mode-token"))
+                fixture.runWithMainLooperPumping { rotationJob.join() }
+                assertFalse("must not schedule before delivery-mode transaction settles", hasEnqueuedSyncWork())
+
+                fixture.runWithMainLooperPumping {
+                    controller.finishNotificationDeliveryModeTransaction(epoch)
+                    controller.endDeliveryModeTransaction()
+                }
+                assertTrue(PushTokenStore.create(app).nativePushRegistrationSyncPending())
+                assertTrue("failed deferred drain must schedule durable WorkManager retry", hasEnqueuedSyncWork())
+            } finally {
+                fixture.close()
+            }
+        }
+
+    /** Passive process-start recovery enqueues pending sync and skips exhausted or permission-denied work. */
+    @Test
+    fun processStartRecoverySchedulesPendingSyncAndRespectsPermissionAndBudget() =
+        runBlocking {
+            initTestWorkManager()
+            val store = PushTokenStore.create(app)
+            assertTrue(store.recordRotatedTokenAndPendingSync("cold-startup-pending-token"))
+
+            PushWakeRecoveryStart.serviceOrReceiverCreated()
+            withTimeout(5_000L) {
+                while (!hasEnqueuedSyncWork()) delay(10L)
+            }
+            assertNull("passive process-start recovery must not construct AppState", app.initializedAppState())
+
+            WorkManager
+                .getInstance(app)
+                .cancelAllWork()
+                .result
+                .get()
+            shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+            assertFalse(NativePushRegistrationSyncScheduler.schedule(app, passiveRecovery = true))
+            assertFalse(hasEnqueuedSyncWork())
+
+            shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+            repeat(NATIVE_PUSH_REGISTRATION_SYNC_MAX_ATTEMPTS) { store.recordNativePushRegistrationSyncAttempt() }
+            assertFalse(NativePushRegistrationSyncScheduler.schedule(app, passiveRecovery = true))
+            assertFalse(hasEnqueuedSyncWork())
+
+            val fixture = pushFixture(sdkToken = { "cold-startup-pending-token" })
+            try {
+                fixture.bootstrap()
+                fixture.runWithMainLooperPumping {
+                    fixture.appState.notificationDelivery.reconcileNotificationDeliveryMode()
+                }
+                assertEquals(0, store.nativePushRegistrationSyncAttempts())
             } finally {
                 fixture.close()
             }
@@ -353,12 +476,39 @@ class PushTokenRotationCoverageTest {
         assertNull(store.lastToken())
         assertFalse(store.nativePushRegistrationSyncPending())
         assertNull(shadowOf(app).nextStartedService)
-        val infos =
-            WorkManager
-                .getInstance(app)
-                .getWorkInfosForUniqueWork(NativePushRegistrationSyncScheduler.WORK_NAME)
-                .get()
-        assertTrue(infos.isEmpty())
+        assertFalse(hasEnqueuedSyncWork())
+    }
+
+    private fun assertStreamWorkerAndModeOwnershipWiring() {
+        val streamService = appModuleSource(STREAM_SERVICE_PATH)
+        val onStart = streamService.functionBody("onStartCommand")
+        val rejectNativeSync = onStart.substringAfter("ForegroundStartDecision.RejectNativePushSyncAndStop ->")
+        assertTrue(
+            "rejected native-push FGS starts must transfer work off-main",
+            "recordPendingPushWakeCatchUpAfterStop()" in rejectNativeSync.substringBefore("ForegroundStartDecision."),
+        )
+        assertTrue(
+            "service teardown transfer must schedule durable native-push sync",
+            "NativePushRegistrationSyncScheduler.schedule(applicationContext)" in
+                streamService.functionBody("recordPendingPushWakeCatchUpAfterStop"),
+        )
+        val workerSource = appModuleSource(SYNC_WORKER_PATH)
+        val executeWork = workerSource.functionBody("executeNativePushRegistrationSyncWork")
+        assertTrue(
+            "worker must check pending marker before bootstrapping AppState",
+            executeWork.indexOf("isSyncPending(store)") in 0 until executeWork.indexOf("syncRegistration()"),
+        )
+        val applicationSource = appModuleSource(APPLICATION_PATH)
+        assertTrue(
+            "Application passive startup scan must pass passiveRecovery = true",
+            "NativePushRegistrationSyncScheduler.schedule(this@WhiteNoiseApplication, passiveRecovery = true)" in
+                applicationSource,
+        )
+        val drain = appModuleSource(MODE_OWNERSHIP_PATH).functionBody("drainDeferredRegistrationSync")
+        assertTrue(
+            "failed or timed-out deferred delivery-mode drain must schedule durable WorkManager retry",
+            "scheduleDeferredNativePushSyncIfNeeded()" in drain,
+        )
     }
 
     private fun initTestWorkManager() {
@@ -371,6 +521,13 @@ class PushTokenRotationCoverageTest {
         )
         workManagerInitialized = true
     }
+
+    private fun hasEnqueuedSyncWork(): Boolean =
+        WorkManager
+            .getInstance(app)
+            .getWorkInfosForUniqueWork(NativePushRegistrationSyncScheduler.WORK_NAME)
+            .get()
+            .any { it.state == WorkInfo.State.ENQUEUED }
 
     private fun pushFixture(sdkToken: suspend () -> String?): NotificationBootstrapTestFixture =
         NotificationBootstrapTestFixture(

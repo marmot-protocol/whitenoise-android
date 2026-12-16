@@ -21,10 +21,18 @@ import java.util.concurrent.TimeUnit
 
 internal const val NATIVE_PUSH_REGISTRATION_SYNC_MAX_ATTEMPTS = 4
 internal const val NATIVE_PUSH_REGISTRATION_SYNC_BACKOFF_MS = 30_000L
+internal const val NATIVE_PUSH_SYNC_FGS_BACKUP_DELAY_MS = 15_000L
+
+/** Minimal WorkManager item projection used for deduplication and exhausted-backoff exclusion. */
+internal data class NativePushSyncWorkSnapshot(
+    val state: WorkInfo.State,
+    val runAttemptCount: Int = 0,
+)
 
 /**
  * Durable connected-network fallback for rotated FCM token registration sync (#5384).
- * Runs when Android rejects a background foreground-service start or a warm rotation fails transiently.
+ * Runs when Android rejects a background foreground-service start, reclaims the process before
+ * foreground promotion, or a warm rotation fails transiently.
  */
 class NativePushRegistrationSyncWorker(
     context: Context,
@@ -35,7 +43,12 @@ class NativePushRegistrationSyncWorker(
         executeNativePushRegistrationSyncWork(
             runAttemptCount = runAttemptCount,
             loadStore = { withContext(Dispatchers.IO) { PushTokenStore.create(applicationContext) } },
+            canPostNotifications = { notificationPermissionGranted(applicationContext) },
             isSyncPending = { store -> withContext(Dispatchers.IO) { store.nativePushRegistrationSyncPending() } },
+            durableAttempts = { store -> withContext(Dispatchers.IO) { store.nativePushRegistrationSyncAttempts() } },
+            recordAttempt = { store ->
+                withContext(Dispatchers.IO) { store.recordNativePushRegistrationSyncAttempt() }
+            },
             syncRegistration = {
                 val app = applicationContext as? WhiteNoiseApplication ?: return@executeNativePushRegistrationSyncWork
                 withContext(Dispatchers.Main.immediate) {
@@ -52,62 +65,95 @@ class NativePushRegistrationSyncWorker(
 
 /**
  * Testable worker lifetime contract for durable native-push registration sync.
- * Idle runs never touch [WhiteNoiseApplication.appState]; bounded retries preserve the durable marker
- * instead of returning `Result.failure()` and poisoning the unique work chain.
+ * Idle, exhausted, or permission-blocked runs never touch [WhiteNoiseApplication.appState]; the final
+ * failed attempt returns `Result.success()` so WorkManager never retains an exhausted `ENQUEUED` backoff
+ * job that could swallow a later token rotation, while keeping the durable pending marker intact.
  */
-@Suppress("TooGenericExceptionCaught")
+@Suppress("LongParameterList", "TooGenericExceptionCaught")
 internal suspend fun executeNativePushRegistrationSyncWork(
     runAttemptCount: Int,
     loadStore: suspend () -> PushTokenStore,
+    canPostNotifications: () -> Boolean = { true },
     isSyncPending: suspend (PushTokenStore) -> Boolean = { it.nativePushRegistrationSyncPending() },
+    durableAttempts: suspend (PushTokenStore) -> Int = { it.nativePushRegistrationSyncAttempts() },
+    recordAttempt: suspend (PushTokenStore) -> Int = { it.recordNativePushRegistrationSyncAttempt() },
     syncRegistration: suspend () -> Unit,
 ): Result {
     if (runAttemptCount >= NATIVE_PUSH_REGISTRATION_SYNC_MAX_ATTEMPTS) return Result.success()
+    var recordedAttempt = 0
     return try {
         val store = loadStore()
-        if (!isSyncPending(store)) {
+        val eligible =
+            isSyncPending(store) &&
+                durableAttempts(store) < NATIVE_PUSH_REGISTRATION_SYNC_MAX_ATTEMPTS &&
+                canPostNotifications()
+        if (!eligible) {
             Result.success()
         } else {
+            recordedAttempt = recordAttempt(store)
             syncRegistration()
-            if (isSyncPending(store)) Result.retry() else Result.success()
+            if (!isSyncPending(store)) {
+                Result.success()
+            } else {
+                retryOrExhaustNativePushSync(runAttemptCount, recordedAttempt)
+            }
         }
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (fatal: Error) {
         throw fatal
     } catch (_: Exception) {
-        Result.retry()
+        retryOrExhaustNativePushSync(runAttemptCount, recordedAttempt)
     }
+}
+
+/** Returns `Result.success()` on the final attempt so WorkManager drops the exhausted job instead of parking it. */
+private fun retryOrExhaustNativePushSync(
+    runAttemptCount: Int,
+    durableAttemptAfterReservation: Int,
+): Result {
+    val exhausted =
+        runAttemptCount >= NATIVE_PUSH_REGISTRATION_SYNC_MAX_ATTEMPTS - 1 ||
+            durableAttemptAfterReservation >= NATIVE_PUSH_REGISTRATION_SYNC_MAX_ATTEMPTS
+    return if (exhausted) Result.success() else Result.retry()
 }
 
 /**
  * Serializes query plus committed enqueue for durable native-push registration sync.
- * Keeps at most one queued successor behind an active worker so bursts never grow an unbounded chain.
+ * Excludes exhausted queued items from deduplication, refuses to enqueue when the durable attempt budget
+ * is exhausted or notification permission is missing, and skips active `RUNNING` work on passive startup
+ * scans so WorkManager cold starts never self-feed an unbounded chain.
  */
 internal object NativePushRegistrationSyncScheduler {
     internal const val WORK_NAME = "native-push-registration-sync"
     private val lock = Any()
 
-    /** Enqueues connected-network sync work when a registration sync marker is pending. Call off main. */
-    fun schedule(context: Context): Boolean =
+    /** Enqueues connected-network sync work when pending and admitted. Call off main. */
+    fun schedule(
+        context: Context,
+        initialDelayMs: Long = 0L,
+        passiveRecovery: Boolean = false,
+    ): Boolean =
         runCatching {
             val appContext = context.applicationContext
             schedule(
                 store = PushTokenStore.create(appContext),
-                states = {
+                canPostNotifications = { notificationPermissionGranted(appContext) },
+                work = {
                     WorkManager
                         .getInstance(appContext)
                         .getWorkInfosForUniqueWork(WORK_NAME)
                         .get()
-                        .map { it.state }
+                        .map { NativePushSyncWorkSnapshot(it.state, it.runAttemptCount) }
                 },
-                enqueue = {
+                passiveRecovery = passiveRecovery,
+                enqueue = { policy ->
                     WorkManager
                         .getInstance(appContext)
                         .enqueueUniqueWork(
                             WORK_NAME,
-                            ExistingWorkPolicy.APPEND_OR_REPLACE,
-                            nativePushRegistrationSyncWorkRequest(),
+                            policy,
+                            nativePushRegistrationSyncWorkRequest(initialDelayMs),
                         ).result
                         .get()
                 },
@@ -115,31 +161,58 @@ internal object NativePushRegistrationSyncScheduler {
         }.getOrDefault(false)
 
     /** Injectable transaction boundary used by both real WorkManager database and deterministic race tests. */
+    @Suppress("ReturnCount")
     internal fun schedule(
         store: PushTokenStore,
-        states: () -> List<WorkInfo.State>,
-        enqueue: () -> Unit,
+        canPostNotifications: () -> Boolean = { true },
+        work: () -> List<NativePushSyncWorkSnapshot>,
+        passiveRecovery: Boolean = false,
+        enqueue: (ExistingWorkPolicy) -> Unit,
     ): Boolean =
         synchronized(lock) {
             runCatching {
                 if (!store.nativePushRegistrationSyncPending()) return@synchronized true
-                if (!hasQueuedNativePushRegistrationSync(states())) enqueue()
+                val exhausted =
+                    store.nativePushRegistrationSyncAttempts() >= NATIVE_PUSH_REGISTRATION_SYNC_MAX_ATTEMPTS
+                if (exhausted || !canPostNotifications()) return@synchronized false
+                val existing = work()
+                if (hasActiveNativePushRegistrationSync(existing, includeRunning = passiveRecovery)) {
+                    return@synchronized true
+                }
+                val policy =
+                    if (existing.any { it.state == WorkInfo.State.RUNNING }) {
+                        ExistingWorkPolicy.APPEND_OR_REPLACE
+                    } else {
+                        ExistingWorkPolicy.REPLACE
+                    }
+                enqueue(policy)
             }.isSuccess
         }
 }
 
-/** A running or finishing worker cannot promise to observe a newer token rotation. */
-internal fun hasQueuedNativePushRegistrationSync(states: List<WorkInfo.State>): Boolean =
-    states.any { state ->
-        state == WorkInfo.State.ENQUEUED || state == WorkInfo.State.BLOCKED
+/**
+ * True when a non-exhausted queued/blocked request already covers pending sync; passive startup scans
+ * also treat a `RUNNING` worker as covering so cold starts do not enqueue a self-feeding successor.
+ */
+internal fun hasActiveNativePushRegistrationSync(
+    work: List<NativePushSyncWorkSnapshot>,
+    includeRunning: Boolean = false,
+): Boolean =
+    work.any { entry ->
+        val nonExhausted = entry.runAttemptCount < NATIVE_PUSH_REGISTRATION_SYNC_MAX_ATTEMPTS
+        val queued = (entry.state == WorkInfo.State.ENQUEUED || entry.state == WorkInfo.State.BLOCKED) && nonExhausted
+        val running = includeRunning && entry.state == WorkInfo.State.RUNNING
+        queued || running
     }
 
-/** Builds one connected-network request with exponential backoff for durable token re-registration. */
-internal fun nativePushRegistrationSyncWorkRequest(): OneTimeWorkRequest =
+/** Builds one connected-network request with exponential backoff and an optional FGS-backup initial delay. */
+internal fun nativePushRegistrationSyncWorkRequest(initialDelayMs: Long = 0L): OneTimeWorkRequest =
     OneTimeWorkRequestBuilder<NativePushRegistrationSyncWorker>()
         .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
         .setBackoffCriteria(
             BackoffPolicy.EXPONENTIAL,
             NATIVE_PUSH_REGISTRATION_SYNC_BACKOFF_MS,
             TimeUnit.MILLISECONDS,
-        ).build()
+        ).apply {
+            if (initialDelayMs > 0L) setInitialDelay(initialDelayMs, TimeUnit.MILLISECONDS)
+        }.build()

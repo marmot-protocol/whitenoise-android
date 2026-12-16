@@ -520,18 +520,13 @@ class NotificationStreamForegroundService : Service() {
             return true
         }
 
-        // #755 fallback: record the durable pending-sync flag, then nudge this
-        // service to re-register native push. Carries no start-trigger extra, so
-        // foregroundStartTrigger() classifies it as a SystemWake and a rejected
-        // start never disables the user's Keep Connected preference.
-        fun syncNativePushRegistration(context: Context): Boolean {
+        /** Records the durable sync flag when requested and starts this service as a SystemWake (#755, #5384). */
+        fun syncNativePushRegistration(
+            context: Context,
+            recordPendingMarker: Boolean = true,
+        ): Boolean {
             val appContext = context.applicationContext
-            try {
-                PushTokenStore.create(appContext).recordPendingNativePushRegistrationSync()
-            } catch (_: PushTokenStorageException) {
-                android.util.Log.w("PushTokenStorage", "native_sync_nudge_unavailable")
-                return false
-            }
+            if (recordPendingMarker && !recordPendingNativePushSyncForService(appContext)) return false
             return startForegroundServiceSafely(appContext) { ctx ->
                 Intent(ctx, NotificationStreamForegroundService::class.java)
                     .setAction(ACTION_SYNC_NATIVE_PUSH_REGISTRATION)
