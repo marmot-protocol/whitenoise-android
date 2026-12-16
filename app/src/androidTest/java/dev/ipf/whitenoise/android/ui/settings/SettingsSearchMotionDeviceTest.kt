@@ -41,7 +41,11 @@ class SettingsSearchMotionDeviceTest {
     @Test
     fun refineRanksRevealOffscreenFolderAndReturn() {
         // The queries are English terms and the search documents use the app locale.
-        val locale = InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration.locales[0]
+        val locale =
+            InstrumentationRegistry
+                .getInstrumentation()
+                .targetContext.resources.configuration
+                .locales[0]
         assumeTrue("Settings search recording uses English terms", locale.language == "en")
         val revealed = CountDownLatch(1)
         val scene = SettingsRecording(scenario, amoled = false) { FolderSearch { revealed.countDown() } }
