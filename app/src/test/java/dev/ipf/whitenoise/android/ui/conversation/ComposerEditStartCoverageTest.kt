@@ -249,7 +249,10 @@ class ComposerEditStartCoverageTest {
             frame.drawn(view)
             yield()
             assertFalse(lift.handedOff)
+            assertFalse(frame.isReleased)
             view.takeEditFrameCommit().run()
+            // The commit itself must release the picture, not the waiter's 250 ms fallback.
+            assertTrue(frame.isReleased)
             waiting.join()
             assertTrue(lift.handedOff)
             assertTrue(lift.shouldSkipPreviewDraw(200f, 60f))
