@@ -194,7 +194,8 @@ class ConversationVisualDraftRemovalDeviceTest {
         // the square fixture. That moves the corner target by more than half its width, cancelling a tap in flight.
         val decodedWidth = with(rule.density) { composerVisualAttachmentWidth(1f).dp.roundToPx() }
         rule.waitUntil("the photo preview to decode", PREVIEW_DECODE_MS) {
-            rule.onNodeWithTag(ATTACHMENT_TAG).fetchSemanticsNode().size.width == decodedWidth
+            val card = rule.onNodeWithTag(ATTACHMENT_TAG).fetchSemanticsNode()
+            card.size.width == decodedWidth
         }
         // A tap during an insets transition can miss the target; tap once the window stopped moving.
         rule.waitUntil("window focused with no insets animation", WINDOW_SETTLE_MS) {
