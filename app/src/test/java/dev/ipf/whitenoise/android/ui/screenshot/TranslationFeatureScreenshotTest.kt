@@ -95,6 +95,7 @@ class TranslationFeatureScreenshotTest : ShotsComposeV2Test() {
         )
     }
 
+    /** Saves whichever of [enabled] and [target] is given at [scope], failing the test if a save fails. */
     private fun WhiteNoiseAppState.save(
         scope: SettingScope,
         enabled: Boolean? = null,

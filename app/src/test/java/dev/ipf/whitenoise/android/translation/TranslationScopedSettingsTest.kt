@@ -367,6 +367,7 @@ class TranslationScopedSettingsTest {
         assertEquals(2, state.scopedSettings.overrideCount(ownerA, TRANSLATION_KEYS))
     }
 
+    /** A context whose `translation_choices` file is [preferences], so a test can fail its writes. */
     private fun contextWithLegacyPreferences(preferences: SharedPreferences): Context =
         object : ContextWrapper(context) {
             override fun getApplicationContext(): Context = this
@@ -377,6 +378,7 @@ class TranslationScopedSettingsTest {
             ) = if (name == TRANSLATION_PREFERENCES_NAME) preferences else super.getSharedPreferences(name, mode)
         }
 
+    /** An app state with two loaded accounts, `account-a` active, reading preferences through [appContext]. */
     private fun appState(appContext: Context = context) =
         WhiteNoiseAppState(
             context = appContext,
@@ -387,8 +389,10 @@ class TranslationScopedSettingsTest {
             profileReader = { null },
         )
 
+    /** The translation settings [owner] resolves for chat [GROUP]. */
     private fun WhiteNoiseAppState.chat(owner: SettingOwner) = translationSettings(SettingScope.Chat(owner, GROUP))
 
+    /** Saves whichever of [enabled] and [target] is given at [scope], failing the test if a save fails. */
     private fun WhiteNoiseAppState.save(
         scope: SettingScope,
         enabled: Boolean? = null,
@@ -398,11 +402,13 @@ class TranslationScopedSettingsTest {
         target?.let { saveSetting(TRANSLATION_TARGET_SETTING, scope, it).getOrThrow() }
     }
 
+    /** The stored `ss1:` key of the target language at [scope]. */
     private fun storedKey(scope: SettingScope): String {
         val key = ScopedPreferenceKey.encode(scope, TRANSLATION_TARGET_SETTING.id)
         return checkNotNull(key)
     }
 
+    /** The legacy `translation_choices` key of chat [group] under account [label]. */
     private fun chatKey(
         label: String,
         group: String = GROUP,
