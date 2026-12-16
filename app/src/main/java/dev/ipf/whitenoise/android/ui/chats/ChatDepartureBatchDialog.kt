@@ -95,6 +95,16 @@ internal class ChatDepartureUi {
     var roster: DepartureRoster? = null
         private set
 
+    private val onEviction: (String, List<AppGroupMemberRecordFfi>) -> Unit = { id, previous ->
+        (decision?.roster ?: roster)?.onEviction(id, previous)
+    }
+
+    /** The batch may stop after preparation without ever opening the picker. */
+    fun releaseRoster() {
+        roster?.chats?.memberSnapshotEvictions?.remove(onEviction)
+        roster = null
+    }
+
     /** Both batches prepare then choose one group at a time under the existing departure step deadline. */
     fun <T> prepare(
         controller: ChatsController,
@@ -102,8 +112,16 @@ internal class ChatDepartureUi {
         read: suspend (String) -> T,
     ): suspend (String) -> T =
         { groupId ->
+            releaseRoster()
             val snapshot = DepartureRoster(controller, groupId) { candidates(read(groupId)) }
-            snapshot.readStable { read(groupId) }.also { roster = snapshot }
+            snapshot.readStable { read(groupId) }.also { result ->
+                // Register before the preparation child returns to the batch. A removal and a
+                // subsequent invalidation can both land before the chooser gets its first frame.
+                if (candidates(result).isNotEmpty()) {
+                    roster = snapshot
+                    controller.memberSnapshotEvictions.add(onEviction)
+                }
+            }
         }
 }
 
@@ -202,6 +220,7 @@ private fun launchChatDepartureBatch(
                 }
             if (isCurrent()) ui.result = previousResult?.mergedWith(runResult) ?: runResult
         } finally {
+            ui.releaseRoster()
             ui.busy = false
             actions.onBusyChange(false)
             ui.decision?.answer?.complete(null)
@@ -310,13 +329,14 @@ internal suspend fun chooseDepartureSuccessor(
     target: ChatDepartureTarget,
     members: List<AppGroupMemberRecordFfi>,
 ): AppGroupMemberRecordFfi? {
-    if (!ui.active) return null
     val decision = ChatDepartureDecision(target, members, ui.roster)
-    ui.selected = decision.candidates().singleOrNull()
-    ui.decision = decision
     return try {
-        decision.awaitAnswer()
+        if (!ui.active) return null
+        ui.selected = decision.candidates().singleOrNull()?.takeIf { ui.roster?.conflictingRoles(members) == null }
+        ui.decision = decision
+        decision.answer.await()
     } finally {
+        ui.releaseRoster()
         if (ui.decision === decision) ui.decision = null
     }
 }
@@ -372,6 +392,10 @@ internal fun ChatDepartureSuccessor(
         LaunchedEffect(decision) { decision.answer.complete(null) }
     } else if (selected == null) {
         key(decision) {
+            val conflict = decision.roster?.conflictingRoles(decision.members)
+            LaunchedEffect(conflict) {
+                if (conflict != null && canChoose()) decision.refreshCandidates()
+            }
             appState.showTransferAdminPicker(
                 description = decision.target.title,
                 candidates = decision::candidates,
@@ -395,9 +419,11 @@ internal fun ChatDepartureSuccessor(
         LaunchedEffect(decision, selected, conflict, decision.confirmationRequested) {
             decision.settle(selected) { canChoose() && ui.selected == selected }
         }
-        val selectedName = appState.displayName(selected.memberIdHex).ifBlank { stringResource(R.string.member) }
+        val hex = selected.memberIdHex
+        val name = appState.displayName(hex)
+        val selectedName = name.ifBlank { stringResource(R.string.member) }
         ConfirmDialog(
-            ownerKey = decision to selected.memberIdHex,
+            ownerKey = decision to hex,
             title = stringResource(R.string.confirm_transfer_admin_title),
             message = stringResource(R.string.confirm_sole_admin_transfer_then_leave_message, selectedName),
             confirmLabel = stringResource(R.string.group_action_transfer_and_leave),
@@ -408,18 +434,11 @@ internal fun ChatDepartureSuccessor(
                 GroupMemberReviewPair(
                     appState = appState,
                     group = MemberReviewGroup(decision.target.groupId, decision.target.title),
-                    member =
-                        RecipientSearch.Candidate(
-                            selected.memberIdHex,
-                            appState.displayName(selected.memberIdHex),
-                            appState.npubForDisplay(selected.memberIdHex),
-                        ),
+                    member = RecipientSearch.Candidate(hex, name, appState.npubForDisplay(hex)),
                 )
             },
             onConfirm = {
-                if (canChoose() && ui.selected == selected) {
-                    decision.confirmationRequested = true
-                }
+                if (canChoose() && ui.selected == selected) decision.confirmationRequested = true
             },
             onDismiss = { decision.answer.complete(null) },
         )

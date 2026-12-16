@@ -101,6 +101,29 @@ internal class BulkChatDepartureSuccessorTest : ComposerExpansionDestructiveLife
         assertTrue(!decision.answer.isCompleted)
     }
 
+    /** A preflight with no question or a disposed picker must leave no eviction listener behind. */
+    @Test fun skippedChooserReleasesTheRoster() {
+        val chats = fixture(groupRecord = group().copy(admins = listOf(ACCOUNT_ID))).seededChatsController()
+        try {
+            runBlocking {
+                val ui = ChatDepartureUi()
+                var eligible = emptyList<AppGroupMemberRecordFfi>()
+                val read = ui.prepare(chats, { it }) { _: String -> eligible }
+                read(GROUP_ID)
+                assertTrue(chats.memberSnapshotEvictions.isEmpty())
+                eligible = listOf(members().last())
+                val prepared = read(GROUP_ID)
+                assertEquals(1, chats.memberSnapshotEvictions.size)
+                ui.active = false
+                val callbacks = bulkLeaveCallbacks(chats, ui, { true }, { false })
+                assertNull(callbacks.choose(target, prepared))
+                assertTrue(chats.memberSnapshotEvictions.isEmpty())
+            }
+        } finally {
+            chats.onCleared()
+        }
+    }
+
     /** Invalidation retains the last published roster, including removals, until another refresh. */
     @Test fun refreshedRosterExcludesExistingAdminAndSurvivesInvalidation() {
         val group = group().copy(admins = listOf(ACCOUNT_ID, extra.memberIdHex))

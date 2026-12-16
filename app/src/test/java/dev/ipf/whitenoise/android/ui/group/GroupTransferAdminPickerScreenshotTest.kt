@@ -82,7 +82,7 @@ class GroupTransferAdminPickerScreenshotTest : ShotsComposeTest() {
     private val chats = ChatsController(state, DETAILS_ACCOUNT_REF) { _, _ -> emptyList() }
     private val target = ChatDepartureTarget(group.groupIdHex, DETAILS_GROUP_NAME, false)
     private val decision = ChatDepartureDecision(target, listOf(bob, nora), DepartureRoster(chats, target.groupId))
-    private val departure = ChatDepartureUi().also { it.decision = decision }
+    private val departure = ChatDepartureUi()
     private val search get() = composeRule.onNodeWithTag("entity.search")
     private val noraTag = "entity.choice.${nora.memberIdHex}"
     private val bobTag = "entity.choice.${bob.memberIdHex}"
@@ -118,7 +118,10 @@ class GroupTransferAdminPickerScreenshotTest : ShotsComposeTest() {
             val result = async(start = CoroutineStart.UNDISPATCHED) { callbacks.choose(target, prepared) }
             val pending = checkNotNull(departure.decision)
             openBulkPicker()
-            checkHeldQueries { chats.groupRecordsById = mapOf(target.groupId to group.copy(admins = it)) }
+            checkHeldQueries { admins ->
+                eligible = listOf(bob, nora).filterNot { it.memberIdHex in admins }
+                chats.groupRecordsById = mapOf(target.groupId to group.copy(admins = admins))
+            }
             search.performTextReplacement(REVIEW_SECOND_MEMBER_NPUB)
             composeRule.onNodeWithTag(noraTag).performClick()
             composeRule.onNodeWithTag("confirmation.confirm").assertIsDisplayed()
@@ -168,6 +171,25 @@ class GroupTransferAdminPickerScreenshotTest : ShotsComposeTest() {
             assertEquals(bob, departure.selected)
             checkNotNull(departure.decision).answer.complete(null)
             assertNull(result.await())
+        }
+    }
+
+    /** A removal followed by a rename must survive the gap between the preparation child and the chooser. */
+    @Test fun evictionBeforeChooserKeepsTheRemoval() {
+        runBlocking {
+            val callbacks = bulkLeaveCallbacks(chats, departure, { true }, { false })
+            val read = departure.prepare(chats, { it }) { _: String -> listOf(bob, nora) }
+            val prepared = read(target.groupId)
+            chats.applyLocalGroupDetails(group, listOf(self, bob))
+            chats.foldGroup(group.copy(name = "Renamed"))
+            assertFalse(chats.hasMemberSnapshot(target.groupId))
+            val result = async(start = CoroutineStart.UNDISPATCHED) { callbacks.choose(target, prepared) }
+            val pending = checkNotNull(departure.decision)
+            assertEquals(listOf(bob), pending.candidates())
+            assertEquals(bob, departure.selected)
+            pending.answer.complete(null)
+            assertNull(result.await())
+            assertTrue(chats.memberSnapshotEvictions.isEmpty())
         }
     }
 
@@ -226,12 +248,60 @@ class GroupTransferAdminPickerScreenshotTest : ShotsComposeTest() {
         }
     }
 
+    /** A delayed rename cannot hide an eligible member under an unchanged search query. */
+    @Test fun delayedRenameKeepsUnselectedSuccessor() = checkBrowsingRename(stillEligible = true)
+
+    /** A real promotion hides the matching row without ending the search. */
+    @Test fun promotionRemovesUnselectedSuccessor() = checkBrowsingRename(stillEligible = false)
+
+    /** Exercise the production picker before the user has chosen either candidate. */
+    private fun checkBrowsingRename(stillEligible: Boolean) {
+        runBlocking {
+            val earlier = group.copy(admins = group.admins + nora.memberIdHex)
+            chats.applyLocalGroupDetails(earlier, listOf(self, bob, nora))
+            var reads = 0
+            val read =
+                departure.prepare(chats, { it }) { _: String ->
+                    reads++
+                    if (reads == 1 || stillEligible) listOf(bob, nora) else listOf(bob)
+                }
+            val prepared = read(target.groupId)
+            val callbacks = bulkLeaveCallbacks(chats, departure, { true }, { false })
+            val result = async(start = CoroutineStart.UNDISPATCHED) { callbacks.choose(target, prepared) }
+            val pending = checkNotNull(departure.decision)
+            try {
+                openBulkPicker()
+                search.performTextReplacement(REVIEW_SECOND_MEMBER_HEX)
+                composeRule.onNodeWithTag(noraTag).assertIsDisplayed()
+                composeRule.runOnIdle { chats.foldGroup(earlier.copy(name = "Delayed rename")) }
+                composeRule.waitForIdle()
+                assertEquals(2, reads)
+                assertFalse(pending.answer.isCompleted)
+                assertNull(departure.selected)
+                if (stillEligible) {
+                    composeRule.onNodeWithTag(noraTag).assertIsDisplayed().performClick()
+                    composeRule.onNodeWithTag("confirmation.confirm").assertIsDisplayed()
+                    assertEquals(nora, departure.selected)
+                } else {
+                    composeRule.onNodeWithTag(noraTag).assertDoesNotExist()
+                    search.performTextReplacement(REVIEW_FIRST_MEMBER_HEX)
+                    composeRule.onNodeWithTag(bobTag).assertIsDisplayed()
+                }
+            } finally {
+                pending.answer.complete(null)
+            }
+            assertNull(result.await())
+            assertTrue(chats.memberSnapshotEvictions.isEmpty())
+        }
+    }
+
     /** A queued rename still naming Nora as admin predates her step-down in the native preflight. */
     @Test fun delayedRenameCannotCancelANativeSuccessor() = checkDelayedRename(stillEligible = true)
 
     /** A real promotion confirmed by the second native read dismisses the stale confirmation. */
     @Test fun nativeRoleChangeCancelsThePendingSuccessor() = checkDelayedRename(stillEligible = false)
 
+    /** Drive the real confirmation through both outcomes of a second native role check. */
     private fun checkDelayedRename(stillEligible: Boolean) {
         runBlocking {
             val earlier = group.copy(admins = group.admins + nora.memberIdHex)
@@ -325,6 +395,7 @@ class GroupTransferAdminPickerScreenshotTest : ShotsComposeTest() {
 
     /** Shows the pending departure decision with the requested layout direction and text size. */
     private fun openBulkPicker(largeRtl: Boolean = false) {
+        if (departure.decision == null) departure.decision = decision
         composeRule.setFeatureShotContent(darkTheme = true, rtl = largeRtl, fontScale = if (largeRtl) 2f else 1f) {
             ChatDepartureSuccessor(departure, state)
         }

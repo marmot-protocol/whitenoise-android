@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.state.ChatsController
 import kotlinx.coroutines.CompletableDeferred
@@ -19,8 +20,11 @@ internal class DepartureRoster(
     private var lastEvicted: List<AppGroupMemberRecordFfi>? = null
 
     /** Keep updates that arrived and were evicted entirely between two frames. */
-    fun onEviction(members: List<AppGroupMemberRecordFfi>) {
-        if (members !== initialRoster) lastEvicted = members
+    fun onEviction(
+        id: String,
+        members: List<AppGroupMemberRecordFfi>,
+    ) {
+        if (id == groupId && members !== initialRoster) lastEvicted = members
     }
 
     /** Repeat only the read if a projection for this group arrived while native state was loading. */
@@ -41,6 +45,16 @@ internal class DepartureRoster(
     suspend fun refresh(): Pair<DepartureRoster, List<AppGroupMemberRecordFfi>> {
         val fresh = DepartureRoster(chats, groupId, readCandidates)
         return fresh to fresh.readStable { readCandidates?.invoke().orEmpty() }
+    }
+
+    /** Check changes to roles while browsing, including an old admin list repeated by a rename. */
+    fun conflictingRoles(prepared: List<AppGroupMemberRecordFfi>): AppGroupRecordFfi? {
+        val group = chats.groupRecordsById[groupId]?.takeUnless { it === initialGroup }
+        val actor = chats.boundAccountIdHex()
+        if (group == null || readCandidates == null || actor == null) return null
+        val lostCandidate = prepared.any { !GroupProjector.canTransferAdminTo(group, it, actor) }
+        val formerAdmin = initialGroup?.admins?.any { it !in group.admins } == true
+        return group.takeIf { lostCandidate || formerAdmin }
     }
 
     /** A sole admin can offer any other member until a newer role projection says otherwise. */
@@ -86,33 +100,26 @@ internal class ChatDepartureDecision(
 ) {
     var members by mutableStateOf(members)
         private set
-    private var roster by mutableStateOf(roster)
+    var roster by mutableStateOf(roster)
+        private set
     var confirmationRequested by mutableStateOf(false)
     val answer = CompletableDeferred<AppGroupMemberRecordFfi?>()
 
-    /** Observe only while the batch is waiting for this decision, including across a renewed preflight. */
-    suspend fun awaitAnswer(): AppGroupMemberRecordFfi? {
-        val observers = roster?.chats?.memberSnapshotEvictions ?: return answer.await()
-        val onEviction: (String, List<AppGroupMemberRecordFfi>) -> Unit = { id, previous ->
-            if (id == target.groupId) roster?.onEviction(previous)
-        }
-        observers.add(onEviction)
-        return try {
-            answer.await()
-        } finally {
-            observers.remove(onEviction)
-        }
-    }
-
-    /** A timeout is inconclusive. Only an authoritative exclusion can cancel a pending choice. */
-    private suspend fun excluded(member: AppGroupMemberRecordFfi): Boolean {
-        val previous = roster ?: return true
+    /** A timeout leaves the last projection in place. Only a native decision can cancel a pending choice. */
+    suspend fun refreshCandidates(): Boolean {
+        val previous = roster ?: return false
         val fresh = departureStep({ false }) { previous.refresh() }.getOrNull()
         if (fresh != null) {
             roster = fresh.first
             members = fresh.second
         }
-        return fresh != null && current(member) == null
+        return fresh != null
+    }
+
+    /** Compare against the actual read even if another group event arrives as the coroutine resumes. */
+    private suspend fun excluded(member: AppGroupMemberRecordFfi): Boolean {
+        if (roster == null) return true
+        return refreshCandidates() && members.none { it.memberIdHex.equals(member.memberIdHex, ignoreCase = true) }
     }
 
     /** Keep the confirmation open through a delayed role update, including the dialog's last exit frame. */
