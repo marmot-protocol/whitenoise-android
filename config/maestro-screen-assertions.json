@@ -6328,7 +6328,7 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInScreen.kt",
-      "symbol": "SignInContent",
+      "symbol": "SignInRecoveryConsentDialog",
       "bindings": [
         {
           "case": "presentation-modal-signin-recovery",
@@ -6682,7 +6682,7 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysDialogs.kt",
-      "symbol": "ProfileKeysDialogs",
+      "symbol": "RawExportDialog",
       "bindings": [
         {
           "case": "keys-raw-export-cancel",

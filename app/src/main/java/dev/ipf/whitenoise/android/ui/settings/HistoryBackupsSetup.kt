@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
@@ -53,7 +54,7 @@ import kotlinx.coroutines.delay
 internal const val RECOVERY_WORDS_REVEAL_TIMEOUT_MILLIS = 60_000L
 
 /** The recovery-words setup flow of History backups (#3655): show the recovery words once, then confirm two. */
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("FunctionNaming")
 @Composable
 internal fun RecoveryWordsSetupContent(
     setup: RecoveryWordsSetup,
@@ -64,7 +65,14 @@ internal fun RecoveryWordsSetupContent(
     var revealedOnce by remember(setup) { mutableStateOf(false) }
     val first = remember(setup.confirmPositions) { TextFieldState() }
     val second = remember(setup.confirmPositions) { TextFieldState() }
-    RecoveryWordsLifecycleEffects(revealed = revealed, onHide = { revealed = false }, first = first, second = second)
+    val idle = state.running == null
+    RecoveryWordsLifecycleEffects(
+        revealed = revealed,
+        running = state.running,
+        onHide = { revealed = false },
+        first = first,
+        second = second,
+    )
     // Leaving setup forgets the words; nothing is dismissed while a confirmation is being sent.
     BackHandler(enabled = state.running == HistoryBackupAction.Confirm) {}
     BackHandler(enabled = state.running != HistoryBackupAction.Confirm, onBack = actions.onCancelSetup)
@@ -77,89 +85,112 @@ internal fun RecoveryWordsSetupContent(
             if (!setup.confirming) {
                 item(key = "words.message") {
                     RecoveryWordsControls(
-                        setup.words,
-                        revealed,
+                        words = setup.words,
+                        revealed = revealed && idle,
+                        enabled = idle,
                         onToggleReveal = {
-                            revealed = !revealed
-                            if (revealed) revealedOnce = true
+                            if (revealed) {
+                                revealed = false
+                            } else if (idle) {
+                                actions.onRevealWords {
+                                    revealed = true
+                                    revealedOnce = true
+                                }
+                            }
                         },
                     )
                 }
-                item(key = "words.grid") { RecoveryWordsGrid(setup.words, revealed) }
+                item(key = "words.grid") { RecoveryWordsGrid(setup.words, revealed && idle) }
                 item(key = "words.actions") {
                     SetupButtons(
                         primary = stringResource(R.string.history_backups_words_written),
                         onPrimary = actions.onWordsWritten,
-                        primaryEnabled = revealedOnce,
+                        primaryEnabled = revealedOnce && idle,
                         secondary = stringResource(R.string.cancel),
                         onSecondary = actions.onCancelSetup,
+                        secondaryEnabled = idle,
                         primaryTag = "history_backups.words_written",
                     )
                 }
             } else {
-                val (a, b) = setup.confirmPositions
-                item(key = "confirm.message") {
-                    SettingsExplainer(stringResource(R.string.history_backups_confirm_message, a, b))
-                }
-                item(key = "confirm.fields") {
-                    Column(
-                        Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
-                        verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
-                    ) {
-                        RecoveryWordsInput(
-                            state = first,
-                            answerMatch = setup.matchesAnswer(0, first.text.toString()),
-                            label = stringResource(R.string.history_backups_word_label, a),
-                            enabled = state.running == null,
-                            modifier = Modifier.fillMaxWidth().testTag("history_backups.confirm_first"),
-                        )
-                        RecoveryWordsInput(
-                            state = second,
-                            answerMatch = setup.matchesAnswer(1, second.text.toString()),
-                            label = stringResource(R.string.history_backups_word_label, b),
-                            enabled = state.running == null,
-                            modifier = Modifier.fillMaxWidth().testTag("history_backups.confirm_second"),
-                        )
-                    }
-                }
-                state.problem?.let { problem ->
-                    item(key = "confirm.problem") {
-                        SettingsCallout(
-                            text = stringResource(historyBackupProblemText(problem)),
-                            isError = true,
-                            modifier =
-                                Modifier
-                                    .testTag("history_backups.problem")
-                                    .semantics { liveRegion = LiveRegionMode.Polite },
-                        )
-                    }
-                }
-                item(key = "confirm.actions") {
-                    SetupButtons(
-                        primary = stringResource(R.string.done),
-                        onPrimary = { actions.onConfirm(listOf(first.text.toString(), second.text.toString())) },
-                        primaryEnabled = state.running == null && first.text.isNotBlank() && second.text.isNotBlank(),
-                        primaryLoading = state.running == HistoryBackupAction.Confirm,
-                        secondary = stringResource(R.string.cancel),
-                        onSecondary = actions.onCancelSetup,
-                        secondaryEnabled = state.running == null,
-                        primaryTag = "history_backups.confirm",
-                    )
-                }
+                recoveryWordsConfirmItems(setup, state, first, second, actions)
             }
         }
     }
 }
 
-/** Hides revealed recovery words on backgrounding or inactivity and wipes confirmation inputs on dispose. */
+/** Renders the two-word confirmation step inside the recovery-words setup list. */
+private fun LazyListScope.recoveryWordsConfirmItems(
+    setup: RecoveryWordsSetup,
+    state: HistoryBackupsState,
+    first: TextFieldState,
+    second: TextFieldState,
+    actions: HistoryBackupsActions,
+) {
+    val (a, b) = setup.confirmPositions
+    item(key = "confirm.message") {
+        SettingsExplainer(stringResource(R.string.history_backups_confirm_message, a, b))
+    }
+    item(key = "confirm.fields") {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
+            verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
+        ) {
+            RecoveryWordsInput(
+                state = first,
+                answerMatch = setup.matchesAnswer(0, first.text.toString()),
+                label = stringResource(R.string.history_backups_word_label, a),
+                enabled = state.running == null,
+                modifier = Modifier.fillMaxWidth().testTag("history_backups.confirm_first"),
+            )
+            RecoveryWordsInput(
+                state = second,
+                answerMatch = setup.matchesAnswer(1, second.text.toString()),
+                label = stringResource(R.string.history_backups_word_label, b),
+                enabled = state.running == null,
+                modifier = Modifier.fillMaxWidth().testTag("history_backups.confirm_second"),
+            )
+        }
+    }
+    state.problem?.let { problem ->
+        item(key = "confirm.problem") {
+            SettingsCallout(
+                text = stringResource(historyBackupProblemText(problem)),
+                isError = true,
+                modifier =
+                    Modifier
+                        .testTag("history_backups.problem")
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+    }
+    item(key = "confirm.actions") {
+        SetupButtons(
+            primary = stringResource(R.string.done),
+            onPrimary = { actions.onConfirm(listOf(first.text.toString(), second.text.toString())) },
+            primaryEnabled = state.running == null && first.text.isNotBlank() && second.text.isNotBlank(),
+            primaryLoading = state.running == HistoryBackupAction.Confirm,
+            secondary = stringResource(R.string.cancel),
+            onSecondary = actions.onCancelSetup,
+            secondaryEnabled = state.running == null,
+            primaryTag = "history_backups.confirm",
+        )
+    }
+}
+
+/** Hides revealed recovery words on backgrounding, action transitions, or inactivity and wipes inputs on dispose. */
 @Suppress("FunctionNaming")
 @Composable
 private fun RecoveryWordsLifecycleEffects(
     revealed: Boolean,
+    running: HistoryBackupAction?,
     onHide: () -> Unit,
     first: TextFieldState,
     second: TextFieldState,
 ) {
+    LaunchedEffect(running) {
+        if (running != null) onHide()
+    }
     LaunchedEffect(revealed) {
         if (revealed) {
             delay(RECOVERY_WORDS_REVEAL_TIMEOUT_MILLIS)
@@ -183,6 +214,7 @@ private fun RecoveryWordsLifecycleEffects(
 private fun RecoveryWordsControls(
     words: List<String>,
     revealed: Boolean,
+    enabled: Boolean,
     onToggleReveal: () -> Unit,
 ) {
     Row(
@@ -195,13 +227,17 @@ private fun RecoveryWordsControls(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        IconButton(onClick = onToggleReveal, modifier = Modifier.testTag("history_backups.reveal_words")) {
+        IconButton(
+            onClick = onToggleReveal,
+            enabled = enabled,
+            modifier = Modifier.testTag("history_backups.reveal_words"),
+        ) {
             Icon(
                 painterResource(if (revealed) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
                 contentDescription = stringResource(if (revealed) R.string.hide else R.string.show),
             )
         }
-        if (revealed) CopyRecoveryWordsIcon(words)
+        if (revealed && enabled) CopyRecoveryWordsIcon(words)
     }
 }
 
