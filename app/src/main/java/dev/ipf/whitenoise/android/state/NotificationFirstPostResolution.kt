@@ -552,6 +552,7 @@ internal class NotificationAvatarCoordinator(
             owner = owner,
             publicUrl = publicUrl,
             allowPreWarm = { !remoteAvatarFetchLocked() },
+            allowRemoteFetch = { !remoteAvatarFetchLocked() },
         )
     }
 

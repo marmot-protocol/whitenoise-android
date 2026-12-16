@@ -547,10 +547,7 @@ private suspend fun WhiteNoiseAppState.prepareLateNotificationIdentity(
     return if (pictures.mayRefresh) LateNotificationIdentity(content, pictures) else null
 }
 
-/**
- * The late refresh reuses the first post's cache and worker without its short timeout. A sender's
- * profile stays distinct from a group URL. The app lock gates both the fetch and its publication.
- */
+/** Late refresh reuses the first post's cache and worker; device and App Lock gate remote fetch and publication. */
 private fun WhiteNoiseAppState.latePictureLoader(
     url: String,
     domain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
@@ -558,18 +555,12 @@ private fun WhiteNoiseAppState.latePictureLoader(
     group: Boolean,
 ): suspend () -> Bitmap? =
     lockCheckedPictureLoader(url, domain, { !notificationRemoteAvatarFetchAllowed() }) { target, trust ->
-        AvatarImageLoader.loadBitmap(target, trust, sender, publicUrl = group)
+        AvatarImageLoader.loadBitmap(target, trust, sender, group, ::notificationRemoteAvatarFetchAllowed)
     }
 
 /**
- * #3635: what the chat row adds to a late refresh, for any account and with no network, read from MDK's presented
- * row by the chat list's own adoption rule, so a named group never borrows a member's face while a direct chat
- * shows its contact: a loader for MDK's stored copy of the row's selected avatar, and the peer whose private
- * picture the row shows instead. The loader warms that peer's private picture but never returns it. The card
- * records the peer, and the final write applies their current choice, so a picture saved or cleared meanwhile
- * is honored. A missing copy is never acquired here, so the URL and encrypted-download fallbacks still apply.
- * Nothing new starts while the app lock shows, and a copy that finishes after the lock appears is dropped. Null
- * when the row cannot be read.
+ * #3635: reads MDK's presented chat row without network for a late refresh, returning its stored-avatar loader and
+ * private-picture peer (never acquiring missing copies and dropping results while the lock screen shows).
  */
 private suspend fun WhiteNoiseAppState.storedConversationIdentity(update: NotificationUpdateFfi): LateRowIdentity? {
     val row = presentedNotificationChatRow(update) ?: return null
@@ -621,30 +612,34 @@ internal fun WhiteNoiseAppState.contactPictureOverride(
     return contactDetails.contactAvatarOverride(account, contact)
 }
 
-/**
- * #3311: loads a group's Marmot encrypted picture through the group avatar cache, or null when the group has none.
- * Returns null while the lock screen shows, uses only cached imagery when device/App Lock blocks remote fetches,
- * and drops a download that finishes after locking. Failures yield null; cancellation still propagates.
- */
-private suspend fun WhiteNoiseAppState.encryptedGroupIdentityLoader(update: NotificationUpdateFfi): (suspend () -> Bitmap?)? {
+/** #3311: resolves cached URL or encrypted group pictures while gating Blossom downloads on device and App Lock. */
+internal suspend fun WhiteNoiseAppState.encryptedGroupIdentityLoader(update: NotificationUpdateFfi): AvatarLoader? {
     val group =
         runCatchingCancellable { marmotIo { groupDetails(update.accountRef, update.groupIdHex) }.group }
             .getOrNull()
             ?.takeUnless { it.pendingConfirmation }
-    val key = group?.let { encryptedGroupAvatarCacheKey(update.accountRef, it) } ?: return null
-    return {
-        when {
-            appLock.screenVisible -> null
-            !notificationRemoteAvatarFetchAllowed() -> GroupAvatarImageLoader.peek(key)?.asAndroidBitmap()
-            else ->
-                runCatchingCancellable {
-                    GroupAvatarImageLoader
-                        .load(key) { marmotIo { downloadGroupBlossomImage(update.accountRef, group.groupIdHex) } }
-                        ?.asAndroidBitmap()
-                        ?.takeUnless { !notificationRemoteAvatarFetchAllowed() }
-                }.getOrNull()
+    val cachedUrl = group?.let(::cachedGroupUrlNotificationBitmap)
+    val key = if (cachedUrl == null) group?.let { encryptedGroupAvatarCacheKey(update.accountRef, it) } else null
+    val groupId = group?.groupIdHex
+    return cachedUrl?.let { cached -> { cached.takeUnless { appLock.screenVisible } } }
+        ?: if (groupId == null || key == null) {
+            null
+        } else {
+            {
+                when {
+                    appLock.screenVisible -> null
+                    !notificationRemoteAvatarFetchAllowed() -> GroupAvatarImageLoader.peek(key)?.asAndroidBitmap()
+                    else ->
+                        runCatchingCancellable {
+                            GroupAvatarImageLoader
+                                .load(key, ::notificationRemoteAvatarFetchAllowed) {
+                                    marmotIo { downloadGroupBlossomImage(update.accountRef, groupId) }
+                                }?.asAndroidBitmap()
+                                ?.takeUnless { !notificationRemoteAvatarFetchAllowed() }
+                        }.getOrNull()
+                }
+            }
         }
-    }
 }
 
 /**

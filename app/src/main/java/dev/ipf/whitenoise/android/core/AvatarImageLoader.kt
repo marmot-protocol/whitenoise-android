@@ -18,12 +18,7 @@ import java.util.concurrent.atomic.AtomicInteger
 object AvatarImageLoader {
     private const val MAX_AVATAR_DIMENSION = PROFILE_AVATAR_MAX_DIMENSION
 
-    // Byte-budgeted cache, one budget per decode variant. With ~1MB worst-case
-    // decoded avatar and typical <400KB, 16MB holds dozens of avatars without
-    // unbounded memory growth — the size this cache has always been. Banners get
-    // their own 8MB rather than a share of that, because a single banner entry
-    // can be worth eight avatars and a combined LRU would let a run of them
-    // evict the avatar working set by plain recency (#2762).
+    // Partitioned byte-budgeted caches (#2762): 16MB avatars and 8MB banners.
     private const val AVATAR_CACHE_SIZE_BYTES = 16 * 1024 * 1024
     private const val BANNER_CACHE_SIZE_BYTES = 8 * 1024 * 1024
     private const val FAILURE_TTL_MS = 60_000L
@@ -183,15 +178,17 @@ object AvatarImageLoader {
     }
 
     /**
-     * Queue an avatar fetch in [domain] without delaying the caller. Work is URL-deduplicated, bounded,
-     * generation-guarded, and rechecks [allowPreWarm] before queuing and right before network admission.
+     * Queue an avatar fetch in [domain] without delaying the caller. Rechecks [allowPreWarm] before queuing
+     * and both [allowPreWarm] and [allowRemoteFetch] off-main before and after network permit admission.
      */
+    @Suppress("LongParameterList") // Domain, ownership, and synchronous/off-main pre-warm admission predicates.
     fun preWarm(
         url: String?,
         domain: MediaTrustDomain = declaredOrUnique(),
         owner: String? = null,
         publicUrl: Boolean = false,
         allowPreWarm: (() -> Boolean)? = null,
+        allowRemoteFetch: (() -> Boolean)? = null,
     ) {
         val key = url?.trim()?.takeIf { it.isNotEmpty() && allowPreWarm?.invoke() != false } ?: return
         val queued = avatarRequest(key, domain, owner).copy(publicUrl = publicUrl)
@@ -204,17 +201,18 @@ object AvatarImageLoader {
                 if (cached || busy || full) return
                 requestLifetime.capture().also { preWarmQueuedGeneration[queued.flight] = it }
             }
+        val ioAllowed: () -> Boolean = { allowPreWarm?.invoke() != false && allowRemoteFetch?.invoke() != false }
         scope.launch {
             try {
-                if (!AvatarPreWarmPolicy.allowed() || allowPreWarm?.invoke() == false) return@launch
-                // Admit speculative work before registering `inFlight` so demand keeps the reserved lane.
+                if (!AvatarPreWarmPolicy.allowed() || !ioAllowed()) return@launch
                 fetchGate.withPreWarmAdmission {
-                    if (allowPreWarm?.invoke() == false) return@withPreWarmAdmission
+                    if (!ioAllowed()) return@withPreWarmAdmission
                     load(
                         request = queued,
                         expectedGeneration = scheduledGeneration,
                         fetchLane = AvatarFetchLane.PREWARM_ADMITTED,
                         waitForDetachedFetch = true,
+                        allowRemoteFetch = ioAllowed,
                     )
                 }
             } finally {
@@ -236,6 +234,7 @@ object AvatarImageLoader {
         waitForDetachedFetch: Boolean = false,
         expectedCacheLifetime: Long? = null,
         abandonable: Boolean = false,
+        allowRemoteFetch: (() -> Boolean)? = null,
         fetchStep: AvatarFetchStep<AvatarImageFetchResult> = AvatarFetchStep.Single { fetch(request) },
     ): ImageBitmap? {
         val url = request.cacheKey
@@ -248,12 +247,10 @@ object AvatarImageLoader {
                     return@synchronized CompletedAvatarRequest(null)
                 }
                 cache.get(url)?.let { return@synchronized CompletedAvatarRequest(it) }
-                if (isFailureFresh(url, System.currentTimeMillis())) {
+                if (allowRemoteFetch?.invoke() == false || isFailureFresh(url, System.currentTimeMillis())) {
                     return@synchronized CompletedAvatarRequest(null)
                 }
                 inFlight[request.flight]?.let {
-                    // A prewarm admission is only for starting new regular-lane work.
-                    // Do not hold it while an existing demand fetch finishes.
                     return@synchronized if (fetchLane == AvatarFetchLane.PREWARM_ADMITTED) {
                         CompletedAvatarRequest(null)
                     } else {
@@ -268,21 +265,17 @@ object AvatarImageLoader {
                 val launchedRequest = requestLifetime.capture()
                 scope.launch {
                     try {
-                        // Gate the detached fetch itself, not the caller awaiting
-                        // its result. clear() completes result waiters immediately
-                        // but cannot end a blocking socket read; the fetch permit
-                        // remains held until the socket returns.
                         val fetchResult =
                             runCatching {
                                 val unavailable = AvatarImageFetchResult.Unavailable
                                 fetchGate.execute(fetchLane, request.domain, fetchStep, unavailable) {
-                                    skipsFetch(launchedGeneration, launchedRequest, fetchLane, inFlightRequest)
+                                    val r = inFlightRequest
+                                    skipsFetch(launchedGeneration, launchedRequest, fetchLane, r, allowRemoteFetch)
                                 }
                             }.getOrElse { AvatarImageFetchResult.Failed }
                         val image = (fetchResult as? AvatarImageFetchResult.Success)?.image
                         synchronized(lock) {
                             if (!isCurrentRequest(launchedGeneration, launchedRequest)) {
-                                // Teardown or recovery retired this work, including late failures.
                                 inFlight.remove(request.flight, inFlightRequest)
                                 deferred.complete(null)
                                 return@launch
@@ -295,27 +288,14 @@ object AvatarImageLoader {
                                 }
                                 AvatarImageFetchResult.Failed -> {
                                     val nowMillis = System.currentTimeMillis()
-                                    failureExpiresAt.recordFailure(
-                                        url = url,
-                                        expiresAtMillis = nowMillis + FAILURE_TTL_MS,
-                                        nowMillis = nowMillis,
-                                    )
+                                    failureExpiresAt.recordFailure(url, nowMillis + FAILURE_TTL_MS, nowMillis)
                                 }
                                 AvatarImageFetchResult.Unavailable -> Unit
                             }
                             inFlight.remove(request.flight, inFlightRequest)
-                            // Complete INSIDE the lock so any concurrent `load(url)`
-                            // that enters the synchronized block sees a consistent
-                            // (cache hit OR fresh failure-fresh state OR pending
-                            // entry) — never the gap of "removed from inFlight + not
-                            // yet completed" that would let a second fetch slip in
-                            // for the same URL.
                             deferred.complete(image)
                         }
                     } finally {
-                        // Separate from `result`: clear() deliberately wakes UI
-                        // waiters early, while speculative admission must remain
-                        // occupied until the detached socket has actually stopped.
                         inFlightRequest.fetchCompleted.complete(Unit)
                     }
                 }
@@ -325,21 +305,20 @@ object AvatarImageLoader {
     }
 
     /**
-     * Whether the detached fetch should not run: its lifetime was retired, or it is a stored avatar decode that only
-     * abandonable callers asked for, such as chat-list rows, and that reached its slot after all of them left. Each
-     * stored decode can start an isolated worker for its conversation, about half a second where workers are
-     * exec-spawned, so a queue of abandoned rows would hold up the screen the user moved to. A notification or
-     * private-contact read is not abandonable, so its decode still lands in the cache. The entry leaves [inFlight]
-     * under the same lock its joiners take, so a later caller starts a fresh decode rather than joining the skipped
-     * one. A skip records no failure, so the avatar loads normally when its row is shown again.
+     * Whether the detached fetch should not run: its lifetime was retired, [allowRemoteFetch] denied remote I/O
+     * after permit acquisition (recorded as unavailable with no failure cooldown), or an abandonable stored decode
+     * has no remaining waiters.
      */
     private fun skipsFetch(
         launchedGeneration: Long,
         launchedRequest: Long,
         lane: AvatarFetchLane,
         request: AvatarInFlightRequest,
+        allowRemoteFetch: (() -> Boolean)? = null,
     ): Boolean {
-        if (!isCurrentRequest(launchedGeneration, launchedRequest)) return true
+        if (!isCurrentRequest(launchedGeneration, launchedRequest) || allowRemoteFetch?.invoke() == false) {
+            return true
+        }
         return lane == AvatarFetchLane.STORED &&
             synchronized(lock) {
                 val abandoned = request.abandonable && request.waiters.get() == 0
@@ -502,11 +481,13 @@ object AvatarImageLoader {
         domain: MediaTrustDomain = declaredOrUnique(),
         owner: String? = null,
         publicUrl: Boolean = false,
+        allowRemoteFetch: (() -> Boolean)? = null,
     ): android.graphics.Bitmap? =
         load(
             request = avatarRequest(url, domain, owner).copy(publicUrl = publicUrl),
             expectedGeneration = null,
             fetchLane = AvatarFetchLane.NOTIFICATION,
+            allowRemoteFetch = allowRemoteFetch,
         )?.asAndroidBitmap()
 
     /** Releases LRU references without invalidating displayed pixels, deduplicated work or account fences. */

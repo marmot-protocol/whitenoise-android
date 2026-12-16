@@ -167,7 +167,7 @@ private suspend fun LocalNotificationPresenter.resolveNotificationAvatarBitmap(
         avatarBitmapResolver?.let { return@withContext it(url) }
         AvatarImageLoader.peekBitmap(url)
             ?: withTimeoutOrNull(AVATAR_NOTIFICATION_FETCH_TIMEOUT_MS) {
-                AvatarImageLoader.loadBitmap(url, domain, owner, publicUrl)
+                AvatarImageLoader.loadBitmap(url, domain, owner, publicUrl, allowRemoteFetch = allowRemoteAvatarFetch)
             }?.takeIf { allowRemoteAvatarFetch() }
     }
 

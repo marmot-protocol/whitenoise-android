@@ -75,19 +75,23 @@ internal class AppLockController(
         get() = isNotificationActionsAllowedAt(elapsedRealtime())
 
     /** Re-evaluates App Lock admission against an explicit monotonic [nowElapsedRealtime] reading. */
-    internal fun isNotificationActionsAllowedAt(nowElapsedRealtime: Long = elapsedRealtime()): Boolean =
-        notificationActionsAllowed(
-            appLockScreenVisible = screenVisible,
-            requireUnlock = required,
-            credentialAvailable = credentialAvailable,
-            authenticatedSessionAvailable =
-                (foregroundEvaluated && appInForeground()) ||
-                    notificationBackgroundGraceAllows(
-                        notificationBackgroundedAt,
-                        nowElapsedRealtime,
-                        lockDelay,
-                    ),
-        )
+    internal fun isNotificationActionsAllowedAt(nowElapsedRealtime: Long = elapsedRealtime()): Boolean {
+        if (screenVisible || evaluationPending) return false
+        val allowed =
+            notificationActionsAllowed(
+                appLockScreenVisible = screenVisible,
+                requireUnlock = required,
+                credentialAvailable = credentialAvailable,
+                authenticatedSessionAvailable =
+                    (foregroundEvaluated && appInForeground()) ||
+                        notificationBackgroundGraceAllows(
+                            notificationBackgroundedAt,
+                            nowElapsedRealtime,
+                            lockDelay,
+                        ),
+            )
+        return allowed && !screenVisible && !evaluationPending
+    }
 
     @Volatile
     private var notificationBackgroundedAt: Long? = null

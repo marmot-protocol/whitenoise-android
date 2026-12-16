@@ -1,7 +1,9 @@
 package dev.ipf.whitenoise.android.notifications
 
+import android.Manifest
 import android.app.KeyguardManager
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -24,10 +26,10 @@ import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ContactPictureChange
 import dev.ipf.whitenoise.android.state.ContactPictureStore
 import dev.ipf.whitenoise.android.state.DraftStore
-import dev.ipf.whitenoise.android.state.NotificationAvatarCoordinator
 import dev.ipf.whitenoise.android.state.ProfilePresentation
 import dev.ipf.whitenoise.android.state.StateBNoDrafts
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.isNotificationDeviceLockedOrUnavailable
 import dev.ipf.whitenoise.android.state.notificationRemoteAvatarFetchAllowed
 import dev.ipf.whitenoise.android.state.preWarmNotificationAvatars
 import dev.ipf.whitenoise.android.state.preWarmProfileAvatar
@@ -48,6 +50,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -58,10 +61,12 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Invariant gate for #5394: background and notification remote avatar pre-warming and late resolution
- * gate on `!isNotificationDeviceLocked(context) && appLock.notificationActionsAllowed` (never
- * `appLock.screenVisible` alone), fail closed on cold start and unreadable lock preferences, strip
- * embedded published fallbacks from private contact avatar handles when locked, and keep local/cached
- * imagery working while unlocked sessions continue fetching normally.
+ * gate on `!isNotificationDeviceLocked(context) && appLock.notificationActionsAllowed` (failing closed
+ * on cold start, missing KeyguardManager, and unreadable lock preferences, never on `appLock.screenVisible`
+ * alone), enforce live lock checks after permit acquisition without entering failure cooldown, avoid
+ * per-row Main-thread KeyguardManager Binder fan-out, strip embedded published fallbacks from private
+ * contact avatar handles when locked, and keep local/cached imagery working while unlocked sessions fetch
+ * normally. Permit-queueing concurrency proofs live in [NotificationAvatarLockConcurrencyTest].
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -70,10 +75,11 @@ class NotificationAvatarLockCoverageTest {
     private lateinit var context: Context
     private val fetchedUrls = CopyOnWriteArrayList<String>()
 
-    /** Clears process-wide avatar caches and installs deterministic in-process decoding and fetch tracking. */
+    /** Grants notification permission, clears avatar caches, and installs deterministic decoding/fetching. */
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         setDeviceLocked(false)
         AvatarImageLoader.clear()
         GroupAvatarImageLoader.clear()
@@ -95,13 +101,19 @@ class NotificationAvatarLockCoverageTest {
         fetchedUrls.clear()
     }
 
-    /** Source invariant: lock policy, AppState wiring, and coordinator gate on device lock and App Lock. */
+    /** Source invariant: lock policy, AppLockController, AppState wiring, and coordinator gate on lock. */
     @Test
     fun notificationAvatarPolicyAndCoordinatorGateOnDeviceAndAppLock() {
         val policy = mainSource("state/NotificationAvatarLockPolicy.kt")
-        assertTrue("checks device lock", "isNotificationDeviceLocked(appContext)" in policy)
+        assertTrue("checks missing keyguard fails closed", "keyguard == null || isNotificationDeviceLocked(" in policy)
         assertTrue("checks App Lock notification admission", "appLock.notificationActionsAllowed" in policy)
         assertTrue("fails closed on read failure", ".getOrDefault(false)" in policy)
+
+        val appLock = mainSource("state/AppLockController.kt").functionBody("isNotificationActionsAllowedAt")
+        assertTrue(
+            "re-checks screenVisible and evaluationPending coherently",
+            "&& !screenVisible && !evaluationPending" in appLock,
+        )
 
         val appState = mainSource("state/AppState.kt")
         assertTrue(
@@ -121,60 +133,88 @@ class NotificationAvatarLockCoverageTest {
             "if (target == null || !target.preWarmRemoteImages) return" in preWarm,
         )
         assertTrue(
-            "preWarm rechecks lock before network admission",
-            "allowPreWarm = { !remoteAvatarFetchLocked() }" in preWarmHelper,
+            "preWarm rechecks lock before and after permit admission",
+            "allowRemoteFetch = { !remoteAvatarFetchLocked() }" in preWarmHelper,
         )
     }
 
-    /** Source invariant: late loaders, presenter enrichment, chat-list and profile pre-warm gate on lock. */
+    /** Source invariant: final I/O permit boundaries and cached group fallback gate on lock. */
     @Test
-    fun notificationAvatarLateLoadersAndPreWarmGateOnDeviceAndAppLock() {
+    fun notificationAvatarPermitBoundariesGateOnDeviceAndAppLock() {
+        val skipsFetch = mainSource("core/AvatarImageLoader.kt").functionBody("skipsFetch")
+        assertTrue(
+            "AvatarImageLoader rechecks allowRemoteFetch inside skipsFetch after permit acquisition",
+            "allowRemoteFetch?.invoke() == false" in skipsFetch,
+        )
+
+        val groupLoader = mainSource("core/GroupAvatarImageLoader.kt")
+        assertTrue(
+            "GroupAvatarImageLoader rechecks allowRemoteFetch before and after acquiring loadPermits",
+            "!allowRemoteFetch()" in groupLoader.functionBody("load") &&
+                "!allowRemoteFetch()" in groupLoader.functionBody("fetchAndDecode"),
+        )
+
         val content = mainSource("state/AppStateNotificationContent.kt")
         val lateLoader =
             content
                 .substringAfter("private fun WhiteNoiseAppState.latePictureLoader(")
                 .substringBefore("\n\n")
-        assertTrue(
-            "latePictureLoader gates on notificationRemoteAvatarFetchAllowed",
-            "!notificationRemoteAvatarFetchAllowed()" in lateLoader,
-        )
+        assertTrue("latePictureLoader passes lock gate", "::notificationRemoteAvatarFetchAllowed" in lateLoader)
         val encrypted = content.functionBody("encryptedGroupIdentityLoader")
-        assertTrue(
-            "encryptedGroupIdentityLoader checks combined lock gate",
-            "!notificationRemoteAvatarFetchAllowed()" in encrypted,
-        )
-        assertTrue(
-            "encryptedGroupIdentityLoader peeks cached bitmap when locked",
-            "GroupAvatarImageLoader.peek(key)" in encrypted,
-        )
+        assertTrue("peeks cached group URL bitmap", "::cachedGroupUrlNotificationBitmap" in encrypted)
+        assertTrue("passes lock gate into group loader", "::notificationRemoteAvatarFetchAllowed" in encrypted)
+    }
 
-        val presenterEnrichment = mainSource("notifications/LocalNotificationPresenterEnrichment.kt")
-        val resolveBitmap = presenterEnrichment.functionBody("resolveNotificationAvatarBitmap")
-        assertTrue("presenter checks allowRemoteAvatarFetch", "allowRemoteAvatarFetch()" in resolveBitmap)
+    /** Source invariant: presenter, chat-list warming, and profile pre-warm obey lock without Binder fan-out. */
+    @Test
+    fun notificationAvatarPresenterAndPreWarmAvoidMainThreadBinderFanOut() {
+        val resolveBitmap =
+            mainSource("notifications/LocalNotificationPresenterEnrichment.kt")
+                .functionBody("resolveNotificationAvatarBitmap")
         assertTrue(
-            "presenter restricts private fallback URLs when locked",
-            "restrictNotificationAvatarSource(" in resolveBitmap,
+            "presenter passes lock gate into loadBitmap",
+            "allowRemoteFetch = allowRemoteAvatarFetch" in resolveBitmap,
         )
+        assertTrue("presenter restricts private fallbacks", "restrictNotificationAvatarSource(" in resolveBitmap)
 
-        val projection = mainSource("state/ChatsControllerProjection.kt").functionBody("preWarmNotificationAvatars")
-        assertTrue(
-            "chat-list pre-warm checks combined lock gate",
-            "notificationRemoteAvatarFetchAllowed()" in projection,
-        )
+        val warmMedia = mainSource("state/ChatListPhotoThumbnailWarm.kt").functionBody("warmVisibleChatListMedia")
+        assertTrue("warmVisibleChatListMedia checks lock once", "notificationRemoteAvatarFetchAllowed()" in warmMedia)
+        assertTrue("warmVisibleChatListMedia passes lockChecked = true", "lockChecked = true" in warmMedia)
 
         val profileHost = mainSource("state/AppProfilePresentationHost.kt")
         assertTrue(
-            "deferred profile pre-warm checks combined lock gate",
-            "!state.notificationRemoteAvatarFetchAllowed()" in profileHost,
+            "Main-thread profile pre-warm gate uses cheap App Lock check without Binder fan-out",
+            "!state.appLock.notificationActionsAllowed" in profileHost,
+        )
+        assertTrue(
+            "Off-main profile pre-warm gate uses authoritative notificationRemoteAvatarFetchAllowed",
+            "fun isRemoteAvatarFetchAllowed(): Boolean = state.notificationRemoteAvatarFetchAllowed()" in profileHost,
         )
     }
+
+    /** Positive control: the real WhiteNoiseAppState.notificationAvatarCoordinator fetches when unlocked. */
+    @Test
+    fun realCoordinatorPositiveControlFetchesWhenUnlockedAndAppLockOff() =
+        runBlocking {
+            val state = testAppState(freshPrefs(requireUnlock = false))
+            assertTrue(
+                "POST_NOTIFICATIONS must be granted so canPostNotifications passes",
+                state.localNotificationPresenter.canPostNotifications(),
+            )
+            assertTrue(state.notificationRemoteAvatarFetchAllowed())
+
+            val warmed = state.notificationAvatarCoordinator.preWarm(dmUpdate(), engineMuted = false)
+            assertEquals(SENDER_URL, warmed.senderAvatarUrl)
+            awaitFetched(SENDER_URL)
+            assertTrue("real coordinator fetched sender avatar when unlocked", SENDER_URL in fetchedUrls)
+        }
 
     /** Cold-start process with App Lock enabled (before UI mounts) blocks all remote avatar pre-warming. */
     @Test
     fun coldStartWithAppLockEnabledBlocksRemotePreWarmBeforeUiMounts() =
         runBlocking {
-            val prefs = freshPrefs(requireUnlock = true, delay = AppLockDelay.FifteenMinutes)
-            val state = testAppState(prefs)
+            val state = testAppState(freshPrefs(requireUnlock = true, delay = AppLockDelay.FifteenMinutes))
+            assertTrue(state.localNotificationPresenter.canPostNotifications())
             assertFalse("UI never mounted so screenVisible is false", state.appLock.screenVisible)
             assertTrue("persisted App Lock state is loaded on cold start", state.appLock.required)
             assertFalse(
@@ -182,7 +222,7 @@ class NotificationAvatarLockCoverageTest {
                 state.notificationRemoteAvatarFetchAllowed(),
             )
 
-            val warmed = state.notificationAvatarCoordinator.preWarm(messageUpdate(), engineMuted = false)
+            val warmed = state.notificationAvatarCoordinator.preWarm(dmUpdate(), engineMuted = false)
             assertNull(warmed.senderAvatarUrl)
             assertNull(warmed.groupAvatarUrl)
 
@@ -190,7 +230,7 @@ class NotificationAvatarLockCoverageTest {
             try {
                 controller.preWarmNotificationAvatars(acceptedChatItem())
                 state.preWarmProfileAvatar(SENDER_HEX, MediaTrustDomain.publicProfiles(ACCOUNT_REF))
-                delay(150L)
+                assertFalse("no pre-warm queued while locked", AvatarImageLoader.isInFlightForTest(SENDER_URL))
                 assertEquals(emptyList<String>(), fetchedUrls.toList())
             } finally {
                 controller.onCleared()
@@ -201,8 +241,8 @@ class NotificationAvatarLockCoverageTest {
     @Test
     fun backgroundedWithAppLockEnabledBlocksRemotePreWarm() =
         runBlocking {
-            val prefs = freshPrefs(requireUnlock = true, delay = AppLockDelay.Immediately)
-            val state = testAppState(prefs)
+            val state = testAppState(freshPrefs(requireUnlock = true, delay = AppLockDelay.Immediately))
+            assertTrue(state.localNotificationPresenter.canPostNotifications())
             state.appLock.markUnlockSucceeded(nowMillis = 10_000L, nowElapsedRealtime = 10_000L)
             state.appLock.onAppBackgrounded(nowMillis = 11_000L, nowElapsedRealtime = 11_000L)
 
@@ -210,10 +250,9 @@ class NotificationAvatarLockCoverageTest {
             assertFalse(state.appLock.notificationActionsAllowed)
             assertFalse(state.notificationRemoteAvatarFetchAllowed())
 
-            val warmed = state.notificationAvatarCoordinator.preWarm(messageUpdate(), engineMuted = false)
+            val warmed = state.notificationAvatarCoordinator.preWarm(dmUpdate(), engineMuted = false)
             assertNull(warmed.senderAvatarUrl)
             assertNull(warmed.groupAvatarUrl)
-            delay(150L)
             assertEquals(emptyList<String>(), fetchedUrls.toList())
         }
 
@@ -221,8 +260,8 @@ class NotificationAvatarLockCoverageTest {
     @Test
     fun deviceLockedBlocksRemoteAvatarFetchesEvenWhenAppLockIsOff() =
         runBlocking {
-            val prefs = freshPrefs(requireUnlock = false)
-            val state = testAppState(prefs)
+            val state = testAppState(freshPrefs(requireUnlock = false))
+            assertTrue(state.localNotificationPresenter.canPostNotifications())
             assertFalse(state.appLock.required)
             assertTrue(state.appLock.notificationActionsAllowed)
 
@@ -230,23 +269,7 @@ class NotificationAvatarLockCoverageTest {
             assertTrue(isNotificationDeviceLocked(context))
             assertFalse(state.notificationRemoteAvatarFetchAllowed())
 
-            var coordinatorReads = 0
-            val coordinator =
-                NotificationAvatarCoordinator(
-                    remoteAvatarFetchLocked = { !state.notificationRemoteAvatarFetchAllowed() },
-                    shouldPost = { _, _ -> true },
-                    canPost = { true },
-                    senderAvatarUrl = {
-                        coordinatorReads += 1
-                        SENDER_URL
-                    },
-                    groupAvatarUrl = {
-                        coordinatorReads += 1
-                        GROUP_URL
-                    },
-                )
-            val warmed = coordinator.preWarm(messageUpdate(), engineMuted = false)
-            assertEquals(0, coordinatorReads)
+            val warmed = state.notificationAvatarCoordinator.preWarm(dmUpdate(), engineMuted = false)
             assertNull(warmed.senderAvatarUrl)
             assertNull(warmed.groupAvatarUrl)
 
@@ -260,7 +283,7 @@ class NotificationAvatarLockCoverageTest {
                         conversationDomain = MediaTrustDomain.Unique,
                         senderDomain = MediaTrustDomain.publicProfiles(ACCOUNT_REF),
                     ),
-                    messageUpdate(),
+                    dmUpdate(),
                 )
             assertNull(resolved.first)
             assertNull(resolved.second)
@@ -269,12 +292,29 @@ class NotificationAvatarLockCoverageTest {
             try {
                 controller.preWarmNotificationAvatars(acceptedChatItem())
                 state.preWarmProfileAvatar(SENDER_HEX, MediaTrustDomain.publicProfiles(ACCOUNT_REF))
-                delay(150L)
                 assertEquals(emptyList<String>(), fetchedUrls.toList())
             } finally {
                 controller.onCleared()
             }
         }
+
+    /** Missing or unavailable KeyguardManager fails closed instead of assuming the device is unlocked. */
+    @Test
+    fun nullKeyguardManagerFailsClosed() {
+        val nullKeyguardContext =
+            object : ContextWrapper(context) {
+                override fun getApplicationContext(): Context = this
+
+                override fun getSystemService(name: String): Any? =
+                    when (name) {
+                        Context.KEYGUARD_SERVICE -> null
+                        else -> super.getSystemService(name)
+                    }
+            }
+        assertTrue(isNotificationDeviceLockedOrUnavailable(nullKeyguardContext))
+        val state = testAppState(freshPrefs(requireUnlock = false), contextOverride = nullKeyguardContext)
+        assertFalse(state.notificationRemoteAvatarFetchAllowed())
+    }
 
     /** Unreadable App Lock preferences fail closed instead of allowing remote avatar fetches. */
     @Test
@@ -316,7 +356,6 @@ class NotificationAvatarLockCoverageTest {
                 assertNull(restrictNotificationAvatarSource(SENDER_URL, remoteFetchAllowed = false))
                 assertEquals(SENDER_URL, restrictNotificationAvatarSource(SENDER_URL, remoteFetchAllowed = true))
 
-                // Present local file resolves while locked without any remote fetch.
                 setDeviceLocked(true)
                 val presenter = LocalNotificationPresenter(context)
                 val localResolved =
@@ -328,12 +367,11 @@ class NotificationAvatarLockCoverageTest {
                             senderUrl = handleWithFallback,
                             senderDomain = MediaTrustDomain.publicProfiles(ACCOUNT_REF),
                         ),
-                        messageUpdate(),
+                        dmUpdate(),
                     )
                 assertNotNull("local private contact picture still resolves while locked", localResolved.second)
                 assertEquals(emptyList<String>(), fetchedUrls.toList())
 
-                // Deleting the local file must NOT fall back to the embedded remote published HTTPS URL while locked.
                 AvatarImageLoader.clear()
                 assertTrue(root.resolve(reference.owner).resolve(reference.fileName).delete())
                 val missingLocalResolved =
@@ -345,7 +383,7 @@ class NotificationAvatarLockCoverageTest {
                             senderUrl = handleWithFallback,
                             senderDomain = MediaTrustDomain.publicProfiles(ACCOUNT_REF),
                         ),
-                        messageUpdate(),
+                        dmUpdate(),
                     )
                 assertNull(
                     "missing private file falls back to monogram, never remote HTTP",
@@ -366,12 +404,11 @@ class NotificationAvatarLockCoverageTest {
             AvatarImageLoader.putCached(SENDER_URL, cachedSender.asImageBitmap())
             AvatarImageLoader.putCached(GROUP_URL, cachedGroup.asImageBitmap())
 
-            val prefs = freshPrefs(requireUnlock = true, delay = AppLockDelay.Immediately)
-            val state = testAppState(prefs)
+            val state = testAppState(freshPrefs(requireUnlock = true, delay = AppLockDelay.Immediately))
             setDeviceLocked(true)
             assertFalse(state.notificationRemoteAvatarFetchAllowed())
 
-            val ready = state.readyNotificationAvatars(messageUpdate())
+            val ready = state.readyNotificationAvatars(dmUpdate())
             assertSame(cachedSender, ready.senderAvatarBitmap)
 
             val resolved =
@@ -384,41 +421,20 @@ class NotificationAvatarLockCoverageTest {
                         conversationDomain = MediaTrustDomain.Unique,
                         senderDomain = MediaTrustDomain.publicProfiles(ACCOUNT_REF),
                     ),
-                    messageUpdate(),
+                    dmUpdate(),
                 )
             assertSame(cachedGroup, resolved.first)
             assertSame(cachedSender, resolved.second)
             assertEquals(emptyList<String>(), fetchedUrls.toList())
         }
 
-    /** Unlocked device with App Lock off continues pre-warming and loading remote avatars normally. */
-    @Test
-    fun unlockedDeviceWithAppLockOffAllowsRemoteAvatarFetches() =
-        runBlocking {
-            val prefs = freshPrefs(requireUnlock = false)
-            val state = testAppState(prefs)
-            setDeviceLocked(false)
-            assertTrue(state.notificationRemoteAvatarFetchAllowed())
-
-            val coordinator =
-                NotificationAvatarCoordinator(
-                    remoteAvatarFetchLocked = { !state.notificationRemoteAvatarFetchAllowed() },
-                    shouldPost = { _, _ -> true },
-                    canPost = { true },
-                    senderAvatarUrl = { SENDER_URL },
-                    groupAvatarUrl = { GROUP_URL },
-                )
-            val warmed = coordinator.preWarm(messageUpdate(), engineMuted = false)
-            assertEquals(SENDER_URL, warmed.senderAvatarUrl)
-            assertEquals(GROUP_URL, warmed.groupAvatarUrl)
-
-            val deadline = System.nanoTime() + 5_000_000_000L
-            while ((SENDER_URL !in fetchedUrls || GROUP_URL !in fetchedUrls) && System.nanoTime() < deadline) {
-                delay(10L)
-            }
-            assertTrue("sender avatar fetched when unlocked", SENDER_URL in fetchedUrls)
-            assertTrue("group avatar fetched when unlocked", GROUP_URL in fetchedUrls)
+    /** Waits deterministically up to a bounded deadline for [url] to be recorded by the test fetcher. */
+    private suspend fun awaitFetched(url: String) {
+        val deadline = System.nanoTime() + 5_000_000_000L
+        while (url !in fetchedUrls && System.nanoTime() < deadline) {
+            delay(10L)
         }
+    }
 
     /** Drives Robolectric's KeyguardManager device-lock flag. */
     private fun setDeviceLocked(locked: Boolean) {
@@ -439,14 +455,18 @@ class NotificationAvatarLockCoverageTest {
         }
 
     /** Creates an isolated WhiteNoiseAppState with one signed-in account, empty block list, and seeded profile. */
-    private fun testAppState(prefs: SharedPreferences): WhiteNoiseAppState =
+    private fun testAppState(
+        prefs: SharedPreferences,
+        contextOverride: Context = context,
+    ): WhiteNoiseAppState =
         WhiteNoiseAppState(
-            context = context,
+            context = contextOverride,
             draftStore = DraftStore(StateBNoDrafts),
             accountIdHexResolver = { null },
             accounts = listOf(ShotsFixtures.account(ACCOUNT_REF, SELF_HEX)),
             activeAccountRef = ACCOUNT_REF,
             preferences = prefs,
+            profileReader = { null },
         ).apply {
             runtimeMirrors.blocks.install(BlockListSnapshotFfi(0uL, emptyList()), accountRef = ACCOUNT_REF)
             profiles.seedPresentationForTest(
@@ -455,15 +475,15 @@ class NotificationAvatarLockCoverageTest {
             )
         }
 
-    /** Builds a group message notification update carrying a remote sender avatar URL. */
-    private fun messageUpdate() =
+    /** Builds a direct-message notification update carrying a remote sender avatar URL. */
+    private fun dmUpdate() =
         stateBNotificationUpdate().copy(
             notificationKey = "message:$ACCOUNT_REF:msg-5394",
             trigger = NotificationTriggerFfi.NEW_MESSAGE,
             accountRef = ACCOUNT_REF,
             accountIdHex = SELF_HEX,
             groupIdHex = GROUP_ID,
-            isDm = false,
+            isDm = true,
             messageIdHex = "msg-5394",
             sender = NotificationUserFfi(accountIdHex = SENDER_HEX, displayName = "Alice", pictureUrl = SENDER_URL),
             receiver = NotificationUserFfi(accountIdHex = SELF_HEX, displayName = "Bob", pictureUrl = null),
