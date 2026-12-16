@@ -50,12 +50,10 @@ internal object LegacyBubbleColors {
         if (account.isEmpty()) return LegacyImport()
         val claimants = (owners + owner).filter { it.label.trim() == account }.distinct()
         val global = globalEntries(raw, account)
-        val accountColors = colors(global)
-        val parent =
-            accountColors
-                ?: stored(raw, SettingScope.Device)
-                ?: colors(globalEntries(raw, ""))
-                ?: BubbleColors.THEME
+        val device = stored(raw, SettingScope.Device) ?: colors(globalEntries(raw, ""))
+        // Older versions copied the device's colours into each slot an account left unset, so the account keeps them.
+        val accountColors = colors(global)?.let { own -> device?.let(own::over) ?: own }
+        val parent = accountColors ?: device ?: BubbleColors.THEME
         val values = mutableMapOf<String, String>()
         val retire = global.mapTo(mutableSetOf()) { it.key }
         claimants.forEach { claimant ->
@@ -179,6 +177,14 @@ internal object LegacyBubbleColors {
         val key = ScopedPreferenceKey.encode(scope, BUBBLE_COLORS_SETTING.id) ?: return emptyMap()
         return mapOf(key to BubbleColorsCodec.encode(colors))
     }
+
+    /** These colours with each side they leave unset in a theme taken from [parent]. */
+    private fun BubbleColors.over(parent: BubbleColors): BubbleColors =
+        BubbleTheme.entries.fold(this) { colors, theme ->
+            val own = pair(theme)
+            val inherited = parent.pair(theme)
+            colors.with(theme, BubbleColorPair(own.mine ?: inherited.mine, own.other ?: inherited.other))
+        }
 
     /** Legacy SharedPreferences used opaque ARGB `Long` values for bubble colours. */
     private fun Any?.opaque(): Long? = (this as? Long)?.takeIf(::isOpaqueArgb)

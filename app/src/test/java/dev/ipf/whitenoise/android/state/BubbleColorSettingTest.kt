@@ -78,8 +78,9 @@ class BubbleColorSettingTest {
     }
 
     /**
-     * The device colours import to the device and an account's to the account. A chat's colours applied in every
-     * theme, and a side it left unset followed the account, so its pair is copied into each theme over the account's.
+     * The device colours import to the device and an account's to the account, with each slot the account left unset
+     * taken from the device. A chat's colours applied in every theme, and a side it left unset followed the account,
+     * so its pair is copied into each theme over the account's.
      */
     @Test
     fun legacyColorsImportPerLevel() =
@@ -96,7 +97,9 @@ class BubbleColorSettingTest {
 
             assertEquals(emptyMap<String, Any?>(), preferences.all.filterKeys { it.startsWith("bubble_color_") })
             assertEquals(RED, state.bubbleColorArgb(BubbleTheme.Light, BubbleSide.Mine, GROUP, "account-b"))
-            assertNull(state.bubbleColorArgb(BubbleTheme.Light, BubbleSide.Mine, "group-2", "account-a"))
+            // The account keeps the device's Light colour in the slot it left unset, as older versions copied it.
+            assertEquals(RED, state.bubbleColorArgb(BubbleTheme.Light, BubbleSide.Mine, "group-2", "account-a"))
+            assertNull(state.bubbleColorArgb(BubbleTheme.Dark, BubbleSide.Mine, "group-2", "account-a"))
             assertEquals(BLUE, state.bubbleColorArgb(BubbleTheme.Dark, BubbleSide.Other, "group-2", "account-a"))
             BubbleTheme.entries.forEach { theme ->
                 assertEquals(GREEN, state.bubbleColorArgb(theme, BubbleSide.Mine, GROUP, "account-a"))
