@@ -231,7 +231,7 @@ class ChatUpgradePreferenceCoverageTest {
     @Test
     fun chatUpgradeMovesAndDiscoversScopedChatSettings() {
         val upgrade = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatUpgrade.kt")
-        val settings = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppScopedSettings.kt")
+        val settings = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatUpgradeLocalPreferences.kt")
         assertTrue(
             "moveChatPreferences must move scoped chat settings",
             "moveChatSettings(owner, previousId, target, current)" in upgrade.functionBody("moveChatPreferences"),
