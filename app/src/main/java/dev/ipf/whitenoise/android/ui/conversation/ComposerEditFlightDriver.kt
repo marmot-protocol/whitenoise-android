@@ -48,7 +48,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.coroutineContext
 import kotlin.math.abs
 import kotlin.math.ceil
-import kotlin.math.roundToInt
 
 internal const val EDIT_SURFACE_ALIGN_TOLERANCE_PX = 2f
 internal const val EDIT_IME_SETTLE_TAIL_MILLIS = 350L
@@ -140,7 +139,7 @@ internal data class EditImeMetrics(
 
     /** Signed travel from the applied composer height to the keyboard's announced landing height. */
     val remainingLiftPx: Float
-        get() = liftTo(imeTargetBottomPx)
+        get() = liftTo(imeTargetBottomPx.toFloat())
 
     /** A held keyboard already includes the navigation strip, even while the live IME hides. */
     val composerInsetPx: Int
@@ -148,12 +147,12 @@ internal data class EditImeMetrics(
 
     /** Measures the signed lift to a chosen [targetBottomPx] from the applied composer height. */
     fun liftTo(
-        targetBottomPx: Int,
+        targetBottomPx: Float,
         appliedInsetPx: Int = composerInsetPx,
     ): Float {
         // In tabletop posture the composer uses a hinge-relative anchor.
         if (!usesImeProjection) return 0f
-        return (maxOf(navBottomPx, targetBottomPx, imeBottomPx) - appliedInsetPx).toFloat()
+        return maxOf(navBottomPx.toFloat(), targetBottomPx, imeBottomPx.toFloat()) - appliedInsetPx
     }
 }
 
@@ -178,12 +177,12 @@ internal class EditFlightImeState(
     private var placedInsetPx by mutableStateOf<Int?>(null)
     private val liftWeight = Animatable(1f)
 
-    private var initialDockPx by mutableStateOf<Int?>(null)
+    private var initialDockPx by mutableStateOf<Float?>(null)
     private val toMeasuredDock = Animatable(0f)
 
     /** Start at the held or measured dock while the system prepares the input window. */
     fun prepare(metrics: EditImeMetrics) {
-        initialDockPx = metrics.initialDockPx
+        initialDockPx = metrics.initialDockPx.toFloat()
         followLiveEdge = metrics.usesImeProjection && metrics.heldImeBottomPx == null
     }
 
@@ -194,18 +193,15 @@ internal class EditFlightImeState(
 
     /** Morph only the residual difference when the actual keyboard reports a different height. */
     suspend fun measureDock(metrics: EditImeMetrics) {
-        // A retarget starts from the dock on screen, even mid-adjustment, so the landing never jumps or doubles back.
-        // That is the pinned target, or the point reached while adjusting toward it.
-        val shown =
-            dockTargetPx?.let { target ->
-                initialDockPx?.let { (it + (target - it) * toMeasuredDock.value).roundToInt() } ?: target
-            }
+        // A retarget starts from the landing drawn now, even mid-adjustment, so it never jumps or doubles back.
+        // Drawing floors each dock at the live inset before blending, so rebase on the drawn lift, not the raw docks.
+        val shown = dockTargetPx?.let { projectedLiftPx(metrics) + (placedInsetPx ?: metrics.composerInsetPx) }
         if (shown != null) {
             initialDockPx = shown
             toMeasuredDock.snapTo(0f)
         }
         pinDockTarget(metrics)
-        if (initialDockPx != dockTargetPx && (shown != null || metrics.remainingLiftPx > 0f)) {
+        if (initialDockPx != dockTargetPx?.toFloat() && (shown != null || metrics.remainingLiftPx > 0f)) {
             toMeasuredDock.animateTo(1f, tween(EDIT_DOCK_ADJUST_MILLIS, easing = EditGlide))
         }
         initialDockPx = null
@@ -235,7 +231,7 @@ internal class EditFlightImeState(
 
     /** Checks whether the projected landing point has caught up with the live composer. */
     fun isProjectionAligned(ime: EditImeMetrics): Boolean {
-        val adapting = initialDockPx != null && dockTargetPx != null && initialDockPx != dockTargetPx
+        val adapting = initialDockPx != null && dockTargetPx != null && initialDockPx != dockTargetPx?.toFloat()
         return !adapting && abs(projectedLiftPx(ime)) <= EDIT_SURFACE_ALIGN_TOLERANCE_PX
     }
 
@@ -246,7 +242,7 @@ internal class EditFlightImeState(
         // The menu still reserves the last measured keyboard. A transient shorter target
         // (e.g. before the suggestion strip attaches) must never push the editor below it.
         // MenuImeBackdrop already returns a genuinely shorter keyboard to its live edge.
-        val measured = ime.liftTo(target, applied).coerceAtLeast(0f)
+        val measured = ime.liftTo(target.toFloat(), applied).coerceAtLeast(0f)
         val initial = initialDockPx ?: return measured
         val fraction = toMeasuredDock.value
         return ime.liftTo(initial, applied).coerceAtLeast(0f) * (1f - fraction) + measured * fraction

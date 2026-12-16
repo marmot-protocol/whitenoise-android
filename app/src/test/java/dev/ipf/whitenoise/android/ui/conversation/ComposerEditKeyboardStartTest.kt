@@ -14,6 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.math.abs
 
 /** A committed popup can start horizontally while a cold keyboard supplies the vertical destination. */
 @RunWith(RobolectricTestRunner::class)
@@ -199,27 +200,52 @@ class ComposerEditKeyboardStartTest {
     /** A second keyboard height mid-adjustment turns the landing around from where it is, not from the old target. */
     @Test
     fun secondRetargetStartsFromTheLandingOnScreen() {
-        val rising = EditImeMetrics(120, 220, 0, null)
+        retargetTwice(liveInset = 120, firstDock = 180, secondDock = 200)
+    }
+
+    /** A live inset between the two docks floors the drawn landing, so the retarget must start from that floor. */
+    @Test
+    fun secondRetargetKeepsALandingHeldAtTheLiveInset() {
+        retargetTwice(liveInset = 200, firstDock = 180, secondDock = 240)
+    }
+
+    /**
+     * Docks the editor at 220 px over a keyboard at [liveInset], retargets to [firstDock], then to [secondDock]
+     * halfway through that adjustment. The second adjustment starts at the drawn landing and settles on its dock.
+     */
+    private fun retargetTwice(
+        liveInset: Int,
+        firstDock: Int,
+        secondDock: Int,
+    ) {
+        val rising = EditImeMetrics(liveInset, 220, 0, null)
         metrics.value = rising
         val state = EditFlightImeState(imeCoupled = true)
+        val lift = { state.effectiveLiftPx(metrics.value, 600f) }
         rule.mainClock.autoAdvance = false
         rule.setContent {
             LaunchedEffect(Unit) { runUnifiedEditFlight(progress, state) { metrics.value } }
         }
         rule.mainClock.advanceTimeBy(240)
-        assertEquals(100f, state.effectiveLiftPx(metrics.value, 600f), 0f)
-        rule.publishEditMotionState { metrics.value = rising.copy(imeTargetBottomPx = 180) }
+        val docked = (220 - liveInset).toFloat()
+        assertEquals(docked, lift(), 0f)
+        rule.publishEditMotionState { metrics.value = rising.copy(imeTargetBottomPx = firstDock) }
         rule.mainClock.advanceTimeBy(48)
-        var previous = state.effectiveLiftPx(metrics.value, 600f)
-        assertTrue("The first adjustment is under way, got $previous", previous in 61f..99f)
-        rule.publishEditMotionState { metrics.value = rising.copy(imeTargetBottomPx = 200) }
+        val shown = lift()
+        val firstLift = (maxOf(firstDock, liveInset) - liveInset).toFloat()
+        assertTrue("The first adjustment is under way, got $shown", shown > minOf(docked, firstLift) + 1f)
+        assertTrue("The first adjustment is under way, got $shown", shown < maxOf(docked, firstLift) - 1f)
+        rule.publishEditMotionState { metrics.value = rising.copy(imeTargetBottomPx = secondDock) }
+        assertEquals("The second adjustment starts from the landing on screen", shown, rule.runOnIdle { lift() }, 0.01f)
+        val settled = (secondDock - liveInset).toFloat()
+        var distance = abs(settled - shown)
         repeat(8) {
             rule.mainClock.advanceTimeByFrame()
-            val lift = state.effectiveLiftPx(metrics.value, 600f)
-            assertTrue("The landing eased toward the superseded dock: $previous -> $lift", lift >= previous)
-            previous = lift
+            val next = abs(settled - lift())
+            assertTrue("The landing moved away from its new dock: $distance -> $next px", next <= distance + 0.01f)
+            distance = next
         }
-        assertEquals(80f, previous, 0f)
+        assertEquals(settled, lift(), 0f)
     }
 
     /** A low bubble has a single destination even if a floating IME appears on the first or a later tick. */
