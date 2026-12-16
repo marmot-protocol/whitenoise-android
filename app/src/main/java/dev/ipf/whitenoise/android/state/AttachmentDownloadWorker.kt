@@ -365,6 +365,7 @@ class AttachmentDownloadWorker : CoroutineWorker {
             }
             if (priority == AttachmentDownloadPriority.Interactive) {
                 intentStore.restoreAutomatic(request)
+                if (!intentStore.isInteractive(request)) intentStore.resetTransientRetry(request)
                 intentStore.setInteractive(request, interactive = true)
                 if (
                     attachmentExecutionClass(priority, userVisible, Build.VERSION.SDK_INT) ==

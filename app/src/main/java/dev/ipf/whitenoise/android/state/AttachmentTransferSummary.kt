@@ -121,8 +121,11 @@ internal class UserInitiatedTransfers(
         tokens[jobId] = ledger().begin(jobId, AttachmentTransferOwner.UserInitiatedJob)
     }
 
-    /** Ends the job's current run as completed. A run already stopped or replaced changes nothing. */
-    fun finished(jobId: Int) = end(jobId, AttachmentTransferOutcome.Completed)
+    /** Ends the job's current run with [outcome]. A run already stopped or replaced changes nothing. */
+    fun finished(
+        jobId: Int,
+        outcome: AttachmentTransferOutcome = AttachmentTransferOutcome.Completed,
+    ) = end(jobId, outcome)
 
     /** Ends the job's current run because the scheduler stopped it. */
     fun stopped(jobId: Int) = end(jobId, AttachmentTransferOutcome.Stopped)

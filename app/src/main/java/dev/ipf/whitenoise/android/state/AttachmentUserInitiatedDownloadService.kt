@@ -200,12 +200,31 @@ internal fun attachmentDownloadNotification(
             }
         }.build()
 
+/** Result of one user-initiated download attempt before the service commits durable scheduler state. */
+internal sealed interface UserInitiatedDownloadOutcome {
+    /** The attachment was retained locally. */
+    data object Completed : UserInitiatedDownloadOutcome
+
+    /** Interactive intent was already revoked before the transfer started, so no fetch ran. */
+    data object Skipped : UserInitiatedDownloadOutcome
+
+    /** The transfer ended terminally without retaining the attachment (or its shared fetch was cancelled). */
+    data object Failed : UserInitiatedDownloadOutcome
+
+    /** The transfer threw [failure]; retry eligibility is decided against live durable state on completion. */
+    data class Failure(
+        val failure: Throwable,
+    ) : UserInitiatedDownloadOutcome
+}
+
 /**
  * Runs one user-initiated download so every native failure still finishes the job, logging only the exception
  * type and MDK's terminal state. Cancellation is rethrown so the job's run can stop.
  */
 @Suppress("TooGenericExceptionCaught") // This JobService boundary must finish jobs for all native failures.
-internal suspend fun runUserInitiatedAttachmentDownload(download: suspend () -> Unit) {
+internal suspend fun runUserInitiatedAttachmentDownload(
+    download: suspend () -> UserInitiatedDownloadOutcome,
+): UserInitiatedDownloadOutcome =
     try {
         download()
     } catch (cancel: CancellationException) {
@@ -216,13 +235,77 @@ internal suspend fun runUserInitiatedAttachmentDownload(download: suspend () -> 
         // identity, URLs and decrypted metadata are deliberately excluded from logcat.
         val state = failure.terminalStateLogSuffix()
         Log.w(TAG, "attachment_user_job_failed type=${failure.javaClass.simpleName}$state")
+        UserInitiatedDownloadOutcome.Failure(failure)
     }
+
+/**
+ * Commits durable interactive intent, transient retry budget, and transfer-ledger outcome for one finished
+ * user-initiated job run, returning whether Android's [JobScheduler] should reschedule the job.
+ *
+ * Mirrors [AttachmentDownloadWorker]'s bounded transient retry policy: one retryable failure while interactive
+ * intent is still live spends the persisted retry budget, keeps interactive intent active, records a retrying
+ * ledger outcome, and requests rescheduling. Terminal failures, exhausted retry budgets, revoked intent, and
+ * completed transfers clear interactive intent, restore the retry budget for a later deliberate tap, and finish
+ * without rescheduling.
+ */
+internal fun finishUserInitiatedAttachmentDownload(
+    store: AttachmentDownloadIntentStore,
+    transfers: UserInitiatedTransfers,
+    jobId: Int,
+    request: AttachmentTransferRequest,
+    outcome: UserInitiatedDownloadOutcome,
+): Boolean {
+    val retryableFailure =
+        outcome is UserInitiatedDownloadOutcome.Failure &&
+            store.isInteractive(request) &&
+            shouldRetryAttachmentDownloadWork(
+                transientRetrySpent = store.hasSpentTransientRetry(request),
+                failure = outcome.failure,
+            )
+    val rearmedSkip = outcome == UserInitiatedDownloadOutcome.Skipped && store.isInteractive(request)
+    val wantsReschedule = retryableFailure || rearmedSkip
+    val ledgerOutcome =
+        when {
+            retryableFailure -> {
+                store.spendTransientRetry(request)
+                AttachmentTransferOutcome.Retrying
+            }
+            rearmedSkip -> AttachmentTransferOutcome.Retrying
+            outcome == UserInitiatedDownloadOutcome.Skipped -> {
+                store.resetTransientRetry(request)
+                AttachmentTransferOutcome.Completed
+            }
+            outcome == UserInitiatedDownloadOutcome.Completed -> {
+                store.setInteractive(request, interactive = false)
+                store.resetTransientRetry(request)
+                AttachmentTransferOutcome.Completed
+            }
+            else -> {
+                store.setInteractive(request, interactive = false)
+                store.resetTransientRetry(request)
+                AttachmentTransferOutcome.Failed
+            }
+        }
+    transfers.finished(jobId, ledgerOutcome)
+    return wantsReschedule
 }
 
 /** Runs an explicit attachment fetch through Android's user-initiated transfer job. */
 @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-class AttachmentUserInitiatedDownloadService : JobService() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+class AttachmentUserInitiatedDownloadService internal constructor(
+    private val scope: CoroutineScope,
+    private val performDownloadOverride: PerformDurableAttachmentDownload?,
+    private val postNotificationOverride: ((JobParameters, Int, Notification, Int) -> Unit)?,
+    private val finishJobOverride: ((JobParameters, Boolean) -> Unit)?,
+) : JobService() {
+    /** Android platform entry point for user-initiated attachment transfers. */
+    constructor() : this(
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        performDownloadOverride = null,
+        postNotificationOverride = null,
+        finishJobOverride = null,
+    )
+
     private val runs = AttachmentDownloadJobRuns(scope)
     private val transfers = UserInitiatedTransfers { AttachmentTransfers.ledger }
 
@@ -235,20 +318,22 @@ class AttachmentUserInitiatedDownloadService : JobService() {
         }
         Log.i(TAG, "attachment_user_job_started")
         transfers.began(params.jobId)
-        setNotification(
-            params,
-            params.jobId,
-            attachmentDownloadNotification(this),
-            JOB_END_NOTIFICATION_POLICY_REMOVE,
-        )
+        postTransferNotification(params, attachmentDownloadNotification(this))
         runs.start(
             jobId = params.jobId,
             download = { runDownload(request, params) },
-            onFinished = {
-                attachmentIntentStore(applicationContext).setInteractive(request, interactive = false)
-                transfers.finished(params.jobId)
+            onCancelledFetch = UserInitiatedDownloadOutcome.Failed,
+            onFinished = { outcome ->
+                val wantsReschedule =
+                    finishUserInitiatedAttachmentDownload(
+                        store = attachmentIntentStore(applicationContext),
+                        transfers = transfers,
+                        jobId = params.jobId,
+                        request = request,
+                        outcome = outcome,
+                    )
                 AttachmentDownloadJobEvents.changed()
-                jobFinished(params, false)
+                completeJob(params, wantsReschedule)
             },
         )
         return true
@@ -258,48 +343,88 @@ class AttachmentUserInitiatedDownloadService : JobService() {
     private suspend fun runDownload(
         request: AttachmentTransferRequest,
         params: JobParameters,
-    ) {
+    ): UserInitiatedDownloadOutcome {
         val store = attachmentIntentStore(applicationContext)
-        runUserInitiatedAttachmentDownload {
-            if (store.isInteractive(request)) {
-                val app = application as WhiteNoiseApplication
-                withContext(Dispatchers.Main.immediate) {
-                    app.appState.ensureNotificationRuntimeStarted()
-                }
-                coroutineScope {
-                    val progressJob =
-                        launch {
-                            app.appState
-                                .nativeProgress(request)
-                                .map { progress ->
-                                    progress?.fraction?.let { fraction ->
-                                        (fraction * PROGRESS_MAX_PERCENT).toInt().coerceIn(0, PROGRESS_MAX_PERCENT)
-                                    }
-                                }.distinctUntilChanged()
-                                .collect { percent ->
-                                    setNotification(
-                                        params,
-                                        params.jobId,
-                                        attachmentDownloadNotification(
-                                            this@AttachmentUserInitiatedDownloadService,
-                                            percent,
-                                        ),
-                                        JOB_END_NOTIFICATION_POLICY_REMOVE,
-                                    )
-                                }
-                        }
-                    try {
-                        val retained =
-                            app.appState.downloadAttachmentForDurableWork(
-                                request,
-                                AttachmentDownloadPriority.Interactive,
-                            )
-                        if (!retained) Log.w(TAG, "attachment_user_job_not_retained")
-                    } finally {
-                        progressJob.cancel()
-                    }
+        return runUserInitiatedAttachmentDownload {
+            if (!store.isInteractive(request)) {
+                UserInitiatedDownloadOutcome.Skipped
+            } else {
+                val retained = downloadInteractiveAttachment(request, params)
+                if (retained) {
+                    UserInitiatedDownloadOutcome.Completed
+                } else {
+                    Log.w(TAG, "attachment_user_job_not_retained")
+                    UserInitiatedDownloadOutcome.Failed
                 }
             }
+        }
+    }
+
+    /** Runs the injected download or, in production, starts the runtime and tracks live native byte progress. */
+    private suspend fun downloadInteractiveAttachment(
+        request: AttachmentTransferRequest,
+        params: JobParameters,
+    ): Boolean {
+        val app = application as WhiteNoiseApplication
+        val override = performDownloadOverride
+        if (override != null) return override(app, request, AttachmentDownloadPriority.Interactive)
+        withContext(Dispatchers.Main.immediate) {
+            app.appState.ensureNotificationRuntimeStarted()
+        }
+        return coroutineScope {
+            val progressJob =
+                launch {
+                    app.appState
+                        .nativeProgress(request)
+                        .map { progress ->
+                            progress?.fraction?.let { fraction ->
+                                (fraction * PROGRESS_MAX_PERCENT).toInt().coerceIn(0, PROGRESS_MAX_PERCENT)
+                            }
+                        }.distinctUntilChanged()
+                        .collect { percent ->
+                            postTransferNotification(
+                                params,
+                                attachmentDownloadNotification(
+                                    this@AttachmentUserInitiatedDownloadService,
+                                    percent,
+                                ),
+                            )
+                        }
+                }
+            try {
+                app.appState.downloadAttachmentForDurableWork(
+                    request,
+                    AttachmentDownloadPriority.Interactive,
+                )
+            } finally {
+                progressJob.cancel()
+            }
+        }
+    }
+
+    /** Publishes the job's transfer notification through Android's [JobService] API or the test hook. */
+    private fun postTransferNotification(
+        params: JobParameters,
+        notification: Notification,
+    ) {
+        val override = postNotificationOverride
+        if (override != null) {
+            override(params, params.jobId, notification, JOB_END_NOTIFICATION_POLICY_REMOVE)
+        } else {
+            setNotification(params, params.jobId, notification, JOB_END_NOTIFICATION_POLICY_REMOVE)
+        }
+    }
+
+    /** Signals Android's [JobScheduler] (or the test hook) whether this job wants rescheduling. */
+    private fun completeJob(
+        params: JobParameters,
+        wantsReschedule: Boolean,
+    ) {
+        val override = finishJobOverride
+        if (override != null) {
+            override(params, wantsReschedule)
+        } else {
+            jobFinished(params, wantsReschedule)
         }
     }
 

@@ -21,11 +21,26 @@ internal class AttachmentDownloadJobRuns(
         jobId: Int,
         download: suspend () -> Unit,
         onFinished: () -> Unit,
+    ): Job =
+        start(
+            jobId = jobId,
+            download = download,
+            onCancelledFetch = Unit,
+            onFinished = { onFinished() },
+        )
+
+    /** Registers before starting, handing only the live owner's outcome to [onFinished]. */
+    fun <T> start(
+        jobId: Int,
+        download: suspend () -> T,
+        onCancelledFetch: T,
+        onFinished: (T) -> Unit,
     ): Job {
         val run =
             scope.launch(start = CoroutineStart.LAZY) {
+                var outcome = onCancelledFetch
                 try {
-                    download()
+                    outcome = download()
                 } catch (expectedCancellation: CancellationException) {
                     // A cancelled shared fetch is terminal for this transfer. Only
                     // cancellation of the Android run itself should skip jobFinished
@@ -37,7 +52,7 @@ internal class AttachmentDownloadJobRuns(
                 synchronized(lock) {
                     if (running[jobId] === owner) {
                         running.remove(jobId)
-                        onFinished()
+                        onFinished(outcome)
                     }
                 }
             }
