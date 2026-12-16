@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.core.OutgoingSecretKind
+import dev.ipf.whitenoise.android.state.ComposerAgentPrompt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -104,6 +105,7 @@ class ComposerSecretGuardTest {
     @Test
     fun attachmentCaptionSecretCancelsInFlightCallbackOnDismiss() {
         val textState = ComposerTextState(TextFieldValue(sampleNcryptsec))
+        val prompt = ComposerAgentPrompt(sampleNcryptsec)
         val guard = ComposerSecretGuard("chat", textState, isEditing = { false }, onDraftChange = { _, _ -> })
         var delegateCalled = false
         var acceptedResult: Boolean? = null
@@ -115,7 +117,7 @@ class ComposerSecretGuardTest {
                 },
             )
 
-        wrapped(sampleNcryptsec) { acceptedResult = it }
+        wrapped(prompt) { acceptedResult = it }
         assertFalse(delegateCalled)
         assertEquals(OutgoingSecretKind.EncryptedPrivateKey, guard.pendingSend?.kind)
 
@@ -124,7 +126,7 @@ class ComposerSecretGuardTest {
         assertEquals(false, acceptedResult)
 
         // Confirming invokes the underlying attachment sender.
-        wrapped(sampleNcryptsec) { acceptedResult = it }
+        wrapped(prompt) { acceptedResult = it }
         guard.confirmPendingSend()
         assertTrue(delegateCalled)
         assertEquals(true, acceptedResult)

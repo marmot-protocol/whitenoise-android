@@ -48,4 +48,8 @@
     <string name="history_backups_word_correct">Correct word</string>
     <string name="history_backups_word_incorrect">Incorrect word</string>
     <string name="history_backups_online_summary">Save encrypted chat history online.</string>
+    <string name="history_backups_setup_auth_title">Confirm it’s you to set up history backups</string>
+    <string name="history_backups_new_words_auth_title">Confirm it’s you to get new recovery words</string>
+    <string name="history_backups_reveal_auth_title">Confirm it’s you to reveal recovery words</string>
+    <string name="history_backups_turn_off_auth_title">Confirm it’s you to turn off history backups</string>
 </resources>

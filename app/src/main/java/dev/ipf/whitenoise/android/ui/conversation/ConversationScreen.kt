@@ -59,6 +59,7 @@ import dev.ipf.whitenoise.android.core.RecentEmojiList
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
+import dev.ipf.whitenoise.android.state.ComposerAgentPrompt
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
 import dev.ipf.whitenoise.android.state.ConversationUnreadJumpState
@@ -2265,7 +2266,6 @@ internal fun ConversationScreen(
 
     val openDetailsDescription = stringResource(R.string.details)
     val presentedImeBottom = presentedMenuImeBottom(settingsMotion.outgoingImeBottom, displayedMenuImeBottom)
-    // The top and bottom bars read the screen's state through these holders where they use it.
     val barActions =
         rememberLatestConversationBarActions(
             object : ConversationBarActions {
@@ -2281,7 +2281,7 @@ internal fun ConversationScreen(
                 override fun revealSent() = revealSentMessage()
 
                 override fun confirmAndSend(
-                    caption: String,
+                    caption: ComposerAgentPrompt,
                     onResult: (Boolean) -> Unit,
                     onCaptionSettled: () -> Boolean,
                 ) = staged.confirmAndSend(caption, onResult, onCaptionSettled)

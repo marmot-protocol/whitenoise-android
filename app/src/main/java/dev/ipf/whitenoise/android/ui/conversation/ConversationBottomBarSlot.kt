@@ -186,10 +186,7 @@ internal fun ConversationBottomBarSlot(
             onDraftChange = input.draftWriter,
             composerTextState = input.textState,
             composerAttachmentSheet = attachments.sheet,
-            hasPendingAttachments =
-                attachments.mediaSlots.isNotEmpty() ||
-                    attachments.documentUris.isNotEmpty() ||
-                    attachments.imageDropImporting,
+            composerAttachments = attachments,
             attachmentsPreparing = attachments.draftState.isPreparing || attachments.imageDropImporting,
             attachmentContent =
                 if (attachments.mediaSlots.isNotEmpty() || attachments.documentUris.isNotEmpty()) {

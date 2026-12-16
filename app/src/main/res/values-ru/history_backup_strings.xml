@@ -48,4 +48,8 @@
     <string name="history_backups_word_correct">Верное слово</string>
     <string name="history_backups_word_incorrect">Неверное слово</string>
     <string name="history_backups_online_summary">Сохраняйте зашифрованную историю чатов онлайн.</string>
+    <string name="history_backups_setup_auth_title">Подтвердите личность, чтобы настроить резервные копии истории</string>
+    <string name="history_backups_new_words_auth_title">Подтвердите личность, чтобы получить новые слова восстановления</string>
+    <string name="history_backups_reveal_auth_title">Подтвердите личность, чтобы показать слова восстановления</string>
+    <string name="history_backups_turn_off_auth_title">Подтвердите личность, чтобы выключить резервные копии истории</string>
 </resources>

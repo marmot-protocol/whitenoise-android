@@ -12,6 +12,17 @@
           "CON-031"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationMentionNavigation.kt",
+        "surface": "Unread mention fade-cleared landing destination below top transcript fade",
+        "anchor": "mentionFadeTopClearancePx(",
+        "test_ids": [
+          "CON-028",
+          "CON-032"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

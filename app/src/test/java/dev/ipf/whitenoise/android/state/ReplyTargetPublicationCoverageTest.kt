@@ -80,6 +80,7 @@ class ReplyTargetPublicationCoverageTest {
             listOf(
                 "createTaggedPoll",
                 "prepareQueuedMediaReply",
+                "publishAdmittedComposerText",
                 "publishComposerTextOnce",
                 "publishDurableComposerText",
                 "publishTaggedComposerText",
@@ -101,7 +102,8 @@ class ReplyTargetPublicationCoverageTest {
             listOf(
                 "createTaggedPoll <- state/PollConversationActions.kt#createPoll",
                 "prepareQueuedMediaReply <- state/MediaReplyDraft.kt#admitMediaSource",
-                "publishComposerTextOnce <- state/ConversationControllerSend.kt#publishTextWithRetry",
+                "publishAdmittedComposerText <- state/ConversationControllerSend.kt#publishTextWithRetry",
+                "publishComposerTextOnce <- state/ConversationControllerTextSend.kt#publishAdmittedComposerText",
                 "publishDurableComposerText <- state/ConversationControllerSend.kt#publishComposerTextOnce",
                 "publishTaggedComposerText <- state/ConversationControllerSend.kt#publishComposerTextOnce",
                 "publishTextWithRetry <- state/ConversationController.kt#retryFailedSend",

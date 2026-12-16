@@ -181,7 +181,7 @@ class AgentSettingChoicesScreenshotTest : ShotsComposeV2Test() {
         dark: Boolean = false,
         rtl: Boolean = false,
     ) {
-        val setting = entry.quickSettings.single { it.setting.id == id }.setting
+        val setting = entry.settings.single { it.setting.id == id }.setting
         render(dark, rtl) {
             AgentSelectorOptionsContent(entry.name, setting, onBack = {}, onChoose = {})
         }

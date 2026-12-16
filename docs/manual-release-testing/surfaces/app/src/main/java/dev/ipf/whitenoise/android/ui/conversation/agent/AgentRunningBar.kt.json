@@ -29,14 +29,6 @@
         ]
       },
       {
-        "surface": "AgentWorkingRow",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentRunningBar.kt",
-        "anchor": "fun AgentWorkingRow(",
-        "test_ids": [
-          "CON-081"
-        ]
-      },
-      {
         "surface": "R.string.agent_needs_you",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentRunningBar.kt",
         "anchor": "R.string.agent_needs_you",

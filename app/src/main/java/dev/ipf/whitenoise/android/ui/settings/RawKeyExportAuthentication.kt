@@ -7,18 +7,23 @@ import android.security.keystore.KeyProperties
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import dev.ipf.whitenoise.android.KeystoreAuthCryptoGate
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.encryptedBackupPassphraseInputsValid
 import dev.ipf.whitenoise.android.state.APP_LOCK_ALLOWED_AUTHENTICATORS
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isAppLockCredentialAvailable
+import dev.ipf.whitenoise.android.ui.common.COPIED_FEEDBACK_MILLIS
 import dev.ipf.whitenoise.android.ui.findActivity
 import dev.ipf.whitenoise.android.verifyExpectedAuthCipher
+import kotlinx.coroutines.delay
 import javax.crypto.Cipher
 
 /** A fresh, one-shot challenge for any private-key action: reveal, copy, raw export or encrypted export. */
@@ -221,6 +226,54 @@ internal fun RawKeyExportAuthentication.authorize(
         val consent = ui.rawKeyConsent
         request {
             if (ui.rawKeyConsent === consent && canDeliver()) onAuthenticated()
+        }
+    }
+}
+
+/** Reveal loading and expiry, copied-glyph reset, teardown cleanup, and hiding everything sensitive on stop. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun ProfileKeysEffects(
+    ui: ProfileKeysUiState,
+    lifecycle: Lifecycle,
+    cancelAuthentication: () -> Unit,
+    hasLocalKey: Boolean,
+    appState: WhiteNoiseAppState,
+) {
+    LaunchedEffect(ui.privateKey) {
+        if (ui.privateKey != null) {
+            delay(PRIVATE_KEY_EXPIRY_MILLIS)
+            ui.hidePrivateKey()
+        }
+    }
+    LaunchedEffect(ui.encryptedBackup) {
+        val backup = ui.encryptedBackup ?: return@LaunchedEffect
+        delay(backup.remainingMillis())
+        if (ui.encryptedBackup === backup) ui.encryptedBackup = null
+    }
+    LaunchedEffect(ui.copiedKey) {
+        if (ui.copiedKey != null) {
+            delay(COPIED_FEEDBACK_MILLIS)
+            ui.copiedKey = null
+        }
+    }
+    LaunchedEffect(hasLocalKey, appState.signOutInProgress, appState.wipeInProgress) {
+        if (!hasLocalKey || appState.signOutInProgress || appState.wipeInProgress) {
+            ui.stopSensitiveOperations()
+        }
+    }
+    DisposableEffect(lifecycle, ui) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_STOP) {
+                    ui.stopSensitiveOperations()
+                    cancelAuthentication()
+                }
+            }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            ui.stopSensitiveOperations()
         }
     }
 }

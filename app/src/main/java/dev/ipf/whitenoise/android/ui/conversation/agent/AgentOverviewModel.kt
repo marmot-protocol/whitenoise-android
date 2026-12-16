@@ -84,12 +84,14 @@ internal sealed interface AgentOverviewSelection {
  * - If [selectedHex] was explicitly requested and has not been displayed in this sheet yet ([displayedHex] does not
  *   match it), keep it as [AgentOverviewSelection.Unavailable] rather than silently showing another agent's controls.
  * - Otherwise (no explicit request, or an already-displayed agent disappeared from [overviews]), fall back to the first
- *   loaded overview.
+ *   loaded overview, unless the sheet was [pinned] to [selectedHex] from that agent's More settings: a pinned agent
+ *   that leaves stays [AgentOverviewSelection.Unavailable] until the person switches agents or closes the sheet.
  */
 internal fun resolveAgentOverviewSelection(
     overviews: List<AgentOverview>,
     selectedHex: String?,
     displayedHex: String?,
+    pinned: Boolean = false,
 ): AgentOverviewSelection? {
     val matched =
         selectedHex?.let { target ->
@@ -97,7 +99,7 @@ internal fun resolveAgentOverviewSelection(
         }
     return when {
         matched != null -> AgentOverviewSelection.Overview(matched)
-        selectedHex != null && !selectedHex.equals(displayedHex, ignoreCase = true) ->
+        selectedHex != null && (pinned || !selectedHex.equals(displayedHex, ignoreCase = true)) ->
             AgentOverviewSelection.Unavailable(selectedHex)
         else -> overviews.firstOrNull()?.let { AgentOverviewSelection.Overview(it) }
     }

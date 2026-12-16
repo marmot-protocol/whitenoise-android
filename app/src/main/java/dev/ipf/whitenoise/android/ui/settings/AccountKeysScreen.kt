@@ -19,8 +19,6 @@ import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,21 +38,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.encryptedBackupPassphraseInputsValid
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.exportActiveAccountNsec
 import dev.ipf.whitenoise.android.state.exportEncryptedSecretKeyBackup
-import dev.ipf.whitenoise.android.ui.common.COPIED_FEEDBACK_MILLIS
 import dev.ipf.whitenoise.android.ui.common.Explanation
+import dev.ipf.whitenoise.android.ui.common.ProtectDialogInput
 import dev.ipf.whitenoise.android.ui.common.SecureSecretSurface
 import dev.ipf.whitenoise.android.ui.common.copySensitiveToClipboard
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
-import kotlinx.coroutines.delay
 
 /**
  * Whether the destructive "Sign Out & Wipe" path is wired to Marmot's
@@ -272,78 +268,75 @@ internal fun AccountKeysScreen(
         )
     }
 
-    ProfileKeysEffects(ui, lifecycle, rawAuthentication::cancel)
+    ProfileKeysEffects(ui, lifecycle, rawAuthentication::cancel, hasLocalKey, appState)
     val copier = rememberClipboardCopier()
-    LaunchedEffect(hasLocalKey, appState.signOutInProgress, appState.wipeInProgress) {
-        if (!hasLocalKey || appState.signOutInProgress || appState.wipeInProgress) {
-            ui.stopSensitiveOperations()
-        }
-    }
 
-    SettingsScaffold(
-        title = stringResource(R.string.settings_profile_keys),
-        onBack = onBack,
-        contentWindowInsets = contentWindowInsets,
-    ) {
-        ProfileKeysList(
-            identity =
-                active?.let {
-                    AccountKeysIdentity(
-                        appState.displayName(it.accountIdHex),
-                        npub,
-                        appState.avatarUrl(it.accountIdHex),
-                        it.localSigning,
-                        it.running,
-                        accountKeysConnectionLabel(appState),
-                    )
+    ProtectDialogInput {
+        SettingsScaffold(
+            title = stringResource(R.string.settings_profile_keys),
+            onBack = onBack,
+            contentWindowInsets = contentWindowInsets,
+        ) {
+            ProfileKeysList(
+                identity =
+                    active?.let {
+                        AccountKeysIdentity(
+                            appState.displayName(it.accountIdHex),
+                            npub,
+                            appState.avatarUrl(it.accountIdHex),
+                            it.localSigning,
+                            it.running,
+                            accountKeysConnectionLabel(appState),
+                        )
+                    },
+                npub = npub,
+                hasLocalKey = hasLocalKey,
+                remoteSigner = rememberRemoteSignerAccountActions(appState, accountIdHex),
+                showWipe = WIPE_ENGINE_FFI_AVAILABLE && active != null,
+                ui = ui,
+                onCopyPublic = {
+                    if (copier.copy(npub, publicKeyLabel)) ui.copiedKey = CopiedProfileKey.Public
                 },
-            npub = npub,
-            hasLocalKey = hasLocalKey,
-            remoteSigner = rememberRemoteSignerAccountActions(appState, accountIdHex),
-            showWipe = WIPE_ENGINE_FFI_AVAILABLE && active != null,
-            ui = ui,
-            onCopyPublic = {
-                if (copier.copy(npub, publicKeyLabel)) ui.copiedKey = CopiedProfileKey.Public
-            },
-            onToggleReveal = {
-                if (ui.revealRequested) {
-                    ui.hidePrivateKey()
-                } else {
+                onToggleReveal = {
+                    if (ui.revealRequested) {
+                        ui.hidePrivateKey()
+                    } else {
+                        rawAuthentication.authorize(ui, ::canDeliverSecret) {
+                            ui.revealRequested = true
+                            ui.revealOperation.start(
+                                scope = scope,
+                                canDeliver = { ui.revealRequested && canDeliverSecret() },
+                                load = { appState.exportActiveAccountNsec() },
+                                onResult = { secret ->
+                                    ui.privateKey = secret
+                                    if (secret == null) ui.revealRequested = false
+                                },
+                            )
+                        }
+                    }
+                },
+                onCopyPrivate = {
                     rawAuthentication.authorize(ui, ::canDeliverSecret) {
-                        ui.revealRequested = true
-                        ui.revealOperation.start(
+                        ui.copyOperation.start(
                             scope = scope,
-                            canDeliver = { ui.revealRequested && canDeliverSecret() },
-                            load = { appState.exportActiveAccountNsec() },
+                            canDeliver = ::canDeliverSecret,
+                            load = { ui.privateKey ?: appState.exportActiveAccountNsec() },
                             onResult = { secret ->
-                                ui.privateKey = secret
-                                if (secret == null) ui.revealRequested = false
+                                if (secret != null) {
+                                    copySensitiveToClipboard(context, privateKeyLabel, secret)
+                                    ui.copiedKey = CopiedProfileKey.Private
+                                    markPrivateKeySaved()
+                                }
                             },
                         )
                     }
-                }
-            },
-            onCopyPrivate = {
-                rawAuthentication.authorize(ui, ::canDeliverSecret) {
-                    ui.copyOperation.start(
-                        scope = scope,
-                        canDeliver = ::canDeliverSecret,
-                        load = { ui.privateKey ?: appState.exportActiveAccountNsec() },
-                        onResult = { secret ->
-                            if (secret != null) {
-                                copySensitiveToClipboard(context, privateKeyLabel, secret)
-                                ui.copiedKey = CopiedProfileKey.Private
-                                markPrivateKeySaved()
-                            }
-                        },
-                    )
-                }
-            },
-            onExportEncrypted = ui::openEncryptedExport,
-            onExportRaw = ui::openRawExport,
-            onWipe = { ui.wipeSheet = true },
-            onSignOut = { if (ownsAccount()) showSignOut = true },
-        )
+                },
+                onExportEncrypted = ui::openEncryptedExport,
+                onExportRaw = ui::openRawExport,
+                onWipe = { ui.wipeSheet = true },
+                onSignOut = { if (ownsAccount()) showSignOut = true },
+            )
+        }
     }
     ProfileKeysDialogs(
         ui = ui,
@@ -379,47 +372,6 @@ internal fun AccountKeysScreen(
             },
             onDismiss = { showSignOut = false },
         )
-    }
-}
-
-/** Reveal loading and expiry, copied-glyph reset, and hiding everything sensitive on stop. */
-@Suppress("FunctionNaming")
-@Composable
-private fun ProfileKeysEffects(
-    ui: ProfileKeysUiState,
-    lifecycle: Lifecycle,
-    cancelAuthentication: () -> Unit,
-) {
-    LaunchedEffect(ui.privateKey) {
-        if (ui.privateKey != null) {
-            delay(PRIVATE_KEY_EXPIRY_MILLIS)
-            ui.hidePrivateKey()
-        }
-    }
-    LaunchedEffect(ui.encryptedBackup) {
-        val backup = ui.encryptedBackup ?: return@LaunchedEffect
-        delay(backup.remainingMillis())
-        if (ui.encryptedBackup === backup) ui.encryptedBackup = null
-    }
-    LaunchedEffect(ui.copiedKey) {
-        if (ui.copiedKey != null) {
-            delay(COPIED_FEEDBACK_MILLIS)
-            ui.copiedKey = null
-        }
-    }
-    DisposableEffect(lifecycle, ui) {
-        val observer =
-            LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_STOP) {
-                    ui.stopSensitiveOperations()
-                    cancelAuthentication()
-                }
-            }
-        lifecycle.addObserver(observer)
-        onDispose {
-            lifecycle.removeObserver(observer)
-            ui.stopSensitiveOperations()
-        }
     }
 }
 
