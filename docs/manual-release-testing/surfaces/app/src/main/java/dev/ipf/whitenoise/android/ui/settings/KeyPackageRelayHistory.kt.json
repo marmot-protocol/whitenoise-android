@@ -16,7 +16,16 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageRelayHistory.kt",
         "anchor": "R.string.key_package_current",
         "test_ids": [
-          "ACC-016"
+          "ACC-016",
+          "SET-102"
+        ]
+      },
+      {
+        "surface": "key package previous key",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageRelayHistory.kt",
+        "anchor": "R.string.key_package_previous_key",
+        "test_ids": [
+          "SET-102"
         ]
       },
       {
@@ -32,7 +41,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageRelayHistory.kt",
         "anchor": "R.string.key_package_relay_history",
         "test_ids": [
-          "ACC-016"
+          "ACC-016",
+          "SET-102"
         ]
       },
       {
@@ -49,7 +59,8 @@
         "anchor": "fun KeyPackageRelayEventRow(",
         "test_ids": [
           "ACC-016",
-          "SET-072"
+          "SET-072",
+          "SET-102"
         ]
       },
       {
@@ -58,7 +69,8 @@
         "anchor": "fun KeyPackageRelayHistory(",
         "test_ids": [
           "ACC-016",
-          "SET-072"
+          "SET-072",
+          "SET-102"
         ]
       }
     ]

@@ -5285,6 +5285,15 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsQuantumBadge.kt",
+      "symbol": "QuantumSafeReadyDialog",
+      "bindings": [],
+      "remaining": "Quantum-safe readiness dialog opens only after MDK publishes an operated 0x0020 KeyPackage slot confirmed by a relay. SET-102 covers the Settings profile badge, dialog wording, dismissal, and account-switch reset, paired with QuantumSafeUiCoverageTest and QuantumSafeUpgradeDeviceTest.",
+      "second_device": [
+        "SET-102"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsScreen.kt",
       "symbol": "SettingsHomeScreen",
       "bindings": [

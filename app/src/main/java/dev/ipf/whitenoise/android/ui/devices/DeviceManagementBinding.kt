@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.DeviceLinkOffers
 import dev.ipf.whitenoise.android.state.DeviceRepairConfirmationRequired
 import dev.ipf.whitenoise.android.state.DeviceRepairPublicationFailed
+import dev.ipf.whitenoise.android.state.DeviceSecuritySignals
 import dev.ipf.whitenoise.android.state.LinkedDeviceAction
 import dev.ipf.whitenoise.android.state.LinkedDeviceActionFailure
 import dev.ipf.whitenoise.android.state.LinkedDeviceManagementController
@@ -87,7 +88,10 @@ internal class RuntimeLinkedDeviceManagement(
             io {
                 DeviceLinkOffers.shared(appState.appContext).repair(account.accountIdHex).reset(
                     discard = { resetDeviceGroupForRepair(accountRef) },
-                    rotate = { rotateKeyPackage(accountRef) },
+                    rotate = {
+                        rotateKeyPackage(accountRef)
+                        DeviceSecuritySignals.notifyChanged()
+                    },
                 )
             }
         }
