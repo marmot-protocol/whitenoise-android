@@ -18,6 +18,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.ipf.marmotkit.MessageDraftFfi
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
@@ -30,6 +31,7 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.ui.WindowInsetsSettleTracker
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerAttachmentShelf
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
+import dev.ipf.whitenoise.android.ui.conversation.media.composerVisualAttachmentWidth
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -82,11 +84,7 @@ class ConversationVisualDraftRemovalDeviceTest {
             renderShelf(app, controller)
             rule.waitUntil("the first opening to restore the photo", WAIT_MS) { restored.get()?.first == 0 }
             rule.onNodeWithTag(ATTACHMENT_TAG).assertIsDisplayed()
-            // A tap during an insets transition can miss the target; tap once the window stopped moving.
-            rule.waitUntil("window focused with no insets animation", WINDOW_SETTLE_MS) {
-                rule.runOnUiThread { window.settled() }
-            }
-            rule.runOnUiThread { window.close() }
+            awaitSettledRemovalTarget(window)
             rule.runOnIdle {
                 gateway.beforeSave = {
                     entered.countDown()
@@ -190,6 +188,22 @@ class ConversationVisualDraftRemovalDeviceTest {
         }
     }
 
+    /** Waits until the removal target stops moving, so the tap's down and up land on the same control. */
+    private fun awaitSettledRemovalTarget(window: WindowInsetsSettleTracker) {
+        // The card keeps a 4:3 placeholder width until the isolated worker decodes its preview, then narrows to
+        // the square fixture. That moves the corner target by more than half its width, cancelling a tap in flight.
+        val decodedWidth = with(rule.density) { composerVisualAttachmentWidth(1f).dp.roundToPx() }
+        rule.waitUntil("the photo preview to decode", PREVIEW_DECODE_MS) {
+            val card = rule.onNodeWithTag(ATTACHMENT_TAG).fetchSemanticsNode()
+            card.size.width == decodedWidth
+        }
+        // A tap during an insets transition can miss the target; tap once the window stopped moving.
+        rule.waitUntil("window focused with no insets animation", WINDOW_SETTLE_MS) {
+            rule.runOnUiThread { window.settled() }
+        }
+        rule.runOnUiThread { window.close() }
+    }
+
     private suspend fun finishFixtureMutations(app: WhiteNoiseAppState) {
         val mutations = requireNotNull(app.mutationsScope.coroutineContext[Job])
         try {
@@ -263,6 +277,9 @@ class ConversationVisualDraftRemovalDeviceTest {
         const val WAIT_MS = 5_000L
         const val PHOTO_PREPARATION_MS = 20_000L
         const val WINDOW_SETTLE_MS = 10_000L
+
+        /** The preview decode starts a fresh isolated worker process, which is slow on a loaded emulator. */
+        const val PREVIEW_DECODE_MS = 20_000L
 
         /** The write runs on the shared mutation scope and IO; a loaded emulator can take seconds to reach it. */
         const val WRITE_START_MS = 20_000L
