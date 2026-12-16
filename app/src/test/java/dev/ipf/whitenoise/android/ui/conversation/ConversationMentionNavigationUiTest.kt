@@ -528,6 +528,25 @@ class ConversationMentionNavigationUiTest {
         )
     }
 
+    /** Starting at the oldest edge where pre-move fade is off must not pull to a tail position the fade covers. */
+    @Test
+    fun nearTailMentionFromOldestEdgeDoesNotBounceThroughFadeCoveredTail() {
+        assertMentionTop(
+            MentionFixture(
+                target = Target(80, 1),
+                viewportHeight = 230,
+                padding = 64,
+                overlap = 32,
+                initialIndex = 2,
+                oldestIndex = 2,
+                oldestRowHeight = 38,
+                productionGeometry = true,
+                edgeFade = true,
+                expectedLanding = ExpectedLanding.ClearedTop(36),
+            ),
+        )
+    }
+
     /** A short keyboard-open viewport still lands mentions below the fade with the gap when room remains. */
     @Test
     fun keyboardOpenViewportLandsMentionBelowFadeWithGap() {

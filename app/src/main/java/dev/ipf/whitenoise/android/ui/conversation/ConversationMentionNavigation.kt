@@ -65,6 +65,7 @@ internal fun ConversationTimelineViewport.withMentionFadeClearance(
     return base.copy(
         topClearancePx = mentionFadeTopClearancePx(destinationOpaque, clearViewportHeightPx, fadeGapPx, minReadablePx),
         activeTopFadePx = activeTopFadePx(currentOpaque, clearViewportHeightPx),
+        destinationTopFadePx = activeTopFadePx(destinationOpaque, clearViewportHeightPx),
         isAtOldestEdge = isAtOldestEdge,
         tailDistancePx = tailDistancePx,
     )

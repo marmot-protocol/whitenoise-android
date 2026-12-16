@@ -24,6 +24,7 @@ internal data class ConversationMentionJumpLayout(
     val hasOlderNeighbour: Boolean = true,
     val topClearancePx: Int = 0,
     val activeTopFadePx: Int = 0,
+    val destinationTopFadePx: Int = activeTopFadePx,
     val isAtOldestEdge: Boolean = false,
     val tailDistancePx: Int? = null,
 ) {
@@ -71,19 +72,20 @@ internal data class ConversationMentionJumpLayout(
 
     /**
      * True when stopping at [topClearancePx] left the list just short of the natural tail while moving the
-     * remaining [tailDistancePx] keeps the target completely clear of both the active top fade and composer.
+     * remaining [tailDistancePx] keeps the target completely clear of both the destination top fade and composer.
      */
     val canSettleAtNaturalTail: Boolean
         get() {
             val distance = tailDistancePx ?: return false
             val offset = itemOffsetPx ?: return false
             val height = itemHeightPx ?: return false
+            val destinationFadePx = maxOf(activeTopFadePx, destinationTopFadePx).coerceAtLeast(0)
             return !isAtNaturalTail &&
                 topClearancePx > 0 &&
                 isMeasured &&
                 distance in 1..topClearancePx &&
                 offset + distance >= viewportStartOffsetPx &&
-                offset + height + distance <= viewportEndOffsetPx - activeTopFadePx.coerceAtLeast(0)
+                offset + height + distance <= viewportEndOffsetPx - destinationFadePx
         }
 
     /**

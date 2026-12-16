@@ -202,6 +202,35 @@ class ConversationMentionFadeClearanceTest {
         assertFalse(wouldEnterFade.canSettleAtNaturalTail)
     }
 
+    /**
+     * At the oldest edge the pre-move top fade is 0, but moving to the natural tail would push older
+     * history above the top and activate the destination fade over the bubble. Reject that tail move.
+     */
+    @Test
+    fun oldestEdgeWithInactivePreMoveFadeRejectsNaturalTailMoveThatDestinationFadeCovers() {
+        val wouldTriggerDestinationFade =
+            ConversationMentionJumpLayout(
+                viewportEndOffsetPx = 166,
+                viewportStartOffsetPx = -32,
+                itemHeightPx = 80,
+                itemOffsetPx = 46,
+                isAtNaturalTail = false,
+                isAtOldestEdge = true,
+                topClearancePx = 36,
+                activeTopFadePx = 0,
+                destinationTopFadePx = 28,
+                tailDistancePx = 28,
+            )
+        assertFalse(
+            "moving 28px to natural tail lands top at y = 12, under the 28px destination fade",
+            wouldTriggerDestinationFade.canSettleAtNaturalTail,
+        )
+        assertTrue(
+            "moving 12px to natural tail keeps top at y = 28, clearing the 28px destination fade",
+            wouldTriggerDestinationFade.copy(tailDistancePx = 12).canSettleAtNaturalTail,
+        )
+    }
+
     /** An oldest-edge clamp with inactive fade settles without oscillating back up into the fade. */
     @Test
     fun oldestEdgeClampWithinTopClearanceSettlesWithoutCorrection() =
