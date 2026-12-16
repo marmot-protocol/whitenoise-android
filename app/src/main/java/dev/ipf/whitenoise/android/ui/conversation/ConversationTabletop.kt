@@ -77,7 +77,8 @@ internal fun ConversationBottomBarFrame(
             Modifier.fillMaxWidth().heightIn(min = reserve.minHeight).padding(top = reserve.hingeGap),
             contentAlignment = Alignment.TopCenter,
         ) {
-            content()
+            // On a very wide pane the composer and its bars follow the transcript's reading column.
+            Box(Modifier.conversationReadingColumn(), contentAlignment = Alignment.TopCenter) { content() }
         }
     }
 }

@@ -85,6 +85,7 @@ import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.rememberSearchCollapse
 import dev.ipf.whitenoise.android.ui.common.searchCollapseHost
 import dev.ipf.whitenoise.android.ui.group.disappearingMessagesLabel
+import dev.ipf.whitenoise.android.ui.navigation.LocalChatListBesideConversation
 import dev.ipf.whitenoise.android.ui.navigation.conversationRouteHeaderMotion
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
@@ -256,7 +257,7 @@ internal fun ConversationTopBar(
                                 .toDp()
                         } /
                             BASE_TITLE_SIZE
-                    val shortcutCapacity = headerShortcutCapacity(maxWidth, titleScale)
+                    val shortcutCapacity = conversationHeaderShortcutCapacity(maxWidth, titleScale)
                     TopAppBar(
                         modifier = Modifier.testTag(CONVERSATION_TOP_BAR_TAG),
                         expandedHeight =
@@ -470,10 +471,14 @@ private fun conversationMembersLabel(count: Int): String =
         else -> pluralStringResource(R.plurals.members_count, count, count)
     }
 
-/** Back navigation icon for the conversation top app bar. */
+/**
+ * Back navigation icon for the conversation top app bar. Beside the chat list the list is the way back,
+ * so the arrow is left out and the title starts at the bar's edge (#3685).
+ */
 @Suppress("FunctionNaming")
 @Composable
 private fun ConversationHeaderBackButton(onBack: () -> Unit) {
+    if (LocalChatListBesideConversation.current) return
     IconButton(onClick = onBack) {
         Icon(
             painterResource(R.drawable.ic_arrow_back),

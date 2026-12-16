@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -85,6 +84,7 @@ internal fun ConversationMessageList(
     val textSelectionMessageId by rows.textSelectionMessageIdState
     val openActionMenuId by rows.openActionMenuIdState
     val overlayPadding by overlayPaddingState
+    val readingPadding = rememberTranscriptReadingPadding(overlayPadding)
     val collectionDetails = rememberCollectionDetails(transcript.attachments.sender)
     Box(
         modifier =
@@ -135,7 +135,7 @@ internal fun ConversationMessageList(
                         overlayPadding,
                         timelinePublication,
                     ).trackWhiteNoiseHeader(listState)
-                    .padding(horizontal = TRANSCRIPT_SIDE_GUTTER)
+                    .transcriptReadingColumn(TRANSCRIPT_SIDE_GUTTER, readingPadding)
                     // Paint reads the reveal gate after this frame's measure, so
                     // settled rows paint a frame before TalkBack exposure and
                     // first-useful-frame reporting. An oversized cached final row
@@ -180,8 +180,7 @@ internal fun ConversationMessageList(
             // notices sit in the top row, so no bottom clearance is added.
             // Keeping spacing out of a lazy sentinel leaves the real last
             // row as the stable tail anchor.
-            contentPadding =
-                remember(overlayPadding) { conversationTimelineContentPadding(overlayPadding) },
+            contentPadding = readingPadding,
         ) {
             // The list is reversed, so the first item emitted
             // is laid out against the composer. Emit the newest
