@@ -22,11 +22,20 @@ import java.util.concurrent.TimeUnit
 internal const val NATIVE_PUSH_REGISTRATION_SYNC_MAX_ATTEMPTS = 4
 internal const val NATIVE_PUSH_REGISTRATION_SYNC_BACKOFF_MS = 30_000L
 internal const val NATIVE_PUSH_SYNC_FGS_BACKUP_DELAY_MS = 15_000L
+private const val NATIVE_PUSH_SYNC_GENERATION_TAG_PREFIX = "native_push_registration_sync_gen:"
 
-/** Minimal WorkManager item projection used for deduplication and exhausted-backoff exclusion. */
+/** WorkManager tag binding a queued sync request to one durable rotation generation (#5384). */
+internal fun nativePushRegistrationSyncGenerationTag(generation: Long): String =
+    buildString {
+        append(NATIVE_PUSH_SYNC_GENERATION_TAG_PREFIX)
+        append(generation)
+    }
+
+/** Minimal WorkManager item projection used for generation-aware deduplication and replacement. */
 internal data class NativePushSyncWorkSnapshot(
     val state: WorkInfo.State,
     val runAttemptCount: Int = 0,
+    val tags: Set<String> = emptySet(),
 )
 
 /**
@@ -120,8 +129,9 @@ private fun retryOrExhaustNativePushSync(
 
 /**
  * Serializes query plus committed enqueue for durable native-push registration sync.
- * Excludes exhausted queued items from deduplication, refuses to enqueue when the durable attempt budget
- * is exhausted or notification permission is missing, and skips active `RUNNING` work on passive startup
+ * Replaces queued work from an older rotation generation (or exhausted retry count) so a new token
+ * never inherits a nearly-exhausted `runAttemptCount`, refuses to enqueue when durable attempts are
+ * exhausted or notification permission is missing, and skips active `RUNNING` work on passive startup
  * scans so WorkManager cold starts never self-feed an unbounded chain.
  */
 internal object NativePushRegistrationSyncScheduler {
@@ -144,16 +154,16 @@ internal object NativePushRegistrationSyncScheduler {
                         .getInstance(appContext)
                         .getWorkInfosForUniqueWork(WORK_NAME)
                         .get()
-                        .map { NativePushSyncWorkSnapshot(it.state, it.runAttemptCount) }
+                        .map { NativePushSyncWorkSnapshot(it.state, it.runAttemptCount, it.tags) }
                 },
                 passiveRecovery = passiveRecovery,
-                enqueue = { policy ->
+                enqueue = { policy, generation ->
                     WorkManager
                         .getInstance(appContext)
                         .enqueueUniqueWork(
                             WORK_NAME,
                             policy,
-                            nativePushRegistrationSyncWorkRequest(initialDelayMs),
+                            nativePushRegistrationSyncWorkRequest(generation, initialDelayMs),
                         ).result
                         .get()
                 },
@@ -167,7 +177,7 @@ internal object NativePushRegistrationSyncScheduler {
         canPostNotifications: () -> Boolean = { true },
         work: () -> List<NativePushSyncWorkSnapshot>,
         passiveRecovery: Boolean = false,
-        enqueue: (ExistingWorkPolicy) -> Unit,
+        enqueue: (ExistingWorkPolicy, Long) -> Unit,
     ): Boolean =
         synchronized(lock) {
             runCatching {
@@ -175,8 +185,9 @@ internal object NativePushRegistrationSyncScheduler {
                 val exhausted =
                     store.nativePushRegistrationSyncAttempts() >= NATIVE_PUSH_REGISTRATION_SYNC_MAX_ATTEMPTS
                 if (exhausted || !canPostNotifications()) return@synchronized false
+                val generation = store.nativePushRegistrationSyncGeneration()
                 val existing = work()
-                if (hasActiveNativePushRegistrationSync(existing, includeRunning = passiveRecovery)) {
+                if (hasActiveNativePushRegistrationSync(existing, generation, includeRunning = passiveRecovery)) {
                     return@synchronized true
                 }
                 val policy =
@@ -185,29 +196,42 @@ internal object NativePushRegistrationSyncScheduler {
                     } else {
                         ExistingWorkPolicy.REPLACE
                     }
-                enqueue(policy)
+                enqueue(policy, generation)
             }.isSuccess
         }
 }
 
 /**
- * True when a non-exhausted queued/blocked request already covers pending sync; passive startup scans
- * also treat a `RUNNING` worker as covering so cold starts do not enqueue a self-feeding successor.
+ * True when an `ENQUEUED` request for [currentGeneration] with remaining budget, or a fresh `BLOCKED`
+ * successor (`runAttemptCount == 0`) behind an active worker, already covers pending sync. Passive
+ * startup scans also treat a `RUNNING` worker as covering so cold starts do not self-feed successors.
  */
 internal fun hasActiveNativePushRegistrationSync(
     work: List<NativePushSyncWorkSnapshot>,
+    currentGeneration: Long,
     includeRunning: Boolean = false,
-): Boolean =
-    work.any { entry ->
-        val nonExhausted = entry.runAttemptCount < NATIVE_PUSH_REGISTRATION_SYNC_MAX_ATTEMPTS
-        val queued = (entry.state == WorkInfo.State.ENQUEUED || entry.state == WorkInfo.State.BLOCKED) && nonExhausted
+): Boolean {
+    val expectedTag = nativePushRegistrationSyncGenerationTag(currentGeneration)
+    return work.any { entry ->
+        val currentEnqueued =
+            entry.state == WorkInfo.State.ENQUEUED &&
+                expectedTag in entry.tags &&
+                entry.runAttemptCount < NATIVE_PUSH_REGISTRATION_SYNC_MAX_ATTEMPTS
+        val freshBlockedSuccessor =
+            entry.state == WorkInfo.State.BLOCKED &&
+                entry.runAttemptCount == 0
         val running = includeRunning && entry.state == WorkInfo.State.RUNNING
-        queued || running
+        currentEnqueued || freshBlockedSuccessor || running
     }
+}
 
-/** Builds one connected-network request with exponential backoff and an optional FGS-backup initial delay. */
-internal fun nativePushRegistrationSyncWorkRequest(initialDelayMs: Long = 0L): OneTimeWorkRequest =
+/** Builds one generation-tagged connected-network request with exponential backoff and optional delay. */
+internal fun nativePushRegistrationSyncWorkRequest(
+    generation: Long = 0L,
+    initialDelayMs: Long = 0L,
+): OneTimeWorkRequest =
     OneTimeWorkRequestBuilder<NativePushRegistrationSyncWorker>()
+        .addTag(nativePushRegistrationSyncGenerationTag(generation))
         .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
         .setBackoffCriteria(
             BackoffPolicy.EXPONENTIAL,

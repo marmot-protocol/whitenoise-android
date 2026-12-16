@@ -66,6 +66,8 @@ class MarmotFirebaseMessagingService : FirebaseMessagingService() {
             PushTokenRotationOutcome.StorageDeferred -> Log.w(TAG, "token_rotation_deferred")
             PushTokenRotationOutcome.WorkScheduled ->
                 fcmDebug { "Native-push registration sync start rejected; durable worker scheduled" }
+            PushTokenRotationOutcome.ServiceStartedBackupFailed ->
+                fcmDebug { "Native-push registration sync service started, but durable backup scheduling failed" }
             PushTokenRotationOutcome.ScheduleFailed ->
                 fcmDebug { "Native-push registration sync start and durable worker scheduling failed" }
             PushTokenRotationOutcome.IgnoredBlank,
@@ -128,6 +130,7 @@ internal enum class PushTokenRotationOutcome {
     IgnoredBlank,
     RoutedToAppRuntime,
     ServiceStarted,
+    ServiceStartedBackupFailed,
     WorkScheduled,
     StorageDeferred,
     Superseded,
@@ -168,8 +171,14 @@ internal fun handlePushTokenRotation(
                 }
             if (!retained) return PushTokenRotationOutcome.Superseded
             if (startForegroundSync()) {
-                scheduleDurableSync(NATIVE_PUSH_SYNC_FGS_BACKUP_DELAY_MS)
-                PushTokenRotationOutcome.ServiceStarted
+                val backupScheduled =
+                    scheduleDurableSync(NATIVE_PUSH_SYNC_FGS_BACKUP_DELAY_MS) ||
+                        scheduleDurableSync(0L)
+                if (backupScheduled) {
+                    PushTokenRotationOutcome.ServiceStarted
+                } else {
+                    PushTokenRotationOutcome.ServiceStartedBackupFailed
+                }
             } else if (scheduleDurableSync(0L)) {
                 PushTokenRotationOutcome.WorkScheduled
             } else {

@@ -140,19 +140,18 @@ internal suspend fun NotificationDeliveryController.endDeliveryModeTransaction()
  * its durable marker for the next sync and never replaces the change's own result.
  */
 private suspend fun NotificationDeliveryController.drainDeferredRegistrationSync() {
-    val synced =
-        withTimeoutOrNull(deferredRegistrationDrainTimeoutMs) {
-            runCatchingCancellable {
-                val pending =
-                    nativePushSyncMutex.withLock {
-                        withContext(pushWakeStorageDispatcher) {
-                            runCatching { pushTokenStore.nativePushRegistrationSyncPending() }.getOrDefault(false)
-                        }
+    withTimeoutOrNull(deferredRegistrationDrainTimeoutMs) {
+        runCatchingCancellable {
+            val pending =
+                nativePushSyncMutex.withLock {
+                    withContext(pushWakeStorageDispatcher) {
+                        pushTokenStore.nativePushRegistrationSyncPending()
                     }
-                if (pending) syncNativePushRegistrationIfEnabled() else true
-            }.getOrDefault(false)
-        } ?: false
-    if (!synced) scheduleDeferredNativePushSyncIfNeeded()
+                }
+            if (pending) syncNativePushRegistrationIfEnabled()
+        }
+    }
+    scheduleDeferredNativePushSyncIfNeeded()
 }
 
 /**

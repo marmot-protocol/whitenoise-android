@@ -346,11 +346,8 @@ class NotificationStreamForegroundService : Service() {
                 PushTokenStore.create(applicationContext).nativePushRegistrationSyncPending()
             }
         if (!inMemorySyncRequested && !durableSyncPending) return
-        // The FCM token-rotation fallback (#755) starts this service to
-        // re-register native push when it can't reach AppState directly.
-        // ensureNotificationRuntimeStarted() alone does not push the rotated
-        // token to the MIP-05 server, so sync explicitly here. Idempotent: a
-        // no-op when the token/server/relay fingerprint is unchanged.
+        // Sync explicitly here because ensureNotificationRuntimeStarted() alone does not always push a
+        // rotated token; idempotent when the (token, server, relay) fingerprint is unchanged (#755).
         appState.syncNativePushRegistrationIfEnabled()
         pendingNativePushRegistrationSync = false
     }
@@ -360,7 +357,9 @@ class NotificationStreamForegroundService : Service() {
         val application = application as? WhiteNoiseApplication ?: return
         application.applicationScope.launch(Dispatchers.IO) {
             PushWakeRecoveryScheduler.schedule(applicationContext)
-            NativePushRegistrationSyncScheduler.schedule(applicationContext)
+            if (!NativePushRegistrationSyncScheduler.schedule(applicationContext)) {
+                foregroundServiceDebug { "durable native-push registration sync scheduling deferred" }
+            }
         }
     }
 

@@ -18,6 +18,7 @@ import dev.ipf.whitenoise.android.PushWakeRecoveryStart
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.state.KeystoreSecureStore
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import dev.ipf.whitenoise.android.state.RecordingNativePushFallbackPlatform
 import dev.ipf.whitenoise.android.state.SecureStoreKeyProvider
@@ -33,6 +34,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -45,6 +47,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.IOException
 import java.security.GeneralSecurityException
+import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
 private const val FCM_SERVICE_PATH =
@@ -187,6 +190,11 @@ class PushTokenRotationCoverageTest {
                             key: String?,
                             value: Boolean,
                         ): SharedPreferences.Editor = apply { editor.putBoolean(key, value) }
+
+                        override fun putLong(
+                            key: String?,
+                            value: Long,
+                        ): SharedPreferences.Editor = apply { editor.putLong(key, value) }
 
                         override fun remove(key: String?): SharedPreferences.Editor = apply { editor.remove(key) }
 
@@ -464,6 +472,80 @@ class PushTokenRotationCoverageTest {
             }
         }
 
+    /** Delayed FGS backup failure retries immediately and surfaces ServiceStartedBackupFailed if both fail. */
+    @Test
+    fun backupScheduleFailureRetriesImmediatelyAndSurfacesOutcome() {
+        val recordedDelays = mutableListOf<Long>()
+        val recoveredOutcome =
+            handlePushTokenRotation(
+                token = "backup-retry-token",
+                initializedAppState = { null },
+                canSyncImmediately = { false },
+                dispatchToAppRuntime = { _, _ -> error("must not dispatch") },
+                persistTokenAndPendingSync = { _, _ -> true },
+                startForegroundSync = { true },
+                scheduleDurableSync = { delayMs ->
+                    recordedDelays += delayMs
+                    delayMs == 0L
+                },
+            )
+        assertEquals(PushTokenRotationOutcome.ServiceStarted, recoveredOutcome)
+        assertEquals(listOf(NATIVE_PUSH_SYNC_FGS_BACKUP_DELAY_MS, 0L), recordedDelays)
+
+        val failedOutcome =
+            handlePushTokenRotation(
+                token = "backup-failed-token",
+                initializedAppState = { null },
+                canSyncImmediately = { false },
+                dispatchToAppRuntime = { _, _ -> error("must not dispatch") },
+                persistTokenAndPendingSync = { _, _ -> true },
+                startForegroundSync = { true },
+                scheduleDurableSync = { false },
+            )
+        assertEquals(PushTokenRotationOutcome.ServiceStartedBackupFailed, failedOutcome)
+    }
+
+    /** PushTokenPreferences validates registration-sync attempts as Int only and generation as Long only. */
+    @Test
+    fun pushTokenPreferencesValidatesAttemptsAsIntAndGenerationAsLong() {
+        val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val keyProvider =
+            object : SecureStoreKeyProvider {
+                override fun secretKey(): SecretKey = key
+            }
+        val target = PushTokenPreferences(KeystoreSecureStore(app, "valid-types-target", keyProvider), Any())
+        val validLegacy = app.getSharedPreferences("valid-types-legacy", Context.MODE_PRIVATE)
+        validLegacy
+            .edit()
+            .clear()
+            .putInt(KEY_NATIVE_PUSH_REGISTRATION_SYNC_ATTEMPTS, 2)
+            .putLong(KEY_NATIVE_PUSH_REGISTRATION_SYNC_GENERATION, 7L)
+            .commit()
+        target.importLegacy("valid", validLegacy)
+        assertEquals(2, target.getInt(KEY_NATIVE_PUSH_REGISTRATION_SYNC_ATTEMPTS, 0))
+        assertEquals(7L, target.getLong(KEY_NATIVE_PUSH_REGISTRATION_SYNC_GENERATION, 0L))
+
+        val invalidAttempts = app.getSharedPreferences("invalid-attempts-legacy", Context.MODE_PRIVATE)
+        invalidAttempts
+            .edit()
+            .clear()
+            .putBoolean(KEY_NATIVE_PUSH_REGISTRATION_SYNC_ATTEMPTS, true)
+            .commit()
+        assertThrows(MalformedLegacyPushSource::class.java) {
+            target.importLegacy("invalid-attempts", invalidAttempts)
+        }
+
+        val invalidGeneration = app.getSharedPreferences("invalid-generation-legacy", Context.MODE_PRIVATE)
+        invalidGeneration
+            .edit()
+            .clear()
+            .putBoolean(KEY_NATIVE_PUSH_REGISTRATION_SYNC_GENERATION, true)
+            .commit()
+        assertThrows(MalformedLegacyPushSource::class.java) {
+            target.importLegacy("invalid-generation", invalidGeneration)
+        }
+    }
+
     /** Blank rotated tokens are ignored without persisting, starting FGS, or scheduling WorkManager work. */
     @Test
     fun blankTokenIsIgnoredWithoutSideEffects() {
@@ -497,6 +579,12 @@ class PushTokenRotationCoverageTest {
         assertTrue(
             "worker must check pending marker before bootstrapping AppState",
             executeWork.indexOf("isSyncPending(store)") in 0 until executeWork.indexOf("syncRegistration()"),
+        )
+        val activeCheck = workerSource.functionBody("hasActiveNativePushRegistrationSync")
+        assertTrue(
+            "scheduler dedup must bind queued work to the current durable rotation generation",
+            "nativePushRegistrationSyncGenerationTag(currentGeneration)" in activeCheck &&
+                "expectedTag in entry.tags" in activeCheck,
         )
         val applicationSource = appModuleSource(APPLICATION_PATH)
         assertTrue(

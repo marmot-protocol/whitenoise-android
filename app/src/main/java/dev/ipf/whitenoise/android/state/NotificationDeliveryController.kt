@@ -20,6 +20,7 @@ import dev.ipf.whitenoise.android.notifications.NotificationStreamForegroundServ
 import dev.ipf.whitenoise.android.notifications.PushServerConfig
 import dev.ipf.whitenoise.android.notifications.PushTokenStorageException
 import dev.ipf.whitenoise.android.notifications.PushTokenStore
+import dev.ipf.whitenoise.android.notifications.advanceNativePushRegistrationSyncGenerationAndResetAttempts
 import dev.ipf.whitenoise.android.notifications.notificationsAllowed
 import dev.ipf.whitenoise.android.notifications.readNotificationBatteryPolicy
 import dev.ipf.whitenoise.android.notifications.recordRotatedTokenAndPendingSync
@@ -433,20 +434,17 @@ internal class NotificationDeliveryController(
                     withContext(pushWakeStorageDispatcher) {
                         observePushState {
                             pushTokenStore.recordPendingNativePushRegistrationSync()
-                            pushTokenStore.resetNativePushRegistrationSyncAttempts()
+                            pushTokenStore.advanceNativePushRegistrationSyncGenerationAndResetAttempts()
                             true
                         }
                     }
                 if (recorded != true) return@launch
-                val synced =
-                    notificationDeliveryModeMutex.withLock {
-                        if (!notificationDeliveryModeBusy) {
-                            ownerIsCurrent() && syncNativePushRegistration(token, ownerIsCurrent)
-                        } else {
-                            false
-                        }
+                notificationDeliveryModeMutex.withLock {
+                    if (!notificationDeliveryModeBusy) {
+                        if (ownerIsCurrent()) syncNativePushRegistration(token, ownerIsCurrent)
                     }
-                if (!synced) scheduleDeferredNativePushSyncIfNeeded()
+                }
+                scheduleDeferredNativePushSyncIfNeeded()
             }
         } else {
             null
