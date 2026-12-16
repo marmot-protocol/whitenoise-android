@@ -27,9 +27,18 @@ import kotlin.math.abs
 /** Pixel baselines for short and wrapping message edits. */
 @Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
 class ComposerEditScreenshotTest : ShotsComposeTest() {
+    /** The compact pencil precedes Cancel with no visible text beside the icon. */
     @Test fun composerShortEditLight() {
         render(darkTheme = false, width = 360, fontScale = 1f, rtl = false, editText = "Short edit")
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val description = context.getString(R.string.edit_message)
+        composeRule.onNodeWithText(description).assertDoesNotExist()
+        val pencil = composeRule.onNodeWithContentDescription(description).fetchSemanticsNode().boundsInRoot
+        val cancel =
+            composeRule
+                .onNodeWithContentDescription(context.getString(R.string.cancel_edit))
+                .fetchSemanticsNode()
+        assertTrue("The pencil leads Cancel in LTR", pencil.right <= cancel.boundsInRoot.left && pencil.width > 0f)
         val editor = composeRule.onNode(hasSetTextAction()).fetchSemanticsNode().boundsInRoot
         val send =
             composeRule
@@ -67,6 +76,7 @@ class ComposerEditScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/composer_wrapping_edit_large_rtl.png")
     }
 
+    /** The pencil announces edit mode before the independent Cancel button, even at 2x in RTL. */
     @Test fun editingAccessoryIsInsideTheSurfaceAndStillCancels() {
         var cancelled = 0
         render(
@@ -79,16 +89,15 @@ class ComposerEditScreenshotTest : ShotsComposeTest() {
         )
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val surface = composeRule.onNodeWithTag(COMPOSER_PILL_SURFACE_TAG).fetchSemanticsNode().boundsInRoot
-        val cancel =
-            composeRule
-                .onNodeWithContentDescription(context.getString(R.string.cancel_edit))
-                .fetchSemanticsNode()
-                .boundsInRoot
-        val editLabel =
-            composeRule
-                .onNodeWithText(context.getString(R.string.edit_message))
-                .fetchSemanticsNode()
-                .boundsInRoot
+        val cancelButton = composeRule.onNodeWithContentDescription(context.getString(R.string.cancel_edit))
+        val cancel = cancelButton.fetchSemanticsNode().boundsInRoot
+        val touch = cancelButton.fetchSemanticsNode().touchBoundsInRoot
+        val minimum = with(composeRule.density) { 48.dp.toPx() }
+        assertTrue(touch.width >= minimum && touch.height >= minimum)
+        val description = context.getString(R.string.edit_message)
+        composeRule.onNodeWithText(description).assertDoesNotExist()
+        val pencil = composeRule.onNodeWithContentDescription(description).fetchSemanticsNode().boundsInRoot
+        assertTrue("The pencil leads Cancel in RTL", pencil.left >= cancel.right && pencil.width > 0f)
         val editor = composeRule.onNode(hasSetTextAction()).fetchSemanticsNode().boundsInRoot
         val send =
             composeRule
@@ -99,18 +108,18 @@ class ComposerEditScreenshotTest : ShotsComposeTest() {
         assertTrue(cancel.left >= surface.left && cancel.right <= surface.right)
         assertTrue(
             "The Edit pill should sit on the Send action line",
-            abs(editLabel.center.y - send.center.y) <= onePx,
+            abs(pencil.center.y - send.center.y) <= onePx,
         )
         assertTrue(
-            "Cancel X should be vertically centered on the Edit label",
-            abs(cancel.center.y - editLabel.center.y) <= onePx,
+            "Cancel X should be vertically centered on the pencil",
+            abs(cancel.center.y - pencil.center.y) <= onePx,
         )
         assertTrue(
             "The Edit pill should not overlap Send",
             cancel.right <= send.left || cancel.left >= send.right,
         )
-        assertTrue(editor.top < editLabel.top && editor.bottom <= surface.bottom)
-        composeRule.onNodeWithContentDescription(context.getString(R.string.cancel_edit)).performClick()
+        assertTrue(editor.top < pencil.top && editor.bottom <= surface.bottom)
+        cancelButton.performClick()
         assertEquals(1, cancelled)
     }
 
