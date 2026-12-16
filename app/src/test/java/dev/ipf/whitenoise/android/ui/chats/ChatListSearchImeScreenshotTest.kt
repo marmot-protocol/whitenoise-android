@@ -31,8 +31,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowLooper
-import java.util.concurrent.TimeUnit
 
 /** Raising the keyboard over chat-list search keeps every visible row, avatar included, painted whole. */
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
@@ -134,12 +132,5 @@ class ChatListSearchImeScreenshotTest : ShotsRobolectricTest() {
     }
 
     /** Pumps the fixture's test scheduler and main looper until [ready] holds. */
-    private fun awaitProgress(ready: () -> Boolean) {
-        rule.waitUntil {
-            scope.testScheduler.runCurrent()
-            ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
-            scope.testScheduler.runCurrent()
-            ready()
-        }
-    }
+    private fun awaitProgress(ready: () -> Boolean) = rule.awaitChatsProgress(scope, ready)
 }
