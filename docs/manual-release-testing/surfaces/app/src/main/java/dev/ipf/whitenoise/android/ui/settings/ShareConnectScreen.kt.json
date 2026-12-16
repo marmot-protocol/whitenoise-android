@@ -57,7 +57,8 @@
         "anchor": "fun ShareProfileContent(",
         "test_ids": [
           "SET-001",
-          "NAV-004"
+          "NAV-004",
+          "FIND-007"
         ]
       },
       {

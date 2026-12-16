@@ -37,6 +37,18 @@ class RecipientPastePolicyTest {
         )
     }
 
+    /** Preserve a searchable domain in the field while resolving the same key as the explicit root. */
+    @Test
+    fun acceptsOneRootDomainAndRejectsAmbiguousPastes() {
+        assertEquals(RecipientPasteDecision.Accept("example.com"), evaluate(listOf(" Example.COM. ")))
+        assertEquals(RecipientPasteDecision.Accept("_@example.com"), evaluate(listOf("_@example.com")))
+        val rejected = RecipientPasteDecision.Reject(RecipientPasteRejection.InvalidOrAmbiguous)
+        assertEquals(rejected, evaluate(listOf(ALICE_NPUB, "example.com")))
+        assertEquals(rejected, evaluate(listOf("$ALICE_NPUB or example.com")))
+        assertEquals(rejected, evaluate(listOf("example.com", "other.org")))
+        assertEquals(RecipientPasteDecision.PassThrough("https://example.com"), evaluate(listOf("https://example.com")))
+    }
+
     @Test
     fun acceptsBareAndNostrNpubAcrossAsciiAndUnicodePunctuation() {
         listOf(

@@ -8,6 +8,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProfileEditSaveStateTest {
+    /** Only the user-entered shorthand expands when publishing profile metadata. */
+    @Test fun profilePublishesTheFullRootIdentifier() {
+        fun address(input: String) = profileEditMetadata("", "", "", "", input, "").nip05
+        assertEquals("_@example.com", address(" Example.COM. "))
+        assertEquals("_x@Example.com", address("_x@Example.com"))
+        assertNull(address("  "))
+    }
+
     @Test fun loadedDraftIsSaveableOnlyWhileNormalizedMetadataDiffers() {
         val state = ProfileEditSaveState()
         val loaded =

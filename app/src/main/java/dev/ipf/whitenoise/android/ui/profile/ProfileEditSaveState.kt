@@ -5,7 +5,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.UserProfileMetadataFfi
+import dev.ipf.whitenoise.android.core.Nip05Address
 
+/** Uses the same root address for draft comparisons and publication. */
 internal fun profileEditMetadata(
     displayName: String,
     about: String,
@@ -20,7 +22,7 @@ internal fun profileEditMetadata(
         about = about.trim().ifBlank { null },
         picture = picture.trim().ifBlank { null },
         banner = banner.trim().ifBlank { null },
-        nip05 = nip05.trim().ifBlank { null },
+        nip05 = Nip05Address.parse(nip05) ?: nip05.trim().ifBlank { null },
         lud16 = lud16.trim().ifBlank { null },
     )
 

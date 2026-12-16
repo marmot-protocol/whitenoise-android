@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.profile
 
 import dev.ipf.marmotkit.UserProfileMetadataFfi
+import dev.ipf.whitenoise.android.core.Nip05Address
 import dev.ipf.whitenoise.android.core.ProfileFieldValidation
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 
@@ -21,7 +22,7 @@ private inline fun firstSanitizedProfileField(
 private fun sanitizedProfileNip05(raw: String?): String? =
     raw
         ?.trim()
-        ?.takeIf { it.isNotEmpty() && ProfileFieldValidation.isAcceptableNip05(it) }
+        ?.takeIf(Nip05Address::isDeclared)
 
 private fun sanitizedProfileLightningAddress(raw: String?): String? =
     raw

@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -28,6 +29,22 @@ import org.robolectric.annotation.Config
  */
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class InviteContextCardScreenshotTest : ShotsComposeTest() {
+    /** Semantics expose the verified root domain without voicing the underscore local part. */
+    @Test fun verifiedRootAddressReadsAsTheDomain() {
+        composeRule.setContent {
+            ShotsTheme(darkTheme = false) {
+                InviteContextCard(
+                    context = knownGroupContext.copy(inviterNip05 = "_@sub.example.org"),
+                    onOpenInviterProfile = null,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.onNodeWithText("sub.example.org").assertIsDisplayed()
+        composeRule.onNodeWithText("_@sub.example.org").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Verified Nostr address", useUnmergedTree = true).assertIsDisplayed()
+    }
+
     /** Known followed inviter with verified NIP-05 and shared network context in light theme. */
     @Test fun knownInviterLight() = capture("known_light", knownGroupContext, dark = false)
 
