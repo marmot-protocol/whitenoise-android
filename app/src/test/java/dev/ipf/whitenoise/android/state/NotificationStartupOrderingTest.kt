@@ -91,6 +91,7 @@ class NotificationStartupOrderingTest {
                 withNotificationWriteCount { writes ->
                     fixture.bootstrap()
                     fixture.awaitNotificationPosted()
+                    awaitWrites(writes, expected = 1)
                     delay(250L)
                     val notification = fixture.activeNotification()
                     val style = fixture.activeMessagingStyle()
@@ -147,6 +148,7 @@ class NotificationStartupOrderingTest {
                 ).use { fixture ->
                     fixture.bootstrap()
                     fixture.awaitNotificationPosted()
+                    awaitWrites(writes, expected = 1)
                     withTimeoutOrNull(500L) { refreshRequest.await() }
                     assertTrue(writesAtRefresh.get() == -1 || writesAtRefresh.get() >= 1)
                     assertEquals(1, writes.get())
