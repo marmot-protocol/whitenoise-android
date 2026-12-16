@@ -438,12 +438,14 @@ internal class NotificationDeliveryController(
                         }
                     }
                 if (recorded != true) return@launch
-                var synced = false
-                notificationDeliveryModeMutex.withLock {
-                    if (!notificationDeliveryModeBusy) {
-                        if (ownerIsCurrent()) synced = syncNativePushRegistration(token, ownerIsCurrent)
+                val synced =
+                    notificationDeliveryModeMutex.withLock {
+                        if (!notificationDeliveryModeBusy) {
+                            ownerIsCurrent() && syncNativePushRegistration(token, ownerIsCurrent)
+                        } else {
+                            false
+                        }
                     }
-                }
                 if (!synced) scheduleDeferredNativePushSyncIfNeeded()
             }
         } else {
@@ -483,10 +485,13 @@ internal class NotificationDeliveryController(
     /** Schedules durable WorkManager recovery when a warm sync or deferred drain left the marker pending. */
     internal suspend fun scheduleDeferredNativePushSyncIfNeeded() {
         if (!canScheduleDeferredNativePushSync()) return
-        withContext(pushWakeStorageDispatcher) {
-            if (observePushState { pushTokenStore.nativePushRegistrationSyncPending() } == true) {
-                scheduleNativePushRegistrationSync()
+        val pending =
+            withContext(pushWakeStorageDispatcher) {
+                observePushState { pushTokenStore.nativePushRegistrationSyncPending() } == true
             }
+        if (!pending || !canScheduleDeferredNativePushSync()) return
+        withContext(pushWakeStorageDispatcher) {
+            scheduleNativePushRegistrationSync()
         }
     }
 
