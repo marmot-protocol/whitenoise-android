@@ -199,36 +199,30 @@ private fun CustomEmojiAddActions(
         destination = SettingsDetail.CustomEmoji,
         surface = "emoji-add-actions",
     ) {
-        row("choose_photo") { context ->
-            SettingsAction(
-                context = context,
-                title = stringResource(R.string.choose_photos),
-                explanation = stringResource(R.string.explanation_organize_custom_emoji_photos),
-                onClick = onChoosePhoto,
-                leading = { SettingsLeadingIcon(R.drawable.ic_image) },
-            )
-        }
+        actionRow(
+            "choose_photo",
+            R.string.choose_photos,
+            onChoosePhoto,
+            iconRes = R.drawable.ic_image,
+            explanationRes = R.string.explanation_organize_custom_emoji_photos,
+        )
         if (onOpenSets != null) {
-            row("emoji_sets") { context ->
-                SettingsLink(
-                    context = context,
-                    title = stringResource(R.string.emoji_sets_title),
-                    routeKey = SettingsDetail.EmojiSets,
-                    explanation = stringResource(R.string.explanation_organize_custom_emoji_sets),
-                    onClick = onOpenSets,
-                    leading = { SettingsLeadingIcon(R.drawable.ic_add_reaction) },
-                )
-            }
-        }
-        row("choose_file") { context ->
-            SettingsAction(
-                context = context,
-                title = stringResource(R.string.choose_files),
-                explanation = stringResource(R.string.explanation_organize_custom_emoji_files),
-                onClick = onChooseFile,
-                leading = { SettingsLeadingIcon(R.drawable.ic_folder) },
+            linkRow(
+                "emoji_sets",
+                R.string.emoji_sets_title,
+                onOpenSets,
+                iconRes = R.drawable.ic_add_reaction,
+                explanationRes = R.string.explanation_organize_custom_emoji_sets,
+                routeKey = SettingsDetail.EmojiSets,
             )
         }
+        actionRow(
+            "choose_file",
+            R.string.choose_files,
+            onChooseFile,
+            iconRes = R.drawable.ic_folder,
+            explanationRes = R.string.explanation_organize_custom_emoji_files,
+        )
     }
 }
 

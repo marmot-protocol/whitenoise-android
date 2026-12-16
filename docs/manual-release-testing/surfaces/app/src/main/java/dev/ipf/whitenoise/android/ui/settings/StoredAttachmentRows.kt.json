@@ -80,6 +80,14 @@
         "test_ids": [
           "SET-048"
         ]
+      },
+      {
+        "surface": "string:storage_open_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StoredAttachmentRows.kt",
+        "anchor": "R.string.storage_open_failed",
+        "test_ids": [
+          "SET-048"
+        ]
       }
     ],
     "source_coverage": [

@@ -20,7 +20,6 @@ import dev.ipf.whitenoise.android.state.ChatFolderSort
 import dev.ipf.whitenoise.android.state.SmartFolderCodec
 import dev.ipf.whitenoise.android.state.SmartFolderFilter
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
-import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 
@@ -74,12 +73,7 @@ internal fun ChatFolderSaveAction(
         modifier =
             Modifier
                 .testTag("folder.save")
-                .explainOnLongPress(
-                    Explanation(
-                        stringResource(R.string.save),
-                        stringResource(R.string.explanation_organize_folder_save),
-                    ),
-                ),
+                .explainOnLongPress(R.string.save, R.string.explanation_organize_folder_save),
     ) { Text(stringResource(R.string.save)) }
 }
 
@@ -103,12 +97,7 @@ internal fun ChatFolderDiscardDialog(
         onConfirm = onDiscard,
         onDismiss = onKeepEditing,
         confirmModifier =
-            Modifier.explainOnLongPress(
-                Explanation(
-                    stringResource(R.string.folder_discard),
-                    stringResource(R.string.explanation_organize_folder_discard),
-                ),
-            ),
+            Modifier.explainOnLongPress(R.string.folder_discard, R.string.explanation_organize_folder_discard),
     )
 }
 
@@ -131,12 +120,7 @@ internal fun folderDescription(description: TextFieldState) {
             modifier =
                 Modifier
                     .testTag("folder.addDescription")
-                    .explainOnLongPress(
-                        Explanation(
-                            addLabel,
-                            stringResource(R.string.explanation_organize_folder_add_description),
-                        ),
-                    ),
+                    .explainOnLongPress(addLabel, R.string.explanation_organize_folder_add_description),
         ) {
             Text(addLabel)
         }

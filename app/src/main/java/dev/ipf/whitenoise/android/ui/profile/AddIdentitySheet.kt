@@ -16,8 +16,10 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityEntryInput
+import dev.ipf.whitenoise.android.state.ToastMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.removeUnlinkedAccount
+import dev.ipf.whitenoise.android.ui.common.NativeFeedbackDialog
 import dev.ipf.whitenoise.android.ui.common.SecureSecretSurface
 import dev.ipf.whitenoise.android.ui.common.clearSensitiveClipboard
 import dev.ipf.whitenoise.android.ui.common.plainText
@@ -234,3 +236,15 @@ internal fun clearSubmittedIdentityClipboard(
     val normalizedSubmitted = IdentityEntryInput.pasteValue(submitted) ?: submitted.trim()
     if (current == normalizedSubmitted) clearSensitiveClipboard(context)
 }
+
+/** Keeps the native create/Amber result visible above the secure full-screen window, including safe-report Copy. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun AddProfileFeedbackDialog(
+    feedback: ToastMessage,
+    onDismiss: () -> Unit,
+) = NativeFeedbackDialog(
+    feedback = feedback,
+    onDismiss = onDismiss,
+    tagPrefix = "add-profile-feedback",
+)

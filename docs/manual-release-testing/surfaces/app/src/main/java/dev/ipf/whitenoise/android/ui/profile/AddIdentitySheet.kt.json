@@ -27,6 +27,16 @@
         "test_ids": [
           "SEC-017"
         ]
+      },
+      {
+        "surface": "AddProfileFeedbackDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/AddIdentitySheet.kt",
+        "anchor": "fun AddProfileFeedbackDialog(",
+        "test_ids": [
+          "PRO-001",
+          "NAV-007",
+          "ONB-020"
+        ]
       }
     ]
   },

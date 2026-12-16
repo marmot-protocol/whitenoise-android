@@ -26,7 +26,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,11 +49,10 @@ import dev.ipf.whitenoise.android.state.rethrowIfCancellation
 import dev.ipf.whitenoise.android.state.retireDeviceUnlinkedNotice
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTerminalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
-import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
@@ -331,21 +329,17 @@ internal fun signOutActiveAccount(
  * (default ON — passed through to the engine `sign_out` FFI) as the shared
  * settings switch row, then performs the actual sign-out via [onConfirm].
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 @Suppress("FunctionNaming", "LongMethod")
 internal fun SignOutSheet(
     onConfirm: (deleteKeyPackages: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val terminal = rememberSheetTerminalMotion(sheetState, sheetState)
     var deleteKeyPackages by remember { mutableStateOf(true) }
-    WhiteNoiseModalBottomSheet(
+    WhiteNoiseTerminalBottomSheet(
+        onDismiss = onDismiss,
         modifier = Modifier.exposePerformanceTestTags(),
-        onDismissRequest = { terminal.close(onDismiss) },
-        sheetState = sheetState,
-    ) {
+    ) { terminal ->
         WhiteNoiseSheetHeader(stringResource(R.string.sign_out))
         Column(
             Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSheetInset).padding(bottom = WhiteNoiseSheetInset),
@@ -400,30 +394,43 @@ internal fun SignOutSheet(
  * ([WIPE_ENGINE_FFI_AVAILABLE]); the copy describes the full teardown the engine
  * sub-issue will perform.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SignOutAndWipeSheet(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val terminal = rememberSheetTerminalMotion(sheetState, sheetState)
-    WhiteNoiseModalBottomSheet(onDismissRequest = { terminal.close(onDismiss) }, sheetState = sheetState) {
+    DestructiveWipeSheet(
+        copy =
+            DestructiveWipeCopy(
+                titleRes = R.string.sign_out_and_wipe,
+                introRes = R.string.sign_out_and_wipe_sheet_intro,
+                destroyedBullets =
+                    listOf(
+                        R.string.sign_out_and_wipe_sheet_destroyed_db,
+                        R.string.sign_out_and_wipe_sheet_destroyed_keychain,
+                        R.string.sign_out_and_wipe_sheet_destroyed_relays,
+                    ),
+                footerRes = R.string.sign_out_and_wipe_sheet_fresh_start,
+            ),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+    )
+}
+
+/** Shared destructive explanation modal sheet: scrollable header, intro, loss bullets, footer and error button. */
+@Composable
+internal fun DestructiveWipeSheet(
+    copy: DestructiveWipeCopy,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    confirmModifier: Modifier = Modifier,
+) {
+    WhiteNoiseTerminalBottomSheet(onDismiss = onDismiss) { terminal ->
         Column(Modifier.fillMaxWidth().fadingVerticalScroll(rememberScrollState())) {
             DestructiveWipeBody(
-                copy =
-                    DestructiveWipeCopy(
-                        titleRes = R.string.sign_out_and_wipe,
-                        introRes = R.string.sign_out_and_wipe_sheet_intro,
-                        destroyedBullets =
-                            listOf(
-                                R.string.sign_out_and_wipe_sheet_destroyed_db,
-                                R.string.sign_out_and_wipe_sheet_destroyed_keychain,
-                                R.string.sign_out_and_wipe_sheet_destroyed_relays,
-                            ),
-                        footerRes = R.string.sign_out_and_wipe_sheet_fresh_start,
-                    ),
+                copy = copy,
                 onConfirm = { terminal.close(onConfirm) },
+                confirmModifier = confirmModifier,
             )
         }
     }

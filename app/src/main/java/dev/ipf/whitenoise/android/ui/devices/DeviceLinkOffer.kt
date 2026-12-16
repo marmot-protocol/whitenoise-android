@@ -97,14 +97,9 @@ private fun DeviceLinkOfferSteps(
         // Only the tap that opened the steps starts a request. Redrawn steps show MDK's state, ended or not.
         if (offers.takeStartRequest() && startable) authorizeDeviceLinkStart(scope, controller, auth)
     }
-    Dialog(
-        onDismissRequest = offers::closeLinking,
-        properties =
-            DialogProperties(
-                usePlatformDefaultWidth = false,
-                decorFitsSystemWindows = false,
-                securePolicy = SecureFlagPolicy.SecureOn,
-            ),
+    DeviceFullScreenDialog(
+        onDismiss = offers::closeLinking,
+        securePolicy = SecureFlagPolicy.SecureOn,
     ) {
         ProtectDialogInput {
             LinkThisDeviceRoute(
@@ -115,6 +110,25 @@ private fun DeviceLinkOfferSteps(
             )
         }
     }
+}
+
+/** Shared full-screen edge-to-edge modal dialog used by linked-device alerts and flows. */
+@Composable
+internal fun DeviceFullScreenDialog(
+    onDismiss: () -> Unit,
+    securePolicy: SecureFlagPolicy = SecureFlagPolicy.Inherit,
+    content: @Composable () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties =
+            DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+                securePolicy = securePolicy,
+            ),
+        content = content,
+    )
 }
 
 /**

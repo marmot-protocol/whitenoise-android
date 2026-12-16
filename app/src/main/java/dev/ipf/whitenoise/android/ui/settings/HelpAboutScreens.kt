@@ -23,7 +23,6 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.WhiteNoiseUrls
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
@@ -46,30 +45,26 @@ internal fun HelpScreen(
                     destination = SettingsDetail.Help,
                     surface = "help-destinations",
                 ) {
-                    row("bug_report") { context ->
-                        SettingsLink(
-                            context = context,
-                            title = stringResource(R.string.report_a_bug),
-                            routeKey = SettingsDetail.BugReport,
-                            explanation = stringResource(R.string.explanation_organize_help_bug_report),
-                            onClick = onOpenBugReport,
-                            modifier = Modifier.testTag("help.report_bug"),
-                            subtitle = stringResource(R.string.report_a_bug_subtitle),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_bug_report) },
-                        )
-                    }
-                    row("about") { context ->
-                        SettingsLink(
-                            context = context,
-                            title = stringResource(R.string.about_and_licenses),
-                            routeKey = SettingsDetail.About,
-                            explanation = stringResource(R.string.explanation_organize_help_about),
-                            onClick = onOpenAbout,
-                            modifier = Modifier.testTag("help.about"),
-                            subtitle = stringResource(R.string.about_and_licenses_subtitle),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_info) },
-                        )
-                    }
+                    linkRow(
+                        "bug_report",
+                        R.string.report_a_bug,
+                        onOpenBugReport,
+                        iconRes = R.drawable.ic_bug_report,
+                        explanationRes = R.string.explanation_organize_help_bug_report,
+                        subtitleRes = R.string.report_a_bug_subtitle,
+                        modifier = Modifier.testTag("help.report_bug"),
+                        routeKey = SettingsDetail.BugReport,
+                    )
+                    linkRow(
+                        "about",
+                        R.string.about_and_licenses,
+                        onOpenAbout,
+                        iconRes = R.drawable.ic_info,
+                        explanationRes = R.string.explanation_organize_help_about,
+                        subtitleRes = R.string.about_and_licenses_subtitle,
+                        modifier = Modifier.testTag("help.about"),
+                        routeKey = SettingsDetail.About,
+                    )
                 }
             }
         }
@@ -116,12 +111,7 @@ internal fun BugReportContent(
                             Modifier
                                 .fillMaxWidth()
                                 .testTag("help.bug.open")
-                                .explainOnLongPress(
-                                    Explanation(
-                                        openLabel,
-                                        stringResource(R.string.explanation_organize_help_open_github),
-                                    ),
-                                ),
+                                .explainOnLongPress(openLabel, R.string.explanation_organize_help_open_github),
                     ) { Text(openLabel) }
                 }
             }
@@ -290,47 +280,41 @@ internal fun AboutContent(
             if (developerMode) {
                 item(key = "search.HelpAboutScreens.9") {
                     SettingsGroup {
-                        row("developer") { context ->
-                            SettingsLink(
-                                context = context,
-                                title = stringResource(R.string.developer),
-                                subtitle = stringResource(R.string.developer_mode_subtitle),
-                                routeKey = SettingsDetail.Developer,
-                                explanation = stringResource(R.string.explanation_organize_help_developer),
-                                onClick = onOpenDeveloper,
-                                modifier = Modifier.testTag("about.developer"),
-                                leading = { SettingsLeadingIcon(R.drawable.ic_code) },
-                            )
-                        }
+                        linkRow(
+                            "developer",
+                            R.string.developer,
+                            onOpenDeveloper,
+                            iconRes = R.drawable.ic_code,
+                            explanationRes = R.string.explanation_organize_help_developer,
+                            subtitleRes = R.string.developer_mode_subtitle,
+                            modifier = Modifier.testTag("about.developer"),
+                            routeKey = SettingsDetail.Developer,
+                        )
                     }
                 }
             }
             item(key = "search.HelpAboutScreens.10") { SettingsSection(stringResource(R.string.about_legal_section)) }
             item(key = "search.HelpAboutScreens.11") {
                 SettingsGroup(modifier = Modifier.testTag("about.legal")) {
-                    row("licenses") { context ->
-                        SettingsLink(
-                            context = context,
-                            title = stringResource(R.string.open_source_licenses),
-                            routeKey = SettingsDetail.Licenses,
-                            explanation = stringResource(R.string.explanation_organize_help_licenses),
-                            onClick = ::showLicenses,
-                            modifier = Modifier.testTag("about.licenses"),
-                            subtitle = stringResource(R.string.open_source_licenses_subtitle),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_description) },
-                        )
-                    }
-                    row("privacy") { context ->
-                        SettingsLink(
-                            context = context,
-                            title = stringResource(R.string.privacy_policy),
-                            explanation = stringResource(R.string.explanation_organize_help_privacy),
-                            onClick = ::openPrivacy,
-                            modifier = Modifier.testTag("about.privacy_policy"),
-                            subtitle = stringResource(R.string.privacy_policy_subtitle),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_settings_front_hand) },
-                        )
-                    }
+                    linkRow(
+                        "licenses",
+                        R.string.open_source_licenses,
+                        ::showLicenses,
+                        iconRes = R.drawable.ic_description,
+                        explanationRes = R.string.explanation_organize_help_licenses,
+                        subtitleRes = R.string.open_source_licenses_subtitle,
+                        modifier = Modifier.testTag("about.licenses"),
+                        routeKey = SettingsDetail.Licenses,
+                    )
+                    linkRow(
+                        "privacy",
+                        R.string.privacy_policy,
+                        ::openPrivacy,
+                        iconRes = R.drawable.ic_settings_front_hand,
+                        explanationRes = R.string.explanation_organize_help_privacy,
+                        subtitleRes = R.string.privacy_policy_subtitle,
+                        modifier = Modifier.testTag("about.privacy_policy"),
+                    )
                 }
             }
         }

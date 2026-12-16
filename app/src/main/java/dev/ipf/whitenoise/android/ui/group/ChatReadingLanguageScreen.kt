@@ -2,6 +2,8 @@
 
 package dev.ipf.whitenoise.android.ui.group
 
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -13,19 +15,19 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.TtsAutoReadOverride
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.collapseLongMessagesInGroup
 import dev.ipf.whitenoise.android.state.updateCollapseLongMessagesInGroup
 import dev.ipf.whitenoise.android.translation.TranslationChatSettingsDialog
 import dev.ipf.whitenoise.android.translation.TranslationOverride
 import dev.ipf.whitenoise.android.translation.rememberTranslationPreferences
+import dev.ipf.whitenoise.android.ui.common.PopupSourceActivation
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroupScope
-import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
-import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 import dev.ipf.whitenoise.android.ui.settings.SettingsList
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
-import dev.ipf.whitenoise.android.ui.settings.SettingsSwitch
 
 internal const val CHAT_READING_LANGUAGE_SCREEN_TAG = "chat_reading_language.screen"
 internal const val CHAT_READING_LANGUAGE_GROUP_TAG = "chat_reading_language.group"
@@ -98,16 +100,14 @@ private fun SettingsGroupScope.collapseLongMessagesRow(
     groupIdHex: String,
     checked: Boolean,
 ) {
-    row("collapse_long_messages") { rowContext ->
-        SettingsSwitch(
-            context = rowContext,
-            title = stringResource(R.string.collapse_long_messages),
-            checked = checked,
-            onCheckedChange = { appState.updateCollapseLongMessagesInGroup(groupIdHex, it) },
-            subtitle = stringResource(R.string.collapse_long_messages_subtitle),
-            leading = { SettingsLeadingIcon(R.drawable.ic_wrap_text) },
-        )
-    }
+    switchRow(
+        "collapse_long_messages",
+        R.string.collapse_long_messages,
+        checked,
+        { appState.updateCollapseLongMessagesInGroup(groupIdHex, it) },
+        iconRes = R.drawable.ic_wrap_text,
+        subtitleRes = R.string.collapse_long_messages_subtitle,
+    )
 }
 
 private fun SettingsGroupScope.autoReadRow(
@@ -135,15 +135,13 @@ private fun SettingsGroupScope.translationRow(
     value: String?,
     onOpenPicker: () -> Unit,
 ) {
-    row("translation") { rowContext ->
-        SettingsLink(
-            context = rowContext,
-            title = stringResource(R.string.translation_automatic),
-            value = value,
-            leading = { SettingsLeadingIcon(R.drawable.ic_translate) },
-            onClick = onOpenPicker,
-        )
-    }
+    linkRow(
+        "translation",
+        R.string.translation_automatic,
+        onOpenPicker,
+        iconRes = R.drawable.ic_translate,
+        value = { value },
+    )
 }
 
 @Composable
@@ -201,3 +199,36 @@ private fun translationOverrideLabelRes(override: TranslationOverride): Int =
         TranslationOverride.ON -> R.string.translation_on
         TranslationOverride.OFF -> R.string.translation_off
     }
+
+/** The per-chat read-aloud choice as the prototype's choice dialog: pick a row, or Cancel. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun TtsAutoReadPickerDialog(
+    globalDefaultEnabled: Boolean,
+    selectedOverride: TtsAutoReadOverride?,
+    onDismiss: () -> Unit,
+    onSelect: (TtsAutoReadOverride?) -> Unit,
+    source: PopupSourceActivation? = null,
+) {
+    WhiteNoiseAlertDialog(
+        onDismissRequest = onDismiss,
+        source = source,
+        title = { Text(stringResource(R.string.tts_auto_read_title)) },
+        text = {
+            TtsAutoReadPickerContent(
+                globalDefaultEnabled = globalDefaultEnabled,
+                selectedOverride = selectedOverride,
+                enabled = acceptsInput,
+                onSelect = { override ->
+                    close {
+                        onSelect(override)
+                        onDismiss()
+                    }
+                },
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = dismiss, enabled = acceptsInput) { Text(stringResource(R.string.cancel)) }
+        },
+    )
+}

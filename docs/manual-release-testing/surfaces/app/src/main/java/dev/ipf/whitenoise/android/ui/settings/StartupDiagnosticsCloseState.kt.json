@@ -18,6 +18,24 @@
         "test_ids": [
           "STB-004"
         ]
+      },
+      {
+        "surface": "startup diagnostics error recovery without implicit consent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StartupDiagnosticsCloseState.kt",
+        "anchor": "fun refreshed(",
+        "test_ids": [
+          "STB-004"
+        ]
+      }
+    ],
+    "composable_surfaces": [
+      {
+        "surface": "StartupUsageDiagnosticsPrompt",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StartupDiagnosticsCloseState.kt",
+        "anchor": "fun StartupUsageDiagnosticsPrompt(",
+        "test_ids": [
+          "STB-004"
+        ]
       }
     ]
   },

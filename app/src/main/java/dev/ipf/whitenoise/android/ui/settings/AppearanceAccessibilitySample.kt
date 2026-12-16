@@ -22,7 +22,6 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.BubbleTheme
 import dev.ipf.whitenoise.android.ui.common.DisclosureChevron
-import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -42,26 +41,22 @@ internal fun AppearanceAccessibilitySample(
                 AppearancePreviewDisclosure(context, state)
             }
             if (state.expanded) {
-                row("preview_rtl") { context ->
-                    SettingsSwitch(
-                        context = context,
-                        title = stringResource(R.string.appearance_preview_rtl),
-                        checked = state.rtl,
-                        onCheckedChange = { state.rtl = it },
-                        explanation = stringResource(R.string.explanation_appearance_preview_rtl),
-                        leading = { SettingsLeadingIcon(R.drawable.ic_format_textdirection_r_to_l) },
-                    )
-                }
-                row("preview_large") { context ->
-                    SettingsSwitch(
-                        context = context,
-                        title = stringResource(R.string.appearance_preview_large_text),
-                        checked = state.largeText,
-                        onCheckedChange = { state.largeText = it },
-                        explanation = stringResource(R.string.explanation_appearance_preview_large_text),
-                        leading = { SettingsLeadingIcon(R.drawable.ic_text_increase) },
-                    )
-                }
+                switchRow(
+                    "preview_rtl",
+                    R.string.appearance_preview_rtl,
+                    state.rtl,
+                    { state.rtl = it },
+                    iconRes = R.drawable.ic_format_textdirection_r_to_l,
+                    explanationRes = R.string.explanation_appearance_preview_rtl,
+                )
+                switchRow(
+                    "preview_large",
+                    R.string.appearance_preview_large_text,
+                    state.largeText,
+                    { state.largeText = it },
+                    iconRes = R.drawable.ic_text_increase,
+                    explanationRes = R.string.explanation_appearance_preview_large_text,
+                )
                 row("preview_sample") { context ->
                     AppearancePreviewContent(context, state, theme, mineArgb, otherArgb)
                 }
@@ -131,10 +126,8 @@ private fun AppearancePreviewContent(
                 onClick = state::reset,
                 modifier =
                     Modifier.explainOnLongPress(
-                        Explanation(
-                            stringResource(R.string.appearance_preview_reset),
-                            stringResource(R.string.explanation_appearance_preview_reset),
-                        ),
+                        R.string.appearance_preview_reset,
+                        R.string.explanation_appearance_preview_reset,
                     ),
             ) {
                 Text(stringResource(R.string.appearance_preview_reset))

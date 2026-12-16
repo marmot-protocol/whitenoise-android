@@ -33,7 +33,6 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isAcceptableRelayUrl
 import dev.ipf.whitenoise.android.state.loadAccountRelayLists
-import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
@@ -181,31 +180,27 @@ internal fun SupportContent(
                 if (relayState != SupportRelayState.Loading) {
                     item(key = "search.SupportScreen.4") {
                         SettingsGroup(modifier = Modifier.padding(top = WhiteNoiseSpacing.Related)) {
-                            row("relays") { context ->
-                                SettingsLink(
-                                    context = context,
-                                    title = stringResource(R.string.support_open_relays),
-                                    subtitle = stringResource(R.string.support_relays_review),
-                                    explanation = stringResource(R.string.explanation_organize_support_relays),
-                                    enabled = !busy,
-                                    routeKey = SettingsDetail.SupportRelays,
-                                    onClick = onRelays,
-                                    modifier = Modifier.testTag("support.relays"),
-                                    leading = { SettingsLeadingIcon(R.drawable.ic_settings_cell_tower) },
-                                )
-                            }
+                            linkRow(
+                                "relays",
+                                R.string.support_open_relays,
+                                onRelays,
+                                iconRes = R.drawable.ic_settings_cell_tower,
+                                explanationRes = R.string.explanation_organize_support_relays,
+                                subtitleRes = R.string.support_relays_review,
+                                modifier = Modifier.testTag("support.relays"),
+                                enabled = !busy,
+                                routeKey = SettingsDetail.SupportRelays,
+                            )
                             if (relayState == SupportRelayState.Unavailable) {
-                                row("retry") { context ->
-                                    SettingsLink(
-                                        context = context,
-                                        title = stringResource(R.string.retry),
-                                        explanation = stringResource(R.string.explanation_organize_support_retry),
-                                        onClick = onRetry,
-                                        enabled = !busy,
-                                        modifier = Modifier.testTag("support.retry"),
-                                        leading = { SettingsLeadingIcon(R.drawable.ic_replay) },
-                                    )
-                                }
+                                linkRow(
+                                    "retry",
+                                    R.string.retry,
+                                    onRetry,
+                                    iconRes = R.drawable.ic_replay,
+                                    explanationRes = R.string.explanation_organize_support_retry,
+                                    modifier = Modifier.testTag("support.retry"),
+                                    enabled = !busy,
+                                )
                             }
                         }
                     }
@@ -225,12 +220,7 @@ internal fun SupportContent(
                             ).fillMaxWidth()
                             .then(startModifier)
                             .testTag("support.start")
-                            .explainOnLongPress(
-                                Explanation(
-                                    startLabel,
-                                    stringResource(R.string.explanation_organize_support_start),
-                                ),
-                            ),
+                            .explainOnLongPress(startLabel, R.string.explanation_organize_support_start),
                 ) { Text(startLabel) }
             }
         }

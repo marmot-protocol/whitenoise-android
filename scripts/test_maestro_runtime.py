@@ -1939,7 +1939,7 @@ class RuntimeEvidenceTest(unittest.TestCase):
         self.assertIn('modifier = Modifier.testTag("privacy.device_authentication"),', source)
         folder_source = (runtime.ROOT / 'app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt').read_text()
         self.assertIn('FolderVisibility(state.showWhenEmpty, onShowWhenEmptyChange)', folder_source)
-        self.assertRegex(folder_source, r'SettingsSwitch\([\s\S]*?checked = showWhenEmpty,[\s\S]*?modifier = Modifier.testTag\("folder.showWhenEmpty"\)')
+        self.assertRegex(folder_source, r'switchRow\([\s\S]*?showWhenEmpty,[\s\S]*?modifier = Modifier.testTag\("folder.showWhenEmpty"\)')
 
     def test_public_key_copy_flows_use_acknowledged_real_controls_and_keep_private_key_hidden(self):
         """Regress copy/account/lifecycle routes without crediting the raw-key or external-share criteria."""

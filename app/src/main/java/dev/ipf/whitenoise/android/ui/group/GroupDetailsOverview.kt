@@ -45,8 +45,6 @@ import dev.ipf.whitenoise.android.ui.conversation.agent.agentActivityDetailsRow
 import dev.ipf.whitenoise.android.ui.medialibrary.sharedCategories
 import dev.ipf.whitenoise.android.ui.medialibrary.sharedContentHubRow
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
-import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
-import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 import dev.ipf.whitenoise.android.ui.settings.settingsCardMorph
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -285,16 +283,14 @@ private fun DmContentAndGroupsHub(inputs: GroupDetailsOverviewInputs) {
             onOpen = { mediaLibraryCategory = it },
         )
         if (hasPeerActions) {
-            row("dm_groups") { rowContext ->
-                SettingsLink(
-                    context = rowContext,
-                    title = stringResource(R.string.profile_groups_section),
-                    routeKey = "dm-groups",
-                    onClick = { inputs.sheets.subScreens.open(ChatDetailsDestination.DmGroups) },
-                    leading = { SettingsLeadingIcon(R.drawable.ic_group) },
-                    modifier = Modifier.testTag("chat_info.groups"),
-                )
-            }
+            linkRow(
+                "dm_groups",
+                R.string.profile_groups_section,
+                { inputs.sheets.subScreens.open(ChatDetailsDestination.DmGroups) },
+                iconRes = R.drawable.ic_group,
+                modifier = Modifier.testTag("chat_info.groups"),
+                routeKey = "dm-groups",
+            )
         }
         inputs.onOpenActivity?.let { onOpenActivity ->
             agentActivityDetailsRow(inputs.activityTitle, onOpenActivity)

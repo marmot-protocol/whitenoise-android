@@ -5,7 +5,6 @@ package dev.ipf.whitenoise.android.ui.group
 import android.content.Context
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -19,8 +18,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
@@ -48,10 +45,10 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.captureConversationChannelWriteGuard
 import dev.ipf.whitenoise.android.state.conversationAlertPreferences
 import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
+import dev.ipf.whitenoise.android.ui.common.observeLifecycleEvent
 import dev.ipf.whitenoise.android.ui.settings.SettingsExplainer
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
-import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 import dev.ipf.whitenoise.android.ui.settings.SettingsList
 import dev.ipf.whitenoise.android.ui.settings.SettingsRowContext
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
@@ -94,19 +91,11 @@ internal fun ConversationNotificationSettingsScreen(
     onChooseVibrationPattern: () -> Unit,
 ) {
     val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
     var resumeGeneration by remember { mutableIntStateOf(0) }
     val routingState by appState.conversationNotificationRouting.state.collectAsStateWithLifecycle()
     val accountRef = appState.activeAccountRef
     var blockedChannels by remember(accountRef, groupIdHex) { mutableStateOf<Set<NotificationChannelSpec>>(emptySet()) }
-    DisposableEffect(lifecycleOwner) {
-        val observer =
-            LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_RESUME) resumeGeneration += 1
-            }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
+    observeLifecycleEvent(Lifecycle.Event.ON_RESUME) { resumeGeneration += 1 }
     LaunchedEffect(accountRef, groupIdHex, isDm, vibrationPattern, resumeGeneration, routingState) {
         val shortcut = accountRef?.let { conversationShortcutId(it, groupIdHex) }
         if (shortcut != null) {
@@ -165,16 +154,14 @@ internal fun ConversationNotificationSettingsScreen(
                             onToggleMute = onToggleMute,
                         )
                     }
-                    row("vibration") { rowContext ->
-                        SettingsLink(
-                            context = rowContext,
-                            title = stringResource(R.string.vibration_pattern),
-                            onClick = onChooseVibrationPattern,
-                            value = effectiveVibrationLabel(effectiveVibration, vibrationPattern),
-                            explanation = stringResource(R.string.explanation_privacy_conversation_vibration),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_vibration) },
-                        )
-                    }
+                    linkRow(
+                        "vibration",
+                        R.string.vibration_pattern,
+                        onChooseVibrationPattern,
+                        iconRes = R.drawable.ic_vibration,
+                        explanationRes = R.string.explanation_privacy_conversation_vibration,
+                        value = { effectiveVibrationLabel(effectiveVibration, vibrationPattern) },
+                    )
                 }
             }
         }
@@ -301,16 +288,14 @@ private fun ConversationNotificationCategorySetting.withPreparation(
 @Composable
 private fun NotificationCategoriesLoadingRow() {
     SettingsGroup {
-        row("loading") { rowContext ->
-            SettingsLink(
-                context = rowContext,
-                title = stringResource(R.string.notification_categories_loading),
-                onClick = {},
-                enabled = false,
-                busy = true,
-                leading = { SettingsLeadingIcon(R.drawable.ic_pending) },
-            )
-        }
+        linkRow(
+            "loading",
+            R.string.notification_categories_loading,
+            {},
+            iconRes = R.drawable.ic_pending,
+            enabled = false,
+            busy = true,
+        )
     }
 }
 
@@ -331,18 +316,10 @@ private fun LoadedNotificationCategories(
     val context = LocalContext.current
     val preferences = appState.conversationAlertPreferences
     val alertState by preferences.state.collectAsStateWithLifecycle()
-    val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
     var pendingChannel by remember(descriptor.shortcutId) { mutableStateOf<NotificationChannelSpec?>(null) }
     val launchGate = remember(descriptor.shortcutId) { ConversationNotificationSettingsLaunchGate() }
-    DisposableEffect(lifecycleOwner, launchGate) {
-        val observer =
-            LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_RESUME) launchGate.onResumed()
-            }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
+    observeLifecycleEvent(Lifecycle.Event.ON_RESUME, launchGate) { launchGate.onResumed() }
     ConversationNotificationCategoriesList(
         settings = settings.map(PreparedNotificationCategorySetting::setting),
         destination = "notifications",

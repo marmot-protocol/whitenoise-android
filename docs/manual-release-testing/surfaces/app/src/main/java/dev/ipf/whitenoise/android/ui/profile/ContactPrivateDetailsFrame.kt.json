@@ -18,6 +18,14 @@
         "test_ids": [
           "PRO-004"
         ]
+      },
+      {
+        "surface": "ContactPrivateDetailsRoot",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ContactPrivateDetailsFrame.kt",
+        "anchor": "fun ContactPrivateDetailsRoot(",
+        "test_ids": [
+          "PRO-008"
+        ]
       }
     ],
     "settings_controls": [
@@ -30,6 +38,5 @@
         ]
       }
     ]
-  },
-  "discovery_exceptions": []
+  }
 }

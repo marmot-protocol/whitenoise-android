@@ -81,6 +81,34 @@ fun WhiteNoiseModalBottomSheet(
 }
 
 /**
+ * [WhiteNoiseModalBottomSheet] wired with a skip-partially-expanded [SheetState] and [SheetTerminalMotion].
+ * Dismissing runs [onDismiss] after the hide transition; [content] receives the [SheetTerminalMotion] so
+ * buttons inside the sheet can close cleanly too.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+internal fun WhiteNoiseTerminalBottomSheet(
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    ownerKey: Any? = null,
+    interactionEnabled: Boolean = true,
+    lockWhileClosing: Boolean = false,
+    dragHandle: (@Composable () -> Unit)? = { BottomSheetDefaults.DragHandle(Modifier.testTag("sheet.dragHandle")) },
+    content: @Composable ColumnScope.(SheetTerminalMotion) -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val terminal = rememberSheetTerminalMotion(sheetState, ownerKey ?: sheetState)
+    WhiteNoiseModalBottomSheet(
+        onDismissRequest = { terminal.close(onDismiss) },
+        modifier = modifier,
+        sheetState = sheetState,
+        dragHandle = dragHandle,
+        interactionEnabled = interactionEnabled && (!lockWhileClosing || terminal.acceptsInput),
+    ) { content(terminal) }
+}
+
+/**
  * Begins immediately after Material's drag-handle slot. No repeated status-bar or top padding.
  * [titleMaxLines] bounds long remote titles to an ellipsized run so they cannot push the content out of the sheet.
  */

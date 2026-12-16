@@ -1,0 +1,18 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListRowMotionDuration.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "Modifier.cancelPointersAcrossChatListMotion",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListRowMotionDuration.kt",
+        "anchor": "fun Modifier.cancelPointersAcrossChatListMotion(",
+        "test_ids": [
+          "CHL-003",
+          "CHL-005"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

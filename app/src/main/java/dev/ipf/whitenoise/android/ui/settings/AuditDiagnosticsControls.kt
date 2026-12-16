@@ -86,16 +86,14 @@ internal fun AuditDeliverySection(
             }
         }
         if (settings.delivery != null && delivery?.state != AuditDeliveryState.OFF) {
-            row("audit_refresh_delivery") { rowContext ->
-                SettingsAction(
-                    rowContext,
-                    stringResource(R.string.refresh),
-                    onRefresh,
-                    enabled = enabled,
-                    leading = { SettingsLeadingIcon(R.drawable.ic_refresh) },
-                    explanation = stringResource(R.string.explanation_privacy_audit_refresh),
-                )
-            }
+            actionRow(
+                "audit_refresh_delivery",
+                R.string.refresh,
+                onRefresh,
+                iconRes = R.drawable.ic_refresh,
+                explanationRes = R.string.explanation_privacy_audit_refresh,
+                enabled = enabled,
+            )
         }
     }
 }

@@ -31,8 +31,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -90,14 +88,9 @@ internal fun DeviceLinkConsentDialog(
     content: @Composable (canApprove: () -> Boolean) -> Unit,
 ) {
     val shownAt = rememberShownUptime()
-    Dialog(
-        onDismissRequest = watcher::close,
-        properties =
-            DialogProperties(
-                usePlatformDefaultWidth = false,
-                decorFitsSystemWindows = false,
-                securePolicy = SecureFlagPolicy.SecureOn,
-            ),
+    DeviceFullScreenDialog(
+        onDismiss = watcher::close,
+        securePolicy = SecureFlagPolicy.SecureOn,
     ) {
         SecretSurfaceProtection()
         ProtectDialogInput {

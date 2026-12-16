@@ -10,7 +10,6 @@ import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.LinkedDeviceChatCounts
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
-import dev.ipf.whitenoise.android.ui.settings.SettingsAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsCallout
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
@@ -66,18 +65,16 @@ internal fun LazyListScope.linkedDevicesRepair(
 ) {
     item(key = "repair") {
         SettingsGroup {
-            row("repair") { context ->
-                SettingsAction(
-                    context = context,
-                    title = stringResource(R.string.devices_repair),
-                    onClick = onRepair,
-                    enabled = !health.busy,
-                    destructive = true,
-                    modifier = Modifier.testTag(LINKED_DEVICES_REPAIR_TAG),
-                    explanation = stringResource(R.string.devices_repair_confirm),
-                    leading = { SettingsLeadingIcon(R.drawable.ic_refresh) },
-                )
-            }
+            actionRow(
+                "repair",
+                R.string.devices_repair,
+                onRepair,
+                iconRes = R.drawable.ic_refresh,
+                explanationRes = R.string.devices_repair_confirm,
+                modifier = Modifier.testTag(LINKED_DEVICES_REPAIR_TAG),
+                enabled = !health.busy,
+                destructive = true,
+            )
         }
     }
 }
