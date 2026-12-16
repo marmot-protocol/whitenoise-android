@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_search_alias_collapse_long_messages">折叠 收起 截断 预览 阅读更多 长文本 消息长度</string>
+</resources>

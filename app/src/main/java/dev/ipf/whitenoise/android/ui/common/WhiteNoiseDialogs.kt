@@ -65,8 +65,8 @@ private object ChoiceDialogDefaults {
     /** Vertical breathing room around a choice's text inside the 56 dp minimum. */
     val RowTextPadding = 8.dp
 
-    /** Supporting copy sits one form-field gap beneath the choices. */
-    val SupportingTopSpacing = 16.dp
+    /** One form-field gap between supporting copy and the choices. */
+    val SupportingSpacing = 16.dp
 
     /** AMOLED has no tonal surfaces, so the selected row uses a faint content-colour wash instead. */
     const val AmoledSelectionAlpha = 0.16f
@@ -75,7 +75,9 @@ private object ChoiceDialogDefaults {
 /**
  * Dialog of radio choices. Selecting a value applies it through [onSelect] and the caller
  * closes the dialog; Cancel only dismisses. [label] and [labelFontFamily] receive resolved values so
- * callers precompute localized strings and preview typefaces in composition.
+ * callers precompute localized strings and preview typefaces in composition. [trailing] draws an optional cue after a
+ * choice's text and [accessibilityLabel] replaces what TalkBack reads for that choice.
+ * [introductoryText] appears before the choices in visual and accessibility order.
  */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
@@ -90,6 +92,9 @@ internal fun <T> ChoiceDialog(
     labelFontFamily: (T) -> FontFamily? = { null },
     supportingText: String? = null,
     subtitle: (T) -> String? = { null },
+    trailing: (T) -> (@Composable () -> Unit)? = { null },
+    accessibilityLabel: (T) -> String? = { null },
+    introductoryText: String? = null,
 ) {
     WhiteNoiseAlertDialog(
         onDismissRequest = onDismiss,
@@ -101,6 +106,14 @@ internal fun <T> ChoiceDialog(
                     .fillMaxWidth()
                     .fadingVerticalScroll(rememberScrollState()),
             ) {
+                if (introductoryText != null) {
+                    Text(
+                        text = introductoryText,
+                        modifier = Modifier.padding(bottom = ChoiceDialogDefaults.SupportingSpacing),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
                 Column(Modifier.fillMaxWidth().selectableGroup()) {
                     values.forEach { value ->
                         WhiteNoiseDialogChoiceRow(
@@ -110,13 +123,15 @@ internal fun <T> ChoiceDialog(
                             enabled = acceptsInput,
                             fontFamily = labelFontFamily(value),
                             subtitle = subtitle(value),
+                            accessibilityLabel = accessibilityLabel(value),
+                            trailing = trailing(value),
                         )
                     }
                 }
                 if (supportingText != null) {
                     Text(
                         text = supportingText,
-                        modifier = Modifier.padding(top = ChoiceDialogDefaults.SupportingTopSpacing),
+                        modifier = Modifier.padding(top = ChoiceDialogDefaults.SupportingSpacing),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodyMedium,
                     )

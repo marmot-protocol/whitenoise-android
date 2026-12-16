@@ -82,7 +82,7 @@ import dev.ipf.whitenoise.android.state.SwipeAction
 import dev.ipf.whitenoise.android.state.SwipeBinding
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.effectiveBubbleColorArgb
+import dev.ipf.whitenoise.android.state.bubbleColorArgb
 import dev.ipf.whitenoise.android.state.isDurableFailedSend
 import dev.ipf.whitenoise.android.state.parseMarkdownOrEmpty
 import dev.ipf.whitenoise.android.state.reservesTranscriptSenderAvatarSlot
@@ -294,11 +294,7 @@ internal fun MessageBubble(
     val bubbleTheme = BubbleTheme.resolve(appState.themeMode, isSystemInDarkTheme())
     val bubbleSide = if (mine) BubbleSide.Mine else BubbleSide.Other
     val customBubbleArgb =
-        appState.effectiveBubbleColorArgb(
-            theme = bubbleTheme,
-            side = bubbleSide,
-            groupIdHex = controller.group.groupIdHex,
-        )
+        appState.bubbleColorArgb(bubbleTheme, bubbleSide, controller.group.groupIdHex, controller.boundAccountRef)
     val colorScheme = MaterialTheme.colorScheme
     val customBubbleColorActive =
         bubbleTheme != BubbleTheme.Amoled && customBubbleArgb != null && !deleted && !persistedFailure

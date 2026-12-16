@@ -11,4 +11,10 @@
     <string name="explanation_header_shortcut_add_members">Affiche un bouton d’ajout de membres dans les discussions de groupe où vous pouvez ajouter des personnes. S’applique uniquement à cet appareil.</string>
     <string name="header_shortcut_agent">Agents</string>
     <string name="explanation_header_shortcut_agent">Affiche un bouton Agents dans l’en-tête lorsque la discussion contient un agent IA. Il ouvre la même vue d’ensemble et la même activité que les détails de la discussion. S’applique uniquement à cet appareil.</string>
+    <string name="header_shortcuts_none">Aucun</string>
+    <plurals name="header_shortcuts_count">
+        <item quantity="one">%1$d raccourci</item>
+        <item quantity="many">%1$d raccourcis</item>
+        <item quantity="other">%1$d raccourcis</item>
+    </plurals>
 </resources>

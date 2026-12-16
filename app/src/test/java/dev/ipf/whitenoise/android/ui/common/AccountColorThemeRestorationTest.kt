@@ -6,17 +6,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.state.AppThemeMode
+import dev.ipf.whitenoise.android.state.BUBBLE_COLORS_SETTING
+import dev.ipf.whitenoise.android.state.BubbleColorPair
+import dev.ipf.whitenoise.android.state.BubbleColors
 import dev.ipf.whitenoise.android.state.BubbleSide
 import dev.ipf.whitenoise.android.state.BubbleTheme
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.SettingScope
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.actionColorArgb
-import dev.ipf.whitenoise.android.state.chatBubbleColorArgb
-import dev.ipf.whitenoise.android.state.effectiveBubbleColorArgb
-import dev.ipf.whitenoise.android.state.globalBubbleColorArgb
+import dev.ipf.whitenoise.android.state.bubbleColorArgb
+import dev.ipf.whitenoise.android.state.defaultBubbleColors
+import dev.ipf.whitenoise.android.state.saveSettingOnMain
+import dev.ipf.whitenoise.android.state.settingOwner
 import dev.ipf.whitenoise.android.state.updateActionColor
-import dev.ipf.whitenoise.android.state.updateChatBubbleColor
-import dev.ipf.whitenoise.android.state.updateGlobalBubbleColor
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubblePresentation
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -49,7 +52,7 @@ class AccountColorThemeRestorationTest {
                     messageBubblePresentation(
                         deleted = false,
                         mine = true,
-                        customArgb = appState.effectiveBubbleColorArgb(theme, BubbleSide.Mine, "chat"),
+                        customArgb = appState.bubbleColorArgb(theme, BubbleSide.Mine, CHAT, "alice"),
                     )
                 SideEffect {
                     renderedAction = action.container
@@ -68,8 +71,8 @@ class AccountColorThemeRestorationTest {
             assertEquals(0xFF000000L, renderedBubble)
             assertEquals(CHAT_COLOR, renderedBorder)
             assertEquals(AMOLED_ACCENT, appState.actionColorArgb(BubbleTheme.Amoled))
-            assertEquals(AMOLED_ACCENT, appState.globalBubbleColorArgb(BubbleTheme.Amoled, BubbleSide.Mine))
-            assertEquals(CHAT_COLOR, appState.chatBubbleColorArgb("chat", BubbleSide.Mine))
+            assertEquals(AMOLED_ACCENT, appState.defaultBubbleColors(BubbleTheme.Amoled).mine)
+            assertEquals(CHAT_COLOR, appState.bubbleColorArgb(BubbleTheme.Amoled, BubbleSide.Mine, CHAT, "alice"))
             appState.updateThemeMode(AppThemeMode.Light)
         }
         composeRule.runOnIdle {
@@ -88,12 +91,23 @@ class AccountColorThemeRestorationTest {
             .clear()
             .commit()
         val appState =
-            UiOtherFixtures.appState(context, "alice", draftStore = DraftStore.forContext(context))
+            UiOtherFixtures.appState(
+                context,
+                "alice",
+                accounts = listOf(UiOtherFixtures.account("alice", "aa")),
+                draftStore = DraftStore.forContext(context),
+            )
         appState.updateThemeMode(AppThemeMode.Light)
         appState.updateActionColor(BubbleTheme.Light, LIGHT_ACCENT)
         appState.updateActionColor(BubbleTheme.Amoled, AMOLED_ACCENT)
-        appState.updateGlobalBubbleColor(BubbleTheme.Amoled, BubbleSide.Mine, AMOLED_ACCENT)
-        appState.updateChatBubbleColor("chat", BubbleSide.Mine, CHAT_COLOR)
+        val owner = requireNotNull(appState.settingOwner("alice"))
+        val chat =
+            BubbleColors.THEME
+                .with(BubbleTheme.Light, BubbleColorPair(CHAT_COLOR, null))
+                .with(BubbleTheme.Amoled, BubbleColorPair(CHAT_COLOR, null))
+        val account = BubbleColors.THEME.with(BubbleTheme.Amoled, BubbleColorPair(AMOLED_ACCENT, null))
+        appState.saveSettingOnMain(BUBBLE_COLORS_SETTING, SettingScope.Account(owner), account)
+        appState.saveSettingOnMain(BUBBLE_COLORS_SETTING, SettingScope.Chat(owner, CHAT), chat)
         return appState
     }
 
@@ -101,5 +115,6 @@ class AccountColorThemeRestorationTest {
         const val LIGHT_ACCENT = 0xFFB91C1CL
         const val AMOLED_ACCENT = 0xFF15803DL
         const val CHAT_COLOR = 0xFF0E7490L
+        const val CHAT = "c0ffee"
     }
 }

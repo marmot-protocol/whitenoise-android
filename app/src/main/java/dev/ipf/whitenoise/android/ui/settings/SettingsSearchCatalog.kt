@@ -27,6 +27,7 @@ internal fun settingsSearchCatalog(): List<SettingsSearchEntry> =
         addAll(diagnosticsAndDeveloperSearchEntries())
         addAll(accountAndCustomizationSearchEntries())
         addAll(settingsSearchAdditionalControls())
+        addAll(chatDefaultsSearchEntries())
     }
 
 internal fun hubEntry(
@@ -119,6 +120,13 @@ private fun accountAndChatsHubEntries(): List<SettingsSearchEntry> =
                 "1",
                 summaryRes = R.string.wide_group_messages_subtitle,
                 aliasesRes = R.string.settings_search_alias_wide_group_messages,
+            ),
+            CatalogRow(
+                "collapse_long_messages",
+                R.string.collapse_long_messages,
+                "1",
+                summaryRes = R.string.collapse_long_messages_subtitle,
+                aliasesRes = R.string.settings_search_alias_collapse_long_messages,
             ),
             CatalogRow(
                 "quick_account_switching",
@@ -285,6 +293,7 @@ private fun speechSearchEntries(): List<SettingsSearchEntry> =
             R.string.tts_auto_read_default_global_title,
             "3",
             summaryRes = R.string.tts_auto_read_default_global_subtitle,
+            aliasesRes = R.string.settings_search_alias_tts_auto_read,
         ),
         CatalogRow(
             "media_mix",

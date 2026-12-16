@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -22,8 +23,8 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Dp
@@ -37,14 +38,14 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.KnownAgentAccounts
+import dev.ipf.whitenoise.android.state.SettingSource
+import dev.ipf.whitenoise.android.state.WIDE_GROUP_MESSAGES
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.WideGroupMessagesOverride
 import dev.ipf.whitenoise.android.state.hidesTranscriptSenderAvatars
-import dev.ipf.whitenoise.android.state.updateWideGroupMessagesGlobalDefault
-import dev.ipf.whitenoise.android.state.updateWideGroupMessagesOverrideInGroup
-import dev.ipf.whitenoise.android.state.wideGroupMessagesGlobalDefault
+import dev.ipf.whitenoise.android.state.settingForDevice
+import dev.ipf.whitenoise.android.state.wideGroupMessagesForAccount
+import dev.ipf.whitenoise.android.state.wideGroupMessagesForChat
 import dev.ipf.whitenoise.android.state.wideGroupMessagesInGroup
-import dev.ipf.whitenoise.android.state.wideGroupMessagesOverrideInGroup
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
@@ -54,9 +55,11 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.SENDER_INLINE_PHOTO_T
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleColumnTestTag
 import dev.ipf.whitenoise.android.ui.conversation.messages.wideBubbleSenderPhoto
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
-import dev.ipf.whitenoise.android.ui.group.WIDE_GROUP_MESSAGES_CHAT_ROW_TAG
+import dev.ipf.whitenoise.android.ui.group.chatSettingRowTag
+import dev.ipf.whitenoise.android.ui.settings.ChatDefaultsScreen
 import dev.ipf.whitenoise.android.ui.settings.ChatsScreen
 import dev.ipf.whitenoise.android.ui.settings.SettingsSearchEligibility
+import dev.ipf.whitenoise.android.ui.settings.chatDefaultsRowTag
 import dev.ipf.whitenoise.android.ui.settings.prepareSettingsSearch
 import dev.ipf.whitenoise.android.ui.settings.searchSettings
 import dev.ipf.whitenoise.android.ui.settings.settingsSearchCatalog
@@ -74,6 +77,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
 
 /** End-to-end UI, settings search, per-group override, and bubble geometry tests for Wide group messages. */
 @RunWith(RobolectricTestRunner::class)
@@ -84,8 +88,8 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
     /** Restores the shared poll state so later tests start from the default layout. */
     @After
     fun releaseController() {
-        pollState.updateWideGroupMessagesGlobalDefault(false)
-        pollState.updateWideGroupMessagesOverrideInGroup(pollController.group.groupIdHex, null)
+        pollState.saveWideDevice(null)
+        pollState.saveWideChat(pollController.group.groupIdHex, null)
         pollController.onCleared()
     }
 
@@ -104,9 +108,10 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
             WhiteNoiseTheme { ChatsScreen(appState, onBack = {}, onOpenDetail = {}) }
         }
         composeRule.onNodeWithTag("settings.chats.wide_group_messages").assertIsOff().performClick()
-        composeRule.runOnIdle { assertTrue(appState.wideGroupMessagesGlobalDefault) }
+        awaitWrite { appState.settingForDevice(WIDE_GROUP_MESSAGES.key).value }
         composeRule.onNodeWithTag("settings.chats.wide_group_messages").assertIsOn().performClick()
-        composeRule.runOnIdle { assertFalse(appState.wideGroupMessagesGlobalDefault) }
+        awaitWrite { !appState.settingForDevice(WIDE_GROUP_MESSAGES.key).value }
+        composeRule.onNodeWithTag("settings.chats.wide_group_messages").assertIsOff()
 
         val eligibility =
             SettingsSearchEligibility(
@@ -122,9 +127,10 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
                 searchSettings(documents, query).any { it.entry.id == "Chats.wide_group_messages" },
             )
         }
+        assertTrue(searchSettings(documents, "wide group").any { it.entry.id == "ChatDefaults.wide_group_messages" })
     }
 
-    /** The per-group picker writes an Off override over a global On, and Use default clears it again. */
+    /** The chat picker writes an Off over a device On, shows where each value comes from, and Default clears it. */
     @Test
     fun perGroupPickerOverridesGlobalAndIsHiddenForDms() {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -142,7 +148,7 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
                 activeAccountRef = "account-a",
                 profileReader = { null },
             )
-        appState.updateWideGroupMessagesGlobalDefault(true)
+        appState.saveWideDevice(true)
         val groupController =
             ConversationController(
                 appState = appState,
@@ -159,29 +165,28 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
             )
         composeRule.setContent {
             WhiteNoiseTheme {
-                GroupDetailsScreen(
-                    appState = appState,
-                    controller = groupController,
-                    onBack = {},
-                    onLeft = {},
-                )
+                GroupDetailsScreen(appState = appState, controller = groupController, onBack = {}, onLeft = {})
             }
         }
         composeRule.onNodeWithTag("chat_info.chat_settings").performScrollTo().performClick()
-        composeRule.onNodeWithTag(WIDE_GROUP_MESSAGES_CHAT_ROW_TAG).assertExists()
-        composeRule.onNodeWithText("Use default (On)").assertExists()
-        composeRule.onNodeWithTag(WIDE_GROUP_MESSAGES_CHAT_ROW_TAG).performClick()
+        val row = chatSettingRowTag(WIDE_GROUP_MESSAGES)
+        composeRule.onNodeWithTag(row).assert(hasText("On")).assert(hasContentDescription("From device"))
+        composeRule.onNodeWithTag(row).performClick()
+        composeRule
+            .onNode(hasText("Default · On") and hasAnyAncestor(isDialog()))
+            .assert(hasContentDescription("Default · On, From device"))
         composeRule.onNode(hasText("Off") and hasAnyAncestor(isDialog())).performClick()
-        composeRule.runOnIdle {
-            assertEquals(WideGroupMessagesOverride.OFF, appState.wideGroupMessagesOverrideInGroup("group-wide"))
-            assertFalse(appState.wideGroupMessagesInGroup("group-wide"))
+        awaitWrite {
+            appState.wideGroupMessagesForChat("group-wide").explicitValue == false
         }
-        composeRule.onNodeWithTag(WIDE_GROUP_MESSAGES_CHAT_ROW_TAG).performClick()
-        composeRule.onNode(hasText("Use default (On)") and hasAnyAncestor(isDialog())).performClick()
-        composeRule.runOnIdle {
-            assertNull(appState.wideGroupMessagesOverrideInGroup("group-wide"))
-            assertTrue(appState.wideGroupMessagesInGroup("group-wide"))
+        assertFalse(appState.wideGroupMessagesInGroup("group-wide"))
+        composeRule.onNodeWithTag(row).assert(hasText("Off")).assert(hasContentDescription("This chat"))
+        composeRule.onNodeWithTag(row).performClick()
+        composeRule.onNode(hasText("Default · On") and hasAnyAncestor(isDialog())).performClick()
+        awaitWrite {
+            appState.wideGroupMessagesForChat("group-wide").explicitValue == null
         }
+        assertTrue(appState.wideGroupMessagesInGroup("group-wide"))
         groupController.onCleared()
     }
 
@@ -226,7 +231,7 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
             }
         }
         composeRule.onNodeWithTag("chat_info.chat_settings").performScrollTo().performClick()
-        composeRule.onNodeWithTag(WIDE_GROUP_MESSAGES_CHAT_ROW_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(chatSettingRowTag(WIDE_GROUP_MESSAGES)).assertDoesNotExist()
         dmController.onCleared()
     }
 
@@ -254,7 +259,7 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
         val standardHeader = senderHeaderBounds()
 
         // Enable globally -> incoming bubble moves left and gets wider; sender name remains visible.
-        composeRule.runOnIdle { pollState.updateWideGroupMessagesGlobalDefault(true) }
+        composeRule.runOnIdle { pollState.saveWideDevice(true) }
         composeRule.waitForIdle()
         val wideBounds = composeRule.onNodeWithTag(bubbleTag, useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertTrue(
@@ -278,9 +283,7 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
         )
 
         // Override this specific group back to Off -> standard layout with avatar gutter returns.
-        composeRule.runOnIdle {
-            pollState.updateWideGroupMessagesOverrideInGroup(groupId, WideGroupMessagesOverride.OFF)
-        }
+        composeRule.runOnIdle { pollState.saveWideChat(groupId, false) }
         composeRule.waitForIdle()
         val overriddenOffBounds =
             composeRule.onNodeWithTag(bubbleTag, useUnmergedTree = true).getUnclippedBoundsInRoot()
@@ -315,14 +318,11 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
             )
         try {
             assertNull(wideBubbleSenderPhoto(groupController, pollState, incomingSender, mine = false))
-            pollState.updateWideGroupMessagesGlobalDefault(true)
+            pollState.saveWideDevice(true)
             assertNotNull(wideBubbleSenderPhoto(groupController, pollState, incomingSender, mine = false))
             assertNull(wideBubbleSenderPhoto(groupController, pollState, incomingSender, mine = true))
             assertNull(wideBubbleSenderPhoto(dmController, pollState, incomingSender, mine = false))
-            pollState.updateWideGroupMessagesOverrideInGroup(
-                groupController.group.groupIdHex,
-                WideGroupMessagesOverride.OFF,
-            )
+            pollState.saveWideChat(groupController.group.groupIdHex, false)
             assertNull(wideBubbleSenderPhoto(groupController, pollState, incomingSender, mine = false))
         } finally {
             groupController.onCleared()
@@ -497,16 +497,8 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
                 activeAccountRef = "account-a",
                 profileReader = { null },
             )
-        appState.updateWideGroupMessagesOverrideInGroup(
-            "group-shared",
-            WideGroupMessagesOverride.OFF,
-            accountRef = "account-a",
-        )
-        appState.updateWideGroupMessagesOverrideInGroup(
-            "group-shared",
-            WideGroupMessagesOverride.ON,
-            accountRef = "account-b",
-        )
+        appState.saveWideChat("group-shared", false, accountRef = "account-a")
+        appState.saveWideChat("group-shared", true, accountRef = "account-b")
         val inactiveAccountController =
             ConversationController(
                 appState = appState,
@@ -526,5 +518,57 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
         } finally {
             inactiveAccountController.onCleared()
         }
+    }
+
+    /** The account picker sets a default its chats inherit, leaving another account and explicit chats alone. */
+    @Test
+    fun accountDefaultFlowsIntoItsChatsOnly() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val appState =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore(UiOtherFixtures.NoDrafts),
+                accountIdHexResolver = { if (it == "account-b") "self-b" else "self-a" },
+                accounts =
+                    listOf(
+                        UiOtherFixtures.account("account-a", "self-a"),
+                        UiOtherFixtures.account("account-b", "self-b"),
+                    ),
+                activeAccountRef = "account-a",
+                profileReader = { null },
+            )
+        appState.saveWideChat("group-off", false)
+        composeRule.setContent {
+            WhiteNoiseTheme { ChatDefaultsScreen(appState, onBack = {}) }
+        }
+        composeRule.onNodeWithContentDescription("Customized in 1 chat").assertExists()
+        composeRule.onNodeWithTag(chatDefaultsRowTag(WIDE_GROUP_MESSAGES)).performClick()
+        composeRule.onNode(hasText("Default · Off") and hasAnyAncestor(isDialog())).assertExists()
+        composeRule.onNode(hasText("On") and hasAnyAncestor(isDialog())).performClick()
+        awaitWrite {
+            appState.wideGroupMessagesForAccount("account-a")?.explicitValue == true
+        }
+
+        val inherited = appState.wideGroupMessagesForChat("group-new")
+        assertEquals(true, inherited.value)
+        assertEquals(SettingSource.Account, inherited.source)
+        assertFalse(appState.wideGroupMessagesInGroup("group-off"))
+        assertFalse(appState.wideGroupMessagesInGroup("group-new", accountRef = "account-b"))
+        assertNull(appState.wideGroupMessagesForAccount("account-b")?.explicitValue)
+    }
+
+    /**
+     * Waits for a settings save to commit. A save resumes on Main between its commits, and Robolectric's paused main
+     * looper only runs while idled, so each check idles it first.
+     */
+    private fun awaitWrite(committed: () -> Boolean) {
+        composeRule.waitUntil(WRITE_TIMEOUT_MS) {
+            ShadowLooper.idleMainLooper()
+            committed()
+        }
+    }
+
+    private companion object {
+        const val WRITE_TIMEOUT_MS = 5_000L
     }
 }

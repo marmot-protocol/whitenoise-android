@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.settings
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.SCOPED_SETTINGS
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -95,6 +96,7 @@ class SettingsSearchCatalogTest {
                     entry.id.startsWith("Data.download.") ||
                         entry.id.startsWith("Gestures.") ||
                         entry.id.startsWith("ChatHeader.") ||
+                        (entry.id.startsWith("ChatDefaults.") && SCOPED_SETTINGS.any { it.key.id == row }) ||
                         SettingsHomeRow.entries.any { it.name == row }
                 assertTrue("${entry.id}: invalid row $row", literal || generated)
             }

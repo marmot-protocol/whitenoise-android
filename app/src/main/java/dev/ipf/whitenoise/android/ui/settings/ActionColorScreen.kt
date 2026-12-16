@@ -160,7 +160,10 @@ private fun ActionColorEditor(
     }
 }
 
-/** Shared colour editor frame: sticky preview header, bottom Save bar, and caller-provided picker sections. */
+/**
+ * Shared colour editor frame: sticky preview header, bottom Save bar, and caller-provided picker sections.
+ * [leading] items sit above the preview.
+ */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun ColorEditorScaffold(
@@ -171,11 +174,14 @@ internal fun ColorEditorScaffold(
     onSave: () -> Unit,
     onBack: () -> Unit,
     preview: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    leading: LazyListScope.() -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
     SettingsScaffold(
         title = stringResource(titleRes),
         onBack = onBack,
+        modifier = modifier,
         bottomBar = {
             SettingsBottomAction {
                 WhiteNoiseButton(
@@ -191,6 +197,7 @@ internal fun ColorEditorScaffold(
         },
     ) {
         SettingsList {
+            leading()
             stickyHeader {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     SettingsGroup { row("preview") { context -> SettingsGroupPanel(context) { preview() } } }

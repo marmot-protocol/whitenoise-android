@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_defaults">Keskustelujen oletukset</string>
+    <string name="scoped_setting_save_failed">Asetusta ei voitu tallentaa. Yritä uudelleen.</string>
+    <plurals name="setting_customized_in_chats">
+        <item quantity="one">Mukautettu %1$d keskustelussa</item>
+        <item quantity="other">Mukautettu %1$d keskustelussa</item>
+    </plurals>
+    <string name="setting_on">Päällä</string>
+    <string name="setting_off">Pois</string>
+    <string name="setting_default_value">Oletus · %1$s</string>
+    <string name="setting_from_device">Laitteelta</string>
+    <string name="setting_from_account">Tililtä</string>
+    <string name="setting_this_chat">Tämä keskustelu</string>
+</resources>

@@ -4,22 +4,22 @@
   "categories": {
     "composable_surfaces": [
       {
-        "surface": "TranslationChatSettingsDialog",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
-        "anchor": "fun TranslationChatSettingsDialog(",
-        "test_ids": [
-          "SET-033",
-          "SET-036"
-        ]
-      },
-      {
         "surface": "TranslationGlobalSettingsContent",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
         "anchor": "fun TranslationGlobalSettingsContent(",
         "test_ids": [
           "SET-033",
           "SET-036",
-          "SET-072"
+          "SET-072",
+          "SET-103"
+        ]
+      },
+      {
+        "surface": "TranslationChatSettingsFooter",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
+        "anchor": "fun TranslationChatSettingsFooter(",
+        "test_ids": [
+          "SET-103"
         ]
       },
       {
@@ -33,19 +33,12 @@
         ]
       },
       {
-        "surface": "R.string.close",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
-        "anchor": "R.string.close",
-        "test_ids": [
-          "SET-033"
-        ]
-      },
-      {
         "surface": "R.string.translation_automatic",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
         "anchor": "R.string.translation_automatic",
         "test_ids": [
-          "SET-033"
+          "SET-033",
+          "SET-103"
         ]
       },
       {
@@ -57,44 +50,13 @@
         ]
       },
       {
-        "surface": "R.string.translation_inherit",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
-        "anchor": "R.string.translation_inherit",
-        "test_ids": [
-          "SET-033"
-        ]
-      },
-      {
-        "surface": "R.string.translation_inherit_language",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
-        "anchor": "R.string.translation_inherit_language",
-        "test_ids": [
-          "SET-033"
-        ]
-      },
-      {
-        "surface": "R.string.translation_off",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
-        "anchor": "R.string.translation_off",
-        "test_ids": [
-          "SET-033"
-        ]
-      },
-      {
-        "surface": "R.string.translation_on",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
-        "anchor": "R.string.translation_on",
-        "test_ids": [
-          "SET-033"
-        ]
-      },
-      {
         "surface": "R.string.translation_target_language",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
         "anchor": "R.string.translation_target_language",
         "test_ids": [
           "SET-033",
-          "SET-036"
+          "SET-036",
+          "SET-103"
         ]
       },
       {
@@ -102,7 +64,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
         "anchor": "R.string.translation_privacy_warning",
         "test_ids": [
-          "SET-033"
+          "SET-033",
+          "SET-103"
         ]
       },
       {
@@ -111,25 +74,6 @@
         "anchor": "testTag(\"translation.automatic\")",
         "test_ids": [
           "SET-033"
-        ]
-      },
-      {
-        "surface": "TranslationOverrideOptions",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
-        "anchor": "private fun TranslationOverrideOptions(",
-        "test_ids": [
-          "SET-033",
-          "SET-072"
-        ]
-      },
-      {
-        "surface": "TranslationChatTargetControls",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
-        "anchor": "private fun TranslationChatTargetControls(",
-        "test_ids": [
-          "SET-033",
-          "SET-036",
-          "SET-072"
         ]
       },
       {

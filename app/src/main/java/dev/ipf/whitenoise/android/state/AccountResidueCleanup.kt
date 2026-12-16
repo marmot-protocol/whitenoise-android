@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.ui.common.clearOwnedSensitiveClipboard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** Clears process-wide image and web image-search caches at account boundaries. */
@@ -32,7 +33,7 @@ internal suspend fun WhiteNoiseAppState.clearSignedOutAccountResidue(accountRef:
 
 /**
  * Sign Out & Wipe: after the account's notification channels are deleted, clears any owned sensitive clipboard, drops
- * its kept-unlinked safety marker, per-chat choices, notification routing, queued attachment transfers and notification
+ * its kept-unlinked safety marker, notification routing, queued attachment transfers and notification
  * actions, and staged diagnostic exports, then prunes finished work so no cancelled row keeps the account's
  * identifiers. One failing store never stops the others.
  */
@@ -69,6 +70,22 @@ internal suspend fun WhiteNoiseAppState.clearWipedAccountResidue(
     return editorCleanup.failure
 }
 
+/**
+ * Clears a confirmed wipe's settings after earlier saves finish. Retire the separate auto-read file's choices before
+ * clearing the departing account's import marker, so nothing can reimport them.
+ */
+internal suspend fun WhiteNoiseAppState.removeWipedScopedSettings(
+    account: String,
+    shareAccount: String?,
+): Result<Unit> =
+    scopedSettings.saveOrder.withLock {
+        val match = AccountResidueMatch.departing(account, shareAccount)
+        runCatchingCancellable {
+            removeWipedLegacyAutoRead(match)
+            removeScopedSettings(match).getOrThrow()
+        }
+    }
+
 /** Replays per-account cleanup for a successful, still-current native inventory, keeping signed-out accounts. */
 internal fun WhiteNoiseAppState.scheduleAccountResidueReconciliation(
     accounts: List<AccountSummaryFfi>,
@@ -76,12 +93,17 @@ internal fun WhiteNoiseAppState.scheduleAccountResidueReconciliation(
 ) {
     scheduleDisplayAvatarAccountReconciliation(accounts, accountListToken)
     retryAccountWipeCleanup(accounts, accountListToken)
+    scheduleScopedSettingsMigration(accounts, accountListToken)
     val absent = AccountResidueMatch.absentFrom(accounts)
     mutationsScope.launch(Dispatchers.IO) {
         accountResidueStores().forEach { store ->
             attemptResidueCleanup("account choice retention") {
                 accountListLifetime.runIfCurrent(accountListToken) { store.removeAccounts(absent) }
             }
+        }
+        // Outside runIfCurrent: holding its monitor while waiting for the commit lock could deadlock Main.
+        attemptResidueCleanup("scoped settings retention") {
+            removeScopedSettings(absent) { accountListLifetime.isCurrent(accountListToken) }.getOrThrow()
         }
         // Routing keys are one-way digests of account and chat, so only an empty device can clear them wholesale.
         if (accounts.isEmpty()) {

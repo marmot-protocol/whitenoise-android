@@ -7,15 +7,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,13 +20,10 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.ui.common.DialogToggleControl
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDialogChoiceRow
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDialogToggleRow
-import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.SettingScope
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.settings.SettingsExplainer
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
@@ -108,15 +100,14 @@ internal fun TranslationLanguagePicker(
 }
 
 /**
- * Global automatic translation as settings rows: the provider disclosure, then one group with the
+ * The device's automatic translation as settings rows: the provider disclosure, then one group with the
  * automatic switch and a target-language link whose value names the current target. The link is the
- * [TranslationLanguagePicker]'s trigger and opens the language catalog page, while the chat dialog keeps the sheet.
- * Recovery for an unusable target and the engine action follow the group.
+ * [TranslationLanguagePicker]'s trigger and opens the language catalog page. Accounts and chats without their own
+ * choice follow these. Recovery for an unusable target and the engine action follow the group.
  */
 @Composable
-internal fun TranslationGlobalSettingsContent(preferences: TranslationPreferences) {
-    val revision by preferences.changes.collectAsState()
-    val choice = remember(revision) { preferences.global() }
+internal fun TranslationGlobalSettingsContent(appState: WhiteNoiseAppState) {
+    val choice = appState.translationSettings(SettingScope.Device).choice
     val context = LocalContext.current
     val targetTitle = stringResource(R.string.translation_target_language)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
@@ -127,7 +118,7 @@ internal fun TranslationGlobalSettingsContent(preferences: TranslationPreference
                     context = rowContext,
                     title = stringResource(R.string.translation_automatic),
                     checked = choice.enabled,
-                    onCheckedChange = { preferences.setGlobal(it, choice.target) },
+                    onCheckedChange = { appState.updateTranslationEnabled(SettingScope.Device, it) },
                     modifier = Modifier.testTag("translation.automatic"),
                     leading = { SettingsLeadingIcon(R.drawable.ic_translate) },
                 )
@@ -136,7 +127,7 @@ internal fun TranslationGlobalSettingsContent(preferences: TranslationPreference
                 TranslationLanguagePicker(
                     title = targetTitle,
                     selected = choice.target.orEmpty(),
-                    onSelected = { preferences.setGlobal(choice.enabled, it) },
+                    onSelected = { appState.updateTranslationTarget(SettingScope.Device, it) },
                     asPage = true,
                 ) { label, open ->
                     SettingsLink(
@@ -159,99 +150,25 @@ internal fun TranslationGlobalSettingsContent(preferences: TranslationPreference
     }
 }
 
-/** One chat's automatic mode and target, scoped to the owning account and dismissed once it is stale. */
+/**
+ * Below a chat's settings rows: the device screen's recovery when the chat's target left the catalog, and the
+ * Offline Translator action. Nothing shows before the chat's account loads.
+ */
 @Composable
-internal fun TranslationChatSettingsDialog(
-    account: String,
-    group: String,
-    onDismiss: () -> Unit,
-    ownerCurrent: () -> Boolean = { true },
+internal fun TranslationChatSettingsFooter(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
 ) {
-    if (!ownerCurrent()) {
-        LaunchedEffect(Unit) { onDismiss() }
-        return
-    }
-    val preferences = rememberTranslationPreferences()
-    val revision by preferences.changes.collectAsState()
-    val currentOverride = remember(revision) { preferences.override(account, group) }
-    val effectiveTarget = remember(revision) { preferences.effective(account, group).target }
+    val scope = appState.translationScope(controller.boundAccountRef, controller.group.groupIdHex) ?: return
+    val target = appState.translationSettings(scope).choice.target
     val context = LocalContext.current
-    WhiteNoiseAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.translation_automatic)) },
-        text = {
-            Column(
-                modifier = Modifier.fadingVerticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(stringResource(R.string.translation_privacy_warning))
-                TranslationOverrideOptions(currentOverride) { preferences.setOverride(account, group, it) }
-                TranslationChatTargetControls(preferences, account, group)
-                if (effectiveTarget == null) TranslationTargetRecovery()
-                OfflineTranslatorEngineAction(onOpen = { openOfflineTranslator(context) })
-            }
-        },
-        confirmButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.close)) } },
-    )
-}
-
-/**
- * Inherit, On and Off for one chat as one group of the shared dialog radio rows, stacked flush as in a choice
- * dialog; changing the mode never touches the chat's target language.
- */
-@Composable
-private fun TranslationOverrideOptions(
-    selected: TranslationOverride,
-    onSelected: (TranslationOverride) -> Unit,
-) {
-    Column(Modifier.fillMaxWidth().selectableGroup()) {
-        TranslationOverride.entries.forEach { option ->
-            val label =
-                when (option) {
-                    TranslationOverride.INHERIT -> R.string.translation_inherit
-                    TranslationOverride.ON -> R.string.translation_on
-                    TranslationOverride.OFF -> R.string.translation_off
-                }
-            WhiteNoiseDialogChoiceRow(
-                title = stringResource(label),
-                selected = selected == option,
-                onClick = { onSelected(option) },
-            )
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
+        if (target == null) {
+            TranslationTargetRecovery(Modifier.padding(horizontal = WhiteNoiseSpacing.SettingsSectionInset))
         }
-    }
-}
-
-/**
- * The chat target: inherited, a catalog override, or a saved code that needs a new choice. Leaving inherit
- * starts from a usable global target, and otherwise saves nothing until a language is chosen. A change to the
- * saved target, from this dialog or elsewhere, reloads it so the checkbox and picker match storage, while an
- * unrelated preference change, such as the chat's mode, keeps a choice that is still pending. The inherit choice is
- * the shared dialog check row.
- */
-@Composable
-private fun TranslationChatTargetControls(
-    preferences: TranslationPreferences,
-    account: String,
-    group: String,
-) {
-    val revision by preferences.changes.collectAsState()
-    val savedTarget = remember(revision, account, group) { preferences.targetOverride(account, group) }
-    var targetOverride by remember(account, group, savedTarget) { mutableStateOf(savedTarget) }
-    WhiteNoiseDialogToggleRow(
-        title = stringResource(R.string.translation_inherit_language),
-        checked = targetOverride == null,
-        onCheckedChange = { inherit ->
-            val start = if (inherit) null else preferences.global().target
-            targetOverride = if (inherit) null else start.orEmpty()
-            if (inherit || start != null) preferences.setTargetOverride(account, group, start)
-        },
-        control = DialogToggleControl.Checkbox,
-    )
-    targetOverride?.let { target ->
-        TranslationLanguagePicker(stringResource(R.string.translation_target_language), target, {
-            targetOverride = it
-            preferences.setTargetOverride(account, group, it)
-        })
+        Box(Modifier.padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)) {
+            OfflineTranslatorEngineAction(onOpen = { openOfflineTranslator(context) })
+        }
     }
 }
 

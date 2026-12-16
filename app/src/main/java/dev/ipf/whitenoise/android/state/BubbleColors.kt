@@ -88,6 +88,12 @@ internal data class ActionColorArgb(
     val content: Long,
 )
 
+/** The cache key of one account's action colour in one theme. */
+internal data class AccountActionColorSlot(
+    val accountRef: String,
+    val theme: BubbleTheme,
+)
+
 internal fun resolveActionColorArgb(
     customArgb: Long?,
     defaultContainerArgb: Long,
@@ -120,189 +126,6 @@ internal fun readableBlueFreeTextArgb(backgroundArgb: Long): Long? {
         else -> null
     }
 }
-
-/** Local-only appearance preferences. Chat keys are account-scoped so two local
- * identities can style the same Marmot group independently. */
-internal object BubbleColorPreferences {
-    internal const val GLOBAL_PREFIX = "bubble_color_global:"
-    internal const val CHAT_PREFIX = "bubble_color_chat:"
-
-    fun readLegacyGlobalColor(
-        preferences: SharedPreferences,
-        theme: BubbleTheme,
-        side: BubbleSide,
-    ): Long? = readOpaqueArgb(preferences, legacyGlobalKey(theme, side))
-
-    fun writeLegacyGlobalColor(
-        preferences: SharedPreferences,
-        theme: BubbleTheme,
-        side: BubbleSide,
-        argb: Long?,
-    ) {
-        writeOpaqueArgb(preferences, legacyGlobalKey(theme, side), argb)
-    }
-
-    fun readGlobalColor(
-        preferences: SharedPreferences,
-        accountRef: String?,
-        theme: BubbleTheme,
-        side: BubbleSide,
-    ): Long? = globalKey(accountRef, theme, side)?.let { readOpaqueArgb(preferences, it) }
-
-    fun writeGlobalColor(
-        preferences: SharedPreferences,
-        accountRef: String?,
-        theme: BubbleTheme,
-        side: BubbleSide,
-        argb: Long?,
-    ) {
-        val key = globalKey(accountRef, theme, side) ?: return
-        writeOpaqueArgb(preferences, key, argb)
-    }
-
-    fun readChatColor(
-        preferences: SharedPreferences,
-        accountRef: String?,
-        groupIdHex: String,
-        side: BubbleSide,
-    ): Long? = chatKey(accountRef, groupIdHex, side)?.let { readOpaqueArgb(preferences, it) }
-
-    fun writeChatColor(
-        preferences: SharedPreferences,
-        accountRef: String?,
-        groupIdHex: String,
-        side: BubbleSide,
-        argb: Long?,
-    ) {
-        val key = chatKey(accountRef, groupIdHex, side) ?: return
-        writeOpaqueArgb(preferences, key, argb)
-    }
-
-    internal fun chatKey(
-        accountRef: String?,
-        groupIdHex: String,
-        side: BubbleSide,
-    ): String? {
-        val account = accountRef?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val group =
-            groupIdHex
-                .trim()
-                .lowercase(Locale.ROOT)
-                .takeIf { it.isNotEmpty() } ?: return null
-        return "$CHAT_PREFIX$account:$group:${side.preferenceSuffix}"
-    }
-
-    internal fun chatGroupIds(
-        preferences: SharedPreferences,
-        accountRef: String?,
-    ): Set<String> {
-        val account = accountRef?.trim()?.takeIf { it.isNotEmpty() } ?: return emptySet()
-        val prefix = "$CHAT_PREFIX$account:"
-        return preferences.all.keys
-            .filter { it.startsWith(prefix) }
-            .mapNotNullTo(mutableSetOf()) { key ->
-                key
-                    .removePrefix(prefix)
-                    .substringBeforeLast(':', "")
-                    .trim()
-                    .lowercase(Locale.ROOT)
-                    .takeIf(String::isNotEmpty)
-            }
-    }
-
-    internal fun legacyGlobalKey(
-        theme: BubbleTheme,
-        side: BubbleSide,
-    ): String = "$GLOBAL_PREFIX${theme.preferenceSuffix}:${side.preferenceSuffix}"
-
-    internal fun globalKey(
-        accountRef: String?,
-        theme: BubbleTheme,
-        side: BubbleSide,
-    ): String? {
-        val account = accountRef?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        return "$GLOBAL_PREFIX$account:${theme.preferenceSuffix}:${side.preferenceSuffix}"
-    }
-
-    private fun readOpaqueArgb(
-        preferences: SharedPreferences,
-        key: String,
-    ): Long? =
-        if (preferences.contains(key)) {
-            normalizeOpaqueArgb(preferences.getLong(key, 0L))
-        } else {
-            null
-        }
-
-    private fun writeOpaqueArgb(
-        preferences: SharedPreferences,
-        key: String,
-        argb: Long?,
-    ) {
-        val normalized = normalizeOpaqueArgb(argb)
-        preferences
-            .edit()
-            .apply {
-                if (normalized == null) remove(key) else putLong(key, normalized)
-            }.apply()
-    }
-
-    private val BubbleTheme.preferenceSuffix: String
-        get() = name.lowercase(Locale.ROOT)
-
-    private val BubbleSide.preferenceSuffix: String
-        get() = name.lowercase(Locale.ROOT)
-}
-
-internal object LegacyBubbleColorMigration {
-    fun migrate(
-        preferences: SharedPreferences,
-        accountRefs: Collection<String>,
-    ): Boolean {
-        val accounts =
-            accountRefs
-                .map(String::trim)
-                .filter(String::isNotEmpty)
-                .distinct()
-        val editor = preferences.edit()
-        var hasLegacyValues = false
-
-        for (theme in BubbleTheme.entries) {
-            for (side in BubbleSide.entries) {
-                val legacyKey = BubbleColorPreferences.legacyGlobalKey(theme, side)
-                if (!preferences.contains(legacyKey)) continue
-                hasLegacyValues = true
-                BubbleColorPreferences
-                    .readLegacyGlobalColor(preferences, theme, side)
-                    ?.let { copyToAccounts(preferences, editor, accounts, theme, side, it) }
-                editor.remove(legacyKey)
-            }
-        }
-        return hasLegacyValues && editor.commit()
-    }
-
-    private fun copyToAccounts(
-        preferences: SharedPreferences,
-        editor: SharedPreferences.Editor,
-        accounts: List<String>,
-        theme: BubbleTheme,
-        side: BubbleSide,
-        legacyColor: Long,
-    ) {
-        for (account in accounts) {
-            val key = checkNotNull(BubbleColorPreferences.globalKey(account, theme, side))
-            if (!preferences.contains(key)) {
-                editor.putLong(key, legacyColor)
-            }
-        }
-    }
-}
-
-internal fun resolveBubbleColorArgb(
-    chatOverrideArgb: Long?,
-    globalOverrideArgb: Long?,
-    defaultArgb: Long,
-): Long = chatOverrideArgb ?: globalOverrideArgb ?: defaultArgb
 
 internal fun parseOpaqueColorHex(input: String): Long? {
     val rgb = input.trim().removePrefix("#")
@@ -379,6 +202,9 @@ internal fun contrastRatio(
     val darker = min(relativeLuminance(foreground), relativeLuminance(background))
     return (lighter + 0.05) / (darker + 0.05)
 }
+
+/** True when [argb] is a fully opaque colour in the 32-bit ARGB range. */
+internal fun isOpaqueArgb(argb: Long): Boolean = normalizeOpaqueArgb(argb) != null
 
 private fun normalizeOpaqueArgb(argb: Long?): Long? =
     argb?.takeIf {

@@ -48,9 +48,10 @@ class ActionColorSurfaceCoverageTest {
     @Test fun colorPickerDraftStateIsScopedToTheActiveAccount() {
         val bubbleColors = source("settings/ChatBubbleColorsScreen.kt")
         val actionColor = source("settings/ActionColorScreen.kt")
-        assertTrue(
-            "Bubble editor drafts must restart per account, chat and theme",
-            "key(accountScope, groupIdHex, bubbleTheme, initial, inherited)" in bubbleColors,
+        assertEquals(
+            "Bubble editor drafts must restart per theme and per level's stored and inherited colours",
+            6,
+            Regex("""rememberSaveable\(theme, initial, parent\)""").findAll(bubbleColors).count(),
         )
         assertTrue(
             "Action colour drafts must restart per account and theme",
