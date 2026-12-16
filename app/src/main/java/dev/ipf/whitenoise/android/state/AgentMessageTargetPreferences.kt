@@ -139,7 +139,8 @@ private fun hiddenAgentTargets(
 ): Set<String> =
     raw.keys.filterTo(mutableSetOf()) { stored ->
         val chat = agentTargetScope(stored, owners) ?: return@filterTo false
-        val toolbar = resolveSetting(COMPOSER_TOOLBAR_SETTING, chat) { explicitIn(toolbarSnapshot, COMPOSER_TOOLBAR_SETTING, it) }
+        val toolbar =
+            resolveSetting(COMPOSER_TOOLBAR_SETTING, chat) { explicitIn(toolbarSnapshot, COMPOSER_TOOLBAR_SETTING, it) }
         ComposerShortcut.Agent !in toolbar.value.displayedShortcuts
     }
 

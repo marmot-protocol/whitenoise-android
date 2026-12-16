@@ -36,7 +36,8 @@ class ComposerToolbarLevelPageTest {
         var explicit by mutableStateOf<ComposerToolbarSettings?>(ComposerToolbarSettings(listOf(ComposerShortcut.More)))
         val saves = mutableListOf<ComposerToolbarSettings?>()
         rule.setUiOtherContent {
-            ComposerToolbarLevelPage(ScopedSettingEditRequest(explicit, factory, onDismiss = {}, onSelect = { saves += it }))
+            val request = ScopedSettingEditRequest(explicit, factory, onDismiss = {}, onSelect = { saves += it })
+            ComposerToolbarLevelPage(request)
         }
 
         rule.runOnIdle { explicit = camera }

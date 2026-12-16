@@ -74,7 +74,10 @@ internal fun WhiteNoiseAppState.sendAgentAddressedCaption(
     }
 }
 
-/** The saved Agent target [controller]'s chat addresses, or null when its toolbar hides Agent or the target is not eligible. */
+/**
+ * The saved Agent target [controller]'s chat addresses, or null when its toolbar hides Agent or the target is not
+ * eligible.
+ */
 private fun WhiteNoiseAppState.currentControllerTargetHex(controller: ConversationController): String? =
     eligibleControllerTargetHex(
         controller = controller,

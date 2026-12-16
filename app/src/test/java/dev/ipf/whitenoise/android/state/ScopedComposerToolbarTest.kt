@@ -40,7 +40,8 @@ class ScopedComposerToolbarTest {
         runBlocking {
             val stored = """{"version":1,"shortcuts":["more","camera","emoji"],"layout":"always_expanded"}"""
             val expected = ComposerToolbarSettings.decode(stored)
-            val canonicalKey = checkNotNull(ScopedPreferenceKey.encode(SettingScope.Device, COMPOSER_TOOLBAR_SETTING.id))
+            val canonicalKey =
+                checkNotNull(ScopedPreferenceKey.encode(SettingScope.Device, COMPOSER_TOOLBAR_SETTING.id))
             preferences.edit().putString(LEGACY, stored).commit()
             val state = appState()
 
@@ -129,7 +130,7 @@ class ScopedComposerToolbarTest {
         assertNull(targets.targetPubkeyHex("account-b", GROUP_1))
     }
 
-    /** A save before the legacy import judges Agent targets by the imported device toolbar the composer already shows. */
+    /** A save before the legacy import judges Agent targets by the device toolbar the composer already shows. */
     @Test
     fun saveBeforeTheImportUsesTheShownDeviceToolbar() {
         preferences.edit().putString(LEGACY, noAgent.encode()).commit()
@@ -167,7 +168,8 @@ class ScopedComposerToolbarTest {
                             /** Commits, then records the toolbar and target as stored. */
                             override fun commit(): Boolean =
                                 delegate.commit().also {
-                                    commits += preferences.getString(toolbarKey, null) to preferences.getString(targetKey, null)
+                                    val toolbar = preferences.getString(toolbarKey, null)
+                                    commits += toolbar to preferences.getString(targetKey, null)
                                 }
                         }
                     }
