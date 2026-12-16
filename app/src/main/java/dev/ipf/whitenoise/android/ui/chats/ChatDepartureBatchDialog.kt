@@ -345,6 +345,7 @@ private suspend fun removeChatDepartureTarget(
             }
     }
 
+/** Show the successor picker and keep the selected member visible through transfer confirmation. */
 @Composable
 @Suppress("FunctionNaming")
 internal fun ChatDepartureSuccessor(
@@ -361,7 +362,8 @@ internal fun ChatDepartureSuccessor(
             description = decision.target.title,
             items =
                 decision.members.map {
-                    WhiteNoisePickerItem(it.memberIdHex, appState.displayName(it.memberIdHex))
+                    val hex = it.memberIdHex
+                    WhiteNoisePickerItem.person(hex, appState.displayName(hex))
                 },
             onSelect = { id -> ui.selected = decision.members.firstOrNull { it.memberIdHex == id } },
             onDismiss = { decision.answer.complete(null) },

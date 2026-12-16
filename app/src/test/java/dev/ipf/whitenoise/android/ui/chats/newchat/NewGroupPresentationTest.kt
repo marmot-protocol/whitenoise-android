@@ -49,7 +49,7 @@ class NewGroupPresentationTest {
     @get:Rule val composeRule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val person =
-        GroupCreationPerson(RecipientSearch.Candidate("b".repeat(64), "Ada", "npub1ada"), "npub1…ada", null)
+        NewMessagePerson(RecipientSearch.Candidate("b".repeat(64), "Ada", "npub1ada"), "npub1…ada", null)
 
     /** The explicit solo action remains reachable with no selected or discovered people. */
     @Test fun emptyPickerOffersSoloCreate() {
@@ -81,7 +81,7 @@ class NewGroupPresentationTest {
 
     /** Selected (N) lists only the picked people, and unchecking one there dispatches the same toggle. */
     @Test fun selectedFilterListsOnlyPickedPeople() {
-        val other = GroupCreationPerson(RecipientSearch.Candidate("c".repeat(64), "Grace", "npub1grace"), null, null)
+        val other = NewMessagePerson(RecipientSearch.Candidate("c".repeat(64), "Grace", "npub1grace"), null, null)
         var toggled: RecipientSearch.Candidate? = null
         picker(listOf(person, other), listOf(person), toggle = { toggled = it })
         composeRule.onNodeWithTag("new_group.person.${other.candidate.accountIdHex}").assertIsDisplayed()
@@ -99,7 +99,7 @@ class NewGroupPresentationTest {
 
     /** Emptying the selection from Selected (N) returns to All for good, so the next pick keeps the whole list. */
     @Test fun emptiedSelectionReturnsToAllForTheNextPick() {
-        val other = GroupCreationPerson(RecipientSearch.Candidate("c".repeat(64), "Grace", "npub1grace"), null, null)
+        val other = NewMessagePerson(RecipientSearch.Candidate("c".repeat(64), "Grace", "npub1grace"), null, null)
         val people = listOf(person, other)
         val selected = mutableStateListOf(person)
         val query = TextFieldState()
@@ -379,8 +379,8 @@ class NewGroupPresentationTest {
 
     /** Renders the production picker with controlled native display-state projections and callback counters. */
     private fun picker(
-        people: List<GroupCreationPerson>,
-        selected: List<GroupCreationPerson>,
+        people: List<NewMessagePerson>,
+        selected: List<NewMessagePerson>,
         incomplete: Boolean = false,
         confirm: () -> Unit = {},
         retry: () -> Unit = {},

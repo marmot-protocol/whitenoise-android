@@ -19,9 +19,9 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import dev.ipf.whitenoise.android.core.RecipientSearch
-import dev.ipf.whitenoise.android.ui.chats.newchat.GroupCreationPerson
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupRecipientActions
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupRecipientContent
+import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessagePerson
 import dev.ipf.whitenoise.android.ui.common.motionBoundsOnScreen
 import dev.ipf.whitenoise.android.ui.onboarding.OnboardingAction
 import dev.ipf.whitenoise.android.ui.profile.AddAccountSheetContent
@@ -43,12 +43,13 @@ import org.robolectric.annotation.GraphicsMode
 class NativeEntryDestinationCompositionTest {
     @get:Rule val rule = createComposeRule()
 
+    /** Both directions measure the group picker and its real recipient rows before moving the outline. */
     @Test fun startGroupMeasuresSearchAndRealPeopleAndMovesEntryAndExitPerimeters() =
         assertEntry(3) {
             NewGroupRecipientContent(
                 TextFieldState(),
                 listOf("Ada", "Lin").mapIndexed { index, name ->
-                    GroupCreationPerson(
+                    NewMessagePerson(
                         RecipientSearch.Candidate(index.toString().repeat(64), name, "npub-$index"),
                         null,
                         null,

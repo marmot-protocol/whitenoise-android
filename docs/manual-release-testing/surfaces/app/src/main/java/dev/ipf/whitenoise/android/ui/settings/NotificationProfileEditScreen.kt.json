@@ -18,7 +18,8 @@
         "anchor": "fun AllowedPeoplePicker(",
         "test_ids": [
           "NTF-049",
-          "NTF-055"
+          "NTF-055",
+          "PRO-014"
         ]
       },
       {
