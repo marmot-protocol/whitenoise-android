@@ -17,7 +17,7 @@
         "anchor": "R.string.key_package_current",
         "test_ids": [
           "ACC-016",
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -25,7 +25,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageRelayHistory.kt",
         "anchor": "R.string.key_package_previous_key",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -42,7 +42,7 @@
         "anchor": "R.string.key_package_relay_history",
         "test_ids": [
           "ACC-016",
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -60,7 +60,7 @@
         "test_ids": [
           "ACC-016",
           "SET-072",
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -70,7 +70,7 @@
         "test_ids": [
           "ACC-016",
           "SET-072",
-          "SET-101"
+          "SET-102"
         ]
       }
     ]

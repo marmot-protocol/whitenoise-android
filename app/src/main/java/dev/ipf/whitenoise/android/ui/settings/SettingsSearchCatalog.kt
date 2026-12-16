@@ -180,10 +180,8 @@ private fun voiceHelpAndNotificationHubEntries(): List<SettingsSearchEntry> {
     )
 }
 
-private fun appearanceAndStorageSearchEntries(): List<SettingsSearchEntry> {
-    val dataSection =
-        CatalogSection("Data", R.string.settings_data_usage, SettingsDetail.Data, itemPrefix = "search.DataUsage.")
-    return CatalogSection("Appearance", R.string.appearance, SettingsDetail.Appearance).entries(
+private fun appearanceAndStorageSearchEntries(): List<SettingsSearchEntry> =
+    CatalogSection("Appearance", R.string.appearance, SettingsDetail.Appearance).entries(
         CatalogRow("action_color", R.string.action_color, "2", nonAmoledRequired = true),
         CatalogRow("chat_bubble_colors", R.string.chat_bubble_colors, "2"),
         CatalogRow("font_family", R.string.app_font, "4"),
@@ -195,7 +193,7 @@ private fun appearanceAndStorageSearchEntries(): List<SettingsSearchEntry> {
             aliasesRes = R.string.settings_search_alias_date_time_format,
         ),
     ) +
-        dataSection.entries(
+        DATA_USAGE_SEARCH_SECTION.entries(
             CatalogRow(
                 "manage_storage",
                 R.string.manage_storage_title,
@@ -222,23 +220,35 @@ private fun appearanceAndStorageSearchEntries(): List<SettingsSearchEntry> {
                 summaryRes = R.string.storage_document_destination_ask_subtitle,
             ),
         ) +
-        dataSection.entries(
-            CatalogRow("reset", R.string.download_reset, "2", summaryRes = R.string.download_reset_help),
-            CatalogRow("quality", R.string.download_quality, "7"),
-            CatalogRow(
-                "public_jpeg_previews",
-                R.string.public_jpeg_previews_title,
-                "9",
-                summaryRes = R.string.public_jpeg_previews_privacy,
-            ),
-            CatalogRow(
-                "remote_giphy_auto_load",
-                R.string.remote_giphy_auto_load_title,
-                "9",
-                summaryRes = R.string.remote_giphy_auto_load_privacy,
-            ),
-        )
-}
+        dataUsageTrailingSearchEntries()
+
+private val DATA_USAGE_SEARCH_SECTION =
+    CatalogSection(
+        prefix = "Data",
+        categoryRes = R.string.settings_data_usage,
+        destination = SettingsDetail.Data,
+        itemPrefix = "search.DataUsage.",
+    )
+
+private fun dataUsageTrailingSearchEntries(): List<SettingsSearchEntry> =
+    DATA_USAGE_SEARCH_SECTION.entries(
+        CatalogRow("reset", R.string.download_reset, "2", summaryRes = R.string.download_reset_help),
+        CatalogRow("trusted_audience", R.string.download_sender_audience, "13"),
+        CatalogRow("manage_trusted_people", R.string.download_manage_trusted_people, "13"),
+        CatalogRow("quality", R.string.download_quality, "7"),
+        CatalogRow(
+            "public_jpeg_previews",
+            R.string.public_jpeg_previews_title,
+            "9",
+            summaryRes = R.string.public_jpeg_previews_privacy,
+        ),
+        CatalogRow(
+            "remote_giphy_auto_load",
+            R.string.remote_giphy_auto_load_title,
+            "9",
+            summaryRes = R.string.remote_giphy_auto_load_privacy,
+        ),
+    )
 
 private fun privacySearchEntries(): List<SettingsSearchEntry> =
     CatalogSection("DevicePrivacy", R.string.settings_privacy_security, SettingsDetail.DevicePrivacy).entries(

@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsQuantumBadge.kt",
         "anchor": "fun QuantumSafeReadyBadge(",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -16,7 +16,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsQuantumBadge.kt",
         "anchor": "fun QuantumSafeReadyDialog(",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       }
     ],
@@ -26,7 +26,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsQuantumBadge.kt",
         "anchor": "R.string.quantum_safe_ready",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -34,7 +34,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsQuantumBadge.kt",
         "anchor": "R.string.quantum_safe_ready_details",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -42,7 +42,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsQuantumBadge.kt",
         "anchor": "R.string.ok",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -51,7 +51,7 @@
         "anchor": "R.string.explanation_settings_quantum_safe_badge",
         "test_ids": [
           "SET-056",
-          "SET-101"
+          "SET-102"
         ]
       }
     ]

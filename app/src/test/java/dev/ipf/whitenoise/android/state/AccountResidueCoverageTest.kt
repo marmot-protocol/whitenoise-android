@@ -15,7 +15,7 @@ import org.junit.Test
  * The departing account's residue is cleared through one registry, `accountResidueStores()` (#4620).
  */
 class AccountResidueCoverageTest {
-    private sealed interface Decision {
+    internal sealed interface Decision {
         /** Cleared by [call] in `accountResidueStores()` or in the residue cleaner's wipe-only steps. */
         data class Registry(
             val call: String,
@@ -47,7 +47,7 @@ class AccountResidueCoverageTest {
     }
 
     /** Resolved preference or encrypted-store file name -> decision. */
-    private val preferenceFiles: Map<String, Decision> =
+    internal val preferenceFiles: Map<String, Decision> =
         mapOf(
             "amber_signer_prefs" to Decision.Registry("Nip55.removeAccountBindings("),
             "chat_upgrade_resources.keystore" to Decision.Own("resources.remove(remove)"),

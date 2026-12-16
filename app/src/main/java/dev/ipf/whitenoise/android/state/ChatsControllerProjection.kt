@@ -13,6 +13,24 @@ import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.ui.chats.newchat.directChatPreferenceOrder
 import kotlinx.coroutines.launch
 
+/** Advances the chat-list binding epoch and cancels any scheduled cold-start discovery retry. */
+internal fun ChatsController.advanceBindEpoch() {
+    bindLifetime.advance()
+    upgrades.cancelDiscoveryRetry()
+}
+
+/** Resets presentation scheduling and cancels any scheduled cold-start discovery retry for a new bind. */
+internal fun ChatsController.resetPresentationAndUpgrades() {
+    presentationLifetime.reset()
+    upgrades.cancelDiscoveryRetry()
+}
+
+/** Invalidates connection readiness and cancels scheduled cold-start discovery retries when detaching. */
+internal fun ChatsController.detachReadinessAndUpgrades() {
+    invalidateConnectionReadiness()
+    upgrades.cancelDiscoveryRetry()
+}
+
 /** Folds an authoritative or locally committed group record even when no conversation is mounted. */
 internal fun ChatsController.foldGroup(
     record: AppGroupRecordFfi,
@@ -43,6 +61,7 @@ internal fun ChatsController.foldGroup(
         }
         // Local projections can combine a roster's LEFT with an older leave-request flag.
         syncVoiceTranscriptionMembership(folded)
+        upgrades.retryDiscoveryIfNeeded()
         chatRowsByGroup[chatRowKey(record.groupIdHex)]?.let { settleInvitationFromMdk(it) }
     }
     val invalidated = invalidateMembers && invalidateMemberCacheForGroup(record.groupIdHex)

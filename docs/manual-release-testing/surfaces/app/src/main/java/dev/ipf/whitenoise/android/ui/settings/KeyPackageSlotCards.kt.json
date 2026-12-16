@@ -10,7 +10,7 @@
         "test_ids": [
           "ACC-016",
           "ACC-018",
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -18,7 +18,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
         "anchor": "fun KeyPackageKindBadge(",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       }
     ],
@@ -84,7 +84,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
         "anchor": "R.string.bytes_count",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -92,7 +92,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
         "anchor": "R.string.classical_badge",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -102,7 +102,7 @@
         "test_ids": [
           "ACC-016",
           "ACC-018",
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -110,7 +110,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
         "anchor": "R.string.developer_seen_on",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -118,7 +118,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
         "anchor": "R.string.event",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -127,7 +127,7 @@
         "anchor": "R.string.explanation_relays_key_package_event",
         "test_ids": [
           "SET-056",
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -136,7 +136,7 @@
         "anchor": "R.string.explanation_relays_key_package_id",
         "test_ids": [
           "SET-056",
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -145,7 +145,7 @@
         "anchor": "R.string.explanation_relays_key_package_local_state",
         "test_ids": [
           "SET-056",
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -154,7 +154,7 @@
         "anchor": "R.string.explanation_relays_key_package_quantum_safe_key",
         "test_ids": [
           "SET-056",
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -163,7 +163,7 @@
         "anchor": "R.string.explanation_relays_key_package_ref",
         "test_ids": [
           "SET-056",
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -172,7 +172,7 @@
         "anchor": "R.string.explanation_relays_key_package_seen_on",
         "test_ids": [
           "SET-056",
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -180,7 +180,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
         "anchor": "R.string.key_package_current_slots",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -188,7 +188,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
         "anchor": "R.string.key_package_d_tag",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -197,7 +197,7 @@
         "anchor": "R.string.key_package_local_state",
         "test_ids": [
           "ACC-016",
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -205,7 +205,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
         "anchor": "R.string.key_package_other_relay",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -213,7 +213,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
         "anchor": "R.string.key_package_quantum_safe_key",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -221,7 +221,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
         "anchor": "R.string.key_package_status_not_published",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -229,7 +229,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
         "anchor": "R.string.key_package_status_published",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -237,7 +237,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
         "anchor": "R.string.key_package_status_updating",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -245,7 +245,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
         "anchor": "R.string.quantum_safe_badge",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -254,7 +254,7 @@
         "anchor": "R.string.ref",
         "test_ids": [
           "ACC-016",
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -262,7 +262,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
         "anchor": "R.string.size",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -270,7 +270,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
         "anchor": "R.string.unknown",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       },
       {
@@ -278,7 +278,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
         "anchor": "R.string.unknown_publish_time",
         "test_ids": [
-          "SET-101"
+          "SET-102"
         ]
       }
     ]

@@ -94,7 +94,7 @@ internal fun MediaVideoBubble(
         rememberCachedVideoAttachmentFileState(context, messageIdHex, attachmentIndex, reference, cacheFileProbe)
     var localFile by cacheAvailability.file
     val openingLabel = stringResource(R.string.media_opening)
-    val automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused(item.record.sender)
+    val automaticDownloadsPaused = controller.automaticEncryptedAttachmentDownloadsPaused(item.record.sender)
     val load =
         rememberVideoTileLoadState(
             VideoTileBinding(
@@ -206,9 +206,9 @@ internal fun MediaVideoBubble(
             VideoPosterBackdrop(state.posterBitmap, load.thumbhashImage, messageIdHex, attachmentIndex, epoch)
             if (load.transferShown) {
                 TileTransferControl(
-                    transfer = load.transfer,
-                    onRetry = { requestDownload(retry = true) },
-                    modifier = Modifier.align(Alignment.Center),
+                    load.transfer,
+                    ::requestDownload,
+                    Modifier.align(Alignment.Center),
                     showCaption = true,
                 )
             }
@@ -309,7 +309,16 @@ private data class VideoTileAvailability(
     val retainedPlaintextOnEntry: Boolean,
     val sendingFromStagedFile: Boolean,
     val cacheProbeReady: Boolean,
-)
+) {
+    /** True when local probes finished with no local bytes and no download has started. */
+    fun isIdleRemoteReady(startDownload: Boolean): Boolean =
+        !startDownload &&
+            cacheProbeReady &&
+            !hasLocalFile &&
+            !cachedPlaintextOnEntry &&
+            !retainedPlaintextOnEntry &&
+            !sendingFromStagedFile
+}
 
 /** Epoch-scoped mutable Compose state owned by [rememberVideoTileLoadState]. */
 internal class VideoTileState(
@@ -479,6 +488,7 @@ private fun rememberVideoIntentAndTransfer(
             observeNative = startDownload,
             failedLocally = failed && !availability.hasLocalFile && !state.loading,
             storageBlockedLocally = storageFailed && failed && !availability.hasLocalFile && !state.loading,
+            idleRemoteReady = availability.isIdleRemoteReady(startDownload),
         )
     storageReadmissionEffect(controller, messageIdHex, attachmentIndex, parked = failed && storageFailed) {
         state.failed = false
@@ -526,15 +536,14 @@ private fun videoMaterializationEffect(
             state.failed = false
         }.onFailure {
             currentCoroutineContext().ensureActive()
-            if (it is CancellationException) {
-                intentState.value = intentState.value.afterProducerCancellation(it)
-            } else {
-                val tag = if (binding.gridTile) "MediaVideoGridTile" else "MediaVideoBubble"
-                val message =
-                    if (binding.gridTile) "video_tile_auto_materialize_failed" else "video_auto_materialize_failed"
-                Log.w(tag, message)
-                state.markFailed(it)
-            }
+            intentState.value =
+                intentState.value.afterMaterializationFailure(it) { cause ->
+                    val tag = if (binding.gridTile) "MediaVideoGridTile" else "MediaVideoBubble"
+                    val message =
+                        if (binding.gridTile) "video_tile_auto_materialize_failed" else "video_auto_materialize_failed"
+                    Log.w(tag, message)
+                    state.markFailed(cause)
+                }
         }
         state.loading = false
     }

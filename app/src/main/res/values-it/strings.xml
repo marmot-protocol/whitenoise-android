@@ -3015,5 +3015,55 @@
     <string name="profile_contact_settings_subtitle">Notifiche, soprannome e note</string>
     <string name="document_save_cancelled">Salvataggio annullato</string>
     <string name="document_save_folder_unavailable">La cartella salvata non è più disponibile. Scegli un\'altra destinazione.</string>
+    <!-- Trusted people for automatic attachment downloads (#3375) -->
+    <string name="media_download_once">Scarica una volta</string>
+    <string name="media_download_untrusted_sender">Mittente non tra le persone fidate. Scarica una volta.</string>
+    <string name="download_sender_audience">Download automatici da</string>
+    <string name="download_sender_audience_all">Tutti i mittenti</string>
+    <string name="download_sender_audience_all_subtitle">Segui le tue regole di rete e media per tutte le persone non bloccate</string>
+    <string name="download_sender_audience_trusted">Solo persone fidate</string>
+    <string name="download_sender_audience_trusted_subtitle">Solo le persone nel tuo elenco fidato scaricano automaticamente. Un elenco vuoto blocca tutti i mittenti remoti.</string>
+    <string name="download_sender_audience_help">Si applica ai download automatici dei media (foto, video, audio, file e avatar da origini attendibili) per %1$s. Fidarsi di qualcuno consente l’elaborazione automatica dei media secondo le tue regole di rete — non verifica l’identità né previene vulnerabilità multimediali. Anteprime di link, GIF remote e schede Nostr usano impostazioni separate.</string>
+    <string name="download_manage_trusted_people">Gestisci persone fidate</string>
+    <string name="download_trusted_people_empty_restricted">Nessuna persona fidata — download automatici bloccati per tutti</string>
+    <string name="download_trusted_people_subtitle">Elenco privato per %1$s, salvato solo su questo dispositivo</string>
+    <string name="download_trusted_people_loading">Caricamento…</string>
+    <string name="download_trusted_people_unavailable">Non disponibile — tocca per riprovare</string>
+    <string name="download_trusted_people_save_failed">Impossibile salvare l’impostazione delle persone fidate</string>
+    <string name="explanation_privacy_data_sender_audience">Scegli se i download automatici degli allegati valgono per tutti i mittenti non bloccati o solo per le persone fidate di questo account.</string>
+    <string name="explanation_privacy_data_manage_trusted_people">Scegli quali mittenti possono attivare i download automatici degli allegati per questo account. Salvato privatamente su questo dispositivo e mai pubblicato su Nostr.</string>
+    <string name="trusted_people_title">Persone fidate</string>
+    <string name="trusted_people_account_scope">Si applica a %1$s. Salvato privatamente su questo dispositivo e mai pubblicato su Nostr. Fidarsi di qualcuno consente l’elaborazione automatica dei media (foto, video, audio, file e avatar da origini attendibili) secondo le regole di rete, non la verifica dell’identità né l’immunità dagli exploit. Anteprime di link, GIF remote e schede Nostr hanno controlli separati.</string>
+    <string name="trusted_people_restricted_empty_notice">Solo persone fidate è attivo e l’elenco è vuoto. Tutti i mittenti remoti sono bloccati per i download automatici.</string>
+    <string name="trusted_people_loading">Caricamento persone fidate…</string>
+    <string name="trusted_people_load_failed">Impossibile caricare le persone fidate per questo account.</string>
+    <string name="trusted_people_empty">Nessuna persona fidata</string>
+    <string name="trusted_people_empty_detail">Aggiungi qualcuno tramite chiave pubblica o conferma un suggerimento sotto per consentire il download automatico degli allegati.</string>
+    <string name="trusted_people_search_placeholder">Cerca nome o chiave pubblica</string>
+    <string name="trusted_people_add_action">Aggiungi persona</string>
+    <string name="trusted_people_add_title">Aggiungi persona fidata</string>
+    <string name="trusted_people_add_key_label">Chiave pubblica (npub o hex)</string>
+    <string name="trusted_people_add_invalid_key">Inserisci un npub valido o una chiave hex di 64 caratteri</string>
+    <string name="trusted_people_add_self_error">Non serve aggiungere i tuoi messaggi</string>
+    <string name="trusted_people_add_already_trusted">Già tra le persone fidate</string>
+    <string name="trusted_people_confirm_title">Fidarsi per i download automatici?</string>
+    <string name="trusted_people_confirm_body">Consenti i download automatici di allegati e avatar da origini attendibili da %1$s (%2$s) per %3$s secondo le tue regole di rete. Consente l’elaborazione automatica dei media, non la verifica dell’identità né l’immunità dagli exploit.</string>
+    <string name="trusted_people_confirm_action">Aggiungi ai fidati</string>
+    <string name="trusted_people_remove_action">Rimuovi</string>
+    <string name="trusted_people_remove_cd">Rimuovi %1$s (%2$s) dalle persone fidate</string>
+    <string name="trusted_people_add_cd">Aggiungi %1$s (%2$s) alle persone fidate</string>
+    <string name="trusted_people_suggestions_section">Suggerimenti da chat e seguiti</string>
+    <string name="trusted_people_suggestions_help">Chat e profili seguiti non sono mai considerati fidati automaticamente. Conferma una persona per aggiungerla.</string>
+    <string name="trusted_people_clear_all">Cancella tutte le persone fidate</string>
+    <string name="trusted_people_clear_all_confirm">Rimuovere tutte le persone fidate per %1$s? Quando Solo persone fidate è selezionato, i download automatici in sospeso si interromperanno; i file già scaricati restano sul dispositivo.</string>
+    <string name="trusted_people_save_failed">Impossibile aggiornare le persone fidate</string>
+    <string name="trusted_people_list_section">Mittenti fidati</string>
+    <string name="profile_trusted_auto_download_title">Scarica automaticamente gli allegati</string>
+    <string name="profile_trusted_auto_download_subtitle">Consenti i download automatici di allegati e avatar da origini attendibili di questa persona quando è attiva la modalità solo persone fidate</string>
+    <string name="profile_trusted_auto_download_unavailable">Impossibile leggere l’impostazione delle persone fidate</string>
+    <plurals name="trusted_people_count">
+        <item quantity="one">%d persona</item>
+        <item quantity="other">%d persone</item>
+    </plurals>
 </resources>
 

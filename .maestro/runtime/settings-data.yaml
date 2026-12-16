@@ -13,6 +13,62 @@ name: settings-data
 - tapOn: "Data & storage"
 - assertVisible:
     id: "data_usage.downloads.group"
+- tapOn: "Photos"
+- assertVisible:
+    id: "download.network.options"
+- tapOn: "Done"
+- scrollUntilVisible:
+    element:
+      id: "data_usage.queue.action"
+    direction: DOWN
+- tapOn:
+    id: "data_usage.queue.action"
+- assertVisible:
+    id: "download.stop.confirm"
+- tapOn: "Cancel"
+- scrollUntilVisible:
+    element:
+      id: "data_usage.trusted_audience"
+    direction: DOWN
+- tapOn:
+    id: "data_usage.trusted_audience"
+- assertVisible: "Trusted people only"
+- tapOn: "Cancel"
+- scrollUntilVisible:
+    element:
+      id: "data_usage.manage_trusted_people"
+    direction: DOWN
+- tapOn:
+    id: "data_usage.manage_trusted_people"
+- assertVisible:
+    id: "trusted_people.search"
+- tapOn:
+    id: "trusted_people.add"
+- assertVisible:
+    id: "trusted_people.add_key_input"
+- tapOn:
+    id: "trusted_people.add_key_input"
+- inputText: "0000000000000000000000000000000000000000000000000000000000000001"
+- hideKeyboard
+- tapOn:
+    id: "trusted_people.add_key_confirm"
+- assertVisible:
+    id: "trusted_people.confirm_trust"
+- tapOn:
+    id: "trusted_people.confirm_trust"
+- scrollUntilVisible:
+    element:
+      id: "trusted_people.clear_all"
+    direction: DOWN
+- tapOn:
+    id: "trusted_people.clear_all"
+- assertVisible:
+    id: "trusted_people.clear_all_confirm"
+- tapOn:
+    id: "trusted_people.clear_all_confirm"
+- tapOn: "Back"
+- assertVisible:
+    id: "data_usage.manage_trusted_people"
 - tapOn: "Back"
 - assertVisible: "Settings"
 - tapOn: "Back"

@@ -50,8 +50,13 @@ class MediaRetryRecoveryCoverageTest {
             "a read overtaken by Retry or Cancel must be dropped",
             "nativeAttachmentStateReads[key] === held" in actions.functionBody("attachmentNativeState"),
         )
-        val tile = appModuleSource("$MEDIA/TileTransfer.kt").functionBody("rememberTileTransfer")
-        assertTrue("an idle tile must read again on a cache change", "probing,\n        revision,\n    )" in tile)
+        val tileSource = appModuleSource("$MEDIA/TileTransfer.kt")
+        assertTrue(
+            "rememberTileTransfer must delegate native probing to rememberTileProbedPhase",
+            "rememberTileProbedPhase(" in tileSource.functionBody("rememberTileTransfer"),
+        )
+        val probed = tileSource.functionBody("rememberTileProbedPhase")
+        assertTrue("an idle tile must read again on a cache change", "probing,\n        revision,\n    )" in probed)
         val cancellation = appModuleSource("$STATE/AttachmentTransferCancellation.kt")
         val cancel = cancellation.functionBody("cancelAttachmentTransfer")
         assertTrue("Cancel must replace the card's read", "= SUPERSEDED_STATE_READ to" in cancel)

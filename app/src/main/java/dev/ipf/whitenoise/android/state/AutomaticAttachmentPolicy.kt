@@ -31,6 +31,8 @@ internal enum class AutomaticAttachmentHold(
     GroupUnavailable("group_unavailable"),
     BlockedSender("blocked_sender"),
     BlockStateUnavailable("block_state_unavailable"),
+    UntrustedSender("untrusted_sender"),
+    TrustPolicyUnavailable("trust_policy_unavailable"),
     ;
 
     /**
