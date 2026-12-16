@@ -192,6 +192,7 @@ class BlockedAgentChromeCoverageTest {
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSessionCommands.kt",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSelectorLoader.kt",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentOverviewLoader.kt",
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/ConversationAgentSessions.kt",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentItemTimelineRow.kt",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentMessageTarget.kt",
                 "src/main/java/dev/ipf/whitenoise/android/state/AgentMessageTargetSend.kt",

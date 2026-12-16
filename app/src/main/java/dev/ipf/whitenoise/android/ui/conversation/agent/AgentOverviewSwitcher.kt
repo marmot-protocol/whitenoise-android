@@ -43,7 +43,7 @@ private data class AgentOverviewChip(
     val entry: AgentSelectorEntry,
 )
 
-/** Compact horizontal chip switcher shown in Agent details when several agents share the chat. */
+/** Compact horizontal chip switcher shown in the agents' overview when several agents share the chat. */
 @Composable
 @Suppress("LongParameterList")
 internal fun AgentOverviewSwitcher(

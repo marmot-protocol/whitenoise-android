@@ -79,6 +79,7 @@
     <string name="agent_selector_description_waiting_for_you">%1$s, ждёт вас. Параметры агента</string>
     <string name="agent_selector_description_waiting">%1$s, ждёт ответа. Параметры агента</string>
     <string name="agent_selector_details">Сведения об агенте</string>
+    <string name="agent_selector_more_settings">Другие настройки</string>
     <string name="agent_selector_loading">Загрузка…</string>
     <string name="agent_selector_description_unknown">%1$s. Параметры агента</string>
     <string name="composer_agent_commands">Команды агента</string>
@@ -94,6 +95,15 @@
         <item quantity="many">%1$d запросов ждут вас</item>
         <item quantity="other">%1$d запроса ждут вас</item>
     </plurals>
+    <string name="agent_working_two">%1$s и %2$s работают</string>
+    <plurals name="agent_working_many">
+        <item quantity="one">%1$d агент работает</item>
+        <item quantity="few">%1$d агента работают</item>
+        <item quantity="many">%1$d агентов работают</item>
+        <item quantity="other">%1$d агента работают</item>
+    </plurals>
+    <string name="agent_working_show_stops">Показать кнопку остановки для каждого агента</string>
+    <string name="agent_working_description">Работают: %1$s</string>
     <string name="agent_needs_you_review">Открыть</string>
     <string name="agent_needs_you_review_description">Открыть запрос от %1$s</string>
     <string name="agent_selector_description_several">Агенты в этом чате: %1$d. Параметры агента</string>
