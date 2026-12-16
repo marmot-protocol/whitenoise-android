@@ -42,7 +42,9 @@ position. Check the first keyboard opening, a held inset, a different returning
 height and interruption by Back before the handoff finishes.
 
 For Android device tests, use `traceMotionFrames` to mark input and collect the
-activity window’s frame deadlines. Check late frames and lost callbacks separately.
+activity window’s frame deadlines. Compare deadlines on API 31 or later only; on
+API 30 the trace records `-1`, which means unavailable, not missed. Check late frames
+and lost callbacks separately.
 Popup, dialog and IME windows need their own evidence. Follow a unique row through
 drag, release, reversal and jump. Repeated rows can disguise a large skipped distance.
 Verify the keyboard state at the gesture itself. Use a patterned image for zoom
