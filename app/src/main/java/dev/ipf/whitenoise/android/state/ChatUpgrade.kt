@@ -106,10 +106,15 @@ internal suspend fun WhiteNoiseAppState.moveChatPreferences(
                 memberMutePreferences.moveMemberMutes(account, previousId, target)
                 chatFolderPreferences.moveChatFolders(account, previousId, target)
                 ttsAutoReadPreferences.moveConversationOverride(account, previousId, target)
-                moveRemainingChatPreferences(account, previousId, target)
+                val remainingFailure =
+                    runCatchingCancellable { moveRemainingChatPreferences(account, previousId, target) }
+                        .exceptionOrNull()
                 moveVoiceTake(VoiceNoteKey(account, previousId), VoiceNoteKey(account, target), current) { movedTo ->
-                    if (platform.isSuccess) resources.complete(account, previousId, movedTo.groupIdHex, current)
+                    if (platform.isSuccess && remainingFailure == null) {
+                        resources.complete(account, previousId, movedTo.groupIdHex, current)
+                    }
                 }
+                remainingFailure?.let { throw it }
                 platform.isSuccess && current()
             }
         }.onFailure { appStateDebug(it) { "chat preferences upgrade pending" } }.getOrDefault(false)

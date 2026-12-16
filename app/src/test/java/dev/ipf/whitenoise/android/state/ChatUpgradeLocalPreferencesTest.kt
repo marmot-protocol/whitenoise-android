@@ -16,10 +16,12 @@ import dev.ipf.whitenoise.android.ui.conversation.WAVE_DISMISSAL_PREFERENCES_NAM
 import dev.ipf.whitenoise.android.ui.conversation.loadWaveHiDismissal
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -183,6 +185,11 @@ class ChatUpgradeLocalPreferencesTest {
                 )
                 assertFalse(app.moveChatPreferences(owner, old, head))
                 assertTrue(old in ChatUpgradeResources(app.appContext).pending(ACCOUNT))
+                val movedProfileDuringFailure =
+                    app.notificationProfiles.state.value.profiles
+                        .single { it.id == "retry-profile" }
+                assertTrue(NotificationProfileChat(ACCOUNT, head) in movedProfileDuringFailure.allowedChats)
+                assertFalse(NotificationProfileChat(ACCOUNT, old) in movedProfileDuringFailure.allowedChats)
             } finally {
                 installLocalStoreTestKeys()
             }
@@ -378,6 +385,67 @@ class ChatUpgradeLocalPreferencesTest {
         assertEquals(WideGroupMessagesOverride.OFF, state.overrideFor(ACCOUNT, head))
         assertEquals(WideGroupMessagesOverride.OFF, WideGroupMessagesPreferences.readOverrideByKey(backing, newKey))
     }
+
+    @Test
+    fun incompleteLegacyHiddenMessageMigrationFailsMoveAndDiscovery() {
+        val context = RuntimeEnvironment.getApplication().applicationContext
+        val backing = context.getSharedPreferences("legacy-hide-fail-test", Context.MODE_PRIVATE)
+        backing.edit().clear().commit()
+        val oldKey = checkNotNull(MessageHidePreferences.preferenceKey(ACCOUNT, old))
+        val newKey = checkNotNull(MessageHidePreferences.preferenceKey(ACCOUNT, head))
+        val prefix = checkNotNull(MessageHidePreferences.accountKeyPrefix(ACCOUNT))
+        backing.edit().putStringSet(oldKey, setOf(hiddenOld)).commit()
+
+        val failingCommitPrefs =
+            object : SharedPreferences by backing {
+                override fun edit(): SharedPreferences.Editor =
+                    object : SharedPreferences.Editor by backing.edit() {
+                        override fun commit(): Boolean = false
+                    }
+            }
+        val store = MessageHideSecureStore.forPreferences(failingCommitPrefs)
+
+        assertThrows(IllegalStateException::class.java) { store.moveGroup(oldKey, newKey) }
+        assertThrows(IllegalStateException::class.java) { store.groupIdsForAccount(prefix) }
+    }
+
+    @Test
+    fun cancellingHiddenMessageMoveStillUpdatesInMemoryCacheAtomically() =
+        runTest {
+            val key = SecretKeySpec(ByteArray(32) { (51 + it).toByte() }, "AES")
+            val gateActive = AtomicBoolean(false)
+            val enteredStore = CountDownLatch(1)
+            val allowFinish = CountDownLatch(1)
+            val app = appState()
+            try {
+                MessageHideSecureStore.installKeyProvider(
+                    object : SecureStoreKeyProvider {
+                        override fun secretKey(): SecretKey {
+                            if (gateActive.compareAndSet(true, false)) {
+                                enteredStore.countDown()
+                                assertTrue(allowFinish.await(5, TimeUnit.SECONDS))
+                            }
+                            return key
+                        }
+                    },
+                )
+                assertTrue(app.hideMessageForMe(ACCOUNT, old, hiddenOld))
+                assertTrue(app.hideMessageForMe(ACCOUNT, head, hiddenHead))
+                assertEquals(setOf(hiddenHead), app.hiddenMessageIdsInGroup(ACCOUNT, head))
+
+                gateActive.set(true)
+                val moveJob = launch(Dispatchers.Default) { app.moveHiddenMessagesForGroup(ACCOUNT, old, head) }
+                assertTrue(enteredStore.await(5, TimeUnit.SECONDS))
+                moveJob.cancel()
+                allowFinish.countDown()
+                moveJob.join()
+
+                assertEquals(setOf(hiddenOld, hiddenHead), app.hiddenMessageIdsInGroup(ACCOUNT, head))
+                assertTrue(app.hiddenMessageIdsInGroup(ACCOUNT, old).isEmpty())
+            } finally {
+                installLocalStoreTestKeys()
+            }
+        }
 
     private fun successorTimelinePage(visibleId: String): TimelinePageFfi =
         TimelinePageFfi(

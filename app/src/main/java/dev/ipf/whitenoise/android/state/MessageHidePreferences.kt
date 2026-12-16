@@ -61,6 +61,7 @@ internal class MessageHideSecureStore private constructor(
     ): Set<String>? {
         if (oldKey == newKey) return null
         migrateLegacyLocked()
+        check(legacyMigrated) { "legacy hidden message migration incomplete" }
         val current = secureStore.readAll(fresh = true)
         val oldRaw = current[oldKey]
         return if (oldRaw == null) {
@@ -86,6 +87,7 @@ internal class MessageHideSecureStore private constructor(
     @Synchronized
     fun groupIdsForAccount(accountPrefix: String): Set<String> {
         migrateLegacyLocked()
+        check(legacyMigrated) { "legacy hidden message migration incomplete" }
         return secureStore
             .readAll(fresh = true)
             .keys

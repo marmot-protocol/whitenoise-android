@@ -17,14 +17,23 @@ internal suspend fun WhiteNoiseAppState.moveRemainingChatPreferences(
     previousId: String,
     target: String,
 ) {
-    moveChatBubbleColors(account, previousId, target)
-    longMessageCollapseState.moveGroup(account, previousId, target)
-    wideGroupMessagesState.moveGroup(account, previousId, target)
-    agentMessageTargetPreferences.moveGroup(account, previousId, target)
-    moveWaveHiDismissals(appContext, account, previousId, target)
-    moveTranslationChoices(appContext, account, previousId, target)
-    moveHiddenMessagesForGroup(account, previousId, target)
-    notificationProfiles.moveAllowedChat(account, previousId, target)
+    var firstFailure: Throwable? = null
+    val steps: List<suspend () -> Unit> =
+        listOf(
+            { moveChatBubbleColors(account, previousId, target) },
+            { longMessageCollapseState.moveGroup(account, previousId, target) },
+            { wideGroupMessagesState.moveGroup(account, previousId, target) },
+            { agentMessageTargetPreferences.moveGroup(account, previousId, target) },
+            { moveWaveHiDismissals(appContext, account, previousId, target) },
+            { moveTranslationChoices(appContext, account, previousId, target) },
+            { moveHiddenMessagesForGroup(account, previousId, target) },
+            { notificationProfiles.moveAllowedChat(account, previousId, target) },
+        )
+    for (step in steps) {
+        val failure = runCatchingCancellable { step() }.exceptionOrNull()
+        if (failure != null && firstFailure == null) firstFailure = failure
+    }
+    firstFailure?.let { throw it }
 }
 
 /** Enumerates groups that hold any of the remaining device-local per-chat preferences for [owner]. */
