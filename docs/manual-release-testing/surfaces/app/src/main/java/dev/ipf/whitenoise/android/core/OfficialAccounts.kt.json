@@ -4,7 +4,7 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Official White Noise and Marmot Protocol public-key registry and brand impersonation matcher",
+        "surface": "Official White Noise, White Noise Support and Marmot Protocol public-key registry and brand impersonation matcher",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/core/OfficialAccounts.kt",
         "anchor": "object OfficialAccounts {",
         "test_ids": [
