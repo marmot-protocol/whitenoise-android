@@ -71,12 +71,8 @@ internal class AppLockController(
         get() = foregroundEvaluated && appInForeground() && !screenVisible && !evaluationPending
 
     /**
-     * Notification App Lock admission re-evaluated from the runtime's IO dispatcher.
-     *
-     * Device-lock admission belongs at action entry in `NotificationActionReceiver` and
-     * `ConversationDictationForegroundService`, not in this execution-time getter, so
-     * already-admitted background workers still deliver while the device is locked when
-     * App Lock is off.
+     * Rechecks App Lock on IO. The action receiver and dictation service check device lock at entry
+     * so admitted background work can finish on a locked device when App Lock is off.
      */
     val notificationActionsAllowed: Boolean
         get() = isNotificationActionsAllowedAt(elapsedRealtime())
@@ -141,10 +137,7 @@ internal class AppLockController(
                 pendingBackgroundBaseline != null ||
                 !credentialAvailable
 
-    /**
-     * Probes device credentials off-main under the unified probe generation, preserving any in-flight
-     * foreground cover, pending background grace validation, or pending enable request.
-     */
+    /** Refreshes credentials off-main without interrupting foreground, grace or enablement decisions. */
     fun refreshCredentialAvailability() {
         if (pendingBackgroundBaseline != null) return
         when {
@@ -155,10 +148,7 @@ internal class AppLockController(
         }
     }
 
-    /**
-     * Enables or disables App Lock. Enabling verifies credentials off-main and is idempotent when
-     * App Lock is already enabled so transient probe errors cannot disable an active lock.
-     */
+    /** Verifies credentials off-main on enable. Re-enabling never drops the lock on a transient error. */
     fun updateRequired(enabled: Boolean) {
         if (enabled && required) {
             refreshCredentialAvailability()
@@ -305,10 +295,7 @@ internal class AppLockController(
         }
     }
 
-    /**
-     * Captures the lifecycle-edge timestamp and grants away-time grace only after an off-main
-     * credential probe confirms the device still has an active screen lock.
-     */
+    /** Saves the background time and grants grace only after an off-main check confirms a screen lock. */
     fun onAppBackgrounded(
         nowMillis: Long = System.currentTimeMillis(),
         nowElapsedRealtime: Long = SystemClock.elapsedRealtime(),
