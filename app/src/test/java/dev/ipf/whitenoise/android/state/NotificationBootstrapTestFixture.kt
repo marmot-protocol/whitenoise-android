@@ -497,6 +497,7 @@ internal class NotificationBootstrapTestFixture(
                     chatListRowCalls.incrementAndGet()
                     onChatListRow?.invoke(arguments.str(0), arguments.str(1))
                 }
+                "shutdownAndClose" -> Unit
                 "toString" -> "NotificationBootstrapMarmotFake"
                 "hashCode" -> System.identityHashCode(proxy)
                 "equals" -> proxy === arguments?.firstOrNull()

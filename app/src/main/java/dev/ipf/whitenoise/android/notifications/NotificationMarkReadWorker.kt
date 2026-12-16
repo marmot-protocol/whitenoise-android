@@ -9,6 +9,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.await
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.markNotificationMessageReadIfAllowed
 import kotlinx.coroutines.CancellationException
@@ -18,10 +19,10 @@ import kotlinx.coroutines.withContext
 /**
  * Result of attempting to advance the native read cursor for a notification action.
  *
- * Callers that defer follow-up work after an accepted reply or reaction treat both [Locked]
- * and [RetryableFailure] as [RetryableOrLocked] so transient errors enqueue a durable retry,
- * while [NotificationMarkReadWorker] keeps App Lock deferral separate from the bounded
- * operation-failure attempt cap.
+ * Callers that defer follow-up work after an accepted reply or reaction treat both
+ * [RetryableOrLocked.Locked] and [RetryableOrLocked.RetryableFailure] as [RetryableOrLocked]
+ * so transient errors enqueue a durable retry, while [NotificationMarkReadWorker] keeps App Lock
+ * deferral separate from the bounded operation-failure attempt cap.
  */
 internal sealed interface NotificationMarkReadOutcome {
     /** Native read cursor was updated (or was already at or past the target message). */
@@ -54,7 +55,10 @@ class NotificationMarkReadWorker(
         val action =
             NotificationActionWorkData
                 .decode(inputData)
-                ?.takeIf { it.kind == NotificationActionKind.MARK_READ }
+                ?.takeIf {
+                    it.kind == NotificationActionKind.MARK_READ &&
+                        ConversationController.HEX_MESSAGE_ID.matches(it.target.messageIdHex.orEmpty())
+                }
                 ?: return Result.failure().also { retryStore.clear(retryKey) }
         if (!notificationActionsAllowed(application)) return lockedMarkReadResult(retryStore, retryKey)
         if (retryStore.operationFailureCount(retryKey) >= NOTIFICATION_ACTION_MAX_ATTEMPTS) {
@@ -189,29 +193,36 @@ class NotificationMarkReadWorker(
 /**
  * Advances the native read cursor after an accepted reply or reaction, enqueuing a durable
  * cursor-only [NotificationMarkReadWorker] retry whenever a valid target is blocked by App Lock
- * or fails transiently.
+ * or fails transiently and [allowRetryEnqueue] still permits follow-up work.
  */
 internal suspend fun markReadAfterNotificationSend(
     context: Context,
     appState: WhiteNoiseAppState,
     action: NotificationAction,
+    allowRetryEnqueue: () -> Boolean = { true },
 ): Boolean {
-    val outcome =
+    val (outcome, recoveryAllowed) =
         withContext(Dispatchers.Main.immediate) {
-            appState.markNotificationMessageReadIfAllowed(
-                accountRef = action.target.accountRef,
-                groupIdHex = action.target.groupIdHex,
-                messageIdHex = action.target.messageIdHex.orEmpty(),
-            )
+            val readOutcome =
+                appState.markNotificationMessageReadIfAllowed(
+                    accountRef = action.target.accountRef,
+                    groupIdHex = action.target.groupIdHex,
+                    messageIdHex = action.target.messageIdHex.orEmpty(),
+                )
+            readOutcome to !appState.networkNotificationRecoverySuppressed
         }
     return when (outcome) {
         NotificationMarkReadOutcome.Marked -> true
         is NotificationMarkReadOutcome.RetryableOrLocked ->
-            NotificationMarkReadWorker.enqueue(
-                context,
-                action.copy(kind = NotificationActionKind.MARK_READ),
-                dismissCard = false,
-            )
+            if (allowRetryEnqueue() && recoveryAllowed) {
+                NotificationMarkReadWorker.enqueue(
+                    context,
+                    action.copy(kind = NotificationActionKind.MARK_READ),
+                    dismissCard = false,
+                )
+            } else {
+                false
+            }
         NotificationMarkReadOutcome.Invalid -> false
     }
 }

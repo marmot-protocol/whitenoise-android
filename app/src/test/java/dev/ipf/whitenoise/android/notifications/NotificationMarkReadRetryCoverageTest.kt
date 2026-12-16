@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.notifications
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -8,14 +9,17 @@ import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.Data
 import androidx.work.ListenableWorker.Result
 import androidx.work.WorkManager
+import androidx.work.impl.WorkManagerImpl
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
+import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import dev.ipf.whitenoise.android.state.NotificationReplySendClock
 import dev.ipf.whitenoise.android.state.markNotificationMessageReadIfAllowed
@@ -24,19 +28,23 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Verifies that a transient mark-read failure after an accepted notification Reply or
  * Quick-Reaction enqueues a durable cursor-only [NotificationMarkReadWorker] retry
- * (`dismissCard = false`) rather than silently dropping the read-cursor update (#5389).
+ * (`dismissCard = false`) rather than silently dropping the read-cursor update, and that
+ * executing the persisted retry recovers the cursor without dismissing newer cards (#5389).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -48,19 +56,26 @@ class NotificationMarkReadRetryCoverageTest {
     private var markReadFailure: Throwable? = null
 
     @Volatile
+    private var onMarkReadAttempt: (() -> Unit)? = null
+
+    @Volatile
     private var runtimeStartHook: (() -> Unit)? = null
 
     private lateinit var fixture: NotificationBootstrapTestFixture
     private lateinit var workerContext: NotificationWorkerTestApplication
 
+    /** Initializes WorkManager and locks the host app state so queued work stays unfinished. */
     @Before
     fun setUp() {
         NotificationReplyDismissTiming.retryDelayMillis = 1L
         NotificationReplyDismissTiming.settleMillis = 1L
+        NotificationReplyDismissTiming.nowMillis = ShadowSystemClock::currentTimeMillis
         val sendClock = AtomicLong(System.currentTimeMillis())
         NotificationReplySendClock.nowMillis = { sendClock.addAndGet(1_000L) }
         realContext = ApplicationProvider.getApplicationContext()
         WorkManagerTestInitHelper.initializeTestWorkManager(realContext)
+        // Prevent synchronous test WorkManager from starting a real runtime on the host application.
+        (realContext.applicationContext as? WhiteNoiseApplication)?.appState?.setAppLockScreenVisibleForTest(true)
         cipher = seedNotificationReplyCipherForTests()
         fixture =
             NotificationBootstrapTestFixture(
@@ -70,6 +85,7 @@ class NotificationMarkReadRetryCoverageTest {
                 onReactToMessage = { sentSummary() },
                 onRuntimeStart = { runtimeStartHook?.invoke() },
                 onMarkTimelineMessageRead = {
+                    onMarkReadAttempt?.invoke()
                     markReadFailure?.let { throw it }
                     null
                 },
@@ -77,17 +93,20 @@ class NotificationMarkReadRetryCoverageTest {
         workerContext = NotificationWorkerTestApplication(realContext, fixture.appState)
     }
 
+    /** Restores shared test timing hooks, host app-lock state, and the fixture. */
     @After
     fun tearDown() {
         NotificationReplyDismissTiming.retryDelayMillis = REPLY_DISMISS_RETRY_DELAY_MS
         NotificationReplyDismissTiming.settleMillis = REPLY_DISMISS_SETTLE_MS
+        NotificationReplyDismissTiming.nowMillis = System::currentTimeMillis
         NotificationReplySendClock.nowMillis = System::currentTimeMillis
+        (realContext.applicationContext as? WhiteNoiseApplication)?.appState?.setAppLockScreenVisibleForTest(false)
         if (::fixture.isInitialized) fixture.close()
     }
 
-    /** A transient native mark-read error after an accepted Reply enqueues a cursor-only retry. */
+    /** Transient reply mark-read failure enqueues a cursor-only retry that later recovers without card dismissal. */
     @Test
-    fun replyTransientMarkReadFailureEnqueuesCursorOnlyRetryWorker() =
+    fun replyTransientMarkReadFailureEnqueuesCursorOnlyRetryAndRecoversWithoutDismissingNewerCards() =
         runTest {
             fixture.bootstrap()
             markReadFailure = IllegalStateException("storage busy")
@@ -100,12 +119,15 @@ class NotificationMarkReadRetryCoverageTest {
             assertEquals(Result.success(), result)
             assertEquals(1, fixture.sendTextCalls.get())
             assertEquals(1, fixture.markReadCalls.get())
-            assertCursorOnlyRetryEnqueued(action)
+            val persistedInput = assertCursorOnlyRetryEnqueued(action)
+
+            markReadFailure = null
+            assertPersistedCursorRetryRecoversWithoutDismissingNewerCards(action, persistedInput)
         }
 
-    /** A transient native mark-read error after an accepted Quick-Reaction enqueues a cursor-only retry. */
+    /** Transient reaction mark-read failure enqueues a cursor-only retry that later recovers without card dismissal. */
     @Test
-    fun quickReactionTransientMarkReadFailureEnqueuesCursorOnlyRetryWorker() =
+    fun quickReactionTransientMarkReadFailureEnqueuesCursorOnlyRetryAndRecoversWithoutDismissingNewerCards() =
         runTest {
             fixture.bootstrap()
             markReadFailure = IllegalStateException("storage busy")
@@ -118,15 +140,46 @@ class NotificationMarkReadRetryCoverageTest {
             assertEquals(Result.success(), result)
             assertEquals(1, fixture.reactToMessageCalls.get())
             assertEquals(1, fixture.markReadCalls.get())
-            assertCursorOnlyRetryEnqueued(action)
+            val persistedInput = assertCursorOnlyRetryEnqueued(action)
+
+            markReadFailure = null
+            assertPersistedCursorRetryRecoversWithoutDismissingNewerCards(action, persistedInput)
         }
 
-    /** An already-committed reply replay whose runtime start fails still enqueues a cursor-only retry. */
+    /** A sibling notification posted while post-reply mark-read runs is spared by reply cleanup. */
+    @Test
+    fun replyCleanupPreservesSiblingNotificationArrivingDuringMarkReadRetryEnqueue() =
+        runTest {
+            fixture.bootstrap()
+            markReadFailure = IllegalStateException("storage busy")
+            val action = testNotificationAction(NotificationActionKind.REPLY)
+            val manager = notificationManagerWithChannel()
+            val siblingKey =
+                LocalNotificationFormatter.reactionDismissalKey(action.target.accountRef, action.target.groupIdHex)
+            onMarkReadAttempt = {
+                ShadowSystemClock.advanceBy(1, TimeUnit.SECONDS)
+                manager.notify(siblingKey.tag, siblingKey.id, conversationCard(NEWER_MESSAGE_ID_HEX))
+            }
+            try {
+                val workId = UUID.randomUUID()
+                val result = pumpingMainLooper { buildReplyWorker(action, workId, text = "hi").doWork() }
+
+                assertEquals(Result.success(), result)
+                assertCursorOnlyRetryEnqueued(action)
+                assertTrue(
+                    "sibling posted during post-reply mark-read must survive reply cleanup",
+                    manager.activeNotifications.any { it.tag == siblingKey.tag && it.id == siblingKey.id },
+                )
+            } finally {
+                manager.cancelAll()
+            }
+        }
+
+    /** An already-committed reply replay whose runtime start fails clears the client and queues a cursor retry. */
     @Test
     fun replayedReplyEnqueuesCursorOnlyRetryWhenRuntimeStartFails() =
         runTest {
             runtimeStartHook = { throw IllegalStateException("runtime start unavailable") }
-            markReadFailure = IllegalStateException("runtime not started")
             val action = testNotificationAction(NotificationActionKind.REPLY)
             val workId = UUID.randomUUID()
             val completionKey = NotificationReplyWorker.notificationReplyCompletionKey(workId)
@@ -137,8 +190,44 @@ class NotificationMarkReadRetryCoverageTest {
 
             assertEquals(Result.success(), result)
             assertEquals(0, fixture.sendTextCalls.get())
-            assertEquals(1, fixture.markReadCalls.get())
+            assertEquals(0, fixture.markReadCalls.get())
             assertCursorOnlyRetryEnqueued(action)
+        }
+
+    /** Stopped workers and accounts in destructive teardown do not enqueue new follow-up mark-read work. */
+    @Test
+    fun markReadAfterSendSkipsRetryEnqueueWhenWorkerStoppedOrAccountTeardownSuppressed() =
+        runTest {
+            fixture.bootstrap()
+            markReadFailure = IllegalStateException("storage busy")
+            val stoppedAction = testNotificationAction(NotificationActionKind.REACT)
+
+            val stoppedHandled =
+                pumpingMainLooper {
+                    markReadAfterNotificationSend(
+                        context = workerContext,
+                        appState = fixture.appState,
+                        action = stoppedAction,
+                        allowRetryEnqueue = { false },
+                    )
+                }
+
+            assertFalse("stopped worker must not enqueue follow-up mark-read work", stoppedHandled)
+            assertNoCursorRetryEnqueued(stoppedAction)
+
+            val teardownAction = testNotificationAction(NotificationActionKind.REPLY, messageIdHex = "12".repeat(32))
+            fixture.appState.networkNotificationRecoverySuppressed = true
+            try {
+                val teardownHandled =
+                    pumpingMainLooper {
+                        markReadAfterNotificationSend(workerContext, fixture.appState, teardownAction)
+                    }
+
+                assertFalse("account teardown must suppress follow-up mark-read work", teardownHandled)
+                assertNoCursorRetryEnqueued(teardownAction)
+            } finally {
+                fixture.appState.networkNotificationRecoverySuppressed = false
+            }
         }
 
     /** App Lock engaging during runtime startup defers on the lock budget without burning failure attempts. */
@@ -183,16 +272,7 @@ class NotificationMarkReadRetryCoverageTest {
                         markReadAfterNotificationSend(workerContext, fixture.appState, action)
                     }
                 assertFalse("invalid target must not report success or enqueue retry", handled)
-                val readAction = action.copy(kind = NotificationActionKind.MARK_READ)
-                assertEquals(
-                    0,
-                    WorkManager
-                        .getInstance(realContext)
-                        .getWorkInfosForUniqueWork(
-                            NotificationMarkReadWorker.notificationMarkReadWorkName(readAction, dismissCard = false),
-                        ).get()
-                        .size,
-                )
+                assertNoCursorRetryEnqueued(action)
             }
             assertEquals(0, fixture.markReadCalls.get())
         }
@@ -211,16 +291,7 @@ class NotificationMarkReadRetryCoverageTest {
 
             assertTrue(handled)
             assertEquals(1, fixture.markReadCalls.get())
-            val readAction = action.copy(kind = NotificationActionKind.MARK_READ)
-            assertEquals(
-                0,
-                WorkManager
-                    .getInstance(realContext)
-                    .getWorkInfosForUniqueWork(
-                        NotificationMarkReadWorker.notificationMarkReadWorkName(readAction, dismissCard = false),
-                    ).get()
-                    .size,
-            )
+            assertNoCursorRetryEnqueued(action)
         }
 
     /** App Lock denial after a send enqueues a cursor-only retry without touching the engine. */
@@ -258,16 +329,7 @@ class NotificationMarkReadRetryCoverageTest {
                 "cancellation must propagate instead of enqueuing a retry",
                 outcome.exceptionOrNull() is CancellationException,
             )
-            val readAction = action.copy(kind = NotificationActionKind.MARK_READ)
-            assertEquals(
-                0,
-                WorkManager
-                    .getInstance(realContext)
-                    .getWorkInfosForUniqueWork(
-                        NotificationMarkReadWorker.notificationMarkReadWorkName(readAction, dismissCard = false),
-                    ).get()
-                    .size,
-            )
+            assertNoCursorRetryEnqueued(action)
         }
 
     /** Direct outcome classification separates Marked, Locked, RetryableFailure, and Invalid. */
@@ -312,81 +374,134 @@ class NotificationMarkReadRetryCoverageTest {
             )
         }
 
-    /** A mark-read worker with a malformed message ID fails immediately without burning retry attempts. */
+    /** Malformed message IDs fail immediately when unlocked, behind App Lock, or when runtime startup fails. */
     @Test
-    fun markReadWorkerFailsImmediatelyForInvalidTargetWithoutBurningRetries() =
+    fun markReadWorkerFailsImmediatelyForInvalidTargetAcrossLockAndStartupStates() =
         runTest {
-            fixture.bootstrap()
-            val workId = UUID.randomUUID()
             val invalidAction = testNotificationAction(NotificationActionKind.MARK_READ, messageIdHex = "not-hex")
-            val worker =
-                TestListenableWorkerBuilder
-                    .from<NotificationMarkReadWorker>(workerContext, NotificationMarkReadWorker::class.java)
-                    .setId(workId)
-                    .setInputData(NotificationActionWorkData.encode(invalidAction))
-                    .build()
 
-            val result = pumpingMainLooper { worker.doWork() }
+            fixture.appState.setAppLockScreenVisibleForTest(true)
+            val lockedWorkId = UUID.randomUUID()
+            val lockedResult =
+                pumpingMainLooper {
+                    buildMarkReadWorker(NotificationActionWorkData.encode(invalidAction), lockedWorkId).doWork()
+                }
+            assertEquals("invalid input must fail instead of deferring behind App Lock", Result.failure(), lockedResult)
 
-            assertEquals(Result.failure(), result)
+            fixture.appState.setAppLockScreenVisibleForTest(false)
+            runtimeStartHook = { throw IllegalStateException("runtime start unavailable") }
+            val startupFailWorkId = UUID.randomUUID()
+            val startupFailResult =
+                pumpingMainLooper {
+                    buildMarkReadWorker(NotificationActionWorkData.encode(invalidAction), startupFailWorkId).doWork()
+                }
+            assertEquals(
+                "invalid input must fail without starting runtime or burning attempts",
+                Result.failure(),
+                startupFailResult,
+            )
             assertEquals(0, fixture.markReadCalls.get())
             assertEquals(
                 0,
-                NotificationActionRetryStore.create(realContext).operationFailureCount(workId.toString()),
+                NotificationActionRetryStore.create(realContext).operationFailureCount(startupFailWorkId.toString()),
             )
         }
 
-    /** A follow-up cursor-only worker updates the read cursor without dismissing an active card. */
-    @Test
-    fun cursorOnlyFollowUpWorkerMarksMessageReadWithoutDismissingNewerCard() =
-        runTest {
-            fixture.bootstrap()
-            val action = testNotificationAction(NotificationActionKind.MARK_READ)
-            val manager = realContext.getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(
-                NotificationChannel("mark-read-retry-test", "Test", NotificationManager.IMPORTANCE_DEFAULT),
-            )
-            manager.notify(action.notificationTag, action.notificationId, conversationCard(action))
-            try {
-                val request = NotificationMarkReadWorker.notificationMarkReadRequest(action, dismissCard = false)
-                val worker =
-                    TestListenableWorkerBuilder
-                        .from<NotificationMarkReadWorker>(workerContext, NotificationMarkReadWorker::class.java)
-                        .setInputData(request.workSpec.input)
-                        .build()
-
-                val result = pumpingMainLooper { worker.doWork() }
-
-                assertEquals(Result.success(), result)
-                assertEquals(1, fixture.markReadCalls.get())
-                assertTrue(
-                    "cursor-only retry must not dismiss an active notification card",
-                    manager.activeNotifications.any {
-                        it.tag == action.notificationTag && it.id == action.notificationId
-                    },
-                )
-            } finally {
-                manager.cancelAll()
-            }
-        }
-
-    private fun assertCursorOnlyRetryEnqueued(action: NotificationAction) {
-        val readAction = action.copy(kind = NotificationActionKind.MARK_READ)
-        val cursorWorkName = NotificationMarkReadWorker.notificationMarkReadWorkName(readAction, dismissCard = false)
-        val dismissWorkName = NotificationMarkReadWorker.notificationMarkReadWorkName(readAction, dismissCard = true)
+    /** Verifies one unfinished cursor-only WorkSpec is persisted with MARK_READ action and dismiss_card = false. */
+    @SuppressLint("RestrictedApi")
+    private fun assertCursorOnlyRetryEnqueued(action: NotificationAction): Data {
+        val expectedReadAction = action.copy(kind = NotificationActionKind.MARK_READ)
+        val cursorWorkName =
+            NotificationMarkReadWorker.notificationMarkReadWorkName(expectedReadAction, dismissCard = false)
+        val dismissWorkName =
+            NotificationMarkReadWorker.notificationMarkReadWorkName(expectedReadAction, dismissCard = true)
         val workManager = WorkManager.getInstance(realContext)
-        assertEquals(
-            "transient mark-read failure must enqueue cursor-only retry work",
-            1,
-            workManager.getWorkInfosForUniqueWork(cursorWorkName).get().size,
-        )
+        val cursorInfos = workManager.getWorkInfosForUniqueWork(cursorWorkName).get()
+        val unfinished = cursorInfos.filterNot { it.state.isFinished }
+        assertEquals("transient mark-read failure must enqueue one unfinished cursor-only retry", 1, unfinished.size)
         assertEquals(
             "post-send mark-read retry must not enqueue card-dismissing work",
             0,
             workManager.getWorkInfosForUniqueWork(dismissWorkName).get().size,
         )
+        val spec =
+            (workManager as WorkManagerImpl)
+                .workDatabase
+                .workSpecDao()
+                .getWorkSpec(unfinished.single().id.toString())
+        assertNotNull("persisted cursor retry WorkSpec must exist", spec)
+        val persisted = requireNotNull(spec)
+        assertEquals(NotificationMarkReadWorker::class.java.name, persisted.workerClassName)
+        assertEquals(expectedReadAction, NotificationActionWorkData.decode(persisted.input))
+        assertFalse(
+            "persisted retry input must keep dismiss_card = false",
+            persisted.input.getBoolean("dismiss_card", true),
+        )
+        return persisted.input
     }
 
+    /** Verifies that no cursor-only retry work was enqueued for [action]. */
+    private fun assertNoCursorRetryEnqueued(action: NotificationAction) {
+        val readAction = action.copy(kind = NotificationActionKind.MARK_READ)
+        val workName = NotificationMarkReadWorker.notificationMarkReadWorkName(readAction, dismissCard = false)
+        assertEquals(
+            0,
+            WorkManager
+                .getInstance(realContext)
+                .getWorkInfosForUniqueWork(workName)
+                .get()
+                .size,
+        )
+    }
+
+    /** Executes [persistedInput] after recovery and verifies both a newer conversation card and sibling survive. */
+    private suspend fun assertPersistedCursorRetryRecoversWithoutDismissingNewerCards(
+        originalAction: NotificationAction,
+        persistedInput: Data,
+    ) {
+        val manager = notificationManagerWithChannel()
+        val siblingKey =
+            LocalNotificationFormatter.reactionDismissalKey(
+                originalAction.target.accountRef,
+                originalAction.target.groupIdHex,
+            )
+        manager.notify(
+            originalAction.notificationTag,
+            originalAction.notificationId,
+            conversationCard(NEWER_MESSAGE_ID_HEX),
+        )
+        manager.notify(siblingKey.tag, siblingKey.id, conversationCard(NEWER_MESSAGE_ID_HEX))
+        try {
+            val markReadCallsBefore = fixture.markReadCalls.get()
+            val retryResult = pumpingMainLooper { buildMarkReadWorker(persistedInput).doWork() }
+
+            assertEquals(Result.success(), retryResult)
+            assertEquals(markReadCallsBefore + 1, fixture.markReadCalls.get())
+            assertTrue(
+                "cursor-only retry must preserve a newer conversation card",
+                manager.activeNotifications.any {
+                    it.tag == originalAction.notificationTag && it.id == originalAction.notificationId
+                },
+            )
+            assertTrue(
+                "cursor-only retry must preserve an active sibling notification",
+                manager.activeNotifications.any { it.tag == siblingKey.tag && it.id == siblingKey.id },
+            )
+        } finally {
+            manager.cancelAll()
+        }
+    }
+
+    /** Ensures the test notification channel exists and returns the system [NotificationManager]. */
+    private fun notificationManagerWithChannel(): NotificationManager {
+        val manager = realContext.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(TEST_CHANNEL_ID, "Test", NotificationManager.IMPORTANCE_DEFAULT),
+        )
+        return manager
+    }
+
+    /** Builds a [NotificationReplyWorker] wired to the fixture application context. */
     private fun buildReplyWorker(
         action: NotificationAction,
         workId: UUID,
@@ -402,6 +517,7 @@ class NotificationMarkReadRetryCoverageTest {
                 ),
             ).build()
 
+    /** Builds a [NotificationReactionWorker] wired to the fixture application context. */
     private fun buildReactionWorker(
         action: NotificationAction,
         workId: UUID,
@@ -418,9 +534,23 @@ class NotificationMarkReadRetryCoverageTest {
                 ),
             ).build()
 
-    private fun conversationCard(action: NotificationAction): Notification =
+    /** Builds a [NotificationMarkReadWorker] wired to the fixture application context. */
+    private fun buildMarkReadWorker(
+        inputData: Data,
+        workId: UUID? = null,
+    ): NotificationMarkReadWorker {
+        val builder =
+            TestListenableWorkerBuilder
+                .from<NotificationMarkReadWorker>(workerContext, NotificationMarkReadWorker::class.java)
+                .setInputData(inputData)
+        if (workId != null) builder.setId(workId)
+        return builder.build()
+    }
+
+    /** Builds a synthetic conversation card stamped with [messageIdHex]. */
+    private fun conversationCard(messageIdHex: String): Notification =
         NotificationCompat
-            .Builder(realContext, "mark-read-retry-test")
+            .Builder(realContext, TEST_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setStyle(
                 NotificationCompat
@@ -428,13 +558,11 @@ class NotificationMarkReadRetryCoverageTest {
                     .addMessage("newer message", 2_000L, Person.Builder().setName("Alice").build()),
             ).addExtras(
                 Bundle().apply {
-                    putString(
-                        LocalNotificationFormatter.EXTRA_CONVERSATION_CARD_MESSAGE_ID_HEX,
-                        action.target.messageIdHex,
-                    )
+                    putString(LocalNotificationFormatter.EXTRA_CONVERSATION_CARD_MESSAGE_ID_HEX, messageIdHex)
                 },
             ).build()
 
+    /** Builds a running local-signing test account matching [testNotificationAction]. */
     private fun signingAccount() =
         AccountSummaryFfi(
             label = "account-a",
@@ -446,6 +574,7 @@ class NotificationMarkReadRetryCoverageTest {
             unlinked = false,
         )
 
+    /** Builds a published MDK send summary for reply and reaction worker tests. */
     private fun sentSummary() =
         SendSummaryFfi(
             published = 1u,
@@ -453,4 +582,9 @@ class NotificationMarkReadRetryCoverageTest {
             acceptDisposition = SendAcceptDispositionFfi.PUBLISHED,
             maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
         )
+
+    private companion object {
+        private const val TEST_CHANNEL_ID = "mark-read-retry-test"
+        private val NEWER_MESSAGE_ID_HEX = "99".repeat(32)
+    }
 }

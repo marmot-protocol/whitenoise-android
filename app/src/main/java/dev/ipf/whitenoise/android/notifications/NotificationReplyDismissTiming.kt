@@ -16,4 +16,9 @@ internal object NotificationReplyDismissTiming {
     @Volatile
     @set:VisibleForTesting
     var settleMillis: Long = REPLY_DISMISS_SETTLE_MS
+
+    /** Wall-clock source used to snapshot the sibling-dismissal baseline before post-send cleanup. */
+    @Volatile
+    @set:VisibleForTesting
+    var nowMillis: () -> Long = System::currentTimeMillis
 }
