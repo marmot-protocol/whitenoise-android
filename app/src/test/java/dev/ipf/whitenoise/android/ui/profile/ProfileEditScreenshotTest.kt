@@ -23,6 +23,15 @@ import java.lang.reflect.Proxy
 /** Focused profile reference frames use cached synthetic images and stub every network/publication boundary. */
 @Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
 class ProfileEditScreenshotTest : ShotsComposeTest() {
+    /** The shortened domain in read mode leaves the original published identifier editable. */
+    @Test fun ownRootAddressShowsTheDomainUntilEditing() {
+        capture(file = null, nip05 = "_@example.com")
+        composeRule.onNodeWithText("example.com").assertExists()
+        composeRule.onNodeWithText("_@example.com").assertDoesNotExist()
+        composeRule.onNodeWithTag("profile.edit").performClick()
+        composeRule.onNodeWithText("_@example.com").assertExists()
+    }
+
     /** Read mode uses full-contrast fields and an Edit action. */
     @Test fun profileReadLight() = capture("profile_read_light")
 
@@ -79,7 +88,7 @@ class ProfileEditScreenshotTest : ShotsComposeTest() {
     /** Records a single current profile frame; image metadata never triggers a network request. */
     @Suppress("LongMethod") // A single frame installs the full profile presentation fixture.
     private fun capture(
-        file: String,
+        file: String?,
         dark: Boolean = false,
         amoled: Boolean = false,
         editing: Boolean = false,
@@ -89,6 +98,7 @@ class ProfileEditScreenshotTest : ShotsComposeTest() {
         images: Boolean = false,
         suggest: Boolean = false,
         directPictureActions: Boolean = false,
+        nip05: String = "alice@example.com",
     ) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val account = "0101010101010101010101010101010101010101010101010101010101010101"
@@ -115,7 +125,7 @@ class ProfileEditScreenshotTest : ShotsComposeTest() {
         }
         val cached =
             profilePortTestMetadata("Alice", "A public profile shared with my contacts.").copy(
-                nip05 = "alice@example.com",
+                nip05 = nip05,
                 lud16 = "alice@example.com",
                 picture = if (images) avatar else null,
                 banner = if (images) banner else null,
@@ -150,7 +160,7 @@ class ProfileEditScreenshotTest : ShotsComposeTest() {
         } else if (fields) {
             composeRule.onNodeWithTag("profile.about_field").performScrollTo()
         }
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/$file.png")
+        if (file != null) composeRule.onRoot().captureRoboImage("src/test/snapshots/$file.png")
     }
 }
 

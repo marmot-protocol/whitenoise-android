@@ -37,6 +37,16 @@ class ChatListIdentifierSearchTest {
         }
     }
 
+    /** Switching to the attachment library cannot disclose a filename via automatic DNS discovery. */
+    @Test
+    fun attachmentQueriesRequireAnExplicitIdentifier() {
+        fun classify(input: String) = ChatListIdentifierSearch.classify(input, allowBareDomain = false)
+        assertNull(classify("payroll.zip"))
+        assertNull(classify("report.pdf"))
+        assertEquals(Identifier.Nip05("_@example.com"), classify("_@example.com"))
+        assertEquals(Identifier.Npub(sampleNpub), classify("nostr:$sampleNpub"))
+    }
+
     /** A whole host uses the same root lookup as an explicit underscore address. */
     @Test
     fun classifiesBareDomainsAsRootAddresses() {

@@ -4,6 +4,8 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.ui.text.TextRange
 import dev.ipf.whitenoise.android.ui.chats.newchat.replaceSelectionForRecipientPaste
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class RecipientPastePolicyTest {
@@ -47,6 +49,35 @@ class RecipientPastePolicyTest {
         assertEquals(rejected, evaluate(listOf("$ALICE_NPUB or example.com")))
         assertEquals(rejected, evaluate(listOf("example.com", "other.org")))
         assertEquals(RecipientPasteDecision.PassThrough("https://example.com"), evaluate(listOf("https://example.com")))
+    }
+
+    /** A private key fits within the 63-character limit for a DNS label. */
+    @Test
+    fun secretLabelsNeverReachDomainLookupOrPublication() {
+        val mixedCase = VALID_NSEC.replaceFirstChar(Char::uppercaseChar)
+        val rejected = RecipientPasteDecision.Reject(RecipientPasteRejection.InvalidOrAmbiguous)
+        listOf("$VALID_NSEC.example.com", "sub.$mixedCase.example").forEach { host ->
+            assertNull(ChatListIdentifierSearch.classify(host))
+            assertFalse(ProfileFieldValidation.isAcceptableNip05(host))
+            assertEquals(rejected, evaluate(listOf(host)))
+        }
+    }
+
+    /** Punctuation must not hide a second recipient or split the host out of a supported link. */
+    @Test
+    fun rejectsCompetingRootDomainsWithinOneClipboardItem() {
+        val rejected = RecipientPasteDecision.Reject(RecipientPasteRejection.InvalidOrAmbiguous)
+        listOf(
+            "example.com, $ALICE_NPUB",
+            "$ALICE_NPUB (example.com)",
+            "example.com other.org",
+            "example.com,other.org",
+            "“example.com” $ALICE_NPUB",
+        ).forEach { input -> assertEquals(input, rejected, evaluate(listOf(input))) }
+        assertEquals(
+            RecipientPasteDecision.Accept(ALICE_NPUB),
+            evaluate(listOf("https://whitenoise.chat/profile/$ALICE_NPUB")),
+        )
     }
 
     @Test

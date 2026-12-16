@@ -10,9 +10,15 @@ internal object Nip05Address {
     /** Keeps explicit addresses in their original case and expands a bare host for lookup or publication. */
     fun parse(raw: String): String? {
         val input = raw.trim()
-        if ('@' in input) return input.takeIf(::isDeclared)
-        val host = input.removeSuffix(".").lowercase(Locale.ROOT)
-        return if (isPublicHost(host)) "_@$host" else null
+        // A complete Nostr secret can fit in a single DNS label. Never expand it into a lookup.
+        return when {
+            OutgoingSecretDetector.detect(input) != null -> null
+            '@' in input -> input.takeIf(::isDeclared)
+            else -> {
+                val host = input.removeSuffix(".").lowercase(Locale.ROOT)
+                if (isPublicHost(host)) "_@$host" else null
+            }
+        }
     }
 
     /** Only an explicit address in received metadata is a claim that the app can verify. */

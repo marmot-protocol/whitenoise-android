@@ -32,11 +32,14 @@ object ChatListIdentifierSearch {
         ) : Identifier
     }
 
-    /** Profile links take precedence over explicit addresses and bare root domains. */
-    fun classify(rawQuery: String): Identifier? {
+    /** Attachment searches keep explicit identities but never treat a filename as a host to contact. */
+    fun classify(
+        rawQuery: String,
+        allowBareDomain: Boolean = true,
+    ): Identifier? {
         val trimmed = rawQuery.trim()
-        if (trimmed.isEmpty()) return null
         ProfileLink.parse(trimmed)?.let { return Identifier.Npub(it.npub) }
+        if (!allowBareDomain && '@' !in trimmed) return null
         return Nip05Address.parse(trimmed)?.let { Identifier.Nip05(it) }
     }
 }

@@ -46,7 +46,9 @@ internal object RecipientPastePolicy {
     // validator prevents non-ASCII identities from evading cross-type ambiguity checks. The lookbehind
     // starts attempts only at token starts, so a long token without '@' is scanned once, not per character.
     private val possibleNip05Token = Regex("(?<![^@\\s])[^@\\s]+@[^@\\s]+")
-    private val whitespaceToken = Regex("\\S+")
+
+    // Keep URL separators intact so a link's own host never counts as a second recipient.
+    private val domainToken = Regex("""[^\s,;()\[\]{}<>"'“”‘’]+""")
     private val unsupportedNip19Prefixes = listOf("nprofile1", "nsec1", "note1", "nevent1", "naddr1")
     private val nip19Prefixes = listOf(NPUB_PREFIX) + unsupportedNip19Prefixes
     private val bech32DataCharacters = "qpzry9x8gf2tvdw0s3jn54khce6mua7l".toSet()
@@ -97,7 +99,7 @@ internal object RecipientPastePolicy {
             val npub = scan.distinctNpubs.single()
             val conflictingExact = exactIdentities.any { it.kind != IdentityKind.Npub || it.value != npub }
             val containsAnotherIdentityType =
-                pastedText.containsHexOrNip05() || whitespaceToken.findAll(pastedText).any { isDomainToken(it.value) }
+                pastedText.containsHexOrNip05() || rootDomains(pastedText).any()
             return if (conflictingExact || containsAnotherIdentityType) {
                 rejected()
             } else {
@@ -114,7 +116,7 @@ internal object RecipientPastePolicy {
         }
 
         val containsOtherIdentity =
-            scan.identityBearing || pastedText.containsHexOrNip05()
+            scan.identityBearing || pastedText.containsHexOrNip05() || rootDomains(pastedText).distinct().drop(1).any()
         return if (containsOtherIdentity) rejected() else RecipientPasteDecision.PassThrough(pastedText)
     }
 
@@ -123,8 +125,11 @@ internal object RecipientPastePolicy {
         embeddedHexPublicKey.containsMatchIn(this) ||
             possibleNip05Token.findAll(this).any { Nip05Address.isDeclared(it.value) }
 
-    /** A pasted key and a separate domain must never silently resolve to just the key. */
-    private fun isDomainToken(token: String): Boolean = '@' !in token && Nip05Address.parse(token) != null
+    /** Looks only for competing bare addresses. Ordinary prose stays in the field as written. */
+    private fun rootDomains(text: String): Sequence<String> =
+        domainToken.findAll(text).mapNotNull { token ->
+            if ('@' in token.value) null else Nip05Address.parse(token.value)
+        }
 
     private fun strictlyNormalizedWholeField(
         trimmed: String,
