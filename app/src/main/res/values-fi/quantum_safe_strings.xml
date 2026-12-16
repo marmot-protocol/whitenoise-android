@@ -16,7 +16,7 @@
     <string name="chat_encryption_quantum_safe_subtitle">Päivitetty kvanttiturvalliseen salaukseen.</string>
     <string name="chat_encryption_upgrading_title">Päivitetään kvanttiturvalliseksi…</string>
     <string name="chat_encryption_upgrading_subtitle">Odotetaan päivitetyn keskustelun saapumista.</string>
-    <string name="chat_encryption_upgraded_title">Päivitetty kvanttiturvalliseen salaukseen</string>
+    <string name="chat_encryption_unavailable_title">Kvanttiturvallinen päivitys ei ole käytettävissä</string>
     <string name="chat_encryption_not_received_subtitle">Päivitetty keskustelu ei saapunut.</string>
     <string name="mls_component_unknown">Tuntematon</string>
     <string name="explanation_settings_quantum_safe_badge">Näyttää, onko tällä laitteella julkaistu kvanttiturvallinen avainpaketti.</string>

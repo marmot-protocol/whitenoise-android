@@ -61,12 +61,12 @@ internal enum class ChatEncryptionStatus(
         iconRes = R.drawable.ic_refresh,
     ),
     UPGRADED_NOT_RECEIVED(
-        titleRes = R.string.chat_encryption_upgraded_title,
+        titleRes = R.string.chat_encryption_unavailable_title,
         subtitleRes = R.string.chat_encryption_not_received_subtitle,
         iconRes = R.drawable.ic_warning,
     ),
     UPGRADED_DISMISSED(
-        titleRes = R.string.chat_encryption_upgraded_title,
+        titleRes = R.string.chat_encryption_unavailable_title,
         subtitleRes = R.string.chat_encryption_not_received_subtitle,
         iconRes = R.drawable.ic_lock,
     ),

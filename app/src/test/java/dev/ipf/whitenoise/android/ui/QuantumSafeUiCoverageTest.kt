@@ -213,6 +213,14 @@ class QuantumSafeUiCoverageTest {
             composeRule.onNodeWithTag(CHAT_ENCRYPTION_STATUS_TAG).assertIsDisplayed()
             composeRule.onNodeWithText(app.getString(state.titleRes)).assertIsDisplayed()
             composeRule.onNodeWithText(app.getString(state.subtitleRes)).assertIsDisplayed()
+            if (state != ChatEncryptionStatus.QUANTUM_SAFE) {
+                composeRule
+                    .onNodeWithText(app.getString(R.string.chat_encryption_quantum_safe_title))
+                    .assertDoesNotExist()
+                composeRule
+                    .onNodeWithText(app.getString(R.string.chat_encryption_quantum_safe_subtitle))
+                    .assertDoesNotExist()
+            }
         }
     }
 

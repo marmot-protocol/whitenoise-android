@@ -9,7 +9,9 @@ import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.ReInitSuccessorStatusFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
+import dev.ipf.whitenoise.android.R
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -46,6 +48,13 @@ class ChatEncryptionStatusTest {
                 mlsState = null,
             ),
         )
+    }
+
+    @Test fun unjoinedSuccessorStatesUseNeutralUnavailableHeadingInsteadOfSuccessHeading() {
+        listOf(ChatEncryptionStatus.UPGRADED_NOT_RECEIVED, ChatEncryptionStatus.UPGRADED_DISMISSED).forEach { state ->
+            assertEquals(R.string.chat_encryption_unavailable_title, state.titleRes)
+            assertNotEquals(R.string.chat_encryption_quantum_safe_title, state.titleRes)
+        }
     }
 
     @Test fun activeGroupRequiresGroupReInitComponent0x8010NotIdentityProof0x8011() {

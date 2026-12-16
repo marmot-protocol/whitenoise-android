@@ -16,7 +16,7 @@
     <string name="chat_encryption_quantum_safe_subtitle">Atualizada para criptografia com segurança quântica.</string>
     <string name="chat_encryption_upgrading_title">Atualizando para segurança quântica…</string>
     <string name="chat_encryption_upgrading_subtitle">Aguardando a chegada da conversa atualizada.</string>
-    <string name="chat_encryption_upgraded_title">Atualizada para criptografia com segurança quântica</string>
+    <string name="chat_encryption_unavailable_title">Atualização com segurança quântica indisponível</string>
     <string name="chat_encryption_not_received_subtitle">A conversa atualizada não chegou.</string>
     <string name="mls_component_unknown">Desconhecido</string>
     <string name="explanation_settings_quantum_safe_badge">Mostra se este dispositivo tem um pacote de chaves com segurança quântica publicado.</string>
