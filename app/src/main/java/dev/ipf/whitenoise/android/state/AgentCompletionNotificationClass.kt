@@ -9,15 +9,19 @@ import dev.ipf.whitenoise.android.notifications.AgentCompletionRegistry
 import dev.ipf.whitenoise.android.notifications.AgentSenderRegistry
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 
-/** Rows read per page while looking for an answer's turn or its request. */
+/** Rows in the first page read per sender: enough to find a message that just arrived and its tags. */
+private const val COMPLETION_FIRST_PAGE_ROWS = 20u
+
+/** Rows in each later page, read only while looking for a final answer's turn or its request. */
 private const val COMPLETION_PAGE_ROWS = 200u
 
 /** Pages read back per sender. A turn's row stays where the turn began, before its tool rows. */
-private const val COMPLETION_PAGES = 2
+private const val COMPLETION_PAGES = 3
 
 /**
- * A sender's rows in [group], newest first, read page by page for at most [pages] pages. Each page is one blocking
- * read, made only when the rows before it did not settle the question.
+ * A sender's rows in [group], newest first, read page by page for at most [pages] pages. The first page is small, so
+ * a remark is settled by one short read; each later page is one blocking read, made only when the rows before it did
+ * not settle the question.
  */
 internal fun senderRowsNewestFirst(
     group: String,
@@ -28,14 +32,19 @@ internal fun senderRowsNewestFirst(
     sequence {
         var query =
             TimelineMessageQueryFfi
-                .page(group, null, null, null, null, null, COMPLETION_PAGE_ROWS)
+                .page(group, null, null, null, null, null, COMPLETION_FIRST_PAGE_ROWS)
                 .copy(sender = sender)
         repeat(pages) {
             val page = read(query)
             yieldAll(page.messages.asReversed())
             val oldest = page.messages.firstOrNull()
             if (oldest == null || !page.hasMoreBefore || oldest.messageIdHex == query.beforeMessageId) return@sequence
-            query = query.copy(before = oldest.timelineAt, beforeMessageId = oldest.messageIdHex)
+            query =
+                query.copy(
+                    before = oldest.timelineAt,
+                    beforeMessageId = oldest.messageIdHex,
+                    limit = COMPLETION_PAGE_ROWS,
+                )
         }
     }
 

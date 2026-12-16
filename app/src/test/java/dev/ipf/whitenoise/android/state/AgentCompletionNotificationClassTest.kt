@@ -105,6 +105,7 @@ class AgentCompletionNotificationClassTest {
         answer(id = "remark", tags = listOf(listOf("turn", "t1"), listOf("phase", "commentary")))
         answer()
         assertFalse(completes("remark"))
+        assertEquals("a remark is settled by the first short page", 1, reads)
         assertTrue(completes())
     }
 
@@ -161,17 +162,17 @@ class AgentCompletionNotificationClassTest {
         repeat(250) { tool(it) }
         answer()
         assertTrue(completes())
-        assertEquals(3, reads)
+        assertEquals("three pages of the agent's rows, one of mine", 4, reads)
     }
 
     @Test
-    fun readingStopsAfterTwoPagesOfTheAgentsRows() {
+    fun readingStopsAfterThreePagesOfTheAgentsRows() {
         prompt()
         turn()
         repeat(450) { tool(it) }
         answer()
         assertFalse(completes())
-        assertEquals(2, reads)
+        assertEquals(3, reads)
     }
 
     @Test
