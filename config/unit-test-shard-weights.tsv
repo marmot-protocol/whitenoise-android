@@ -1216,8 +1216,8 @@ dev/ipf/whitenoise/android/state/TimelineRecordRenderEqualityTest	0.1
 dev/ipf/whitenoise/android/state/TransientNoticeOwnershipTest	0.1
 dev/ipf/whitenoise/android/state/TransientRelaySendErrorTest	0.1
 dev/ipf/whitenoise/android/state/TtsAutoReadContinuationTest	0.1
-dev/ipf/whitenoise/android/state/TtsAutoReadPolicyTest	0.1
 dev/ipf/whitenoise/android/state/TtsAutoReadPreferencesTest	0.1
+dev/ipf/whitenoise/android/state/TtsAutoReadStateTest	0.1
 dev/ipf/whitenoise/android/state/TtsLanguageWithoutVoiceTest	0.1
 dev/ipf/whitenoise/android/state/TtsPlaybackTrustRequestTest	0.1
 dev/ipf/whitenoise/android/state/TtsPreferencesTest	0.2
@@ -2322,8 +2322,6 @@ dev/ipf/whitenoise/android/ui/group/MemberAdministrationPresentableTest	0.1
 dev/ipf/whitenoise/android/ui/group/MuteDurationDialogTest	1.8
 dev/ipf/whitenoise/android/ui/group/RemainingSheetMotionCaptureTest	0.1
 dev/ipf/whitenoise/android/ui/group/TransferAdminRankingTest	0.1
-dev/ipf/whitenoise/android/ui/group/TtsAutoReadComposeTest	0.4
-dev/ipf/whitenoise/android/ui/group/TtsAutoReadPresentationTest	0.1
 dev/ipf/whitenoise/android/ui/group/TtsAutoReadScreenIntegrationTest	0.3
 dev/ipf/whitenoise/android/ui/group/TtsAutoReadWiringCoverageTest	0.1
 dev/ipf/whitenoise/android/ui/keyboard/HardwareShortcutCompositionTest	0.6
@@ -2747,7 +2745,6 @@ dev/ipf/whitenoise/android/ui/screenshot/TextAttachmentReaderScreenshotTest	2.1
 dev/ipf/whitenoise/android/ui/screenshot/TopNoticePlacementScreenshotTest	0.1
 dev/ipf/whitenoise/android/ui/screenshot/TranslationActionScreenshotTest	0.3
 dev/ipf/whitenoise/android/ui/screenshot/TranslationFeatureScreenshotTest	0.5
-dev/ipf/whitenoise/android/ui/screenshot/TtsAutoReadScreenshotTest	0.1
 dev/ipf/whitenoise/android/ui/screenshot/TtsTransportBarScreenshotTest	0.8
 dev/ipf/whitenoise/android/ui/screenshot/TtsTransportRatePopupScreenshotTest	0.1
 dev/ipf/whitenoise/android/ui/screenshot/TtsTrustWarningScreenshotTest	0.1

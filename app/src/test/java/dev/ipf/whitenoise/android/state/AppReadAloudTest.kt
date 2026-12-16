@@ -296,16 +296,16 @@ class AppReadAloudTest {
 
     @Test
     fun turningOffTheOwnedConversationEndsOnlyThatSession() {
-        readAloud.setConversationAutoReadOverride(GROUP_A, TtsAutoReadOverride.ON)
-        readAloud.setConversationAutoReadOverride(GROUP_B, TtsAutoReadOverride.ON)
+        setChatAutoRead(GROUP_A, true)
+        setChatAutoRead(GROUP_B, true)
         assertTrue(readAloud.speakAloudAutoRead(GROUP_A, listOf(entry("Backlog.")), Locale.US))
         val session = readAloud.ttsController.state.value.sessionId
-        readAloud.setConversationAutoReadOverride(GROUP_B, TtsAutoReadOverride.OFF)
+        setChatAutoRead(GROUP_B, false)
         assertTrue(readAloud.ownsTtsAutoReadSession(GROUP_A))
         val playing = readAloud.ttsController.state.value
         assertTrue(playing is TtsState.Speaking)
         assertEquals(session, playing.sessionId)
-        readAloud.setConversationAutoReadOverride(GROUP_A, TtsAutoReadOverride.OFF)
+        setChatAutoRead(GROUP_A, false)
         assertTrue(readAloud.ttsController.state.value is TtsState.Idle)
         assertNull(readAloud.ttsAutoReadSessionKey)
         assertNull(readAloud.ttsSpeechAccountRef)
@@ -331,7 +331,7 @@ class AppReadAloudTest {
         runBlocking {
             val engine = FakeSessionEngine()
             readAloud.ttsController.attachEngine(engine)
-            readAloud.setConversationAutoReadOverride(GROUP_A, TtsAutoReadOverride.ON)
+            setChatAutoRead(GROUP_A, true)
             assertTrue(readAloud.speakAloudAutoRead(GROUP_A, listOf(entry("Backlog.")), Locale.US))
             val hold = engine.holdNextLanguageChange()
             val start =
@@ -339,7 +339,7 @@ class AppReadAloudTest {
                     readAloud.speakAloudPrepared(listOf(entry("Manual.")), Locale.US)
                 }
             assertTrue(hold.started.await(5, TimeUnit.SECONDS))
-            readAloud.setConversationAutoReadOverride(GROUP_A, TtsAutoReadOverride.OFF)
+            setChatAutoRead(GROUP_A, false)
             hold.release.countDown()
             assertTrue(start.await())
             assertTrue(readAloud.ttsController.state.value is TtsState.Speaking)
@@ -514,6 +514,15 @@ class AppReadAloudTest {
         return TtsResolutionResult(TextToSpeech.SUCCESS, emptyList(), engine, handle)
     }
 
+    /** Stores chat [group]'s auto-read choice for account A and reports it, as a committed save does. */
+    private fun setChatAutoRead(
+        group: String,
+        on: Boolean,
+    ) {
+        host.autoRead["$ACCOUNT_A|$group"] = on
+        readAloud.onTtsAutoReadChanged()
+    }
+
     private fun entry(text: String) = TtsSpeakableEntry("message-${text.hashCode()}", "Sender", text)
 
     private fun attachmentDestination() =
@@ -531,6 +540,15 @@ class AppReadAloudTest {
         override val accountSwitchHandoff = AccountSwitchLocalSnapshotHandoff()
         override val mutationsScope = mainScope()
         override val appLockScreenVisible = false
+
+        /** Auto-read choices by `account|group`; a chat without one reads aloud when [autoReadDefault] is on. */
+        val autoRead = mutableMapOf<String, Boolean>()
+        var autoReadDefault = false
+
+        override fun conversationAutoReadFor(
+            accountRef: String,
+            groupIdHex: String,
+        ) = autoRead["$accountRef|$groupIdHex"] ?: autoReadDefault
 
         override fun createHistoryScope(): CoroutineScope = mainScope()
 

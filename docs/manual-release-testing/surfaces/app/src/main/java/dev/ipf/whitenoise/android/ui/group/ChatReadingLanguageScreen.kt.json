@@ -11,15 +11,6 @@
           "GRP-001",
           "SET-033"
         ]
-      },
-      {
-        "surface": "ChatReadingLanguageDialogs",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
-        "anchor": "fun ChatReadingLanguageDialogs(",
-        "test_ids": [
-          "GRP-001",
-          "SET-033"
-        ]
       }
     ],
     "settings_controls": [
@@ -30,15 +21,6 @@
         "test_ids": [
           "GRP-001",
           "SET-033"
-        ]
-      },
-      {
-        "surface": "string:tts_auto_read_title",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatReadingLanguageScreen.kt",
-        "anchor": "R.string.tts_auto_read_title",
-        "test_ids": [
-          "GRP-001",
-          "GRP-042"
         ]
       }
     ],

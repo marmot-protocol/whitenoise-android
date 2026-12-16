@@ -781,6 +781,11 @@ class WhiteNoiseAppState private constructor(
                     accountRef: String?,
                     groupIdHex: String,
                 ): TtsHistoryPager? = ttsHistoryPagerFor(accountRef, groupIdHex)
+
+                override fun conversationAutoReadFor(
+                    accountRef: String,
+                    groupIdHex: String,
+                ): Boolean = ttsAutoReadInGroup(groupIdHex, accountRef)
             },
         )
     internal val ttsPlaybackTrust get() = readAloud.ttsPlaybackTrust
@@ -865,13 +870,6 @@ class WhiteNoiseAppState private constructor(
     internal val ttsAutoReadPreferences get() = readAloud.ttsAutoReadPreferences
 
     fun isConversationAutoRead(groupIdHex: String): Boolean = readAloud.isConversationAutoRead(groupIdHex)
-
-    fun setTtsAutoReadGlobalDefault(enabled: Boolean) = readAloud.setTtsAutoReadGlobalDefault(enabled)
-
-    fun setConversationAutoReadOverride(
-        groupIdHex: String,
-        override: TtsAutoReadOverride?,
-    ) = readAloud.setConversationAutoReadOverride(groupIdHex, override)
 
     /** Account removal ends any owned speech so its decrypted text stops being spoken. */
     internal fun stopTtsForRemovedAccount(accountRef: String) = readAloud.stopTtsForRemovedAccount(accountRef)
@@ -4967,6 +4965,7 @@ class WhiteNoiseAppState private constructor(
         val storedDateFormat = preferences.getString(AppHostSettings.DATE_FORMAT_KEY, null)
         DateTimeFormatState.timeFormat = TimeFormatPreference.fromPreference(storedTimeFormat)
         DateTimeFormatState.dateFormat = DateFormatPreference.fromPreference(storedDateFormat)
+        watchTtsAutoReadChanges()
         if (startPlatformServices) {
             mutationsScope.launch { notificationPreviewSettings.recover() }
             mutationsScope.launch {

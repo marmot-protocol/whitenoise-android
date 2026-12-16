@@ -44,11 +44,11 @@ class WhiteNoiseAppStateTtsAutoReadTest {
     @Test
     fun isConversationAutoReadUsesResolvedPreferenceState() {
         val appState = testAppState()
-        appState.setTtsAutoReadGlobalDefault(true)
+        appState.saveTtsAutoReadDeviceDefault(true)
         assertTrue(appState.isConversationAutoRead(groupA))
-        appState.setConversationAutoReadOverride(groupA, TtsAutoReadOverride.OFF)
+        appState.saveTtsAutoReadInChat(groupA, false)
         assertFalse(appState.isConversationAutoRead(groupA))
-        appState.setConversationAutoReadOverride(groupA, null)
+        appState.saveTtsAutoReadInChat(groupA, null)
         assertTrue(appState.isConversationAutoRead(groupA))
     }
 
@@ -57,15 +57,15 @@ class WhiteNoiseAppStateTtsAutoReadTest {
         val appState = testAppState()
         val engine = FakeSessionEngine()
         appState.ttsController.attachEngine(engine)
-        appState.setConversationAutoReadOverride(groupA, TtsAutoReadOverride.ON)
+        appState.saveTtsAutoReadInChat(groupA, true)
         assertTrue(
             appState.speakAloudAutoRead(groupA, listOf(TtsSpeakableEntry("s", "Sender", "Hello from A.")), Locale.US),
         )
         assertTrue(appState.ownsTtsAutoReadSession(groupA))
-        appState.setConversationAutoReadOverride(groupB, TtsAutoReadOverride.OFF)
+        appState.saveTtsAutoReadInChat(groupB, false)
         assertTrue(appState.ownsTtsAutoReadSession(groupA))
         assertTrue(appState.ttsController.state.value is TtsState.Speaking)
-        appState.setConversationAutoReadOverride(groupA, TtsAutoReadOverride.OFF)
+        appState.saveTtsAutoReadInChat(groupA, false)
         assertFalse(appState.ownsTtsAutoReadSession(groupA))
         assertTrue(appState.ttsController.state.value is TtsState.Idle)
     }
@@ -94,7 +94,7 @@ class WhiteNoiseAppStateTtsAutoReadTest {
         appState.ttsController.attachEngine(engine)
         assertTrue(appState.speakAloud(listOf(TtsSpeakableEntry("s", "Sender", "Manual playback.")), Locale.US))
         assertFalse(appState.ownsTtsAutoReadSession(groupA))
-        appState.setConversationAutoReadOverride(groupA, TtsAutoReadOverride.OFF)
+        appState.saveTtsAutoReadInChat(groupA, false)
         assertTrue(appState.ttsController.state.value is TtsState.Speaking)
     }
 
@@ -289,11 +289,11 @@ class WhiteNoiseAppStateTtsAutoReadTest {
         val appState = testAppState()
         val engine = FakeSessionEngine()
         appState.ttsController.attachEngine(engine)
-        appState.setConversationAutoReadOverride(groupA, TtsAutoReadOverride.ON)
+        appState.saveTtsAutoReadInChat(groupA, true)
         assertTrue(
             appState.speakAloudAutoRead(groupA, listOf(TtsSpeakableEntry("s", "Sender", "Hello from A.")), Locale.US),
         )
-        appState.setConversationAutoReadOverride(groupB, TtsAutoReadOverride.OFF)
+        appState.saveTtsAutoReadInChat(groupB, false)
         assertTrue(appState.ownsTtsAutoReadSession(groupA))
     }
 
@@ -302,11 +302,11 @@ class WhiteNoiseAppStateTtsAutoReadTest {
         val appState = testAppState()
         val engine = FakeSessionEngine()
         appState.ttsController.attachEngine(engine)
-        appState.setConversationAutoReadOverride(groupA, TtsAutoReadOverride.ON)
+        appState.saveTtsAutoReadInChat(groupA, true)
         assertTrue(
             appState.speakAloudAutoRead(groupA, listOf(TtsSpeakableEntry("s", "Sender", "Explicitly on.")), Locale.US),
         )
-        appState.setTtsAutoReadGlobalDefault(false)
+        appState.saveTtsAutoReadDeviceDefault(false)
         assertTrue(appState.ownsTtsAutoReadSession(groupA))
         assertTrue(appState.ttsController.state.value is TtsState.Speaking)
     }
@@ -316,7 +316,7 @@ class WhiteNoiseAppStateTtsAutoReadTest {
         val appState = testAppState()
         val engine = FakeSessionEngine()
         appState.ttsController.attachEngine(engine)
-        appState.setConversationAutoReadOverride(groupA, TtsAutoReadOverride.ON)
+        appState.saveTtsAutoReadInChat(groupA, true)
         assertTrue(
             appState.speakAloudAutoRead(
                 groupA,
@@ -324,7 +324,7 @@ class WhiteNoiseAppStateTtsAutoReadTest {
                 Locale.US,
             ),
         )
-        appState.setConversationAutoReadOverride(groupA, null)
+        appState.saveTtsAutoReadInChat(groupA, null)
         assertFalse(appState.ownsTtsAutoReadSession(groupA))
         assertTrue(appState.ttsController.state.value is TtsState.Idle)
     }
@@ -332,7 +332,7 @@ class WhiteNoiseAppStateTtsAutoReadTest {
     @Test
     fun enablingGlobalDefaultWithoutEngineDoesNotStartSpeech() {
         val appState = testAppState()
-        appState.setTtsAutoReadGlobalDefault(true)
+        appState.saveTtsAutoReadDeviceDefault(true)
         assertTrue(appState.isConversationAutoRead(groupA))
         assertFalse(appState.ownsTtsAutoReadSession(groupA))
         assertTrue(appState.ttsController.state.value is TtsState.Idle)
@@ -343,11 +343,11 @@ class WhiteNoiseAppStateTtsAutoReadTest {
         val appState = testAppState()
         val engine = FakeSessionEngine()
         appState.ttsController.attachEngine(engine)
-        appState.setTtsAutoReadGlobalDefault(true)
+        appState.saveTtsAutoReadDeviceDefault(true)
         assertTrue(
             appState.speakAloudAutoRead(groupA, listOf(TtsSpeakableEntry("s", "Sender", "Inherited on.")), Locale.US),
         )
-        appState.setTtsAutoReadGlobalDefault(false)
+        appState.saveTtsAutoReadDeviceDefault(false)
         assertFalse(appState.ownsTtsAutoReadSession(groupA))
     }
 
@@ -356,7 +356,7 @@ class WhiteNoiseAppStateTtsAutoReadTest {
         val appState = testAppStateWithTwoAccounts(activeAccountRef = accountRef)
         val engine = FakeSessionEngine()
         appState.ttsController.attachEngine(engine)
-        appState.setConversationAutoReadOverride(groupA, TtsAutoReadOverride.ON)
+        appState.saveTtsAutoReadInChat(groupA, true)
         assertTrue(
             appState.speakAloudAutoRead(
                 groupA,
@@ -374,7 +374,7 @@ class WhiteNoiseAppStateTtsAutoReadTest {
         val appState = testAppState()
         val engine = FakeSessionEngine()
         appState.ttsController.attachEngine(engine)
-        appState.setConversationAutoReadOverride(groupA, TtsAutoReadOverride.ON)
+        appState.saveTtsAutoReadInChat(groupA, true)
         assertTrue(
             appState.speakAloudAutoRead(groupA, listOf(TtsSpeakableEntry("auto", "Sender", "Auto-read.")), Locale.US),
         )

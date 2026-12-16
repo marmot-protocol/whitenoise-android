@@ -11,6 +11,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
+import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.amber.AMBER_CERT
 import dev.ipf.whitenoise.android.amber.Nip55
 import dev.ipf.whitenoise.android.amber.installSigner
@@ -28,6 +29,7 @@ import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
 import dev.ipf.whitenoise.android.notifications.OverridableConversationNotificationCategory
 import dev.ipf.whitenoise.android.notifications.conversationShortcutId
 import dev.ipf.whitenoise.android.notifications.testNotificationAction
+import dev.ipf.whitenoise.android.share.PrivateShareFiles
 import dev.ipf.whitenoise.android.translation.TRANSLATION_ENABLED_SETTING
 import dev.ipf.whitenoise.android.translation.TRANSLATION_PREFERENCES_NAME
 import dev.ipf.whitenoise.android.translation.TRANSLATION_TARGET_SETTING
@@ -146,6 +148,31 @@ class AccountResidueCleanupTest {
             assertTrue(LEGACY_BUBBLE_GLOBAL in state.preferences.all)
             assertFalse(exports.exists())
             assertFalse(capture.exists())
+        }
+
+    /** A wipe removes the shared legacy entry after saving the choice for the remaining account. */
+    @Test
+    fun wipePreservesUnimportedAutoReadForAnAccountWithTheSameTrimmedLabel() =
+        runBlocking {
+            val departing = " $STAYING "
+            val legacy = context.getSharedPreferences(TtsAutoReadPreferences.PREFERENCES_NAME, Context.MODE_PRIVATE)
+            val group = GROUP.lowercase()
+            legacy.edit().putStringSet(READ_ALOUD_ON, setOf("$STAYING|$group")).commit()
+            val state = appState(accounts = listOf(account(LEAVING), account(departing), account(STAYING)))
+            val survivor = SettingScope.Chat(SettingOwner(STAYING, accountId(STAYING)), group)
+            val wiped = SettingScope.Chat(SettingOwner(departing, accountId(departing)), group)
+            assertNull(state.scopedSettings.explicit(TTS_AUTO_READ_SETTING, survivor))
+
+            val cleanup = AccountWipeCleanup(departing, shareAccount = null, removed = true)
+            assertTrue(state.accountWipeCleanupJournal().record(cleanup))
+            assertTrue(state.finishAccountWipeCleanup(cleanup, PrivateShareFiles(context)))
+
+            assertEquals(true, state.scopedSettings.explicit(TTS_AUTO_READ_SETTING, survivor))
+            assertNull(state.scopedSettings.explicit(TTS_AUTO_READ_SETTING, wiped))
+            assertTrue(legacy.getStringSet(READ_ALOUD_ON, emptySet()).orEmpty().isEmpty())
+
+            state.migrateScopedSettings().getOrThrow()
+            assertNull(state.scopedSettings.explicit(TTS_AUTO_READ_SETTING, wiped))
         }
 
     /** Wiping one account removes its translation overrides and preserves the other account's choices. */
@@ -324,7 +351,9 @@ class AccountResidueCleanupTest {
         state.chatFolderPreferences.setChatInFolder(account, folder.id, GROUP, included = true)
         state.keepUnlinkedAccount(account)
         vibration().setPattern(account, GROUP, ConversationVibrationPattern.LONG)
-        state.ttsAutoReadPreferences.setConversationOverride(account, GROUP, TtsAutoReadOverride.ON)
+        val readAloud = context.getSharedPreferences(TtsAutoReadPreferences.PREFERENCES_NAME, Context.MODE_PRIVATE)
+        val readAloudOn = readAloud.getStringSet(READ_ALOUD_ON, emptySet()).orEmpty()
+        readAloud.edit().putStringSet(READ_ALOUD_ON, readAloudOn + "$account|$GROUP").commit()
         translations()
             .edit()
             .putBoolean("global", true)
@@ -433,10 +462,11 @@ class AccountResidueCleanupTest {
         assertEquals("kept unlinked entry for $account", keptUnlinkedPresent, account in keptUnlinkedAccounts(state))
         val vibrates = vibration().pattern(account, GROUP) == ConversationVibrationPattern.LONG
         assertEquals("vibration for $account", present, vibrates)
-        val readAloud = state.ttsAutoReadPreferences.overrideFor(account, GROUP)
-        assertEquals("read aloud for $account", present, readAloud != null)
-        val storedReadAloud = TtsAutoReadPreferences(context).overrideFor(account, GROUP)
-        assertEquals("stored read aloud for $account", present, storedReadAloud != null)
+        val readAloud = "$account|${GROUP.lowercase()}"
+        val liveReadAloud = state.ttsAutoReadPreferences.state.value.overrides
+        assertEquals("read aloud for $account", present, readAloud in liveReadAloud)
+        val storedReadAloud = TtsAutoReadPreferences(context).state.value.overrides
+        assertEquals("stored read aloud for $account", present, readAloud in storedReadAloud)
         val translationKeys = translations().all.keys.filter { it.startsWith(translationKey(account)) }
         assertEquals("translation for $account", if (present) 3 else 0, translationKeys.size)
         val waveKeys = waves().all.keys.filter { it.startsWith(waveKeyPrefix(account)) }
@@ -503,12 +533,12 @@ class AccountResidueCleanupTest {
 
     private fun widgetId(account: String) = if (account == LEAVING) 1 else 2
 
-    private fun appState() =
+    private fun appState(accounts: List<AccountSummaryFfi> = listOf(account(LEAVING), account(STAYING))) =
         WhiteNoiseAppState(
             context = context,
             draftStore = DraftStore.forContext(context),
             accountIdHexResolver = { null },
-            accounts = listOf(account(LEAVING), account(STAYING)),
+            accounts = accounts,
             activeAccountRef = LEAVING,
         )
 
@@ -548,6 +578,7 @@ class AccountResidueCleanupTest {
         const val LEAVING = "account-a"
         const val STAYING = "account-a2"
         val GROUP = "ab".repeat(32)
+        const val READ_ALOUD_ON = "overrideOnConversations"
         val MESSAGE = "cd".repeat(32)
         val MATRIX_DEFAULT = "${AppHostSettings.MEDIA_AUTO_DOWNLOAD_MATRIX_KEY_PREFIX}default"
         val LEGACY_BUBBLE_GLOBAL = "${BubbleColorPreferences.GLOBAL_PREFIX}dark:outgoing"

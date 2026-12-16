@@ -34,15 +34,11 @@
     <string name="explanation_appearance_tts_engine">选择设备上由哪个语音引擎朗读消息。标记为设备端的引擎会让语音留在你的手机上，其他引擎可能会使用网络。该选择仅适用于此设备。</string>
     <string name="explanation_appearance_tts_voice">选择朗读消息所用的声音。“自动”由语音引擎决定声音。不可用的声音会连同原因一起显示。该选择仅适用于此设备。</string>
     <string name="explanation_appearance_tts_rate">设置朗读消息的速度。“跟随系统”使用 Android 设置中的语速，你也可以选择预设值或输入自己的值。该选择仅适用于此设备。</string>
-    <string name="explanation_appearance_tts_auto_read">打开聊天时开启未读消息的朗读。每个聊天都可以将此默认值覆盖为“开”或“关”。该设置仅适用于此设备。</string>
+    <string name="explanation_appearance_tts_auto_read">打开聊天时开启未读消息的朗读。每个账户都可以选择自己的默认值，每个聊天也可以为自己选择“开”或“关”。该设置仅适用于此设备。</string>
     <string name="explanation_appearance_tts_media_mix">开启后，朗读会叠加在音乐或其他正在播放的媒体之上。关闭后，则正常朗读。该设置仅适用于此设备。</string>
     <string name="explanation_appearance_tts_mix_volume">设置朗读叠加在其他媒体之上时的音量：低、中或高。仅在开启“叠加在媒体上朗读”时可用，且仅适用于此设备。</string>
     <string name="explanation_appearance_tts_refresh">重新检查你的设备上安装了哪些语音引擎和声音。安装或移除语音引擎后请使用它。你的任何设置都不会改变。</string>
     <string name="explanation_appearance_tts_android_settings">打开你的 Android 设备的文字转语音设置，你可以在那里安装声音并管理语音引擎。返回后，White Noise 会重新检查有哪些可用。</string>
-    <string name="explanation_appearance_tts_auto_read_group">设置此聊天在打开时是否朗读未读消息。你可以沿用你的默认值，也可以为此聊天强制设为“开”或“关”。该选择仅适用于此设备。</string>
-    <string name="explanation_appearance_tts_auto_read_default">此聊天沿用你的全局朗读默认值，括号中会显示该值。如果你之后更改该默认值，此聊天也会随之改变。</string>
-    <string name="explanation_appearance_tts_auto_read_on">打开此聊天时始终朗读未读消息，无论你的默认值如何。该选择仅适用于此设备。</string>
-    <string name="explanation_appearance_tts_auto_read_off">打开此聊天时从不自动朗读消息，无论你的默认值如何。该选择仅适用于此设备。</string>
     <string name="explanation_appearance_dictation_provider">选择由哪个语音识别服务在消息框中将你的声音转换为文字。“自动”会为你选择一个。该选择仅适用于此设备。</string>
     <string name="explanation_appearance_dictation_pause_other_audio">在你听写时暂停音乐和播客，之后再恢复。White Noise 自己的朗读和语音消息始终会暂停。该设置仅适用于此设备。</string>
     <string name="explanation_appearance_dictation_finish">设置听写何时结束：当你选择“插入”或“发送”时，或在几秒静音后自动结束。该设置仅适用于此设备。</string>

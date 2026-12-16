@@ -15,6 +15,7 @@ internal val SCOPED_SETTINGS: List<ScopedSettingSpec<*>> =
         TRANSLATION_ENABLED,
         TRANSLATION_TARGET,
         COMPOSER_TOOLBAR,
+        TTS_AUTO_READ,
     )
 
 /** The stored key of every registered setting. */

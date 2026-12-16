@@ -11,23 +11,14 @@ import org.junit.Test
 import java.io.File
 
 class TtsAutoReadWiringCoverageTest {
-    @Test fun groupDetailsScreenWiresPerChatOverridePicker() {
-        val body = source("ui/group/GroupDetailsScreen.kt")
-        assertTrue("group details must observe auto-read prefs", "ttsAutoReadPrefs" in body)
-        assertTrue("group details must resolve per-account override", "overrideFor(accountRef" in body)
-        assertTrue("picker must be shown from the action row", "showAutoReadPicker = true" in body)
-        assertTrue(
-            "picker must delegate to AppState",
-            "setConversationAutoReadOverride(controller.group.groupIdHex" in body,
-        )
-        assertTrue(
-            "opening chat settings resolves speech availability once",
-            "appState.refreshTtsAvailability(ifNeeded = true)" in body,
-        )
-        assertTrue(
-            "the auto-read setting is shown once discovery confirms a usable engine",
-            "if (appState.ttsDiscoveryComplete && appState.ttsCanOfferPlayback)" in body,
-        )
+    /** Text to speech, Chat defaults and Chat settings all read and write the one registered auto-read setting. */
+    @Test fun autoReadSettingIsWiredThroughTheScopedRegistry() {
+        val speech = source("ui/settings/TextToSpeechScreen.kt")
+        assertTrue("the device row reads the scoped value", "appState.ttsAutoReadForDevice().value" in speech)
+        assertTrue("the device row saves the scoped value", "appState.updateTtsAutoReadDeviceDefault(it)" in speech)
+        val state = source("state/AppState.kt")
+        assertTrue("read-aloud resolves the chat's scoped value", "ttsAutoReadInGroup(groupIdHex, accountRef)" in state)
+        assertTrue("every committed change revokes pending auto-read", "watchTtsAutoReadChanges()" in state)
     }
 
     /** The open-time trigger waits for the reveal, reads the bounded backlog and starts through auto-read ownership. */

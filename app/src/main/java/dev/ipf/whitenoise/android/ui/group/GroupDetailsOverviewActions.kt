@@ -170,11 +170,7 @@ private fun ChatSettingsPreferencesGroup(
     val controller = inputs.sheets.controller
     val defaultReadingLabel = stringResource(R.string.chat_reading_default)
     val readingLanguageValue =
-        chatReadingLanguageSummary(
-            appState = appState,
-            groupIdHex = controller.group.groupIdHex,
-            pickers = inputs.pickers,
-        ).takeUnless { it == defaultReadingLabel }
+        chatReadingLanguageSummary().takeUnless { it == defaultReadingLabel }
     val scopedRows = chatScopedRowStates(appState, controller, inputs.sheets.isDm)
     SettingsGroup(
         modifier = Modifier.testTag("chat_info.actions"),

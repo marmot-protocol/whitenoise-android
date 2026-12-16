@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withTimeout
@@ -68,6 +69,26 @@ class ScopedSettingsStoreTest {
             store.set(WIDE_GROUP_MESSAGES_SETTING, scope, true).getOrThrow()
 
             assertEquals(ResolvedSetting(true, SettingSource.Account, true), withTimeout(5_000) { next.await() })
+        }
+
+    /** A flow observer that wakes on a background commit immediately sees the new Compose policy. */
+    @Test
+    fun autoReadObserverSeesCommittedOffOnWake() =
+        runBlocking {
+            val store = ScopedSettingsStore(preferences, Mutex(), Dispatchers.IO)
+            val chat = SettingScope.Chat(alice, "g1")
+            store.set(TTS_AUTO_READ_SETTING, chat, true).getOrThrow()
+            val observed =
+                async(Dispatchers.Unconfined) {
+                    store.values
+                        .drop(1)
+                        .map { store.resolve(TTS_AUTO_READ_SETTING, chat).value }
+                        .first()
+                }
+
+            store.set(TTS_AUTO_READ_SETTING, chat, false).getOrThrow()
+
+            assertFalse(withTimeout(5_000) { observed.await() })
         }
 
     /** A failed commit publishes nothing and puts the previous raw values back. */

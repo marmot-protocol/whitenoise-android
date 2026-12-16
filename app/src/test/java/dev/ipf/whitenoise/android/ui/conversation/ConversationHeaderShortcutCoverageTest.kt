@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.ui.conversation
 import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.motionOwnerSource
+import dev.ipf.whitenoise.android.state.SCOPED_SETTINGS
+import dev.ipf.whitenoise.android.state.TTS_AUTO_READ
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -77,15 +79,14 @@ class ConversationHeaderShortcutCoverageTest {
         assertContains(details, "LaunchedEffect(autoOpenMembers)")
     }
 
-    /** Read aloud in the header and in details read and write the same per-chat override. */
+    /** Read aloud in the header reads and writes the same chat value as the registered Chat settings row. */
     @Test
-    fun headerAndDetailsShareTheReadAloudOverride() {
+    fun headerAndChatSettingsShareTheReadAloudValue() {
         assertContains(conversation, "toggleHeaderReadAloud(appState, controller, on)")
-        for (source in listOf(accountActions, details)) {
-            assertContains(source, "appState.ttsCanOfferPlayback")
-            assertContains(source, "appState.setConversationAutoReadOverride(")
-        }
-        assertContains(accountActions, "resolveConversationAutoRead(")
+        assertContains(accountActions, "appState.ttsCanOfferPlayback")
+        assertContains(accountActions, "appState.ttsAutoReadInGroup(")
+        assertContains(accountActions, "appState.toggleTtsAutoReadInChat(")
+        assertTrue(TTS_AUTO_READ in SCOPED_SETTINGS)
     }
 
     /** Mute and Read aloud wait for the chat's account to become active and recheck at tap time. */

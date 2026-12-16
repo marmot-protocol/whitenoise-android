@@ -2,9 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -15,177 +13,68 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
+/** The legacy auto-read file: its oldest-format conversion, and the upgrade and cleanup kept until its import. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class TtsAutoReadPreferencesTest {
     private val context: Context
         get() = RuntimeEnvironment.getApplication().applicationContext
+    private val file
+        get() = context.getSharedPreferences(TtsAutoReadPreferences.PREFERENCES_NAME, Context.MODE_PRIVATE)
 
     @Before
     fun clearPreferences() {
-        context
-            .getSharedPreferences(TtsAutoReadPreferences.PREFERENCES_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .clear()
-            .commit()
+        file.edit().clear().commit()
     }
 
     @Test
-    fun freshInstallDefaultsToGlobalOffAndInherit() {
-        val prefs = TtsAutoReadPreferences(context)
-        assertFalse(prefs.state.value.globalDefaultEnabled)
-        assertEquals(emptyMap<String, TtsAutoReadOverride>(), prefs.state.value.overrides)
-        assertFalse(prefs.isConversationAutoRead("account-a", "group-a"))
-    }
-
-    @Test
-    fun legacyEnabledKeysMigrateToExplicitOnOverrides() {
-        context
-            .getSharedPreferences(TtsAutoReadPreferences.PREFERENCES_NAME, Context.MODE_PRIVATE)
+    fun legacyEnabledKeysBecomeOnRecords() {
+        file
             .edit()
             .putStringSet(TtsAutoReadPreferences.KEY_LEGACY_ENABLED, setOf("account-a|group-a", "account-a|group-b"))
             .commit()
         val prefs = TtsAutoReadPreferences(context)
-        assertEquals(
-            mapOf("account-a|group-a" to TtsAutoReadOverride.ON, "account-a|group-b" to TtsAutoReadOverride.ON),
-            prefs.state.value.overrides,
-        )
-        assertTrue(prefs.isConversationAutoRead("account-a", "group-a"))
-        assertFalse(prefs.isConversationAutoRead("account-a", "group-c"))
+        val expected = mapOf("account-a|group-a" to ON, "account-a|group-b" to ON)
+        assertEquals(expected, prefs.state.value.overrides)
         val reloaded = TtsAutoReadPreferences(context)
-        assertEquals(prefs.state.value.overrides, reloaded.state.value.overrides)
+        assertEquals(expected, reloaded.state.value.overrides)
         assertNull(reloaded.preferencesForTest().getStringSet(TtsAutoReadPreferences.KEY_LEGACY_ENABLED, null))
     }
 
     @Test
-    fun legacyAbsentKeysBecomeInheritAfterMigration() {
-        context
-            .getSharedPreferences(TtsAutoReadPreferences.PREFERENCES_NAME, Context.MODE_PRIVATE)
+    fun legacyConversionKeepsExistingRecords() {
+        file
             .edit()
-            .putStringSet(TtsAutoReadPreferences.KEY_LEGACY_ENABLED, setOf("account-a|group-a"))
-            .commit()
-        val prefs = TtsAutoReadPreferences(context)
-        assertNull(prefs.overrideFor("account-a", "group-b"))
-        assertFalse(prefs.isConversationAutoRead("account-a", "group-b"))
-    }
-
-    @Test
-    fun legacyMigrationMergesExistingOverridesWithoutDataLoss() {
-        val raw = context.getSharedPreferences(TtsAutoReadPreferences.PREFERENCES_NAME, Context.MODE_PRIVATE)
-        raw
-            .edit()
-            .putStringSet("autoReadConversations", setOf("acct|legacy-on"))
+            .putStringSet("autoReadConversations", setOf("acct|legacy-on", "acct|existing-off"))
             .putStringSet("overrideOnConversations", setOf("acct|existing-on"))
             .putStringSet("overrideOffConversations", setOf("acct|existing-off"))
             .putBoolean("legacyBinaryMigrated", false)
             .commit()
-        val migrated = TtsAutoReadPreferences(context)
-        assertEquals(TtsAutoReadOverride.ON, migrated.overrideFor("acct", "legacy-on"))
-        assertEquals(TtsAutoReadOverride.ON, migrated.overrideFor("acct", "existing-on"))
-        assertEquals(TtsAutoReadOverride.OFF, migrated.overrideFor("acct", "existing-off"))
+        val expected = mapOf("acct|legacy-on" to ON, "acct|existing-on" to ON, "acct|existing-off" to OFF)
+        assertEquals(expected, TtsAutoReadPreferences(context).state.value.overrides)
     }
 
     @Test
-    fun malformedLegacyKeysDoNotBecomeOverrides() {
-        context
-            .getSharedPreferences(TtsAutoReadPreferences.PREFERENCES_NAME, Context.MODE_PRIVATE)
+    fun malformedLegacyKeysAreDropped() {
+        file
             .edit()
             .putStringSet(
                 TtsAutoReadPreferences.KEY_LEGACY_ENABLED,
-                setOf("", "|group", "account|", "bad", "account-a|group-a"),
+                setOf("", "|group", "account|", "bad", "account-a|GROUP-A"),
             ).commit()
-        val prefs = TtsAutoReadPreferences(context)
-        assertEquals(mapOf("account-a|group-a" to TtsAutoReadOverride.ON), prefs.state.value.overrides)
+        assertEquals(mapOf("account-a|group-a" to ON), TtsAutoReadPreferences(context).state.value.overrides)
     }
 
     @Test
-    fun globalDefaultPersistsInOneWrite() {
-        val prefs = TtsAutoReadPreferences(context)
-        prefs.setGlobalDefaultEnabled(true)
-        assertTrue(prefs.state.value.globalDefaultEnabled)
-        assertTrue(TtsAutoReadPreferences(context).state.value.globalDefaultEnabled)
-        prefs.setGlobalDefaultEnabled(false)
-        assertFalse(TtsAutoReadPreferences(context).state.value.globalDefaultEnabled)
-    }
-
-    @Test
-    fun explicitOverridesPersistPerAccountGroup() {
-        val prefs = TtsAutoReadPreferences(context)
-        prefs.setConversationOverride("account-a", "group-a", TtsAutoReadOverride.ON)
-        prefs.setConversationOverride("account-b", "group-a", TtsAutoReadOverride.OFF)
-        assertTrue(prefs.isConversationAutoRead("account-a", "group-a"))
-        assertFalse(prefs.isConversationAutoRead("account-b", "group-a"))
-        assertFalse(prefs.isConversationAutoRead("account-a", "group-b"))
-        val reloaded = TtsAutoReadPreferences(context)
-        assertEquals(prefs.state.value.overrides, reloaded.state.value.overrides)
-    }
-
-    @Test
-    fun clearOverrideReturnsToInherit() {
-        val prefs = TtsAutoReadPreferences(context)
-        prefs.setGlobalDefaultEnabled(true)
-        prefs.setConversationOverride("account-a", "group-a", TtsAutoReadOverride.OFF)
-        assertFalse(prefs.isConversationAutoRead("account-a", "group-a"))
-        prefs.clearConversationOverride("account-a", "group-a")
-        assertNull(prefs.overrideFor("account-a", "group-a"))
-        assertTrue(prefs.isConversationAutoRead("account-a", "group-a"))
-        assertFalse("account-a|group-a" in TtsAutoReadPreferences(context).state.value.overrides)
-    }
-
-    @Test
-    fun accountIsolation() {
-        val prefs = TtsAutoReadPreferences(context)
-        prefs.setConversationOverride("account-a", "GROUP-A", TtsAutoReadOverride.ON)
-        assertTrue(prefs.isConversationAutoRead("account-a", "group-a"))
-        assertFalse(prefs.isConversationAutoRead("account-b", "group-a"))
-    }
-
-    @Test
-    fun concurrentUpdatesRetainEveryOverrideAndPersist() {
-        val prefs = TtsAutoReadPreferences(context)
-        val writerCount = 32
-        val start = CountDownLatch(1)
-        val executor = Executors.newFixedThreadPool(8)
-        val expectedOverrides =
-            (0 until writerCount).associate { index ->
-                "account-a|group-$index" to
-                    if (index % 2 == 0) TtsAutoReadOverride.ON else TtsAutoReadOverride.OFF
-            }
-        val futures =
-            (0 until writerCount).map { index ->
-                executor.submit {
-                    start.await()
-                    prefs.setConversationOverride(
-                        accountRef = "account-a",
-                        groupIdHex = "group-$index",
-                        override = expectedOverrides.getValue("account-a|group-$index"),
-                    )
-                }
-            }
-        try {
-            start.countDown()
-            futures.forEach { it.get(5, TimeUnit.SECONDS) }
-        } finally {
-            executor.shutdownNow()
-        }
-        assertEquals(expectedOverrides, prefs.state.value.overrides)
-        assertEquals(expectedOverrides, TtsAutoReadPreferences(context).state.value.overrides)
-    }
-
-    @Test
-    fun migrationIsIdempotentAcrossConcurrentLoads() {
-        context
-            .getSharedPreferences(TtsAutoReadPreferences.PREFERENCES_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putStringSet(TtsAutoReadPreferences.KEY_LEGACY_ENABLED, setOf("account-a|group-a"))
-            .commit()
+    fun conversionIsIdempotentAcrossConcurrentLoads() {
+        file.edit().putStringSet(TtsAutoReadPreferences.KEY_LEGACY_ENABLED, setOf("account-a|group-a")).commit()
         val start = CountDownLatch(1)
         val executor = Executors.newFixedThreadPool(8)
         val futures =
             (0 until 16).map {
                 executor.submit {
                     start.await()
-                    TtsAutoReadPreferences(context)
+                    TtsAutoReadPreferences(context).state.value
                 }
             }
         try {
@@ -194,7 +83,41 @@ class TtsAutoReadPreferencesTest {
         } finally {
             executor.shutdownNow()
         }
+        assertEquals(mapOf("account-a|group-a" to ON), TtsAutoReadPreferences(context).state.value.overrides)
+    }
+
+    /** An upgraded chat takes its predecessor's record unless it already has its own. */
+    @Test
+    fun upgradeMoveKeepsTheSuccessorsOwnChoice() {
+        file
+            .edit()
+            .putStringSet("overrideOnConversations", setOf("account-a|old-1", "account-a|old-2"))
+            .putStringSet("overrideOffConversations", setOf("account-a|head-2"))
+            .putBoolean("legacyBinaryMigrated", true)
+            .commit()
         val prefs = TtsAutoReadPreferences(context)
-        assertEquals(mapOf("account-a|group-a" to TtsAutoReadOverride.ON), prefs.state.value.overrides)
+        prefs.moveConversationOverride("account-a", "old-1", "head-1")
+        prefs.moveConversationOverride("account-a", "old-2", "head-2")
+        val expected = mapOf("account-a|head-1" to ON, "account-a|head-2" to OFF)
+        assertEquals(expected, prefs.state.value.overrides)
+        assertEquals(expected, TtsAutoReadPreferences(context).state.value.overrides)
+    }
+
+    @Test
+    fun removingAnAccountKeepsOtherAccountsRecords() {
+        file
+            .edit()
+            .putStringSet("overrideOnConversations", setOf("account-a|group-a", "account-b|group-a"))
+            .putBoolean("legacyBinaryMigrated", true)
+            .commit()
+        val prefs = TtsAutoReadPreferences(context)
+        prefs.removeAccounts { it == "account-a" }
+        assertEquals(mapOf("account-b|group-a" to ON), prefs.state.value.overrides)
+        assertEquals(mapOf("account-b|group-a" to ON), TtsAutoReadPreferences(context).state.value.overrides)
+    }
+
+    private companion object {
+        val ON = TtsAutoReadOverride.ON
+        val OFF = TtsAutoReadOverride.OFF
     }
 }
