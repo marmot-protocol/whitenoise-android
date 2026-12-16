@@ -478,6 +478,7 @@ class ChatUpgradeLocalPreferencesTest {
             }
         }
 
+    /** Bubble colours with only the Light pair set to [mine] and [other]. */
     private fun bubbles(
         mine: Long?,
         other: Long?,
