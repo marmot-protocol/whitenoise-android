@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.profile
 
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -10,10 +11,11 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusManager
-import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -39,7 +41,7 @@ import org.robolectric.annotation.Config
 class FocusedFieldScrollTest {
     @get:Rule val composeRule = createComposeRule()
     private val height = mutableStateOf(420.dp)
-    private lateinit var focus: FocusManager
+    private val viewportFocus = FocusRequester()
     private lateinit var form: FocusedFieldScroll
 
     /** Save can rise in small or large steps and pause between steps. No extra scroll should follow. */
@@ -81,8 +83,11 @@ class FocusedFieldScrollTest {
     /** With focus gone, shrinking the form leaves the reader's scroll position alone. */
     @Test fun losingFocusReleasesTheAnchor() {
         showForm()
-        composeRule.onNodeWithTag("name").performClick().assertIsFocused()
-        composeRule.runOnIdle { focus.clearFocus() }
+        val name = composeRule.onNodeWithTag("name").performClick().assertIsFocused()
+        // Give focus an explicit destination outside the scroll so Android cannot refocus the first field.
+        composeRule.runOnIdle { viewportFocus.requestFocus() }
+        composeRule.onNodeWithTag("viewport").assertIsFocused()
+        name.assertIsNotFocused()
         val before = composeRule.runOnIdle { form.state.value }
         resize(155.dp)
         composeRule.runOnIdle { assertEquals(before, form.state.value) }
@@ -98,9 +103,14 @@ class FocusedFieldScrollTest {
     /** A profile with two decorated fields and enough content below them for a full scroll. */
     private fun showForm() {
         composeRule.setUiOtherContent {
-            focus = LocalFocusManager.current
             form = rememberFocusedFieldScroll()
-            Box(Modifier.height(height.value).testTag("viewport")) {
+            Box(
+                Modifier
+                    .height(height.value)
+                    .testTag("viewport")
+                    .focusRequester(viewportFocus)
+                    .focusable(),
+            ) {
                 val viewport = Modifier.fillMaxSize().formViewport(form)
                 Column(viewport.whiteNoiseVerticalScroll(form.state, fadeEnabled = false)) {
                     Spacer(Modifier.height(180.dp))

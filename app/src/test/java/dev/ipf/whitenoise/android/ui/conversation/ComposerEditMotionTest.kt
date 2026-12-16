@@ -392,13 +392,21 @@ class ComposerEditMotionTest {
         raisedTop: Float,
         raisedEditorTop: Float,
     ) {
+        val beforeFinalInset = observed.size
         composeRule.runOnIdle {
             imeBottom.value = targetPx
             Snapshot.sendApplyNotifications()
         }
         stepUntilFlightClears(editMotion, maxSteps = 20)
 
-        val landing = checkNotNull(observed.lastOrNull())
+        val settlingFrames = observed.drop(beforeFinalInset)
+        assertTrue("The renderer must draw after the final inset changes", settlingFrames.isNotEmpty())
+        assertTrue(
+            "The flight must not drop while the final inset reaches layout",
+            settlingFrames.all { it.bounds.top <= raisedTop + EDIT_SURFACE_ALIGN_TOLERANCE_PX },
+        )
+        val landing = settlingFrames.last()
+        assertEquals("The final draw must see the settled inset", targetPx, landing.ime.imeBottomPx)
         assertTrue(
             "Final landing frame must match raised composer top ($raisedTop), got ${landing.bounds.top}",
             abs(landing.bounds.top - raisedTop) <= EDIT_SURFACE_ALIGN_TOLERANCE_PX,
@@ -548,6 +556,7 @@ class ComposerEditMotionTest {
                                     .fillMaxWidth()
                                     .height(72.dp)
                                     .onGloballyPositioned {
+                                        editMotionRef?.surfaceAnchor = it
                                         sendMotion.sourceSurface = it
                                         sendMotion.sourceEditor = it
                                     },

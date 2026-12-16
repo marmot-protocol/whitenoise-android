@@ -252,17 +252,20 @@ class ConversationSendRecompositionTest {
         assertEquals("screen re-run: $counts", 0, counts.exactly(CONVERSATION_SCREEN))
     }
 
-    /** Starting a reply rebuilds row callbacks that compare equal, so no unchanged bubble recomposes (#4626). */
+    /** Beginning a reply updates the composer without rebuilding unchanged transcript content. */
     @Test
-    fun reRunningEveryRowHostRecomposesNoUnchangedBubble() {
-        mountAtLiveTail()
+    fun replyingUpdatesTheComposerWithoutRecomposingUnchangedRows() {
+        val context = mountAtLiveTail()
         val conversation = checkNotNull(controller)
         val counts =
             countCompositions {
                 composeRule.runOnIdle { conversation.replyingTo = conversation.timeline.first().record }
                 settle(10)
+                composeRule.onNodeWithContentDescription(context.getString(R.string.cancel_reply)).assertExists()
             }
-        assertTrue("row hosts must re-run for the bubble count to mean anything: $counts", counts.of("TimelineRow") > 0)
+        assertTrue("composer did not run: $counts", counts.of("composer.ComposerBar") > 0)
+        assertEquals("screen re-run: $counts", 0, counts.exactly(CONVERSATION_SCREEN))
+        assertEquals("rows re-run: $counts", 0, counts.of("TimelineRow"))
         assertEquals("bubbles re-run: $counts", 0, counts.of("messages.MessageBubble"))
     }
 

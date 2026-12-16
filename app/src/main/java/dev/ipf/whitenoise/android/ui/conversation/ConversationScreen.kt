@@ -1501,9 +1501,8 @@ internal fun ConversationScreen(
     }
 
     /** Owns the search filter picker, Back handling, search and keyboard effects, and the paging collectors. */
-    @Composable
     @Suppress("LongMethod", "CyclomaticComplexMethod")
-    fun searchBackAndPagingEffects() {
+    val searchBackAndPagingEffects: @Composable () -> Unit = {
         // Back exits partial text selection, then batch selection, then search,
         // then dismisses the composer before leaving the conversation.
         GlobalSearchFilterPicker(
@@ -1601,8 +1600,7 @@ internal fun ConversationScreen(
     var unreadDivergenceLogged by remember(controller) { mutableStateOf(false) }
 
     /** Reports unread-count divergence once per controller and re-anchors the transcript across keyboard changes. */
-    @Composable
-    fun unreadReportAndImeReanchorEffects() {
+    val unreadReportAndImeReanchorEffects: @Composable () -> Unit = {
         LaunchedEffect(controller, initialTimelineAnchored, controller.timeline.size) {
             if (!initialTimelineAnchored || unreadDivergenceLogged || controller.timeline.isEmpty()) {
                 return@LaunchedEffect
@@ -1647,8 +1645,7 @@ internal fun ConversationScreen(
     val resumeLifecycleOwner = context.lifecycleOwner()
 
     /** Restores the reading position when the conversation returns to the foreground. */
-    @Composable
-    fun foregroundRestoreEffects() {
+    val foregroundRestoreEffects: @Composable () -> Unit = {
         ConversationForegroundRestoreEffects(
             controller = controller,
             scrollCoordinator = scrollCoordinator,
@@ -1670,8 +1667,7 @@ internal fun ConversationScreen(
     foregroundRestoreEffects()
 
     /** Binds viewport restoration to its owner and the transcript geometry. */
-    @Composable
-    fun viewportRestorationEffects() {
+    val viewportRestorationEffects: @Composable () -> Unit = {
         ConversationViewportRestorationEffects(
             controller = controller,
             viewport = timelineViewport,
@@ -2201,7 +2197,7 @@ internal fun ConversationScreen(
             }
         }
     }
-    CancelRestoreOnInputChange(controller, controller.replyingTo, navigationState.searchOpen, scrollCoordinator)
+    CancelRestoreOnInputChange(controller, { navigationState.searchOpen }, scrollCoordinator)
 
     // Hoisted from ComposerBar so a tap on the transcript can dismiss the
     // attachment sheet — the composer itself stays interactive while it's open.

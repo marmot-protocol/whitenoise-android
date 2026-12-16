@@ -117,7 +117,8 @@ internal fun focusedMessageScrim(lift: FocusedMessageLift): Modifier {
     if (!lift.motionEnabled || LocalComposerEditMotion.current != null) return Modifier
     val color = MaterialTheme.colorScheme.surfaceContainerLowest
     return Modifier.drawBehind {
-        if (lift.backdropReady && !lift.handedOff) drawRect(color, alpha = EDIT_HANDOFF_SCRIM_ALPHA)
+        // The scrim window already follows the popup animation's presence.
+        if (lift.ready && !lift.handedOff) drawRect(color, alpha = EDIT_HANDOFF_SCRIM_ALPHA)
     }
 }
 

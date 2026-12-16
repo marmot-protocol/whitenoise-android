@@ -90,7 +90,7 @@ internal class ComposerEditPopupFixture(
             rule.runOnIdle {
                 flight = checkNotNull(motion.flight)
                 assertTrue(flight.fromPopup)
-                assertHostBrightness(1f - EDIT_HANDOFF_SCRIM_ALPHA, expectBubble = true)
+                assertHostBrightness(expectBubble = true) { 1f - EDIT_HANDOFF_SCRIM_ALPHA }
                 assertNotNull(motion.lastRenderedGeometry)
                 commitView.takeEditFrameCommit()
             }
@@ -108,11 +108,11 @@ internal class ComposerEditPopupFixture(
             assertEquals(0, dismissals)
             assertFalse(flight.preview.isReleased)
             assertEquals(0f, motion.handoffProgress, 0f)
-            assertHostBrightness(1f - EDIT_HANDOFF_SCRIM_ALPHA, expectBubble = true)
+            assertHostBrightness(expectBubble = true) { 1f - EDIT_HANDOFF_SCRIM_ALPHA }
         }
     }
 
-    /** After commit, the host owns the only message while the commands wait for the keyboard. */
+    /** After commit, the host owns the only message and its own scrim. */
     fun assertPreviewRetired() {
         rule.onNodeWithText("Edit").assertDoesNotExist()
         assertPopupPicture(expectPreview = false)
@@ -121,7 +121,7 @@ internal class ComposerEditPopupFixture(
             assertEquals(0, dismissals)
             assertEquals(1, activations)
             assertTrue(motion.hidesEditorText)
-            assertHostBrightness(1f - EDIT_HANDOFF_SCRIM_ALPHA, expectBubble = true)
+            assertHostBrightness(expectBubble = true) { 1f - checkNotNull(motion.lastRenderedGeometry).scrimAlpha }
         }
     }
 
@@ -133,7 +133,7 @@ internal class ComposerEditPopupFixture(
             assertEquals(1, activations)
             assertTrue(flight.preview.isReleased)
             assertFalse(motion.hidesEditorText)
-            assertHostBrightness(1f, expectBubble = false)
+            assertHostBrightness(expectBubble = false) { 1f }
         }
     }
 
@@ -253,13 +253,13 @@ internal class ComposerEditPopupFixture(
         }
     }
 
-    /** A white transcript under one black AMOLED scrim has 12% brightness throughout the overlap. */
+    /** Compare the white transcript's pixels with the single scrim from the same draw. */
     private fun assertHostBrightness(
-        expected: Float,
         expectBubble: Boolean,
+        expected: () -> Float,
     ) {
         activityView.inspectPixels { bitmap ->
-            assertEquals(expected, Color(bitmap.getPixel(8, 8)).red, 0.02f)
+            assertEquals(expected(), Color(bitmap.getPixel(8, 8)).red, 0.02f)
             assertEquals("Visible replacement in the activity", expectBubble, bitmap.bubblePixels() > 1_000)
         }
     }

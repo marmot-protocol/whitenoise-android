@@ -34,7 +34,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import dev.ipf.whitenoise.android.ui.conversation.BubbleFrameHandoff
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
@@ -168,16 +167,19 @@ internal class FocusedMessageLift(
             val liveBounds = transcript.bounds() ?: return
             val landing = transcript.prepareLanding(liveBounds)
             withTimeoutOrNull(FOCUSED_LANDING_DRAW_TIMEOUT_MILLIS) {
-                awaitAlignedTranscriptDraw(transcript, landing)
+                if (!awaitAlignedTranscriptDraw(transcript, landing)) return@withTimeoutOrNull
                 // Once the row has drawn, let it follow any reflow while the popup clears its last picture.
                 transcript.routeDrawingToOverlay(false)
                 clearLandingPicture = true
                 snapshotFlow { landingPictureCleared }.first { it }
                 withFrameNanos {}
             }
-            if (!clearLandingPicture) transcript.routeDrawingToOverlay(false)
         } finally {
-            // A detached source or a missed landing draw must also release the backdrop.
+            // A detached source or a missed landing draw must also clear the popup and its backdrop.
+            if (!clearLandingPicture) {
+                transcript.routeDrawingToOverlay(false)
+                clearLandingPicture = true
+            }
             returnBackdropPresence = 0f
         }
     }
@@ -186,15 +188,19 @@ internal class FocusedMessageLift(
     private suspend fun awaitAlignedTranscriptDraw(
         transcript: FocusedMessageSource,
         landing: FocusedMessageLanding,
-    ) {
-        do {
-            val drawn = snapshotFlow { landing.drawnBounds?.takeIf { it == landing.bounds } }.filterNotNull().first()
+    ): Boolean {
+        while (transcript.awaitAttachedFrameUntil { landing.drawnBounds == landing.bounds }) {
+            val drawn = landing.bounds
             withFrameNanos {}
+            if (transcript.bounds() == null) break
             landing.present(drawn)
             returnBackdropPresence = 0f
-            snapshotFlow { transcript.drawnInTranscript || drawn != landing.bounds }.first { it }
+            val sourceUpdated =
+                transcript.awaitAttachedFrameUntil { transcript.drawnInTranscript || drawn != landing.bounds }
             withFrameNanos {}
-        } while (!landing.canReveal(transcript.bounds()) || !transcript.drawnInTranscript)
+            if (sourceUpdated && landing.canReveal(transcript.bounds()) && transcript.drawnInTranscript) return true
+        }
+        return false
     }
 
     /** A completed overlay draw lets the close callback change the surrounding layout. */
@@ -240,6 +246,15 @@ internal class FocusedMessageLift(
             else -> openingFrame(start, destination, progress, isMedia = source?.isMedia == true)
         }
     }
+}
+
+/** Layout coordinate detachment can happen without a snapshot state write. */
+private suspend fun FocusedMessageSource.awaitAttachedFrameUntil(ready: () -> Boolean): Boolean {
+    while (bounds() != null) {
+        if (ready()) return true
+        withFrameNanos {}
+    }
+    return false
 }
 
 /** Computes one opening frame: compact text travels inside one rounded shell, then blends at exact target size. */

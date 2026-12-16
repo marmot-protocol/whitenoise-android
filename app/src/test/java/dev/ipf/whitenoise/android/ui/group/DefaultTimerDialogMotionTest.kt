@@ -35,21 +35,42 @@ class DefaultTimerDialogMotionTest {
         val window = rule.runOnIdle { (root.view.parent as DialogWindowProvider).window }
         rule.runOnIdle { assertFalse(window.attributes.canPlayMoveAnimation()) }
         val tall = height()
+        val width = dialog().fetchSemanticsNode().boundsInRoot.width
         rule.mainClock.autoAdvance = false
         openCustom()
         val entering = intermediateHeight()
+        assertEquals(width, dialog().fetchSemanticsNode().boundsInRoot.width, 1f)
         rule.onNodeWithTag(DISAPPEARING_CUSTOM_SET_TAG).assertIsDisplayed()
         rule.mainClock.advanceTimeBy(400L)
         val short = height()
         assertTrue("expected $short < $entering < $tall", entering > short && entering < tall)
         rule.onNodeWithText("Back").performSemanticsAction(SemanticsActions.OnClick)
         val leaving = intermediateHeight()
+        assertEquals(width, dialog().fetchSemanticsNode().boundsInRoot.width, 1f)
         rule.onNodeWithText("Cancel").assertIsDisplayed()
         assertTrue("expected $short < $leaving < $tall", leaving > short && leaving < tall)
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()
         assertEquals(tall, height(), 1f)
         assertTrue(root === dialog().fetchSemanticsNode().root)
+    }
+
+    /** Back during a shrink must reverse from the current height with only the preset controls mounted. */
+    @Test fun backDuringResizeKeepsTheIntermediateViewport() {
+        render(motion = true)
+        val tall = height()
+        rule.mainClock.autoAdvance = false
+        openCustom()
+        val shrinking = intermediateHeight()
+        assertTrue(shrinking < tall)
+        rule.onNodeWithText("Back").performSemanticsAction(SemanticsActions.OnClick)
+        val growing = intermediateHeight()
+        rule.onNodeWithTag(DISAPPEARING_CUSTOM_SET_TAG).assertDoesNotExist()
+        rule.onNodeWithText("Cancel").assertIsDisplayed()
+        assertTrue("expected $shrinking < $growing < $tall", growing > shrinking && growing < tall)
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals(tall, height(), 1f)
     }
 
     /** Android 13 lacks the window flag. Reduced motion should still measure the new content directly. */

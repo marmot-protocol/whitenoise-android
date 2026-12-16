@@ -21,9 +21,11 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -111,7 +113,7 @@ class FocusedMessageReturnControlsTest {
         }
     }
 
-    /** A row can disappear after Back is accepted but before the landing can be sampled. */
+    /** A row can disappear with the landing wait already suspended on the popup draw. */
     @Test
     fun losingTheLandingRowReleasesTheBackdrop() {
         mount()
@@ -119,12 +121,23 @@ class FocusedMessageReturnControlsTest {
             lift.dismiss(1f)
             host.floatValue = 0f
             popup.floatValue = 0f
-            rowVisible = false
+            drawPreview = false
+            checkNotNull(lift.source).bounds() ?: error("The row must be attached when the landing wait starts")
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { lift.awaitTranscriptDraw() }
         }
         drawFrame()
-        rule.runOnIdle { scope.launch { lift.awaitTranscriptDraw() } }
-        drawFrame()
-        rule.runOnIdle { assertEquals(0f, backdrop.presence, 0f) }
+        rule.runOnIdle {
+            assertEquals(1f, backdrop.presence, 0f)
+            rowVisible = false
+        }
+        repeat(3) { drawFrame() }
+        rule.runOnIdle {
+            assertTrue(lift.clearLandingPicture)
+            val source = checkNotNull(lift.source)
+            assertNull(source.landing)
+            assertFalse(source.lifted)
+            assertEquals(0f, backdrop.presence, 0f)
+        }
     }
 
     /** A motion-disabled return uses the original immediate transition. */

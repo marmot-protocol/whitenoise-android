@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
@@ -18,7 +19,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.toSize
 import dev.ipf.whitenoise.android.ui.common.LocalWindowFolds
 import dev.ipf.whitenoise.android.ui.common.withTransitionClock
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -49,6 +50,7 @@ internal const val EDIT_IME_SETTLE_TAIL_MILLIS = 350L
 
 // Fail open for an unavailable software keyboard. A real inset ends this wait immediately.
 internal const val EDIT_IME_START_BUDGET_MILLIS = 400L
+private const val EDIT_COLD_LEAD_END = 0.18f
 private const val EDIT_DOCK_ADJUST_MILLIS = 96
 private const val EDIT_PROJECTION_RELEASE_MILLIS = 110
 private const val EDIT_MAX_SCALED_FLIGHT_MILLIS = 10_000L
@@ -135,13 +137,18 @@ internal data class EditImeMetrics(
     val remainingLiftPx: Float
         get() = liftTo(imeTargetBottomPx)
 
+    /** A held keyboard already includes the navigation strip, even while the live IME hides. */
+    val composerInsetPx: Int
+        get() = maxOf(navBottomPx, heldImeBottomPx ?: imeBottomPx)
+
     /** Measures the signed lift to a chosen [targetBottomPx] from the applied composer height. */
-    fun liftTo(targetBottomPx: Int): Float {
+    fun liftTo(
+        targetBottomPx: Int,
+        appliedInsetPx: Int = composerInsetPx,
+    ): Float {
         // In tabletop posture the composer uses a hinge-relative anchor.
         if (!usesImeProjection) return 0f
-        // A held keyboard already includes the navigation strip, even while the live IME hides.
-        val applied = maxOf(navBottomPx, heldImeBottomPx ?: imeBottomPx)
-        return (maxOf(navBottomPx, targetBottomPx, imeBottomPx) - applied).toFloat()
+        return (maxOf(navBottomPx, targetBottomPx, imeBottomPx) - appliedInsetPx).toFloat()
     }
 }
 
@@ -155,11 +162,15 @@ internal class EditFlightImeState(
 ) {
     var canvasCoordinates by mutableStateOf<LayoutCoordinates?>(null)
 
+    /** Horizontal progress when vertical travel begins, or null while the cold dock is unknown. */
+    var landingStartProgress by mutableStateOf<Float?>(0f)
+
     private var aligned by mutableStateOf(!imeCoupled)
 
     /** Retain the announced dock until the live inset settles or the projection eases away. */
     private var dockTargetPx by mutableStateOf<Int?>(null)
     private var followLiveEdge by mutableStateOf(false)
+    private var placedInsetPx by mutableStateOf<Int?>(null)
     private val liftWeight = Animatable(1f)
 
     private var initialDockPx by mutableStateOf<Int?>(null)
@@ -169,6 +180,11 @@ internal class EditFlightImeState(
     fun prepare(metrics: EditImeMetrics) {
         initialDockPx = metrics.initialDockPx
         followLiveEdge = metrics.usesImeProjection && metrics.heldImeBottomPx == null
+    }
+
+    /** Pair inset changes with the composer position that applied them. A detached composer has no placement. */
+    fun updateComposerPlacement(metrics: EditImeMetrics?) {
+        if (imeCoupled) placedInsetPx = metrics?.composerInsetPx
     }
 
     /** Morph only the residual difference when the actual keyboard reports a different height. */
@@ -186,18 +202,21 @@ internal class EditFlightImeState(
         followLiveEdge = metrics.usesImeProjection && metrics.heldImeBottomPx == null && metrics.wakeDetected
     }
 
-    /** A held or already docked composer does not move with the live keyboard edge. */
+    /** Follow the known destination without letting a rising keyboard cover the moving message. */
     fun verticalProgress(
         source: Rect,
         projected: Rect,
         live: Rect,
         progress: Float,
-    ): Float =
-        if (imeCoupled && followLiveEdge) {
-            editVerticalProgress(source, projected, live, progress)
+    ): Float {
+        val start = landingStartProgress
+        val travel = start?.let { ((progress - it) / (1f - it)).coerceIn(0f, 1f) } ?: 0f
+        return if (imeCoupled && (followLiveEdge || start == null)) {
+            editVerticalProgress(source, projected, live, travel)
         } else {
-            progress
+            travel
         }
+    }
 
     /** Checks whether the projected landing point has caught up with the live composer. */
     fun isProjectionAligned(ime: EditImeMetrics): Boolean {
@@ -208,13 +227,14 @@ internal class EditFlightImeState(
     /** Projects from the current composer bounds toward the pinned or live keyboard target. */
     private fun projectedLiftPx(ime: EditImeMetrics): Float {
         val target = dockTargetPx ?: ime.imeTargetBottomPx
+        val applied = placedInsetPx ?: ime.composerInsetPx
         // The menu still reserves the last measured keyboard. A transient shorter target
         // (e.g. before the suggestion strip attaches) must never push the editor below it.
         // MenuImeBackdrop already returns a genuinely shorter keyboard to its live edge.
-        val measured = ime.liftTo(target).coerceAtLeast(0f)
+        val measured = ime.liftTo(target, applied).coerceAtLeast(0f)
         val initial = initialDockPx ?: return measured
         val fraction = toMeasuredDock.value
-        return ime.liftTo(initial).coerceAtLeast(0f) * (1f - fraction) + measured * fraction
+        return ime.liftTo(initial, applied).coerceAtLeast(0f) * (1f - fraction) + measured * fraction
     }
 
     /** Locks projection offset to zero once live composer bounds align with the settled keyboard. */
@@ -261,12 +281,13 @@ internal fun editShellAlpha(progress: Float): Float {
 internal fun editBackdropPresence(p: Float): Float = (1f - p / EDIT_COMPOSER_REVEAL_START).coerceIn(0f, 1f)
 
 /**
- * While the activity submits its first picture, let Android announce the keyboard target.
- * One bounded window covers both a warm and cold show request. A physical keyboard or an
- * already visible IME needs only the picture. Never suspend the animation once it moves.
+ * Wait for the replacement picture and allow a bounded time for Android to announce the dock.
+ * Once the cold replacement commits, widen the message while the same progress clears its controls.
+ * The vertical flight waits for real geometry or the timeout, and the draw still clears the live edge.
  */
 internal suspend fun BubbleFrameHandoff.awaitEditStart(
     state: EditFlightImeState,
+    progress: Animatable<Float, AnimationVector1D>,
     readMetrics: () -> EditImeMetrics,
 ) = coroutineScope {
     val keyboard =
@@ -278,7 +299,24 @@ internal suspend fun BubbleFrameHandoff.awaitEditStart(
             }
         }
     awaitRelease()
+    val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
+    val canLead = readMetrics().heldImeBottomPx == null && scaledEditFlightDuration(scale) != null
+    if (!isReleased || !keyboard.isActive || !canLead) {
+        keyboard.join()
+        return@coroutineScope
+    }
+    state.landingStartProgress = null
+    val lead =
+        launch {
+            withTransitionClock {
+                // The wait budget is wall time, so duration scaling must not make the lead end early.
+                val leadMillis = (EDIT_IME_START_BUDGET_MILLIS / scale).toInt().coerceAtLeast(1)
+                progress.animateTo(EDIT_COLD_LEAD_END, tween(leadMillis, easing = LinearEasing))
+            }
+        }
     keyboard.join()
+    lead.cancelAndJoin()
+    state.landingStartProgress = progress.value
 }
 
 /** The popup, text and shell share one short flight. The editor takes input throughout settlement. */
@@ -286,10 +324,9 @@ internal suspend fun runUnifiedEditFlight(
     progress: Animatable<Float, AnimationVector1D>,
     imeState: EditFlightImeState,
     readMetrics: () -> EditImeMetrics,
-) {
+): Boolean {
     val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
-    val scaledBaseMillis = COMPOSER_EDIT_MOTION_MILLIS.toDouble() * scale
-    if (!scale.isFinite() || scale <= 0f || scaledBaseMillis > EDIT_MAX_SCALED_FLIGHT_MILLIS) return
+    val scaledBaseMillis = scaledEditFlightDuration(scale) ?: return false
     val deadline = ceil(scaledBaseMillis).toLong() + EDIT_MOTION_DEADLINE_BUFFER_MILLIS
     if (imeState.imeCoupled) imeState.prepare(readMetrics())
     coroutineScope {
@@ -317,8 +354,28 @@ internal suspend fun runUnifiedEditFlight(
     }
     if (!imeState.isProjectionAligned(readMetrics())) imeState.releaseProjectionSmoothly(scale)
     imeState.lockAligned()
-    withFrameNanos {}
+    return progress.value == 1f
 }
+
+/** The inset can settle before the surface redraws at the new composer position. */
+internal suspend fun awaitEditLandingDraw(
+    readMetrics: () -> EditImeMetrics,
+    readDrawnGeometry: () -> ComposerEditFlightGeometry?,
+) {
+    withTimeoutOrNull(EDIT_MOTION_DEADLINE_BUFFER_MILLIS) {
+        snapshotFlow {
+            readDrawnGeometry()?.let { drawn ->
+                drawn.progress == 1f && drawn.ime == readMetrics() && drawn.liftPx == 0f
+            } == true
+        }.first { it }
+    }
+}
+
+/** Use the same duration bounds for the waiting lead and the main edit flight. */
+private fun scaledEditFlightDuration(scale: Float): Double? =
+    (COMPOSER_EDIT_MOTION_MILLIS.toDouble() * scale).takeIf {
+        scale.isFinite() && scale > 0f && it <= EDIT_MAX_SCALED_FLIGHT_MILLIS
+    }
 
 /** Scales a duration by the motion duration scale, capped at the longest flight we allow. */
 private fun scaledMillis(

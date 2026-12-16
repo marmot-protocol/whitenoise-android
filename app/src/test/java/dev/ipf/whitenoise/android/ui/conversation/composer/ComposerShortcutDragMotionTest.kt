@@ -88,15 +88,30 @@ class ComposerShortcutDragMotionTest {
         assertEquals(origin.x, neighbour.centerX(), 1f)
         rule.mainClock.autoAdvance = false
         source.performTouchInput { cancel() }
-        rule.mainClock.advanceTimeBy(80)
+        // The release spring starts only after the restored slot reports its placed bounds.
+        rule.waitForIdle()
+        repeat(5) {
+            rule.mainClock.advanceTimeByFrame()
+            rule.waitForIdle()
+        }
+        rule.runOnIdle {
+            val release = checkNotNull(edit.release)
+            assertTrue(release.returning && release.placed)
+            assertEquals(target.x, release.from.x, 1f)
+            assertEquals(origin.x, checkNotNull(release.target).x, 1f)
+        }
         val lifted = rule.onNodeWithTag("composer.toolbar.lifted.more")
         val moving = lifted.centerX()
         val returning = neighbour.centerX()
-        assertTrue("the icon moves back from the pointer", moving > target.x && moving < origin.x)
-        assertTrue("the displaced neighbour glides home", returning > first.x && returning < origin.x)
+        assertTrue("expected ${target.x} < icon $moving < ${origin.x}", moving > target.x && moving < origin.x)
+        assertTrue(
+            "expected ${first.x} < neighbour $returning < ${origin.x}",
+            returning > first.x && returning < origin.x,
+        )
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()
         lifted.assertDoesNotExist()
+        assertNull(edit.release)
         assertEquals(origin.x, source.centerX(), 1f)
         assertEquals(first.x, neighbour.centerX(), 1f)
         assertEquals(listOf(camera, more), edit.draft.shortcuts)

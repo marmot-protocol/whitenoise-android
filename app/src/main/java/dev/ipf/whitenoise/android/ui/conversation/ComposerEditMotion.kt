@@ -143,6 +143,11 @@ internal class ComposerEditMotion {
 
     /** Untransformed composer pill anchor captured upstream of the edit-handoff graphics layer. */
     internal var surfaceAnchor: LayoutCoordinates? = null
+        set(value) {
+            field = value
+            val metrics = if (value != null) activeMetricsReader?.invoke() else null
+            activeImeState?.updateComposerPlacement(metrics)
+        }
 
     /** Pre-scroll visible editor viewport coordinates for clipping long landing drafts cleanly. */
     internal var editorViewport: LayoutCoordinates? = null
@@ -225,7 +230,7 @@ internal class ComposerEditMotion {
         }
     }
 
-    var lastRenderedGeometry: ComposerEditFlightGeometry? = null
+    var lastRenderedGeometry: ComposerEditFlightGeometry? by mutableStateOf(null)
         private set
 
     /** Starts a flight for [source] with fresh progress and keyboard state if motion and bounds permit. */
@@ -340,8 +345,10 @@ internal class ComposerEditMotion {
     ) {
         LaunchedEffect(active) {
             try {
-                if (active.fromPopup) active.preview.awaitEditStart(imeState, readMetrics)
-                runUnifiedEditFlight(progress, imeState, readMetrics)
+                if (active.fromPopup) active.preview.awaitEditStart(imeState, progress, readMetrics)
+                if (runUnifiedEditFlight(progress, imeState, readMetrics)) {
+                    awaitEditLandingDraw(readMetrics) { lastRenderedGeometry }
+                }
             } finally {
                 if (flight === active) clear()
             }
@@ -369,6 +376,7 @@ internal class ComposerEditMotion {
             activeImeState = imeState
             activeSendMotion = sendMotion
             activeMetricsReader = readMetrics
+            if (surfaceAnchor?.isAttached == true) imeState.updateComposerPlacement(readMetrics())
             if (backdrop != null && hasScrim) backdrop.owner = backdropPresence
             onDispose {
                 if (progressState == progress.asState()) progressState = null

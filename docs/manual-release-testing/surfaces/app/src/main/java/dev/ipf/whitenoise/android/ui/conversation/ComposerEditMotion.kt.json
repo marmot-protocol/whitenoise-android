@@ -52,9 +52,9 @@
         ]
       },
       {
-        "surface": "Edit flight starts from the original message when the destination is ready",
+        "surface": "The committed Edit bubble widens while a cold keyboard destination is pending",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ComposerEditMotion.kt",
-        "anchor": "active.preview.awaitEditStart(imeState, readMetrics)",
+        "anchor": "active.preview.awaitEditStart(",
         "test_ids": [
           "MSG-007"
         ]

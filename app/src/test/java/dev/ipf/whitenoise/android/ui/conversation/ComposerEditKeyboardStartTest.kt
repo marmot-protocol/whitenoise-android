@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Rect
@@ -14,13 +15,14 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** A popup flight starts when the host can draw and Android has supplied the keyboard destination. */
+/** A committed popup can start horizontally while a cold keyboard supplies the vertical destination. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ComposerEditKeyboardStartTest {
     @get:Rule val rule = createComposeRule()
     private val metrics = mutableStateOf(EditImeMetrics(0, 0, 24, null))
     private val picture = BubbleFrameHandoff()
+    private val progress = Animatable(0f)
     private var started = false
 
     /** Drive the two independent signals under the same test clock. */
@@ -28,7 +30,7 @@ class ComposerEditKeyboardStartTest {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             LaunchedEffect(Unit) {
-                picture.awaitEditStart(EditFlightImeState(coupled)) { metrics.value }
+                picture.awaitEditStart(EditFlightImeState(coupled), progress) { metrics.value }
                 started = true
             }
         }
@@ -42,6 +44,7 @@ class ComposerEditKeyboardStartTest {
         start()
         rule.mainClock.advanceTimeBy(48)
         assertFalse(started)
+        assertTrue("The committed picture begins moving before its dock arrives", progress.value > 0f)
         rule.publishEditMotionState { metrics.value = metrics.value.copy(imeTargetBottomPx = 248) }
         rule.mainClock.advanceTimeByFrame()
         assertTrue(started)
@@ -54,6 +57,7 @@ class ComposerEditKeyboardStartTest {
         start()
         rule.mainClock.advanceTimeBy(208)
         assertFalse(started)
+        assertTrue("The cold lead remains bounded while Android measures the dock", progress.value in 0.001f..0.2f)
         rule.publishEditMotionState { metrics.value = metrics.value.copy(imeTargetBottomPx = 840) }
         rule.mainClock.advanceTimeByFrame()
         assertTrue(started)
@@ -65,8 +69,10 @@ class ComposerEditKeyboardStartTest {
         start()
         rule.mainClock.advanceTimeBy(144)
         assertFalse(started)
+        assertEquals("An uncommitted picture has no cold lead", 0f, progress.value, 0f)
         rule.mainClock.advanceTimeBy(EDIT_IME_START_BUDGET_MILLIS - 144 + 16)
         assertTrue(started)
+        assertEquals("A lost commit cannot introduce a lead", 0f, progress.value, 0f)
     }
 
     /** A height held behind the menu must not start a flight ahead of the returning keyboard. */
@@ -78,6 +84,7 @@ class ComposerEditKeyboardStartTest {
         picture.release()
         rule.mainClock.advanceTimeBy(96)
         assertFalse(started)
+        assertEquals("A held dock has no cold lead", 0f, progress.value, 0f)
         rule.publishEditMotionState { metrics.value = metrics.value.copy(imeTargetBottomPx = 901) }
         rule.mainClock.advanceTimeByFrame()
         assertTrue(started)
@@ -108,6 +115,7 @@ class ComposerEditKeyboardStartTest {
         start()
         rule.mainClock.advanceTimeByFrame()
         assertTrue(started)
+        assertEquals(0f, progress.value, 0f)
     }
 
     /** No soft keyboard request is expected from hardware input. */
@@ -117,6 +125,7 @@ class ComposerEditKeyboardStartTest {
         start(coupled = false)
         rule.mainClock.advanceTimeByFrame()
         assertTrue(started)
+        assertEquals(0f, progress.value, 0f)
     }
 
     /** A rising keyboard may move farther in a single frame than the flight clock. */
