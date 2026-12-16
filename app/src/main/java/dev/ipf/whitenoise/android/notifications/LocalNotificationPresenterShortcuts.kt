@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.notifications
 
 import android.app.NotificationManager
+import android.app.NotificationManager.IMPORTANCE_LOW
 import android.os.Build
 import androidx.core.content.LocusIdCompat
 import dev.ipf.marmotkit.NotificationUpdateFfi
@@ -114,17 +115,15 @@ internal suspend fun LocalNotificationPresenter.resolvePostChannel(
                     isWriteAllowed = isWriteAllowed,
                 ).channelId
         val validChannelId = channelId.takeIf { isWriteAllowed() } ?: return@withContext null
-        // A channel the user lowered, or one with no sound and no vibration such as Agent completions by default,
-        // makes no noise, so its post must not take the audible alert from the next message.
-        val quiet =
+        // A lowered channel is written silently. A channel with no sound and no vibration, such as Agent completions
+        // by default, keeps its banner but must not take the audible alert from the next message.
+        val channel =
             runCatching {
-                context
-                    .getSystemService(NotificationManager::class.java)
-                    ?.getNotificationChannel(validChannelId)
-                    ?.let { channel ->
-                        channel.importance in NotificationManager.IMPORTANCE_NONE..NotificationManager.IMPORTANCE_LOW ||
-                            (channel.sound == null && !channel.shouldVibrate())
-                    }
-            }.getOrNull() == true
-        ResolvedPostChannel(validChannelId, quiet)
+                context.getSystemService(NotificationManager::class.java)?.getNotificationChannel(validChannelId)
+            }.getOrNull()
+        ResolvedPostChannel(
+            channelId = validChannelId,
+            quiet = channel != null && channel.importance in NotificationManager.IMPORTANCE_NONE..IMPORTANCE_LOW,
+            soundless = channel != null && channel.sound == null && !channel.shouldVibrate(),
+        )
     }
