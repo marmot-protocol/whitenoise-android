@@ -374,12 +374,15 @@ class AndroidCiGateTest(unittest.TestCase):
         anchor = self.named_step(self.static_analysis, 'Reserve lint diagnostics and upload time')
         self.assertIn(f'LINT_BUDGET_MINUTES: ${{{{ {nightly} && 85 || 45 }}}}', anchor)
         self.assertIn('UNIT_TEST_DEADLINE_MONOTONIC=', anchor)
+        self.assertIn('>> "$GITHUB_ENV"', anchor)
         self.assertLess(self.static_analysis.index('      - name: Reserve lint'),
                         self.static_analysis.index('      - name: Checkout'))
         lint = self.named_step(self.static_analysis, 'Android lint')
         self.assertIn(f'LINT_TEST_SOURCES: ${{{{ {nightly[1:-1]} }}}}', lint)
         self.assertIn('python3 scripts/run_unit_tests_with_diagnostics.py --', lint)
-        self.assertIn('app/build/reports/', self.named_step(self.static_analysis, 'Upload reports'))
+        upload = self.named_step(self.static_analysis, 'Upload reports')
+        self.assertIn('        if: failure()\n', upload)
+        self.assertIn('app/build/reports/', upload)
 
     def test_full_unit_suite_verifies_goldens_and_is_reused_by_coverage(self):
         """Coverage merges every shard's report instead of rerunning the suite."""
