@@ -158,6 +158,38 @@ class SecretSurfaceHardeningTest {
         }
     }
 
+    /** Nested ProtectDialogInput on the same window retains overlay hiding until the last surface disposes. */
+    @Test
+    fun protectDialogInputIsReferenceCountedAcrossNestedSurfaces() {
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.HIDE_OVERLAY_WINDOWS)
+        var outer by mutableStateOf(true)
+        var inner by mutableStateOf(true)
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                if (outer) {
+                    ProtectDialogInput {
+                        if (inner) {
+                            ProtectDialogInput { Text("Inner") }
+                        } else {
+                            Text("Outer")
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.runOnIdle { assertTrue(composeRule.activity.window.hasHideOverlayWindowsFlag()) }
+        inner = false
+        composeRule.runOnIdle {
+            assertTrue(
+                "disposing an inner ProtectDialogInput must not strip outer overlay hiding",
+                composeRule.activity.window.hasHideOverlayWindowsFlag(),
+            )
+        }
+        outer = false
+        composeRule.runOnIdle { assertFalse(composeRule.activity.window.hasHideOverlayWindowsFlag()) }
+    }
+
     /** WindowSecureFlag applies FLAG_SECURE to both Compose Dialog and Activity windows even when chat shots are on. */
     @Test
     fun windowSecureFlagProtectsComposeDialogWindowWhenActivityAllowsScreenshots() {
@@ -291,16 +323,27 @@ class SecretSurfaceHardeningTest {
         assertTrue("SecureSecretSurface()" in linkRoute)
         assertTrue("ProtectDialogInput" in linkRoute)
 
-        assertTrue("SecureSecretSurface()" in appModuleSource(ACCOUNT_KEYS).functionBody("AccountKeysScreen"))
-        assertTrue("SecureSecretSurface()" in appModuleSource(SIGN_IN).functionBody("SignInContent"))
+        val accountKeysBody = appModuleSource(ACCOUNT_KEYS).functionBody("AccountKeysScreen")
+        assertTrue("SecureSecretSurface()" in accountKeysBody)
+        assertTrue("ProtectDialogInput" in accountKeysBody)
+        val signInBody = appModuleSource(SIGN_IN).functionBody("SignInContent")
+        assertTrue("SecureSecretSurface()" in signInBody)
+        assertTrue("ProtectDialogInput" in signInBody)
+        val historyBackups = appModuleSource(HISTORY_BACKUPS)
+        assertTrue("ProtectDialogInput" in historyBackups.functionBody("HistoryBackupsScreen"))
+        assertTrue("ProtectDialogInput" in historyBackups.functionBody("HistoryBackupsContent"))
         assertTrue("SecureSecretSurface()" in appModuleSource(REMOTE_SIGNER).functionBody("RemoteSignerScreen"))
         assertTrue("SecureSecretSurface()" in appModuleSource(ADD_IDENTITY).functionBody("AddIdentitySheet"))
         val addContent = appModuleSource(ADD_ACCOUNT_CONTENT).functionBody("AddAccountSheetContent")
         assertTrue("SecretSurfaceProtection()" in addContent)
 
         val dialogs = appModuleSource(ACCOUNT_KEYS_DIALOGS)
+        assertTrue("SecureFlagPolicy.SecureOn" in dialogs.functionBody("RawExportDialog"))
+        assertTrue("ProtectedDialogTitle" in dialogs.functionBody("RawExportDialog"))
         assertTrue("SecureFlagPolicy.SecureOn" in dialogs.functionBody("ExportPasswordDialog"))
+        assertTrue("ProtectedDialogTitle" in dialogs.functionBody("ExportPasswordDialog"))
         assertTrue("SecureFlagPolicy.SecureOn" in dialogs.functionBody("EncryptedBackupResultDialog"))
+        assertTrue("ProtectedDialogTitle" in dialogs.functionBody("EncryptedBackupResultDialog"))
         assertTrue("SecretSurfaceProtection()" in dialogs.functionBody("ExportPasswordFields"))
         assertTrue("SecretSurfaceProtection()" in dialogs.functionBody("EncryptedBackupResultBody"))
 
@@ -465,6 +508,7 @@ class SecretSurfaceHardeningTest {
         const val LINKED_DEVICES_ROUTE = "src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesRoute.kt"
         const val ACCOUNT_KEYS = "src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysScreen.kt"
         const val ACCOUNT_KEYS_DIALOGS = "src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysDialogs.kt"
+        const val HISTORY_BACKUPS = "src/main/java/dev/ipf/whitenoise/android/ui/settings/HistoryBackupsScreen.kt"
         const val SIGN_IN = "src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInScreen.kt"
         const val REMOTE_SIGNER =
             "src/main/java/dev/ipf/whitenoise/android/ui/onboarding/remotesigner/RemoteSignerScreen.kt"

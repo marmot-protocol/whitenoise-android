@@ -5,6 +5,7 @@ package dev.ipf.whitenoise.android.ui.common
 import android.os.Build
 import android.view.MotionEvent
 import android.view.Window
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -20,9 +21,21 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.window.DialogWindowProvider
 import dev.ipf.whitenoise.android.R
+import java.util.WeakHashMap
 
 /** A full-window protected dialog's snackbar belongs below the dialog's own toolbar. */
 internal val LocalDialogInputSnackbar = staticCompositionLocalOf<SnackbarHostState?> { null }
+
+/** Protects a dialog's own window against overlays and obscured touches, hosting its warning below [title]. */
+@Composable
+internal fun ProtectedDialogTitle(title: @Composable () -> Unit) {
+    ProtectDialogInput { snackbar ->
+        Column {
+            title()
+            WhiteNoiseSnackbarHost(snackbar)
+        }
+    }
+}
 
 /** Keeps overlays away from a sensitive dialog or screen window and rejects obscured gestures. */
 @Composable
@@ -32,24 +45,63 @@ internal fun ProtectDialogInput(content: @Composable (SnackbarHostState) -> Unit
     var obscured by remember(window) { mutableStateOf(false) }
     val snackbar = remember(window) { SnackbarHostState() }
     DisposableEffect(window) {
-        val original = window?.callback
-        val guarded = original?.let { ObscuredTouchGuard(it) { obscured = true } }
-        if (window != null && guarded != null) {
-            window.callback = guarded
-            window.setHideOverlayWindowsSafely(true)
-        }
-        onDispose {
-            if (window != null && window.callback === guarded) {
-                window.callback = original
-                window.setHideOverlayWindowsSafely(false)
-            }
-        }
+        val release = window?.retainInputProtection { obscured = true }
+        onDispose { release?.invoke() }
     }
     if (obscured) {
         val message = stringResource(R.string.link_touch_blocked)
         LaunchedEffect(snackbar, message) { snackbar.showSnackbar(message) }
     }
     CompositionLocalProvider(LocalDialogInputSnackbar provides snackbar) { content(snackbar) }
+}
+
+private class WindowInputProtectionState(
+    val original: Window.Callback,
+    val guard: ObscuredTouchGuard,
+    val listeners: MutableList<() -> Unit>,
+)
+
+private val windowInputProtections = WeakHashMap<Window, WindowInputProtectionState>()
+
+/** Reference-counts overlay hiding and obscured-touch rejection per [Window] so nested surfaces never strip them. */
+private fun Window.retainInputProtection(onObscured: () -> Unit): (() -> Unit)? =
+    synchronized(windowInputProtections) {
+        val existing = windowInputProtections[this]
+        when {
+            existing != null -> {
+                existing.listeners.add(onObscured)
+                ({ releaseInputProtection(onObscured) })
+            }
+            callback == null -> null
+            else -> {
+                val original = checkNotNull(callback)
+                val listeners = mutableListOf(onObscured)
+                val guard =
+                    ObscuredTouchGuard(original) {
+                        synchronized(windowInputProtections) {
+                            listeners.lastOrNull()
+                        }?.invoke()
+                    }
+                windowInputProtections[this] = WindowInputProtectionState(original, guard, listeners)
+                callback = guard
+                setHideOverlayWindowsSafely(true)
+                ({ releaseInputProtection(onObscured) })
+            }
+        }
+    }
+
+private fun Window.releaseInputProtection(onObscured: () -> Unit) {
+    synchronized(windowInputProtections) {
+        val existing = windowInputProtections[this] ?: return
+        existing.listeners.remove(onObscured)
+        if (existing.listeners.isEmpty()) {
+            windowInputProtections.remove(this)
+            if (callback === existing.guard) {
+                callback = existing.original
+                setHideOverlayWindowsSafely(false)
+            }
+        }
+    }
 }
 
 /** Enables or clears non-system overlay hiding on API 31+, tolerating environments without the permission. */
@@ -68,7 +120,6 @@ private class ObscuredTouchGuard(
     private val onObscured: () -> Unit,
 ) : Window.Callback by delegate {
     private var blocked = false
-    private var warned = false
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         val isDown = event.actionMasked == MotionEvent.ACTION_DOWN
@@ -79,10 +130,7 @@ private class ObscuredTouchGuard(
             delegate.dispatchTouchEvent(event)
         } else {
             blocked = true
-            if (!warned) {
-                warned = true
-                onObscured()
-            }
+            onObscured()
             if (!isDown) {
                 val cancel = MotionEvent.obtain(event)
                 try {

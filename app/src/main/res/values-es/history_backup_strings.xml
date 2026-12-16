@@ -48,4 +48,8 @@
     <string name="history_backups_word_correct">Palabra correcta</string>
     <string name="history_backups_word_incorrect">Palabra incorrecta</string>
     <string name="history_backups_online_summary">Guarda el historial de chats cifrado en línea.</string>
+    <string name="history_backups_setup_auth_title">Confirma tu identidad para configurar las copias del historial</string>
+    <string name="history_backups_new_words_auth_title">Confirma tu identidad para obtener nuevas palabras de recuperación</string>
+    <string name="history_backups_reveal_auth_title">Confirma tu identidad para mostrar las palabras de recuperación</string>
+    <string name="history_backups_turn_off_auth_title">Confirma tu identidad para desactivar las copias del historial</string>
 </resources>

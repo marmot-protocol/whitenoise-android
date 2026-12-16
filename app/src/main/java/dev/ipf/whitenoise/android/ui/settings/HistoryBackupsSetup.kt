@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
@@ -53,7 +54,7 @@ import kotlinx.coroutines.delay
 internal const val RECOVERY_WORDS_REVEAL_TIMEOUT_MILLIS = 60_000L
 
 /** The recovery-words setup flow of History backups (#3655): show the recovery words once, then confirm two. */
-@Suppress("FunctionNaming", "LongMethod")
+@Suppress("FunctionNaming")
 @Composable
 internal fun RecoveryWordsSetupContent(
     setup: RecoveryWordsSetup,
@@ -80,8 +81,14 @@ internal fun RecoveryWordsSetupContent(
                         setup.words,
                         revealed,
                         onToggleReveal = {
-                            revealed = !revealed
-                            if (revealed) revealedOnce = true
+                            if (revealed) {
+                                revealed = false
+                            } else {
+                                actions.onRevealWords {
+                                    revealed = true
+                                    revealedOnce = true
+                                }
+                            }
                         },
                     )
                 }
@@ -97,57 +104,68 @@ internal fun RecoveryWordsSetupContent(
                     )
                 }
             } else {
-                val (a, b) = setup.confirmPositions
-                item(key = "confirm.message") {
-                    SettingsExplainer(stringResource(R.string.history_backups_confirm_message, a, b))
-                }
-                item(key = "confirm.fields") {
-                    Column(
-                        Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
-                        verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
-                    ) {
-                        RecoveryWordsInput(
-                            state = first,
-                            answerMatch = setup.matchesAnswer(0, first.text.toString()),
-                            label = stringResource(R.string.history_backups_word_label, a),
-                            enabled = state.running == null,
-                            modifier = Modifier.fillMaxWidth().testTag("history_backups.confirm_first"),
-                        )
-                        RecoveryWordsInput(
-                            state = second,
-                            answerMatch = setup.matchesAnswer(1, second.text.toString()),
-                            label = stringResource(R.string.history_backups_word_label, b),
-                            enabled = state.running == null,
-                            modifier = Modifier.fillMaxWidth().testTag("history_backups.confirm_second"),
-                        )
-                    }
-                }
-                state.problem?.let { problem ->
-                    item(key = "confirm.problem") {
-                        SettingsCallout(
-                            text = stringResource(historyBackupProblemText(problem)),
-                            isError = true,
-                            modifier =
-                                Modifier
-                                    .testTag("history_backups.problem")
-                                    .semantics { liveRegion = LiveRegionMode.Polite },
-                        )
-                    }
-                }
-                item(key = "confirm.actions") {
-                    SetupButtons(
-                        primary = stringResource(R.string.done),
-                        onPrimary = { actions.onConfirm(listOf(first.text.toString(), second.text.toString())) },
-                        primaryEnabled = state.running == null && first.text.isNotBlank() && second.text.isNotBlank(),
-                        primaryLoading = state.running == HistoryBackupAction.Confirm,
-                        secondary = stringResource(R.string.cancel),
-                        onSecondary = actions.onCancelSetup,
-                        secondaryEnabled = state.running == null,
-                        primaryTag = "history_backups.confirm",
-                    )
-                }
+                recoveryWordsConfirmItems(setup, state, first, second, actions)
             }
         }
+    }
+}
+
+/** Renders the two-word confirmation step inside the recovery-words setup list. */
+private fun LazyListScope.recoveryWordsConfirmItems(
+    setup: RecoveryWordsSetup,
+    state: HistoryBackupsState,
+    first: TextFieldState,
+    second: TextFieldState,
+    actions: HistoryBackupsActions,
+) {
+    val (a, b) = setup.confirmPositions
+    item(key = "confirm.message") {
+        SettingsExplainer(stringResource(R.string.history_backups_confirm_message, a, b))
+    }
+    item(key = "confirm.fields") {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
+            verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
+        ) {
+            RecoveryWordsInput(
+                state = first,
+                answerMatch = setup.matchesAnswer(0, first.text.toString()),
+                label = stringResource(R.string.history_backups_word_label, a),
+                enabled = state.running == null,
+                modifier = Modifier.fillMaxWidth().testTag("history_backups.confirm_first"),
+            )
+            RecoveryWordsInput(
+                state = second,
+                answerMatch = setup.matchesAnswer(1, second.text.toString()),
+                label = stringResource(R.string.history_backups_word_label, b),
+                enabled = state.running == null,
+                modifier = Modifier.fillMaxWidth().testTag("history_backups.confirm_second"),
+            )
+        }
+    }
+    state.problem?.let { problem ->
+        item(key = "confirm.problem") {
+            SettingsCallout(
+                text = stringResource(historyBackupProblemText(problem)),
+                isError = true,
+                modifier =
+                    Modifier
+                        .testTag("history_backups.problem")
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+    }
+    item(key = "confirm.actions") {
+        SetupButtons(
+            primary = stringResource(R.string.done),
+            onPrimary = { actions.onConfirm(listOf(first.text.toString(), second.text.toString())) },
+            primaryEnabled = state.running == null && first.text.isNotBlank() && second.text.isNotBlank(),
+            primaryLoading = state.running == HistoryBackupAction.Confirm,
+            secondary = stringResource(R.string.cancel),
+            onSecondary = actions.onCancelSetup,
+            secondaryEnabled = state.running == null,
+            primaryTag = "history_backups.confirm",
+        )
     }
 }
 
