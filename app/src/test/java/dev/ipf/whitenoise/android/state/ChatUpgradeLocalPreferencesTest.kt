@@ -10,7 +10,8 @@ import dev.ipf.whitenoise.android.notifications.NotificationProfilePreferences
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.ACCOUNT
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.OTHER_ACCOUNT
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.appState
-import dev.ipf.whitenoise.android.translation.TranslationOverride
+import dev.ipf.whitenoise.android.translation.TRANSLATION_ENABLED_SETTING
+import dev.ipf.whitenoise.android.translation.TRANSLATION_TARGET_SETTING
 import dev.ipf.whitenoise.android.translation.TranslationPreferences
 import dev.ipf.whitenoise.android.ui.conversation.WAVE_DISMISSAL_PREFERENCES_NAME
 import dev.ipf.whitenoise.android.ui.conversation.loadWaveHiDismissal
@@ -95,17 +96,13 @@ class ChatUpgradeLocalPreferencesTest {
         assertTrue(otherWave.dismissed)
 
         val translation = TranslationPreferences(app.appContext)
-        try {
-            assertEquals(TranslationOverride.INHERIT, translation.override(ACCOUNT, old))
-            assertNull(translation.targetOverride(ACCOUNT, old))
-            assertNull(translation.outgoingTarget(ACCOUNT, old))
-            assertEquals(TranslationOverride.ON, translation.override(ACCOUNT, head))
-            assertEquals("es", translation.targetOverride(ACCOUNT, head))
-            assertEquals("fr", translation.outgoingTarget(ACCOUNT, head))
-            assertEquals(TranslationOverride.ON, translation.override(OTHER_ACCOUNT, old))
-        } finally {
-            translation.close()
-        }
+        assertNull(app.scopedSettings.explicit(TRANSLATION_ENABLED_SETTING, chat(app, ACCOUNT, old)))
+        assertNull(app.scopedSettings.explicit(TRANSLATION_TARGET_SETTING, chat(app, ACCOUNT, old)))
+        assertNull(translation.outgoingTarget(ACCOUNT, old))
+        assertEquals(true, app.scopedSettings.explicit(TRANSLATION_ENABLED_SETTING, chat(app, ACCOUNT, head)))
+        assertEquals("es", app.scopedSettings.explicit(TRANSLATION_TARGET_SETTING, chat(app, ACCOUNT, head)))
+        assertEquals("fr", translation.outgoingTarget(ACCOUNT, head))
+        assertEquals(true, app.scopedSettings.explicit(TRANSLATION_ENABLED_SETTING, chat(app, OTHER_ACCOUNT, old)))
 
         assertTrue(app.hiddenMessageIdsInGroup(ACCOUNT, old).isEmpty())
         assertEquals(setOf(hiddenOld), app.hiddenMessageIdsInGroup(ACCOUNT, head))
@@ -130,14 +127,9 @@ class ChatUpgradeLocalPreferencesTest {
             BubbleColorPreferences.writeChatColor(app.preferences, ACCOUNT, head, BubbleSide.Mine, 0xFFAA0000L)
             app.scopedSettings.set(WIDE_GROUP_MESSAGES_SETTING, chat(app, ACCOUNT, head), false).getOrThrow()
             app.agentMessageTargetPreferences.updateTarget(ACCOUNT, head, agentB)
-            val translation = TranslationPreferences(app.appContext)
-            try {
-                translation.setOverride(ACCOUNT, head, TranslationOverride.OFF)
-                translation.setTargetOverride(ACCOUNT, head, "de")
-                translation.setOutgoingTarget(ACCOUNT, head, "de")
-            } finally {
-                translation.close()
-            }
+            app.scopedSettings.set(TRANSLATION_ENABLED_SETTING, chat(app, ACCOUNT, head), false).getOrThrow()
+            app.scopedSettings.set(TRANSLATION_TARGET_SETTING, chat(app, ACCOUNT, head), "de").getOrThrow()
+            TranslationPreferences(app.appContext).setOutgoingTarget(ACCOUNT, head, "de")
             assertTrue(app.hideMessageForMe(ACCOUNT, head, hiddenHead))
 
             assertTrue(app.moveChatPreferences(owner, old, head))
@@ -146,14 +138,9 @@ class ChatUpgradeLocalPreferencesTest {
             assertEquals(0xFF445566L, app.chatBubbleColorArgb(head, BubbleSide.Other))
             assertEquals(false, app.wideGroupMessagesForChat(head, ACCOUNT).explicitValue)
             assertEquals(agentB, app.agentMessageTargetPreferences.targetPubkeyHex(ACCOUNT, head))
-            val checkTranslation = TranslationPreferences(app.appContext)
-            try {
-                assertEquals(TranslationOverride.OFF, checkTranslation.override(ACCOUNT, head))
-                assertEquals("de", checkTranslation.targetOverride(ACCOUNT, head))
-                assertEquals("de", checkTranslation.outgoingTarget(ACCOUNT, head))
-            } finally {
-                checkTranslation.close()
-            }
+            assertEquals(false, app.scopedSettings.explicit(TRANSLATION_ENABLED_SETTING, chat(app, ACCOUNT, head)))
+            assertEquals("de", app.scopedSettings.explicit(TRANSLATION_TARGET_SETTING, chat(app, ACCOUNT, head)))
+            assertEquals("de", TranslationPreferences(app.appContext).outgoingTarget(ACCOUNT, head))
             // Hidden messages merge as a union so hides from neither old nor head are dropped.
             assertEquals(setOf(hiddenOld, hiddenHead), app.hiddenMessageIdsInGroup(ACCOUNT, head))
         }
@@ -497,14 +484,9 @@ class ChatUpgradeLocalPreferencesTest {
             .edit()
             .putBoolean("${account.length}:$account:$groupId:$waveMsg", true)
             .commit()
-        val translation = TranslationPreferences(app.appContext)
-        try {
-            translation.setOverride(account, groupId, TranslationOverride.ON)
-            translation.setTargetOverride(account, groupId, "es")
-            translation.setOutgoingTarget(account, groupId, "fr")
-        } finally {
-            translation.close()
-        }
+        app.scopedSettings.set(TRANSLATION_ENABLED_SETTING, chat(app, account, groupId), true).getOrThrow()
+        app.scopedSettings.set(TRANSLATION_TARGET_SETTING, chat(app, account, groupId), "es").getOrThrow()
+        TranslationPreferences(app.appContext).setOutgoingTarget(account, groupId, "fr")
         assertTrue(app.hideMessageForMe(account, groupId, hiddenOld))
         val existing =
             app.notificationProfiles.state.value.profiles

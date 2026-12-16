@@ -60,7 +60,6 @@ class MessageTranslationAutomaticEligibilityTest {
     fun disappearingMessageSkipsAutomaticTranslationButAllowsExplicitTap() {
         val context = RuntimeEnvironment.getApplication()
         val preferences = TranslationPreferences(context)
-        preferences.setGlobal(enabled = true, target = "en")
         val requestedTexts = mutableListOf<String>()
         val engine =
             object : TranslationEngine {
@@ -80,49 +79,53 @@ class MessageTranslationAutomaticEligibilityTest {
         val disappearing = timelineMessage("disappearing", "Secret ephemere", retentionSeconds = 60uL)
         var disappearingSource: TranslationSource? = null
         lateinit var session: ConversationTranslationSession
-        try {
-            composeRule.setContent {
-                val scope = rememberCoroutineScope()
-                session = remember { ConversationTranslationSession(scope, { engine }, { true }) }
-                CompositionLocalProvider(
-                    LocalConversationTranslation provides session,
-                    LocalTranslationPreferences provides preferences,
-                ) {
+        composeRule.setContent {
+            val scope = rememberCoroutineScope()
+            session =
+                remember {
+                    ConversationTranslationSession(
+                        scope,
+                        { engine },
+                        { true },
+                        incomingChoice = { TranslationChoice(enabled = true, target = "en") },
+                    )
+                }
+            CompositionLocalProvider(
+                LocalConversationTranslation provides session,
+                LocalTranslationPreferences provides preferences,
+            ) {
+                rememberMessageTranslationSource(
+                    messageId = ordinary.record.messageIdHex,
+                    text = ordinary.record.plaintext,
+                    account = "acct",
+                    group = "group",
+                    automaticEligible =
+                        messageBubbleAutomaticTranslationEligible(ordinary, mine = false, readOnly = false),
+                )
+                disappearingSource =
                     rememberMessageTranslationSource(
-                        messageId = ordinary.record.messageIdHex,
-                        text = ordinary.record.plaintext,
+                        messageId = disappearing.record.messageIdHex,
+                        text = disappearing.record.plaintext,
                         account = "acct",
                         group = "group",
                         automaticEligible =
-                            messageBubbleAutomaticTranslationEligible(ordinary, mine = false, readOnly = false),
+                            messageBubbleAutomaticTranslationEligible(
+                                disappearing,
+                                mine = false,
+                                readOnly = false,
+                            ),
                     )
-                    disappearingSource =
-                        rememberMessageTranslationSource(
-                            messageId = disappearing.record.messageIdHex,
-                            text = disappearing.record.plaintext,
-                            account = "acct",
-                            group = "group",
-                            automaticEligible =
-                                messageBubbleAutomaticTranslationEligible(
-                                    disappearing,
-                                    mine = false,
-                                    readOnly = false,
-                                ),
-                        )
-                }
             }
-            composeRule.waitForIdle()
-            assertEquals(listOf("Bonjour"), requestedTexts)
-            val manualSource = requireNotNull(disappearingSource)
-            assertNotNull(manualSource)
-
-            composeRule.runOnIdle { session.translateMessage(manualSource) }
-            composeRule.waitForIdle()
-            assertEquals(listOf("Bonjour", "Secret ephemere"), requestedTexts)
-            assertEquals("EN:Secret ephemere", session.renditions[manualSource]?.text)
-        } finally {
-            preferences.close()
         }
+        composeRule.waitForIdle()
+        assertEquals(listOf("Bonjour"), requestedTexts)
+        val manualSource = requireNotNull(disappearingSource)
+        assertNotNull(manualSource)
+
+        composeRule.runOnIdle { session.translateMessage(manualSource) }
+        composeRule.waitForIdle()
+        assertEquals(listOf("Bonjour", "Secret ephemere"), requestedTexts)
+        assertEquals("EN:Secret ephemere", session.renditions[manualSource]?.text)
     }
 
     private fun timelineMessage(
